@@ -1126,18 +1126,19 @@
     /* The Overview's setup checklist. Its track has one segment per goal
        that applies, filled for each one set up. */
     .setup-progress {
-        height: 4px;
+        display: flex;
+        gap: 4px;
         margin: 14px 16px 2px;
-        background: linear-gradient(
-            to right,
-            var(--ok) calc(100% * var(--done) / var(--total)),
-            var(--line-strong) 0
-        );
-        mask: repeating-linear-gradient(
-            to right,
-            #000 0 calc(100% / var(--total) - 4px),
-            transparent 0 calc(100% / var(--total))
-        );
+    }
+
+    .setup-progress > span {
+        flex: 1;
+        height: 4px;
+        background: var(--line-strong);
+    }
+
+    .setup-progress > span[data-done] {
+        background: var(--ok);
     }
 
     .setup-group {

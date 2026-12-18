@@ -32,7 +32,7 @@ fn only_dismissed_setup_hides_and_failures_stay() {
         [SetupGoal::GithubApp, SetupGoal::WebhookHostname]
     );
     assert_eq!(goals(&list.to_repair), [SetupGoal::Builder]);
-    assert_eq!((list.done, list.dismissed, list.total()), (1, 1, 4));
+    assert_eq!((list.done, list.total()), (1, 4));
     assert_eq!(SetupGoal::list(&dismissed), "builder,telemetry");
 }
 

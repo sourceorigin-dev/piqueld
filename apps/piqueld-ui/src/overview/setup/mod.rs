@@ -75,7 +75,7 @@ macro_rules! setup_goals {
 const INTEGRATIONS: SetupPlace = SetupPlace::Dashboard("/dashboard/settings?tab=integrations");
 
 setup_goals! {
-    PublicTraffic => Ingress, "Public traffic", "public-traffic",
+    Traffic => Ingress, "Route traffic", "traffic",
         SetupPlace::Dashboard("/dashboard/settings?tab=general");
     Dns => Dns, "DNS provider", "dns", INTEGRATIONS;
     Certificates => Certificates, "Certificates", "certificates", INTEGRATIONS;
@@ -133,8 +133,6 @@ pub struct SetupChecklist {
     pub to_repair: Vec<SetupItem>,
     /// Goals set up and working.
     pub done: usize,
-    /// Goals dismissed while not set up.
-    pub dismissed: usize,
 }
 
 impl SetupChecklist {
@@ -153,9 +151,10 @@ impl SetupChecklist {
             };
             match state {
                 CheckState::Ready => list.done += 1,
-                CheckState::Disabled => {}
-                CheckState::Unconfigured if dismissed.contains(&goal) => list.dismissed += 1,
-                CheckState::Unconfigured => list.to_set_up.push(item),
+                CheckState::Unconfigured if !dismissed.contains(&goal) => {
+                    list.to_set_up.push(item);
+                }
+                CheckState::Unconfigured | CheckState::Disabled => {}
                 CheckState::Pending | CheckState::Degraded | CheckState::Blocked => {
                     list.to_repair.push(item);
                 }

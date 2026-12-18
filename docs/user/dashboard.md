@@ -597,9 +597,9 @@ stream filtering. Expiration and truncation remain explicit.
 With `system:read`, **Overview** shows a **Finish setting up** checklist
 until nothing is left on it. It comes from the same
 [installation checks](reference/cli.md#installation-checks) as
-`piquelctl doctor`, so the two agree. It covers public traffic, a DNS
-provider, certificates, the GitHub App, the webhook hostname, the build
-machine and telemetry export. A feature that is working, set in the
+`piquelctl doctor`, so the two agree. It covers route traffic, public or
+private, a DNS provider, certificates, the GitHub App, the webhook
+hostname, the build machine and telemetry export. A feature that is working, set in the
 configuration file or by NixOS, or turned off on purpose doesn't appear.
 
 - **Not set up** lists the features nobody has set up yet. **Set up** opens

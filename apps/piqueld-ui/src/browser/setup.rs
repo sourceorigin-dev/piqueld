@@ -5,6 +5,7 @@ use super::ui::{Icon, Tone, row_detail};
 use super::{UserError, access::can, auth::signed_in, store, stored};
 use crate::overview::{SetupChecklist, SetupGoal, SetupItem, SetupPlace};
 use leptos::prelude::*;
+use leptos::task::spawn_local;
 use leptos_router::components::A;
 use leptos_router::{NavigateOptions, hooks::use_navigate};
 use piqueld_client::{
@@ -63,7 +64,8 @@ impl Dismissed {
 /// not set up yet, each linking to where to set it up and dismissable, and
 /// goals set up but not working, each linking to where to repair it. The
 /// checks probe the network, so they run when the page opens and on demand.
-/// Nothing shows while the checks run or fail, or once nothing is left.
+/// Nothing shows until a run succeeds, or once nothing is left; a later
+/// run that fails says so over the previous result.
 #[component]
 pub(super) fn SetupChecklistCard() -> impl IntoView {
     let readable = can(Permission::Global(GlobalPermission::SystemRead));
@@ -78,17 +80,23 @@ pub(super) fn SetupChecklistCard() -> impl IntoView {
 #[component]
 fn Checklist() -> impl IntoView {
     let dismissed = Dismissed::new();
-    let run = RwSignal::new(0_u64);
-    let checks = LocalResource::new(move || {
-        run.track();
-        async move { Client::browser().system_checks().await.user_error() }
-    });
     let report = RwSignal::new(None);
-    Effect::new(move |_| {
-        if let Some(Ok(checks)) = checks.get() {
-            report.set(Some(checks));
-        }
-    });
+    let failure = RwSignal::new(None::<String>);
+    let running = RwSignal::new(false);
+    let run = move || {
+        running.set(true);
+        spawn_local(async move {
+            match Client::browser().system_checks().await.user_error() {
+                Ok(checks) => {
+                    report.set(Some(checks));
+                    failure.set(None);
+                }
+                Err(error) => failure.set(Some(error)),
+            }
+            running.set(false);
+        });
+    };
+    run();
     let list = Memo::new(move |_| {
         report.with(|report| {
             report.as_ref().map(|report| {
@@ -98,7 +106,6 @@ fn Checklist() -> impl IntoView {
             })
         })
     });
-    let running = move || checks.get().is_none();
     move || {
         let list = list.get().filter(|list| !list.is_empty())?;
         let done = list.done;
@@ -131,11 +138,11 @@ fn Checklist() -> impl IntoView {
                     <button
                         type="button"
                         class="btn btn-sm"
-                        disabled={running}
-                        on:click={move |_| run.update(|run| *run = run.wrapping_add(1))}
+                        disabled={move || running.get()}
+                        on:click={move |_| run()}
                     >
                         {Icon::Refresh.view()}
-                        {move || if running() { "Checking…" } else { "Check again" }}
+                        {move || if running.get() { "Checking…" } else { "Check again" }}
                     </button>
                 </header>
                 <div
@@ -145,8 +152,10 @@ fn Checklist() -> impl IntoView {
                     aria-valuemin="0"
                     aria-valuemax={total.to_string()}
                     aria-valuenow={done.to_string()}
-                    style={format!("--done: {done}; --total: {total}")}
-                ></div>
+                >
+                    {(0..total).map(|goal| view! { <span data-done={(goal < done).then_some("")}></span> }).collect_view()}
+                </div>
+                {move || failure.get().map(|error| Tone::Bad.notice(format!("Checking again failed, so this is the previous result: {error}")))}
                 {set_up}
                 {repair}
             </section>
