@@ -163,8 +163,9 @@ impl DashboardSignals {
 
     /// Starts one dashboard refresh if `PollController` grants the single in-flight slot.
     /// `manual` refreshes are queued even while hidden or busy and rerun once the current
-    /// request finishes; one also discards any detail response still in flight, so the
-    /// next detail shown is loaded after the change that asked for it. On success all dashboard signals are replaced and the selected
+    /// request finishes; one also discards any detail response still in flight, and stops
+    /// showing it as loading, so the next detail shown is loaded after the change that
+    /// asked for it. On success all dashboard signals are replaced and the selected
     /// application's detail is reloaded, or cleared if it disappeared from a complete
     /// listing. On failure application data and readiness are kept (marked stale unless
     /// still loading), since the stale notice and connection state say they are old.
@@ -176,6 +177,7 @@ impl DashboardSignals {
             controller.update_value(PollController::request_manual_refresh);
             self.detail_request
                 .update(|request| *request = request.wrapping_add(1));
+            self.detail_loading.set(false);
         }
         if !controller
             .try_update_value(PollController::begin_request)
