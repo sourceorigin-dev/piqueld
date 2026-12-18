@@ -2,7 +2,9 @@
 *
 !flake.nix
 !flake.lock
+!rust-toolchain.toml
 !book.toml
 !docs
+!apps/piqueld/piqueld.service
 !apps/piqueld-ui/assets
 !deploy/docs/sws.toml
