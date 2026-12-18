@@ -283,6 +283,13 @@ string_enum! {
         /// 422: Tailscale refused the OAuth credentials, or couldn't be
         /// reached to check them.
         TailnetServicesCheckFailed => "tailnet_services_check_failed",
+        /// 400: the telemetry endpoint or headers don't parse.
+        TelemetryExportInvalid => "telemetry_export_invalid",
+        /// 422: the collector refused a test export, or couldn't be reached.
+        TelemetryExportCheckFailed => "telemetry_export_check_failed",
+        /// 500: a telemetry collector change stopped in the daemon before
+        /// it finished.
+        TelemetryExportChangeFailed => "telemetry_export_change_failed",
         /// 500: a webhook or MCP hostname change, or a public addresses
         /// change, stopped in the daemon before it finished.
         AddressesChangeFailed => "addresses_change_failed",

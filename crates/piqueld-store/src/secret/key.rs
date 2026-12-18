@@ -264,6 +264,7 @@ impl Store {
             Self::probe_dns_providers_on(tx, cipher).await?,
             Self::probe_github_app_on(tx, cipher).await?,
             Self::probe_tailnet_services_api_on(tx, cipher).await?,
+            Self::probe_telemetry_export_on(tx, cipher).await?,
             Self::probe_tunnel_on(tx, cipher).await?,
         ] {
             match extra {
@@ -336,6 +337,41 @@ impl Store {
             ciphertext: row.ciphertext,
         };
         if crate::tailnet::SERVICES_SECRET.opens(cipher, &envelope) {
+            Ok(Ciphertext::Decrypts)
+        } else {
+            Ok(Ciphertext::Undecryptable)
+        }
+    }
+
+    /// Probes the saved telemetry collector's headers when the table
+    /// exists, so backups that predate migration 0036 still verify their key.
+    async fn probe_telemetry_export_on(
+        tx: &mut SqliteConnection,
+        cipher: Option<&SecretCipher>,
+    ) -> Result<Ciphertext, StoreError> {
+        let exists = sqlx::query_scalar!(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='telemetry_export')"
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
+        if exists == 0 {
+            return Ok(Ciphertext::None);
+        }
+        let Some(row) = sqlx::query!(
+            r#"SELECT nonce AS "nonce!",ciphertext AS "ciphertext!" FROM telemetry_export WHERE nonce IS NOT NULL"#
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(StoreError::database)?
+        else {
+            return Ok(Ciphertext::None);
+        };
+        let envelope = Envelope {
+            nonce: row.nonce,
+            ciphertext: row.ciphertext,
+        };
+        if cipher.is_some_and(|cipher| crate::telemetry_export::HEADERS.opens(cipher, &envelope)) {
             Ok(Ciphertext::Decrypts)
         } else {
             Ok(Ciphertext::Undecryptable)
@@ -540,6 +576,11 @@ impl Store {
             .await
             .map_err(StoreError::database)?
             .rows_affected();
+        let telemetry_export = sqlx::query!("DELETE FROM telemetry_export WHERE nonce IS NOT NULL")
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::database)?
+            .rows_affected();
         let disconnected_tunnel = sqlx::query!(
             "UPDATE cloudflare_tunnel SET nonce=NULL,ciphertext=NULL WHERE nonce IS NOT NULL"
         )
@@ -554,7 +595,7 @@ impl Store {
             .map_err(StoreError::database)?;
         let discarded = usage.versions + stored.versions;
         let counts = format!(
-            "{discarded} values across {} environments and {} applications, {destinations} notification destinations, {dns_providers} DNS provider accounts, {github_apps} GitHub Apps, {tailnet_services_api} Tailscale Services credentials, and {} Cloudflare Tunnel credentials",
+            "{discarded} values across {} environments and {} applications, {destinations} notification destinations, {dns_providers} DNS provider accounts, {github_apps} GitHub Apps, {tailnet_services_api} Tailscale Services credentials, {telemetry_export} telemetry collectors, and {} Cloudflare Tunnel credentials",
             usage.environments,
             stored.applications,
             u8::from(disconnected_tunnel)

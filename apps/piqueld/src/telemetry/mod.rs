@@ -39,7 +39,7 @@ use opentelemetry_sdk::metrics::{
 };
 use opentelemetry_sdk::trace::{SdkTracerProvider, Span, SpanData, SpanProcessor};
 use parking_lot::RwLock;
-use piqueld_config::{OtlpEndpoint, TelemetryConfig};
+use piqueld_config::{Credential, OtlpEndpoint, TelemetryConfig};
 use piqueld_core::api::TelemetryDestinationStatus;
 use piqueld_core::{EnvironmentId, ServiceName};
 use std::sync::{Arc, OnceLock};
@@ -96,7 +96,7 @@ struct Started {
 }
 
 /// Every destination, shared with the SDK processors feeding them: the
-/// configured endpoint, then receivers.
+/// collector, then receivers.
 #[derive(Default)]
 struct Destinations(RwLock<Vec<Arc<Destination>>>);
 
@@ -402,6 +402,54 @@ impl Telemetry {
         Ok(())
     }
 
+    /// Exports to `collector`, an endpoint and its headers saved through
+    /// the API, in place of the collector it exported to; to none with
+    /// `None`. The previous collector sends what it holds, then stops.
+    /// Receivers are left alone.
+    ///
+    /// # Errors
+    /// Returns invalid headers or TLS configuration, changing nothing.
+    pub fn export_to(
+        &self,
+        collector: Option<(&OtlpEndpoint, Option<&Credential>)>,
+    ) -> Result<(), TelemetryError> {
+        let Some(hub) = &self.0 else {
+            return Ok(());
+        };
+        let replacement = collector
+            .map(|(endpoint, headers)| Destination::new(endpoint, headers, None))
+            .transpose()?
+            .map(|destination| Arc::new(destination.saved()));
+        let mut destinations = hub.destinations.0.write();
+        destinations.retain(|destination| {
+            let receiver = destination.receiver().is_some();
+            if !receiver {
+                drop(destination.close());
+            }
+            receiver
+        });
+        if let Some(destination) = replacement {
+            if let Some(started) = hub.started.get() {
+                destination.spawn(&started.resource);
+            }
+            destinations.insert(0, destination);
+        }
+        Ok(())
+    }
+
+    /// Sends one test record to `endpoint` with `headers`, without queueing.
+    ///
+    /// # Errors
+    /// [`TelemetryError::Refused`] when the collector refuses it or can't be
+    /// reached, or invalid headers or TLS configuration.
+    pub async fn test(
+        endpoint: &OtlpEndpoint,
+        headers: Option<&Credential>,
+    ) -> Result<(), TelemetryError> {
+        let destination = Destination::new(endpoint, headers, None)?;
+        destination.probe().await.map_err(TelemetryError::Refused)
+    }
+
     /// Collects metrics a last time, then gives each destination up to
     /// `deadline` to send what it holds.
     pub async fn shutdown(&self, deadline: Duration) {
@@ -456,7 +504,7 @@ impl Telemetry {
             .is_some_and(|hub| !hub.destinations.0.read().is_empty())
     }
 
-    /// Export state of every destination, the configured endpoint first,
+    /// Export state of every destination, the collector first,
     /// for the status API. Receivers' names are left unset.
     #[must_use]
     pub fn status(&self) -> piqueld_core::api::TelemetryStatus {

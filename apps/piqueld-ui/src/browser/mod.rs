@@ -22,6 +22,7 @@ mod settings;
 mod setup;
 mod stream;
 mod tailnet;
+mod telemetry;
 mod tunnel;
 mod ui;
 mod updates;

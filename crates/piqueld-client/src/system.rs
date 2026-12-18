@@ -16,10 +16,10 @@ pub use piqueld_core::api::{
     SystemChecks, SystemStatus, TailnetHostname, TailnetHostnameError, TailnetNodeRequest,
     TailnetServicesApiStatus, TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus,
     TailnetTag, TailnetTagError, TailscaleCapability, TailscaleCapabilityId, TailscaleOverview,
-    TailscaleProgram, TailscaleRequest, TelemetryDestinationStatus, TelemetryReceiver,
-    TelemetryStatus, TunnelAccounts, TunnelChange, TunnelOwner, TunnelSource, TunnelState,
-    TunnelStatus, UpdateAction, UpdateRun, UpdateRunPhase, UpdateRunState, UpdateStatus,
-    WebhookHostnameRequest,
+    TailscaleProgram, TailscaleRequest, TelemetryDestinationStatus, TelemetryExport,
+    TelemetryExportRequest, TelemetryReceiver, TelemetryStatus, TunnelAccounts, TunnelChange,
+    TunnelOwner, TunnelSource, TunnelState, TunnelStatus, UpdateAction, UpdateRun, UpdateRunPhase,
+    UpdateRunState, UpdateStatus, WebhookHostnameRequest,
 };
 
 use crate::{
@@ -209,6 +209,47 @@ impl Client {
     /// Returns [`ClientError`] when transport, absence, decoding, or API response handling fails.
     pub async fn delete_tailnet_services(&self) -> Result<TailnetServicesIntegration, ClientError> {
         self.generated.delete_tailnet_services().data().await
+    }
+
+    /// Reports the collector the daemon exports its telemetry to, where it
+    /// comes from, and whether headers are sent to it.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails.
+    pub async fn telemetry_export(&self) -> Result<TelemetryExport, ClientError> {
+        self.generated.telemetry_export().data().await
+    }
+
+    /// Saves the collector after a test export to it succeeds, and exports
+    /// there at once. Fails with `telemetry_export_check_failed` when the
+    /// collector refuses the test, and `integration_pinned` while
+    /// `[telemetry] endpoint` is set in the configuration file.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
+    pub async fn put_telemetry_export(
+        &self,
+        request: &TelemetryExportRequest,
+    ) -> Result<TelemetryExport, ClientError> {
+        self.generated.put_telemetry_export(request).data().await
+    }
+
+    /// Removes the saved collector and stops exporting to it.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, absence, decoding, or API response handling fails.
+    pub async fn delete_telemetry_export(&self) -> Result<TelemetryExport, ClientError> {
+        self.generated.delete_telemetry_export().data().await
+    }
+
+    /// Sends one test log record to the collector in use.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when there is no collector, it refuses the
+    /// record, or transport or API response handling fails.
+    pub async fn test_telemetry_export(&self) -> Result<TelemetryExport, ClientError> {
+        self.generated.test_telemetry_export().data().await
     }
 
     /// Reports the addresses piqueld serves itself at: the dashboard's

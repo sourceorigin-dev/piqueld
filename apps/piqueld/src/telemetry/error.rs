@@ -15,6 +15,9 @@ pub enum TelemetryError {
     /// The headers file does not parse.
     #[error(transparent)]
     Headers(#[from] HeadersError),
+    /// The collector refused a test export, or couldn't be reached.
+    #[error("the collector refused the test export")]
+    Refused(#[source] tonic::Status),
 }
 
 /// Why tracing could not be installed.

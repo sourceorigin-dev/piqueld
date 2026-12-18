@@ -126,6 +126,7 @@ fn SettingsTabs(tabs: &'static [Tab], daemon: Option<Daemon>) -> impl IntoView {
                         <super::dns::DnsProviders />
                         <super::tunnel::Tunnel />
                         <super::tailnet::Tailscale />
+                        <super::telemetry::TelemetryCollector />
                     </div>
                 }.into_any())}
             }

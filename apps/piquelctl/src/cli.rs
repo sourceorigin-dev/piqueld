@@ -502,6 +502,13 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: crate::tailnet::TailnetCommand,
     },
+    /// Set the collector the daemon exports its traces, metrics and logs to
+    /// over OTLP.
+    Telemetry {
+        /// The telemetry operation to run.
+        #[command(subcommand)]
+        command: crate::telemetry::TelemetryCommand,
+    },
     /// Inspect the build machine images build on.
     Builder {
         /// The builder operation to run.

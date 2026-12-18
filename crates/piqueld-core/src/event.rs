@@ -234,6 +234,9 @@ string_enum! {
         /// The Tailscale Services API integration was connected, changed or
         /// disconnected through the API.
         TailnetServicesChanged => "tailnet_services_changed",
+        /// The collector the daemon exports its telemetry to, or the headers
+        /// sent to it, was saved or removed through the API.
+        TelemetryExportChanged => "telemetry_export_changed",
         /// A stored address piqueld serves itself at, the dashboard's
         /// (`auth.public_url`), the MCP endpoint's (`ingress.mcp_hostname`)
         /// or the webhooks' (`ingress.webhook_hostname`), or the public

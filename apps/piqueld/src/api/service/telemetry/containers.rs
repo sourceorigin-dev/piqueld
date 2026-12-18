@@ -148,7 +148,7 @@ struct Discovery {
 
 impl ApplicationService {
     /// Exports containers' telemetry while anything receives it, until
-    /// cancelled: always with a configured endpoint, otherwise while some
+    /// cancelled: always with a collector, otherwise while some
     /// environment's receiving service does, checked every
     /// [`RECEIVERS_INTERVAL`]. Once nothing does, forgets where it stopped
     /// reading, so export starts again from the present.

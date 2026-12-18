@@ -136,7 +136,7 @@ pub(super) struct Destination {
     /// The collector's endpoint.
     endpoint: OtlpEndpoint,
     /// The environment whose receiving service this is; `None` for the
-    /// configured endpoint.
+    /// collector.
     receiver: Option<EnvironmentId>,
     /// Where the headers come from, as the status shows it.
     headers_source: Option<String>,
@@ -215,6 +215,70 @@ impl Destination {
         })
     }
 
+    /// Shows its headers as `saved`, for a collector saved through the API.
+    #[must_use]
+    pub(super) fn saved(mut self) -> Self {
+        self.headers_source = self.headers_source.map(|_| "saved".to_owned());
+        self
+    }
+
+    /// Sends one log record saying export is being tested, without queueing.
+    ///
+    /// # Errors
+    /// Returns the collector's refusal, or why it couldn't be reached in
+    /// time.
+    pub(super) async fn probe(&self) -> Result<(), tonic::Status> {
+        use opentelemetry_proto::tonic::{
+            common::v1::{AnyValue, KeyValue, any_value::Value},
+            logs::v1::{LogRecord, ResourceLogs, ScopeLogs},
+            resource::v1::Resource,
+        };
+        let text = |text: &str| {
+            Some(AnyValue {
+                value: Some(Value::StringValue(text.to_owned())),
+            })
+        };
+        let time = u64::try_from(now_ms()).unwrap_or_default() * 1_000_000;
+        let request = ExportLogsServiceRequest {
+            resource_logs: vec![ResourceLogs {
+                resource: Some(Resource {
+                    attributes: vec![KeyValue {
+                        key: "service.name".to_owned(),
+                        value: text("piqueld"),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }),
+                scope_logs: vec![ScopeLogs {
+                    log_records: vec![LogRecord {
+                        time_unix_nano: time,
+                        observed_time_unix_nano: time,
+                        severity_text: "INFO".to_owned(),
+                        body: text("piqueld telemetry export test"),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+        };
+        let mut client = LogsServiceClient::new(self.channel.clone());
+        let response = tokio::time::timeout(EXPORT_TIMEOUT, client.export(self.request(request)))
+            .await
+            .map_err(|_| {
+                tonic::Status::deadline_exceeded("the collector didn't answer in time")
+            })??;
+        match response.into_inner().partial_success {
+            Some(partial) if partial.rejected_log_records > 0 => {
+                Err(tonic::Status::invalid_argument(format!(
+                    "the collector rejected the record: {}",
+                    partial.error_message
+                )))
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// The environment whose receiving service this is.
     pub(super) fn receiver(&self) -> Option<&EnvironmentId> {
         self.receiver.as_ref()
@@ -273,7 +337,7 @@ impl Destination {
     }
 
     /// Current state for the status API. Headers appear only as their source
-    /// (`from <file>` or `inline`); a receiver's names are left for the
+    /// (`from <file>`, `inline` or `saved`); a receiver's names are left for the
     /// caller to fill in.
     pub(super) fn status(&self) -> piqueld_core::api::TelemetryDestinationStatus {
         let health = &self.health;

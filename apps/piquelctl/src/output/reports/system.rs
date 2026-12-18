@@ -11,8 +11,8 @@ use piqueld_client::{
         DashboardMovePlan, DashboardMoveStarted, DnsProviderAccount, DnsProviders,
         HostConfiguration, IngressStatus, PublicDns, PublicDnsPreview, PublicIngressStatus,
         PublicTraffic, RecordChange, SettingSource, SystemCheck, TailnetServicesIntegration,
-        TailnetStatus, TailscaleOverview, TailscaleProgram, TunnelAccounts, TunnelSource,
-        TunnelState, UpdateStatus,
+        TailnetStatus, TailscaleOverview, TailscaleProgram, TelemetryExport, TunnelAccounts,
+        TunnelSource, TunnelState, UpdateStatus,
     },
 };
 use serde::Serialize;
@@ -163,11 +163,27 @@ report!(TailnetServicesIntegration, self, out, {
     Ok(())
 });
 
+report!(TelemetryExport, self, out, {
+    let Some(endpoint) = &self.endpoint else {
+        return out.line("Telemetry collector: not set (set with `piquelctl telemetry set`)");
+    };
+    out.label("Telemetry collector", endpoint)?;
+    out.label("Source", self.source.label())?;
+    out.label("Headers", if self.headers { "sent" } else { "none" })?;
+    if self.source == SettingSource::Configured && self.stored {
+        out.label(
+            "Saved collector",
+            "unused while `[telemetry] endpoint` is set in the configuration file",
+        )?;
+    }
+    Ok(())
+});
+
 report!(TelemetryStatus, self, out, {
     if self.destinations.is_empty() {
         return out.label(
             "Telemetry",
-            "not exported ([telemetry] sets no endpoint and no environment receives it)",
+            "not exported (no collector is set and no environment receives it)",
         );
     }
     for destination in &self.destinations {
