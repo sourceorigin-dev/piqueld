@@ -86,6 +86,7 @@ Commands:
 - [`piquelctl tunnel`](#piquelctl-tunnel): Manage the Cloudflare Tunnel that carries public traffic. Changes need settings:manage.
 - [`piquelctl addresses`](#piquelctl-addresses): Show where piqueld serves the dashboard, the MCP endpoint and GitHub webhooks, and set the public MCP and webhook hostnames.
 - [`piquelctl tailnet`](#piquelctl-tailnet): Connect piqueld to Tailscale, and show what each capability needs.
+- [`piquelctl ssh-hosts`](#piquelctl-ssh-hosts): Let Git read private repositories over SSH with a key of piqueld's own, on hosts whose keys you trust.
 - [`piquelctl builder`](#piquelctl-builder): Inspect the build machine images build on.
 - [`piquelctl update`](#piquelctl-update): Check for, install and roll back piqueld updates.
 - [`piquelctl app`](#piquelctl-app): Create, inspect, edit and deploy applications.
@@ -1860,6 +1861,90 @@ piquelctl tailnet services remove [OPTIONS]
 Options:
 
 - `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl ssh-hosts`
+
+Let Git read private repositories over SSH with a key of piqueld's own, on hosts whose keys you trust.
+
+```text
+piquelctl ssh-hosts [OPTIONS] <COMMAND>
+```
+
+Commands:
+
+- [`piquelctl ssh-hosts list`](#piquelctl-ssh-hosts-list): List the SSH hosts with their public keys and trusted host keys, the configuration file's first. Needs `system:read` or `settings:manage`.
+- [`piquelctl ssh-hosts scan`](#piquelctl-ssh-hosts-scan): Print the keys a host presents now, with their fingerprints, without trusting them. Compare each fingerprint with the one the host's owner publishes before saving it with `set`. Needs `settings:manage`.
+- [`piquelctl ssh-hosts set`](#piquelctl-ssh-hosts-set): Save a host: the host keys Git trusts there and the private key it signs in with.
+- [`piquelctl ssh-hosts remove`](#piquelctl-ssh-hosts-remove): Remove a saved host. Git then reaches it with the daemon user's `~/.ssh`. Needs `settings:manage`.
+- [`piquelctl ssh-hosts check`](#piquelctl-ssh-hosts-check): List a repository's branches through the host's key, to check that it reads it. Needs `settings:manage`.
+
+## `piquelctl ssh-hosts list`
+
+List the SSH hosts with their public keys and trusted host keys, the configuration file's first. Needs `system:read` or `settings:manage`.
+
+```text
+piquelctl ssh-hosts list [OPTIONS]
+```
+
+## `piquelctl ssh-hosts scan`
+
+Print the keys a host presents now, with their fingerprints, without trusting them. Compare each fingerprint with the one the host's owner publishes before saving it with `set`. Needs `settings:manage`.
+
+```text
+piquelctl ssh-hosts scan [OPTIONS] <HOST>
+```
+
+Arguments:
+
+- `<HOST>`: The host, such as `github.com` or `git.example.com:2222`.
+
+## `piquelctl ssh-hosts set`
+
+Save a host: the host keys Git trusts there and the private key it signs in with.
+
+Without `--private-key-file`, the saved key is kept, or a new Ed25519 key is generated: grant the public key it prints read access to your repositories, such as a deploy key. Refused while the configuration file sets the host. Needs `settings:manage`.
+
+```text
+piquelctl ssh-hosts set [OPTIONS] --host-keys-file <PATH> <HOST>
+```
+
+Arguments:
+
+- `<HOST>`: The host, such as `github.com` or `git.example.com:2222`.
+
+Options:
+
+- `--host-keys-file <PATH>`: Trust the host keys in this file, one a line, as `ssh-keyscan` prints them or `known_hosts` holds them. Required.
+- `--private-key-file <PATH>`: Sign in with the OpenSSH private key in this file, which has no passphrase.
+
+## `piquelctl ssh-hosts remove`
+
+Remove a saved host. Git then reaches it with the daemon user's `~/.ssh`. Needs `settings:manage`.
+
+```text
+piquelctl ssh-hosts remove [OPTIONS] <HOST>
+```
+
+Arguments:
+
+- `<HOST>`: The host to remove.
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl ssh-hosts check`
+
+List a repository's branches through the host's key, to check that it reads it. Needs `settings:manage`.
+
+```text
+piquelctl ssh-hosts check [OPTIONS] <HOST> <REPOSITORY>
+```
+
+Arguments:
+
+- `<HOST>`: The host whose key to use.
+- `<REPOSITORY>`: An SSH URL of a repository on it, such as `git@github.com:example/notes.git`.
 
 ## `piquelctl builder`
 

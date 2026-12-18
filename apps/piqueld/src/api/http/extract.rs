@@ -289,7 +289,8 @@ path_strings!(
     VolumeId,
     VolumeName,
     DestinationName,
-    DnsProviderName
+    DnsProviderName,
+    piqueld_core::api::SshHost
 );
 
 /// Implements [`PathParam`] for tuples of parameters, parsed in order.

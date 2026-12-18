@@ -123,6 +123,7 @@ fn SettingsTabs(tabs: &'static [Tab], daemon: Option<Daemon>) -> impl IntoView {
                 {shown(tab, || view! {
                     <div class="stack connections">
                         <GithubCard />
+                        <super::ssh_hosts::SshHosts />
                         <super::dns::DnsProviders />
                         <super::tunnel::Tunnel />
                         <super::tailnet::Tailscale />

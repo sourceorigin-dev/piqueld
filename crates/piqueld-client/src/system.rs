@@ -21,6 +21,10 @@ pub use piqueld_core::api::{
     TunnelStatus, UpdateAction, UpdateRun, UpdateRunPhase, UpdateRunState, UpdateStatus,
     WebhookHostnameRequest,
 };
+pub use piqueld_core::api::{
+    HostKey, SshHost, SshHostCheckRequest, SshHostError, SshHostKey, SshHostKeyError,
+    SshHostRequest, SshHostView,
+};
 
 use crate::{
     Client, ClientError,
@@ -209,6 +213,79 @@ impl Client {
     /// Returns [`ClientError`] when transport, absence, decoding, or API response handling fails.
     pub async fn delete_tailnet_services(&self) -> Result<TailnetServicesIntegration, ClientError> {
         self.generated.delete_tailnet_services().data().await
+    }
+
+    /// Lists the SSH hosts Git signs in to with their own key, the
+    /// configuration file's first, with their public keys and trusted host
+    /// keys.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, decoding, or
+    /// API response handling fails.
+    pub async fn ssh_hosts(&self) -> Result<Vec<SshHostView>, ClientError> {
+        self.generated.ssh_hosts().data().await
+    }
+
+    /// Saves `host` with the host keys Git trusts there and, optionally, the
+    /// private key it signs in with; without one, the saved key is kept or
+    /// a new one generated.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, validation, a configuration
+    /// file pin, decoding, or API response handling fails.
+    pub async fn put_ssh_host(
+        &self,
+        host: &SshHost,
+        request: &SshHostRequest,
+    ) -> Result<SshHostView, ClientError> {
+        self.generated
+            .put_ssh_host(host.as_str(), request)
+            .data()
+            .await
+    }
+
+    /// Removes the saved `host`.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, absence, or API response
+    /// handling fails.
+    pub async fn delete_ssh_host(&self, host: &SshHost) -> Result<(), ClientError> {
+        self.generated
+            .delete_ssh_host(host.as_str())
+            .payload()
+            .await
+            .map(|_| ())
+    }
+
+    /// The keys `host` presents now, with their fingerprints, without
+    /// trusting them.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, an unreachable host, or API
+    /// response handling fails.
+    pub async fn scan_ssh_host(&self, host: &SshHost) -> Result<Vec<HostKey>, ClientError> {
+        self.generated.scan_ssh_host(host.as_str()).data().await
+    }
+
+    /// Lists `repository`'s branches through `host`'s key, to check that it
+    /// reads it.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, an unknown host, Git, or API
+    /// response handling fails.
+    pub async fn check_ssh_host(
+        &self,
+        host: &SshHost,
+        repository: &str,
+    ) -> Result<(), ClientError> {
+        let request = SshHostCheckRequest {
+            repository: repository.to_owned(),
+        };
+        self.generated
+            .check_ssh_host(host.as_str(), &request)
+            .payload()
+            .await
+            .map(|_| ())
     }
 
     /// Reports the addresses piqueld serves itself at: the dashboard's

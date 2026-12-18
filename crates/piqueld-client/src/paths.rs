@@ -228,6 +228,15 @@ pub fn check_public_addresses() -> String {
     String::from("/api/v1/system/public-dns/addresses/check")
 }
 
+/// `POST /api/v1/system/ssh-hosts/{host}/check`
+#[must_use]
+pub fn check_ssh_host(host: &str) -> String {
+    format!(
+        "/api/v1/system/ssh-hosts/{host}/check",
+        host = encode_path(host)
+    )
+}
+
 /// `POST /api/v1/system/addresses/webhook/check`
 #[must_use]
 pub fn check_webhook_hostname() -> String {
@@ -327,6 +336,12 @@ pub fn delete_notification_destination(name: &str) -> String {
 #[must_use]
 pub fn delete_preview(id: &str) -> String {
     format!("/api/v1/previews/{id}", id = encode_path(id))
+}
+
+/// `DELETE /api/v1/system/ssh-hosts/{host}`
+#[must_use]
+pub fn delete_ssh_host(host: &str) -> String {
+    format!("/api/v1/system/ssh-hosts/{host}", host = encode_path(host))
 }
 
 /// `DELETE /api/v1/system/tailnet-services`
@@ -689,6 +704,12 @@ pub fn put_setting(key: &str) -> String {
     format!("/api/v1/system/settings/{key}", key = encode_path(key))
 }
 
+/// `PUT /api/v1/system/ssh-hosts/{host}`
+#[must_use]
+pub fn put_ssh_host(host: &str) -> String {
+    format!("/api/v1/system/ssh-hosts/{host}", host = encode_path(host))
+}
+
 /// `PUT /api/v1/system/tailnet-services`
 #[must_use]
 pub fn put_tailnet_services() -> String {
@@ -841,6 +862,15 @@ pub fn retry_notification_delivery(id: &str) -> String {
 #[must_use]
 pub fn rollback_update() -> String {
     String::from("/api/v1/system/updates/rollback")
+}
+
+/// `POST /api/v1/system/ssh-hosts/{host}/scan`
+#[must_use]
+pub fn scan_ssh_host(host: &str) -> String {
+    format!(
+        "/api/v1/system/ssh-hosts/{host}/scan",
+        host = encode_path(host)
+    )
 }
 
 /// `PUT /api/v1/system/acme`
@@ -1435,6 +1465,12 @@ pub fn setup_tunnel_accounts(provider: &str) -> String {
         "/api/v1/setup/tunnel/accounts/{provider}",
         provider = encode_path(provider)
     )
+}
+
+/// `GET /api/v1/system/ssh-hosts`
+#[must_use]
+pub fn ssh_hosts() -> String {
+    String::from("/api/v1/system/ssh-hosts")
 }
 
 /// `POST /api/v1/environments/{id}/start`

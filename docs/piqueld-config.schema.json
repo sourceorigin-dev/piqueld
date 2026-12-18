@@ -164,6 +164,14 @@
           "format": "int64",
           "minimum": 1,
           "type": "integer"
+        },
+        "ssh_hosts": {
+          "default": [],
+          "description": "Hosts Git reaches repositories on over SSH, each with the key it\nsigns in with and the host keys it trusts. Each pins its host: hosts\nleft out can be set from the dashboard or `piquelctl ssh-hosts`.\nRepositories on other hosts use the daemon user's `~/.ssh`.",
+          "items": {
+            "$ref": "#/definitions/SshHostConfig"
+          },
+          "type": "array"
         }
       },
       "type": "object"
@@ -723,6 +731,34 @@
           "type": "integer"
         }
       },
+      "type": "object"
+    },
+    "SshHostConfig": {
+      "additionalProperties": false,
+      "description": "A host Git reaches repositories on over SSH. Git signs in there with\nthis key, and trusts only these host keys. The host can't then be\nchanged from the dashboard or `piquelctl`.",
+      "properties": {
+        "host": {
+          "description": "The host, as repository URLs name it, such as `github.com`, or\n`git.example.com:2222` on another port than 22.",
+          "type": "string"
+        },
+        "host_keys": {
+          "description": "The host keys to trust, `<type> <base64>` as `ssh-keyscan` prints\nthem after the host. Check their fingerprints with the ones the\nserver publishes.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "private_key_file": {
+          "$ref": "#/definitions/CredentialFile",
+          "description": "The OpenSSH private key Git signs in with, without a passphrase."
+        }
+      },
+      "required": [
+        "host",
+        "private_key_file",
+        "host_keys"
+      ],
       "type": "object"
     },
     "TailnetServicesConfig": {

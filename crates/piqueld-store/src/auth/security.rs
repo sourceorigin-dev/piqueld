@@ -43,6 +43,9 @@ pub enum SecurityEvent {
     /// The Tailscale Services API integration was connected, changed or
     /// disconnected, which changes who manages Tailscale Services.
     TailnetServicesChanged,
+    /// A host Git reaches over SSH was saved or removed, which changes the
+    /// key piqueld signs in with there or the host keys it trusts.
+    SshHostChanged,
     /// A stored address was changed or cleared: the dashboard's, which
     /// changes the origin passkeys bind to, the MCP endpoint's, which
     /// changes where agents on the internet sign in, or the public
@@ -52,7 +55,7 @@ pub enum SecurityEvent {
 
 impl SecurityEvent {
     /// Every security event.
-    const ALL: [Self; 15] = [
+    const ALL: [Self; 16] = [
         Self::AdminGranted,
         Self::PrivilegedToken,
         Self::DenialBurst,
@@ -67,6 +70,7 @@ impl SecurityEvent {
         Self::GithubAppChanged,
         Self::TailnetNodeChanged,
         Self::TailnetServicesChanged,
+        Self::SshHostChanged,
         Self::AddressesChanged,
     ];
 
@@ -88,6 +92,7 @@ impl SecurityEvent {
             Self::GithubAppChanged => EventKind::GithubAppChanged,
             Self::TailnetNodeChanged => EventKind::TailnetNodeChanged,
             Self::TailnetServicesChanged => EventKind::TailnetServicesChanged,
+            Self::SshHostChanged => EventKind::SshHostChanged,
             Self::AddressesChanged => EventKind::AddressesChanged,
         }
     }

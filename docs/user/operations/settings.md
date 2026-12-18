@@ -21,7 +21,9 @@ The **Connections** tab can create, import and disconnect a
 public routes. It can also connect, rename and disconnect piqueld's
 [tailnet node](../reference/configuration.md#tailnet-node) and connect a
 [Tailscale Services](../networking/private-routes.md#use-a-tailscale-service-instead-of-a-domain)
-OAuth client without a restart. The **Networking** tab sets the
+OAuth client without a restart. It saves the
+[SSH hosts](../applications/git-builds.md#read-private-repositories-over-ssh)
+Git reads private repositories from, with their keys. The **Networking** tab sets the
 [public MCP hostname](../networking/mcp.md#set-it-up), which restarts piqueld. The
 configuration file can also pin a daemon setting; see
 [pin a setting in the configuration file](#pin-a-setting-in-the-configuration-file).

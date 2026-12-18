@@ -877,6 +877,8 @@
           "tailnet_services_credentials_required",
           "tailnet_services_credential_empty",
           "tailnet_services_check_failed",
+          "ssh_host_invalid",
+          "ssh_host_check_failed",
           "addresses_change_failed",
           "github_change_failed",
           "public_address_invalid",
@@ -8843,6 +8845,50 @@
         ],
         "type": "object"
       },
+      "Envelope_SshHostView": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "A host Git reaches repositories on over SSH: the key piqueld signs in\nwith and the host keys it trusts there. Never holds the private key.",
+            "properties": {
+              "host": {
+                "$ref": "#/components/schemas/SshHost",
+                "description": "The host, such as `github.com` or `git.example.com:2222`."
+              },
+              "host_keys": {
+                "description": "The host keys Git trusts on this host; any other is refused.",
+                "items": {
+                  "$ref": "#/components/schemas/HostKey"
+                },
+                "type": "array"
+              },
+              "overrides_stored": {
+                "description": "Whether the configuration file's host takes the place of one saved\nthrough the API.",
+                "type": "boolean"
+              },
+              "public_key": {
+                "description": "The public key to grant read access, such as a deploy key:\n`ssh-ed25519 AAAA… piqueld`.",
+                "type": "string"
+              },
+              "source": {
+                "$ref": "#/components/schemas/SettingSource",
+                "description": "`configured` while the configuration file sets this host, else\n`changed`."
+              }
+            },
+            "required": [
+              "host",
+              "public_key",
+              "host_keys",
+              "source"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "Envelope_StoredSecret": {
         "description": "Successful API response envelope.",
         "properties": {
@@ -9618,6 +9664,36 @@
         ],
         "type": "object"
       },
+      "Envelope_Vec_HostKey": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "A host's public key and its SHA-256 fingerprint, as `ssh-keygen -l`\nshows it, to compare with the one the server publishes.",
+              "properties": {
+                "fingerprint": {
+                  "description": "`SHA256:<base64>`.",
+                  "type": "string"
+                },
+                "key": {
+                  "$ref": "#/components/schemas/SshHostKey",
+                  "description": "The key, `<type> <base64>`."
+                }
+              },
+              "required": [
+                "key",
+                "fingerprint"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "Envelope_Vec_NotificationDestination": {
         "description": "Successful API response envelope.",
         "properties": {
@@ -9772,6 +9848,53 @@
                 "name",
                 "generation",
                 "updated_at_ms"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_Vec_SshHostView": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "A host Git reaches repositories on over SSH: the key piqueld signs in\nwith and the host keys it trusts there. Never holds the private key.",
+              "properties": {
+                "host": {
+                  "$ref": "#/components/schemas/SshHost",
+                  "description": "The host, such as `github.com` or `git.example.com:2222`."
+                },
+                "host_keys": {
+                  "description": "The host keys Git trusts on this host; any other is refused.",
+                  "items": {
+                    "$ref": "#/components/schemas/HostKey"
+                  },
+                  "type": "array"
+                },
+                "overrides_stored": {
+                  "description": "Whether the configuration file's host takes the place of one saved\nthrough the API.",
+                  "type": "boolean"
+                },
+                "public_key": {
+                  "description": "The public key to grant read access, such as a deploy key:\n`ssh-ed25519 AAAA… piqueld`.",
+                  "type": "string"
+                },
+                "source": {
+                  "$ref": "#/components/schemas/SettingSource",
+                  "description": "`configured` while the configuration file sets this host, else\n`changed`."
+                }
+              },
+              "required": [
+                "host",
+                "public_key",
+                "host_keys",
+                "source"
               ],
               "type": "object"
             },
@@ -12051,6 +12174,24 @@
         },
         "required": [
           "groups"
+        ],
+        "type": "object"
+      },
+      "HostKey": {
+        "description": "A host's public key and its SHA-256 fingerprint, as `ssh-keygen -l`\nshows it, to compare with the one the server publishes.",
+        "properties": {
+          "fingerprint": {
+            "description": "`SHA256:<base64>`.",
+            "type": "string"
+          },
+          "key": {
+            "$ref": "#/components/schemas/SshHostKey",
+            "description": "The key, `<type> <base64>`."
+          }
+        },
+        "required": [
+          "key",
+          "fingerprint"
         ],
         "type": "object"
       },
@@ -17729,6 +17870,85 @@
         },
         "required": [
           "value"
+        ],
+        "type": "object"
+      },
+      "SshHost": {
+        "description": "A host Git reaches repositories on over SSH, such as `github.com`, or\n`git.example.com:2222` on another port than 22: a lowercase DNS name\nor IPv4 address.",
+        "type": "string"
+      },
+      "SshHostCheckRequest": {
+        "additionalProperties": false,
+        "description": "What `POST /api/v1/system/ssh-hosts/{host}/check` takes: a repository on\nthe host to list.",
+        "properties": {
+          "repository": {
+            "description": "An SSH URL of a repository on the host, such as\n`git@github.com:example/notes.git`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository"
+        ],
+        "type": "object"
+      },
+      "SshHostKey": {
+        "description": "A public SSH host key as a `known_hosts` file holds it after the host\nnames, `<type> <base64>`, such as `ssh-ed25519 AAAAC3Nza…`, without a\ncomment.",
+        "type": "string"
+      },
+      "SshHostRequest": {
+        "additionalProperties": false,
+        "description": "What `PUT /api/v1/system/ssh-hosts/{host}` takes: the host keys to trust\nand, optionally, the private key to sign in with.",
+        "properties": {
+          "host_keys": {
+            "description": "The host keys to trust, `<type> <base64>`, at least one. Check each\nfingerprint with the server's published ones first.",
+            "items": {
+              "$ref": "#/components/schemas/SshHostKey"
+            },
+            "type": "array"
+          },
+          "private_key": {
+            "description": "An OpenSSH private key without a passphrase. Omit it to keep the\nsaved key, or, for a new host, to have piqueld generate one.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "host_keys"
+        ],
+        "type": "object"
+      },
+      "SshHostView": {
+        "description": "A host Git reaches repositories on over SSH: the key piqueld signs in\nwith and the host keys it trusts there. Never holds the private key.",
+        "properties": {
+          "host": {
+            "$ref": "#/components/schemas/SshHost",
+            "description": "The host, such as `github.com` or `git.example.com:2222`."
+          },
+          "host_keys": {
+            "description": "The host keys Git trusts on this host; any other is refused.",
+            "items": {
+              "$ref": "#/components/schemas/HostKey"
+            },
+            "type": "array"
+          },
+          "overrides_stored": {
+            "description": "Whether the configuration file's host takes the place of one saved\nthrough the API.",
+            "type": "boolean"
+          },
+          "public_key": {
+            "description": "The public key to grant read access, such as a deploy key:\n`ssh-ed25519 AAAA… piqueld`.",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SettingSource",
+            "description": "`configured` while the configuration file sets this host, else\n`changed`."
+          }
+        },
+        "required": [
+          "host",
+          "public_key",
+          "host_keys",
+          "source"
         ],
         "type": "object"
       },
@@ -43199,6 +43419,401 @@
           }
         },
         "summary": "Changes a daemon setting.",
+        "x-piqueld-access": "settings:manage"
+      }
+    },
+    "/api/v1/system/ssh-hosts": {
+      "get": {
+        "description": "Needs `system:read` or `settings:manage`. Repositories on other hosts\nuse the daemon user's `~/.ssh`.",
+        "operationId": "sshHosts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Vec_SshHostView"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Lists the SSH hosts Git signs in to with their own key, the\nconfiguration file's first, with their public keys and trusted host\nkeys; never a private key.",
+        "x-piqueld-access": "authenticated"
+      }
+    },
+    "/api/v1/system/ssh-hosts/{host}": {
+      "delete": {
+        "operationId": "deleteSshHost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_bool"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Removes a saved SSH host. Git then reaches it with the daemon user's\n`~/.ssh`. Works while the configuration file sets the host, to delete\nthe one saved before. Fails with 404 when it isn't saved.",
+        "x-piqueld-access": "settings:manage"
+      },
+      "put": {
+        "description": "Fails with 409 `integration_pinned` while the configuration file sets\nthe host, and 400 `ssh_host_invalid` without host keys or for a private\nkey OpenSSH can't read without a passphrase.",
+        "operationId": "putSshHost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SshHostRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_SshHostView"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Saves an SSH host: the host keys Git trusts there and the private key it\nsigns in with. Without `private_key`, the saved key is kept, or a new\nEd25519 key is generated for a new host: grant its `public_key` read\naccess, such as a deploy key.",
+        "x-piqueld-access": "settings:manage"
+      }
+    },
+    "/api/v1/system/ssh-hosts/{host}/check": {
+      "post": {
+        "operationId": "checkSshHost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SshHostCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_bool"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Lists the branches of a repository on the host, as checkouts do, to\ncheck that its key reads it and its host key is trusted. Fails with 404\nfor a host piqueld has no key for, 400 `ssh_host_invalid` for a\nrepository on another host, and 422 `ssh_host_check_failed` when Git\nfails; the daemon's log has Git's output.",
+        "x-piqueld-access": "settings:manage"
+      }
+    },
+    "/api/v1/system/ssh-hosts/{host}/scan": {
+      "post": {
+        "operationId": "scanSshHost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Vec_HostKey"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Reads the keys a host presents now, with their fingerprints, without\ntrusting them: compare each with the fingerprints the host's owner\npublishes before saving it. Fails with 422 `ssh_host_check_failed` when\nthe host can't be reached or presents none.",
         "x-piqueld-access": "settings:manage"
       }
     },

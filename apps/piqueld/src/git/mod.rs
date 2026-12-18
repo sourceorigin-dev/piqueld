@@ -4,6 +4,7 @@
 
 mod error;
 pub(crate) mod snapshot;
+pub(crate) mod ssh;
 
 use crate::github::GitAccess;
 pub use error::{GitError, ModeError, SourcesError};
@@ -28,6 +29,8 @@ pub struct Sources {
     snapshots: snapshot::Snapshots,
     /// The GitHub App, which Git reads private repositories as.
     github: Arc<crate::github::Github>,
+    /// The SSH hosts Git signs in to with their own key.
+    ssh: Arc<ssh::SshHosts>,
 }
 
 impl Sources {
@@ -50,25 +53,37 @@ impl Sources {
         directory: &Path,
         store: Arc<piqueld_store::Store>,
     ) -> Result<Self, SourcesError> {
-        let github = Arc::new(crate::github::Github::new(store)?);
+        let github = Arc::new(crate::github::Github::new(Arc::clone(&store))?);
+        let ssh = Arc::new(ssh::SshHosts::new(store));
         let checkouts = Checkouts::open(directory.join(Self::CHECKOUTS))
             .await?
-            .with_github(Arc::clone(&github));
+            .with_github(Arc::clone(&github))
+            .with_ssh(Arc::clone(&ssh));
         Ok(Self {
             checkouts: Arc::new(checkouts),
             snapshots: snapshot::Snapshots::open(directory.join(Self::SNAPSHOTS)).await?,
             github,
+            ssh,
         })
     }
 
-    /// Applies the daemon's `[checkouts] max_bytes`, before any checkout is
-    /// made.
+    /// Applies the daemon's `[checkouts] max_bytes` and `ssh_hosts`, before
+    /// any checkout is made.
     #[must_use]
     pub fn configured(self, config: &piqueld_config::DaemonConfig) -> Self {
+        let ssh = Arc::new(self.ssh.configured(config.checkouts.ssh_hosts.clone()));
+        let checkouts =
+            (self.checkouts.with_max_bytes(config.checkouts.max_bytes)).with_ssh(Arc::clone(&ssh));
         Self {
-            checkouts: Arc::new(self.checkouts.with_max_bytes(config.checkouts.max_bytes)),
+            checkouts: Arc::new(checkouts),
+            ssh,
             ..self
         }
+    }
+
+    /// The SSH hosts Git signs in to with their own key.
+    pub(crate) const fn ssh(&self) -> &Arc<ssh::SshHosts> {
+        &self.ssh
     }
 
     /// The GitHub App.
@@ -329,6 +344,8 @@ pub(crate) struct Checkouts {
     /// The GitHub App Git reads github.com repositories as; without it,
     /// every repository is read anonymously.
     github: Option<Arc<crate::github::Github>>,
+    /// The SSH hosts Git signs in to with their own key.
+    ssh: Option<Arc<ssh::SshHosts>>,
 }
 
 /// A checkout, or a download, larger than [`Checkouts`] admits.
@@ -379,6 +396,7 @@ impl Checkouts {
     pub(crate) fn with_max_bytes(&self, max_bytes: std::num::NonZeroU64) -> Self {
         Self {
             github: self.github.clone(),
+            ssh: self.ssh.clone(),
             ..Self::new(self.root.clone(), max_bytes)
         }
     }
@@ -392,14 +410,31 @@ impl Checkouts {
         }
     }
 
+    /// The same checkouts, signing in to SSH hosts `ssh` sets with their key.
+    #[must_use]
+    pub(crate) fn with_ssh(self, ssh: Arc<ssh::SshHosts>) -> Self {
+        Self {
+            ssh: Some(ssh),
+            ..self
+        }
+    }
+
     /// What Git commands reaching `url` authenticate with (see
-    /// [`Github::access`](crate::github::Github::access)).
+    /// [`Github::access`](crate::github::Github::access)), and the key of
+    /// its SSH host, if piqueld has one.
     pub(crate) async fn access(&self, url: &str) -> GitAccess {
-        let Some(github) = &self.github else {
-            return GitAccess::default();
+        let access = match &self.github {
+            Some(github) => {
+                let access: futures_util::future::BoxFuture<'_, _> = Box::pin(github.access(url));
+                access.await
+            }
+            None => GitAccess::default(),
         };
-        let access: futures_util::future::BoxFuture<'_, _> = Box::pin(github.access(url));
-        access.await
+        let identity = match &self.ssh {
+            Some(ssh) => ssh.identity(&self.root, url).await,
+            None => None,
+        };
+        access.with_ssh(identity)
     }
 
     /// Lists every branch of `url` with its head commit, within
@@ -426,6 +461,7 @@ impl Checkouts {
             disk: Arc::new(Semaphore::new(permits)),
             max_bytes,
             github: None,
+            ssh: None,
         }
     }
 

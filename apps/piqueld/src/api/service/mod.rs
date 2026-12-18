@@ -21,6 +21,7 @@ mod queries;
 mod restores;
 mod setup;
 mod setup_plan;
+mod ssh_hosts;
 mod startup;
 mod startup_error;
 mod sync;
@@ -172,6 +173,16 @@ pub enum ApplicationError {
     /// check them.
     #[error("the Tailscale Services OAuth credentials could not be checked")]
     TailnetServicesCheck(#[source] piqueld_config::tailscale::TailscaleApiError),
+    /// An SSH host has no host key, or a private key OpenSSH can't read
+    /// without a passphrase.
+    #[error("{0}")]
+    SshHostInvalid(String),
+    /// OpenSSH couldn't generate a key, or read a host's keys.
+    #[error("the SSH host could not be checked")]
+    SshHostKey(#[source] crate::git::ssh::OpenSshError),
+    /// Git couldn't list a repository on an SSH host.
+    #[error("Git could not list the repository")]
+    SshHostCheck(#[source] crate::git::GitError),
     /// A requested change would stop serving the dashboard's active origin.
     #[error("{0}")]
     DashboardInUse(&'static str),

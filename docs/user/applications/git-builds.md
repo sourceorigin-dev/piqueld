@@ -225,7 +225,7 @@ environments can't be promoted from one to the other. See
 ## Build from a private repository
 
 piqueld reads a private repository on GitHub through its GitHub App, or any
-private repository over SSH, with a key belonging to the daemon's user.
+private repository over SSH, with a key of its own or the daemon user's.
 
 ### Read private GitHub repositories with the GitHub App
 
@@ -246,9 +246,88 @@ the SSH key below, or anonymously.
 
 ### Read private repositories over SSH
 
-piqueld also reaches private repositories over SSH, with a key belonging to
-the daemon's user, `piqueld`. Run these commands on the host. They use
-`/var/lib/piqueld`, the user's home directory when piqueld is
+Save the server as an SSH host, and piqueld reads its repositories with a key
+of its own, trusting only the host keys you checked. Git reads other hosts
+with the daemon user's `~/.ssh`, as [below](#use-the-daemon-users-ssh-key).
+
+#### In the dashboard
+
+1. Open **Settings**, then **Connections**, and select **Add host** in
+   **SSH hosts**.
+2. Enter the server, such as `github.com`, or `git.example.com:2222` on
+   another port than 22, and select **Read from host**.
+3. Compare each fingerprint with the one the server publishes, such as
+   [GitHub's](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints),
+   then check **These fingerprints match the ones the host publishes**.
+   Without a network path to the host, paste its keys instead, one a line,
+   as `ssh-keyscan` prints them.
+
+   ![The Add SSH host dialog: host github.com, its ssh-ed25519 and ecdsa keys under Trusted host keys with their SHA256 fingerprints, the confirmation checked, and an empty Private key field](../../images/applications/ssh-host-add.png)
+4. Leave **Private key** empty, and piqueld generates an Ed25519 key, or
+   paste an OpenSSH key without a passphrase. Select **Save**.
+5. Copy the host's public key, and give it read access to the repository.
+   On GitHub, open the repository's **Settings**, then **Deploy keys**, and
+   add it without write access. GitHub accepts a deploy key on one
+   repository only: to read several, add the key to a GitHub account that
+   can read them all.
+
+   ![The SSH hosts card with github.com: its trusted ssh-ed25519 and ecdsa fingerprints, its public key, and Copy, Check access, Edit and Remove buttons](../../images/applications/ssh-hosts.png)
+
+6. Select **Check access**, and enter the repository's SSH URL, such as
+   `git@github.com:example/notes.git`. piqueld lists its branches with the
+   key.
+7. Use that URL as the service's repository: in **Repository** in the
+   dashboard, with `piquelctl app service source url`, or as `url` in the
+   manifest's `repository`.
+
+**Edit** replaces the trusted host keys or the key, and **Remove** deletes
+the host and its key; Git then reads it with the daemon user's `~/.ssh`.
+
+#### With piquelctl
+
+```console
+piquelctl ssh-hosts scan github.com
+```
+
+Compare the fingerprints it prints with the server's, save the trusted lines
+to a file, then save the host. Without `--private-key-file`, piqueld
+generates a key and prints its public key:
+
+```console
+piquelctl --json ssh-hosts scan github.com | jq -r '.[].key' > github-host-keys
+piquelctl ssh-hosts set github.com --host-keys-file github-host-keys
+piquelctl ssh-hosts check github.com git@github.com:example/notes.git
+```
+
+`piquelctl ssh-hosts list` shows each host's public key and trusted keys,
+and `piquelctl ssh-hosts remove github.com` deletes one.
+
+#### In the configuration file
+
+`[[checkouts.ssh_hosts]]` sets a host from a key file on the host, such as
+an agenix secret, and the dashboard and piquelctl show it read-only:
+
+```toml
+[[checkouts.ssh_hosts]]
+host = "github.com"
+private_key_file = "/run/agenix/github-deploy-key"
+host_keys = ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"]
+```
+
+On NixOS, set it as `services.piqueld.settings.checkouts.ssh_hosts`; the
+module passes each key as a systemd credential. A host the file sets takes
+the place of one saved in the dashboard, which is kept unused until the file
+drops it, and can be deleted meanwhile with **Delete saved**.
+
+For a saved host, Git signs in with its key only, and trusts only its host
+keys: it ignores the daemon user's `~/.ssh`, its agent and the host's SSH
+settings. piqueld stores a saved key encrypted and never shows it again.
+
+#### Use the daemon user's SSH key
+
+Without a saved host, Git uses a key belonging to the daemon's user,
+`piqueld`. Run these commands on the host. They use `/var/lib/piqueld`, the
+user's home directory when piqueld is
 [installed](../getting-started/install.md) as described.
 
 1. Create a key without a passphrase:
@@ -416,7 +495,11 @@ prints the earlier part.
 - **The build output says `Permission denied (publickey)` or `Host key
   verification failed`.** The daemon's user has no key the server accepts, or
   doesn't know the server's host key yet. Follow
-  [building from a private repository](#build-from-a-private-repository).
+  [building from a private repository](#build-from-a-private-repository). For
+  a saved SSH host, check that its public key can read the repository and
+  that the server's keys are among its trusted host keys. **Check access**
+  in **Settings** says whether Git could list the repository, and the
+  daemon's log has Git's output.
 - **Validation fails with `git_credentials_inline`.** The repository URL is an
   HTTP or HTTPS URL with a user name or token in it, or has a password. Use an
   SSH URL, such as `git@github.com:example/notes.git`, and a key instead.
