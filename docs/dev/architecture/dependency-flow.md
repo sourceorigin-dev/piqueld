@@ -25,7 +25,10 @@ HTTP health checks. `piqueld-generated` writes and checks the files
 
 Endpoint bindings are generated from the daemon's OpenAPI document by
 Progenitor and checked into `piqueld-client`. They reuse the core wire contracts
-and share bounded TCP/Unix/browser response handling. Handwritten convenience
+and share bounded TCP/Unix/browser response handling. The generator requires
+`piqueld-client` to implement `ClientHooks` for the generated client. These
+hooks apply authentication, timeouts and idempotency keys to requests and
+notify the dashboard when it needs to sign in again. Handwritten convenience
 methods unwrap envelopes, provide local validation, and cover the requests
 Progenitor cannot generate: the two TOML operations, the local snapshot upload,
 and the exec WebSocket. `piqueld_client::paths`, generated from the same
