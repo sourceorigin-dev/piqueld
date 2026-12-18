@@ -92,7 +92,8 @@ impl SetupGoal {
     pub const fn repair(self) -> &'static str {
         match (self, self.place()) {
             (Self::Builder, _) => "/dashboard/builds",
-            (Self::Traffic | Self::Telemetry, _) | (_, SetupPlace::Guide(_)) => "/dashboard/system",
+            (Self::Traffic | Self::Certificates | Self::Telemetry, _)
+            | (_, SetupPlace::Guide(_)) => "/dashboard/system",
             (_, SetupPlace::Dashboard(href)) => href,
         }
     }

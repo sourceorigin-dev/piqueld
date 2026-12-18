@@ -135,7 +135,7 @@ fn Checklist() -> impl IntoView {
                     <div>
                         <h3 id="setup-checklist-heading">"Finish setting up"</h3>
                         <p>
-                            {format!("{done} of {total} set up.")}
+                            {format!("{done} of {total} done.")}
                             {hideable.then_some(" Hide what you don't need; Settings shows it again.")}
                         </p>
                     </div>
