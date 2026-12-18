@@ -5219,12 +5219,12 @@ impl Client {
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
             .json(&body)
-            .query(&progenitor_client::QueryParam::new("deploy", &deploy))
-            .query(&progenitor_client::QueryParam::new(
+            .query(&QueryParam::new("deploy", &deploy))
+            .query(&QueryParam::new(
                 "expected_generation",
                 &expected_generation,
             ))
-            .query(&progenitor_client::QueryParam::new("force", &force))
+            .query(&QueryParam::new("force", &force))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
