@@ -171,8 +171,10 @@ fn nav_link(href: &'static str, glyph: Icon, label: &'static str, exact: bool) -
     .into_any()
 }
 
-/// Overview page: application counts by health, system readiness and the
-/// newest deployments, all read from the shared dashboard signals.
+/// Overview page: application counts by health, environments needing
+/// attention, what is left to set up, the newest deployments and system
+/// readiness, read from the shared dashboard signals but for the setup
+/// checklist.
 #[component]
 pub(super) fn OverviewPage() -> impl IntoView {
     let signals = dashboard_context().signals;
@@ -231,6 +233,7 @@ pub(super) fn OverviewPage() -> impl IntoView {
                 )}
             </div>
             <Attention />
+            <super::setup::SetupChecklistCard />
             <RecentDeployments />
             <ReadinessPanel />
         </div>
