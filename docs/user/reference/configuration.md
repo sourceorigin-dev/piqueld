@@ -235,8 +235,11 @@ max_bytes = 4294967296
 ```
 
 `max_bytes`, at least 1, bounds the bytes all checkouts, history and
-working tree, take at once. Clones are shallow, so a checkout's history is
-about one compressed copy of its tree. At most four clones run at once, and
+working tree, take at once. piqueld downloads the branch tip or pinned
+commit, about one compressed copy of its tree. Pinned checkouts keep the
+`origin` remote and follow tags pointing to the fetched commit. If the
+server refuses a direct fetch, piqueld tries the history of all branches
+under the same limit. At most four downloads run at once, and
 one is stopped once it has downloaded more than a quarter of `max_bytes`.
 Each tree is then measured before its files are written, each file and
 directory charged its size in whole 4 KiB blocks, at least one, plus 256
@@ -252,8 +255,8 @@ whatever the daemon's umask: `0644`, or `0755` for executables and
 directories, so a service whose image runs as an unprivileged user can read
 the files it was built with. Git runs with the daemon user's
 configuration and credentials but ignores the host-wide `/etc/gitconfig`, so an
-operator setting such as rewriting GitHub URLs to SSH does not reach checkouts. A pinned commit that the server
-won't serve by itself is found in the history of every branch. `GET /api/v1/system/status` reports the limit, so `piquelctl
+operator setting such as rewriting GitHub URLs to SSH does not reach checkouts.
+`GET /api/v1/system/status` reports the limit, so `piquelctl
 preview deploy --local` can refuse a snapshot that would not fit before
 packing it.
 

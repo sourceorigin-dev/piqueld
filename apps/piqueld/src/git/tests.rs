@@ -154,6 +154,13 @@ async fn checkout_pins_commits_and_confines_paths() {
         .await
         .expect("checkout succeeds");
     let first = checkout.revision.to_string();
+    piqueld_docker::command::LoggedCommand::run_recorded(
+        Checkout::command_in(repository.path()).args(["tag", "--no-sign", "v1"]),
+        "tag fixture",
+        None,
+    )
+    .await
+    .expect("the first commit is tagged");
     let second = commit(repository.path(), "FROM scratch\nLABEL version=2\n").await;
     {
         let latest = checkouts
@@ -173,15 +180,19 @@ async fn checkout_pins_commits_and_confines_paths() {
     }
     source.commit = Some(first.clone());
     source.branch = "branch-no-longer-exists".into();
-    assert_eq!(
-        checkouts
+    {
+        let pinned = checkouts
             .checkout(&source, None)
             .await
-            .expect("checkout succeeds")
-            .revision
-            .as_str(),
-        first
-    );
+            .expect("checkout succeeds");
+        assert_eq!(pinned.revision.as_str(), first);
+        let version = Checkout::command_in(&pinned.root())
+            .args(["describe", "--tags", "--exact-match"])
+            .output()
+            .await
+            .expect("git describe runs");
+        assert_eq!(version.stdout, b"v1\n");
+    }
     checkout
         .path("../Dockerfile")
         .await
