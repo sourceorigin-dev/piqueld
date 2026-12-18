@@ -591,7 +591,7 @@ impl ApplicationService {
             (Some(url), Some(readiness)) => SystemCheck::new(
                 SystemCheckId::WebhookHostname,
                 CheckState::Ready,
-                format!("GitHub's push deliveries are received at {url}. {readiness}"),
+                format!("GitHub sends push deliveries to {url}. {readiness}"),
             ),
             _ => SystemCheck::new(
                 SystemCheckId::WebhookHostname,

@@ -121,7 +121,7 @@ pub struct AcmeAccount {
     pub overridden: Option<AcmeSettings>,
     /// DNS-01 certificates piqueld holds or is ordering.
     pub certificates: u32,
-    /// Those whose latest order or renewal failed.
+    /// Those a route still needs whose latest order or renewal failed.
     pub failing: u32,
 }
 

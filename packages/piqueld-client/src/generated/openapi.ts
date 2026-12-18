@@ -4092,7 +4092,7 @@ export interface components {
             email_source: components["schemas"]["SettingSource"];
             /**
              * Format: int32
-             * @description Those whose latest order or renewal failed.
+             * @description Those a route still needs whose latest order or renewal failed.
              */
             failing: number;
             overridden?: components["schemas"]["AcmeSettings"] | (null);
@@ -6052,7 +6052,7 @@ export interface components {
                 email_source: components["schemas"]["SettingSource"];
                 /**
                  * Format: int32
-                 * @description Those whose latest order or renewal failed.
+                 * @description Those a route still needs whose latest order or renewal failed.
                  */
                 failing: number;
                 overridden?: components["schemas"]["AcmeSettings"] | (null);

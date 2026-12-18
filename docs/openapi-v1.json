@@ -97,7 +97,7 @@
             "description": "Where the email comes from, as for the directory, from\n`ingress.acme.email`."
           },
           "failing": {
-            "description": "Those whose latest order or renewal failed.",
+            "description": "Those a route still needs whose latest order or renewal failed.",
             "format": "int32",
             "minimum": 0,
             "type": "integer"
@@ -4932,7 +4932,7 @@
                 "description": "Where the email comes from, as for the directory, from\n`ingress.acme.email`."
               },
               "failing": {
-                "description": "Those whose latest order or renewal failed.",
+                "description": "Those a route still needs whose latest order or renewal failed.",
                 "format": "int32",
                 "minimum": 0,
                 "type": "integer"
