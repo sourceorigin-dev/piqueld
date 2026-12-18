@@ -13,7 +13,7 @@ before you connect a device.
 | `https://dashboard.example.com` | [Serve the dashboard on your own domain](private-routes.md#serve-the-dashboard-on-your-own-domain) | The apps node forwarding to piqueld |
 
 Replace `tail1234.ts.net` with your tailnet's DNS name. The **Tailscale**
-card in **Settings** → **Integrations** connects the dashboard node, the
+card in **Settings** → **Connections** connects the dashboard node, the
 OAuth client that manages private application names, or both. It lists how
 ready each capability is: the dashboard node, the apps node, Tailscale
 Services and tailnet-bound tokens, each with what to do next.
@@ -46,7 +46,7 @@ its own tailnet name, leave ingress off.
 
 ## Connect a dedicated node
 
-1. Open **Settings** → **Integrations** → **Tailscale** and select
+1. Open **Settings** → **Connections** → **Tailscale** and select
    **Connect**, or **Edit** if an OAuth client is already stored.
 2. Enter a single label in **Dashboard node name**, such as `piqueld`. The
    apps node's name (`piqueld-apps` by default) is reserved even while
@@ -87,7 +87,7 @@ has no login, so neither the dashboard node nor the apps node shows a
 login link. The same client manages
 [Tailscale Services](private-routes.md#use-a-tailscale-service-instead-of-a-domain).
 
-In **Settings** → **Integrations** → **Tailscale**, select **Connect** or
+In **Settings** → **Connections** → **Tailscale**, select **Connect** or
 **Edit**, then **Log nodes in with an OAuth client** (**Change the OAuth
 client** once one is stored). Fill in **OAuth client ID**, **OAuth client
 secret** and **Tag**, and select **Connect** or **Save**. piqueld checks the

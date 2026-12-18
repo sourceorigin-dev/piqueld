@@ -32,12 +32,12 @@ so you can give it its own tags and access rules.
 
 ## Set it up
 
-For your own domain, add a DNS provider under **Settings** → **Integrations**.
+For your own domain, add a DNS provider under **Settings** → **Connections**.
 Choose [Cloudflare](cloudflare.md#set-it-up) or [OVH](ovh.md#set-it-up).
 Then choose how to sign in the apps node.
 
-- **Interactive login.** In **Settings** → **General** → **Ingress**, turn on
-  **Private traffic**. Public traffic can stay off. Under **Integrations** →
+- **Interactive login.** In **Settings** → **Networking** → **Ingress**, turn on
+  **Private traffic**. Public traffic can stay off. Under **Connections** →
   **Tailscale**, select **Log in the apps node** and follow the
   link. You can also [turn it on with the CLI](../operations/settings.md#serve-deployed-routes)
   and run `piquelctl tailnet status` for the link. Once signed in,
@@ -188,7 +188,7 @@ approvals alone. Ask its owner to [approve the apps node](#manage-services-by-ha
    permission to use it. If the policy restricts access, allow the intended
    clients to reach the Service on TCP 443.
 
-2. Open **Settings** → **Integrations** → **Tailscale**, select **Connect**
+2. Open **Settings** → **Connections** → **Tailscale**, select **Connect**
    or **Edit**, then **Log nodes in with an OAuth client**. Follow
    **Create an OAuth client** to the
    [OAuth clients page](https://login.tailscale.com/admin/settings/oauth).
@@ -223,7 +223,7 @@ approvals alone. Ask its owner to [approve the apps node](#manage-services-by-ha
 
    ![The Tailscale card with every capability ready, the dashboard node's address and the OAuth client's ID and tag](../../images/networking/tailnet-connected.png)
 
-4. In **Settings** → **General** → **Ingress**, turn on **Private traffic**.
+4. In **Settings** → **Networking** → **Ingress**, turn on **Private traffic**.
    You can also run these commands on the host.
 
    ```console
@@ -574,11 +574,11 @@ It prints the protocol and key exchange it negotiated, such as
   lacks the key exchange private routes require; see
   [Clients that can connect](#clients-that-can-connect).
 - **Private routes are `disabled`.** Check that **Private traffic** is on in
-  **Settings** → **General** → **Ingress**. If a switch is pinned, change the file and restart.
+  **Settings** → **Networking** → **Ingress**. If a switch is pinned, change the file and restart.
 - **`The apps node needs login`.** The node has no auth key, its auth key
   expired before its first login, or, without a tag, its node key
   [expired](https://tailscale.com/kb/1028/key-expiry). For manual login, use
-  **Log in the apps node** under **Settings** → **Integrations** →
+  **Log in the apps node** under **Settings** → **Connections** →
   **Tailscale** or run `piquelctl tailnet status`.
   For automatic login, check the OAuth client's tag and auth key scope.
 - **A route on a `ts.net` hostname is `failed` with `No Tailscale
@@ -588,7 +588,7 @@ It prints the protocol and key exchange it negotiated, such as
   piqueld asks again every minute, then less often, up to every ten minutes.
 - **A route on a `ts.net` hostname is `failed` with `Tailscale Service
   failed`, or `Tailscale Services API` is failing.** Check that the OAuth
-  client in **Settings** → **Integrations** → **Tailscale** (or
+  client in **Settings** → **Connections** → **Tailscale** (or
   `[ingress.private.services]`) has write access to **Services** and
   **Devices Core**. A client that can list Services can still lack permission
   to approve a host. For automatic login, check **Auth Keys** write access,

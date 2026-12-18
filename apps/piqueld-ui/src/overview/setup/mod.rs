@@ -71,18 +71,22 @@ macro_rules! setup_goals {
     };
 }
 
-/// The Settings tab holding the integrations.
-const INTEGRATIONS_TAB: &str = "/dashboard/settings?tab=integrations";
-/// Where the integrations are set up.
-const INTEGRATIONS: SetupPlace = SetupPlace::Dashboard(INTEGRATIONS_TAB);
+/// The Settings tab holding the ingress switches, addresses and certificate
+/// authority.
+const NETWORKING_TAB: &str = "/dashboard/settings?tab=networking";
+/// The Settings tab holding GitHub and the DNS providers.
+const CONNECTIONS_TAB: &str = "/dashboard/settings?tab=connections";
+/// Where traffic, addresses and certificates are set up.
+const NETWORKING: SetupPlace = SetupPlace::Dashboard(NETWORKING_TAB);
+/// Where GitHub and the DNS providers are set up.
+const CONNECTIONS: SetupPlace = SetupPlace::Dashboard(CONNECTIONS_TAB);
 
 setup_goals! {
-    Traffic => Ingress, "Route traffic", "traffic",
-        SetupPlace::Dashboard("/dashboard/settings?tab=general");
-    Dns => Dns, "DNS provider", "dns", INTEGRATIONS;
-    Certificates => Certificates, "Certificates", "certificates", INTEGRATIONS;
-    GithubApp => GithubApp, "GitHub App", "github-app", INTEGRATIONS;
-    WebhookHostname => WebhookHostname, "Webhook hostname", "webhook-hostname", INTEGRATIONS;
+    Traffic => Ingress, "Route traffic", "traffic", NETWORKING;
+    Dns => Dns, "DNS provider", "dns", CONNECTIONS;
+    Certificates => Certificates, "Certificates", "certificates", NETWORKING;
+    GithubApp => GithubApp, "GitHub App", "github-app", CONNECTIONS;
+    WebhookHostname => WebhookHostname, "Webhook hostname", "webhook-hostname", NETWORKING;
     Builder => Builder, "Build machine", "builder", SetupPlace::Guide("applications/build-machine");
     Telemetry => Telemetry, "Telemetry export", "telemetry", SetupPlace::Guide("operations/telemetry");
 }
@@ -95,7 +99,8 @@ impl SetupGoal {
         match self {
             Self::Builder => "/dashboard/builds",
             Self::Traffic | Self::Certificates | Self::Telemetry => "/dashboard/system",
-            Self::Dns | Self::GithubApp | Self::WebhookHostname => INTEGRATIONS_TAB,
+            Self::Dns | Self::GithubApp => CONNECTIONS_TAB,
+            Self::WebhookHostname => NETWORKING_TAB,
         }
     }
 

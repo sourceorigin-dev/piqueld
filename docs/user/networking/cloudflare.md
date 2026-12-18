@@ -39,7 +39,7 @@ encrypts it, and uses it at once, without a restart. Changing DNS providers
 needs the `settings:manage` [permission](../accounts/permissions.md#grants).
 
 1. In the dashboard, open **Settings** under System, then its
-   **Integrations** tab. In **DNS providers**,
+   **Connections** tab. In **DNS providers**,
    select **Add provider**.
 2. Enter a **Name**, such as `cloudflare`.
 3. To let piqueld manage your routes' DNS records, check **Create, update and
@@ -71,7 +71,7 @@ the same request is
 #### In the configuration file
 
 You can also define the provider in the configuration file. It appears as
-**Read-only** in **Settings → Integrations → DNS providers**. To change or
+**Read-only** in **Settings → Connections → DNS providers**. To change or
 remove it, edit the file and restart piqueld. You can still add and manage
 other accounts in the dashboard or with `piquelctl`.
 
@@ -169,7 +169,7 @@ Consider the trade-offs first:
    with **Account › Cloudflare Tunnel › Edit** on the account that owns
    your public routes' zones. Enable route records to automate the DNS step.
 2. Once you have created your account, open
-   **Settings → Integrations → Cloudflare Tunnel** and select
+   **Settings → Connections → Cloudflare Tunnel** and select
    **Connect tunnel**. Onboarding leaves public traffic off.
 3. Choose the provider. piqueld lists the accounts that own its zones.
    If several appear, choose the one to use. Check **Tunnel name**, then

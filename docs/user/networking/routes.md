@@ -41,7 +41,7 @@ Review existing public routes first. Turning public traffic on serves all
 deployed public routes, even ones deployed while it was off.
 
 To use a [Cloudflare Tunnel](cloudflare.md#create-the-tunnel), connect it
-from **Settings → Integrations**. That starts
+from **Settings → Connections**. That starts
 the gateway with both host ports closed. To listen on the host instead,
 follow these steps.
 
@@ -55,7 +55,7 @@ follow these steps.
    With a [Cloudflare Tunnel](cloudflare.md#serve-public-routes-through-a-cloudflare-tunnel),
    the gateway publishes neither port.
 
-3. In **Settings** → **General** → **Ingress**, turn on **Public traffic**. On the host
+3. In **Settings** → **Networking** → **Ingress**, turn on **Public traffic**. On the host
    you can also run `sudo piquelctl settings set ingress.public true`.
    [Daemon settings](../operations/settings.md#serve-deployed-routes)
    apply without a restart.

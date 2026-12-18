@@ -320,7 +320,7 @@ impl Ingress {
             message: if running {
                 "The apps node is on the tailnet and forwards to the private listener".into()
             } else if status.backend_state == BackendState::NeedsLogin {
-                "The apps node needs login: open Settings → Integrations → Tailscale".into()
+                "The apps node needs login: open Settings → Connections → Tailscale".into()
             } else if status.backend_state == BackendState::NeedsMachineAuth {
                 format!("The apps node {}", crate::tailnet::MACHINE_APPROVAL)
             } else {

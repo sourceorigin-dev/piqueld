@@ -497,7 +497,7 @@ Next, [create your account](first-account.md).
   system's certificate authorities, even for the socket. Install them (the
   `ca-certificates` package), or set `SSL_CERT_FILE` to a CA bundle.
 - **Connect is disabled in the Tailscale dialog.** In **Settings** under
-  **Integrations**, the **Tailscale** card names the program piqueld can't
+  **Connections**, the **Tailscale** card names the program piqueld can't
   run. [Install Tailscale](https://tailscale.com/download/linux) on the
   daemon's host and check that its service can run `tailscale` and
   `tailscaled` from its `PATH`. On NixOS, [update the flake and

@@ -39,12 +39,13 @@ test('networking', async ({ page, daemon, cli, passkeys }) => {
   // The Host tab stays in the page while hidden, and its settings name this
   // run's directories and port, never the same: leave them out.
   await rewrite(page, '/api/v1/system/configuration', data => { data.groups = {}; });
-  await page.goto('/dashboard/settings?tab=integrations');
+  await page.goto('/dashboard/settings?tab=connections');
   await card(page, 'DNS providers').getByRole('button', { name: 'Add provider' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add DNS provider' });
   await dialog.getByRole('textbox', { name: 'Name' }).fill('cloudflare');
   await shoot(page, 'networking/dns-provider');
   await page.keyboard.press('Escape');
+  await page.getByRole('tab', { name: 'Networking', exact: true }).click();
   await card(page, 'Addresses').getByRole('button', { name: 'Move', exact: true }).click();
   const move = page.getByRole('dialog', { name: 'Move the dashboard' });
   await move.getByText('Your own domain', { exact: true }).click();
@@ -94,10 +95,10 @@ test('networking', async ({ page, daemon, cli, passkeys }) => {
 test('tailnet connections', async ({ page, account }) => {
   void account;
   await rewrite(page, '/api/v1/system/configuration', data => { data.groups = {}; });
-  await page.goto('/dashboard/settings');
+  await page.goto('/dashboard/settings?tab=networking');
   const ingress = card(page, 'Ingress');
   await shoot(page, 'networking/ingress', ingress, ingress);
-  await page.getByRole('tab', { name: 'Integrations', exact: true }).click();
+  await page.getByRole('tab', { name: 'Connections', exact: true }).click();
   const tailscale = card(page, 'Tailscale');
   await tailscale.getByRole('button', { name: 'Connect' }).click();
   const dialog = page.getByRole('dialog', { name: 'Connect Tailscale' });

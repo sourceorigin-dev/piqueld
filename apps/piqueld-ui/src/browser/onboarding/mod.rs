@@ -531,10 +531,10 @@ fn NextSteps(
                 <div class="stack-sm">
                     <h3>"Serve apps on the internet"</h3>
                     <p class="hint">
-                        "Turn public traffic on or off in Settings, under General → Ingress for ports 80 and 443. Integrations connects a Cloudflare Tunnel and gives hosted AI agents such as claude.ai a public MCP hostname."
+                        "Turn public traffic on or off in Settings, under Networking → Ingress for ports 80 and 443. Networking also gives hosted AI agents such as claude.ai a public MCP hostname, and Connections links a Cloudflare Tunnel."
                     </p>
                     <div class="btn-group">
-                        <a class="btn btn-sm" href={super::github::SETTINGS} rel="external">
+                        <a class="btn btn-sm" href={super::settings::NETWORKING} rel="external">
                             "Open Settings"
                         </a>
                         {guide("networking/routes", "Routes guide")}

@@ -1,4 +1,4 @@
-import { test, expect, cancelDialog, confirmDialog, apiRequest } from '../fixtures.js';
+import { test, expect, cancelDialog, confirmDialog, apiRequest, card, invite, register } from '../fixtures.js';
 
 test('settings edit one value at a time and confirm shorter retention before saving', async ({ page, account }) => {
   void account;
@@ -88,28 +88,35 @@ test('settings edit one value at a time and confirm shorter retention before sav
   await seconds.fill('120');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(row('reconciliation.scan_interval_seconds')).toContainText('Default: 60');
+  const lifetime = await edit('Longest token lifetime (days)');
+  await expect(lifetime).toHaveValue('');
+  await lifetime.fill('30');
+  await lifetime.press('Enter');
+  await expect(row('auth.max_token_days')).toContainText('Default: No limit');
+  const general = page.getByRole('tabpanel', { name: 'General' });
+  await expect(general.getByRole('link', { name: 'Notifications', exact: true })).toHaveAttribute('href', '/dashboard/notifications');
+  await expect(general.getByRole('link', { name: 'Agents', exact: true })).toHaveAttribute('href', '/dashboard/agents');
+
+  await tab('Resources');
   const memory = await edit('Default memory (bytes)');
   await memory.fill('512M');
   await memory.press('Enter');
   await expect(dialog).toContainText('Enter a whole number of at least 1.');
   await memory.press('Escape');
+  await expect(row('build.unavailable')).toContainText('Applies only with a build machine');
+  const upload = row('snapshots.max_upload_bytes');
+  await expect(upload).toContainText('Set in the configuration file');
+  await expect(upload).toContainText('134217728');
+  await expect(upload.getByRole('button', { name: /^Edit/ })).toHaveCount(0);
 
+  await tab('Networking');
   const traffic = page.getByRole('switch', { name: 'Count traffic', exact: true });
   await row('ingress.traffic').getByText('Count traffic', { exact: true }).click();
   await expect(traffic).not.toBeChecked();
   await expect(row('ingress.traffic')).toContainText('Default: On');
   await page.getByRole('button', { name: 'Reset Count traffic to its default, On', exact: true }).click();
   await expect(traffic).toBeChecked();
-  const lifetime = await edit('Longest token lifetime (days)');
-  await expect(lifetime).toHaveValue('');
-  await lifetime.fill('30');
-  await lifetime.press('Enter');
-  await expect(row('auth.max_token_days')).toContainText('Default: No limit');
-  await expect(row('build.unavailable')).toContainText('Applies only with a build machine');
-  const upload = row('snapshots.max_upload_bytes');
-  await expect(upload).toContainText('Set in the configuration file');
-  await expect(upload).toContainText('134217728');
-  await expect(upload.getByRole('button', { name: /^Edit/ })).toHaveCount(0);
+  await expect(card(page, 'Addresses')).toBeVisible();
 
   await tab('Retention');
   await edit(name);
@@ -126,18 +133,23 @@ test('settings edit one value at a time and confirm shorter retention before sav
   await expect(page.getByRole('heading', { name: 'Server', exact: true })).toBeVisible();
 });
 
-test('GitHub sending the browser back opens the Integrations tab', async ({ page, account }) => {
+test('GitHub sending the browser back opens the Connections tab', async ({ page, account }) => {
   void account;
   // GitHub's return names no tab; the GitHub card, there only on
-  // Integrations, handles it and then names the tab in the address.
+  // Connections, handles it and then names the tab in the address.
   await page.goto('/dashboard/settings?installation_id=1');
-  await expect(page.getByRole('tab', { name: 'Integrations', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await expect(page).toHaveURL(/\/dashboard\/settings\?tab=integrations$/);
+  const connections = page.getByRole('tab', { name: 'Connections', exact: true });
+  await expect(connections).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/\/dashboard\/settings\?tab=connections$/);
   // Selecting the shown tab again keeps the card and what it says.
   const saved = page.getByText('Saved the repositories the GitHub App may read.');
   await expect(saved).toBeVisible();
-  await page.getByRole('tab', { name: 'Integrations', exact: true }).click();
+  await connections.click();
   await expect(saved).toBeVisible();
+  // Links to the tab's former name still open it.
+  await page.goto('/dashboard/settings?tab=integrations');
+  await expect(connections).toHaveAttribute('aria-selected', 'true');
+  await expect(card(page, 'GitHub')).toBeVisible();
 });
 
 test('saving a public hostname follows piqueld through its restart', async ({ page, account }) => {
@@ -169,7 +181,7 @@ test('saving a public hostname follows piqueld through its restart', async ({ pa
       },
     });
   });
-  await page.goto('/dashboard/settings?tab=integrations');
+  await page.goto('/dashboard/settings?tab=networking');
   await page.getByRole('button', { name: 'Set MCP hostname' }).click();
   await page.getByLabel('MCP hostname', { exact: true }).fill('mcp.example.com');
   await page.getByRole('button', { name: 'Save and restart', exact: true }).click();
@@ -201,7 +213,7 @@ test('Connect tunnel hides the previous account while another provider loads or 
     } });
   });
 
-  await page.goto('/dashboard/settings?tab=integrations');
+  await page.goto('/dashboard/settings?tab=connections');
   await page.getByRole('button', { name: 'Connect tunnel', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Connect Cloudflare Tunnel' });
   const create = dialog.getByRole('button', { name: 'Create and connect tunnel' });
@@ -211,4 +223,19 @@ test('Connect tunnel hides the previous account while another provider loads or 
   failLookup();
   await expect(dialog.getByText('Beta lookup failed')).toBeVisible();
   await expect(create).toHaveCount(0);
+});
+
+test('settings:manage without system:read offers only Networking and Connections', async ({ page, account }) => {
+  void account;
+  const link = await invite(page, [{ permission: 'settings:manage' }]);
+  await register(page, link, 'bob');
+  await page.goto('/dashboard/settings?tab=retention');
+  const tabs = page.getByRole('tablist', { name: 'Settings sections' }).getByRole('tab');
+  await expect(tabs).toHaveText(['Networking', 'Connections']);
+  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+  await expect(card(page, 'Addresses')).toBeVisible();
+  await expect(card(page, 'Ingress')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Connections', exact: true }).click();
+  await expect(page).toHaveURL(/tab=connections$/);
+  await expect(card(page, 'GitHub')).toBeVisible();
 });

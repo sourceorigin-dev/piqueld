@@ -43,7 +43,7 @@ GitHub creates the app in your browser, from the dashboard or from
 
 ### In the dashboard
 
-1. Open **Settings** under System, then its **Integrations** tab. The
+1. Open **Settings** under System, then its **Connections** tab. The
    **GitHub** card opens setup when you select **Connect GitHub**.
 
    ![The Connect GitHub dialog: account type, What it does with Repository access and Repository access and push delivery, and Create GitHub App](../../images/applications/github-create.png)
@@ -60,14 +60,14 @@ GitHub creates the app in your browser, from the dashboard or from
    named `piqueld-` followed by eight random characters. Select
    **Create GitHub App** there.
 
-5. GitHub sends you back to the **Integrations** tab, which says that the
+5. GitHub sends you back to the **Connections** tab, which says that the
    app is connected. Select **Choose repositories**.
 
    ![The GitHub card once the app is connected: Choose repositories and App settings buttons, the app piqueld-a1b2c3d4 owned by @example, repository access installed on example, push delivery receiving, the latest delivery delivered, and Turn off push delivery and Disconnect buttons](../../images/applications/github-connected.png)
 
 6. On GitHub, choose **All repositories**, or **Only select repositories**
    and the repositories piqueld may read, then select **Install**. GitHub
-   sends you back to the **Integrations** tab again.
+   sends you back to the **Connections** tab again.
 
 ### With piquelctl
 
@@ -103,7 +103,7 @@ instead.
 
 3. Open the `Install` address. Choose **All repositories**, or **Only select
    repositories** and the repositories piqueld may read, then select
-   **Install**. GitHub then opens the **Integrations** tab of the
+   **Install**. GitHub then opens the **Connections** tab of the
    dashboard's **Settings** page.
 
 ### Finish in the dashboard from another machine
@@ -115,7 +115,7 @@ machine, and waits there until the app is connected.
 
 ```console
 $ piquelctl github connect --dashboard --mode push
-Continue in a browser on any machine: https://piqueld.example.com/dashboard/settings?tab=integrations&github=connect&mode=push
+Continue in a browser on any machine: https://piqueld.example.com/dashboard/settings?tab=connections&github=connect&mode=push
 Select Create GitHub App there, then again on GitHub. piquelctl waits until the app is connected; if you stop it, `piquelctl github show` says whether it was.
 Connected GitHub App piqueld-3f9c2a1b of example.
 ```

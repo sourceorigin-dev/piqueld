@@ -645,6 +645,19 @@
         margin: 0;
     }
 
+    /* Where settings that aren't installation-wide live. */
+    .settings-elsewhere {
+        margin: 20px 0 0;
+        font-size: 13px;
+        color: var(--muted);
+    }
+
+    .settings-elsewhere a {
+        color: var(--ink);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+    }
+
     .field.list-search {
         width: min(280px, 100%);
         min-width: 0;

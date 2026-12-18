@@ -19,7 +19,7 @@ addresses or cookies; see [what is counted](#what-is-counted).
   [permission](../accounts/permissions.md#grants) on the application.
 
 piqueld counts traffic by default. To turn it off, clear **Count traffic**
-on the **General** tab of the dashboard's **Settings** page, or run on your
+on the **Networking** tab of the dashboard's **Settings** page, or run on your
 machine:
 
 ```console
@@ -106,7 +106,7 @@ to 10 seconds after the daemon is back. Docker keeps that log, capped at
 ## Troubleshooting
 
 - **The tab says piqueld isn't counting traffic.** Turn on **Count traffic**
-  on the **General** tab of the **Settings** page, and check that
+  on the **Networking** tab of the **Settings** page, and check that
   **Public traffic** or **Private traffic** is on there. Counts recorded before stay
   readable.
 - **Nothing appears.** New requests appear within a minute. Only routes to a

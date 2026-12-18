@@ -34,7 +34,7 @@ internet.
 
 ### In the dashboard
 
-1. Open **Settings**, then **Integrations**. The **Addresses** card shows
+1. Open **Settings**, then **Networking**. The **Addresses** card shows
    the dashboard's address.
 
 2. Select **Move** next to it, and choose **No domain**, **Tailscale** or

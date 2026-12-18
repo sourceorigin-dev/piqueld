@@ -151,7 +151,7 @@ notices, or use another ACME certificate authority.
 
 You need `settings:manage`. In the dashboard:
 
-1. Open **Settings**, then **Integrations**.
+1. Open **Settings**, then **Networking**.
 2. On the **Certificate authority** card, select **Change**.
 3. Enter the **Directory URL**, the HTTPS URL of the authority's ACME
    directory, and the **Email**, or leave **Email** empty for none.

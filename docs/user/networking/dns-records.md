@@ -15,7 +15,7 @@ pages describe.
 ## Set it up
 
 1. Let the provider manage records. In the dashboard, open **Settings**
-   under System, then its **Integrations** tab, and select **Edit** on the
+   under System, then its **Connections** tab, and select **Edit** on the
    provider in **DNS providers**. Check **Create, update and delete routes'
    DNS records in its zones**, and select **Save provider**. Or, with
    `piquelctl` (replacing `NAME` with the account's name, such as
@@ -68,7 +68,7 @@ public traffic on or off.
 
 In the dashboard:
 
-1. Open **Settings** under System, then its **Integrations** tab.
+1. Open **Settings** under System, then its **Networking** tab.
 2. In **Public addresses**, select **Change**.
 3. Type the addresses, separated by spaces or commas. Under the field,
    piqueld suggests the addresses this server reaches the internet from:

@@ -8,7 +8,7 @@ once, without restarting the daemon.
 The daemon's other settings describe its host, such as its listeners and its
 Docker socket. Those only change in its
 [configuration file](../reference/configuration.md), with a restart. The
-**Settings** page's **Integrations** tab lists all DNS providers. Select
+**Settings** page's **Connections** tab lists all DNS providers. Select
 **Add provider** to add an account. For named accounts, use **Edit** or
 **Delete** to change or remove them without a restart. See
 [Cloudflare](../networking/cloudflare.md#set-it-up) and
@@ -16,12 +16,12 @@ Docker socket. Those only change in its
 order of [`[[dns.providers]]`](../reference/configuration.md#dns-providers)
 in the configuration file. Edit the file and restart piqueld to change them.
 
-The **Integrations** tab can create, import and disconnect a
+The **Connections** tab can create, import and disconnect a
 [Cloudflare Tunnel](../networking/cloudflare.md#create-the-tunnel) for all
 public routes. It can also connect, rename and disconnect piqueld's
 [tailnet node](../reference/configuration.md#tailnet-node) and connect a
 [Tailscale Services](../networking/private-routes.md#use-a-tailscale-service-instead-of-a-domain)
-OAuth client without a restart. It also sets the
+OAuth client without a restart. The **Networking** tab sets the
 [public MCP hostname](../networking/mcp.md#set-it-up), which restarts piqueld. The
 configuration file can also pin a daemon setting; see
 [pin a setting in the configuration file](#pin-a-setting-in-the-configuration-file).
@@ -29,18 +29,29 @@ configuration file can also pin a daemon setting; see
 ## Before you start
 
 - Reading the daemon settings and host configuration needs `system:read`.
-  With only `settings:manage`, **Settings** opens directly to **Integrations**.
-  You can manage the connections and addresses there.
+  With only `settings:manage`, **Settings** shows only its **Networking** and
+  **Connections** tabs, where you manage the addresses and connections.
 - Changing them needs `settings:manage`. It can shorten how long the audit
   trail is kept, so granting it needs a recent passkey sign-in, like
   `accounts:manage`; see [permissions](../accounts/permissions.md).
 
 ## See the settings
 
-In the dashboard, open **Settings** under System. Its **Retention** tab holds
-the daemon settings that keep history and images, which keeping less deletes,
-and its **General** tab the others. Select **Find settings** to filter the
-current tab by name, section or key. Escape clears the search.
+In the dashboard, open **Settings** under System. Its tabs group the daemon
+settings with what they affect:
+
+- **General**: **Updates**, **Authentication** and **Reconciliation**, with
+  links to the Notifications and Agents pages.
+- **Networking**: **Ingress**, with the dashboard, MCP and webhook addresses,
+  the public addresses and the certificate authority.
+- **Connections**: GitHub, DNS providers, Cloudflare Tunnel and Tailscale.
+- **Resources**: **Builds**, **Previews** and **Local snapshots**.
+- **Retention**: the settings that keep history and images, which keeping
+  less deletes: **History**, **Build output** and **Images**.
+- **Host**: the host's settings, read-only.
+
+On **General**, **Resources** and **Retention**, select **Find settings** to
+filter the tab by name, section or key. Escape clears the search.
 Each section of daemon settings, such as
 **History** or **Previews**, lists the name, key and current value of
 each setting. Hover over the question mark, focus it or tap it to see what
@@ -48,8 +59,6 @@ the setting does. Escape hides the explanation. Changed values show their
 default and a reset button.
 
 ![Retention settings after saving Application events (days) at 30, with its default of 90 and a reset button](../../images/operations/settings.png)
-
-The **Host** tab shows the host's settings, read-only.
 
 On your machine, `piquelctl settings` lists the same, with where each value
 comes from:
@@ -158,7 +167,7 @@ piqueld attaches the applications to the gateway network. Turning a switch
 off stops that kind of route and keeps it saved. With both off, piqueld also
 removes its managed DNS records and managed Tailscale Services.
 
-1. Open **Settings** → **General** → **Ingress** and turn on **Public
+1. Open **Settings** → **Networking** → **Ingress** and turn on **Public
    traffic**, **Private traffic**, or both. Public traffic uses ports 80 and
    443 unless a [Cloudflare Tunnel](../networking/cloudflare.md) is
    selected.

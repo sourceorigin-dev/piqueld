@@ -278,8 +278,8 @@ that only changes a secret.
 A deployment that has to build fails with `builder_unavailable`, as it does
 while the registry is off. Deploy it again once both are back, or build on
 the host instead, where builds compete with your applications: set **While
-the build machine is unreachable** to `local` on the dashboard's **Settings**
-page, or run on your machine:
+the build machine is unreachable** to `local` on the **Resources** tab of
+the dashboard's **Settings** page, or run on your machine:
 
 ```console
 piquelctl settings set build.unavailable local

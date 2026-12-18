@@ -28,7 +28,7 @@ access you choose. You never copy a token.
 
 1. Set the MCP hostname, which piqueld applies by restarting. Setting it
    needs `settings:manage`. On the dashboard's **Settings** page, open the
-   **Integrations** tab and select **Set MCP hostname** on the **Addresses**
+   **Networking** tab and select **Set MCP hostname** on the **Addresses**
    card. Enter the hostname and select **Save and restart**. The dashboard
    shows the restart's progress and reconnects once piqueld is back. The
    **Change** and **Remove** buttons next to it change or remove it later.
@@ -169,7 +169,7 @@ works again as soon as you do.
 
 ## Check that it works
 
-The **Addresses** card, on the **Integrations** tab of the dashboard's
+The **Addresses** card, on the **Networking** tab of the dashboard's
 **Settings** page, shows the
 addresses piqueld serves. Or show them with the CLI:
 

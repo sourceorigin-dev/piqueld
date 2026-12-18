@@ -44,7 +44,7 @@ providers needs the `settings:manage`
 [permission](../accounts/permissions.md#grants).
 
 1. In the dashboard, open **Settings** under System, then its
-   **Integrations** tab. In **DNS providers**,
+   **Connections** tab. In **DNS providers**,
    select **Add provider**.
 2. Enter a **Name**, such as `ovh`.
 3. To let piqueld manage your routes' DNS records, check **Create, update and
@@ -76,7 +76,7 @@ same request is [`PUT /api/v1/system/dns/providers/{name}`](../reference/api.md)
 ### In the configuration file
 
 You can also define the provider in the configuration file. It appears as
-**Read-only** in **Settings → Integrations → DNS providers**. To change or
+**Read-only** in **Settings → Connections → DNS providers**. To change or
 remove it, edit the file and restart piqueld. You can still add and manage
 other accounts in the dashboard or with `piquelctl`.
 

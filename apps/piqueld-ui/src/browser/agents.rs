@@ -533,7 +533,7 @@ fn OAuthSetupStep(
                 None => view! {
                     <div class="stack-sm">
                         <Show when={move || manage.get()} fallback={move || view! {
-                            {Tone::Info.notice("Ask an administrator to set the public MCP hostname under Settings, Integrations, Addresses.")}
+                            {Tone::Info.notice("Ask an administrator to set the public MCP hostname under Settings, Networking, Addresses.")}
                             {super::ui::guide("networking/mcp", "Public MCP setup")}
                         }}>
                             <super::addresses::Addresses />

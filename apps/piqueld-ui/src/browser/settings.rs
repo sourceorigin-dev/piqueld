@@ -1,5 +1,5 @@
-//! The `/dashboard/settings` page groups daemon settings into General and Retention tabs.
-//! It also shows integrations and read-only host settings.
+//! The `/dashboard/settings` page: the installation's settings in General,
+//! Networking, Connections, Resources, Retention and Host tabs.
 use super::github::{self, GithubCard};
 use super::management::remember_tab;
 use super::observability::Refresh;
@@ -11,6 +11,7 @@ use super::{ClientErrorExt, UserError, access::can, live_row};
 use crate::application::{Tab, named_tab};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use leptos_router::components::A;
 use leptos_router::hooks::use_query_map;
 use piqueld_client::{
     Client, ClientError,
@@ -25,10 +26,28 @@ use std::time::Duration;
 /// How often the page reads the settings again, for changes made elsewhere.
 const REFRESH: Duration = Duration::from_secs(30);
 
-/// Tabs of the `/settings` page.
-const SETTINGS_TABS: [Tab; 4] = [Tab::General, Tab::Retention, Tab::Integrations, Tab::Host];
+/// Tabs of the `/settings` page, for an account with `system:read`.
+const SETTINGS_TABS: [Tab; 6] = [
+    Tab::General,
+    Tab::Networking,
+    Tab::Connections,
+    Tab::Resources,
+    Tab::Retention,
+    Tab::Host,
+];
 
-/// Shows only integrations to managers without access to the host configuration.
+/// Tabs of the `/settings` page for a manager without `system:read`.
+const MANAGER_TABS: [Tab; 2] = [Tab::Networking, Tab::Connections];
+
+/// The settings tab holding the ingress switches and the dashboard, MCP and
+/// webhook addresses.
+pub(super) const NETWORKING: &str = "/dashboard/settings?tab=networking";
+
+/// The `?tab=` that also opens the Connections tab.
+const FORMER_CONNECTIONS: &str = "integrations";
+
+/// Shows every tab with `system:read`, else Networking and Connections to
+/// managers.
 #[component]
 pub(super) fn SettingsPage() -> impl IntoView {
     let readable = can(Permission::Global(GlobalPermission::SystemRead));
@@ -42,80 +61,115 @@ pub(super) fn SettingsPage() -> impl IntoView {
         </PageHeader>
         <Show when={move || readable.get()} fallback={move || view! {
             <Show when={move || manage.get()}>
-                <h2>"Integrations"</h2>
-                <Integrations />
+                <SettingsTabs tabs={&MANAGER_TABS} daemon={None} />
             </Show>
         }}>
-            <SettingsTabs />
+            <SettingsTabs tabs={&SETTINGS_TABS} daemon={Some(Daemon::new())} />
         </Show>
     }
 }
 
-/// Integration cards shared by the standalone view and the Integrations tab.
+/// The `tabs` of the `/settings` page, opening the one `?tab=` names, or
+/// Connections for `?tab=integrations` and when GitHub sends the browser
+/// back. The `daemon` settings, `None` without `system:read`, stay on the
+/// page while another tab is shown; the cards that poll are there only
+/// while their tab is.
 #[component]
-fn Integrations() -> impl IntoView {
+fn SettingsTabs(tabs: &'static [Tab], daemon: Option<Daemon>) -> impl IntoView {
+    let query = use_query_map().get_untracked();
+    let requested = query.get("tab");
+    let set = TabSet::new(
+        "Settings sections",
+        RwSignal::new(
+            if github::Return::parse(&query).is_some()
+                || requested.as_deref() == Some(FORMER_CONNECTIONS)
+            {
+                Tab::Connections
+            } else {
+                named_tab(tabs, requested.as_deref())
+            },
+        ),
+    );
+    remember_tab(set.selected);
+    let shown = move |tab: Tab, cards: fn() -> AnyView| {
+        view! { <Show when={move || set.selected.get() == tab}>{cards()}</Show> }
+    };
+    let cards = move |tab: Tab, description: &'static str| {
+        daemon.map(|daemon| daemon.searchable(tab, description))
+    };
+    let panel = move |tab: Tab| -> AnyView {
+        match tab {
+            Tab::General => view! {
+                {cards(tab, "Daemon settings apply as soon as they are saved.")}
+                {elsewhere()}
+            }
+            .into_any(),
+            Tab::Networking => view! {
+                {lead("How piqueld serves routes, and the addresses of its dashboard, MCP endpoint and webhooks.")}
+                <div class="stack">
+                    {daemon.map(|daemon| daemon.cards(tab, RwSignal::new(String::new())))}
+                    {shown(tab, || view! {
+                        <div class="stack connections">
+                            <super::addresses::Addresses />
+                            <super::public_dns::PublicAddresses />
+                            <super::acme::CertificateAuthority />
+                        </div>
+                    }.into_any())}
+                </div>
+            }
+            .into_any(),
+            Tab::Connections => view! {
+                {lead("The accounts piqueld uses at GitHub, DNS providers, Cloudflare and Tailscale.")}
+                {shown(tab, || view! {
+                    <div class="stack connections">
+                        <GithubCard />
+                        <super::dns::DnsProviders />
+                        <super::tunnel::Tunnel />
+                        <super::tailnet::Tailscale />
+                    </div>
+                }.into_any())}
+            }
+            .into_any(),
+            Tab::Resources => cards(
+                tab,
+                "How many builds run at once, how many previews exist and what they use, and the largest upload.",
+            )
+            .into_any(),
+            Tab::Retention => cards(
+                tab,
+                "Shorter retention deletes older history, build output and images after confirmation.",
+            )
+            .into_any(),
+            Tab::Host => daemon
+                .map(|daemon| {
+                    view! {
+                        {lead(
+                            "Set in the daemon's configuration file, read-only here. A change needs a restart.",
+                        )}
+                        {daemon.status()}
+                        {move || daemon.host()}
+                    }
+                })
+                .into_any(),
+            _ => ().into_any(),
+        }
+    };
     view! {
-        <div class="stack connections">
-            <GithubCard />
-            <super::addresses::Addresses />
-            <super::dns::DnsProviders />
-            <super::public_dns::PublicAddresses />
-            <super::acme::CertificateAuthority />
-            <super::tunnel::Tunnel />
-            <super::tailnet::Tailscale />
-        </div>
+        {set.bar(tabs, None)}
+        {tabs.iter().map(|&tab| set.panel(tab, panel(tab))).collect_view()}
     }
 }
 
-/// `/settings` page, opening the tab `?tab=` names, or Integrations when
-/// GitHub sends the browser back. The daemon settings stay on the page while
-/// another tab is shown, so a number being typed keeps its field; the
-/// integrations, which poll, are only there while their tab is.
-#[component]
-fn SettingsTabs() -> impl IntoView {
-    let daemon = Daemon::new();
-    let query = use_query_map().get_untracked();
-    let tabs = TabSet::new(
-        "Settings sections",
-        RwSignal::new(if github::Return::parse(&query).is_some() {
-            Tab::Integrations
-        } else {
-            named_tab(&SETTINGS_TABS, query.get("tab").as_deref())
-        }),
-    );
-    remember_tab(tabs.selected);
+/// Links to the Notifications and Agents pages.
+fn elsewhere() -> impl IntoView {
     view! {
-        {tabs.bar(&SETTINGS_TABS, None)}
-        {tabs
-            .panel(
-                Tab::General,
-                daemon.cards(Tab::General, "Daemon settings apply as soon as they are saved."),
-            )}
-        {tabs
-            .panel(
-                Tab::Retention,
-                daemon.cards(Tab::Retention, "Shorter retention deletes older history, build output and images after confirmation."),
-            )}
-        {tabs
-            .panel(
-                Tab::Integrations,
-                view! {
-                    <Show when={move || tabs.selected.get() == Tab::Integrations}>
-                        <Integrations />
-                    </Show>
-                },
-            )}
-        {tabs
-            .panel(
-                Tab::Host,
-                view! {
-                    {lead(
-                        "Set in the daemon's configuration file, read-only here. A change needs a restart.",
-                    )}
-                    {daemon.status()}
-                    {move || daemon.host()}
-                },
-            )}
+        <p class="settings-elsewhere">
+            "Notification destinations and agents have their own pages: "
+            <A href="/dashboard/notifications">"Notifications"</A>
+            " and "
+            <A href="/dashboard/agents">"Agents"</A>
+            "."
+        </p>
     }
 }
 
@@ -180,12 +234,23 @@ impl Daemon {
         }
     }
 
-    /// A card for each section of daemon settings: those keeping history
-    /// or images on [`Tab::Retention`], else the others.
-    fn cards(self, tab: Tab, description: &'static str) -> impl IntoView {
-        let retention = tab == Tab::Retention;
+    /// [`Self::cards`] for `tab`, under `description` and a search that
+    /// filters them.
+    fn searchable(self, tab: Tab, description: &'static str) -> impl IntoView {
         let query = RwSignal::new(String::new());
-        let groups = Memo::new(move |_| sections(self.settings.get(), retention));
+        view! {
+            <div class="settings-tools">
+                {lead(description)}
+                <super::ui::Search label="Find settings" hint="Name, section or key" query={query} />
+            </div>
+            {self.cards(tab, query)}
+        }
+    }
+
+    /// A card for each section of daemon settings on `tab`, showing the
+    /// settings `query` matches.
+    fn cards(self, tab: Tab, query: RwSignal<String>) -> impl IntoView {
+        let groups = Memo::new(move |_| sections(self.settings.get(), tab));
         let matches = move |setting: &Setting| {
             query.with(|query| {
                 query.is_empty()
@@ -203,10 +268,6 @@ impl Daemon {
             })
         };
         view! {
-            <div class="settings-tools">
-                {lead(description)}
-                <super::ui::Search label="Find settings" hint="Name, section or key" query={query} />
-            </div>
             {self.status()}
             <div class="stack">
                 {move || no_matches().then(|| empty("No settings match this search."))}
@@ -270,10 +331,9 @@ impl Daemon {
     }
 }
 
-/// The daemon settings by section, in the order the daemon lists them: the
-/// sections with a setting that keeps history or images when `retention`,
-/// else the others.
-fn sections(settings: Vec<Setting>, retention: bool) -> Vec<(String, Vec<Setting>)> {
+/// The daemon settings on `tab` by section, in the order the daemon lists
+/// them.
+fn sections(settings: Vec<Setting>, tab: Tab) -> Vec<(String, Vec<Setting>)> {
     let mut sections: Vec<(String, Vec<Setting>)> = Vec::new();
     for setting in settings {
         match sections.last_mut() {
@@ -281,10 +341,26 @@ fn sections(settings: Vec<Setting>, retention: bool) -> Vec<(String, Vec<Setting
             _ => sections.push((setting.section.clone(), vec![setting])),
         }
     }
-    sections.retain(|(_, settings)| {
-        settings.iter().any(|setting| setting.prunes.is_some()) == retention
-    });
+    sections.retain(|(_, settings)| section_tab(settings) == tab);
     sections
+}
+
+/// The tab of a section of daemon settings: Retention for one with a
+/// setting that keeps history or images, else by the key's section,
+/// General for any the page doesn't place.
+fn section_tab(settings: &[Setting]) -> Tab {
+    if settings.iter().any(|setting| setting.prunes.is_some()) {
+        return Tab::Retention;
+    }
+    match settings
+        .first()
+        .and_then(|setting| setting.key.split_once('.'))
+        .map(|(section, _)| section)
+    {
+        Some("ingress") => Tab::Networking,
+        Some("build" | "previews" | "snapshots") => Tab::Resources,
+        _ => Tab::General,
+    }
 }
 
 /// A setting's value as people read it: `No limit` for `null`, `On` or
