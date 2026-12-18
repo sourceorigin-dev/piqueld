@@ -303,6 +303,15 @@ pub struct NotificationDestination {
     pub name: DestinationName,
     /// What it receives and how.
     pub settings: DestinationSettings,
+    /// Whether the daemon's configuration file declares it: only the file
+    /// changes it.
+    #[serde(default)]
+    pub configured: bool,
+    /// Whether a destination of the same name set through the API is kept,
+    /// unused, while the file declares this one. It receives again once the
+    /// file no longer does, and deleting this destination deletes it.
+    #[serde(default)]
+    pub overrides_stored: bool,
     /// Creation timestamp.
     pub created_at_ms: i64,
     /// Last change timestamp.
@@ -321,6 +330,30 @@ pub struct DestinationRequest {
     /// recoveries of failures sent before are never sent to it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+}
+
+impl DestinationRequest {
+    /// Whether `url` can be a destination's: HTTPS, or HTTP to a loopback
+    /// address, with a host and no user information or fragment.
+    #[must_use]
+    pub fn accepts_url(url: &str) -> bool {
+        let Ok(parsed) = url::Url::parse(url) else {
+            return false;
+        };
+        let loopback_http = parsed.scheme() == "http"
+            && parsed.host_str().is_some_and(|host| {
+                host == "localhost"
+                    || host
+                        .trim_matches(['[', ']'])
+                        .parse::<std::net::IpAddr>()
+                        .is_ok_and(|ip| ip.is_loopback())
+            });
+        (parsed.scheme() == "https" || loopback_http)
+            && parsed.host_str().is_some()
+            && parsed.username().is_empty()
+            && parsed.password().is_none()
+            && parsed.fragment().is_none()
+    }
 }
 
 impl std::fmt::Debug for DestinationRequest {

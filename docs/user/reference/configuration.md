@@ -794,6 +794,37 @@ discovery, and the traffic socket the gateway writes its access log to.
 See [Serving an application over HTTPS](../networking/routes.md) for route
 status, and [managing DNS records](../networking/dns-records.md) for DNS.
 
+## Notification destinations
+
+Each `[[notifications.destinations]]` table declares a
+[notification destination](../operations/notifications.md). Its webhook URL
+is read from `url_file`, a credential file, when piqueld starts, and stored
+encrypted like a destination added in the dashboard.
+
+```toml
+[[notifications.destinations]]
+name = "ops"                         # 1–64 lowercase letters, digits and dashes
+kind = "discord"                     # json (default), discord or slack
+url_file = "ops-webhook"             # HTTPS, or HTTP to a loopback address
+enabled = true                       # optional, true by default
+categories = ["build_failures", "deployment_failures", "recovery"]
+messages = { build_failures = "<@&123456789>" } # optional, by category
+applications = ["app-0193c2…"]       # optional, by ID; every application by default
+previews = false                     # optional, false by default
+```
+
+Leaving out `categories` receives every category but
+`deployment_succeeded`. Leaving out `applications` receives every
+application, and `applications = []` only daemon-wide notifications. An
+application ID that doesn't exist when piqueld starts is left out, with a
+warning in its log.
+
+Each table pins the destination of its name. The API refuses to change it
+with 409 `integration_pinned`. A destination of the same name stored through
+the API is kept, receives nothing, and can still be deleted. It receives
+again from the next event once the file no longer declares the name. A
+changed URL counts as a new receiver, as it does through the API.
+
 ## DNS providers
 
 `[[dns.providers]]` lists DNS provider accounts. piqueld uses them to obtain

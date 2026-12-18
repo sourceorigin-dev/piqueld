@@ -95,10 +95,17 @@ fn Destinations(
         let name = destination.name.to_string();
         let (test, remove) = (name.clone(), name.clone());
         let settings = destination.settings.clone();
+        let (configured, stored) = (destination.configured, destination.overrides_stored);
+        let source = match (configured, stored) {
+            (false, _) => None,
+            (true, false) => Some("Set in the configuration file"),
+            (true, true) => Some("Set in the configuration file, over a saved destination"),
+        };
         view! {
             <tr>
                 <td>
                     <strong>{name.clone()}</strong>
+                    {source.map(|source| view! { <div class="muted">{source}</div> })}
                 </td>
                 <td>{settings.kind.to_string()}</td>
                 <td>
@@ -146,17 +153,25 @@ fn Destinations(
                             >
                                 "Test"
                             </button>
-                            <button
-                                type="button"
-                                class="btn btn-sm"
-                                disabled={move || outcome.busy.get()}
-                                on:click={
-                                    let destination = destination.clone();
-                                    move |_| edit(Some(destination.clone()))
-                                }
-                            >
-                                "Edit"
-                            </button>
+                            {(!configured)
+                                .then(|| {
+                                    view! {
+                                <button
+                                    type="button"
+                                    class="btn btn-sm"
+                                    disabled={move || outcome.busy.get()}
+                                    on:click={
+                                        let destination = destination.clone();
+                                        move |_| edit(Some(destination.clone()))
+                                    }
+                                >
+                                    "Edit"
+                                </button>
+                                    }
+                                })}
+                            {(!configured || stored)
+                                .then(|| {
+                                    view! {
                             <button
                                 type="button"
                                 class="btn btn-ghost btn-sm"
@@ -164,9 +179,15 @@ fn Destinations(
                                 on:click={
                                     let name = remove.clone();
                                     move |_| {
-                                        let message = format!(
-                                            "Delete {name}? Its pending deliveries are cancelled.",
-                                        );
+                                        let message = if configured {
+                                            format!(
+                                                "Delete the destination saved as {name}? The configuration file's stays in use.",
+                                            )
+                                        } else {
+                                            format!(
+                                                "Delete {name}? Its pending deliveries are cancelled.",
+                                            )
+                                        };
                                         let name = name.clone();
                                         confirm("Delete destination", message, move || {
                                             outcome.run(
@@ -182,8 +203,10 @@ fn Destinations(
                                     }
                                 }
                             >
-                                "Delete"
+                                {if configured { "Delete saved" } else { "Delete" }}
                             </button>
+                                    }
+                                })}
                         </span>
                     </Show>
                 </td>

@@ -63,8 +63,20 @@ impl<P> Integration<P> {
     ///
     /// # Errors
     /// [`ApplicationError::IntegrationPinned`] while pinned.
-    pub(crate) const fn require_unpinned(&self) -> Result<(), ApplicationError> {
-        if self.is_pinned() {
+    pub(crate) fn require_unpinned(&self) -> Result<(), ApplicationError> {
+        self.require_unpinned_where(|_| true)
+    }
+
+    /// Refuses a change to what the file's section pins, by `pins`, such as
+    /// one named entry of a list.
+    ///
+    /// # Errors
+    /// [`ApplicationError::IntegrationPinned`] while `pins` holds of the pin.
+    pub(crate) fn require_unpinned_where(
+        &self,
+        pins: impl FnOnce(&P) -> bool,
+    ) -> Result<(), ApplicationError> {
+        if self.pin.as_ref().is_some_and(pins) {
             return Err(ApplicationError::IntegrationPinned(self.name));
         }
         Ok(())

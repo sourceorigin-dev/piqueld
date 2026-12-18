@@ -35,7 +35,8 @@ pub(crate) enum NotificationCommand {
     /// Options you omit keep the current settings. A new destination needs
     /// `--url-file` or `--url-stdin`. It receives every category but
     /// `deployment_succeeded`, about every application, without previews.
-    /// Changing its URL or kind cancels its pending deliveries. Needs
+    /// Changing its URL or kind cancels its pending deliveries. A destination
+    /// the daemon's configuration file declares can't be changed. Needs
     /// `notifications:manage`.
     Set(SetArgs),
     /// Send a test notification to a destination now.
@@ -48,7 +49,9 @@ pub(crate) enum NotificationCommand {
     },
     /// Delete a notification destination and cancel its pending deliveries.
     ///
-    /// The delivery history keeps its name. Needs `notifications:manage`.
+    /// The delivery history keeps its name. A destination the daemon's
+    /// configuration file declares stays: this deletes only the one of its
+    /// name stored before. Needs `notifications:manage`.
     Delete {
         /// Destination name.
         name: String,
@@ -346,6 +349,16 @@ report!(DestinationsReport<'_> as [NotificationDestination] = destinations, self
                 if settings.enabled { "enabled" } else { "disabled" }
             ),
         )?;
+        if destination.configured {
+            out.label(
+                "  Source",
+                if destination.overrides_stored {
+                    "configuration file, over a stored destination"
+                } else {
+                    "configuration file"
+                },
+            )?;
+        }
         let applications = match &settings.applications {
             ApplicationSelection::All => "all".to_owned(),
             ApplicationSelection::Only(ids) if ids.is_empty() => "none".to_owned(),
