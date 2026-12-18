@@ -31,7 +31,9 @@ impl<D: DockerApi> Controller<D> {
         tracing::info!("operation started");
         let result = {
             let _in_use = self.images_in_use().await;
-            self.run_operation_inner(operation, cancellation).await
+            let inner: futures_util::future::BoxFuture<'_, _> =
+                Box::pin(self.run_operation_inner(operation, cancellation));
+            inner.await
         };
         self.images.request_cleanup();
         {
