@@ -473,9 +473,18 @@ impl<D: DockerApi> Controller<D> {
             )
         );
         if Self::failure(latest) == Some(DiagnosticCode::PortInUse)
-            && Box::pin(self.check_ports(&plan, &observed)).await.is_err()
+            && let Some(target) = target
+            && !application.delete_intent()
         {
-            return Ok(());
+            let running = PlanRequest::Reconcile {
+                desired: self.runtime_target(target, &[], &observed, false).await?,
+            };
+            if Box::pin(self.check_ports(&Plan::from_request(&running, &observed), &observed))
+                .await
+                .is_err_and(|error| error.diagnostic_code() == DiagnosticCode::PortInUse)
+            {
+                return Ok(());
+            }
         }
         if (latest.state == OperationState::Succeeded && plan.requires_execution()) || was_blocked {
             if running {
@@ -515,7 +524,7 @@ impl<D: DockerApi> Controller<D> {
     /// any, as `observed` shows the runtime. A failed job or a cancellation
     /// ends the deployment once no job container can still be running, and so
     /// does a failure whose own plan a conflict blocks, which only an operator
-    /// resolves. A deployment whose job that stops services succeeded stays
+    /// resolves, or a host port in use. A deployment whose job that stops services succeeded stays
     /// stopped until it continues, as those services would run against data in
     /// the new format. Other failures are retried, so restoring the active
     /// target meanwhile would only churn their prerequisites.
@@ -530,7 +539,8 @@ impl<D: DockerApi> Controller<D> {
         let ended = operation.state == OperationState::Cancelled
             || Self::job_failed(operation)
             || (operation.state == OperationState::Failed
-                && self.conflict_blocks(&prepared, observed).await?
+                && (Self::failure(operation) == Some(DiagnosticCode::PortInUse)
+                    || self.conflict_blocks(&prepared, observed).await?)
                 && !self.migrated_while_stopped(operation, &prepared).await?);
         let stopping = ended
             && !self

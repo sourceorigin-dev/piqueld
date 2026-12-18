@@ -140,7 +140,9 @@ Port: 465 to stalwart:465: not granted; `env ports` grants it
 | `unused` | Granted, but no deployed service declares it |
 
 A port Docker still publishes shows as `serving` or `down` until Docker stops
-publishing it, such as in the seconds after you revoke it. The dashboard shows
+publishing it, such as in the seconds after you revoke it. While an update
+moves a service to another port, the states can lag for the seconds its old
+container takes to stop. The dashboard shows
 the same states on the **Host ports** card.
 
 Then connect from a machine outside the host's network, such as a phone on
@@ -203,10 +205,11 @@ security group or firewall as well.
 
 **The deployment fails with `port_in_use`.** Another program, container or
 service on the host already listens on the port. piqueld checks before it
-changes the service, so the service keeps the ports it had, and an environment
-with automatic rollback returns to its previous deployment. Stop the other
-listener, or publish another port, then deploy again. piqueld also retries
-on its next full scan, so the port opens once it is free.
+changes the service, so the service keeps the ports it had. Stop the other
+listener, or publish another port. An environment with automatic rollback
+returns to its previous deployment: deploy again once the port is free.
+Otherwise piqueld retries on its next full scan, so the port opens once it is
+free.
 
 **A deployment that moves a port to another service times out.** Before a
 [job](../reference/manifest.md#jobs) runs, piqueld starts the services it
