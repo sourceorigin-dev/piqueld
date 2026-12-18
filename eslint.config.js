@@ -32,7 +32,10 @@ export default defineConfig(
     },
     rules: {
       eqeqeq: "error",
-      "@eslint-community/eslint-comments/require-description": "error",
+      "@eslint-community/eslint-comments/require-description": [
+        "error",
+        { ignore: ["eslint-enable"] },
+      ],
       "@typescript-eslint/ban-ts-comment": [
         "error",
         { "ts-expect-error": "allow-with-description", minimumDescriptionLength: 10 },
