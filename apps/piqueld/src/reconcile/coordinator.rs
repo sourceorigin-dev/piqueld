@@ -455,6 +455,23 @@ impl<D: DockerApi> Controller<D> {
         if prepared.is_none() && !application.delete_intent() {
             return Ok(());
         }
+        if Self::failure(latest) == Some(DiagnosticCode::PortInUse)
+            && let Some(target) = target
+            && !application.delete_intent()
+        {
+            if self.store.is_stopped(application.id()).await? {
+                return Ok(());
+            }
+            let running = PlanRequest::Reconcile {
+                desired: self.runtime_target(target, &[], &observed, false).await?,
+            };
+            if Box::pin(self.check_ports(&Plan::from_request(&running, &observed), &observed))
+                .await
+                .is_err_and(|error| error.diagnostic_code() == DiagnosticCode::PortInUse)
+            {
+                return Ok(());
+            }
+        }
         if !plan.requires_execution()
             && !application.delete_intent()
             && !Self::failure_outlives_converged_plan(latest)
@@ -473,23 +490,6 @@ impl<D: DockerApi> Controller<D> {
                     | DiagnosticCode::PlanBlocked
             )
         );
-        if Self::failure(latest) == Some(DiagnosticCode::PortInUse)
-            && let Some(target) = target
-            && !application.delete_intent()
-        {
-            if self.store.is_stopped(application.id()).await? {
-                return Ok(());
-            }
-            let running = PlanRequest::Reconcile {
-                desired: self.runtime_target(target, &[], &observed, false).await?,
-            };
-            if Box::pin(self.check_ports(&Plan::from_request(&running, &observed), &observed))
-                .await
-                .is_err_and(|error| error.diagnostic_code() == DiagnosticCode::PortInUse)
-            {
-                return Ok(());
-            }
-        }
         if (latest.state == OperationState::Succeeded && plan.requires_execution()) || was_blocked {
             if running {
                 return Box::pin(self.run_operation(latest, cancellation)).await;

@@ -947,8 +947,9 @@ impl Plan {
     /// plan. Ensures come first so independent services roll out together.
     /// An ensure whose dependency is still converging is deferred behind that
     /// dependency's wait, unless it runs no replica or gives up a host port
-    /// one of its direct or transitive dependencies takes, which goes first;
-    /// the remaining waits follow every ensure.
+    /// one of its direct or transitive dependencies takes: those go first,
+    /// dependents before their dependencies, waiting on none. The remaining
+    /// waits follow every ensure.
     fn ensure_services(
         &mut self,
         desired: &ResolvedApplication,
@@ -987,7 +988,8 @@ impl Plan {
             .into_iter()
             .chain(cyclic)
             .partition(|service| taken(service));
-        for service in releasing.into_iter().chain(rest) {
+        let releasers = releasing.len();
+        for (index, service) in releasing.into_iter().rev().chain(rest).enumerate() {
             let reason = match observed
                 .services
                 .iter()
@@ -1032,7 +1034,8 @@ impl Plan {
                 },
                 reason,
             );
-            let waits_on_dependency = service.replicas > 0
+            let waits_on_dependency = index >= releasers
+                && service.replicas > 0
                 && service
                     .depends_on
                     .iter()
