@@ -92,7 +92,8 @@ pub(crate) enum EnvCommand {
     /// ports`, on every address of the host: to the internet, unless a
     /// firewall stops it. Without ports, every port is revoked. The daemon
     /// publishes or withdraws them within seconds, which restarts the
-    /// services involved; nothing is deployed. A port belongs to one
+    /// services involved; nothing is deployed, unless revoking frees a port
+    /// the latest deployment failed on, which retries it. A port belongs to one
     /// environment at a time, and 80, 443, 2377 and 7946 are reserved. Needs
     /// the `ports:publish` permission. Previews are never granted ports.
     Ports(PortsArgs),

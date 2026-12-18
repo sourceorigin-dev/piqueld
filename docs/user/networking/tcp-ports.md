@@ -118,7 +118,9 @@ piquelctl env ports mail production
 
 Within a few seconds, piqueld publishes each granted port its services
 declare, and withdraws each revoked one. That restarts the services
-involved; nothing else is deployed.
+involved; nothing else is deployed. One exception: when the latest deployment
+failed with `port_in_use`, revoking the port it needed lets piqueld retry
+that deployment, jobs included.
 
 A port belongs to one environment at a time. Granting one another environment
 holds fails with `port_taken`, and granting 80, 443, 2377 or 7946 with

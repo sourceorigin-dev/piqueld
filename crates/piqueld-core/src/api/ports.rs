@@ -70,8 +70,9 @@ pub struct PortsReport {
 impl PortsReport {
     /// Reports the ports of an environment `granted` those ports, whose
     /// current runtime target is `target`, as `observed` in Docker. A port
-    /// Docker publishes is listed as it is served, whatever the target
-    /// declares or the grant says, until Docker stops publishing it.
+    /// a service the target owns publishes is listed as it is served,
+    /// whatever the target declares or the grant says, until Docker stops
+    /// publishing it. Without a target, no service counts as its own.
     #[must_use]
     pub fn new(
         granted: &BTreeSet<u16>,
@@ -81,6 +82,9 @@ impl PortsReport {
         let mut bindings = observed
             .services
             .iter()
+            .filter(|service| {
+                target.is_some_and(|target| service.is_owned_by(&target.instance_id, &target.id))
+            })
             .flat_map(|service| {
                 service.published.iter().map(|port| PortBinding {
                     published: port.published.get(),
