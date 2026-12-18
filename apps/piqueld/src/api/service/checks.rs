@@ -491,10 +491,10 @@ impl ApplicationService {
     }
 
     /// Reports the ACME account DNS-01 certificates are ordered with:
-    /// disabled without managed ingress, degraded while any certificate's
-    /// latest order or renewal failed, disabled while the gateway serves no
-    /// traffic or the configuration file pins no contact email, and
-    /// unconfigured without one.
+    /// disabled without managed ingress or while the gateway serves no
+    /// traffic, degraded while any certificate's latest order or renewal
+    /// failed, disabled while the configuration file pins no contact email,
+    /// and unconfigured without one.
     async fn certificates_check(&self) -> SystemCheck {
         let check =
             |state, message: String| SystemCheck::new(SystemCheckId::Certificates, state, message);
@@ -502,6 +502,12 @@ impl ApplicationService {
             return check(
                 CheckState::Disabled,
                 "ingress is not managed by this daemon".to_owned(),
+            );
+        }
+        if !self.store.settings().ingress.serves() {
+            return check(
+                CheckState::Disabled,
+                "public and private traffic are off, so piqueld orders no certificate".to_owned(),
             );
         }
         let account = match self.acme().await {
@@ -516,13 +522,7 @@ impl ApplicationService {
                     account.failing, account.certificates
                 ),
             )
-            .next_step("The routes they cover say why; fix their DNS provider or the ACME account, and piqueld retries within a minute.");
-        }
-        if !self.store.settings().ingress.serves() {
-            return check(
-                CheckState::Disabled,
-                "public and private traffic are off, so piqueld orders no certificate".to_owned(),
-            );
+            .next_step("Daemon status and `piquelctl status` say why each failed; fix its DNS provider or the ACME account, and piqueld retries it.");
         }
         if account.email.is_none() && account.email_source == SettingSource::Configured {
             return check(
