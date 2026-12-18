@@ -23,7 +23,8 @@ The webhook URL is a credential: anyone who has it can post to your channel.
 piqueld stores it encrypted, and never shows it again.
 
 Destinations belong to the whole installation, not to an application, so the
-manifest can't set them: use the dashboard or `piquelctl`.
+manifest can't set them: use the dashboard or `piquelctl`, or
+[declare them in the configuration file](#declare-destinations-in-the-configuration-file).
 
 In the dashboard:
 
@@ -145,6 +146,39 @@ with the next event.
 - **Delete it:** select **Delete** on its row, or run
   `piquelctl notification delete ops`. This cancels what it hadn't delivered.
   Its deliveries stay in the history, under its name.
+
+## Declare destinations in the configuration file
+
+On a host you configure declaratively, such as with NixOS, list destinations
+in the daemon's configuration file instead. Each `[[notifications.destinations]]`
+table declares one, and its webhook URL comes from a
+[credential file](../reference/configuration.md#credential-files):
+
+```toml
+[[notifications.destinations]]
+name = "ops"
+kind = "slack"
+url_file = "ops-webhook"
+categories = ["build_failures", "deployment_failures", "recovery"]
+```
+
+Settings you leave out take the defaults of a destination added in the
+dashboard. `categories = []` receives no category, and `applications = []`
+only daemon-wide notifications, while leaving either out receives every
+one. See [the configuration reference](../reference/configuration.md#notification-destinations)
+for every setting.
+
+piqueld reads the file when it starts, and the destination then shows on
+the **Notifications** page as **Set in the configuration file**. Test it
+there as any other. The dashboard and `piquelctl` can't change it: edit the
+file and restart piqueld.
+
+A destination you saved in the dashboard under the same name is kept, but
+receives nothing while the file declares one. Its row reads **Set in the
+configuration file, over a saved destination**, and **Delete saved**, or
+`piquelctl notification delete ops`, deletes it. Once you remove the
+destination from the file and restart, the saved one receives again, from
+the next event on.
 
 ## Read the delivery history
 

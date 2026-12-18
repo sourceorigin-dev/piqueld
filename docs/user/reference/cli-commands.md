@@ -1082,7 +1082,7 @@ piquelctl notification list [OPTIONS]
 
 Create a notification destination, or change one.
 
-Options you omit keep the current settings. A new destination needs `--url-file` or `--url-stdin`. It receives every category but `deployment_succeeded`, about every application, without previews. Changing its URL or kind cancels its pending deliveries. Needs `notifications:manage`.
+Options you omit keep the current settings. A new destination needs `--url-file` or `--url-stdin`. It receives every category but `deployment_succeeded`, about every application, without previews. Changing its URL or kind cancels its pending deliveries. A destination the daemon's configuration file declares can't be changed. Needs `notifications:manage`.
 
 ```text
 piquelctl notification set [OPTIONS] <NAME>
@@ -1138,7 +1138,7 @@ Arguments:
 
 Delete a notification destination and cancel its pending deliveries.
 
-The delivery history keeps its name. Needs `notifications:manage`.
+The delivery history keeps its name. A destination the daemon's configuration file declares stays: this deletes only the one of its name stored before. Needs `notifications:manage`.
 
 ```text
 piquelctl notification delete [OPTIONS] <NAME>

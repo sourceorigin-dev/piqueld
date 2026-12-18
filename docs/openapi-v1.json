@@ -6840,6 +6840,10 @@
           "data": {
             "description": "A notification destination; its URL is never returned.",
             "properties": {
+              "configured": {
+                "description": "Whether the daemon's configuration file declares it: only the file\nchanges it.",
+                "type": "boolean"
+              },
               "created_at_ms": {
                 "description": "Creation timestamp.",
                 "format": "int64",
@@ -6848,6 +6852,10 @@
               "name": {
                 "$ref": "#/components/schemas/DestinationName",
                 "description": "Unique name."
+              },
+              "overrides_stored": {
+                "description": "Whether a destination of the same name set through the API is kept,\nunused, while the file declares this one. It receives again once the\nfile no longer does, and deleting this destination deletes it.",
+                "type": "boolean"
               },
               "settings": {
                 "$ref": "#/components/schemas/DestinationSettings",
@@ -9625,6 +9633,10 @@
             "items": {
               "description": "A notification destination; its URL is never returned.",
               "properties": {
+                "configured": {
+                  "description": "Whether the daemon's configuration file declares it: only the file\nchanges it.",
+                  "type": "boolean"
+                },
                 "created_at_ms": {
                   "description": "Creation timestamp.",
                   "format": "int64",
@@ -9633,6 +9645,10 @@
                 "name": {
                   "$ref": "#/components/schemas/DestinationName",
                   "description": "Unique name."
+                },
+                "overrides_stored": {
+                  "description": "Whether a destination of the same name set through the API is kept,\nunused, while the file declares this one. It receives again once the\nfile no longer does, and deleting this destination deletes it.",
+                  "type": "boolean"
                 },
                 "settings": {
                   "$ref": "#/components/schemas/DestinationSettings",
@@ -13253,6 +13269,10 @@
       "NotificationDestination": {
         "description": "A notification destination; its URL is never returned.",
         "properties": {
+          "configured": {
+            "description": "Whether the daemon's configuration file declares it: only the file\nchanges it.",
+            "type": "boolean"
+          },
           "created_at_ms": {
             "description": "Creation timestamp.",
             "format": "int64",
@@ -13261,6 +13281,10 @@
           "name": {
             "$ref": "#/components/schemas/DestinationName",
             "description": "Unique name."
+          },
+          "overrides_stored": {
+            "description": "Whether a destination of the same name set through the API is kept,\nunused, while the file declares this one. It receives again once the\nfile no longer does, and deleting this destination deletes it.",
+            "type": "boolean"
           },
           "settings": {
             "$ref": "#/components/schemas/DestinationSettings",
