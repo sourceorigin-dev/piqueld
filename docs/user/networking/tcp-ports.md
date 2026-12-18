@@ -37,7 +37,8 @@ production's mail port.
 Each port forwards a host port to a container port, the same one unless you
 say otherwise. A service publishing ports runs one replica and rolls out
 stop-first: only one container can hold a host port, so each deployment has a
-few seconds without it.
+few seconds without it. A declaration takes effect with the environment's
+next deployment.
 
 ### In the dashboard
 
@@ -48,11 +49,12 @@ each **Host port** and, if it differs, its **Container port**, then select
 ### With piquelctl
 
 ```console
-piquelctl app service ports mail stalwart 25 465 587 993
+piquelctl app service ports mail stalwart 25 465 587 993 --deploy
 ```
 
 Each value is `PUBLISHED[:TARGET]`: `2525:25` forwards host port 2525 to
-container port 25. Running the command again replaces the list, and running it
+container port 25. `--deploy` also deploys the change; without it, the
+command only saves it. Running the command again replaces the list, and running it
 without ports removes them all.
 
 ### In the manifest
@@ -182,6 +184,12 @@ who may connect, add rules to the `DOCKER-USER` chain, or filter in your
 provider's network firewall. Opening a port in the host's firewall is not
 enough when your provider filters traffic too: allow it in the provider's
 security group or firewall as well.
+
+`DOCKER-USER` filters only the IPv4 connections Docker forwards. Docker's proxy
+on the host accepts IPv6 connections instead, and leaving out an `AAAA`
+record doesn't stop a client connecting to the host's IPv6 address directly.
+To refuse IPv6 clients, or to limit who connects over IPv6, block or filter
+the port for IPv6 in the host's firewall or your provider's.
 
 ## DNS and your provider
 

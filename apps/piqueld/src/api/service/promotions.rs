@@ -221,6 +221,7 @@ impl ApplicationService {
         };
         let observed = self.runtime.observe(source).await?;
         let routes = self.store.applied_routes(source.id()).await?;
+        let ports = self.store.granted_ports(source.id()).await?;
         if let Some(target) = &source.resolved
             && self
                 .store
@@ -231,6 +232,7 @@ impl ApplicationService {
                     &observed,
                 )
                 .await?
+                .with_published_ports(&ports)
                 .converged_in(&observed)
         {
             return Ok(());

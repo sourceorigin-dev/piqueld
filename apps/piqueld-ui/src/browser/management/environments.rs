@@ -828,7 +828,8 @@ const fn port_state(state: PortState) -> (Tone, &'static str) {
 /// runtime detail once loaded: each one it is granted or its services
 /// declare, where it forwards and what it does now. Holders of
 /// `ports:publish` grant a port, after confirming its exposure, and revoke
-/// one.
+/// one. After a change, the controls stay disabled until the detail reloads,
+/// so the next change starts from the grants that change left.
 #[component]
 fn EnvironmentPorts() -> impl IntoView {
     let context = editor();
@@ -836,9 +837,17 @@ fn EnvironmentPorts() -> impl IntoView {
     let id = StoredValue::new(context.environment_id());
     let allowed = can(Permission::Global(GlobalPermission::PortsPublish));
     let port = RwSignal::new(String::new());
+    let stale = RwSignal::new(false);
+    Effect::new(move |previous: Option<()>| {
+        detail.track();
+        if previous.is_some() {
+            stale.set(false);
+        }
+    });
     let report = move || detail.get().and_then(|detail| detail.ports);
     let disabled = move || {
         !allowed.get()
+            || stale.get()
             || report().is_none()
             || context.action_blocked()
             || context.selected_deleting()
@@ -857,6 +866,7 @@ fn EnvironmentPorts() -> impl IntoView {
             ports,
         };
         context.change_environment(change, move |_| {
+            stale.set(true);
             if granting {
                 port.set(String::new());
             }
