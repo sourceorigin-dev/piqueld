@@ -27,7 +27,10 @@ committed with acceptance and expire after 24 hours, independently of operation
 and event retention.
 
 Saving configuration does not create or supersede an operation. Deployment
-preparation reads only its snapshot, including after restart. Prepared image
+preparation reads only its snapshot, including after restart.
+The deployment input records whether sync selected the commit. Retrying
+changes the operation's actor but keeps that choice, even after event
+history expires. Prepared image
 resolutions remain attached to that operation during retries. A new deployment
 resolves image tags again. Empty applications are valid and deploy without
 services or networks.
