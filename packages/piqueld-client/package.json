@@ -11,5 +11,8 @@
   "devDependencies": {
     "openapi-typescript": "7.13.0",
     "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
   }
 }

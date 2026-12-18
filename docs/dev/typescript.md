@@ -37,9 +37,10 @@ It installs the packages if they are missing, then runs `pnpm check`:
    such as `strict`, `noUncheckedIndexedAccess` and
    `exactOptionalPropertyTypes`.
 4. `node --test` runs each package's `test/*.test.ts`, and
-   `tests/typescript/*.test.ts`. Those lint fixtures that each break one rule,
-   an unsafe assignment and a missing union case, and fail unless ESLint
-   reports that rule.
+   `tests/typescript/*.test.ts`: tests that use the packages as a separate
+   consumer would, and `strictness.test.ts`. That one lints fixtures that each
+   break one rule, an unsafe assignment and a missing union case, and fails
+   unless ESLint reports that rule.
 
 `just ts-audit` checks the locked packages for advisories. CI's `typescript`
 job runs both recipes, and `just check-changed` runs them when a change

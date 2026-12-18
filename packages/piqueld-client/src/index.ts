@@ -5,6 +5,16 @@
 
 import type { components } from "./generated/openapi.ts";
 
+export {
+  createClient,
+  settle,
+  type Client,
+  type ClientOptions,
+  type ErrorBody,
+  type Failure,
+  type ReadinessStatus,
+  type Result,
+} from "./client.ts";
 export type { components, operations, paths } from "./generated/openapi.ts";
 export {
   encodePath,
