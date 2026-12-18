@@ -431,10 +431,10 @@ impl<D: DockerApi> Controller<D> {
         };
         let prepared = self.store.prepared_target(&latest.id).await?;
         let target = prepared.as_ref().or(application.resolved.as_ref());
+        let stopped = self.store.is_stopped(application.id()).await?;
         let request = if application.delete_intent() {
             self.delete_request(application.id())
         } else if let Some(target) = target {
-            let stopped = self.store.is_stopped(application.id()).await?;
             PlanRequest::Reconcile {
                 desired: self.runtime_target(target, &[], &observed, stopped).await?,
             }
@@ -456,21 +456,13 @@ impl<D: DockerApi> Controller<D> {
             return Ok(());
         }
         if Self::failure(latest) == Some(DiagnosticCode::PortInUse)
-            && let Some(target) = target
             && !application.delete_intent()
+            && (stopped
+                || Box::pin(self.check_ports(&plan, &observed))
+                    .await
+                    .is_err_and(|error| error.diagnostic_code() == DiagnosticCode::PortInUse))
         {
-            if self.store.is_stopped(application.id()).await? {
-                return Ok(());
-            }
-            let running = PlanRequest::Reconcile {
-                desired: self.runtime_target(target, &[], &observed, false).await?,
-            };
-            if Box::pin(self.check_ports(&Plan::from_request(&running, &observed), &observed))
-                .await
-                .is_err_and(|error| error.diagnostic_code() == DiagnosticCode::PortInUse)
-            {
-                return Ok(());
-            }
+            return Ok(());
         }
         if !plan.requires_execution()
             && !application.delete_intent()
