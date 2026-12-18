@@ -9,7 +9,7 @@ mod notifications;
 pub mod traffic;
 
 pub use containers::ContainerCursors;
-pub use destinations::DestinationError;
+pub use destinations::{ConfiguredDestination, DestinationError};
 pub use event::{HistoryBounds, HistoryCursor, Incident};
 pub use notifications::RetryError;
 

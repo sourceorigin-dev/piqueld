@@ -97,6 +97,12 @@ the same pattern, and adopt the shared rules as they move onto them. Until
 then, an integration may differ: the Cloudflare Tunnel refuses every change
 while pinned, removal included.
 
+Notification destinations were stored from the start, and the file pins
+them one at a time: each `[[notifications.destinations]]` pins the
+destination of its name. Deliveries are queued in the database, so a
+configured destination is stored too, as a `configured` row beside the one
+set through the API, which it takes the place of until the file drops it.
+
 ## Consequences
 
 - The database and the master key together reveal integration credentials,

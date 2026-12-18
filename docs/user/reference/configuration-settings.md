@@ -60,6 +60,12 @@ Type: table. Optional.
 
 The managed HTTP gateway that serves applications' routes.
 
+### `notifications`
+
+Type: table. Optional.
+
+Notification destinations this file declares.
+
 ### `server`
 
 Type: table. Optional.
@@ -340,6 +346,68 @@ The tunnel's credentials file, which `cloudflared tunnel create` writes. piqueld
 Type: boolean. Default: `false`.
 
 Serve public routes through the tunnel. Requires `credentials_file`.
+
+## `[notifications]` table
+
+Where the daemon sends notifications, besides the destinations stored through the API.
+
+### `notifications.destinations`
+
+Type: array of tables. Optional.
+
+Notification destinations, one `[[notifications.destinations]]` table each. Each pins the destination of its name: the API, `piquelctl notification` and the dashboard can't change it, and a destination of that name set through them is kept, unused, until the file no longer declares it.
+
+## `[[notifications.destinations]]` table
+
+A notification destination. Settings it omits take the defaults of a destination created in the dashboard.
+
+### `notifications.destinations[].applications`
+
+Type: array of strings. Optional.
+
+Applications it receives notifications about, by ID. Omitted, every application; `[]` none, leaving daemon-wide notifications.
+
+### `notifications.destinations[].categories`
+
+Type: array of strings. Optional.
+
+Categories it receives. Omitted, every category but `deployment_succeeded`; `[]` receives none.
+
+### `notifications.destinations[].enabled`
+
+Type: boolean. Default: `true`.
+
+Whether it receives notifications.
+
+### `notifications.destinations[].kind`
+
+Type: string. Default: `"json"`.
+
+Payload format: `json`, `discord` or `slack`.
+
+### `notifications.destinations[].messages.<category>`
+
+Type: string. Optional.
+
+Text sent with each notification of the category `<category>`, such as a Discord role mention. The category must be one it receives.
+
+### `notifications.destinations[].name`
+
+Type: string. Required.
+
+Its unique name: 1–64 lowercase letters, digits and dashes.
+
+### `notifications.destinations[].previews`
+
+Type: boolean. Default: `false`.
+
+Whether it receives notifications about previews.
+
+### `notifications.destinations[].url_file`
+
+Type: [credential file](#credential-file). Required.
+
+File holding the webhook URL: HTTPS, or HTTP to a loopback address.
 
 ## `[server]` table
 

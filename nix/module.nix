@@ -79,10 +79,17 @@ let
   dnsFiles =
     provider: lib.filterAttrs (name: value: lib.hasSuffix "_file" name && value != null) provider;
   dnsCredential = index: setting: "dns-${toString index}-${lib.removeSuffix "_file" setting}";
+  destinations = cfg.settings.notifications.destinations;
+  destinationCredential = destination: "notification-${destination.name}";
   generatedConfiguration = (pkgs.formats.toml { }).generate "piqueld.toml" (
-    lib.foldl' lib.recursiveUpdate (withoutNulls cfg.settings) (
+    lib.foldl' lib.recursiveUpdate (withoutNulls (removeAttrs cfg.settings [ "notifications" ])) (
       [
         (lib.optionalAttrs (cfg.daemonSettings != { }) { settings = cfg.daemonSettings; })
+        (lib.optionalAttrs (destinations != [ ]) {
+          notifications.destinations = map (
+            destination: withoutNulls (destination // { url_file = destinationCredential destination; })
+          ) destinations;
+        })
         {
           server.data_dir = cfg.dataDir;
           server.runtime_dir = cfg.runtimeDir;
@@ -375,6 +382,63 @@ in
               default = [ ];
               description = "DNS provider accounts piqueld uses for DNS-01 certificates and, with manage_records, routes' DNS records. Cloudflare needs api_token_file; OVH needs endpoint and the three OVH files. These providers are read-only in the dashboard and piquelctl. You can add other accounts alongside them.";
             };
+            notifications.destinations = lib.mkOption {
+              type = lib.types.listOf (
+                lib.types.submodule {
+                  options = {
+                    name = lib.mkOption {
+                      type = lib.types.strMatching "[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?";
+                      description = "Unique name of the destination, such as `ops`.";
+                    };
+                    kind = lib.mkOption {
+                      type = lib.types.enum [
+                        "json"
+                        "discord"
+                        "slack"
+                      ];
+                      default = "json";
+                      description = "Payload format.";
+                    };
+                    url_file = lib.mkOption {
+                      type = absolutePath;
+                      description = "Host file with the webhook URL, such as an agenix secret, passed to piqueld as a systemd credential.";
+                    };
+                    enabled = lib.mkOption {
+                      type = lib.types.nullOr lib.types.bool;
+                      default = null;
+                      description = "Whether it receives notifications. Null leaves piqueld's default: enabled.";
+                    };
+                    categories = lib.mkOption {
+                      type = lib.types.nullOr (lib.types.listOf lib.types.str);
+                      default = null;
+                      example = [
+                        "build_failures"
+                        "deployment_failures"
+                        "recovery"
+                      ];
+                      description = "Categories it receives. Null receives every category but deployment_succeeded; an empty list receives none.";
+                    };
+                    messages = lib.mkOption {
+                      type = lib.types.nullOr (lib.types.attrsOf lib.types.str);
+                      default = null;
+                      description = "Text sent with each notification of a category, by category, such as a Discord role mention. Each category must be received.";
+                    };
+                    applications = lib.mkOption {
+                      type = lib.types.nullOr (lib.types.listOf lib.types.str);
+                      default = null;
+                      description = "Application IDs it receives notifications about. Null receives every application; an empty list only daemon-wide notifications.";
+                    };
+                    previews = lib.mkOption {
+                      type = lib.types.nullOr lib.types.bool;
+                      default = null;
+                      description = "Whether it receives notifications about previews. Null leaves piqueld's default: no.";
+                    };
+                  };
+                }
+              );
+              default = [ ];
+              description = "Notification destinations. Each pins the destination of its name: the dashboard and piquelctl can't change it, and one of that name saved through them is kept, unused, until this list no longer declares it.";
+            };
             checkouts.max_bytes = lib.mkOption {
               type = lib.types.ints.positive;
               default = 4294967296;
@@ -423,6 +487,10 @@ in
   };
   config = lib.mkIf cfg.enable {
     assertions = [
+      {
+        assertion = lib.allUnique (map (destination: destination.name) destinations);
+        message = "services.piqueld.settings.notifications.destinations: each name may appear once";
+      }
       {
         assertion = dedicatedBelow "/var/lib/" cfg.dataDir;
         message = "services.piqueld.dataDir must be a dedicated directory below /var/lib";
@@ -548,7 +616,8 @@ in
               index: provider:
               lib.mapAttrsToList (setting: path: "${dnsCredential index setting}:${path}") (dnsFiles provider)
             ) providers
-          );
+          )
+          ++ map (destination: "${destinationCredential destination}:${destination.url_file}") destinations;
         User = "piqueld";
         Group = "piqueld";
         SupplementaryGroups = [ "docker" ];

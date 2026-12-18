@@ -6880,12 +6880,23 @@ export interface components {
             /** @description A notification destination; its URL is never returned. */
             data: {
                 /**
+                 * @description Whether the daemon's configuration file declares it: only the file
+                 *     changes it.
+                 */
+                configured?: boolean;
+                /**
                  * Format: int64
                  * @description Creation timestamp.
                  */
                 created_at_ms: number;
                 /** @description Unique name. */
                 name: components["schemas"]["DestinationName"];
+                /**
+                 * @description Whether a destination of the same name set through the API is kept,
+                 *     unused, while the file declares this one. It receives again once the
+                 *     file no longer does, and deleting this destination deletes it.
+                 */
+                overrides_stored?: boolean;
                 /** @description What it receives and how. */
                 settings: components["schemas"]["DestinationSettings"];
                 /**
@@ -8124,12 +8135,23 @@ export interface components {
         Envelope_Vec_NotificationDestination: {
             data: {
                 /**
+                 * @description Whether the daemon's configuration file declares it: only the file
+                 *     changes it.
+                 */
+                configured?: boolean;
+                /**
                  * Format: int64
                  * @description Creation timestamp.
                  */
                 created_at_ms: number;
                 /** @description Unique name. */
                 name: components["schemas"]["DestinationName"];
+                /**
+                 * @description Whether a destination of the same name set through the API is kept,
+                 *     unused, while the file declares this one. It receives again once the
+                 *     file no longer does, and deleting this destination deletes it.
+                 */
+                overrides_stored?: boolean;
                 /** @description What it receives and how. */
                 settings: components["schemas"]["DestinationSettings"];
                 /**
@@ -9662,12 +9684,23 @@ export interface components {
         /** @description A notification destination; its URL is never returned. */
         NotificationDestination: {
             /**
+             * @description Whether the daemon's configuration file declares it: only the file
+             *     changes it.
+             */
+            configured?: boolean;
+            /**
              * Format: int64
              * @description Creation timestamp.
              */
             created_at_ms: number;
             /** @description Unique name. */
             name: components["schemas"]["DestinationName"];
+            /**
+             * @description Whether a destination of the same name set through the API is kept,
+             *     unused, while the file declares this one. It receives again once the
+             *     file no longer does, and deleting this destination deletes it.
+             */
+            overrides_stored?: boolean;
             /** @description What it receives and how. */
             settings: components["schemas"]["DestinationSettings"];
             /**

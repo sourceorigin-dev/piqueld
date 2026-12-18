@@ -133,7 +133,8 @@ impl Store {
                 AND (d.category='recovery' OR EXISTS (SELECT 1 FROM notification_audience au
                     WHERE au.destination_id=n.id AND au.event_id=d.event_id)) AS \"delivers!: bool\"
             FROM notification_deliveries d
-            LEFT JOIN notification_destinations n ON n.id=d.destination_id AND n.enabled=1
+            LEFT JOIN notification_destinations n ON n.id=d.destination_id
+                AND n.id IN (SELECT id FROM notification_receivers)
             LEFT JOIN notification_destination_categories c ON c.destination_id=n.id AND c.category=d.category
             WHERE d.id=?1",
             id,
@@ -461,7 +462,8 @@ impl Store {
             "SELECT d.id AS \"id!\",d.name FROM notification_audience au
             JOIN notification_destination_categories c ON c.destination_id=au.destination_id
                 AND c.category=?2 AND c.after_event_id<au.event_id
-            JOIN notification_destinations d ON d.id=au.destination_id AND d.enabled=1
+            JOIN notification_destinations d ON d.id=au.destination_id
+                AND d.id IN (SELECT id FROM notification_receivers)
             WHERE au.event_id=?1",
             event,
             category,
@@ -543,7 +545,8 @@ impl Store {
             let failures = sqlx::query!(
                 "SELECT f.id AS \"id!\",d.id AS \"destination_id!\",d.name
                 FROM notification_deliveries f
-                JOIN notification_destinations d ON d.id=f.destination_id AND d.enabled=1
+                JOIN notification_destinations d ON d.id=f.destination_id
+                AND d.id IN (SELECT id FROM notification_receivers)
                 JOIN notification_destination_categories c ON c.destination_id=d.id AND c.category=f.category
                 JOIN notification_destination_categories r ON r.destination_id=d.id AND r.category=?3
                     AND r.after_event_id<?4
@@ -858,7 +861,8 @@ impl Store {
                 n.ciphertext AS \"ciphertext?\",c.message,
                 c.category IS NOT NULL AS \"receives!: bool\"
                 FROM notification_deliveries d
-                LEFT JOIN notification_destinations n ON n.id=d.destination_id AND n.enabled=1
+                LEFT JOIN notification_destinations n ON n.id=d.destination_id
+                AND n.id IN (SELECT id FROM notification_receivers)
                 LEFT JOIN notification_destination_categories c ON c.destination_id=n.id
                     AND c.category=d.category
                 WHERE d.state='pending' AND d.next_attempt_ms<=?1

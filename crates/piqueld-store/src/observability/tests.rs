@@ -541,6 +541,72 @@ async fn disabling_cancels_pending_and_reenabling_never_replays() {
             .is_none()
     );
 }
+/// Fails the deployment of a new application `name` and claims the one
+/// delivery it queues, returning the URL it goes to.
+async fn delivered_url(store: &Store, name: &str) -> String {
+    let op = named_application(store, name).await;
+    fail(store, &op).await;
+    let (delivery, destination) = store
+        .claim_delivery()
+        .await
+        .expect("the delivery claims")
+        .expect("a delivery is pending");
+    store
+        .complete_delivery(&delivery.id, DeliveryState::Delivered, None, 0)
+        .await
+        .expect("the store can complete delivery");
+    assert!(
+        store
+            .claim_delivery()
+            .await
+            .expect("the delivery claims")
+            .is_none()
+    );
+    store
+        .destination_url(&destination)
+        .expect("the URL decrypts")
+        .to_string()
+}
+/// A destination the configuration file declares takes the place of the
+/// stored one of its name, which receives again once the file drops it.
+#[tokio::test]
+async fn configured_destinations_replace_stored_ones_until_the_file_drops_them() {
+    let (_temp, store) = Store::temporary().await;
+    notify(&store).await;
+    let configure = async |url: Option<&str>| {
+        let destinations = url.map(|url| ConfiguredDestination {
+            name: DestinationName::parse("test").expect("the destination name is valid"),
+            settings: settings(),
+            url: url.to_owned().into(),
+        });
+        store
+            .configure_notification_destinations(destinations.into_iter().collect())
+            .await
+            .expect("the destinations are configured");
+        store
+            .notification_destinations()
+            .await
+            .expect("the destinations list")
+    };
+    let listed = configure(Some("https://example.com/configured")).await;
+    assert_eq!(listed.len(), 1);
+    assert!(listed[0].configured && listed[0].overrides_stored);
+    assert_eq!(
+        delivered_url(&store, "first").await,
+        "https://example.com/configured"
+    );
+    let again = configure(Some("https://example.com/configured")).await;
+    assert_eq!(
+        again[0].updated_at_ms, listed[0].updated_at_ms,
+        "an unchanged file writes nothing"
+    );
+    let listed = configure(None).await;
+    assert!(!listed[0].configured && !listed[0].overrides_stored);
+    assert_eq!(
+        delivered_url(&store, "second").await,
+        "https://example.com/private-token"
+    );
+}
 /// A new URL makes the destination a new receiver, which is never sent the
 /// recovery of a failure the old one received.
 #[tokio::test]

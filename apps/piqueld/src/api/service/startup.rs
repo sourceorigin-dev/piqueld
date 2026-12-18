@@ -94,6 +94,9 @@ impl ApplicationService {
             .await
             .map_err(StartupError::BindWebhooks)?;
         let traffic = ingress.bind_traffic().await?;
+        (service)
+            .configure_notification_destinations(&config.notifications)
+            .await;
         service.record_start(config).await?;
         let auto_initialize_swarm = config.docker.auto_initialize_swarm;
         let background = service.clone();
