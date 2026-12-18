@@ -19,9 +19,14 @@ development dependencies, so daemon builds do not compile it and the published
 crate does not depend on it. The client needs only the Rust toolchain, not a
 separate executable or Java.
 
-From the complete document it also writes the Playwright tests' API types,
-`tests/playwright/openapi.d.ts`, through the `openapi-typescript` package that
-`tests/playwright/package.json` pins, so `just generate` and
+From the complete document it also writes the TypeScript client's sources in
+`packages/piqueld-client/src/generated/`: the API types in `openapi.ts`,
+through the `openapi-typescript` package that
+`packages/piqueld-client/package.json` pins, and `routes.ts`, each operation's
+method and path template under the Rust function's name in lower camel case.
+The client's `operationPath` fills a template in, escaping each parameter
+byte for byte as `paths.rs` does; both clients' tests check
+`packages/piqueld-client/test/path-escaping.json`. So `just generate` and
 `just openapi-check` need Node.js, pnpm and the TypeScript workspace's locked
 packages (`just setup-typescript`).
 They refuse, rather than install them, when the packages are missing.

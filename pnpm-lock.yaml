@@ -136,6 +136,9 @@ importers:
 
   packages/piqueld-client:
     devDependencies:
+      openapi-typescript:
+        specifier: 7.13.0
+        version: 7.13.0(typescript@5.9.3)
       typescript:
         specifier: 5.9.3
         version: 5.9.3
@@ -145,15 +148,15 @@ importers:
       '@axe-core/playwright':
         specifier: 4.14.0
         version: 4.14.0(playwright-core@1.63.0)
+      '@piqueld/client':
+        specifier: workspace:*
+        version: link:../../packages/piqueld-client
       '@playwright/test':
         specifier: 1.63.0
         version: 1.63.0
       '@types/node':
         specifier: 24.10.1
         version: 24.10.1
-      openapi-typescript:
-        specifier: 7.13.0
-        version: 7.13.0(typescript@5.9.3)
       typescript:
         specifier: 5.9.3
         version: 5.9.3

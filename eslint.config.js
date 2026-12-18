@@ -17,6 +17,7 @@ export default defineConfig(
     "*",
     "!eslint.config.js",
     "!packages/",
+    "packages/piqueld-client/src/generated/",
     "!apps/",
     "apps/*",
     "!apps/piqueld-mobile/",

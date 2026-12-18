@@ -8,7 +8,7 @@
   },
   "scripts": {
     "fmt": "prettier --write .",
-    "check": "prettier --check . && eslint --max-warnings 0 . && pnpm --recursive --include-workspace-root typecheck && node --test tests/typescript/strictness.test.ts",
+    "check": "prettier --check . && eslint --max-warnings 0 . && pnpm --recursive --include-workspace-root typecheck && node --test 'tests/typescript/*.test.ts' 'packages/*/test/*.test.ts'",
     "typecheck": "tsc"
   },
   "prettier": {
