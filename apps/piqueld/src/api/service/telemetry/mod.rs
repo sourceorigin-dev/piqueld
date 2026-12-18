@@ -1,5 +1,6 @@
 //! Feeds telemetry export from the journal, the store and the runtime.
 mod containers;
+mod export;
 
 use super::ApplicationService;
 use crate::telemetry::{EventContext, Journal, ServiceSample};
@@ -189,7 +190,7 @@ impl ApplicationService {
             .await
     }
 
-    /// Export state of the configured endpoint and of the receivers of
+    /// Export state of the collector and of the receivers of
     /// `readable` applications, named.
     pub(super) async fn telemetry_status(&self, readable: &Scope) -> TelemetryStatus {
         let mut status = self.telemetry.status();
@@ -212,7 +213,7 @@ impl ApplicationService {
     }
 
     /// Records whether export to `receiver`'s receiving service, or the
-    /// configured endpoint, is `failing`, as its `telemetry_export_failed`
+    /// collector, is `failing`, as its `telemetry_export_failed`
     /// condition.
     async fn observe_export(
         &self,

@@ -73,6 +73,8 @@ mod tailnet;
 pub mod tunnel;
 pub use tailnet::{StoredTailnetServices, TailnetServicesError, TailnetServicesSettings};
 mod telemetry;
+mod telemetry_export;
+pub use telemetry_export::StoredTelemetryExport;
 mod timeline;
 mod volume;
 pub use sync::{BranchHead, SyncApplication};

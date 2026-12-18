@@ -86,6 +86,7 @@ Commands:
 - [`piquelctl tunnel`](#piquelctl-tunnel): Manage the Cloudflare Tunnel that carries public traffic. Changes need settings:manage.
 - [`piquelctl addresses`](#piquelctl-addresses): Show where piqueld serves the dashboard, the MCP endpoint and GitHub webhooks, and set the public MCP and webhook hostnames.
 - [`piquelctl tailnet`](#piquelctl-tailnet): Connect piqueld to Tailscale, and show what each capability needs.
+- [`piquelctl telemetry`](#piquelctl-telemetry): Set the collector the daemon exports its traces, metrics and logs to over OTLP.
 - [`piquelctl builder`](#piquelctl-builder): Inspect the build machine images build on.
 - [`piquelctl update`](#piquelctl-update): Check for, install and roll back piqueld updates.
 - [`piquelctl app`](#piquelctl-app): Create, inspect, edit and deploy applications.
@@ -1860,6 +1861,67 @@ piquelctl tailnet services remove [OPTIONS]
 Options:
 
 - `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl telemetry`
+
+Set the collector the daemon exports its traces, metrics and logs to over OTLP.
+
+```text
+piquelctl telemetry [OPTIONS] <COMMAND>
+```
+
+Commands:
+
+- [`piquelctl telemetry status`](#piquelctl-telemetry-status): Show the collector in use, where it comes from, and whether headers are sent to it. Needs `system:read` or `settings:manage`.
+- [`piquelctl telemetry set`](#piquelctl-telemetry-set): Save the OTLP/gRPC collector and export to it at once, without a restart.
+- [`piquelctl telemetry remove`](#piquelctl-telemetry-remove): Remove the saved collector and stop exporting to it at once.
+- [`piquelctl telemetry test`](#piquelctl-telemetry-test): Send one test log record to the collector in use. Needs `settings:manage`.
+
+## `piquelctl telemetry status`
+
+Show the collector in use, where it comes from, and whether headers are sent to it. Needs `system:read` or `settings:manage`.
+
+```text
+piquelctl telemetry status [OPTIONS]
+```
+
+## `piquelctl telemetry set`
+
+Save the OTLP/gRPC collector and export to it at once, without a restart.
+
+piqueld sends the collector a test log record first, and saves nothing if it is refused. Headers, such as a collector token, are read from `--headers-file`, one `name: value` per line; omit it to keep the saved headers. Refused while `[telemetry] endpoint` is set in the configuration file. Needs `settings:manage`.
+
+```text
+piquelctl telemetry set [OPTIONS] --endpoint <URL>
+```
+
+Options:
+
+- `--endpoint <URL>`: The collector: `https://host[:port]`, `http://host[:port]` or `unix:///path`. Required.
+- `--headers-file <PATH>`: Read the headers sent with every export from this file, one `name: value` per line.
+- `--no-headers`: Remove the saved headers.
+
+## `piquelctl telemetry remove`
+
+Remove the saved collector and stop exporting to it at once.
+
+Works while `[telemetry] endpoint` is set in the configuration file, to delete a saved collector left behind. Needs `settings:manage`.
+
+```text
+piquelctl telemetry remove [OPTIONS]
+```
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl telemetry test`
+
+Send one test log record to the collector in use. Needs `settings:manage`.
+
+```text
+piquelctl telemetry test [OPTIONS]
+```
 
 ## `piquelctl builder`
 

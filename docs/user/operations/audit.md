@@ -179,6 +179,7 @@ happen:
 | `tailnet_node_changed` | piqueld's tailnet node was connected, renamed or disconnected from the dashboard or `piquelctl`. A connected node serves the dashboard to the tailnet |
 | `addresses_changed` | The dashboard's address, the MCP or webhook hostname, or the [public addresses](../networking/dns-records.md#set-the-public-addresses) were changed or cleared from the dashboard or `piquelctl` |
 | `tailnet_services_changed` | Tailscale Services OAuth credentials were connected, changed or removed from the dashboard or `piquelctl`. Whoever controls them manages Tailscale Services on the tailnet |
+| `telemetry_export_changed` | The [telemetry collector](telemetry.md#set-the-collector-from-the-dashboard) or the headers sent to it were saved or removed from the dashboard or `piquelctl`. Whoever controls the collector receives the daemon's logs and traces |
 
 An unexpected `admin_recovery_issued` or `operator_sign_in_issued` means
 someone with root, or the daemon's user, is acting on the host: treat it as a

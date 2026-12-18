@@ -172,6 +172,16 @@ pub enum ApplicationError {
     /// check them.
     #[error("the Tailscale Services OAuth credentials could not be checked")]
     TailnetServicesCheck(#[source] piqueld_config::tailscale::TailscaleApiError),
+    /// The telemetry endpoint or headers don't parse.
+    #[error("{0}")]
+    TelemetryExportInvalid(String),
+    /// The collector refused a test export, or couldn't be reached.
+    #[error("the telemetry collector could not be checked")]
+    TelemetryExportCheck(#[source] crate::telemetry::TelemetryError),
+    /// The task changing the telemetry collector panicked, or the daemon
+    /// stopped it while shutting down.
+    #[error("the telemetry collector change stopped before it finished")]
+    TelemetryExportChange(#[source] tokio::task::JoinError),
     /// A requested change would stop serving the dashboard's active origin.
     #[error("{0}")]
     DashboardInUse(&'static str),
@@ -245,6 +255,9 @@ pub struct ApplicationService {
     /// and tag of `[ingress.private.services]` while the configuration file
     /// sets it.
     tailnet_services: integration::Integration<piqueld_store::TailnetServicesSettings>,
+    /// The collector the daemon exports its telemetry to, pinned by
+    /// `[telemetry] endpoint`.
+    telemetry_export: integration::Integration<piqueld_config::TelemetryConfig>,
     /// The built images as of the last cleanup; `None` without a controller.
     images: Option<tokio::sync::watch::Receiver<piqueld_core::api::ImageStatus>>,
     /// The build machine images build on, if the host has one.
@@ -367,6 +380,7 @@ impl ApplicationService {
             tailnet: None,
             tailnet_applying: Arc::default(),
             tailnet_services: integration::Integration::new("Tailscale Services settings"),
+            telemetry_export: integration::Integration::new("Telemetry export settings"),
             images: None,
             builder: None,
             telemetry: crate::telemetry::Telemetry::default(),
@@ -579,6 +593,9 @@ impl ApplicationService {
                 tag: api.tag.clone(),
             }
         }));
+        let telemetry = &config.telemetry;
+        self.telemetry_export = (self.telemetry_export)
+            .pinned_by(telemetry.endpoint.is_some().then(|| telemetry.clone()));
         self
     }
 
@@ -601,6 +618,7 @@ impl ApplicationService {
         }
         self.restore_dns_providers().await;
         self.apply_tailnet_services().await;
+        self.apply_telemetry_export().await;
         Ok(recovery)
     }
 

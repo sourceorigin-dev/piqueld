@@ -877,6 +877,9 @@
           "tailnet_services_credentials_required",
           "tailnet_services_credential_empty",
           "tailnet_services_check_failed",
+          "telemetry_export_invalid",
+          "telemetry_export_check_failed",
+          "telemetry_export_change_failed",
           "addresses_change_failed",
           "github_change_failed",
           "public_address_invalid",
@@ -9257,6 +9260,38 @@
               "dashboard",
               "services"
             ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_TelemetryExport": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "The collector the daemon exports its own telemetry to: the\n`[telemetry]` endpoint, or one saved through the API.",
+            "properties": {
+              "endpoint": {
+                "description": "The OTLP/gRPC endpoint in use; absent while nothing is set.",
+                "nullable": true,
+                "type": "string"
+              },
+              "headers": {
+                "description": "Whether headers are sent with each export; never their values.",
+                "type": "boolean"
+              },
+              "source": {
+                "$ref": "#/components/schemas/SettingSource",
+                "description": "Where the endpoint in use comes from: none (`default`), saved through\nthe API (`changed`), or `[telemetry] endpoint` in the configuration\nfile (`configured`)."
+              },
+              "stored": {
+                "description": "Whether one is saved in the database, including one left unused\nwhile the configuration file sets the endpoint.",
+                "type": "boolean"
+              }
+            },
             "type": "object"
           }
         },
@@ -18726,7 +18761,7 @@
             "type": "boolean"
           },
           "headers": {
-            "description": "The file request headers were read from, such as\n`from /run/credentials/piqueld.service/otlp-headers`; never their\nvalues. Absent without headers.",
+            "description": "Where request headers come from, such as\n`from /run/credentials/piqueld.service/otlp-headers`, or `saved` for\nheaders saved through the API; never their values. Absent without\nheaders.",
             "nullable": true,
             "type": "string"
           },
@@ -18744,7 +18779,7 @@
                     "$ref": "#/components/schemas/TelemetryReceiver"
                   }
                 ],
-                "description": "The environment whose receiving service this is; absent for the\nconfigured endpoint."
+                "description": "The environment whose receiving service this is; absent for the\ncollector."
               },
               {
                 "enum": [
@@ -18760,6 +18795,48 @@
           "endpoint",
           "dropped",
           "failing"
+        ],
+        "type": "object"
+      },
+      "TelemetryExport": {
+        "description": "The collector the daemon exports its own telemetry to: the\n`[telemetry]` endpoint, or one saved through the API.",
+        "properties": {
+          "endpoint": {
+            "description": "The OTLP/gRPC endpoint in use; absent while nothing is set.",
+            "nullable": true,
+            "type": "string"
+          },
+          "headers": {
+            "description": "Whether headers are sent with each export; never their values.",
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SettingSource",
+            "description": "Where the endpoint in use comes from: none (`default`), saved through\nthe API (`changed`), or `[telemetry] endpoint` in the configuration\nfile (`configured`)."
+          },
+          "stored": {
+            "description": "Whether one is saved in the database, including one left unused\nwhile the configuration file sets the endpoint.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "TelemetryExportRequest": {
+        "additionalProperties": false,
+        "description": "What `PUT /api/v1/system/telemetry/export` takes: the collector and the\nheaders sent to it.",
+        "properties": {
+          "endpoint": {
+            "description": "OTLP/gRPC collector: `https://host[:port]`, `http://host[:port]` or\n`unix:///path`, without credentials or a path.",
+            "type": "string"
+          },
+          "headers": {
+            "description": "gRPC metadata sent with every export, such as a collector token, one\n`name: value` per line. Omit it to keep the saved headers; an empty\nstring removes them.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "endpoint"
         ],
         "type": "object"
       },
@@ -18892,7 +18969,7 @@
             "type": "boolean"
           },
           "destinations": {
-            "description": "The configured `[telemetry]` endpoint, if set and the caller has\n`system:read`, then the receiving service of each granted environment\nthe caller can read.",
+            "description": "The collector, from `[telemetry] endpoint` or saved through the API,\nif set and the caller has `system:read`, then the receiving service of each granted environment\nthe caller can read.",
             "items": {
               "$ref": "#/components/schemas/TelemetryDestinationStatus"
             },
@@ -43204,7 +43281,7 @@
     },
     "/api/v1/system/status": {
       "get": {
-        "description": "DNS providers, certificates, the build machine, its registry and the\nconfigured telemetry endpoint require `system:read`. Telemetry receivers\nand per-application preview counts cover readable applications only.\nPreview quota and resource totals cover the whole installation.",
+        "description": "DNS providers, certificates, the build machine, its registry and the\ntelemetry collector require `system:read`. Telemetry receivers\nand per-application preview counts cover readable applications only.\nPreview quota and resource totals cover the whole installation.",
         "operationId": "systemStatus",
         "responses": {
           "200": {
@@ -43797,6 +43874,252 @@
           }
         },
         "summary": "Connects Tailscale: the OAuth client, checked with Tailscale first, then\na dedicated dashboard node named `hostname`, each when given. With a\ntagged OAuth client, a new node logs in with a key piqueld mints;\notherwise poll `GET /api/v1/system/tailscale` for its login URL.\nConnecting leaves the sign-in address and routes alone.",
+        "x-piqueld-access": "settings:manage"
+      }
+    },
+    "/api/v1/system/telemetry/export": {
+      "delete": {
+        "description": "Works while `[telemetry] endpoint` is set in the configuration file, to\ndelete a saved collector left behind. Fails with 404 when none is saved.",
+        "operationId": "deleteTelemetryExport",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TelemetryExport"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Removes the saved collector and stops exporting to it at once.",
+        "x-piqueld-access": "settings:manage"
+      },
+      "get": {
+        "description": "Needs `system:read` or `settings:manage`. `source` is `configured` while\n`[telemetry] endpoint` is set in the configuration file, which then can't\nbe changed here.",
+        "operationId": "telemetryExport",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TelemetryExport"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Reports the collector in use, where it comes from, and whether headers\nare sent to it, never their values.",
+        "x-piqueld-access": "authenticated"
+      },
+      "put": {
+        "description": "Omitting `headers` keeps the saved ones; an empty string removes them.\nFails with 409 `integration_pinned` while `[telemetry] endpoint` is set\nin the configuration file, 400 `telemetry_export_invalid` when the\nendpoint or headers don't parse, and 422 `telemetry_export_check_failed`\nwhen the collector refuses the test export or can't be reached.",
+        "operationId": "putTelemetryExport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelemetryExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TelemetryExport"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Saves the collector and its headers, after a test export to it\nsucceeds, and exports there at once without a restart.",
+        "x-piqueld-access": "settings:manage"
+      }
+    },
+    "/api/v1/system/telemetry/export/test": {
+      "post": {
+        "description": "Fails with 404 when there is none, and 422\n`telemetry_export_check_failed` when it refuses the record or can't be\nreached.",
+        "operationId": "testTelemetryExport",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TelemetryExport"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Sends one test log record to the collector in use.",
         "x-piqueld-access": "settings:manage"
       }
     },

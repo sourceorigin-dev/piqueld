@@ -106,6 +106,8 @@ export const routes = {
   deletePreview: { method: "delete", path: "/api/v1/previews/{id}" },
   /** `DELETE /api/v1/system/tailnet-services` */
   deleteTailnetServices: { method: "delete", path: "/api/v1/system/tailnet-services" },
+  /** `DELETE /api/v1/system/telemetry/export` */
+  deleteTelemetryExport: { method: "delete", path: "/api/v1/system/telemetry/export" },
   /** `DELETE /api/v1/volumes/{volume}` */
   deleteVolume: { method: "delete", path: "/api/v1/volumes/{volume}" },
   /** `POST /api/v1/environments/{id}/deploy` */
@@ -216,6 +218,8 @@ export const routes = {
   putSetting: { method: "put", path: "/api/v1/system/settings/{key}" },
   /** `PUT /api/v1/system/tailnet-services` */
   putTailnetServices: { method: "put", path: "/api/v1/system/tailnet-services" },
+  /** `PUT /api/v1/system/telemetry/export` */
+  putTelemetryExport: { method: "put", path: "/api/v1/system/telemetry/export" },
   /** `POST /api/v1/environments/{id}/reconcile` */
   reconcileEnvironment: { method: "post", path: "/api/v1/environments/{id}/reconcile" },
   /** `POST /api/v1/system/secrets/recover-key` */
@@ -424,8 +428,12 @@ export const routes = {
   tailnetServices: { method: "get", path: "/api/v1/system/tailnet-services" },
   /** `GET /api/v1/system/tailscale` */
   tailscale: { method: "get", path: "/api/v1/system/tailscale" },
+  /** `GET /api/v1/system/telemetry/export` */
+  telemetryExport: { method: "get", path: "/api/v1/system/telemetry/export" },
   /** `POST /api/v1/notifications/destinations/{name}/test` */
   testNotificationDestination: { method: "post", path: "/api/v1/notifications/destinations/{name}/test" },
+  /** `POST /api/v1/system/telemetry/export/test` */
+  testTelemetryExport: { method: "post", path: "/api/v1/system/telemetry/export/test" },
   /** `GET /api/v1/system/tunnel/accounts/{provider}` */
   tunnelAccounts: { method: "get", path: "/api/v1/system/tunnel/accounts/{provider}" },
   /** `GET /api/v1/system/tunnel` */

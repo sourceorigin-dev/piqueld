@@ -26,6 +26,7 @@ mod setup;
 mod snapshot;
 mod support;
 mod tailnet;
+mod telemetry;
 mod traffic;
 mod tunnel;
 mod volumes;

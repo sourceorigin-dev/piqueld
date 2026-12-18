@@ -97,6 +97,11 @@ the same pattern, and adopt the shared rules as they move onto them. Until
 then, an integration may differ: the Cloudflare Tunnel refuses every change
 while pinned, removal included.
 
+Telemetry export moves as a single integration: `[telemetry] endpoint` pins
+the collector, and its headers are encrypted like other credentials. A new
+collector must accept a test log record before it is saved. Whether
+container output is exported stays in the file.
+
 ## Consequences
 
 - The database and the master key together reveal integration credentials,
