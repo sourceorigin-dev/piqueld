@@ -8,7 +8,7 @@ use super::ui::{
 };
 use super::{BestEffort, ClientErrorExt, UserError as _, reload};
 use crate::application::{Tab, named_tab};
-use crate::auth::{DeviceRequestLabels, Invite, SignInPage, TokenForm};
+use crate::auth::{DeviceDecision, DeviceRequestLabels, Invite, SignInPage, TokenForm};
 use leptos::ev;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -19,7 +19,7 @@ use piqueld_client::{
     Client, ClientError,
     access::{AgentGrants, GlobalPermission, Grants, Permission, Preset, Scope},
     auth::{
-        Account, Ceremony, CeremonyFinish, CredentialView, DeviceRequest, Directory,
+        Account, Ceremony, CeremonyFinish, CredentialView, DeviceClient, DeviceRequest, Directory,
         MAX_BEARER_NAME_BYTES, Manage, PasskeyView, Principal, RegistrationStart, Session, User,
         oauth::{AuthorizationParams, ClientRegistration, OAuthApproval, OAuthClientView},
     },
@@ -771,8 +771,9 @@ pub(super) fn AuthPage() -> impl IntoView {
 
 /// Authentication page body. Chooses between host operator sign-in,
 /// invitation registration, passkey enrollment, first-run setup instructions,
-/// passkey sign-in, CLI device approval (`#device` fragment, or `#device=CODE`
-/// with the CLI's code filled in) and a signed-in landing view.
+/// passkey sign-in, device approval for piquelctl or the mobile app
+/// (`#device` fragment, or `#device=CODE` with the client's code filled in)
+/// and a signed-in landing view.
 #[component]
 fn SignIn(
     /// Whether the daemon has an account, as opposed to awaiting first-run setup.
@@ -793,9 +794,9 @@ fn SignIn(
         SignInPage::Setup => setup(),
         SignInPage::SignIn => feedback.passkey_sign_in(),
         SignInPage::OperatorCannotApprove => view! {
-            <h2>"Connect piquelctl"</h2>
+            <h2>"Approve a sign-in"</h2>
             {Tone::Warn.notice(
-                "The host operator cannot approve CLI logins, which sign the CLI in as an account. Sign in with an account instead, or run piquelctl on the daemon host as root or the daemon's user, which needs no login.",
+                "The host operator cannot approve device sign-ins, which sign piquelctl or the mobile app in as an account. Sign in with an account instead, or run piquelctl on the daemon host as root or the daemon's user, which needs no login.",
             )}
             <div class="form-actions">
                 <Logout />
@@ -989,20 +990,24 @@ impl Feedback {
     }
 }
 
-/// Two-step CLI approval: the approver first sees where the request came from.
-/// A `code` from the CLI's link is reviewed straight away, leaving only the
-/// approval to the user.
+/// Two-step device approval for piquelctl or the mobile app: the approver
+/// first sees which client asks and where the request came from, then
+/// approves or denies it. A `code` from the client's link is reviewed
+/// straight away, leaving only the decision to the user. Once a mobile
+/// request is decided, the page opens the app's fixed return address, which
+/// carries nothing: the app learns the outcome by polling the daemon.
 #[component]
 fn DeviceApproval(
     /// Name of the signed-in account, shown with the request.
     who: String,
-    /// The CLI's device code, or empty to have it typed in.
+    /// The client's device code, or empty to have it typed in.
     code: String,
 ) -> impl IntoView {
     let feedback = Feedback::new();
     let prefilled = !code.is_empty();
     let code = RwSignal::new(code);
     let request = RwSignal::new(None::<DeviceRequest>);
+    let returning = RwSignal::new(None::<&'static str>);
     let review = move || {
         feedback.run(async move {
             let found = Client::browser()
@@ -1015,36 +1020,72 @@ fn DeviceApproval(
     if prefilled {
         review();
     }
-    let approve = move |_| {
+    let decide = move |decision: DeviceDecision| {
         let Some(pending) = request.get_untracked() else {
             return;
         };
         feedback.run(async move {
             let client = Client::browser();
-            confirmed(|| client.auth_device_approve(&pending.user_code)).await?;
+            match decision {
+                DeviceDecision::Approve => {
+                    confirmed(|| client.auth_device_approve(&pending.user_code)).await?;
+                }
+                DeviceDecision::Deny => {
+                    client.auth_device_deny(&pending.user_code).await?;
+                }
+            }
             request.set(None);
             code.set(String::new());
-            let done = if pending.confirms.is_some() {
-                "CLI login confirmed. piquelctl continues by itself."
-            } else {
-                "CLI approved. You can return to your terminal."
-            };
-            Ok((done.into(), None))
+            if let Some(uri) = pending.client.return_uri() {
+                returning.set(Some(uri));
+                navigate(uri);
+            }
+            Ok((pending.decided(decision).into(), None))
         });
     };
+    let heading = move || {
+        request.with(
+            |pending| match pending.as_ref().map(|pending| pending.client) {
+                Some(DeviceClient::Mobile) => "Sign in to the mobile app",
+                Some(DeviceClient::Cli) | None => "Connect piquelctl",
+            },
+        )
+    };
+    let warning = move || {
+        let started =
+            request.with(
+                |pending| match pending.as_ref().map(|pending| pending.client) {
+                    Some(DeviceClient::Mobile) => "in the piqueld app on your own phone",
+                    Some(DeviceClient::Cli) => "in a terminal you started yourself",
+                    None => "in a terminal or the piqueld app you started yourself",
+                },
+            );
+        Tone::Warn.notice(view! {
+            <strong>{format!("Only approve a code shown {started} in the last ten minutes.")}</strong>
+            "Approval lets that client act as your account with the access shown below. Never approve a code or link someone else sent you."
+        })
+    };
     view! {
-        <h2>"Connect piquelctl"</h2>
+        <h2>{heading}</h2>
         <p class="hint">
             "Signed in as " <strong>{who}</strong>
-            ". Check or enter the code shown by the CLI you are connecting."
+            ". Check or enter the code shown by the client you are connecting."
         </p>
-        {Tone::Warn.notice(view! {
-                <strong>
-                    "Only approve a code shown in a terminal you started yourself in the last ten minutes."
-                </strong>
-                "Approval lets that terminal act as your account with the access shown below. Never approve a code or link someone else sent you."
-            })}
+        {warning}
         {feedback.view()}
+        {move || {
+            returning
+                .get()
+                .map(|uri| {
+                    view! {
+                        <div class="form-actions">
+                            <a class="btn btn-primary" href={uri}>
+                                "Return to the app"
+                            </a>
+                        </div>
+                    }
+                })
+        }}
         <fieldset disabled={move || {
             feedback.busy.get()
         }}>
@@ -1053,7 +1094,7 @@ fn DeviceApproval(
                     view! {
                         <div class="stack-sm">
                             <label class="field">
-                                <span>"CLI code"</span>
+                                <span>"Code"</span>
                                 <input
                                     autocomplete="off"
                                     placeholder="ABCD-EFGH"
@@ -1075,7 +1116,7 @@ fn DeviceApproval(
                         .into_any()
                 }
                 Some(pending) => {
-                    let (what, approve_label, printed) = match &pending.confirms {
+                    let (what, printed) = match &pending.confirms {
                         Some(confirms) => {
                             (
                                 view! {
@@ -1087,8 +1128,7 @@ fn DeviceApproval(
                                     <dd>{confirms.action.description()}</dd>
                                 }
                                     .into_any(),
-                                "Confirm CLI login",
-                                "piquelctl printed this code, the address it connected from and the login. Approve only if all three match this request.",
+                                "The client showed this code, the address it connected from and the login. Approve only if all three match this request.",
                             )
                         }
                         None => {
@@ -1106,13 +1146,14 @@ fn DeviceApproval(
                                     </dd>
                                 }
                                     .into_any(),
-                                "Approve CLI login",
-                                "piquelctl printed this code and the address it connected from. Approve only if both match this request.",
+                                "The client showed this code and the address it connected from. Approve only if both match this request.",
                             )
                         }
                     };
                     view! {
                         <dl class="kv device-request">
+                            <dt>"Client"</dt>
+                            <dd>{pending.client_label()}</dd>
                             <dt>"Code"</dt>
                             <dd class="device-code">{pending.user_code.clone()}</dd>
                             <dt>"Requested from"</dt>
@@ -1123,11 +1164,26 @@ fn DeviceApproval(
                         </dl>
                         <p class="hint mt-sm">{printed}</p>
                         <div class="form-actions">
-                            <button type="button" class="btn btn-primary" on:click={approve}>
-                                {approve_label}
+                            <button
+                                type="button"
+                                class="btn btn-primary"
+                                on:click={move |_| decide(DeviceDecision::Approve)}
+                            >
+                                {pending.approve_label()}
                             </button>
-                            <button type="button" class="btn" on:click={move |_| request.set(None)}>
-                                "Cancel"
+                            <button
+                                type="button"
+                                class="btn btn-danger"
+                                on:click={move |_| decide(DeviceDecision::Deny)}
+                            >
+                                "Deny"
+                            </button>
+                            <button
+                                type="button"
+                                class="btn btn-ghost"
+                                on:click={move |_| request.set(None)}
+                            >
+                                "Enter another code"
                             </button>
                         </div>
                     }
