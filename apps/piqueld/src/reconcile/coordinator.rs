@@ -122,7 +122,7 @@ impl<D: DockerApi> Controller<D> {
                                 let token: &CancellationToken = token;
                                 if current != &operation.id {
                                     token.cancel();
-                                } else if full {
+                                } else if full && operation.kind != OperationKind::Delete {
                                     rescan.insert(id);
                                 }
                                 continue;
@@ -428,9 +428,9 @@ impl<D: DockerApi> Controller<D> {
     /// 2. Runs requested, cleanly running, or retry-due operations.
     /// 3. Otherwise plans the latest target against fresh observations: blocked
     ///    plans degrade the environment, converged plans mark it ready, and drift
-    ///    after success, a cleared permanent blocker, a freed host port while
-    ///    the environment runs, or a promoted busy-port failure while it is
-    ///    stopped (to scale down) reopens the operation.
+    ///    after success, a cleared permanent blocker, or a freed host port
+    ///    reopens the operation; a busy-port failure while the environment is
+    ///    stopped reopens it at once, to scale down.
     ///
     /// Observation failures are recorded as deduplicated diagnostics, not errors.
     async fn scan_latest_operation(
@@ -503,13 +503,10 @@ impl<D: DockerApi> Controller<D> {
         }
         if Self::failure(latest) == Some(DiagnosticCode::PortInUse)
             && !application.delete_intent()
-            && if stopped {
-                !self.store.is_promoted(&latest.id).await?
-            } else {
-                Box::pin(self.check_ports(&plan, &observed))
-                    .await
-                    .is_err_and(|error| error.diagnostic_code() == DiagnosticCode::PortInUse)
-            }
+            && !stopped
+            && Box::pin(self.check_ports(&plan, &observed))
+                .await
+                .is_err_and(|error| error.diagnostic_code() == DiagnosticCode::PortInUse)
         {
             return Ok(());
         }
