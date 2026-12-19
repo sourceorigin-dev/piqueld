@@ -31,14 +31,14 @@ terms; the easiest to mix up:
 ## Crates
 
 - `piqueld` (`apps/piqueld`): the daemon, the binary and the embedded dashboard.
-- `piquelctl` (`apps/piquelctl`) and `piqueld-ui` (`apps/piqueld-ui`): the CLI
-  and the Leptos dashboard.
+- `piquelctl` and `piqueld-ui` (`apps/`): the CLI and the Leptos dashboard.
 - `piqueld-core`: manifest, API and domain contracts, with no I/O.
 - `piqueld-client`: typed HTTP client, with the generated endpoint bindings.
 - `piqueld-config`: configuration, DNS provider accounts and state directories.
 - `piqueld-store`: SQLite state, command acceptance and secret encryption.
 - `piqueld-docker`: the Docker Engine and Swarm boundary, with a fake engine.
 - `piqueld-probe`: the static in-container health probe.
+- `piqueld-relay` (`apps/piqueld-relay`): the optional push relay.
 - `piqueld-build`: nested Cargo builds for build scripts.
 - `piqueld-generated`: writes the files `just generate` produces.
 - `xtask` (`tools/xtask`): development tasks, run as `cargo xtask`.

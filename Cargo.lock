@@ -3198,6 +3198,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "piqueld-relay"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "clap",
+ "getrandom 0.3.4",
+ "http-body-util",
+ "parking_lot",
+ "piqueld-core",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "thiserror 2.0.18",
+ "tokio",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "piqueld-store"
 version = "0.1.0"
 dependencies = [
