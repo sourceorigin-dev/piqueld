@@ -45,7 +45,8 @@ pub struct Controller<D> {
     images: images::ImageRetention,
     /// Asks the coordinator for a full scan now, so environments linked to
     /// one whose links changed replan within seconds rather than at the next
-    /// scan interval, as do environments granted or revoked telemetry.
+    /// scan interval, as do environments granted or revoked telemetry or
+    /// host ports.
     relink: Arc<Notify>,
     /// Telemetry receivers' sockets; without them, none is mounted. Their
     /// directories are created and removed under `mutations`, so cleanup

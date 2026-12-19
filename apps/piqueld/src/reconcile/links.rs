@@ -9,19 +9,18 @@ impl<D: DockerApi> Controller<D> {
     /// Keeps `id`'s link networks ([`Self::enforce_links`]), host ports
     /// ([`Self::enforce_ports`]) and telemetry sockets
     /// ([`Self::enforce_telemetry`]) to what it is granted now. Each runs
-    /// even when an earlier one fails; the first failure is returned.
-    /// Resolves to whether a host port was withdrawn.
+    /// even when an earlier one fails. Resolves to whether a host port was
+    /// withdrawn, whatever failed, and the first failure.
     pub(super) async fn enforce_grants(
         &self,
         id: &EnvironmentId,
         operation_id: &str,
         observed: &ObservedApplication,
-    ) -> Result<bool, OperationError> {
+    ) -> (bool, Result<(), OperationError>) {
         let links = Box::pin(self.enforce_links(id, operation_id, observed)).await;
-        let ports = Box::pin(self.enforce_ports(id, operation_id)).await;
+        let (withdrew, ports) = Box::pin(self.enforce_ports(id, operation_id)).await;
         let telemetry = Box::pin(self.enforce_telemetry(id)).await;
-        let withdrew = ports.as_ref().is_ok_and(|withdrew| *withdrew);
-        links.and(ports).and(telemetry).map(|()| withdrew)
+        (withdrew, links.and(ports).and(telemetry))
     }
 
     /// Stops `id`'s services publishing the host ports it is no longer
@@ -32,29 +31,36 @@ impl<D: DockerApi> Controller<D> {
     /// is tried even when an earlier one fails; the first failure is
     /// returned. Runs on full scans and as an environment's deletion ends.
     /// Each change is journaled under `operation_id`. Resolves to whether a
-    /// port was withdrawn.
+    /// port was withdrawn, even when another withdrawal failed, and the
+    /// first failure.
     async fn enforce_ports(
         &self,
         id: &EnvironmentId,
         operation_id: &str,
-    ) -> Result<bool, OperationError> {
+    ) -> (bool, Result<(), OperationError>) {
         let ownership = self.ownership_labels(id);
         let _guard = self.mutations.lock().await;
-        let granted = self.store.granted_ports(id).await?;
-        let observed = self.docker.observe(id).await?;
-        let mut withdrawn = Ok(false);
-        for service in observed.revoked_ports(self.store.instance_id(), id, &granted) {
-            let result = self
-                .journaled(operation_id, Phase::WithdrawPorts, Some(service), async {
-                    Ok(self
-                        .docker
-                        .withdraw_ports(service, &granted, &ownership)
-                        .await?)
-                })
-                .await;
-            withdrawn = withdrawn.and(result.map(|()| true));
+        let mut withdrew = false;
+        let result = async {
+            let granted = self.store.granted_ports(id).await?;
+            let observed = self.docker.observe(id).await?;
+            let mut withdrawn = Ok(());
+            for service in observed.revoked_ports(self.store.instance_id(), id, &granted) {
+                let result = self
+                    .journaled(operation_id, Phase::WithdrawPorts, Some(service), async {
+                        Ok(self
+                            .docker
+                            .withdraw_ports(service, &granted, &ownership)
+                            .await?)
+                    })
+                    .await;
+                withdrew |= result.is_ok();
+                withdrawn = withdrawn.and(result);
+            }
+            withdrawn
         }
-        withdrawn
+        .await;
+        (withdrew, result)
     }
 
     /// Detaches `id`'s services from the link networks its links no longer

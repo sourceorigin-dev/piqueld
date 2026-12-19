@@ -26,9 +26,9 @@ const MAX_TICK: Duration = Duration::from_secs(1);
 
 impl<D: DockerApi> Controller<D> {
     /// Polls environment futures and discovery concurrently. Full scans run
-    /// every `interval`, or every `reconciliation.scan_interval_seconds` in
-    /// effect when `None`. An environment is scanned again as soon as a busy
-    /// operation or health refresh a full scan skipped ends, or a withdrawal.
+    /// every `interval`, or every `reconciliation.scan_interval_seconds` when
+    /// `None`. What a full scan skips as still running is redone once it
+    /// ends, and an environment that withdrew a port is scanned again.
     ///
     /// # Panics
     /// Panics if the scan interval is zero.
@@ -198,13 +198,15 @@ impl<D: DockerApi> Controller<D> {
         failures: ScanFailures,
     ) -> (EnvironmentId, bool) {
         let maintained = self.maintain_active(&id, &operation_id).await;
+        let mut withdrew = false;
         let reported = async {
             let observed = self.docker.observe(&id).await?;
             self.store.record_health(&operation_id, &observed).await?;
-            self.enforce_grants(&id, &operation_id, &observed).await
+            let (withdrawn, enforced) = self.enforce_grants(&id, &operation_id, &observed).await;
+            withdrew = withdrawn;
+            enforced
         }
         .await;
-        let withdrew = matches!(reported, Ok(true));
         for error in [maintained.err(), reported.err()].into_iter().flatten() {
             if let Err(report_error) = self
                 .record_scan_diagnostic(&id, &error.diagnostic(), &failures)
@@ -343,10 +345,11 @@ impl<D: DockerApi> Controller<D> {
                     let observed = self.docker.observe(application.id()).await?;
                     self.enforce_grants(application.id(), &operation.id, &observed)
                         .await
+                        .1
                 }
                 .await;
                 match enforced {
-                    Ok(_) => Ok(()),
+                    Ok(()) => Ok(()),
                     Err(OperationError::Journal(error)) => Err(error),
                     Err(error) => {
                         self.record_scan_diagnostic(

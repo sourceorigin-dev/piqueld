@@ -202,7 +202,8 @@ impl<D: DockerApi> Controller<D> {
             Box::pin(self.remove_preview_volumes(operation)).await?;
             let observed = self.docker.observe(&operation.environment_id).await?;
             self.enforce_grants(&operation.environment_id, &operation.id, &observed)
-                .await?;
+                .await
+                .1?;
         }
         Ok(stopped)
     }
