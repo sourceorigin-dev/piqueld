@@ -561,7 +561,9 @@ that was in flight. When a full scan finds an environment's previous
 enforcement still running, that enforcement runs again once it ends. Likewise,
 a full scan skips an environment whose operation is still running, so the
 coordinator scans that environment again as soon as the operation ends, which
-publishes ports granted meanwhile.
+publishes ports granted meanwhile. It also scans an environment again after
+its enforcement withdraws a port, so a port granted again while Docker was
+still withdrawing it is published.
 
 `spec.rs` publishes each one in the endpoint spec as TCP in host mode, never
 through the routing mesh, whose ingress network rewrites the client's address.

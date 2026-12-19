@@ -10,17 +10,18 @@ impl<D: DockerApi> Controller<D> {
     /// ([`Self::enforce_ports`]) and telemetry sockets
     /// ([`Self::enforce_telemetry`]) to what it is granted now. Each runs
     /// even when an earlier one fails; the first failure is returned.
+    /// Resolves to whether a host port was withdrawn.
     pub(super) async fn enforce_grants(
         &self,
         id: &EnvironmentId,
         operation_id: &str,
         observed: &ObservedApplication,
-    ) -> Result<(), OperationError> {
+    ) -> Result<bool, OperationError> {
         let links = Box::pin(self.enforce_links(id, operation_id, observed)).await;
         let ports = Box::pin(self.enforce_ports(id, operation_id)).await;
-        links
-            .and(ports)
-            .and(Box::pin(self.enforce_telemetry(id)).await)
+        let telemetry = Box::pin(self.enforce_telemetry(id)).await;
+        let withdrew = ports.as_ref().is_ok_and(|withdrew| *withdrew);
+        links.and(ports).and(telemetry).map(|()| withdrew)
     }
 
     /// Stops `id`'s services publishing the host ports it is no longer
@@ -30,17 +31,18 @@ impl<D: DockerApi> Controller<D> {
     /// falls between them and the withdrawal. Each service
     /// is tried even when an earlier one fails; the first failure is
     /// returned. Runs on full scans and as an environment's deletion ends.
-    /// Each change is journaled under `operation_id`.
+    /// Each change is journaled under `operation_id`. Resolves to whether a
+    /// port was withdrawn.
     async fn enforce_ports(
         &self,
         id: &EnvironmentId,
         operation_id: &str,
-    ) -> Result<(), OperationError> {
+    ) -> Result<bool, OperationError> {
         let ownership = self.ownership_labels(id);
         let _guard = self.mutations.lock().await;
         let granted = self.store.granted_ports(id).await?;
         let observed = self.docker.observe(id).await?;
-        let mut withdrawn = Ok(());
+        let mut withdrawn = Ok(false);
         for service in observed.revoked_ports(self.store.instance_id(), id, &granted) {
             let result = self
                 .journaled(operation_id, Phase::WithdrawPorts, Some(service), async {
@@ -50,7 +52,7 @@ impl<D: DockerApi> Controller<D> {
                         .await?)
                 })
                 .await;
-            withdrawn = withdrawn.and(result);
+            withdrawn = withdrawn.and(result.map(|()| true));
         }
         withdrawn
     }

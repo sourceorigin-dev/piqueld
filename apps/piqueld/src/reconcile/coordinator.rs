@@ -27,8 +27,8 @@ const MAX_TICK: Duration = Duration::from_secs(1);
 impl<D: DockerApi> Controller<D> {
     /// Polls environment futures and discovery concurrently. Full scans run
     /// every `interval`, or every `reconciliation.scan_interval_seconds` in
-    /// effect when `None`. An environment whose operation or health refresh
-    /// a full scan finds still running is scanned again as soon as it ends.
+    /// effect when `None`. An environment is scanned again as soon as a busy
+    /// operation or health refresh a full scan skipped ends, or a withdrawal.
     ///
     /// # Panics
     /// Panics if the scan interval is zero.
@@ -148,7 +148,11 @@ impl<D: DockerApi> Controller<D> {
                         }
                     }
                 }
-                Some(id) = health_jobs.next(), if !health_jobs.is_empty() => {
+                Some((id, withdrew)) = health_jobs.next(), if !health_jobs.is_empty() => {
+                    if withdrew {
+                        rescan.insert(id.clone());
+                        requested = true;
+                    }
                     match health_skipped.remove(&id) {
                         Some((operation_id, generation, failures)) => health_jobs.push(health(
                             id,
@@ -184,14 +188,15 @@ impl<D: DockerApi> Controller<D> {
     /// Repairs the active target of environment `id`, records its fresh
     /// health and enforces its links, reporting failures as scan
     /// diagnostics. A failed repair must not keep a revoked link open, so
-    /// links are enforced regardless. Resolves to `id`.
+    /// links are enforced regardless. Resolves to `id` and whether a host port
+    /// was withdrawn.
     async fn refresh_health(
         &self,
         id: EnvironmentId,
         operation_id: String,
         generation: u64,
         failures: ScanFailures,
-    ) -> EnvironmentId {
+    ) -> (EnvironmentId, bool) {
         let maintained = self.maintain_active(&id, &operation_id).await;
         let reported = async {
             let observed = self.docker.observe(&id).await?;
@@ -199,6 +204,7 @@ impl<D: DockerApi> Controller<D> {
             self.enforce_grants(&id, &operation_id, &observed).await
         }
         .await;
+        let withdrew = matches!(reported, Ok(true));
         for error in [maintained.err(), reported.err()].into_iter().flatten() {
             if let Err(report_error) = self
                 .record_scan_diagnostic(&id, &error.diagnostic(), &failures)
@@ -213,7 +219,7 @@ impl<D: DockerApi> Controller<D> {
             }
             log_error!(WARN, error, environment_id = %id, operation_id = %operation_id, generation, "health reporting failed");
         }
-        id
+        (id, withdrew)
     }
 
     /// Scans `application` and its discovered `operation` until `token`
@@ -340,7 +346,7 @@ impl<D: DockerApi> Controller<D> {
                 }
                 .await;
                 match enforced {
-                    Ok(()) => Ok(()),
+                    Ok(_) => Ok(()),
                     Err(OperationError::Journal(error)) => Err(error),
                     Err(error) => {
                         self.record_scan_diagnostic(
@@ -412,16 +418,16 @@ impl<D: DockerApi> Controller<D> {
             .await
     }
 
-    /// Processes `discovered`, the operation discovery found, never one
-    /// requested since: its state is read again first, and every transition
-    /// rechecks that it is still the latest, so a superseded one changes nothing.
+    /// Processes `discovered`, the operation discovery found, rereading its
+    /// state; every transition rechecks that it is still the latest.
     ///
     /// 1. Repairs drift in the active target while a newer target is unpromoted.
     /// 2. Runs requested, cleanly running, or retry-due operations.
     /// 3. Otherwise plans the latest target against fresh observations: blocked
     ///    plans degrade the environment, converged plans mark it ready, and drift
-    ///    after success, a cleared permanent blocker, or a freed host port
-    ///    while the environment runs reopens the operation.
+    ///    after success, a cleared permanent blocker, a freed host port while
+    ///    the environment runs, or a promoted busy-port failure while it is
+    ///    stopped (to scale down) reopens the operation.
     ///
     /// Observation failures are recorded as deduplicated diagnostics, not errors.
     async fn scan_latest_operation(
