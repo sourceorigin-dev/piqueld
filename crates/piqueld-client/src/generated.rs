@@ -7329,6 +7329,55 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /*Cancels a device sign-in its client stopped waiting for
+
+    Public: the secret device code proves the caller started it. The
+    request can then no longer be approved, and an approval it already had
+    issues nothing. Expired or unknown codes fail with 401.
+
+    Sends a `POST` request to `/api/v1/auth/device/cancel`
+
+    */
+    pub async fn auth_device_cancel<'a>(
+        &'a self,
+        body: &'a piqueld_core::auth::DevicePoll,
+    ) -> Result<ResponseValue<piqueld_core::auth::Managed>, Error<piqueld_core::api::ErrorBody>>
+    {
+        let url = format!("{}/api/v1/auth/device/cancel", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "auth_device_cancel",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            408u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     /*Starts confirming the calling CLI login with a passkey
 
     Sensitive actions need a passkey sign-in within the last 2 minutes and
@@ -7337,7 +7386,8 @@ impl Client {
     dashboard page `verification_uri_complete`, by its own account. Once
     approved, polling answers `complete` without a token: the CLI keeps its
     login, now confirmed, and retries the action. Only CLI logins confirm this
-    way; API tokens are refused with 403 `reauthentication_required`. Rate
+    way; API tokens are refused with 403 `reauthentication_required`. A
+    `client` of `mobile` returns to the app like a mobile sign-in. Rate
     limited per client address (429 with `Retry-After`).
 
     Sends a `POST` request to `/api/v1/auth/device/confirm`
@@ -7383,10 +7433,60 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /*Denies a pending device sign-in
+
+    The device's next poll answers `denied` and ends the request.
+    Needs no recent passkey sign-in, since it grants nothing; API tokens and
+    agents are refused with 403. A mobile request's approval page then
+    returns to the app, as after approving.
+
+    Sends a `POST` request to `/api/v1/auth/device/deny`
+
+    */
+    pub async fn auth_device_deny<'a>(
+        &'a self,
+        body: &'a piqueld_core::auth::DeviceApprove,
+    ) -> Result<ResponseValue<piqueld_core::auth::Managed>, Error<piqueld_core::api::ErrorBody>>
+    {
+        let url = format!("{}/api/v1/auth/device/deny", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "auth_device_deny",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            408u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     /*Inspects a pending device sign-in
 
-    Shows the requesting address and remaining lifetime so the user can confirm
-    the request before approving it. A request confirming an existing CLI
+    Shows the requesting client and address and the remaining lifetime so
+    the user can confirm the request before approving it. A request confirming an existing CLI
     login names its action and login, and only that login's account sees it.
 
     Sends a `POST` request to `/api/v1/auth/device/inspect`
@@ -7435,9 +7535,11 @@ impl Client {
     /*Polls a device sign-in
 
     Public. Poll at most every five seconds: the status is
-    `authorization_pending` until approval, `slow_down` when polled too fast, and
-    `complete` with a 30-day token exactly once after approval. Expired or unknown
-    codes fail with 401. An approval whose passkey sign-in is over 2 minutes
+    `authorization_pending` until approval, `slow_down` when polled too fast,
+    `complete` with a 30-day token exactly once after approval, and
+    `denied` once after denial. Clients older than denial treat that
+    status as an unexpected answer and stop. Expired, cancelled, denied
+    and unknown codes then fail with 401. An approval whose passkey sign-in is over 2 minutes
     old by then fails with 403 `reauthentication_required`; sign in again.
 
     Sends a `POST` request to `/api/v1/auth/device/poll`
@@ -7483,13 +7585,15 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
-    /*Starts a device sign-in for a command-line client
+    /*Starts a device sign-in for `piquelctl` or the mobile app
 
     Public. Returns a device code to poll with and a user code to approve in a
-    signed-in browser. A JSON body, which may be omitted, limits the issued session to
-    `grants`, which the approver must hold, and is echoed back so clients can
-    tell the limit applies. Pending logins are kept in memory, so bodies over
-    16 KiB answer 413. Rate limited per client address (429 with `Retry-After`).
+    signed-in browser. The optional JSON body's `grants` limit the session,
+    and its `client`, `mobile` or `cli` by default, names it; both are echoed
+    back. Once a `mobile` request is decided, the dashboard opens the fixed
+    `piqueld-mobile://auth/return`, which carries nothing: the app still polls
+    here with its device code. Bodies over 16 KiB answer 413. Rate limited per
+    client address (429 with `Retry-After`).
 
     Sends a `POST` request to `/api/v1/auth/device/start`
 

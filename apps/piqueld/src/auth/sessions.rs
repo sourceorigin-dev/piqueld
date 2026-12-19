@@ -3,8 +3,8 @@
 use super::{Auth, AuthError, CredentialKind, DAY, MAX_PENDING, Result, Secret, now_secs};
 use piqueld_core::access::{Denied, Grants, Reauthenticate};
 use piqueld_core::auth::{
-    DeviceConfirmation, DeviceLoginStatus, DeviceRequest, DeviceStart, DeviceToken, HostOperator,
-    OperatorLink, Principal, SensitiveAction, Session, User,
+    DeviceClient, DeviceConfirmation, DeviceLoginStatus, DeviceRequest, DeviceStart, DeviceToken,
+    HostOperator, OperatorLink, Principal, SensitiveAction, Session, User,
 };
 use piqueld_store::{
     Actor, AuditRequest, Author, Caller, Cascade, NewCredential, Proof, StoreError,
@@ -22,8 +22,6 @@ const APPROVAL_MARGIN_SECS: i64 = 30;
 const OPERATOR_LINK_LIFETIME: i64 = 600;
 /// Seconds between refreshes of a credential's last-used time.
 const TOUCH_INTERVAL: i64 = 60;
-/// Name of the sessions CLI device logins issue.
-const CLI_SESSION: &str = "piquelctl";
 /// Seconds a host operator browser session lasts.
 pub(crate) const OPERATOR_SESSION_LIFETIME: i64 = 12 * 3600;
 
@@ -238,8 +236,10 @@ impl Identity {
         }
     }
 }
-/// A pending CLI device login, following the OAuth device authorization flow.
+/// A pending device login, following the OAuth device authorization flow.
 pub(super) struct Device {
+    /// The client that started the login.
+    client: DeviceClient,
     /// Short code the user types in the dashboard, e.g. `ABCD-EF23`.
     user_code: String,
     /// Peer address that started the login; `None` for the Unix socket.
@@ -250,8 +250,8 @@ pub(super) struct Device {
     expires: i64,
     /// Earliest time the CLI may poll again without receiving `slow_down`.
     pub(super) next_poll: i64,
-    /// The approving session; the issued token belongs to its owner.
-    pub(super) approved_by: Option<Approval>,
+    /// What the approver decided; `None` while pending.
+    pub(super) decision: Option<Decision>,
     /// Grants the issued CLI session is limited to; `None` for the approver's
     /// full access.
     grants: Option<Grants>,
@@ -264,6 +264,14 @@ pub(super) struct Device {
     /// Set when the request confirms an existing CLI login with a passkey
     /// instead of signing in a new one.
     confirms: Option<Confirmation>,
+}
+
+/// An approver's decision on a device request.
+pub(super) enum Decision {
+    /// Approved by this session; the issued token belongs to its owner.
+    Approved(Approval),
+    /// Denied: the next poll answers `denied` and ends the request.
+    Denied,
 }
 
 /// What the poll of an approved device request does.
@@ -293,6 +301,14 @@ struct Confirmation {
     action: SensitiveAction,
 }
 
+impl Device {
+    /// The requesting address, as logs name it, or `unix-socket`.
+    fn requester_label(&self) -> String {
+        self.requester
+            .map_or_else(|| "unix-socket".to_owned(), |address| address.to_string())
+    }
+}
+
 impl Confirmation {
     /// The login and action, as the CLI and the approval page show them.
     fn shown(&self) -> DeviceConfirmation {
@@ -316,14 +332,16 @@ pub(super) struct Approval {
 }
 
 /// The CLI session an approved device login issues: its secret, credential
-/// ID, and expiry, kept so a later poll can answer the same session when the
-/// poll that stored it lost its answer.
+/// ID, name, and expiry, kept so a later poll can answer the same session
+/// when the poll that stored it lost its answer.
 #[derive(Clone)]
 pub(super) struct Prepared {
-    /// Bearer secret answered to the CLI.
+    /// Bearer secret answered to the client.
     pub(super) token: String,
     /// Credential ID the session is stored under.
     id: String,
+    /// Session name, naming the client that signed in.
+    name: &'static str,
     /// Absolute expiry in Unix seconds.
     expires_at: i64,
 }
@@ -340,7 +358,7 @@ impl Prepared {
             id: self.id.clone(),
             secret_hash: Auth::hash(&self.token),
             kind: CredentialKind::Cli,
-            name: CLI_SESSION,
+            name: self.name,
             expires_at: Some(self.expires_at),
             grants,
             authenticated_at: Some(approval.authenticated_at),
@@ -539,9 +557,9 @@ impl Auth {
         );
         Ok((operator, token))
     }
-    /// Starts a CLI device login valid for ten minutes.
+    /// Starts a device login for `client`, valid for ten minutes.
     ///
-    /// Returns a secret device code for the CLI to poll with and a unique,
+    /// Returns a secret device code for the client to poll with and a unique,
     /// unambiguous user code (no `I`, `O`, `0`, or `1`) for the user to approve in
     /// the dashboard. Only the device code's hash is kept. With `grants`, the
     /// issued session is limited to them.
@@ -549,8 +567,9 @@ impl Auth {
         &self,
         requester: Option<std::net::IpAddr>,
         grants: Option<Grants>,
+        client: DeviceClient,
     ) -> Result<DeviceStart> {
-        self.start_device(requester, grants, None)
+        self.start_device(requester, grants, None, client)
     }
     /// Starts a device request that confirms the caller's own CLI login with
     /// a passkey before `action`, through the same code and dashboard page as
@@ -562,6 +581,7 @@ impl Auth {
         identity: &Identity,
         requester: Option<std::net::IpAddr>,
         action: SensitiveAction,
+        client: DeviceClient,
     ) -> Result<DeviceStart> {
         let (user, id) = identity.confirmable(
             CredentialKind::Cli,
@@ -572,15 +592,16 @@ impl Auth {
             user: user.clone(),
             action,
         };
-        self.start_device(requester, None, Some(confirms))
+        self.start_device(requester, None, Some(confirms), client)
     }
-    /// Stores a pending device request, signing in a new CLI limited to
-    /// `grants`, or confirming an existing one.
+    /// Stores a pending device request from `client`, signing in a new
+    /// login limited to `grants`, or confirming an existing one.
     fn start_device(
         &self,
         requester: Option<std::net::IpAddr>,
         grants: Option<Grants>,
         confirms: Option<Confirmation>,
+        client: DeviceClient,
     ) -> Result<DeviceStart> {
         let shown = confirms.as_ref().map(Confirmation::shown);
         let mut devices = self.0.devices.lock();
@@ -605,12 +626,13 @@ impl Auth {
         devices.insert(
             Self::hash(&device_code),
             Device {
+                client,
                 user_code: user_code.clone(),
                 requester,
                 created: now,
                 expires: now + 600,
                 next_poll: 0,
-                approved_by: None,
+                decision: None,
                 grants: grants.clone(),
                 prepared: None,
                 issuing: false,
@@ -628,9 +650,10 @@ impl Auth {
             requester: requester.map(|address| address.to_string()),
             grants,
             confirms: shown,
+            client: Some(client),
         })
     }
-    /// Finds a live, unapproved request by the code the user typed. Requests
+    /// Finds a live, undecided request by the code the user typed. Requests
     /// confirming another account's CLI login look like no request at all.
     fn pending_device<'a>(
         devices: &'a mut HashMap<String, Device>,
@@ -649,8 +672,14 @@ impl Auth {
                     .is_none_or(|confirms| Some(confirms.user.id.as_str()) == viewer)
             })
             .ok_or(AuthError::Invalid("device code is invalid or expired"))?;
-        if device.approved_by.is_some() {
-            return Err(AuthError::Invalid("device code has already been approved"));
+        match device.decision {
+            None => {}
+            Some(Decision::Approved(_)) => {
+                return Err(AuthError::Invalid("device code has already been approved"));
+            }
+            Some(Decision::Denied) => {
+                return Err(AuthError::Invalid("device code has already been denied"));
+            }
         }
         Ok(device)
     }
@@ -668,14 +697,15 @@ impl Auth {
             expires_in: u32::try_from(device.expires - now).unwrap_or(0),
             grants: device.grants.clone(),
             confirms: device.confirms.as_ref().map(Confirmation::shown),
+            client: device.client,
         })
     }
     /// Marks a pending device login as approved by the caller's credential,
     /// which must belong to an account, have its full access, hold any
     /// requested grants, and have recently signed in with a passkey. All are
     /// checked again when the session is issued, against the passkey proof
-    /// recorded here.
-    pub(crate) fn device_approve(&self, code: &str, identity: &Identity) -> Result<()> {
+    /// recorded here. Returns the client the request is for.
+    pub(crate) fn device_approve(&self, code: &str, identity: &Identity) -> Result<DeviceClient> {
         let caller = identity.caller()?;
         if identity.scoped {
             return Err(Denied::Scoped.into());
@@ -686,19 +716,55 @@ impl Auth {
         if let Some(grants) = &device.grants {
             identity.grants.may_grant(grants)?;
         }
-        device.approved_by = Some(Approval {
+        device.decision = Some(Decision::Approved(Approval {
             credential_id: caller.credential_id.to_owned(),
             user_id: caller.user_id.to_owned(),
             authenticated_at,
-        });
+        }));
         tracing::info!(
             user_id = %caller.user_id,
-            requester = %device
-                .requester
-                .map_or_else(|| "unix-socket".to_owned(), |address| address.to_string()),
-            "approved CLI device login"
+            client = %device.client,
+            requester = %device.requester_label(),
+            "approved device login"
         );
-        Ok(())
+        Ok(device.client)
+    }
+    /// Denies a pending device request the caller can see: its next poll
+    /// answers `denied` and ends it. Denying grants nothing, so it
+    /// needs no recent passkey, and the host operator may deny a sign-in it
+    /// cannot approve; credentials limited to their own grants may not.
+    /// Returns the client the request is for.
+    pub(crate) fn device_deny(&self, code: &str, identity: &Identity) -> Result<DeviceClient> {
+        if identity.scoped {
+            return Err(Denied::Scoped.into());
+        }
+        let mut devices = self.0.devices.lock();
+        let device = Self::pending_device(&mut devices, code, identity)?;
+        device.decision = Some(Decision::Denied);
+        tracing::info!(
+            by = %identity.who(),
+            client = %device.client,
+            requester = %device.requester_label(),
+            "denied device login"
+        );
+        Ok(device.client)
+    }
+    /// Cancels the device request started with secret `code`, for a client
+    /// that stopped waiting: approving it is then impossible, and an
+    /// approval it already had issues nothing. Unknown or expired codes are
+    /// unauthorized. Returns the client the request was for.
+    pub(crate) fn device_cancel(&self, code: &str) -> Result<DeviceClient> {
+        let mut devices = self.0.devices.lock();
+        let device = devices
+            .remove(&Self::hash(code))
+            .filter(|device| device.expires > now_secs())
+            .ok_or(AuthError::Unauthorized)?;
+        tracing::info!(
+            client = %device.client,
+            requester = %device.requester_label(),
+            "cancelled device login"
+        );
+        Ok(device.client)
     }
     /// Polls a device login by its secret device code.
     ///
@@ -737,8 +803,15 @@ impl Auth {
                 return Ok(pending(DeviceLoginStatus::SlowDown));
             }
             device.next_poll = now + 5;
-            let Some(approver) = device.approved_by.clone().filter(|_| !device.issuing) else {
-                return Ok(pending(DeviceLoginStatus::AuthorizationPending));
+            let approver = match &device.decision {
+                Some(Decision::Approved(approver)) if !device.issuing => approver.clone(),
+                Some(Decision::Denied) => {
+                    entry.remove();
+                    return Ok(pending(DeviceLoginStatus::Denied));
+                }
+                Some(Decision::Approved(_)) | None => {
+                    return Ok(pending(DeviceLoginStatus::AuthorizationPending));
+                }
             };
             let next = match &device.confirms {
                 Some(confirms) => Approved::Confirm(confirms.clone()),
@@ -746,7 +819,10 @@ impl Auth {
                     retry: device.prepared.is_some(),
                     prepared: match &device.prepared {
                         Some(prepared) => prepared.clone(),
-                        None => device.prepared.insert(Self::prepare()?).clone(),
+                        None => device
+                            .prepared
+                            .insert(Self::prepare(device.client)?)
+                            .clone(),
                     },
                     grants: device.grants.clone(),
                 },
@@ -854,14 +930,17 @@ impl Auth {
             user: Some(confirms.user),
         })
     }
-    /// Prepares the 30-day CLI session a device login issues.
-    fn prepare() -> Result<Prepared> {
+    /// Prepares the 30-day CLI session a device login from `client` issues,
+    /// named after it.
+    fn prepare(client: DeviceClient) -> Result<Prepared> {
         let expires_at = now_secs() + 30 * DAY;
+        let name = client.session_name();
         let (token, credential) =
-            Self::new_credential(CredentialKind::Cli, CLI_SESSION, Some(expires_at), None)?;
+            Self::new_credential(CredentialKind::Cli, name, Some(expires_at), None)?;
         Ok(Prepared {
             token: token.as_str().to_owned(),
             id: credential.id,
+            name,
             expires_at,
         })
     }

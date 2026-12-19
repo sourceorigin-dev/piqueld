@@ -1269,6 +1269,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/device/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancels a device sign-in its client stopped waiting for.
+         * @description Public: the secret device code proves the caller started it. The
+         *     request can then no longer be approved, and an approval it already had
+         *     issues nothing. Expired or unknown codes fail with 401.
+         */
+        post: operations["authDeviceCancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/device/confirm": {
         parameters: {
             query?: never;
@@ -1286,10 +1308,34 @@ export interface paths {
          *     dashboard page `verification_uri_complete`, by its own account. Once
          *     approved, polling answers `complete` without a token: the CLI keeps its
          *     login, now confirmed, and retries the action. Only CLI logins confirm this
-         *     way; API tokens are refused with 403 `reauthentication_required`. Rate
+         *     way; API tokens are refused with 403 `reauthentication_required`. A
+         *     `client` of `mobile` returns to the app like a mobile sign-in. Rate
          *     limited per client address (429 with `Retry-After`).
          */
         post: operations["authDeviceConfirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/device/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Denies a pending device sign-in.
+         * @description The device's next poll answers `denied` and ends the request.
+         *     Needs no recent passkey sign-in, since it grants nothing; API tokens and
+         *     agents are refused with 403. A mobile request's approval page then
+         *     returns to the app, as after approving.
+         */
+        post: operations["authDeviceDeny"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1307,8 +1353,8 @@ export interface paths {
         put?: never;
         /**
          * Inspects a pending device sign-in.
-         * @description Shows the requesting address and remaining lifetime so the user can confirm
-         *     the request before approving it. A request confirming an existing CLI
+         * @description Shows the requesting client and address and the remaining lifetime so
+         *     the user can confirm the request before approving it. A request confirming an existing CLI
          *     login names its action and login, and only that login's account sees it.
          */
         post: operations["authDeviceInspect"];
@@ -1330,9 +1376,11 @@ export interface paths {
         /**
          * Polls a device sign-in.
          * @description Public. Poll at most every five seconds: the status is
-         *     `authorization_pending` until approval, `slow_down` when polled too fast, and
-         *     `complete` with a 30-day token exactly once after approval. Expired or unknown
-         *     codes fail with 401. An approval whose passkey sign-in is over 2 minutes
+         *     `authorization_pending` until approval, `slow_down` when polled too fast,
+         *     `complete` with a 30-day token exactly once after approval, and
+         *     `denied` once after denial. Clients older than denial treat that
+         *     status as an unexpected answer and stop. Expired, cancelled, denied
+         *     and unknown codes then fail with 401. An approval whose passkey sign-in is over 2 minutes
          *     old by then fails with 403 `reauthentication_required`; sign in again.
          */
         post: operations["authDevicePoll"];
@@ -1352,12 +1400,14 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Starts a device sign-in for a command-line client.
+         * Starts a device sign-in for `piquelctl` or the mobile app.
          * @description Public. Returns a device code to poll with and a user code to approve in a
-         *     signed-in browser. A JSON body, which may be omitted, limits the issued session to
-         *     `grants`, which the approver must hold, and is echoed back so clients can
-         *     tell the limit applies. Pending logins are kept in memory, so bodies over
-         *     16 KiB answer 413. Rate limited per client address (429 with `Retry-After`).
+         *     signed-in browser. The optional JSON body's `grants` limit the session,
+         *     and its `client`, `mobile` or `cli` by default, names it; both are echoed
+         *     back. Once a `mobile` request is decided, the dashboard opens the fixed
+         *     `piqueld-mobile://auth/return`, which carries nothing: the app still polls
+         *     here with its device code. Bodies over 16 KiB answer 413. Rate limited per
+         *     client address (429 with `Retry-After`).
          */
         post: operations["authDeviceStart"];
         delete?: never;
@@ -5792,15 +5842,23 @@ export interface components {
             environment: components["schemas"]["EnvironmentName"];
             name?: components["schemas"]["VolumeName"] | (null);
         };
-        /** @description Browser confirmation of the code shown by the initiating CLI. */
+        /** @description Browser decision on the code shown by the initiating client. */
         DeviceApprove: {
             /** @description Code entered by the user. */
             user_code: string;
         };
+        /**
+         * @description Which client a device request signs in or confirms, named on the
+         *     approval page and in the audit trail.
+         * @enum {string}
+         */
+        DeviceClient: "cli" | "mobile";
         /** @description Asks to confirm the calling CLI login with a passkey before `action`. */
         DeviceConfirmRequest: {
             /** @description The action the CLI retries once the login is confirmed. */
             action: components["schemas"]["SensitiveAction"];
+            /** @description The client confirming its login; absent for `cli`. */
+            client?: components["schemas"]["DeviceClient"];
         };
         /** @description What a device request confirms, instead of signing in a new CLI. */
         DeviceConfirmation: {
@@ -5809,7 +5867,7 @@ export interface components {
             /** @description ID of the existing CLI login to confirm. */
             login: string;
         };
-        /** @description CLI polling request. */
+        /** @description Polling or cancelling request of the initiating client. */
         DevicePoll: {
             /** @description Secret from device initiation. */
             device_code: string;
@@ -5821,6 +5879,8 @@ export interface components {
              * @description Seconds since the login started.
              */
             age: number;
+            /** @description The client that started the request. */
+            client?: components["schemas"]["DeviceClient"];
             confirms?: components["schemas"]["DeviceConfirmation"] | (null);
             /**
              * Format: int32
@@ -5836,10 +5896,11 @@ export interface components {
             /** @description Code entered by the user. */
             user_code: string;
         };
-        /** @description Device login challenge for an interactive CLI. */
+        /** @description Device login challenge for an interactive client. */
         DeviceStart: {
+            client?: components["schemas"]["DeviceClient"] | (null);
             confirms?: components["schemas"]["DeviceConfirmation"] | (null);
-            /** @description Secret used only by the initiating CLI to poll. */
+            /** @description Secret used only by the initiating client to poll or cancel. */
             device_code: string;
             /**
              * Format: int32
@@ -5867,13 +5928,19 @@ export interface components {
              */
             verification_uri_complete?: string | null;
         };
-        /** @description Optional limits for a CLI device login. */
+        /** @description Optional limits for a device login. */
         DeviceStartRequest: {
+            /**
+             * @description The client signing in; absent for `cli`. A `mobile` request issues a
+             *     session named `piqueld-mobile`, and its approval page returns to the
+             *     app through `piqueld-mobile://auth/return` once approved or denied.
+             */
+            client?: components["schemas"]["DeviceClient"];
             grants?: components["schemas"]["Grants"] | (null);
         };
         /** @description Poll result; the token is returned exactly once after explicit approval. */
         DeviceToken: {
-            /** @description `authorization_pending`, `slow_down`, or `complete`. */
+            /** @description `authorization_pending`, `slow_down`, `complete` or `denied`. */
             status: string;
             /**
              * @description Issued CLI credential; absent when the request confirmed an existing
@@ -22847,6 +22914,47 @@ export interface operations {
             };
         };
     };
+    authDeviceCancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DevicePoll"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Managed"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request body stopped arriving */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     authDeviceConfirm: {
         parameters: {
             query?: never;
@@ -22869,6 +22977,47 @@ export interface operations {
                 };
             };
             /** @description `reauthentication_required`: the action needs a passkey sign-in within the last 2 minutes. When `details.step_up` is true, confirm with a passkey (`authReauthenticateStart`) and send the request again, except a refused registration finish, which consumed its ceremony: start again from `authRegistrationStart`. API tokens never can. Also returned when the TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request body stopped arriving */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    authDeviceDeny: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceApprove"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Managed"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
             403: {
                 headers: {
                     [name: string]: unknown;

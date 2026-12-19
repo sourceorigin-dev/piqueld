@@ -60,10 +60,22 @@ pub fn auth_device_approve() -> String {
     String::from("/api/v1/auth/device/approve")
 }
 
+/// `POST /api/v1/auth/device/cancel`
+#[must_use]
+pub fn auth_device_cancel() -> String {
+    String::from("/api/v1/auth/device/cancel")
+}
+
 /// `POST /api/v1/auth/device/confirm`
 #[must_use]
 pub fn auth_device_confirm() -> String {
     String::from("/api/v1/auth/device/confirm")
+}
+
+/// `POST /api/v1/auth/device/deny`
+#[must_use]
+pub fn auth_device_deny() -> String {
+    String::from("/api/v1/auth/device/deny")
 }
 
 /// `POST /api/v1/auth/device/inspect`

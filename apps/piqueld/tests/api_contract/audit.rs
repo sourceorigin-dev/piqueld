@@ -11,6 +11,8 @@ const BACKGROUND: [(&str, &str); 26] = [
     ("POST", "/api/v1/environments/{id}/promote/plan"),
     ("POST", "/api/v1/auth/device/start"),
     ("POST", "/api/v1/auth/device/approve"),
+    ("POST", "/api/v1/auth/device/deny"),
+    ("POST", "/api/v1/auth/device/cancel"),
     ("POST", "/api/v1/auth/oauth/client"),
     ("POST", "/api/v1/auth/device/confirm"),
     ("POST", "/api/v1/auth/device/inspect"),

@@ -116,10 +116,9 @@ pub(super) async fn approve(
         auth.approve_oauth(&identity, audited.request(), &request, &approval)
             .await
     };
-    let mut response = match approved.await {
+    let response = match approved.await {
         Ok(redirect_url) => Json(OAuthApproved { redirect_url }).into_response(),
         Err(error) => ApiError::from(error).into_response(),
     };
-    response.extensions_mut().insert(detail);
-    response
+    detail.on(response)
 }

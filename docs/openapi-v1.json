@@ -4044,7 +4044,7 @@
         "type": "object"
       },
       "DeviceApprove": {
-        "description": "Browser confirmation of the code shown by the initiating CLI.",
+        "description": "Browser decision on the code shown by the initiating client.",
         "properties": {
           "user_code": {
             "description": "Code entered by the user.",
@@ -4056,12 +4056,24 @@
         ],
         "type": "object"
       },
+      "DeviceClient": {
+        "description": "Which client a device request signs in or confirms, named on the\napproval page and in the audit trail.",
+        "enum": [
+          "cli",
+          "mobile"
+        ],
+        "type": "string"
+      },
       "DeviceConfirmRequest": {
         "description": "Asks to confirm the calling CLI login with a passkey before `action`.",
         "properties": {
           "action": {
             "$ref": "#/components/schemas/SensitiveAction",
             "description": "The action the CLI retries once the login is confirmed."
+          },
+          "client": {
+            "$ref": "#/components/schemas/DeviceClient",
+            "description": "The client confirming its login; absent for `cli`."
           }
         },
         "required": [
@@ -4088,7 +4100,7 @@
         "type": "object"
       },
       "DevicePoll": {
-        "description": "CLI polling request.",
+        "description": "Polling or cancelling request of the initiating client.",
         "properties": {
           "device_code": {
             "description": "Secret from device initiation.",
@@ -4108,6 +4120,10 @@
             "format": "int32",
             "minimum": 0,
             "type": "integer"
+          },
+          "client": {
+            "$ref": "#/components/schemas/DeviceClient",
+            "description": "The client that started the request."
           },
           "confirms": {
             "oneOf": [
@@ -4171,8 +4187,27 @@
         "type": "object"
       },
       "DeviceStart": {
-        "description": "Device login challenge for an interactive CLI.",
+        "description": "Device login challenge for an interactive client.",
         "properties": {
+          "client": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeviceClient"
+                  }
+                ],
+                "description": "The client the request is for, as requested. Daemons older than\nmobile requests omit it, so a mobile client can tell it would be\napproved as `piquelctl`, without returning to the app."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
           "confirms": {
             "oneOf": [
               {
@@ -4193,7 +4228,7 @@
             ]
           },
           "device_code": {
-            "description": "Secret used only by the initiating CLI to poll.",
+            "description": "Secret used only by the initiating client to poll or cancel.",
             "type": "string"
           },
           "expires_in": {
@@ -4256,8 +4291,12 @@
         "type": "object"
       },
       "DeviceStartRequest": {
-        "description": "Optional limits for a CLI device login.",
+        "description": "Optional limits for a device login.",
         "properties": {
+          "client": {
+            "$ref": "#/components/schemas/DeviceClient",
+            "description": "The client signing in; absent for `cli`. A `mobile` request issues a\nsession named `piqueld-mobile`, and its approval page returns to the\napp through `piqueld-mobile://auth/return` once approved or denied."
+          },
           "grants": {
             "oneOf": [
               {
@@ -4266,7 +4305,7 @@
                     "$ref": "#/components/schemas/Grants"
                   }
                 ],
-                "description": "Grants the issued CLI session is limited to; absent for the approving\naccount's full access."
+                "description": "Grants the issued session is limited to; absent for the approving\naccount's full access."
               },
               {
                 "enum": [
@@ -4284,7 +4323,7 @@
         "description": "Poll result; the token is returned exactly once after explicit approval.",
         "properties": {
           "status": {
-            "description": "`authorization_pending`, `slow_down`, or `complete`.",
+            "description": "`authorization_pending`, `slow_down`, `complete` or `denied`.",
             "type": "string"
           },
           "token": {
@@ -34240,9 +34279,60 @@
         "x-piqueld-access": "authenticated"
       }
     },
+    "/api/v1/auth/device/cancel": {
+      "post": {
+        "description": "Public: the secret device code proves the caller started it. The\nrequest can then no longer be approved, and an approval it already had\nissues nothing. Expired or unknown codes fail with 401.",
+        "operationId": "authDeviceCancel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DevicePoll"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Managed"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          }
+        },
+        "security": [],
+        "summary": "Cancels a device sign-in its client stopped waiting for.",
+        "x-piqueld-access": "public"
+      }
+    },
     "/api/v1/auth/device/confirm": {
       "post": {
-        "description": "Sensitive actions need a passkey sign-in within the last 2 minutes and\notherwise fail with 403 `reauthentication_required`. A CLI login asks\nhere for a device request naming `action`, approved like a sign-in, on the\ndashboard page `verification_uri_complete`, by its own account. Once\napproved, polling answers `complete` without a token: the CLI keeps its\nlogin, now confirmed, and retries the action. Only CLI logins confirm this\nway; API tokens are refused with 403 `reauthentication_required`. Rate\nlimited per client address (429 with `Retry-After`).",
+        "description": "Sensitive actions need a passkey sign-in within the last 2 minutes and\notherwise fail with 403 `reauthentication_required`. A CLI login asks\nhere for a device request naming `action`, approved like a sign-in, on the\ndashboard page `verification_uri_complete`, by its own account. Once\napproved, polling answers `complete` without a token: the CLI keeps its\nlogin, now confirmed, and retries the action. Only CLI logins confirm this\nway; API tokens are refused with 403 `reauthentication_required`. A\n`client` of `mobile` returns to the app like a mobile sign-in. Rate\nlimited per client address (429 with `Retry-After`).",
         "operationId": "authDeviceConfirm",
         "requestBody": {
           "content": {
@@ -34291,9 +34381,59 @@
         "x-piqueld-throttled": true
       }
     },
+    "/api/v1/auth/device/deny": {
+      "post": {
+        "description": "The device's next poll answers `denied` and ends the request.\nNeeds no recent passkey sign-in, since it grants nothing; API tokens and\nagents are refused with 403. A mobile request's approval page then\nreturns to the app, as after approving.",
+        "operationId": "authDeviceDeny",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceApprove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Managed"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          }
+        },
+        "summary": "Denies a pending device sign-in.",
+        "x-piqueld-access": "authenticated"
+      }
+    },
     "/api/v1/auth/device/inspect": {
       "post": {
-        "description": "Shows the requesting address and remaining lifetime so the user can confirm\nthe request before approving it. A request confirming an existing CLI\nlogin names its action and login, and only that login's account sees it.",
+        "description": "Shows the requesting client and address and the remaining lifetime so\nthe user can confirm the request before approving it. A request confirming an existing CLI\nlogin names its action and login, and only that login's account sees it.",
         "operationId": "authDeviceInspect",
         "requestBody": {
           "content": {
@@ -34343,7 +34483,7 @@
     },
     "/api/v1/auth/device/poll": {
       "post": {
-        "description": "Public. Poll at most every five seconds: the status is\n`authorization_pending` until approval, `slow_down` when polled too fast, and\n`complete` with a 30-day token exactly once after approval. Expired or unknown\ncodes fail with 401. An approval whose passkey sign-in is over 2 minutes\nold by then fails with 403 `reauthentication_required`; sign in again.",
+        "description": "Public. Poll at most every five seconds: the status is\n`authorization_pending` until approval, `slow_down` when polled too fast,\n`complete` with a 30-day token exactly once after approval, and\n`denied` once after denial. Clients older than denial treat that\nstatus as an unexpected answer and stop. Expired, cancelled, denied\nand unknown codes then fail with 401. An approval whose passkey sign-in is over 2 minutes\nold by then fails with 403 `reauthentication_required`; sign in again.",
         "operationId": "authDevicePoll",
         "requestBody": {
           "content": {
@@ -34394,7 +34534,7 @@
     },
     "/api/v1/auth/device/start": {
       "post": {
-        "description": "Public. Returns a device code to poll with and a user code to approve in a\nsigned-in browser. A JSON body, which may be omitted, limits the issued session to\n`grants`, which the approver must hold, and is echoed back so clients can\ntell the limit applies. Pending logins are kept in memory, so bodies over\n16 KiB answer 413. Rate limited per client address (429 with `Retry-After`).",
+        "description": "Public. Returns a device code to poll with and a user code to approve in a\nsigned-in browser. The optional JSON body's `grants` limit the session,\nand its `client`, `mobile` or `cli` by default, names it; both are echoed\nback. Once a `mobile` request is decided, the dashboard opens the fixed\n`piqueld-mobile://auth/return`, which carries nothing: the app still polls\nhere with its device code. Bodies over 16 KiB answer 413. Rate limited per\nclient address (429 with `Retry-After`).",
         "operationId": "authDeviceStart",
         "requestBody": {
           "content": {
@@ -34449,7 +34589,7 @@
           }
         },
         "security": [],
-        "summary": "Starts a device sign-in for a command-line client.",
+        "summary": "Starts a device sign-in for `piquelctl` or the mobile app.",
         "x-piqueld-access": "public",
         "x-piqueld-throttled": true
       }
