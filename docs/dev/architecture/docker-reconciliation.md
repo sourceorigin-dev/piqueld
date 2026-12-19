@@ -586,7 +586,8 @@ and task containers whose service was removed and are still stopping, don't
 count: the plan moves ports between them, and Swarm starts a task once its
 port is free. The operation fails at once. Unless automatic rollback
 replaced it, a later full scan retries it once `check_ports` passes, without
-another deployment. A development
+another deployment. While the environment is stopped, the scan reopens it at
+once to scale its services down. A development
 instance's engine runs in its own container, so there the socket check reads
 the development machine's listeners rather than the engine's.
 

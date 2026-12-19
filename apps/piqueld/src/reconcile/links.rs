@@ -30,9 +30,9 @@ impl<D: DockerApi> Controller<D> {
     /// falls between them and the withdrawal. Each service
     /// is tried even when an earlier one fails; the first failure is
     /// returned. Runs on full scans and as an environment's deletion ends.
-    /// Each change is journaled under `operation_id`. Resolves to whether a
-    /// port was withdrawn, even when another withdrawal failed, and the
-    /// first failure.
+    /// Each change is journaled under `operation_id`. Resolves to whether
+    /// Docker withdrew a port, even when another withdrawal or its journal
+    /// entry failed, and the first failure.
     async fn enforce_ports(
         &self,
         id: &EnvironmentId,
@@ -48,13 +48,13 @@ impl<D: DockerApi> Controller<D> {
             for service in observed.revoked_ports(self.store.instance_id(), id, &granted) {
                 let result = self
                     .journaled(operation_id, Phase::WithdrawPorts, Some(service), async {
-                        Ok(self
-                            .docker
+                        self.docker
                             .withdraw_ports(service, &granted, &ownership)
-                            .await?)
+                            .await?;
+                        withdrew = true;
+                        Ok(())
                     })
                     .await;
-                withdrew |= result.is_ok();
                 withdrawn = withdrawn.and(result);
             }
             withdrawn
