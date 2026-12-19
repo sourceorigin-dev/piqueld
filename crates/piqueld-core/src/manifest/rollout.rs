@@ -35,7 +35,9 @@ impl Rollout {
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct ValidatedRollout {
-    /// Update order; derived from the service's mounts when omitted.
+    /// Update order; derived when omitted: `stop-first` when the service
+    /// mounts a volume writable, receives telemetry or declares host ports,
+    /// else `start-first`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub order: Option<RolloutOrder>,
     /// Seconds Docker watches each replacement task for failure; 30 when omitted.
@@ -69,7 +71,8 @@ string_enum! {
     #[serde]
     /// Where a service's effective update order comes from.
     pub enum RolloutOrderSource {
-        /// Derived from the service's mounts.
+        /// Derived: `stop-first` when the service mounts a volume writable,
+        /// receives telemetry or declares host ports, else `start-first`.
         Derived => "derived",
         /// Set in the service's `rollout` block.
         Explicit => "explicit",

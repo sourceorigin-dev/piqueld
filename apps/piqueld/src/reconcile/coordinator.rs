@@ -189,9 +189,11 @@ impl<D: DockerApi> Controller<D> {
     }
 
     /// Scans `application` and its discovered `operation` until `token`
-    /// cancels it, reporting a journal failure as a diagnostic, then asks the
-    /// environments it links to to replan when its links changed. Resolves to
-    /// the environment's ID.
+    /// cancels it, reporting a journal failure as a diagnostic. Then asks for
+    /// a full scan when its links changed, so the environments it links to
+    /// replan, or when its granted ports changed, so a port the scan
+    /// published from grants since revoked is withdrawn. Resolves to the
+    /// environment's ID.
     async fn scan_job(
         &self,
         application: StoredEnvironment,
@@ -199,6 +201,7 @@ impl<D: DockerApi> Controller<D> {
         token: CancellationToken,
         failures: ScanFailures,
     ) -> EnvironmentId {
+        let granted = self.store.granted_ports(application.id()).await.ok();
         if let Err(error) =
             Box::pin(self.scan_application(&application, &operation, &token, &failures)).await
         {
@@ -207,7 +210,9 @@ impl<D: DockerApi> Controller<D> {
                 .report_diagnostic(&failure.diagnostic(), Some(application.id()))
                 .await;
         }
-        if self.relinked(&application).await {
+        if self.relinked(&application).await
+            || self.store.granted_ports(application.id()).await.ok() != granted
+        {
             self.relink.notify_one();
         }
         application.id().clone()

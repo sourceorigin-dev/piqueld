@@ -20431,7 +20431,7 @@
                     "$ref": "#/components/schemas/RolloutOrder"
                   }
                 ],
-                "description": "Update order; derived from the service's mounts when omitted."
+                "description": "Update order; derived when omitted: `stop-first` when the service\nmounts a volume writable, receives telemetry or declares host ports,\nelse `start-first`."
               },
               {
                 "enum": [

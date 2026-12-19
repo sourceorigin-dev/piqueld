@@ -65,7 +65,9 @@ impl EditorContext {
                 "Environment deletion accepted. Its volumes will be detached and kept.".into()
             });
             done(environment);
-            self.refresh_dashboard();
+            if !ports {
+                self.refresh_dashboard();
+            }
         };
         if replayable {
             self.mutate(send, applied);
@@ -1129,7 +1131,7 @@ fn EnvironmentRollback() -> impl IntoView {
     };
     SettingCard {
         title: "Rollback",
-        about: "A rollout fails when Docker pauses a service update because a new container failed within its monitor window, or when a service doesn't become ready within the convergence timeout. Automatic rollback then restores the last successful deployment at once; manual leaves the environment degraded until you deploy or restore. Volumes and migrations are never reverted.",
+        about: "A rollout fails when Docker pauses a service update because a new container failed within its monitor window, when a service doesn't become ready within the convergence timeout, or when a host port it would publish is in use. Automatic rollback then restores the last successful deployment at once; manual leaves the environment degraded until you deploy or restore, or, for a busy port, until piqueld retries once it is free. Volumes and migrations are never reverted.",
         promoted_noun: "setting",
         button: "Save rollback",
     }

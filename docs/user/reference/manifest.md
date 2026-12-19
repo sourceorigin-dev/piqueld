@@ -1150,8 +1150,9 @@ A rollout fails when Docker pauses it because a replacement task failed within
 its [monitor window](#rollout), or when a service the rollout waits for doesn't
 become ready within
 [`reconciliation.convergence_timeout_seconds`](daemon-settings.md#reconciliationconvergence_timeout_seconds),
-such as when its new tasks stay pending. Each environment chooses what happens
-then:
+such as when its new tasks stay pending, or when a [host port](../networking/tcp-ports.md)
+it would publish is in use (`port_in_use`). Each environment chooses what
+happens then:
 
 ```toml
 [spec.environments.production]
@@ -1164,7 +1165,8 @@ rollback = "automatic"   # or "manual"
   it rolled back, and it becomes the maintained target, so drift repair never
   applies the failed deployment again.
 - `manual` leaves the environment degraded on the failed deployment until you
-  deploy again or restore an earlier deployment.
+  deploy again or restore an earlier deployment. After `port_in_use`, piqueld
+  also retries the deployment once the port is free.
 
 Without the setting, promoted environments roll back automatically and the
 others manually. Previews are never rolled back. Change it with
