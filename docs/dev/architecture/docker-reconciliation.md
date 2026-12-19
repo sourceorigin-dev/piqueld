@@ -582,10 +582,10 @@ environment's service or of none publishing it, or a listening socket in the
 daemon's `/proc/net/tcp` and `tcp6`, which are the host's since the daemon
 runs there, fails the operation with `DockerError::PortTaken`
 (`port_in_use`) before Docker changes anything, so the services keep their
-working ports, except those a job of the deployment already stopped. Containers and listeners of the environment's own services,
-and task containers whose service was removed and are still stopping, don't
-count: the plan moves ports between them, and Swarm starts a task once its
-port is free. The operation fails at once. Unless automatic rollback
+working ports, except those a job of the deployment already stopped.
+Containers and listeners of the environment's own services, and task
+containers whose service was removed and are still stopping, don't count: the
+plan moves ports between them, and Swarm starts a task once its port is free. The operation fails at once. Unless automatic rollback
 replaced it, a later full scan retries it once `check_ports` passes, without
 another deployment. While the environment is stopped, the scan reopens a
 promoted operation at once to scale its services down; an unpromoted one waits

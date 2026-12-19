@@ -133,9 +133,9 @@ pub enum OperationError {
     /// A Docker request failed while performing the described operation.
     #[error("Docker request failed while {0}")]
     DockerRequestFailed(&'static str),
-    /// A service would publish a host port in use elsewhere, so it keeps
-    /// the ports it had.
-    #[error("{0}; the service keeps the ports it had")]
+    /// A service would publish a host port in use elsewhere, so services
+    /// keep the ports they had, unless a job already stopped them.
+    #[error("{0}; services keep the ports they had, unless a job already stopped them")]
     PortInUse(String),
     /// A local runtime value failed validation before a Docker request was made.
     #[error("Docker request validation failed while {0}")]

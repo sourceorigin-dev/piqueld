@@ -197,7 +197,9 @@ impl<D: DockerApi> Controller<D> {
         generation: u64,
         failures: ScanFailures,
     ) -> (EnvironmentId, bool) {
-        let maintained = self.maintain_active(&id, &operation_id, false).await;
+        let maintained = self
+            .maintain_active(&id, &operation_id, RepairPass::Health)
+            .await;
         let mut withdrew = false;
         let reported = async {
             let observed = self.docker.observe(&id).await?;
@@ -563,7 +565,7 @@ impl<D: DockerApi> Controller<D> {
         failures: &ScanFailures,
     ) -> Result<(), StoreError> {
         if let Err(error) = self
-            .maintain_active(application.id(), operation_id, true)
+            .maintain_active(application.id(), operation_id, RepairPass::BeforeExecution)
             .await
         {
             if let OperationError::Journal(error) = error {
@@ -668,16 +670,15 @@ impl<D: DockerApi> Controller<D> {
     /// Keeps the currently active (published) target healthy while the latest
     /// operation has not been promoted.
     ///
-    /// Applies `Plan::next_repair` (see `repair_once`) until a repair would
-    /// have to wait or none is left, at most once per service and network of
-    /// the active and prepared targets; before the operation runs
-    /// (`before_execution`), only while the environment is stopped, and
-    /// otherwise once. Skips deletions and promoted operations.
+    /// Applies `Plan::next_repair` (see `repair_once`) as `pass` says, until
+    /// a repair would have to wait or none is left, at most once per service
+    /// and network of the active and prepared targets. Skips deletions and
+    /// promoted operations.
     async fn maintain_active(
         &self,
         id: &EnvironmentId,
         operation_id: &str,
-        before_execution: bool,
+        pass: RepairPass,
     ) -> Result<(), OperationError> {
         let operation = self.store.operation(operation_id).await?;
         if operation.kind == OperationKind::Delete || self.store.is_promoted(operation_id).await? {
@@ -696,7 +697,7 @@ impl<D: DockerApi> Controller<D> {
             + 1;
         for _ in 0..bound {
             if !self.repair_once(id, operation_id, &target).await?
-                || (before_execution && !self.store.is_stopped(id).await?)
+                || (pass == RepairPass::BeforeExecution && !self.store.is_stopped(id).await?)
             {
                 break;
             }
@@ -866,4 +867,14 @@ impl<D: DockerApi> Controller<D> {
         }
         self.store.forget_uncopied_secret_versions().await
     }
+}
+
+/// How many repairs `Controller::maintain_active` applies to the active target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RepairPass {
+    /// A health refresh: every repair until one would have to wait.
+    Health,
+    /// Before the latest operation runs: one repair, or every repair until
+    /// one would have to wait while the environment is stopped.
+    BeforeExecution,
 }
