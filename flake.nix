@@ -312,6 +312,43 @@
         {
           # Only the documentation tools, for the `docs` CI job.
           docs = pkgs.mkShell { packages = docsTools; };
+          # The mobile app's Android builds: the SDK and NDK React Native
+          # needs, an emulator, and JDK 17. Accept the Android SDK licence
+          # with `NIXPKGS_ACCEPT_ANDROID_SDK_LICENSE=1 nix develop --impure .#android`.
+          android =
+            let
+              sdk =
+                (pkgs.androidenv.composeAndroidPackages {
+                  platformVersions = [ "37.0" ];
+                  buildToolsVersions = [
+                    "37.0.0"
+                    "36.0.0"
+                  ];
+                  ndkVersions = [ "27.1.12297006" ];
+                  cmakeVersions = [ "3.22.1" ];
+                  includeNDK = true;
+                  includeEmulator = true;
+                  includeSystemImages = true;
+                  systemImageTypes = [ "google_apis" ];
+                  abiVersions = [ (if pkgs.stdenv.hostPlatform.isAarch64 then "arm64-v8a" else "x86_64") ];
+                  platformToolsVersion = "37.0.0";
+                }).androidsdk;
+              home = "${sdk}/libexec/android-sdk";
+            in
+            pkgs.mkShell {
+              packages = with pkgs; [
+                sdk
+                jdk17
+                just
+                nodejs
+                pnpm
+              ];
+              ANDROID_HOME = home;
+              JAVA_HOME = pkgs.jdk17.home;
+              # Gradle's own aapt2 is a dynamically linked download, which
+              # NixOS can't run without nix-ld.
+              GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${home}/build-tools/37.0.0/aapt2";
+            };
           default = pkgs.mkShell {
             packages =
               with pkgs;

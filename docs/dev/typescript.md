@@ -1,8 +1,8 @@
 # TypeScript packages
 
 The TypeScript code lives in one pnpm workspace: the API client package in
-`packages/piqueld-client`, the mobile app in `apps/piqueld-mobile` once it
-exists, and the [Playwright browser tests](https://github.com/sourceorigin-dev/piqueld/tree/main/tests/playwright).
+`packages/piqueld-client`, the [mobile app](mobile.md) in
+`apps/piqueld-mobile`, and the [Playwright browser tests](https://github.com/sourceorigin-dev/piqueld/tree/main/tests/playwright).
 This page shows how to install, check and add to it.
 
 ## Before you start
@@ -91,6 +91,11 @@ its package, declaration files included, as the base sets `skipLibCheck` to
 `.prettierignore`, since the generator owns its style.
 
 ## Limits
+
+The mobile app sets `skipLibCheck`: the declarations Expo and React
+Navigation ship don't compile under `exactOptionalPropertyTypes`. Only
+declaration files are skipped, so the app's sources and the client's, which
+it imports as `.ts`, are checked as strictly as the rest.
 
 The Playwright tests keep their own `tsconfig.json`, and `pnpm check`
 type-checks them with it. Prettier and ESLint skip them.

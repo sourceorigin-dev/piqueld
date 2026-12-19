@@ -9,6 +9,10 @@
 !/apps/
 /apps/*
 !/apps/piqueld-mobile/
+/apps/piqueld-mobile/android/
+/apps/piqueld-mobile/ios/
+/apps/piqueld-mobile/.expo/
+/apps/piqueld-mobile/dist/
 !/tests/
 /tests/*
 !/tests/typescript/

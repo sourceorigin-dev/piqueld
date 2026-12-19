@@ -32,7 +32,7 @@ terms; the easiest to mix up:
 
 - `piqueld` (`apps/piqueld`): the daemon, the binary and the embedded dashboard.
 - `piquelctl` (`apps/piquelctl`) and `piqueld-ui` (`apps/piqueld-ui`): the CLI
-  and the Leptos dashboard.
+  and the Leptos dashboard. `apps/piqueld-mobile` is the Expo app, in TypeScript.
 - `piqueld-core`: manifest, API and domain contracts, with no I/O.
 - `piqueld-client`: typed HTTP client, with the generated endpoint bindings.
 - `piqueld-config`: configuration, DNS provider accounts and state directories.

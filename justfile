@@ -213,6 +213,27 @@ ts-fmt: setup-typescript
 ts-audit:
     @pnpm audit --audit-level=moderate
 
+[doc("The mobile app's Android debug APK, signed by no secret; see docs/dev/mobile.md.")]
+mobile-android: setup-typescript
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd apps/piqueld-mobile
+    EXPO_NO_TELEMETRY=1 CI=1 pnpm exec expo prebuild --platform android --clean
+    cd android
+    ./gradlew assembleDebug
+    echo "Built apps/piqueld-mobile/android/app/build/outputs/apk/debug/app-debug.apk"
+
+[doc("The mobile app's unsigned iOS simulator build; needs macOS, Xcode and CocoaPods.")]
+mobile-ios: setup-typescript
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd apps/piqueld-mobile
+    EXPO_NO_TELEMETRY=1 CI=1 pnpm exec expo prebuild --platform ios --clean
+    xcodebuild -workspace ios/piqueld.xcworkspace -scheme piqueld -configuration Debug \
+        -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+        -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO build
+    echo "Built apps/piqueld-mobile/ios/build/Build/Products/Debug-iphonesimulator/piqueld.app"
+
 # Development-only setup: pinned JS packages and a containerized browser.
 setup-playwright: setup-typescript
     @docker pull "mcr.microsoft.com/playwright:v$(node -p 'require("./tests/playwright/package.json").devDependencies["@playwright/test"]')-noble"

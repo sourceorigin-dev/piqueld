@@ -10,6 +10,9 @@ minimumReleaseAge: 20160
 strictPeerDependencies: true
 
 # Keeps axe-core on a release at least two weeks old; @axe-core/playwright
-# accepts any 4.14 patch.
+# accepts any 4.14 patch. Moves the Expo CLI's @expo/fingerprint off minimatch
+# 10, which GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4 affect; 11 keeps the
+# Minimatch class it uses.
 overrides:
   axe-core: 4.14.0
+  "@expo/fingerprint>minimatch": 11.0.10
