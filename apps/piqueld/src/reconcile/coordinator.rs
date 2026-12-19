@@ -27,8 +27,8 @@ const MAX_TICK: Duration = Duration::from_secs(1);
 impl<D: DockerApi> Controller<D> {
     /// Polls environment futures and discovery concurrently. Full scans run
     /// every `interval`, or every `reconciliation.scan_interval_seconds` in
-    /// effect when `None`. A health refresh a full scan finds still running
-    /// runs again for that environment as soon as it ends.
+    /// effect when `None`. An environment whose operation or health refresh
+    /// a full scan finds still running is scanned again as soon as it ends.
     ///
     /// # Panics
     /// Panics if the scan interval is zero.
@@ -47,6 +47,7 @@ impl<D: DockerApi> Controller<D> {
             || interval.unwrap_or_else(|| self.store.settings().reconciliation.scan_interval());
         let mut jobs = FuturesUnordered::new();
         let mut active = HashMap::new();
+        let mut rescan = HashSet::new();
         let mut health_active = HashSet::new();
         let mut health_skipped = HashMap::new();
         let health = |id: EnvironmentId, operation_id: String, generation: u64, failures| {
@@ -72,7 +73,10 @@ impl<D: DockerApi> Controller<D> {
                 if full {
                     last_scan = Some(now);
                 }
-                discovery = Some(self.discovery_pass(!recovered, full).boxed());
+                discovery = Some(
+                    self.discovery_pass(!recovered, full, rescan.clone())
+                        .boxed(),
+                );
                 requested = false;
             }
             let discovered = async {
@@ -118,9 +122,12 @@ impl<D: DockerApi> Controller<D> {
                                 let token: &CancellationToken = token;
                                 if current != &operation.id {
                                     token.cancel();
+                                } else if full {
+                                    rescan.insert(id);
                                 }
                                 continue;
                             }
+                            rescan.remove(&id);
                             let token = cancellation.child_token();
                             active.insert(id, (operation.id.clone(), token.clone()));
                             if operation.kind == OperationKind::Delete
@@ -210,10 +217,9 @@ impl<D: DockerApi> Controller<D> {
     }
 
     /// Scans `application` and its discovered `operation` until `token`
-    /// cancels it, reporting a journal failure as a diagnostic. Then asks for
-    /// a full scan when its links changed, so the environments it links to
-    /// replan, or when its port grants changed, so the ports granted while it
-    /// ran are published. Resolves to the environment's ID.
+    /// cancels it, reporting a journal failure as a diagnostic, then asks the
+    /// environments it links to to replan when its links changed. Resolves to
+    /// the environment's ID.
     async fn scan_job(
         &self,
         application: StoredEnvironment,
@@ -221,7 +227,6 @@ impl<D: DockerApi> Controller<D> {
         token: CancellationToken,
         failures: ScanFailures,
     ) -> EnvironmentId {
-        let granted = self.store.granted_ports(application.id()).await.ok();
         if let Err(error) =
             Box::pin(self.scan_application(&application, &operation, &token, &failures)).await
         {
@@ -230,9 +235,7 @@ impl<D: DockerApi> Controller<D> {
                 .report_diagnostic(&failure.diagnostic(), Some(application.id()))
                 .await;
         }
-        if self.relinked(&application).await
-            || self.store.granted_ports(application.id()).await.ok() != granted
-        {
+        if self.relinked(&application).await {
             self.relink.notify_one();
         }
         application.id().clone()
@@ -252,8 +255,14 @@ impl<D: DockerApi> Controller<D> {
     }
 
     /// Recovers interrupted work on the first pass, prunes history on full
-    /// scans, and finds environments to process. Failures are reported here.
-    async fn discovery_pass(&self, recover: bool, full: bool) -> Option<Discovered> {
+    /// scans, and finds environments to process, `rescan` among them.
+    /// Failures are reported here.
+    async fn discovery_pass(
+        &self,
+        recover: bool,
+        full: bool,
+        rescan: HashSet<EnvironmentId>,
+    ) -> Option<Discovered> {
         let result = async {
             if recover {
                 self.store.recover_interrupted().await?;
@@ -262,7 +271,7 @@ impl<D: DockerApi> Controller<D> {
             if full {
                 self.prune_history().await?;
             }
-            self.discover(full).await
+            self.discover(full, &rescan).await
         }
         .await;
         match result {
@@ -278,18 +287,21 @@ impl<D: DockerApi> Controller<D> {
     }
 
     /// Selects the environments needing work among all of them. A full scan
-    /// selects every environment with an operation; otherwise only requested,
-    /// cleanly running, or retry-due operations are selected. Reads every
-    /// latest operation at once, as discovery runs every second.
+    /// selects every environment with an operation; otherwise only those in
+    /// `rescan` and requested, cleanly running, or retry-due operations are
+    /// selected. Reads every latest operation at once, as discovery runs
+    /// every second.
     async fn discover(
         &self,
         full: bool,
+        rescan: &HashSet<EnvironmentId>,
     ) -> Result<Vec<(StoredEnvironment, Operation)>, StoreError> {
         let mut latest = self.store.latest_operations().await?;
         let mut applications = Vec::new();
         for app in self.store.every_environment().await? {
             if let Some(operation) = latest.remove(app.id())
                 && (full
+                    || rescan.contains(app.id())
                     || operation.state == OperationState::Requested
                     || (operation.state == OperationState::Running
                         && operation.error_code.is_none())
@@ -308,7 +320,7 @@ impl<D: DockerApi> Controller<D> {
     /// # Errors
     /// Returns a store error if environments cannot be discovered or processed.
     pub async fn scan(&self, cancellation: &CancellationToken) -> Result<(), StoreError> {
-        let applications = self.discover(true).await?;
+        let applications = self.discover(true, &HashSet::new()).await?;
         let mut jobs = FuturesUnordered::new();
         let failures = ScanFailures::default();
         for (application, operation) in applications {
