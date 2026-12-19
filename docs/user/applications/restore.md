@@ -141,13 +141,15 @@ failed its [health check](services.md#health-checks), soon after it started.
 It also fails when a service the rollout waits for doesn't become ready in
 time, such as when its new containers can't be scheduled. The daemon's
 [`reconciliation.convergence_timeout_seconds`](../reference/daemon-settings.md#reconciliationconvergence_timeout_seconds)
-sets how long it waits, 2 minutes by default. Each environment chooses what
-happens then:
+sets how long it waits, 2 minutes by default. A rollout also fails when a
+[host port](../networking/tcp-ports.md) it would publish is in use. Each
+environment chooses what happens then:
 
 - **Automatic** restores the environment's last successful deployment at once,
   as a restore by hand would.
 - **Manual** leaves the environment on the failed deployment until you deploy
-  it again or restore a deployment.
+  it again or restore a deployment. After a busy host port, piqueld also
+  retries the deployment on its own once the port is free.
 
 [Promoted environments](environments.md#promote-releases) roll back
 automatically unless you choose otherwise. The others don't, and previews are

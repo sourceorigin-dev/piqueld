@@ -553,11 +553,11 @@ Granting or revoking ports runs a full scan right away, so ordinary repair
 updates the service within seconds, with `ports` drift. Revocation doesn't
 wait for repair: like revoked links, `enforce_ports` (`reconcile/links.rs`)
 withdraws every port the environment no longer holds from its services' live
-specs on each full scan, so a failed deployment never keeps one open. A
-rollout planned before a revocation can still publish the revoked port once
-it gets the mutation lock, so when an environment's grants changed while it
-was scanned, `Coordinator::scan_job` asks for another full scan as soon as the
-scan ends.
+specs on each full scan, so a failed deployment never keeps one open. Every
+publish and withdrawal reads the grants under the mutation lock: a rollout
+planned before a revocation publishes only the ports still granted, and a
+full scan that finds the environment's previous enforcement still running
+runs again once it ends.
 
 `spec.rs` publishes each one in the endpoint spec as TCP in host mode, never
 through the routing mesh, whose ingress network rewrites the client's address.

@@ -25,9 +25,10 @@ const SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
 const MAX_TICK: Duration = Duration::from_secs(1);
 
 impl<D: DockerApi> Controller<D> {
-    /// One event loop polls environment futures and discovery concurrently,
-    /// each recording its own failures. Full scans run every `interval`, or
-    /// every `reconciliation.scan_interval_seconds` in effect when `None`.
+    /// Polls environment futures and discovery concurrently. Full scans run
+    /// every `interval`, or every `reconciliation.scan_interval_seconds` in
+    /// effect when `None`, and again as soon as a health refresh one skipped
+    /// ends.
     ///
     /// # Panics
     /// Panics if the scan interval is zero.
@@ -47,6 +48,7 @@ impl<D: DockerApi> Controller<D> {
         let mut jobs = FuturesUnordered::new();
         let mut active = HashMap::new();
         let mut health_active = HashSet::new();
+        let mut health_skipped = HashSet::new();
         let mut health_jobs = FuturesUnordered::new();
         let mut discovery: Option<BoxFuture<'_, Option<Discovered>>> = None;
         let mut tick = wait::ticks(MAX_TICK.min(interval()));
@@ -88,7 +90,9 @@ impl<D: DockerApi> Controller<D> {
                         let failures = ScanFailures::default();
                         for (application, operation) in applications {
                             let id = application.id().clone();
-                            if full && health_active.insert(id.clone()) {
+                            if full && !health_active.insert(id.clone()) {
+                                health_skipped.insert(id.clone());
+                            } else if full {
                                 let span = tracing::debug_span!(
                                     "application_health",
                                     environment_id = %id,
@@ -132,6 +136,9 @@ impl<D: DockerApi> Controller<D> {
                 }
                 Some(id) = health_jobs.next(), if !health_jobs.is_empty() => {
                     health_active.remove(&id);
+                    if health_skipped.remove(&id) {
+                        self.relink.notify_one();
+                    }
                 }
                 Some(id) = jobs.next(), if !jobs.is_empty() => {
                     active.remove(&id);
@@ -189,11 +196,9 @@ impl<D: DockerApi> Controller<D> {
     }
 
     /// Scans `application` and its discovered `operation` until `token`
-    /// cancels it, reporting a journal failure as a diagnostic. Then asks for
-    /// a full scan when its links changed, so the environments it links to
-    /// replan, or when its granted ports changed, so a port the scan
-    /// published from grants since revoked is withdrawn. Resolves to the
-    /// environment's ID.
+    /// cancels it, reporting a journal failure as a diagnostic, then asks the
+    /// environments it links to to replan when its links changed. Resolves to
+    /// the environment's ID.
     async fn scan_job(
         &self,
         application: StoredEnvironment,
@@ -201,7 +206,6 @@ impl<D: DockerApi> Controller<D> {
         token: CancellationToken,
         failures: ScanFailures,
     ) -> EnvironmentId {
-        let granted = self.store.granted_ports(application.id()).await.ok();
         if let Err(error) =
             Box::pin(self.scan_application(&application, &operation, &token, &failures)).await
         {
@@ -210,9 +214,7 @@ impl<D: DockerApi> Controller<D> {
                 .report_diagnostic(&failure.diagnostic(), Some(application.id()))
                 .await;
         }
-        if self.relinked(&application).await
-            || self.store.granted_ports(application.id()).await.ok() != granted
-        {
+        if self.relinked(&application).await {
             self.relink.notify_one();
         }
         application.id().clone()
@@ -704,9 +706,10 @@ impl<D: DockerApi> Controller<D> {
             let secrets = self
                 .service_secrets(action.kind.secrets(), &ownership)
                 .await?;
+            let granted = self.store.granted_ports(id).await?;
             self.request_once(&journal, async {
                 Ok(self
-                    .mutate_action(&action.kind, &ownership, &secrets)
+                    .mutate_action(&action.kind, &ownership, &secrets, &granted)
                     .await?)
             })
             .await

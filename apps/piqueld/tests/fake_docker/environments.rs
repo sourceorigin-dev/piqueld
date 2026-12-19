@@ -1,7 +1,6 @@
 //! Environments of one application, and the networks and sockets that link applications together.
 
 use super::*;
-use piqueld_core::wait::poll_until;
 
 /// Two independently deployed environments exercising the shared Docker backend.
 struct EnvironmentHarness {
@@ -795,94 +794,4 @@ async fn a_failed_volume_removal_that_cannot_be_recorded_keeps_dockers_error() {
         ),
         "{removal:?}"
     );
-}
-
-/// A rollout planned while a port is granted can wait behind the mutation
-/// lock while the grant moves to a port another service holds. It then
-/// publishes the revoked port before its next plan fails with
-/// `port_in_use`, and the full scan the grant change asks for withdraws it.
-#[tokio::test]
-async fn a_port_revoked_while_its_rollout_waits_is_withdrawn_once_it_ends() {
-    let harness = ControllerHarness::new().await;
-    let mut manifest = manifest();
-    manifest.spec.services[0].ports = ["2525", "2526"]
-        .into_iter()
-        .map(|port| port.parse().expect("the port parses"))
-        .collect();
-    let first = harness.apply(manifest, None).await;
-    harness.finish(&first).await;
-    let id = first.environment_id;
-    let held = std::num::NonZeroU16::new(2526).expect("the port is nonzero");
-    let mut holder = harness.observe(&id).await.services[0].clone();
-    holder.name = "elsewhere".into();
-    holder.labels.clear();
-    holder.published = vec![piqueld_core::manifest::ValidatedPublishedPort {
-        published: held,
-        target: held,
-    }];
-    harness.docker.observed.lock().await.services.push(holder);
-    let grant = async |port: u16| {
-        let mutation = piqueld::api::Mutation::SetPorts {
-            id: id.clone(),
-            ports: std::num::NonZeroU16::new(port).into_iter().collect(),
-        };
-        Box::pin(
-            harness
-                .applications()
-                .accept(Daemon, mutation, None, false, None),
-        )
-        .await
-        .expect("the port grant is accepted");
-    };
-    let published = async || {
-        harness.observe(&id).await.services[0]
-            .published
-            .iter()
-            .map(|port| port.published.get())
-            .collect::<Vec<_>>()
-    };
-    let plans = async || {
-        harness
-            .operation_events(&first.id)
-            .await
-            .iter()
-            .filter(|event| event.kind == "plan_recorded")
-            .count()
-    };
-    let token = CancellationToken::new();
-    let run = harness.controller.run(Arc::default(), None, token.clone());
-    let control = async {
-        let mutations = harness.controller.runtime(Arc::default());
-        let lock = mutations.lock_mutations().await;
-        let planned = plans().await;
-        grant(2525).await;
-        poll_until(EVENTUALLY, Duration::from_millis(15), async || {
-            (plans().await != planned).then_some(())
-        })
-        .await
-        .expect("the grant replans the rollout");
-        let observations = harness.docker.observations.total.get();
-        grant(2526).await;
-        tokio::time::timeout(
-            EVENTUALLY,
-            harness.docker.observations.total.above(observations),
-        )
-        .await
-        .expect("the revocation scans the environment");
-        drop(lock);
-        poll_until(EVENTUALLY, Duration::from_millis(15), async || {
-            (harness.operation(&first.id).await.error_code.as_deref() == Some("port_in_use"))
-                .then_some(())
-        })
-        .await
-        .expect("the rollout fails on the held port");
-        poll_until(EVENTUALLY, Duration::from_millis(15), async || {
-            published().await.is_empty().then_some(())
-        })
-        .await
-        .expect("the revoked port is withdrawn");
-        token.cancel();
-    };
-    let (result, ()) = tokio::join!(Box::pin(run), Box::pin(control));
-    result.expect("the controller stops cleanly");
 }

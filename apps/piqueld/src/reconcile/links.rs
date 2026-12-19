@@ -25,23 +25,29 @@ impl<D: DockerApi> Controller<D> {
 
     /// Stops `id`'s services publishing the host ports it is no longer
     /// granted, as `observed` shows them, without waiting for a rollout: a
-    /// failed deployment never keeps a revoked port open. Each service is
-    /// tried even when an earlier one fails; the first failure is returned.
-    /// Runs on full scans and as an environment's deletion ends. Each change
-    /// is journaled under `operation_id`.
+    /// failed deployment never keeps a revoked port open. Holds the mutation
+    /// lock throughout and reads the grants under it, so no grant change
+    /// falls between the read and the withdrawal. Each service is tried even
+    /// when an earlier one fails; the first failure is returned. Runs on full
+    /// scans and as an environment's deletion ends. Each change is journaled
+    /// under `operation_id`.
     async fn enforce_ports(
         &self,
         id: &EnvironmentId,
         operation_id: &str,
         observed: &ObservedApplication,
     ) -> Result<(), OperationError> {
-        let granted = self.store.granted_ports(id).await?;
         let ownership = self.ownership_labels(id);
+        let _guard = self.mutations.lock().await;
+        let granted = self.store.granted_ports(id).await?;
         let mut withdrawn = Ok(());
         for service in observed.revoked_ports(self.store.instance_id(), id, &granted) {
             let result = self
-                .journaled_grant_change(operation_id, Phase::WithdrawPorts, service, || {
-                    self.docker.withdraw_ports(service, &granted, &ownership)
+                .journaled(operation_id, Phase::WithdrawPorts, Some(service), async {
+                    Ok(self
+                        .docker
+                        .withdraw_ports(service, &granted, &ownership)
+                        .await?)
                 })
                 .await;
             withdrawn = withdrawn.and(result);

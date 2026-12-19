@@ -68,11 +68,11 @@ impl<D: DockerApi> Controller<D> {
         let result = match &action.kind {
             kind if kind.mutates_runtime() => {
                 async {
-                    let secrets = self.service_secrets(kind.secrets(), ownership).await?;
+                    let secrets = &self.service_secrets(kind.secrets(), ownership).await?;
                     tokio::time::timeout_at(
                         deadline,
-                        self.retry(operation, &journal, cancellation, || {
-                            self.mutate_action(kind, ownership, &secrets)
+                        self.retry(operation, &journal, cancellation, |granted| async move {
+                            self.mutate_action(kind, ownership, secrets, &granted).await
                         }),
                     )
                     .await
@@ -201,14 +201,18 @@ impl<D: DockerApi> Controller<D> {
         Ok(values)
     }
 
-    /// Performs one attempt of a mutating action. Non-removal actions
-    /// first verify the supported swarm topology, and `EnsureService` first
-    /// ensures each pinned secret so the service can reference it.
+    /// Performs one attempt of a mutating action, under the mutation lock.
+    /// Non-removal actions first verify the supported swarm topology, and
+    /// `EnsureService` first ensures each pinned secret so the service can
+    /// reference it. `EnsureService` publishes only the planned host ports
+    /// still in `granted`, the environment's grants read under the lock, so
+    /// a port revoked since the plan is never published.
     pub(super) async fn mutate_action(
         &self,
         kind: &ActionKind,
         ownership: &std::collections::BTreeMap<String, String>,
         secrets: &SecretValues,
+        granted: &std::collections::BTreeSet<u16>,
     ) -> Result<(), DockerError> {
         if !kind.destructive() {
             self.docker.ensure_swarm(false).await?;
@@ -232,7 +236,11 @@ impl<D: DockerApi> Controller<D> {
                 if let (Some(sockets), Some(mount)) = (&self.sockets, &service.telemetry) {
                     sockets.prepare(mount);
                 }
-                self.docker.ensure_service(service).await
+                let mut service = service.clone();
+                service
+                    .published
+                    .retain(|port| granted.contains(&port.published.get()));
+                self.docker.ensure_service(&service).await
             }
             ActionKind::RemoveService { name } => self.docker.remove_service(name, ownership).await,
             ActionKind::RemoveNetwork { name } => self.docker.remove_network(name, ownership).await,
@@ -259,8 +267,9 @@ impl<D: DockerApi> Controller<D> {
     /// Runs a journaled Docker request with exponential backoff.
     ///
     /// Each attempt re-checks that the operation is still current, both before and
-    /// after taking the global mutation lock, and records the request attempt in the
-    /// journal. Ownership, configuration, swarm, and validation errors are terminal;
+    /// after taking the global mutation lock, records the request attempt in the
+    /// journal, and passes `call` the host ports the operation's environment is
+    /// granted, read under the lock. Ownership, configuration, swarm, and validation errors are terminal;
     /// other errors are journaled as retries until attempts run out. A network Swarm
     /// still releases is retried, without counting against the attempts, for up
     /// to [`NETWORK_RELEASE`], so the next attempt finds it gone. Cancellation
@@ -273,7 +282,7 @@ impl<D: DockerApi> Controller<D> {
         mut call: F,
     ) -> Result<(), OperationError>
     where
-        F: FnMut() -> Fut,
+        F: FnMut(std::collections::BTreeSet<u16>) -> Fut,
         Fut: Future<Output = Result<(), DockerError>>,
     {
         let attempts = self.retry.attempts;
@@ -288,7 +297,8 @@ impl<D: DockerApi> Controller<D> {
                 let _guard = self.mutations.lock().await;
                 self.check_current(operation).await?;
                 self.store.action_request(journal, request).await?;
-                call().await
+                let granted = self.store.granted_ports(&operation.environment_id).await?;
+                call(granted).await
             };
             let error = match result {
                 Ok(()) => return Ok(()),

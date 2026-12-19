@@ -146,12 +146,13 @@ string_enum! {
     #[serde]
     /// What happens when an environment's rollout fails: a service update
     /// that Docker pauses because a new task failed within its monitor
-    /// window, or a service that doesn't become ready within the convergence
-    /// timeout.
+    /// window, a service that doesn't become ready within the convergence
+    /// timeout, or a host port it would publish being in use.
     pub enum Rollback {
         /// Restore the environment's last successful deployment at once.
         Automatic => "automatic",
-        /// Leave the environment degraded until someone deploys or restores.
+        /// Leave the environment degraded until someone deploys or restores,
+        /// or, after a busy host port, until piqueld retries once it is free.
         Manual => "manual",
     }
 }

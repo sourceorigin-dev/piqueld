@@ -10920,8 +10920,8 @@ export interface components {
         /**
          * @description What happens when an environment's rollout fails: a service update
          *     that Docker pauses because a new task failed within its monitor
-         *     window, or a service that doesn't become ready within the convergence
-         *     timeout.
+         *     window, a service that doesn't become ready within the convergence
+         *     timeout, or a host port it would publish being in use.
          * @enum {string}
          */
         Rollback: "automatic" | "manual";
