@@ -186,10 +186,10 @@ impl<D: DockerApi> Controller<D> {
     }
 
     /// Repairs the active target of environment `id`, records its fresh
-    /// health and enforces its links, reporting failures as scan
-    /// diagnostics. A failed repair must not keep a revoked link open, so
-    /// links are enforced regardless. Resolves to `id` and whether a host port
-    /// was withdrawn.
+    /// health and enforces its links, host ports and telemetry socket,
+    /// reporting failures as scan diagnostics. A failed repair must not keep
+    /// a revoked grant open, so they are enforced regardless. Resolves to
+    /// `id` and whether a host port was withdrawn.
     async fn refresh_health(
         &self,
         id: EnvironmentId,
@@ -322,8 +322,8 @@ impl<D: DockerApi> Controller<D> {
     }
 
     /// Runs one concurrent observation/reconciliation pass, also used by runtime
-    /// tests. Each environment then enforces its links and telemetry socket,
-    /// as full scans do.
+    /// tests. Each environment then enforces its links, host ports and
+    /// telemetry socket, as full scans do.
     ///
     /// # Errors
     /// Returns a store error if environments cannot be discovered or processed.
