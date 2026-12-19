@@ -494,10 +494,13 @@ impl<D: DockerApi> Controller<D> {
         }
         if Self::failure(latest) == Some(DiagnosticCode::PortInUse)
             && !application.delete_intent()
-            && (stopped
-                || Box::pin(self.check_ports(&plan, &observed))
+            && if stopped {
+                !self.store.is_promoted(&latest.id).await?
+            } else {
+                Box::pin(self.check_ports(&plan, &observed))
                     .await
-                    .is_err_and(|error| error.diagnostic_code() == DiagnosticCode::PortInUse))
+                    .is_err_and(|error| error.diagnostic_code() == DiagnosticCode::PortInUse)
+            }
         {
             return Ok(());
         }
