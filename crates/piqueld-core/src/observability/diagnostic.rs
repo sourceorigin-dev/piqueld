@@ -201,7 +201,7 @@ impl DiagnosticCode {
             Self::PortInUse => (
                 Application,
                 false,
-                "Stop whatever listens on the port, or publish another one, then deploy again. The service keeps the ports it had.",
+                "Stop whatever listens on the port, or publish another one, then deploy again. Services keep the ports they had, unless a job already stopped them.",
             ),
             Self::OwnershipConflict | Self::DockerConfigurationConflict => (
                 Application,

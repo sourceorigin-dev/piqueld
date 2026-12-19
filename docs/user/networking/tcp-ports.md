@@ -218,7 +218,9 @@ the port for IPv6 in the host's firewall or your provider's.
 
 **The deployment fails with `port_in_use`.** Another program, container or
 service on the host already listens on the port. piqueld checks before it
-changes the service, so the service keeps the ports it had. Stop the other
+changes the service, so the service keeps the ports it had, unless a job of
+that deployment already stopped it, such as a migration with `stop_service`:
+then it stays stopped until the deployment goes through. Stop the other
 listener, or publish another port. An environment with automatic rollback
 returns to its previous deployment: deploy again once the port is free.
 Otherwise piqueld retries on its next full scan, so the port opens once it is

@@ -18,7 +18,7 @@ pub mod dns;
 mod environment;
 mod github;
 pub use cause::{CorruptCause, InputCause, SchemaCause};
-pub use environment::EnvironmentError;
+pub use environment::{EnvironmentError, WhileStopped};
 pub use github::{GithubAppKey, NewGithubApp};
 mod history;
 mod images;

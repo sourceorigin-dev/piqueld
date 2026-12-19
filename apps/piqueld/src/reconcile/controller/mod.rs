@@ -128,7 +128,11 @@ impl<D: DockerApi> Controller<D> {
                     .await?;
                 if self.store.is_stopped(&operation.environment_id).await? != stopped {
                     self.store
-                        .request_reconcile(&operation.environment_id, &operation.id, true)
+                        .request_reconcile(
+                            &operation.environment_id,
+                            &operation.id,
+                            piqueld_store::WhileStopped::Reopen,
+                        )
                         .await?;
                 }
                 Ok(())

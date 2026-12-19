@@ -284,7 +284,8 @@ request aborts its connection driver, and timeout errors retain their cause.
 `DiagnosticCode::deployment_failure` classifies what a failed deployment
 failed at: a job (`job_failed`, `job_timeout`), which ends the deployment
 before rollout as described above, or its rollout (`service_update_failed`:
-Docker paused an update because a task failed within its monitor window).
+Docker paused an update because a task failed within its monitor window;
+`port_in_use`: a host port the rollout would publish is taken).
 `OperationError::deployment_failure` adds `ServiceTimeout`, a service the
 rollout waited for that didn't converge before its deadline. It records
 `convergence_timeout`, which other timeouts share, so only the error tells it
@@ -581,7 +582,7 @@ environment's service or of none publishing it, or a listening socket in the
 daemon's `/proc/net/tcp` and `tcp6`, which are the host's since the daemon
 runs there, fails the operation with `DockerError::PortTaken`
 (`port_in_use`) before Docker changes anything, so the services keep their
-working ports. Containers and listeners of the environment's own services,
+working ports, except those a job of the deployment already stopped. Containers and listeners of the environment's own services,
 and task containers whose service was removed and are still stopping, don't
 count: the plan moves ports between them, and Swarm starts a task once its
 port is free. The operation fails at once. Unless automatic rollback

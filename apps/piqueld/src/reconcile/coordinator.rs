@@ -197,7 +197,7 @@ impl<D: DockerApi> Controller<D> {
         generation: u64,
         failures: ScanFailures,
     ) -> (EnvironmentId, bool) {
-        let maintained = self.maintain_active(&id, &operation_id).await;
+        let maintained = self.maintain_active(&id, &operation_id, false).await;
         let mut withdrew = false;
         let reported = async {
             let observed = self.docker.observe(&id).await?;
@@ -454,7 +454,11 @@ impl<D: DockerApi> Controller<D> {
         if Self::retry_due(latest) {
             if let Some(operation) = self
                 .store
-                .request_reconcile(application.id(), &latest.id, true)
+                .request_reconcile(
+                    application.id(),
+                    &latest.id,
+                    piqueld_store::WhileStopped::Reopen,
+                )
                 .await?
             {
                 Box::pin(self.run_operation(&operation, cancellation)).await?;
@@ -534,7 +538,11 @@ impl<D: DockerApi> Controller<D> {
             if running {
                 return Box::pin(self.run_operation(latest, cancellation)).await;
             }
-            let while_stopped = Self::failure(latest) != Some(DiagnosticCode::PortInUse);
+            let while_stopped = if Self::failure(latest) == Some(DiagnosticCode::PortInUse) {
+                piqueld_store::WhileStopped::Wait
+            } else {
+                piqueld_store::WhileStopped::Reopen
+            };
             if let Some(operation) = self
                 .store
                 .request_reconcile(application.id(), &latest.id, while_stopped)
@@ -554,7 +562,10 @@ impl<D: DockerApi> Controller<D> {
         operation_id: &str,
         failures: &ScanFailures,
     ) -> Result<(), StoreError> {
-        if let Err(error) = self.maintain_active(application.id(), operation_id).await {
+        if let Err(error) = self
+            .maintain_active(application.id(), operation_id, true)
+            .await
+        {
             if let OperationError::Journal(error) = error {
                 return Err(error);
             }
@@ -588,7 +599,7 @@ impl<D: DockerApi> Controller<D> {
             || Self::job_failed(operation)
             || (operation.state == OperationState::Failed
                 && (Self::failure(operation) == Some(DiagnosticCode::PortInUse)
-                    || self.conflict_blocks(&prepared, observed).await?)
+                    || self.conflict_blocks(&prepared, observed, stopped).await?)
                 && (stopped || !self.migrated_while_stopped(operation, &prepared).await?));
         let stopping = ended
             && !self
@@ -613,15 +624,15 @@ impl<D: DockerApi> Controller<D> {
             .any(|job| job.stops_services() && succeeded.contains(job.logical_name.as_str())))
     }
 
-    /// Whether a conflict blocks planning `target` against `observed`: one
-    /// only an operator resolves, unlike a failed service update, which
-    /// restoring the active target would clear.
+    /// Whether a conflict blocks planning `target` against `observed`, as
+    /// `stopped` or running: one only an operator resolves, unlike a failed
+    /// service update, which restoring the active target would clear.
     async fn conflict_blocks(
         &self,
         target: &piqueld_core::ResolvedApplication,
         observed: &piqueld_core::ObservedApplication,
+        stopped: bool,
     ) -> Result<bool, StoreError> {
-        let stopped = self.store.is_stopped(&target.id).await?;
         let desired = self.runtime_target(target, &[], observed, stopped).await?;
         let plan = Plan::from_request(&PlanRequest::Reconcile { desired }, observed);
         Ok(plan.is_blocked()
@@ -657,14 +668,16 @@ impl<D: DockerApi> Controller<D> {
     /// Keeps the currently active (published) target healthy while the latest
     /// operation has not been promoted.
     ///
-    /// Applies at most `Plan::next_repair` per call (see `repair_once`),
-    /// except in a stopped environment, whose services scale down without
-    /// waiting, so it applies repairs until one would have to wait. Skips
-    /// deletions and promoted operations.
+    /// Applies `Plan::next_repair` (see `repair_once`) until a repair would
+    /// have to wait or none is left, at most once per service and network of
+    /// the active and prepared targets; before the operation runs
+    /// (`before_execution`), only while the environment is stopped, and
+    /// otherwise once. Skips deletions and promoted operations.
     async fn maintain_active(
         &self,
         id: &EnvironmentId,
         operation_id: &str,
+        before_execution: bool,
     ) -> Result<(), OperationError> {
         let operation = self.store.operation(operation_id).await?;
         if operation.kind == OperationKind::Delete || self.store.is_promoted(operation_id).await? {
@@ -674,10 +687,16 @@ impl<D: DockerApi> Controller<D> {
         let Some(target) = app.resolved else {
             return Ok(());
         };
-        let bound = target.services.len() + target.networks.len() + 1;
+        let prepared = self.store.prepared_target(operation_id).await?;
+        let bound = [Some(&target), prepared.as_ref()]
+            .into_iter()
+            .flatten()
+            .map(|target| target.services.len() + target.networks.len())
+            .sum::<usize>()
+            + 1;
         for _ in 0..bound {
             if !self.repair_once(id, operation_id, &target).await?
-                || !self.store.is_stopped(id).await?
+                || (before_execution && !self.store.is_stopped(id).await?)
             {
                 break;
             }
