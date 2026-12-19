@@ -34,6 +34,7 @@ pub mod names;
 pub mod observability;
 pub mod operation;
 pub mod planner;
+pub mod push;
 mod release;
 pub mod resource;
 mod retention;
