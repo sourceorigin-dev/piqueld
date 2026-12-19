@@ -36,6 +36,8 @@ named_enum! {
         Playwright => "playwright",
         /// The TypeScript workspace's inputs.
         Typescript => "typescript",
+        /// The mobile app's native builds' inputs.
+        Mobile => "mobile",
     }
 }
 

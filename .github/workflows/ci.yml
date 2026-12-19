@@ -45,6 +45,7 @@ jobs:
       cli: ${{ (github.event_name != 'pull_request' && github.event_name != 'merge_group') || (steps.filter.outputs.cli == 'true' && !github.event.pull_request.draft) }}
       docker: ${{ github.event_name != 'pull_request' || (steps.filter.outputs.docker == 'true' && !github.event.pull_request.draft) }}
       playwright: ${{ github.event_name != 'pull_request' || (steps.filter.outputs.playwright == 'true' && !github.event.pull_request.draft) }}
+      mobile: ${{ github.event_name != 'pull_request' || (steps.filter.outputs.mobile == 'true' && !github.event.pull_request.draft) }}
     steps:
       # The filters file only; the changed paths come from the GitHub API.
       - if: github.event_name == 'pull_request'
@@ -336,6 +337,39 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just validate-cli
 
+  # The mobile app's debug builds, which need no signing secrets.
+  mobile-android:
+    name: mobile (Android)
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@3f74d7c16a4242f1c95561e98edc25d36adb4375 # v2
+        with:
+          tool: just
+      - uses: ./.github/actions/node-packages
+      - run: just mobile-android
+
+  mobile-ios:
+    name: mobile (iOS)
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true' && github.event_name != 'merge_group'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@3f74d7c16a4242f1c95561e98edc25d36adb4375 # v2
+        with:
+          tool: just
+      - uses: ./.github/actions/node-packages
+      - run: just mobile-ios
+
   # The flake's `docs` shell provides the tools at flake.lock's versions, and
   # the Rust that builds the xtask running them.
   docs:
@@ -373,11 +407,13 @@ jobs:
       - docker-integration
       - browser-playwright
       - macos-cli
+      - mobile-android
+      - mobile-ios
       - docs
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
-          allowed-skips: checks, rust, msrv, wasm-ui, typescript, docker-integration, browser-playwright, macos-cli
+          allowed-skips: checks, rust, msrv, wasm-ui, typescript, docker-integration, browser-playwright, macos-cli, mobile-android, mobile-ios
           jobs: ${{ toJSON(needs) }}

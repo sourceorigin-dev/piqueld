@@ -95,3 +95,12 @@ typescript:
   - apps/piqueld-mobile/**
   - tests/playwright/**
   - tests/typescript/**
+# The mobile app's native builds: the app, the client it bundles, and the
+# workspace's packages.
+mobile:
+  - *workspace
+  - package.json
+  - pnpm-lock.yaml
+  - pnpm-workspace.yaml
+  - apps/piqueld-mobile/**
+  - packages/piqueld-client/**

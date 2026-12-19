@@ -139,7 +139,7 @@ it: change `ios.bundleIdentifier` in `app.json` on your machine only.
 | iOS simulator | Nothing | |
 | iPhone development | A development certificate and provisioning profile | The developer's Apple account and keychain |
 
-None of them is in the repository, so you build the first two with no
+None of them is in the repository, so CI builds the first two with no
 secrets. Release builds for the App Store and Google Play are not set up.
 Their signing keys will belong to the project owner's Apple Developer and
 Google Play accounts.
@@ -191,7 +191,9 @@ daemon, with the device code it keeps.
 ## Check a change
 
 `just ts-check` formats, lints and type-checks the app with the rest of the
-workspace. To check that the JavaScript bundles for both platforms without building
+workspace. The `mobile (Android)` and `mobile (iOS)` CI jobs run
+`just mobile-android` and `just mobile-ios` on pull requests marked ready.
+To check that the JavaScript bundles for both platforms without building
 them:
 
 ```console
