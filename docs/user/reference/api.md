@@ -449,7 +449,7 @@ when an image is gone and can't be pulled again by digest; a missing registry
 image is re-pulled first. Acceptance fails with 409
 `restore_secrets_unavailable`, listing in `details.secrets` every secret whose
 pinned version was deleted or discarded by key recovery since, with
-`secret_access_denied` for a stored secret whose access list no longer allows
+`secret_denied` for a stored secret whose access list no longer allows
 the environment (access narrowed since applies; only versions are kept), and
 with `secret_deleting` while one is being deleted. Links stay bound to the
 applications the deployment bound while they exist, so an application that
@@ -520,7 +520,7 @@ deployed and healthy now (409 `promotion_source_not_ready`, `details.environment
 that the release instantiates for the environment (422, `release_incompatible`),
 that every stored secret it mounts exists and allows the environment (409
 `secrets_unavailable`, with every problem in `details.secrets` as
-`{ "problem": "missing" | "access_denied" | "unavailable" | "deleting", "secret": name }`;
+`{ "problem": "missing" | "denied" | "unavailable" | "deleting", "secret": name }`;
 `unavailable` is a stored value key recovery discarded, and `deleting` covers
 generated secrets too), and that its images are present or can be pulled again
 by digest (409 `image_unavailable`). A request repeating an accepted one's
@@ -713,7 +713,7 @@ the [OpenAPI document](../../openapi-v1.json) marks the public API endpoints. Wh
 contract's `x-piqueld-access` extension. TCP requests also validate Host and browser
 Fetch Metadata headers before authentication; DNS names need `server.allowed_hosts` (see
 [configuration](configuration.md)). Rejected requests return
-`403 browser_access_denied`, even without credentials. Authentication checks API mutation origins against
+`403 browser_denied`, even without credentials. Authentication checks API mutation origins against
 `auth.public_url`, returning `403 origin_mismatch` for rejected origins.
 Sensitive actions, like creating credentials and links, handing out `admin`,
 `accounts:manage` or `system:operate`, approving a CLI login, or recovering
@@ -733,6 +733,17 @@ error and request ID. The dashboard
 is served at `/dashboard/`; `/health` is an unversioned TCP liveness endpoint.
 The Unix socket serves the API alone. See [the CLI guide](cli.md) and
 [the generated contract](../../openapi-v1.json).
+
+Clients sign in with a device login: `POST /api/v1/auth/device/start`, then
+`POST /api/v1/auth/device/poll` with the secret `device_code` until someone
+approves or denies the `user_code` on the dashboard page
+`verification_uri_complete`. A poll answers `denied` once after a
+denial, and `POST /api/v1/auth/device/cancel` with the `device_code` withdraws
+a request. A start with `"client": "mobile"` names the
+[mobile app](../accounts/cli-and-tokens.md#approve-the-mobile-app): the page
+then opens `piqueld-mobile://auth/return` once the request is decided. That
+address is fixed and carries nothing, so the app still polls the daemon for
+its login.
 
 `POST /api/v1/mcp` accepts one JSON-RPC message per request. Tool calls
 and resource reads return JSON. A [resource subscription](../accounts/agents.md#watch-a-history-resource)
@@ -1162,7 +1173,7 @@ A service secret mount names a generated secret when `spec.secrets` declares the
 name, and a stored secret otherwise; mount names may reference variables and are
 resolved after rendering. A deployment checks access when it captures its inputs,
 before rollout: an environment that mounts a stored secret its access list excludes
-fails with 409 `secret_access_denied` and `details` `{ "environment": name,
+fails with 409 `secret_denied` and `details` `{ "environment": name,
 "secret": name }`. `POST /api/v1/applications/plan?environment=ID` returns the same error, so
 it surfaces before a deploy. A name both declared and stored fails with
 422 `manifest_validation_failed` with `secret_name_conflict` in `details.errors`.

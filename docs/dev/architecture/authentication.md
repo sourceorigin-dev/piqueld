@@ -10,7 +10,7 @@ The generated [OpenAPI contract](../../openapi-v1.json) documents
 `/api/v1/auth`: status, current account and its grants, registration and login
 ceremonies, logout, the account directory, management commands, passkey
 reauthentication (`/auth/reauthenticate/start` and `/finish`), device
-start/poll/inspect/approve/confirm operations, the first-account
+start/poll/cancel/inspect/approve/deny/confirm operations, the first-account
 `GET /auth/setup-link` (Unix socket only), and the host operator's links:
 `POST /auth/recovery` and `POST /auth/sign-in-link` (Unix socket only), and
 `POST /auth/login/operator`, which redeems a sign-in link. `GET /auth/me`
@@ -245,7 +245,7 @@ every listener including the Unix socket:
 
 On TCP, including the tailnet node and the dashboard gateway, the browser
 policy in `api/http/browser.rs` runs first. It refuses, with 403
-`browser_access_denied`, requests with an untrusted Host, and unsafe-method
+`browser_denied`, requests with an untrusted Host, and unsafe-method
 requests whose `Sec-Fetch-Site` is anything but `same-origin` or `none`,
 `same-site` included. All API listeners require authentication regardless
 of socket group membership or Tailscale connectivity; only the host operator
@@ -304,10 +304,16 @@ and pruning never cascade. Removing a passkey this way runs the
 leave no administrator rolls back whole. Accounts are never deleted by a
 cascade.
 
-## CLI device login
+## Device login
+
+`piquelctl` and the mobile app sign in through the same device login. The
+start body's `client`, `cli` when absent, names the client: a `DeviceClient`
+in `piqueld-core`. A daemon older than this field ignores it, and its start
+response has no `client`, so a mobile client can tell it would be approved as
+`piquelctl`.
 
 `device_start` creates a pending request for 10 minutes, keyed by the hash of
-a secret 43-character device code that only the CLI knows; the 8-character
+a secret 43-character device code that only the client knows; the 8-character
 user code (`XXXX-XXXX`, without `I`, `O`, `0` or `1`) alone cannot retrieve
 the credential. The request records the peer address, which the dashboard
 shows as "network address …", or "the daemon's local Unix socket". Behind an
@@ -321,7 +327,11 @@ comparison cannot tell callers apart.
   adds 5 seconds. It stops after `min(expires_in, 15 minutes)`.
 - Approval needs an account, through a credential with its full access, that
   holds any requested grants; both are checked again when the poll issues
-  the 30-day CLI session, named `piquelctl`. If the approver's session ends
+  the 30-day session, of kind `cli` and named after the client by
+  `DeviceClient::session_name`: `piquelctl` or `piqueld-mobile`. A mobile
+  session follows every rule of a CLI login, its proof, grants, expiry and
+  revocation included; only its name, which the session list shows, tells
+  them apart. If the approver's session ends
   before the next poll, no credential is issued. Approval doesn't create an
   account.
 - Approval also needs a recent passkey sign-in, one that stays recent for
@@ -358,6 +368,35 @@ comparison cannot tell callers apart.
   when it is stored and live. Otherwise it can't tell a session never stored
   from one revoked since, so it refuses the login with 401 rather than
   resurrect a revoked credential.
+- `POST /auth/device/deny`, by any credential with its account's full
+  access, or the host operator, records a `Decision::Denied` on a request it
+  can see. It needs no recent passkey, since it grants nothing. The next poll
+  answers `denied` and removes the request, so later polls get 401.
+  A decided request can't be approved or denied again. `piquelctl` from
+  before denial stops with "unexpected device login response", as for any
+  status it doesn't know; current versions print "login denied in the
+  browser".
+- `POST /auth/device/cancel` is public: the device code proves the caller
+  started the request, which it removes. Approval then finds nothing, and an
+  approval it already had issues nothing. `piquelctl` cancels on Ctrl-C.
+- After approving or denying a `mobile` request, the dashboard opens the
+  fixed `DeviceClient::MOBILE_RETURN_URI`, `piqueld-mobile://auth/return`,
+  and shows it as a **Return to the app** link in case the browser didn't
+  follow it. It is only a wakeup: it carries no token, device code, user code
+  or outcome, and no request can name another address, so a page that opens
+  it learns nothing and can redirect nowhere else. The app then polls the
+  daemon it started with, with its device code, as `piquelctl` does.
+- The passkey ceremony stays in the browser, on the dashboard's origin.
+  Passkeys are bound to the relying party ID of `auth.public_url`, and only
+  that origin may use them. A native app may use them only for domains its
+  build lists as associated domains, which can't name every self-hosted
+  daemon. The browser also keeps the approver's session, so the app never
+  holds it.
+- Starts, confirmations, decisions and cancellations are audited with the
+  client in their action, such as `POST /api/v1/auth/device/start mobile`
+  or `POST /api/v1/auth/device/approve approve mobile "ABCD-EF23"`. The poll
+  that issues the session records it with its name, such as
+  `cli "<id>" "piqueld-mobile"`.
 - `piquelctl` checks that the daemon honoured requested limits: it compares
   the grants the start response echoes with the ones it asked for, and stops
   with "the daemon ignored the requested access; it predates limited logins"
@@ -394,7 +433,8 @@ or a profile.
 ## Logging
 
 Successful registrations ("registered passkey"), passkey logins ("signed in
-with passkey"), device approvals ("approved CLI device login", with the
+with passkey"), device approvals, denials and cancellations ("approved device login",
+"denied device login", "cancelled device login", with the client and the
 requesting peer address or `unix-socket`), and account-management actions
 ("account management action applied") are logged at `info` level with the
 acting account. Rejected WebAuthn verifications, including signature-counter

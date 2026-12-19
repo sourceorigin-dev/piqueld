@@ -257,7 +257,8 @@ use. To change someone's access instead, see
 
 **Sessions and API tokens**, on the account's **Access** tab, lists everything
 that acts as the account: browser sessions (**Browser**), `piquelctl` logins
-(**Cli**), and [API tokens](cli-and-tokens.md#create-an-api-token)
+(**Cli**, named `piquelctl`), [mobile app logins](cli-and-tokens.md#approve-the-mobile-app)
+(**Cli**, named `piqueld-mobile`), and [API tokens](cli-and-tokens.md#create-an-api-token)
 (**Token**). Each row shows what it may do, when it was last used, and when it
 expires.
 
