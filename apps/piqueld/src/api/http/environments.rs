@@ -14,9 +14,9 @@ use axum::{
 use piqueld_core::access::AppPermission;
 use piqueld_core::api::{
     AcceptedOperation, AcceptedPromotion, CreateEnvironmentRequest, Envelope,
-    EnvironmentBranchRequest, EnvironmentDetailView, EnvironmentRequest, EnvironmentSourceRequest,
-    EnvironmentStatusView, EnvironmentTelemetryRequest, EnvironmentView, PlanView, PromoteRequest,
-    PromotionSelection, RestoreRequest,
+    EnvironmentBranchRequest, EnvironmentDetailView, EnvironmentPortsRequest, EnvironmentRequest,
+    EnvironmentSourceRequest, EnvironmentStatusView, EnvironmentTelemetryRequest, EnvironmentView,
+    PlanView, PromoteRequest, PromotionSelection, RestoreRequest,
 };
 use piqueld_core::sync::EnvironmentSyncRequest;
 use piqueld_core::{
@@ -253,6 +253,34 @@ pub(super) async fn telemetry(
     let mutation = Mutation::SetTelemetry {
         id,
         granted: request.granted,
+    };
+    mutator.accept(mutation, None, false).await
+}
+
+/// Sets the host TCP ports an environment is granted.
+///
+/// Its services publish each granted port they declare in `ports` on every
+/// address of the host, to the internet unless a firewall stops it.
+/// Granting needs `ports:publish` as well as reading the application. A port
+/// belongs to one environment at a time (`port_taken`), and piqueld reserves
+/// 80, 443, 2377 and 7946 (`port_reserved`). The controller publishes or
+/// withdraws ports within seconds, which restarts the services involved;
+/// before publishing a port, it checks that no other program, container or
+/// service uses it. Previews are never granted ports and are `NotFound`.
+/// Needs no application revision.
+#[utoipa::path(put,path="/api/v1/environments/{id}/ports",operation_id="setEnvironmentPorts",
+    params(("id"=String,Path),IdempotencyKey),
+    request_body=EnvironmentPortsRequest,
+    responses((status=200,description="Environment ports changed",body=Envelope<EnvironmentView>),
+    ApiErrors<400, 403, 404, 409, 415, 500, 503>))]
+pub(super) async fn ports(
+    mutator: Mutator,
+    ApiPath(id): ApiPath<EnvironmentId>,
+    ApiJson(request): ApiJson<EnvironmentPortsRequest>,
+) -> Result<Response, ApiError> {
+    let mutation = Mutation::SetPorts {
+        id,
+        ports: request.ports,
     };
     mutator.accept(mutation, None, false).await
 }

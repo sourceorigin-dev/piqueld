@@ -16,7 +16,10 @@ use piqueld_core::resource::{
 };
 use piqueld_core::{EnvironmentId, InstanceId, ResourceKind};
 use piqueld_docker::{DockerApi, DockerError, Exec, ExecIo, JobOutput, JobRuns, JobStatus};
-use std::{collections::BTreeMap, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::Duration,
+};
 
 /// The image every service and job runs.
 pub(crate) const IMAGE: &str = "alpine:3.20";
@@ -41,6 +44,7 @@ macro_rules! scenarios {
         $test!(service_updates_are_observed);
         $test!(hardened_services_are_observed);
         $test!(detaching_a_network_changes_only_the_service_networks);
+        $test!(published_ports_move_between_services_until_withdrawn);
         $test!(removing_services_and_networks_is_idempotent);
         $test!(secrets_are_only_changed_by_their_owner);
         $test!(missing_images_are_rejected);
@@ -186,6 +190,8 @@ impl Environment {
             rollout: piqueld_core::manifest::ValidatedRollout::default(),
             receives_telemetry: false,
             telemetry: None,
+            ports: Vec::new(),
+            published: Vec::new(),
             security: piqueld_core::manifest::ServiceSecurity::default(),
         }
     }
@@ -369,6 +375,68 @@ impl<D: DockerApi> Contract<D> {
         )
         .await;
         assert_eq!(drift().await, ["networks"]);
+    }
+
+    /// A service publishing a host port converges and is observed as desired.
+    /// Once it is updated to publish none, or removed, another service of its
+    /// environment passes the port check and takes the port at once, while
+    /// the first one's task may still be stopping, and converges. Withdrawing
+    /// the port leaves it publishing none, which is `ports` drift, and
+    /// withdrawing it again changes nothing.
+    pub(crate) async fn published_ports_move_between_services_until_withdrawn(&self) {
+        self.ensure_storage(&self.environment).await;
+        let port = |value: u16| std::num::NonZeroU16::new(value).expect("the port is nonzero");
+        let published = 30_000
+            + u16::try_from(uuid::Uuid::now_v7().as_u128() % 20_000).expect("the offset fits");
+        let take = async |name: &str| {
+            let service = DesiredService {
+                published: vec![piqueld_core::manifest::ValidatedPublishedPort {
+                    published: port(published),
+                    target: port(8080),
+                }],
+                ..self.environment.service(name)
+            };
+            self.docker
+                .check_ports(&service, &[])
+                .await
+                .expect("a port its environment releases is free");
+            self.docker
+                .ensure_service(&service)
+                .await
+                .expect("ensure service succeeds");
+            self.converged(&service).await;
+            service
+        };
+        let web = take("web").await;
+        self.docker
+            .ensure_service(&self.environment.service("web"))
+            .await
+            .expect("ensure service succeeds");
+        let mail = take("mail").await;
+        self.docker
+            .remove_service(mail.name.as_str(), &self.environment.labels)
+            .await
+            .expect("remove service succeeds");
+        let service = take("smtp").await;
+        assert_eq!(Self::service(&self.observe().await, &web).published, []);
+        let withdraw = async || {
+            self.docker
+                .withdraw_ports(
+                    service.name.as_str(),
+                    &BTreeSet::new(),
+                    &self.environment.labels,
+                )
+                .await
+                .expect("withdraw ports succeeds");
+        };
+        withdraw().await;
+        withdraw().await;
+        let observed = self.observe().await;
+        assert_eq!(Self::service(&observed, &service).published, []);
+        assert_eq!(
+            Self::service(&observed, &service).drift(&service),
+            ["ports"]
+        );
     }
 
     /// A network fails removal, as a retryable request, while a service is

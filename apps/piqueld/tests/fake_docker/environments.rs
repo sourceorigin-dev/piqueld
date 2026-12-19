@@ -432,6 +432,135 @@ async fn telemetry_sockets_are_mounted_while_the_environment_is_granted() {
     assert!(!sockets.exists(), "and removes the directories");
 }
 
+/// A declared port is published on the next scan after its environment is
+/// granted it, without a deployment, and withdrawn once revoked; one the
+/// environment isn't granted is never published.
+#[tokio::test]
+async fn declared_ports_are_published_only_while_granted() {
+    let mut harness = ControllerHarness::new().await;
+    let mut manifest = harness.application.to_manifest();
+    manifest.spec.services[0].ports = ["2525:25", "4650:465"]
+        .into_iter()
+        .map(|port| port.parse().expect("the port parses"))
+        .collect();
+    let id = harness.application.id().clone();
+    harness.set_application(
+        manifest
+            .validate()
+            .expect("the value validates")
+            .normalize(id),
+    );
+    let created = harness.create().await;
+    harness.finish(&created).await;
+    let environment = harness.environment().await;
+    let published = async |harness: &ControllerHarness| {
+        harness.observe(&environment).await.services[0]
+            .published
+            .iter()
+            .map(|port| (port.published.get(), port.target.get()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(published(&harness).await, [], "not granted yet");
+
+    let grant = |harness: &ControllerHarness, ports: &[u16]| {
+        let mutation = piqueld::api::Mutation::SetPorts {
+            id: environment.clone(),
+            ports: ports
+                .iter()
+                .copied()
+                .filter_map(std::num::NonZeroU16::new)
+                .collect(),
+        };
+        let applications = harness.applications();
+        async move {
+            Box::pin(applications.accept(Daemon, mutation, None, false, None))
+                .await
+                .expect("the port grant is accepted");
+        }
+    };
+    grant(&harness, &[2525, 993]).await;
+    harness.scan().await;
+    assert_eq!(published(&harness).await, [(2525, 25)]);
+    grant(&harness, &[]).await;
+    harness.scan().await;
+    assert_eq!(published(&harness).await, [], "revoking withdraws it");
+}
+
+/// A renamed service takes its port over. A rename that would also publish
+/// a port another environment holds fails before the hand-off, so the
+/// service keeps the port it had until a revocation withdraws it.
+#[tokio::test]
+async fn a_port_moves_with_its_service_and_closes_when_revoked() {
+    let harness = ControllerHarness::new().await;
+    let mut manifest = manifest();
+    manifest.spec.services[0].ports = vec!["2525:25".parse().expect("the port parses")];
+    let first = harness.apply(manifest.clone(), None).await;
+    harness.finish(&first).await;
+    let id = first.environment_id;
+    let grant = async |ports: &[u16]| {
+        let mutation = piqueld::api::Mutation::SetPorts {
+            id: id.clone(),
+            ports: ports
+                .iter()
+                .copied()
+                .filter_map(std::num::NonZeroU16::new)
+                .collect(),
+        };
+        Box::pin(
+            harness
+                .applications()
+                .accept(Daemon, mutation, None, false, None),
+        )
+        .await
+        .expect("the port grant is accepted");
+    };
+    let published = async || {
+        harness
+            .observe(&id)
+            .await
+            .services
+            .iter()
+            .flat_map(|service| {
+                service
+                    .published
+                    .iter()
+                    .map(|port| (service.labels[SERVICE_LABEL].clone(), port.published.get()))
+            })
+            .collect::<Vec<_>>()
+    };
+    grant(&[2525, 2526]).await;
+    harness.scan().await;
+
+    manifest.spec.services[0].name = "renamed".into();
+    let renamed = harness.apply(manifest.clone(), None).await;
+    assert_eq!(
+        harness.scan_result(&renamed).await.0,
+        OperationState::Succeeded
+    );
+    assert_eq!(published().await, [("renamed".to_owned(), 2525)]);
+
+    let mut holder = harness.observe(&id).await.services[0].clone();
+    holder.name = "elsewhere".into();
+    holder.labels.clear();
+    holder.published[0].published = std::num::NonZeroU16::new(2526).expect("the port is nonzero");
+    harness.docker.observed.lock().await.services.push(holder);
+    manifest.spec.services[0].name = "moved".into();
+    manifest.spec.services[0].ports = ["2525:25", "2526:26"]
+        .into_iter()
+        .map(|port| port.parse().expect("the port parses"))
+        .collect();
+    let conflicting = harness.apply(manifest, None).await;
+    assert_eq!(
+        harness.scan_result(&conflicting).await,
+        (OperationState::Failed, Some("port_in_use".to_owned()))
+    );
+    assert_eq!(published().await, [("renamed".to_owned(), 2525)]);
+
+    grant(&[]).await;
+    harness.scan().await;
+    assert_eq!(published().await, [], "revoking withdraws it");
+}
+
 /// Stopping scales every service to zero and reports the runtime stopped:
 /// the deployment that rolled out runs again with no replicas, and after a
 /// later one failed before rolling out, repair stops what runs. Starting

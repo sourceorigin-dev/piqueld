@@ -271,7 +271,7 @@ pub struct ServiceRolloutView {
     pub service: String,
     /// Effective update order.
     pub order: RolloutOrder,
-    /// Whether the order is set explicitly or derived from the mounts.
+    /// Whether the order is set explicitly or derived.
     pub order_source: RolloutOrderSource,
     /// Effective monitor window in seconds.
     pub monitor_seconds: u32,

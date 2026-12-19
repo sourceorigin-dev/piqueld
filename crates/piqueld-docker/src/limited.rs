@@ -232,6 +232,13 @@ impl<D: DockerApi> DockerApi for LimitedDocker<D> {
     async fn ensure_volume(&self, value: &DesiredVolume) -> Result<(), DockerError> {
         self.inner.ensure_volume(value).await
     }
+    async fn check_ports(
+        &self,
+        desired: &DesiredService,
+        held: &[piqueld_core::manifest::ValidatedPublishedPort],
+    ) -> Result<(), DockerError> {
+        self.inner.check_ports(desired, held).await
+    }
     async fn ensure_service(&self, value: &DesiredService) -> Result<(), DockerError> {
         self.inner.ensure_service(value).await
     }
@@ -249,6 +256,14 @@ impl<D: DockerApi> DockerApi for LimitedDocker<D> {
         ownership: &BTreeMap<String, String>,
     ) -> Result<(), DockerError> {
         self.inner.detach_network(service, network, ownership).await
+    }
+    async fn withdraw_ports(
+        &self,
+        service: &str,
+        keep: &std::collections::BTreeSet<u16>,
+        ownership: &BTreeMap<String, String>,
+    ) -> Result<(), DockerError> {
+        self.inner.withdraw_ports(service, keep, ownership).await
     }
     async fn start_job(&self, job: &piqueld_core::DesiredJobRun) -> Result<(), DockerError> {
         self.inner.start_job(job).await

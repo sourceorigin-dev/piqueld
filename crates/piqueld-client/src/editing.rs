@@ -6,11 +6,11 @@ use piqueld_core::{
     edit::{
         ApplicationEdit, BoolValue, CountValue, CpuValue, EditOptions, EnvironmentValue,
         ExportsValue, FilesValue, GeneratedSecretsValue, HealthValue, ImportsValue, JobsValue,
-        MemoryValue, MountsValue, OptionalStringValue, ReplicasValue, RepositorySyncValue,
-        RepositoryValue, ResourcesValue, RollbackValue, RolloutValue, RoutesValue, SecondsValue,
-        SecretsValue, SecurityValue, ServiceEdit, ServiceGeneral, ServiceProcess, SourceValue,
-        StringValue, StringsValue, TemplateValue, TemplatesValue, VariablesValue, VisibilityValue,
-        VolumesValue,
+        MemoryValue, MountsValue, OptionalStringValue, PortsValue, ReplicasValue,
+        RepositorySyncValue, RepositoryValue, ResourcesValue, RollbackValue, RolloutValue,
+        RoutesValue, SecondsValue, SecretsValue, SecurityValue, ServiceEdit, ServiceGeneral,
+        ServiceProcess, SourceValue, StringValue, StringsValue, TemplateValue, TemplatesValue,
+        VariablesValue, VisibilityValue, VolumesValue,
     },
     manifest::{Mount, Service, ServiceFile, Volume},
 };

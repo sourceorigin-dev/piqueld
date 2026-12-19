@@ -505,6 +505,12 @@ pub struct Service {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[schema(default = false)]
     pub receives_telemetry: bool,
+    /// Host TCP ports forwarded to the containers, at most 16, each published
+    /// only in environments an account with `ports:publish` grants it to,
+    /// never in previews. The service then runs one replica and rolls out
+    /// stop-first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ports: Vec<super::PublishedPort>,
 }
 
 /// Serde default for `Service::replicas`.

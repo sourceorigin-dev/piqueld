@@ -366,6 +366,37 @@ impl ResolvedApplication {
         self
     }
 
+    /// Projects the host ports environment `granted` onto the services that
+    /// declare them, and removes every other published port.
+    ///
+    /// Like links, published ports are never part of a prepared target:
+    /// project them onto a fresh copy each time the target is planned.
+    #[must_use]
+    pub fn with_published_ports(mut self, granted: &BTreeSet<u16>) -> Self {
+        for service in &mut self.services {
+            service.published = service
+                .ports
+                .iter()
+                .filter(|port| granted.contains(&port.published.get()))
+                .copied()
+                .collect();
+        }
+        self
+    }
+
+    /// Every host port a service declares, whether or not granted, with the
+    /// service.
+    pub fn declared_ports(
+        &self,
+    ) -> impl Iterator<Item = (&ServiceName, crate::manifest::ValidatedPublishedPort)> {
+        self.services.iter().flat_map(|service| {
+            service
+                .ports
+                .iter()
+                .map(move |port| (&service.logical_name, *port))
+        })
+    }
+
     /// Reuses immutable sources for services whose requested image is unchanged.
     ///
     /// A prior resolution is kept only when it still matches the new source

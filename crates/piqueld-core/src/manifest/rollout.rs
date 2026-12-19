@@ -13,8 +13,8 @@ pub struct Rollout {
     /// `stop-first` stops the old container before starting its replacement,
     /// with a short downtime. `start-first` starts the replacement first, so
     /// both briefly run side by side. When unset, `stop-first` if the service
-    /// mounts a volume writable or receives telemetry, `start-first`
-    /// otherwise.
+    /// mounts a volume writable, receives telemetry or publishes host ports,
+    /// `start-first` otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub order: Option<Typed<RolloutOrder>>,
     /// Seconds Docker watches each new container for failure before it
@@ -35,7 +35,9 @@ impl Rollout {
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct ValidatedRollout {
-    /// Update order; derived from the service's mounts when omitted.
+    /// Update order; derived when omitted: `stop-first` when the service
+    /// mounts a volume writable, receives telemetry or declares host ports,
+    /// else `start-first`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub order: Option<RolloutOrder>,
     /// Seconds Docker watches each replacement task for failure; 30 when omitted.
@@ -69,7 +71,8 @@ string_enum! {
     #[serde]
     /// Where a service's effective update order comes from.
     pub enum RolloutOrderSource {
-        /// Derived from the service's mounts.
+        /// Derived: `stop-first` when the service mounts a volume writable,
+        /// receives telemetry or declares host ports, else `start-first`.
         Derived => "derived",
         /// Set in the service's `rollout` block.
         Explicit => "explicit",
@@ -113,7 +116,7 @@ impl ValidatedRollout {
         }
     }
 
-    /// Whether the order is set explicitly or derived from the mounts.
+    /// Whether the order is set explicitly or derived.
     #[must_use]
     pub const fn order_source(&self) -> RolloutOrderSource {
         match self.order {
@@ -143,12 +146,13 @@ string_enum! {
     #[serde]
     /// What happens when an environment's rollout fails: a service update
     /// that Docker pauses because a new task failed within its monitor
-    /// window, or a service that doesn't become ready within the convergence
-    /// timeout.
+    /// window, a service that doesn't become ready within the convergence
+    /// timeout, or a host port it would publish being in use.
     pub enum Rollback {
         /// Restore the environment's last successful deployment at once.
         Automatic => "automatic",
-        /// Leave the environment degraded until someone deploys or restores.
+        /// Leave the environment degraded until someone deploys or restores,
+        /// or, after a busy host port, until piqueld retries once it is free.
         Manual => "manual",
     }
 }

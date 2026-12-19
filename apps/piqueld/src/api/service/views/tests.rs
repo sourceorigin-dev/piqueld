@@ -23,6 +23,7 @@ fn service(tasks: Vec<ObservedTask>, healthcheck_configured: bool) -> ObservedSe
         labels: BTreeMap::new(),
         rollout: None,
         telemetry: None,
+        published: Vec::new(),
         security: piqueld_core::manifest::ServiceSecurity::default(),
         runtime_configuration_matches: true,
         tasks,

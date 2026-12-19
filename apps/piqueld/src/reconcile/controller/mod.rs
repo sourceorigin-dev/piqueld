@@ -31,7 +31,9 @@ impl<D: DockerApi> Controller<D> {
         tracing::info!("operation started");
         let result = {
             let _in_use = self.images_in_use().await;
-            self.run_operation_inner(operation, cancellation).await
+            let inner: futures_util::future::BoxFuture<'_, _> =
+                Box::pin(self.run_operation_inner(operation, cancellation));
+            inner.await
         };
         self.images.request_cleanup();
         {
@@ -126,7 +128,11 @@ impl<D: DockerApi> Controller<D> {
                     .await?;
                 if self.store.is_stopped(&operation.environment_id).await? != stopped {
                     self.store
-                        .request_reconcile(&operation.environment_id, &operation.id)
+                        .request_reconcile(
+                            &operation.environment_id,
+                            &operation.id,
+                            piqueld_store::WhileStopped::Reopen,
+                        )
                         .await?;
                 }
                 Ok(())
@@ -200,7 +206,8 @@ impl<D: DockerApi> Controller<D> {
             Box::pin(self.remove_preview_volumes(operation)).await?;
             let observed = self.docker.observe(&operation.environment_id).await?;
             self.enforce_grants(&operation.environment_id, &operation.id, &observed)
-                .await?;
+                .await
+                .1?;
         }
         Ok(stopped)
     }
@@ -293,6 +300,9 @@ impl<D: DockerApi> Controller<D> {
             self.store
                 .warn_ungranted_receiver(&operation.id, desired)
                 .await?;
+            self.store
+                .warn_ungranted_ports(&operation.id, desired)
+                .await?;
             self.run_jobs(operation, desired, cancellation).await?;
         }
         let mut deadline = tokio::time::Instant::now() + self.convergence_timeout();
@@ -327,7 +337,7 @@ impl<D: DockerApi> Controller<D> {
                 PlanRequest::Delete { .. } | PlanRequest::Preview { .. } => request.clone(),
             };
             let plan = Plan::from_request(&runtime_request, &observed);
-            self.check_plan(operation, &plan).await?;
+            self.check_plan(operation, &plan, &observed).await?;
             let steps = plan.steps();
             if recorded.as_ref() != Some(&steps) {
                 self.store
@@ -370,6 +380,27 @@ impl<D: DockerApi> Controller<D> {
                 deadline = tokio::time::Instant::now() + self.convergence_timeout();
             }
         }
+    }
+
+    /// Fails with `port_in_use` when a host port `plan`'s services would
+    /// newly publish, beyond what each holds in `observed`, is taken.
+    pub(super) async fn check_ports(
+        &self,
+        plan: &Plan,
+        observed: &piqueld_core::ObservedApplication,
+    ) -> Result<(), OperationError> {
+        for action in &plan.actions {
+            let piqueld_core::ActionKind::EnsureService { service } = &action.kind else {
+                continue;
+            };
+            let held = observed
+                .services
+                .iter()
+                .find(|found| found.name == service.name.as_str() && found.replicas > 0)
+                .map_or(&[][..], |found| found.published.as_slice());
+            self.docker.check_ports(service, held).await?;
+        }
+        Ok(())
     }
 
     /// Publishes `operation`'s prepared target, then stages the routes of
@@ -492,11 +523,13 @@ impl<D: DockerApi> Controller<D> {
 
     /// Rejects a blocked plan with its classified error, after recording it
     /// with the first resource that blocks it, which the operation's phase
-    /// then names.
+    /// then names, then checks the host ports its services would newly
+    /// publish ([`Self::check_ports`]) against `observed`.
     pub(super) async fn check_plan(
         &self,
         operation: &Operation,
         plan: &Plan,
+        observed: &piqueld_core::ObservedApplication,
     ) -> Result<(), OperationError> {
         tracing::debug!(
             actions = plan.actions.len(),
@@ -508,7 +541,7 @@ impl<D: DockerApi> Controller<D> {
             .iter()
             .find(|diagnostic| diagnostic.blocking)
         else {
-            return Ok(());
+            return Box::pin(self.check_ports(plan, observed)).await;
         };
         self.store
             .record_plan(

@@ -91,6 +91,7 @@ impl Phase {
             Self::RemoveNetwork => "Remove network",
             Self::RetainVolume => "Keep volume",
             Self::DetachNetwork => "Detach network",
+            Self::WithdrawPorts => "Withdraw ports",
             Self::RemoveVolumes => "Remove volumes",
             Self::RemoveSecrets => "Remove secrets",
             Self::Routing => "Apply routes",
@@ -141,6 +142,7 @@ impl Phase {
             | Self::RemoveNetwork
             | Self::RetainVolume
             | Self::DetachNetwork
+            | Self::WithdrawPorts
             | Self::RemoveVolumes
             | Self::RemoveSecrets
             | Self::Routing

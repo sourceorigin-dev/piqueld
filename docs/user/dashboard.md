@@ -352,12 +352,13 @@ it in [URL readiness](reference/api.md#url-readiness). Each service row opens a 
 breadcrumb back to the application and five tabs: **Image & process** (source
 and scaling, command and arguments, resource limits), **Configuration**
 (environment, files, volume mounts), **Rollout** (health check, startup
-dependencies, rollout), **Security** (security, telemetry), and **Logs**. Files lists each
+dependencies, rollout), **Security** (security, host ports, telemetry), and **Logs**. Files lists each
 read-only file's container path, mode, and inline content; files a
 repository-backed manifest reads show their repository path. Startup dependencies list the
-application's other services as checkboxes. Rollout selects an order (derived
-from mounts, stop first, or start first) and an optional monitor window, blank
-for the 30-second default. Telemetry marks the service as the application's
+application's other services as checkboxes. Rollout selects an order (derived,
+stop first, or start first) and an optional monitor window, blank
+for the 30-second default. Host ports lists each host port the service
+publishes and, when it differs, the container port it forwards to. Telemetry marks the service as the application's
 telemetry receiver. Select **Show** to open a service settings group.
 **Hide** and switching tabs both keep the draft. A collapsed group with a
 draft shows **Unsaved edits** beside its saved summary.
@@ -546,7 +547,11 @@ preview's Overview shows the same, without the opt-out. An environment's Setting
 has a **Telemetry** card: whether it is granted the daemon's telemetry, which
 deployed service receives it and whether the daemon exports to it. **Grant
 telemetry** confirms, then grants the environment telemetry, and **Revoke
-telemetry** revokes it, for holders of `telemetry:grant`. Events caused by sync name
+telemetry** revokes it, for holders of `telemetry:grant`. The **Host ports**
+card lists each host port the environment is granted or its services declare,
+where it forwards and its state; for holders of `ports:publish`, **Grant
+port** confirms, then grants the port in **Port to grant**, and **Revoke**
+revokes one. Events caused by sync name
 `sync:poll` or `sync:webhook` as their requester.
 
 **Manifest**, beside the deployment actions, downloads the current server-saved configuration as TOML. Unsaved form edits and runtime/deployment state are excluded. Repository connection settings are preserved; the download does not fetch Git or require Docker. Original comments and formatting are not retained.

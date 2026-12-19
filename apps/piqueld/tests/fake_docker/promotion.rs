@@ -677,3 +677,30 @@ async fn a_promoted_environment_never_rolls_out_a_build_prepared_before() {
             .is_none()
     );
 }
+
+/// A source whose service publishes a granted port counts as healthy, so its
+/// release can be promoted.
+#[tokio::test]
+async fn a_source_publishing_granted_ports_can_be_promoted() {
+    let shop = Shop::new(&shop_toml(
+        "",
+        "",
+        &format!("{IMAGE}\n[[spec.services.ports]]\npublished=2525\ntarget=25"),
+    ))
+    .await;
+    let grant = piqueld::api::Mutation::SetPorts {
+        id: shop.staging.clone(),
+        ports: std::num::NonZeroU16::new(2525).into_iter().collect(),
+    };
+    Box::pin(
+        shop.harness
+            .applications()
+            .accept(Daemon, grant, None, false, None),
+    )
+    .await
+    .expect("the port grant is accepted");
+    shop.deploy_staging().await;
+    shop.promote_current()
+        .await
+        .expect("a healthy source publishing its port is promoted");
+}

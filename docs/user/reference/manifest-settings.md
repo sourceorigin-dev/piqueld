@@ -537,6 +537,12 @@ Type: string. Required.
 
 Name of the service, unique in the application. The application's other services reach it by this name.
 
+### `spec.services[].ports`
+
+Type: array of tables. Optional.
+
+Host TCP ports forwarded to the containers, at most 16, each published only in environments an account with `ports:publish` grants it to, never in previews. The service then runs one replica and rolls out stop-first.
+
 ### `spec.services[].receives_telemetry`
 
 Type: boolean. Default: `false`.
@@ -682,6 +688,22 @@ Type: string. Required.
 
 Name of a volume in `spec.volumes`.
 
+## `[[spec.services.ports]]` table
+
+A host TCP port that forwards to a port of the service's container, once an account with `ports:publish` grants the port to the environment. Connections arrive unchanged and, over IPv4, from the client's own address; the application handles any TLS itself.
+
+### `spec.services[].ports[].published`
+
+Type: integer of at most 65535 or [typed template](#typed-template). Required.
+
+Host TCP port, from 1 to 65,535, unique in the application. Use a variable to publish another port in each environment.
+
+### `spec.services[].ports[].target`
+
+Type: integer of at most 65535 or [typed template](#typed-template). Optional.
+
+Container port the connections go to, from 1 to 65,535, reached by no other host port of the service. `published` when unset.
+
 ## `[spec.services.resources]` table
 
 CPU and memory limits of each of a service's containers. Set at least one.
@@ -712,7 +734,7 @@ Seconds Docker watches each new container for failure before it replaces the nex
 
 Type: `"stop-first"`, `"start-first"` or [typed template](#typed-template). Optional.
 
-`stop-first` stops the old container before starting its replacement, with a short downtime. `start-first` starts the replacement first, so both briefly run side by side. When unset, `stop-first` if the service mounts a volume writable or receives telemetry, `start-first` otherwise.
+`stop-first` stops the old container before starting its replacement, with a short downtime. `start-first` starts the replacement first, so both briefly run side by side. When unset, `stop-first` if the service mounts a volume writable, receives telemetry or publishes host ports, `start-first` otherwise.
 
 ## `[[spec.services.secrets]]` table
 

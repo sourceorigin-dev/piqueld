@@ -95,10 +95,11 @@ pub use client::Client;
 pub use environments::{
     AcceptedPromotion, CreateEnvironmentRequest, DeploymentListView, DeploymentOrigin,
     DeploymentPage, DeploymentSummary, EnvironmentBranchRequest, EnvironmentDetailView,
-    EnvironmentName, EnvironmentRequest, EnvironmentSource, EnvironmentSourceRequest,
-    EnvironmentStatusView, EnvironmentTelemetryRequest, EnvironmentView, PromoteRequest,
-    PromotedFrom, ReleasePlan, ReleasePromotion, RestoreRequest, RouteUrl, RunState, SecretProblem,
-    TelemetryReport, TrackedBranch, UrlCondition, UrlState,
+    EnvironmentName, EnvironmentPortsRequest, EnvironmentRequest, EnvironmentSource,
+    EnvironmentSourceRequest, EnvironmentStatusView, EnvironmentTelemetryRequest, EnvironmentView,
+    PortBinding, PortState, PortsReport, PromoteRequest, PromotedFrom, ReleasePlan,
+    ReleasePromotion, RestoreRequest, RouteUrl, RunState, SecretProblem, TelemetryReport,
+    TrackedBranch, UrlCondition, UrlState,
 };
 /// The names of the messages a live event stream sends.
 pub use piqueld_core::api::StreamMessage;
@@ -110,12 +111,12 @@ pub use piqueld_core::manifest::{
     ApplicationManifest, ApplicationSpec, ApplicationTemplate, Build, ContainerUser,
     DeclaredSource, EnvironmentChange, EnvironmentConfig, Export, FileMode, FileSource,
     GitRepository, HealthCheck, Hostname, Import, Job, JobRun, JobVolumeAccess, ManifestRepository,
-    ManifestRevision, Metadata, Mount, REPLICAS, Redirect, RedirectStatus, Reference,
-    RepositoryManifest, ResourceLimits, Rollback, Rollout, RolloutOrder, RolloutOrderSource, Route,
-    RouteHostname, RouteTarget, SecretDeclaration, SecretEncoding, SecretGenerator, SecretMount,
-    SecretSource, Segment, Service, ServiceFile, ServiceSecurity, Source, SourceRepository,
-    SystemVariable, Template, Typed, ValidatedBuild, ValidatedRollout, ValidatedSource, Variable,
-    VariableValue, Visibility, Volume,
+    ManifestRevision, Metadata, Mount, PublishedPort, REPLICAS, Redirect, RedirectStatus,
+    Reference, RepositoryManifest, ResourceLimits, Rollback, Rollout, RolloutOrder,
+    RolloutOrderSource, Route, RouteHostname, RouteTarget, SecretDeclaration, SecretEncoding,
+    SecretGenerator, SecretMount, SecretSource, Segment, Service, ServiceFile, ServiceSecurity,
+    Source, SourceRepository, SystemVariable, Template, Typed, ValidatedBuild, ValidatedRollout,
+    ValidatedSource, Variable, VariableValue, Visibility, Volume,
 };
 pub use piqueld_core::planner::{ActionReason, ActionRisk};
 pub use piqueld_core::{

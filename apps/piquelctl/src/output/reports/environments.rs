@@ -7,8 +7,8 @@ use piqueld_client::{
     AcceptedPromotion, ApplicationId, ApplicationTemplate, ApplicationView, BranchState,
     CreatedPreview, DeletedPreview, DeploymentOrigin, DeploymentView, EnvironmentDetailView,
     EnvironmentSource, EnvironmentStatusView, EnvironmentView, LocalSnapshot, MountedSecret,
-    Operation, OperationState, Page, PreviewView, ReleaseId, ReleaseView, StoredSecret,
-    TelemetryDestinationStatus, TelemetryReport, Visibility,
+    Operation, OperationState, Page, PortBinding, PortState, PreviewView, ReleaseId, ReleaseView,
+    StoredSecret, TelemetryDestinationStatus, TelemetryReport, Visibility,
     links::ImportState,
     observability::{Age, Timestamp},
     sync::short_commit,
@@ -118,6 +118,28 @@ fn telemetry(telemetry: &TelemetryReport) -> Option<String> {
         )),
         (None, true) => Some("granted; no deployed service receives it".into()),
         (None, false) => None,
+    }
+}
+
+/// A host port of the environment in words: where it forwards, and what it
+/// does now.
+///
+/// ```text
+/// 25 to mail:25: serving
+/// ```
+fn port(binding: &PortBinding) -> String {
+    let state = match binding.state {
+        PortState::Serving => "serving",
+        PortState::Down => "published, but no container is running and healthy",
+        PortState::Pending => "granted, not published yet",
+        PortState::NotGranted => "not granted; `env ports` grants it",
+        PortState::Unused => "granted; no service publishes it",
+    };
+    match (&binding.service, binding.target) {
+        (Some(service), Some(target)) => {
+            format!("{} to {service}:{target}: {state}", binding.published)
+        }
+        _ => format!("{}: {state}", binding.published),
     }
 }
 
@@ -350,6 +372,9 @@ report!(EnvironmentShowReport<'_>, self, out, {
     }
     if let Some(telemetry) = self.detail.telemetry.as_ref().and_then(telemetry) {
         out.label("Telemetry", telemetry)?;
+    }
+    for binding in self.detail.ports.iter().flat_map(|ports| &ports.bindings) {
+        out.label("Port", port(binding))?;
     }
     for import in self.detail.links.iter().flat_map(|links| &links.imports) {
         let state = match import.state {

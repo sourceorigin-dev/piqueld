@@ -124,6 +124,7 @@ mod jobs;
 mod metadata;
 mod observation;
 mod policy;
+mod ports;
 mod probe;
 use probe::HealthProbe;
 mod resources;
@@ -422,6 +423,14 @@ pub trait DockerApi: Send + Sync + 'static {
     async fn ensure_network(&self, desired: &DesiredNetwork) -> Result<(), DockerError>;
     /// Creates or verifies a managed volume.
     async fn ensure_volume(&self, desired: &DesiredVolume) -> Result<(), DockerError>;
+    /// Fails with [`DockerError::PortTaken`] when a host port `desired`
+    /// publishes, and `held` doesn't, is taken outside its environment;
+    /// [`Self::ensure_service`] checks the same before it changes anything.
+    async fn check_ports(
+        &self,
+        desired: &DesiredService,
+        held: &[piqueld_core::manifest::ValidatedPublishedPort],
+    ) -> Result<(), DockerError>;
     /// Creates or updates a managed service.
     async fn ensure_service(&self, desired: &DesiredService) -> Result<(), DockerError>;
     /// Removes a managed service after rechecking its ownership.
@@ -437,6 +446,15 @@ pub trait DockerApi: Send + Sync + 'static {
         &self,
         service: &str,
         network: &str,
+        ownership: &BTreeMap<String, String>,
+    ) -> Result<(), DockerError>;
+    /// Stops a managed service publishing every host port outside `keep`,
+    /// after rechecking its ownership, and leaves the rest of its current
+    /// specification alone. A missing service counts as done.
+    async fn withdraw_ports(
+        &self,
+        service: &str,
+        keep: &BTreeSet<u16>,
         ownership: &BTreeMap<String, String>,
     ) -> Result<(), DockerError>;
     /// Starts the run of `job`. Any existing service of the same job, including

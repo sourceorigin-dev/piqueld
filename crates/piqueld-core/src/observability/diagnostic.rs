@@ -81,6 +81,9 @@ string_enum! {
     ServiceDegraded => "service_degraded",
     /// A route hostname is reserved by another application or this installation.
     HostnameConflict => "hostname_conflict",
+    /// A host port a service publishes is in use by another program,
+    /// container or service.
+    PortInUse => "port_in_use",
     /// The managed ingress gateway is unavailable or could not apply a change.
     IngressUnavailable => "ingress_unavailable",
     /// A DNS-01 certificate could not be issued or renewed.
@@ -195,6 +198,11 @@ impl DiagnosticCode {
                 false,
                 "Choose a hostname that no other application or the piqueld website uses, then deploy again.",
             ),
+            Self::PortInUse => (
+                Application,
+                false,
+                "Stop whatever listens on the port, or publish another one, then deploy again. Services keep the ports they had, unless a job already stopped them.",
+            ),
             Self::OwnershipConflict | Self::DockerConfigurationConflict => (
                 Application,
                 false,
@@ -242,7 +250,7 @@ impl DiagnosticCode {
     pub const fn deployment_failure(self) -> Option<DeploymentFailure> {
         match self {
             Self::JobFailed | Self::JobTimeout => Some(DeploymentFailure::Job),
-            Self::ServiceUpdateFailed => Some(DeploymentFailure::Rollout),
+            Self::ServiceUpdateFailed | Self::PortInUse => Some(DeploymentFailure::Rollout),
             _ => None,
         }
     }

@@ -148,7 +148,8 @@ impl ServiceRuntimePolicy {
     }
 
     /// Accepts only Docker's default rollback config, no service-level
-    /// networks, and a VIP endpoint without published ports.
+    /// networks, and a VIP endpoint publishing only TCP ports in host mode,
+    /// each host port once.
     fn no_unsupported_service_settings(spec: &ServiceSpec) -> bool {
         spec.rollback_config.as_ref().is_none_or(|rollback| {
             rollback.parallelism == Some(1)
@@ -167,7 +168,13 @@ impl ServiceRuntimePolicy {
                         bollard::models::EndpointSpecModeEnum::EMPTY
                             | bollard::models::EndpointSpecModeEnum::VIP
                     )
-                }) && endpoint.ports.as_ref().is_none_or(Vec::is_empty)
+                }) && endpoint.ports.as_ref().is_none_or(|ports| {
+                    let mut published = BTreeSet::new();
+                    ports.iter().all(|port| {
+                        BollardDocker::host_port(port)
+                            .is_some_and(|port| published.insert(port.published))
+                    })
+                })
             })
     }
 

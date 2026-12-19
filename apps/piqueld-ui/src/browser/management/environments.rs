@@ -12,18 +12,21 @@ use super::super::{confirm, confirm_if, dashboard_context};
 use super::deployments::EnvironmentAction;
 use super::{Draft, EditorContext, editor};
 use crate::environments::{BranchDraft, EnvironmentEdit, NAME_FORM, SOURCE_FORM, SourceDraft};
+use futures_util::future::Either;
 use leptos::prelude::*;
 use leptos_router::NavigateOptions;
 use leptos_router::components::A;
 use leptos_router::hooks::use_navigate;
 use piqueld_client::sync::short_commit;
 use piqueld_client::{
-    ApplicationManifest, Client, EnvironmentChange, EnvironmentName, EnvironmentView,
-    RepositoryManifest, Rollback, Visibility,
+    ApplicationManifest, Client, EnvironmentChange, EnvironmentName, EnvironmentView, PortBinding,
+    PortState, RepositoryManifest, Rollback, Visibility,
     access::{AppPermission, GlobalPermission, Permission},
     edit::ApplicationEdit,
     sync::{SyncState, SyncedHead},
 };
+use std::collections::BTreeSet;
+use std::num::NonZeroU16;
 
 impl EditorContext {
     /// Sends `change` (see `mutate`, or `mutate_once` unless it is
@@ -41,10 +44,17 @@ impl EditorContext {
             .saved
             .with_untracked(|saved| (saved.application.id().to_string(), saved.generation));
         let replayable = change.replayable();
+        let ports = matches!(change, EnvironmentEdit::Ports { .. });
+        let dashboard = self.dashboard.get_value();
         let applied_change = change.clone();
         let send = move |client: Client| {
             let (change, application) = (change.clone(), application.clone());
-            async move { change.send(&client, &application, generation).await }
+            let request = async move { change.send(&client, &application, generation).await };
+            if ports {
+                Either::Left(dashboard.change_ports(request))
+            } else {
+                Either::Right(request)
+            }
         };
         let applied = move |environment: Option<EnvironmentView>| {
             self.saved
@@ -55,7 +65,9 @@ impl EditorContext {
                 "Environment deletion accepted. Its volumes will be detached and kept.".into()
             });
             done(environment);
-            self.refresh_dashboard();
+            if !ports {
+                self.refresh_dashboard();
+            }
         };
         if replayable {
             self.mutate(send, applied);
@@ -811,6 +823,165 @@ fn EnvironmentTelemetry() -> impl IntoView {
     }
 }
 
+/// The tone and words of what a host port does now.
+const fn port_state(state: PortState) -> (Tone, &'static str) {
+    match state {
+        PortState::Serving => (Tone::Ok, "serving"),
+        PortState::Down => (Tone::Bad, "down"),
+        PortState::Pending => (Tone::Pending, "not published yet"),
+        PortState::NotGranted => (Tone::Warn, "not granted"),
+        PortState::Unused => (Tone::Neutral, "unused"),
+    }
+}
+
+/// The host TCP ports of the environment page's environment, from the
+/// runtime detail once loaded: each one it is granted or its services
+/// declare, where it forwards and what it does now. Holders of
+/// `ports:publish` grant a port, after confirming its exposure, and revoke
+/// one. The controls stay disabled while the report loads, which it does
+/// again after each change, so the next change starts from current grants.
+#[component]
+fn EnvironmentPorts() -> impl IntoView {
+    let context = editor();
+    let detail = dashboard_context().signals.detail;
+    let id = StoredValue::new(context.environment_id());
+    let allowed = can(Permission::Global(GlobalPermission::PortsPublish));
+    let port = RwSignal::new(String::new());
+    let report = move || detail.get().and_then(|detail| detail.ports);
+    let disabled = move || {
+        !allowed.get()
+            || report().is_none()
+            || context.action_blocked()
+            || context.selected_deleting()
+    };
+    let title = move || (!allowed.get()).then_some("Requires the ports:publish permission.");
+    let granted = move || {
+        report()
+            .into_iter()
+            .flat_map(|report| report.granted)
+            .filter_map(NonZeroU16::new)
+            .collect::<BTreeSet<_>>()
+    };
+    let send = move |ports: BTreeSet<NonZeroU16>, granting: bool| {
+        let change = EnvironmentEdit::Ports {
+            id: id.get_value(),
+            ports,
+        };
+        context.change_environment(change, move |_| {
+            if granting {
+                port.set(String::new());
+            }
+        });
+    };
+    let grant = move |event: leptos::ev::SubmitEvent| {
+        event.prevent_default();
+        let Some(added) = port.get_untracked().trim().parse::<NonZeroU16>().ok() else {
+            context.set_error(Some(
+                "A port must be an integer between 1 and 65535.".into(),
+            ));
+            return;
+        };
+        let message = format!(
+            "Grant environment {} host port {added}? Its services can then accept connections on it from the internet, on every address of this host.",
+            context.selected_name()
+        );
+        confirm("Grant port", message, move || {
+            let mut ports = granted();
+            ports.insert(added);
+            send(ports, true);
+        });
+    };
+    let row = move |binding: PortBinding| {
+        let (tone, state) = port_state(binding.state);
+        let published = binding.published;
+        let revocable = granted().iter().any(|port| port.get() == published);
+        view! {
+            <tr>
+                <td>
+                    <strong>{published}</strong>
+                </td>
+                <td>
+                    {match (binding.service, binding.target) {
+                        (Some(service), Some(target)) => {
+                            view! { <code>{format!("{service}:{target}")}</code> }.into_any()
+                        }
+                        _ => view! { <span class="muted">"No service"</span> }.into_any(),
+                    }}
+                </td>
+                <td>{tone.badge(state)}</td>
+                <td>
+                    {revocable
+                        .then(|| {
+                            view! {
+                                <button
+                                    type="button"
+                                    class="btn btn-sm"
+                                    disabled={disabled}
+                                    title={title}
+                                    aria-label={format!("Revoke port {published}")}
+                                    on:click={move |_| {
+                                        let mut ports = granted();
+                                        ports.retain(|port| port.get() != published);
+                                        send(ports, false);
+                                    }}
+                                >
+                                    "Revoke"
+                                </button>
+                            }
+                        })}
+                </td>
+            </tr>
+        }
+    };
+    view! {
+        <section class="card">
+            <header>
+                <div>
+                    <h3>"Host ports"</h3>
+                    <p>
+                        "Each host TCP port granted to this environment is published by the service that declares it, with connections forwarded unchanged and, over IPv4, from the client's own address. Granting or revoking a port publishes or withdraws it within seconds, which restarts the service. A port belongs to one environment at a time; previews never get one."
+                    </p>
+                </div>
+            </header>
+            {Tone::Warn.notice(
+                "A granted port is reachable from the internet on every address of this host, even when web traffic arrives through a Cloudflare Tunnel, unless a firewall blocks it.",
+            )}
+            {move || match report() {
+                None => empty("Loading the environment's ports."),
+                Some(report) if report.bindings.is_empty() => {
+                    empty(
+                        "No port is granted, and no service declares one. Declare ports on a service's Security tab.",
+                    )
+                }
+                Some(report) => {
+                    view! {
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>"Port"</th>
+                                    <th>"Forwards to"</th>
+                                    <th>"State"</th>
+                                    <th aria-label="Actions"></th>
+                                </tr>
+                            </thead>
+                            <tbody>{report.bindings.into_iter().map(row).collect_view()}</tbody>
+                        </table>
+                    }
+                        .into_any()
+                }
+            }}
+            <form class="form-actions" on:submit={grant}>
+                <fieldset class="form-row" disabled={disabled} title={title}>
+                    {text_field("Port to grant", port)}
+                    <button type="submit" class="btn">
+                        "Grant port"
+                    </button>
+                </fieldset>
+            </form>
+        </section>
+    }
+}
+
 impl EditorContext {
     /// The visibility ceiling `[spec.environments.<name>]` gives the shown
     /// environment in the `saved` manifest its form saves to.
@@ -960,7 +1131,7 @@ fn EnvironmentRollback() -> impl IntoView {
     };
     SettingCard {
         title: "Rollback",
-        about: "A rollout fails when Docker pauses a service update because a new container failed within its monitor window, or when a service doesn't become ready within the convergence timeout. Automatic rollback then restores the last successful deployment at once; manual leaves the environment degraded until you deploy or restore. Volumes and migrations are never reverted.",
+        about: "A rollout fails when Docker pauses a service update because a new container failed within its monitor window, when a service doesn't become ready within the convergence timeout, or when a host port it would publish is in use. Automatic rollback then restores the last successful deployment at once; manual leaves the environment degraded until you deploy or restore, or, for a busy port, until piqueld retries once it is free. Volumes and migrations are never reverted.",
         promoted_noun: "setting",
         button: "Save rollback",
     }
@@ -1066,6 +1237,7 @@ pub(super) fn EnvironmentSettings() -> impl IntoView {
         <EnvironmentVisibility />
         <EnvironmentRollback />
         <EnvironmentTelemetry />
+        <EnvironmentPorts />
         <section class="card">
             <header>
                 <div>

@@ -111,6 +111,16 @@ pub(super) enum SourceWrite {
     },
 }
 
+/// What `Store::request_reconcile` does with an unpromoted operation of a
+/// stopped environment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WhileStopped {
+    /// Reopens it, as for any other operation.
+    Reopen,
+    /// Leaves it as it is until the environment starts.
+    Wait,
+}
+
 impl Store {
     /// Inserts an environment deploying from `source`, opted into sync when
     /// `sync`, initially `not_deployed`, and records its creation. Returns
@@ -557,19 +567,41 @@ impl Store {
     }
 
     /// Reopens the latest terminal operation against its own prepared target.
+    /// `while_stopped` says what happens to an unpromoted operation of a
+    /// stopped environment, checked in the transaction that reopens it, so a
+    /// stop accepted meanwhile wins.
     /// # Errors
     /// Returns a storage error; stale observations return None.
     pub async fn request_reconcile(
         &self,
         id: &EnvironmentId,
         previous_operation_id: &str,
+        while_stopped: WhileStopped,
     ) -> Result<Option<Operation>, StoreError> {
         let operation = self.operation(previous_operation_id).await?;
         if operation.environment_id != *id || !operation.state.terminal() {
             return Ok(None);
         }
-        match self.retry_operation(&operation).await {
-            Ok(operation) => Ok(Some(operation)),
+        let mut tx = self.begin_immediate().await?;
+        if while_stopped == WhileStopped::Wait {
+            let environment = id.as_str();
+            let paused = sqlx::query_scalar!(
+                r#"SELECT COUNT(*) AS "paused!: i64" FROM environments, operations WHERE environments.id=?1 AND environments.stopped=1 AND operations.id=?2 AND operations.promoted=0"#,
+                environment,
+                previous_operation_id
+            )
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(StoreError::database)?;
+            if paused > 0 {
+                return Ok(None);
+            }
+        }
+        match Self::retry_operation_on(&mut tx, &operation).await {
+            Ok((operation, _)) => {
+                tx.commit().await.map_err(StoreError::database)?;
+                Ok(Some(operation))
+            }
             Err(StoreError::IllegalTransition) => Ok(None),
             Err(error) => Err(error),
         }

@@ -14,7 +14,8 @@ use super::{
     TelemetryMount,
 };
 use crate::manifest::{
-    RolloutPolicy, ServiceSecurity, ValidatedHealthCheck, ValidatedResourceLimits,
+    RolloutPolicy, ServiceSecurity, ValidatedHealthCheck, ValidatedPublishedPort,
+    ValidatedResourceLimits,
 };
 use crate::{DockerVolumeName, EnvironmentId, ResourceKind};
 
@@ -388,6 +389,9 @@ pub struct ObservedService {
     /// while its socket is mounted, so it appears there instead.
     #[serde(default, skip_serializing_if = "ServiceSecurity::is_default")]
     pub security: ServiceSecurity,
+    /// Host TCP ports Docker publishes for the service.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub published: Vec<ValidatedPublishedPort>,
     /// Whether adapter-owned settings remain canonical.
     pub runtime_configuration_matches: bool,
     /// Task observations used to derive convergence.
@@ -516,6 +520,7 @@ impl ObservedService {
             ("rollout", self.rollout == Some(desired.rollout_policy())),
             ("telemetry", self.telemetry == desired.telemetry),
             ("security", self.security == desired.security),
+            ("ports", unordered_eq(&self.published, &desired.published)),
             ("runtime_policy", self.runtime_configuration_matches),
             ("labels", owned_label_subset(&self.labels, &desired.labels)),
         ]
@@ -585,6 +590,28 @@ impl ObservedApplication {
         self.other_volumes.sort_by(|a, b| a.name.cmp(&b.name));
         self.services.sort_by(|a, b| a.name.cmp(&b.name));
         self.linked_networks.sort_by(|a, b| a.name.cmp(&b.name));
+    }
+
+    /// Names of `environment`'s services publishing a host port outside
+    /// `granted`, the ports the environment holds now.
+    #[must_use]
+    pub fn revoked_ports(
+        &self,
+        instance: &InstanceId,
+        environment: &EnvironmentId,
+        granted: &BTreeSet<u16>,
+    ) -> Vec<&str> {
+        self.services
+            .iter()
+            .filter(|service| service.is_owned_by(instance, environment))
+            .filter(|service| {
+                service
+                    .published
+                    .iter()
+                    .any(|port| !granted.contains(&port.published.get()))
+            })
+            .map(|service| service.name.as_str())
+            .collect()
     }
 
     /// Attachments of `environment`'s services to link networks that none of

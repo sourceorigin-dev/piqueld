@@ -1,22 +1,66 @@
-//! Keeps link networks to what the links grant now, whatever state the
-//! environments they link are in.
+//! Keeps link networks and host ports to what is granted now, whatever
+//! state the environments they serve are in.
 
 use super::{Controller, DockerApi, DockerError, OperationError, StoreError};
 use piqueld_core::Phase;
 use piqueld_core::{EnvironmentId, ObservedApplication, resource::APPLICATION_LABEL};
 
 impl<D: DockerApi> Controller<D> {
-    /// Keeps `id`'s link networks ([`Self::enforce_links`]), then its
-    /// telemetry sockets ([`Self::enforce_telemetry`]), to what it is
-    /// granted now.
+    /// Keeps `id`'s link networks ([`Self::enforce_links`]), host ports
+    /// ([`Self::enforce_ports`]) and telemetry sockets
+    /// ([`Self::enforce_telemetry`]) to what it is granted now. Each runs
+    /// even when an earlier one fails. Resolves to whether a host port was
+    /// withdrawn, whatever failed, and the first failure.
     pub(super) async fn enforce_grants(
         &self,
         id: &EnvironmentId,
         operation_id: &str,
         observed: &ObservedApplication,
-    ) -> Result<(), OperationError> {
-        Box::pin(self.enforce_links(id, operation_id, observed)).await?;
-        self.enforce_telemetry(id).await
+    ) -> (bool, Result<(), OperationError>) {
+        let links = Box::pin(self.enforce_links(id, operation_id, observed)).await;
+        let (withdrew, ports) = Box::pin(self.enforce_ports(id, operation_id)).await;
+        let telemetry = Box::pin(self.enforce_telemetry(id)).await;
+        (withdrew, links.and(ports).and(telemetry))
+    }
+
+    /// Stops `id`'s services publishing the host ports it is no longer
+    /// granted, without waiting for a rollout: a failed deployment never
+    /// keeps a revoked port open. Holds the mutation lock throughout, and
+    /// reads the grants and observes the services under it, so no publish
+    /// falls between them and the withdrawal. Each service
+    /// is tried even when an earlier one fails; the first failure is
+    /// returned. Runs on full scans and as an environment's deletion ends.
+    /// Each change is journaled under `operation_id`. Resolves to whether
+    /// Docker withdrew a port, even when another withdrawal or its journal
+    /// entry failed, and the first failure.
+    async fn enforce_ports(
+        &self,
+        id: &EnvironmentId,
+        operation_id: &str,
+    ) -> (bool, Result<(), OperationError>) {
+        let ownership = self.ownership_labels(id);
+        let _guard = self.mutations.lock().await;
+        let mut withdrew = false;
+        let result = async {
+            let granted = self.store.granted_ports(id).await?;
+            let observed = self.docker.observe(id).await?;
+            let mut withdrawn = Ok(());
+            for service in observed.revoked_ports(self.store.instance_id(), id, &granted) {
+                let result = self
+                    .journaled(operation_id, Phase::WithdrawPorts, Some(service), async {
+                        self.docker
+                            .withdraw_ports(service, &granted, &ownership)
+                            .await?;
+                        withdrew = true;
+                        Ok(())
+                    })
+                    .await;
+                withdrawn = withdrawn.and(result);
+            }
+            withdrawn
+        }
+        .await;
+        (withdrew, result)
     }
 
     /// Detaches `id`'s services from the link networks its links no longer
@@ -38,8 +82,13 @@ impl<D: DockerApi> Controller<D> {
         };
         let mut granted = Vec::new();
         if !environment.delete_intent() {
+            let stopped = self.store.is_stopped(id).await?;
             let prepared = self
-                .rolling_out(&self.store.operation(operation_id).await?, observed)
+                .rolling_out(
+                    &self.store.operation(operation_id).await?,
+                    observed,
+                    stopped,
+                )
                 .await?;
             for target in environment.resolved.into_iter().chain(prepared) {
                 granted.push(self.store.with_links(target, observed).await?);
@@ -48,7 +97,7 @@ impl<D: DockerApi> Controller<D> {
         let instance = self.store.instance_id();
         let ownership = self.ownership_labels(id);
         for (service, network) in observed.revoked_links(instance, id, &granted) {
-            self.journaled_link_change(operation_id, Phase::DetachNetwork, service, || {
+            self.journaled_grant_change(operation_id, Phase::DetachNetwork, service, || {
                 self.docker.detach_network(service, network, &ownership)
             })
             .await?;
@@ -70,7 +119,7 @@ impl<D: DockerApi> Controller<D> {
                 continue;
             }
             let ownership = self.ownership_labels(&importer);
-            self.journaled_link_change(operation_id, Phase::RemoveNetwork, &network.name, || {
+            self.journaled_grant_change(operation_id, Phase::RemoveNetwork, &network.name, || {
                 self.docker.remove_network(&network.name, &ownership)
             })
             .await?;
@@ -106,7 +155,7 @@ impl<D: DockerApi> Controller<D> {
 
     /// Runs `change` under the mutation lock as a journaled `action` on
     /// `resource`.
-    async fn journaled_link_change<F: Future<Output = Result<(), DockerError>>>(
+    async fn journaled_grant_change<F: Future<Output = Result<(), DockerError>>>(
         &self,
         operation_id: &str,
         action: Phase,

@@ -124,7 +124,7 @@ impl<D: DockerApi> Controller<D> {
                 .find(|projected| projected.logical_name == job.logical_name)
                 .map(|projected| projected.for_operation(job.operation()));
             let plan = Plan::from_request(&PlanRequest::Reconcile { desired }, &observed);
-            self.check_plan(operation, &plan).await?;
+            self.check_plan(operation, &plan, &observed).await?;
             let Some(action) = plan.next_job_preparation(target, job, &observed) else {
                 return Ok(projected.unwrap_or_else(|| job.clone()));
             };
@@ -261,7 +261,7 @@ impl<D: DockerApi> Controller<D> {
             .await?;
         if job.stops_services() {
             let resumable = AtomicBool::new(false);
-            self.retry(operation, journal, cancellation, || async {
+            self.retry(operation, journal, cancellation, |_| async {
                 let status = self.docker.job_status(job).await?;
                 resumable.store(status.resumable(), Ordering::Relaxed);
                 Ok(())
@@ -276,7 +276,7 @@ impl<D: DockerApi> Controller<D> {
                 }
             }
         }
-        self.retry(operation, journal, cancellation, || async {
+        self.retry(operation, journal, cancellation, |_| async {
             if self.docker.job_status(job).await?.resumable() {
                 return Ok(());
             }
@@ -434,8 +434,8 @@ impl<D: DockerApi> Controller<D> {
             .begin_action(Some(&operation.id), Phase::RemoveJobs, None)
             .await?;
         let result = async {
-            self.retry(operation, &journal, cancellation, || {
-                self.docker.remove_jobs(ownership, runs)
+            self.retry(operation, &journal, cancellation, |_| async {
+                self.docker.remove_jobs(ownership, runs).await
             })
             .await?;
             self.wait_unlocked(self.docker.wait_jobs_stopped(ownership, runs))

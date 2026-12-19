@@ -646,6 +646,31 @@
       },
       "type": "object"
     },
+    "PublishedPort": {
+      "additionalProperties": false,
+      "description": "A host TCP port that forwards to a port of the service's container, once\nan account with `ports:publish` grants the port to the environment.\nConnections arrive unchanged and, over IPv4, from the client's own\naddress; the application handles any TLS itself.",
+      "properties": {
+        "published": {
+          "$ref": "#/definitions/Typed_u16",
+          "description": "Host TCP port, from 1 to 65,535, unique in the application. Use a\nvariable to publish another port in each environment."
+        },
+        "target": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/Typed_u16",
+              "description": "Container port the connections go to, from 1 to 65,535, reached by\nno other host port of the service. `published` when unset."
+            }
+          ]
+        }
+      },
+      "required": [
+        "published"
+      ],
+      "type": "object"
+    },
     "Redirect": {
       "additionalProperties": false,
       "description": "A redirect the gateway answers with.",
@@ -800,7 +825,7 @@
       "type": "object"
     },
     "Rollback": {
-      "description": "What happens when an environment's rollout fails: a service update\nthat Docker pauses because a new task failed within its monitor\nwindow, or a service that doesn't become ready within the convergence\ntimeout.",
+      "description": "What happens when an environment's rollout fails: a service update\nthat Docker pauses because a new task failed within its monitor\nwindow, a service that doesn't become ready within the convergence\ntimeout, or a host port it would publish being in use.",
       "enum": [
         "automatic",
         "manual"
@@ -831,7 +856,7 @@
             },
             {
               "$ref": "#/definitions/Typed_RolloutOrder",
-              "description": "`stop-first` stops the old container before starting its replacement,\nwith a short downtime. `start-first` starts the replacement first, so\nboth briefly run side by side. When unset, `stop-first` if the service\nmounts a volume writable or receives telemetry, `start-first`\notherwise."
+              "description": "`stop-first` stops the old container before starting its replacement,\nwith a short downtime. `start-first` starts the replacement first, so\nboth briefly run side by side. When unset, `stop-first` if the service\nmounts a volume writable, receives telemetry or publishes host ports,\n`start-first` otherwise."
             }
           ]
         }
@@ -1067,6 +1092,13 @@
         "name": {
           "description": "Name of the service, unique in the application. The application's\nother services reach it by this name.",
           "type": "string"
+        },
+        "ports": {
+          "description": "Host TCP ports forwarded to the containers, at most 16, each published\nonly in environments an account with `ports:publish` grants it to,\nnever in previews. The service then runs one replica and rolls out\nstop-first.",
+          "items": {
+            "$ref": "#/definitions/PublishedPort"
+          },
+          "type": "array"
         },
         "receives_telemetry": {
           "default": false,

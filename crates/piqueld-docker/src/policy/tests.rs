@@ -59,6 +59,8 @@ fn desired(mounts: Vec<DesiredMount>) -> DesiredService {
         security: ServiceSecurity::default(),
         receives_telemetry: false,
         telemetry: None,
+        ports: Vec::new(),
+        published: Vec::new(),
     }
 }
 
@@ -99,6 +101,44 @@ fn authored_rollout_is_observed_back() {
     update.monitor = Some(5_000_000_000);
     update.order = Some(ServiceSpecUpdateConfigOrderEnum::EMPTY);
     assert_eq!(BollardDocker::observed_rollout(&spec), None);
+}
+
+/// Granted ports are published in host mode, accepted by the policy and
+/// observed back; a port in ingress mode, or over UDP, is drift.
+#[test]
+fn published_ports_are_host_mode_tcp() {
+    let mut mail = desired(Vec::new());
+    mail.published = vec![piqueld_core::manifest::ValidatedPublishedPort {
+        published: std::num::NonZeroU16::new(2525).expect("the port is nonzero"),
+        target: std::num::NonZeroU16::new(25).expect("the port is nonzero"),
+    }];
+    let spec = BollardDocker::service_spec(&mail, "local-node").expect("the service spec builds");
+    assert!(ServiceRuntimePolicy::matches(&spec, "local-node"));
+    assert_eq!(BollardDocker::observed_ports(&spec), mail.published);
+    for change in [
+        (|port: &mut bollard::models::EndpointPortConfig| {
+            port.publish_mode = Some(bollard::models::EndpointPortConfigPublishModeEnum::INGRESS);
+        }) as fn(&mut _),
+        |port| port.protocol = Some(bollard::models::EndpointPortConfigProtocolEnum::UDP),
+    ] {
+        let mut drifted = spec.clone();
+        change(
+            drifted
+                .endpoint_spec
+                .as_mut()
+                .and_then(|endpoint| endpoint.ports.as_mut())
+                .and_then(|ports| ports.first_mut())
+                .expect("the port is authored"),
+        );
+        assert!(!ServiceRuntimePolicy::matches(&drifted, "local-node"));
+    }
+    assert_eq!(
+        BollardDocker::service_spec(&desired(Vec::new()), "local-node")
+            .expect("the service spec builds")
+            .endpoint_spec,
+        None,
+        "a service without granted ports keeps Docker's default endpoint"
+    );
 }
 
 /// Each security setting is authored, accepted by the policy and

@@ -262,6 +262,9 @@ string_enum! {
         RetainVolume => "retain_volume",
         /// Detach a service from a link network.
         DetachNetwork => "detach_network",
+        /// Stop publishing the host ports a service's environment no longer
+        /// holds.
+        WithdrawPorts => "withdraw_ports",
         /// Remove a preview's volumes.
         RemoveVolumes => "remove_volumes",
         /// Remove Docker versions of secrets.

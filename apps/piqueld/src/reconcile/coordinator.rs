@@ -25,9 +25,10 @@ const SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
 const MAX_TICK: Duration = Duration::from_secs(1);
 
 impl<D: DockerApi> Controller<D> {
-    /// One event loop polls environment futures and discovery concurrently,
-    /// each recording its own failures. Full scans run every `interval`, or
-    /// every `reconciliation.scan_interval_seconds` in effect when `None`.
+    /// Polls environment futures and discovery concurrently. Full scans run
+    /// every `interval`, or every `reconciliation.scan_interval_seconds` when
+    /// `None`. What a full scan skips as still running is redone once it
+    /// ends, and an environment that withdrew a port is scanned again.
     ///
     /// # Panics
     /// Panics if the scan interval is zero.
@@ -46,7 +47,19 @@ impl<D: DockerApi> Controller<D> {
             || interval.unwrap_or_else(|| self.store.settings().reconciliation.scan_interval());
         let mut jobs = FuturesUnordered::new();
         let mut active = HashMap::new();
+        let mut rescan = HashSet::new();
         let mut health_active = HashSet::new();
+        let mut health_skipped = HashMap::new();
+        let health = |id: EnvironmentId, operation_id: String, generation: u64, failures| {
+            let span = tracing::debug_span!(
+                "application_health",
+                environment_id = %id,
+                operation_id = %operation_id,
+                generation,
+            );
+            self.refresh_health(id, operation_id, generation, failures)
+                .instrument(span)
+        };
         let mut health_jobs = FuturesUnordered::new();
         let mut discovery: Option<BoxFuture<'_, Option<Discovered>>> = None;
         let mut tick = wait::ticks(MAX_TICK.min(interval()));
@@ -60,7 +73,10 @@ impl<D: DockerApi> Controller<D> {
                 if full {
                     last_scan = Some(now);
                 }
-                discovery = Some(self.discovery_pass(!recovered, full).boxed());
+                discovery = Some(
+                    self.discovery_pass(!recovered, full, rescan.clone())
+                        .boxed(),
+                );
                 requested = false;
             }
             let discovered = async {
@@ -88,28 +104,30 @@ impl<D: DockerApi> Controller<D> {
                         let failures = ScanFailures::default();
                         for (application, operation) in applications {
                             let id = application.id().clone();
-                            if full && health_active.insert(id.clone()) {
-                                let span = tracing::debug_span!(
-                                    "application_health",
-                                    environment_id = %id,
-                                    operation_id = %operation.id,
-                                    generation = application.application.generation,
+                            let generation = application.application.generation;
+                            if full && !health_active.insert(id.clone()) {
+                                health_skipped.insert(
+                                    id.clone(),
+                                    (operation.id.clone(), generation, Arc::clone(&failures)),
                                 );
-                                let health = self.refresh_health(
+                            } else if full {
+                                health_jobs.push(health(
                                     id.clone(),
                                     operation.id.clone(),
-                                    application.application.generation,
+                                    generation,
                                     Arc::clone(&failures),
-                                );
-                                health_jobs.push(health.instrument(span));
+                                ));
                             }
                             if let Some((current, token)) = active.get(&id) {
                                 let token: &CancellationToken = token;
                                 if current != &operation.id {
                                     token.cancel();
+                                } else if full && operation.kind != OperationKind::Delete {
+                                    rescan.insert(id);
                                 }
                                 continue;
                             }
+                            rescan.remove(&id);
                             let token = cancellation.child_token();
                             active.insert(id, (operation.id.clone(), token.clone()));
                             if operation.kind == OperationKind::Delete
@@ -130,8 +148,22 @@ impl<D: DockerApi> Controller<D> {
                         }
                     }
                 }
-                Some(id) = health_jobs.next(), if !health_jobs.is_empty() => {
-                    health_active.remove(&id);
+                Some((id, withdrew)) = health_jobs.next(), if !health_jobs.is_empty() => {
+                    if withdrew {
+                        rescan.insert(id.clone());
+                        requested = true;
+                    }
+                    match health_skipped.remove(&id) {
+                        Some((operation_id, generation, failures)) => health_jobs.push(health(
+                            id,
+                            operation_id,
+                            generation,
+                            failures,
+                        )),
+                        None => {
+                            health_active.remove(&id);
+                        }
+                    }
                 }
                 Some(id) = jobs.next(), if !jobs.is_empty() => {
                     active.remove(&id);
@@ -154,21 +186,27 @@ impl<D: DockerApi> Controller<D> {
     }
 
     /// Repairs the active target of environment `id`, records its fresh
-    /// health and enforces its links, reporting failures as scan
-    /// diagnostics. A failed repair must not keep a revoked link open, so
-    /// links are enforced regardless. Resolves to `id`.
+    /// health and enforces its links, host ports and telemetry socket,
+    /// reporting failures as scan diagnostics. A failed repair must not keep
+    /// a revoked grant open, so they are enforced regardless. Resolves to
+    /// `id` and whether a host port was withdrawn.
     async fn refresh_health(
         &self,
         id: EnvironmentId,
         operation_id: String,
         generation: u64,
         failures: ScanFailures,
-    ) -> EnvironmentId {
-        let maintained = self.maintain_active(&id, &operation_id).await;
+    ) -> (EnvironmentId, bool) {
+        let maintained = self
+            .maintain_active(&id, &operation_id, RepairPass::Health)
+            .await;
+        let mut withdrew = false;
         let reported = async {
             let observed = self.docker.observe(&id).await?;
             self.store.record_health(&operation_id, &observed).await?;
-            self.enforce_grants(&id, &operation_id, &observed).await
+            let (withdrawn, enforced) = self.enforce_grants(&id, &operation_id, &observed).await;
+            withdrew = withdrawn;
+            enforced
         }
         .await;
         for error in [maintained.err(), reported.err()].into_iter().flatten() {
@@ -185,7 +223,7 @@ impl<D: DockerApi> Controller<D> {
             }
             log_error!(WARN, error, environment_id = %id, operation_id = %operation_id, generation, "health reporting failed");
         }
-        id
+        (id, withdrew)
     }
 
     /// Scans `application` and its discovered `operation` until `token`
@@ -227,8 +265,14 @@ impl<D: DockerApi> Controller<D> {
     }
 
     /// Recovers interrupted work on the first pass, prunes history on full
-    /// scans, and finds environments to process. Failures are reported here.
-    async fn discovery_pass(&self, recover: bool, full: bool) -> Option<Discovered> {
+    /// scans, and finds environments to process, `rescan` among them.
+    /// Failures are reported here.
+    async fn discovery_pass(
+        &self,
+        recover: bool,
+        full: bool,
+        rescan: HashSet<EnvironmentId>,
+    ) -> Option<Discovered> {
         let result = async {
             if recover {
                 self.store.recover_interrupted().await?;
@@ -237,7 +281,7 @@ impl<D: DockerApi> Controller<D> {
             if full {
                 self.prune_history().await?;
             }
-            self.discover(full).await
+            self.discover(full, &rescan).await
         }
         .await;
         match result {
@@ -253,18 +297,21 @@ impl<D: DockerApi> Controller<D> {
     }
 
     /// Selects the environments needing work among all of them. A full scan
-    /// selects every environment with an operation; otherwise only requested,
-    /// cleanly running, or retry-due operations are selected. Reads every
-    /// latest operation at once, as discovery runs every second.
+    /// selects every environment with an operation; otherwise only those in
+    /// `rescan` and requested, cleanly running, or retry-due operations are
+    /// selected. Reads every latest operation at once, as discovery runs
+    /// every second.
     async fn discover(
         &self,
         full: bool,
+        rescan: &HashSet<EnvironmentId>,
     ) -> Result<Vec<(StoredEnvironment, Operation)>, StoreError> {
         let mut latest = self.store.latest_operations().await?;
         let mut applications = Vec::new();
         for app in self.store.every_environment().await? {
             if let Some(operation) = latest.remove(app.id())
                 && (full
+                    || rescan.contains(app.id())
                     || operation.state == OperationState::Requested
                     || (operation.state == OperationState::Running
                         && operation.error_code.is_none())
@@ -277,13 +324,13 @@ impl<D: DockerApi> Controller<D> {
     }
 
     /// Runs one concurrent observation/reconciliation pass, also used by runtime
-    /// tests. Each environment then enforces its links and telemetry socket,
-    /// as full scans do.
+    /// tests. Each environment then enforces its links, host ports and
+    /// telemetry socket, as full scans do.
     ///
     /// # Errors
     /// Returns a store error if environments cannot be discovered or processed.
     pub async fn scan(&self, cancellation: &CancellationToken) -> Result<(), StoreError> {
-        let applications = self.discover(true).await?;
+        let applications = self.discover(true, &HashSet::new()).await?;
         let mut jobs = FuturesUnordered::new();
         let failures = ScanFailures::default();
         for (application, operation) in applications {
@@ -300,6 +347,7 @@ impl<D: DockerApi> Controller<D> {
                     let observed = self.docker.observe(application.id()).await?;
                     self.enforce_grants(application.id(), &operation.id, &observed)
                         .await
+                        .1
                 }
                 .await;
                 match enforced {
@@ -375,15 +423,15 @@ impl<D: DockerApi> Controller<D> {
             .await
     }
 
-    /// Processes `discovered`, the operation discovery found, never one
-    /// requested since: its state is read again first, and every transition
-    /// rechecks that it is still the latest, so a superseded one changes nothing.
+    /// Processes `discovered`, the operation discovery found, rereading its
+    /// state; every transition rechecks that it is still the latest.
     ///
     /// 1. Repairs drift in the active target while a newer target is unpromoted.
     /// 2. Runs requested, cleanly running, or retry-due operations.
     /// 3. Otherwise plans the latest target against fresh observations: blocked
     ///    plans degrade the environment, converged plans mark it ready, and drift
-    ///    after success (or a cleared permanent blocker) reopens the operation.
+    ///    after success, a cleared permanent blocker, or a freed host port
+    ///    reopens it; while stopped, a busy-port failure reopens only if promoted.
     ///
     /// Observation failures are recorded as deduplicated diagnostics, not errors.
     async fn scan_latest_operation(
@@ -408,7 +456,11 @@ impl<D: DockerApi> Controller<D> {
         if Self::retry_due(latest) {
             if let Some(operation) = self
                 .store
-                .request_reconcile(application.id(), &latest.id)
+                .request_reconcile(
+                    application.id(),
+                    &latest.id,
+                    piqueld_store::WhileStopped::Reopen,
+                )
                 .await?
             {
                 Box::pin(self.run_operation(&operation, cancellation)).await?;
@@ -430,10 +482,10 @@ impl<D: DockerApi> Controller<D> {
         };
         let prepared = self.store.prepared_target(&latest.id).await?;
         let target = prepared.as_ref().or(application.resolved.as_ref());
+        let stopped = self.store.is_stopped(application.id()).await?;
         let request = if application.delete_intent() {
             self.delete_request(application.id())
         } else if let Some(target) = target {
-            let stopped = self.store.is_stopped(application.id()).await?;
             PlanRequest::Reconcile {
                 desired: self.runtime_target(target, &[], &observed, stopped).await?,
             }
@@ -454,6 +506,18 @@ impl<D: DockerApi> Controller<D> {
         if prepared.is_none() && !application.delete_intent() {
             return Ok(());
         }
+        if Self::failure(latest) == Some(DiagnosticCode::PortInUse)
+            && !application.delete_intent()
+            && if stopped {
+                !self.store.is_promoted(&latest.id).await?
+            } else {
+                Box::pin(self.check_ports(&plan, &observed))
+                    .await
+                    .is_err_and(|error| error.diagnostic_code() == DiagnosticCode::PortInUse)
+            }
+        {
+            return Ok(());
+        }
         if !plan.requires_execution()
             && !application.delete_intent()
             && !Self::failure_outlives_converged_plan(latest)
@@ -468,6 +532,7 @@ impl<D: DockerApi> Controller<D> {
                 DiagnosticCode::OwnershipConflict
                     | DiagnosticCode::DockerConfigurationConflict
                     | DiagnosticCode::ServiceUpdateFailed
+                    | DiagnosticCode::PortInUse
                     | DiagnosticCode::PlanBlocked
             )
         );
@@ -475,9 +540,14 @@ impl<D: DockerApi> Controller<D> {
             if running {
                 return Box::pin(self.run_operation(latest, cancellation)).await;
             }
+            let while_stopped = if Self::failure(latest) == Some(DiagnosticCode::PortInUse) {
+                piqueld_store::WhileStopped::Wait
+            } else {
+                piqueld_store::WhileStopped::Reopen
+            };
             if let Some(operation) = self
                 .store
-                .request_reconcile(application.id(), &latest.id)
+                .request_reconcile(application.id(), &latest.id, while_stopped)
                 .await?
             {
                 Box::pin(self.run_operation(&operation, cancellation)).await?;
@@ -494,7 +564,10 @@ impl<D: DockerApi> Controller<D> {
         operation_id: &str,
         failures: &ScanFailures,
     ) -> Result<(), StoreError> {
-        if let Err(error) = self.maintain_active(application.id(), operation_id).await {
+        if let Err(error) = self
+            .maintain_active(application.id(), operation_id, RepairPass::BeforeExecution)
+            .await
+        {
             if let OperationError::Journal(error) = error {
                 return Err(error);
             }
@@ -508,15 +581,18 @@ impl<D: DockerApi> Controller<D> {
     /// The prepared target the unpromoted operation may still roll out, if
     /// any, as `observed` shows the runtime. A failed job or a cancellation
     /// ends the deployment once no job container can still be running, and so
-    /// does a failure whose own plan a conflict blocks, which only an operator
-    /// resolves. A deployment whose job that stops services succeeded stays
-    /// stopped until it continues, as those services would run against data in
-    /// the new format. Other failures are retried, so restoring the active
-    /// target meanwhile would only churn their prerequisites.
+    /// does a failure a host port in use causes, or one whose own plan a
+    /// conflict only an operator resolves blocks. Unless `stopped`, the state
+    /// the caller plans the environment in, a deployment whose job that stops
+    /// services succeeded stays until it continues, as those services would
+    /// run against data in the new format.
+    /// Other failures are retried, so restoring the active target meanwhile
+    /// would only churn their prerequisites.
     pub(super) async fn rolling_out(
         &self,
         operation: &Operation,
         observed: &piqueld_core::ObservedApplication,
+        stopped: bool,
     ) -> Result<Option<piqueld_core::ResolvedApplication>, StoreError> {
         let Some(prepared) = self.store.prepared_target(&operation.id).await? else {
             return Ok(None);
@@ -524,8 +600,9 @@ impl<D: DockerApi> Controller<D> {
         let ended = operation.state == OperationState::Cancelled
             || Self::job_failed(operation)
             || (operation.state == OperationState::Failed
-                && self.conflict_blocks(&prepared, observed).await?
-                && !self.migrated_while_stopped(operation, &prepared).await?);
+                && (Self::failure(operation) == Some(DiagnosticCode::PortInUse)
+                    || self.conflict_blocks(&prepared, observed, stopped).await?)
+                && (stopped || !self.migrated_while_stopped(operation, &prepared).await?));
         let stopping = ended
             && !self
                 .store
@@ -549,15 +626,15 @@ impl<D: DockerApi> Controller<D> {
             .any(|job| job.stops_services() && succeeded.contains(job.logical_name.as_str())))
     }
 
-    /// Whether a conflict blocks planning `target` against `observed`: one
-    /// only an operator resolves, unlike a failed service update, which
-    /// restoring the active target would clear.
+    /// Whether a conflict blocks planning `target` against `observed`, as
+    /// `stopped` or running: one only an operator resolves, unlike a failed
+    /// service update, which restoring the active target would clear.
     async fn conflict_blocks(
         &self,
         target: &piqueld_core::ResolvedApplication,
         observed: &piqueld_core::ObservedApplication,
+        stopped: bool,
     ) -> Result<bool, StoreError> {
-        let stopped = self.store.is_stopped(&target.id).await?;
         let desired = self.runtime_target(target, &[], observed, stopped).await?;
         let plan = Plan::from_request(&PlanRequest::Reconcile { desired }, observed);
         Ok(plan.is_blocked()
@@ -593,14 +670,15 @@ impl<D: DockerApi> Controller<D> {
     /// Keeps the currently active (published) target healthy while the latest
     /// operation has not been promoted.
     ///
-    /// Applies at most `Plan::next_repair` per call (see `repair_once`),
-    /// except in a stopped environment, whose services scale down without
-    /// waiting, so it applies repairs until one would have to wait. Skips
-    /// deletions and promoted operations.
+    /// Applies `Plan::next_repair` (see `repair_once`) as `pass` says, until
+    /// a repair would have to wait or none is left, at most once per service
+    /// and network of the active and prepared targets. Skips deletions and
+    /// promoted operations.
     async fn maintain_active(
         &self,
         id: &EnvironmentId,
         operation_id: &str,
+        pass: RepairPass,
     ) -> Result<(), OperationError> {
         let operation = self.store.operation(operation_id).await?;
         if operation.kind == OperationKind::Delete || self.store.is_promoted(operation_id).await? {
@@ -610,10 +688,16 @@ impl<D: DockerApi> Controller<D> {
         let Some(target) = app.resolved else {
             return Ok(());
         };
-        let bound = target.services.len() + target.networks.len() + 1;
+        let prepared = self.store.prepared_target(operation_id).await?;
+        let bound = [Some(&target), prepared.as_ref()]
+            .into_iter()
+            .flatten()
+            .map(|target| target.services.len() + target.networks.len())
+            .sum::<usize>()
+            + 1;
         for _ in 0..bound {
             if !self.repair_once(id, operation_id, &target).await?
-                || !self.store.is_stopped(id).await?
+                || (pass == RepairPass::BeforeExecution && !self.store.is_stopped(id).await?)
             {
                 break;
             }
@@ -657,7 +741,11 @@ impl<D: DockerApi> Controller<D> {
             return Ok(false);
         }
         if let Some(prepared) = self
-            .rolling_out(&self.store.operation(operation_id).await?, &observed)
+            .rolling_out(
+                &self.store.operation(operation_id).await?,
+                &observed,
+                stopped,
+            )
             .await?
         {
             let prepared = self
@@ -687,9 +775,10 @@ impl<D: DockerApi> Controller<D> {
             let secrets = self
                 .service_secrets(action.kind.secrets(), &ownership)
                 .await?;
+            let granted = self.store.granted_ports(id).await?;
             self.request_once(&journal, async {
                 Ok(self
-                    .mutate_action(&action.kind, &ownership, &secrets)
+                    .mutate_action(&action.kind, &ownership, &secrets, &granted)
                     .await?)
             })
             .await
@@ -778,4 +867,14 @@ impl<D: DockerApi> Controller<D> {
         }
         self.store.forget_uncopied_secret_versions().await
     }
+}
+
+/// How many repairs `Controller::maintain_active` applies to the active target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RepairPass {
+    /// A health refresh: every repair until one would have to wait.
+    Health,
+    /// Before the latest operation runs: one repair, or every repair until
+    /// one would have to wait while the environment is stopped.
+    BeforeExecution,
 }

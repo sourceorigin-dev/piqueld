@@ -86,6 +86,17 @@ pub(crate) enum EnvCommand {
     /// the service; nothing is deployed. Both need the `telemetry:grant`
     /// permission. Previews are never granted.
     Telemetry(TelemetryArgs),
+    /// Grant an environment host TCP ports, replacing those it had.
+    ///
+    /// Its services publish each granted port they declare with `app service
+    /// ports`, on every address of the host: to the internet, unless a
+    /// firewall stops it. Without ports, every port is revoked. The daemon
+    /// publishes or withdraws them within seconds, which restarts the
+    /// services involved; nothing is deployed, unless revoking frees a port
+    /// the latest deployment failed on, which retries it. A port belongs to one
+    /// environment at a time, and 80, 443, 2377 and 7946 are reserved. Needs
+    /// the `ports:publish` permission. Previews are never granted ports.
+    Ports(PortsArgs),
     /// Show one environment, the manifest it deploys, and its status.
     Show(EnvironmentArgs),
     /// Cap the visibility of an environment's routes in the saved manifest.
@@ -97,14 +108,14 @@ pub(crate) enum EnvCommand {
     Visibility(VisibilityArgs),
     /// Choose what happens when an environment's rollout fails.
     ///
-    /// A rollout fails when Docker pauses a service update because a new
-    /// container failed within its monitor window, or when a service the
-    /// rollout waits for doesn't become ready within the convergence timeout.
-    /// With `automatic`, piqueld then restores the environment's last
-    /// successful deployment, like `env restore`; with `manual`, the
-    /// environment stays degraded until you deploy or restore. `default` is automatic for promoted environments and
-    /// manual for the others. The setting is saved in the environment's
-    /// `[spec.environments.<name>]` block. Data is never reverted.
+    /// A rollout fails when a new container fails within its monitor window,
+    /// a service isn't ready within the convergence timeout, or a host port
+    /// it would publish is in use. `automatic` then restores the last
+    /// successful deployment, like `env restore`; `manual` leaves the
+    /// environment degraded until you deploy or restore, or, for a busy port,
+    /// until piqueld retries once it is free. `default` is automatic for
+    /// promoted environments and manual for the others. The setting is saved
+    /// in `[spec.environments.<name>]`. Data is never reverted.
     Rollback(RollbackArgs),
     /// Rename an environment: delete it and create it again under the new name.
     ///
@@ -293,6 +304,7 @@ impl EnvCommand {
             Self::Branch(args) => args.run(client, console).await,
             Self::Sync(args) => args.run(client, console).await,
             Self::Telemetry(args) => args.run(client, console).await,
+            Self::Ports(args) => args.run(client, console).await,
             Self::Show(target) => show(client, console, target).await,
             Self::Visibility(args) => args.run(client, console).await,
             Self::Rollback(args) => args.run(client, console).await,
@@ -385,6 +397,35 @@ impl TelemetryArgs {
         let id = environment.id.as_str();
         let environment =
             retry_transport(|| client.set_environment_telemetry(id, self.granted)).await?;
+        console.emit(&Named::new(&environment, &application))
+    }
+}
+
+/// Arguments of `env ports`: the environment, and the host ports it is
+/// granted.
+#[derive(Debug, Args)]
+pub(crate) struct PortsArgs {
+    /// The environment to change.
+    #[command(flatten)]
+    target: NamedEnvironment,
+    /// Host TCP ports to grant, from 1 to 65535, such as `25 465 587 993`.
+    /// Without any, every port is revoked.
+    #[arg(value_name = "PORT")]
+    ports: Vec<std::num::NonZeroU16>,
+}
+
+impl PortsArgs {
+    /// Grants the environment exactly the given ports.
+    async fn run(&self, client: &Client, console: &mut Console) -> Result<()> {
+        let (application, environment) = self.target.resolve(client).await?;
+        let id = environment.id.as_str();
+        let ports = self
+            .ports
+            .iter()
+            .copied()
+            .collect::<std::collections::BTreeSet<_>>();
+        let environment =
+            retry_transport(|| client.set_environment_ports(id, ports.clone())).await?;
         console.emit(&Named::new(&environment, &application))
     }
 }

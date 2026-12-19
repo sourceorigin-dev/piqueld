@@ -278,8 +278,10 @@ fn service_dependencies_reject_unknown_duplicate_and_cyclic_names() {
     );
 }
 
+/// A bare container port, as other tools write `ports`, is a decode error at
+/// that entry: a published port is a table.
 #[test]
-fn abandoned_future_manifest_fields_are_rejected() {
+fn bare_container_ports_are_rejected() {
     let error = parse_toml(
         r#"
 api_version = "piqueld.dev/v1alpha1"
@@ -299,10 +301,9 @@ image = "nginx:1.27"
         panic!("expected one decode error: {error}");
     };
     assert_eq!(error.code, ApiErrorCode::ManifestDecodeFailed);
-    assert_eq!(error.path, "spec.services[0]");
+    assert_eq!(error.path, "spec.services[0].ports[0]");
     assert!(
-        error.message.starts_with("unknown field `ports`")
-            && error.message.ends_with(" at line 8 column 1"),
+        error.message.starts_with("invalid type: integer `8080`"),
         "{}",
         error.message
     );
@@ -676,6 +677,85 @@ fn at_most_one_service_receives_telemetry() {
         piqueld_core::manifest::RolloutOrder::StopFirst
     );
     assert_ne!(receiving.spec_hash(), plain.spec_hash());
+}
+
+/// A host port is published by one service, once, to a container port no
+/// other host port reaches, from one container that rolls out stop-first; a
+/// target defaults to the published port.
+#[test]
+fn published_ports_hold_one_container_each() {
+    let service = |name: &str, extra: &str| {
+        format!(
+            "[[spec.services]]\nname = \"{name}\"\n{extra}[spec.services.source]\ntype = \"image\"\nimage = \"stalwartlabs/stalwart:v0.13\"\n"
+        )
+    };
+    let header = "api_version = \"piqueld.dev/v1alpha1\"\nkind = \"Application\"\n[metadata]\nname = \"mail\"\n";
+    let id = ApplicationId::parse("app-mail-01").expect("the application id is valid");
+    let mail = parse_toml(&format!(
+        "{header}{}",
+        service(
+            "smtp",
+            "ports = [{ published = 25 }, { published = 2465, target = 465 }]\n"
+        )
+    ))
+    .expect("the toml parses")
+    .normalize(id);
+    let ports = &mail.spec().services[0].ports;
+    assert_eq!(
+        ports
+            .iter()
+            .map(|port| (port.published.get(), port.target.get()))
+            .collect::<Vec<_>>(),
+        [(25, 25), (2465, 465)]
+    );
+    assert_eq!(
+        mail.spec().services[0].rollout_policy().order,
+        piqueld_core::manifest::RolloutOrder::StopFirst
+    );
+    assert_errors(
+        &format!(
+            "{header}{}{}",
+            service(
+                "smtp",
+                "ports = [{ published = 25 }, { published = 0 }, { published = 2525, target = 25 }]\n"
+            ),
+            service("relay", "ports = [{ published = 25, target = 0 }]\n")
+        ),
+        &[
+            (
+                ApiErrorCode::PortInvalid,
+                "spec.services[0].ports[1].published",
+            ),
+            (
+                ApiErrorCode::PortDuplicate,
+                "spec.services[0].ports[2].target",
+            ),
+            (
+                ApiErrorCode::PortDuplicate,
+                "spec.services[1].ports[0].published",
+            ),
+            (
+                ApiErrorCode::PortInvalid,
+                "spec.services[1].ports[0].target",
+            ),
+        ],
+    );
+    assert_errors(
+        &format!(
+            "{header}{}",
+            service(
+                "smtp",
+                "replicas = 2\nports = [{ published = 25 }]\n[spec.services.rollout]\norder = \"start-first\"\n"
+            )
+        ),
+        &[
+            (ApiErrorCode::PortReplicas, "spec.services[0].replicas"),
+            (
+                ApiErrorCode::PortStartFirst,
+                "spec.services[0].rollout.order",
+            ),
+        ],
+    );
 }
 
 /// Hardening is part of the spec hash, so turning it on redeploys; it

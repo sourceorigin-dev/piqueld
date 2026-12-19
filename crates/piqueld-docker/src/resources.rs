@@ -958,6 +958,20 @@ impl DockerApi for BollardDocker {
             .await
     }
 
+    /// Runs [`Self::check_ports_free`] within the request timeout.
+    async fn check_ports(
+        &self,
+        desired: &DesiredService,
+        held: &[piqueld_core::manifest::ValidatedPublishedPort],
+    ) -> Result<(), DockerError> {
+        DockerTimeout::Request
+            .run(
+                "check host ports",
+                Box::pin(self.check_ports_free(desired, held)),
+            )
+            .await
+    }
+
     /// Creates the service, or updates an owned one whose observed state no
     /// longer matches `desired`.
     ///
@@ -967,7 +981,8 @@ impl DockerApi for BollardDocker {
     ///    foreign ownership, and translate its network IDs to names.
     /// 3. Return early when the observation already matches; otherwise update
     ///    the inspected service ID at its inspected version. A service that
-    ///    vanished is recreated.
+    ///    vanished is recreated. Either way, fail first if a host port it
+    ///    would newly publish is in use elsewhere.
     async fn ensure_service(&self, desired: &DesiredService) -> Result<(), DockerError> {
         DockerTimeout::Request
             .run(
@@ -989,70 +1004,74 @@ impl DockerApi for BollardDocker {
                         .or_request("find service by name")?;
                     let node_id = self.local_node_id().await?;
                     let spec = self.runtime_service_spec(desired, &node_id).await?;
-                    match matches.into_iter().find(|s| {
+                    let Some(existing) = matches.into_iter().find(|s| {
                         s.spec.as_ref().and_then(|s| s.name.as_deref())
                             == Some(desired.name.as_str())
-                    }) {
-                        Some(existing) => {
-                            let inspected = self
-                                .inspect_service_wire(
-                                    existing.id.as_deref().unwrap_or(desired.name.as_str()),
-                                )
-                                .await?;
-                            let Some(existing) = inspected else {
-                                return self.create_service_wire(&spec).await;
-                            };
-                            Self::check_ownership(
-                                existing
-                                    .spec
-                                    .as_ref()
-                                    .and_then(|s| s.labels.clone())
-                                    .unwrap_or_default(),
-                                &desired.labels,
-                                ResourceKind::Service,
-                                desired.name.as_str(),
-                            )?;
-                            let existing_spec = existing.spec.as_ref().ok_or(
-                                DockerError::Request("read existing service specification"),
-                            )?;
-                            let mut observed = Self::observe_service(
-                                existing_spec,
-                                &node_id,
-                                Vec::new(),
-                                existing
-                                    .update_status
-                                    .as_ref()
-                                    .and_then(|status| status.state),
-                            )?;
-                            let networks = self
-                                .client()?
-                                .list_networks(Some(ListNetworksOptionsBuilder::default().build()))
-                                .await
-                                .or_request("list service networks")?;
-                            let network_names = networks
-                                .into_iter()
-                                .filter_map(|network| Some((network.id?, network.name?)))
-                                .collect::<HashMap<_, _>>();
-                            Self::name_networks(&mut observed, &network_names);
-                            Self::observe_ingress_proxies(
-                                &mut observed,
-                                Self::spec_ingress_proxies(&spec),
-                            );
-                            if observed.matches(desired) {
-                                return Ok(());
-                            }
-                            let version = existing
-                                .version
-                                .and_then(|v| v.index)
-                                .ok_or(DockerError::Request("read existing service version"))?;
-                            let id = existing
-                                .id
-                                .as_deref()
-                                .ok_or(DockerError::Request("read existing service identity"))?;
-                            self.update_service_wire(id, version, &spec).await
-                        }
-                        None => self.create_service_wire(&spec).await,
+                    }) else {
+                        self.check_ports_free(desired, &[]).await?;
+                        return self.create_service_wire(&spec).await;
+                    };
+                    let inspected = self
+                        .inspect_service_wire(
+                            existing.id.as_deref().unwrap_or(desired.name.as_str()),
+                        )
+                        .await?;
+                    let Some(existing) = inspected else {
+                        self.check_ports_free(desired, &[]).await?;
+                        return self.create_service_wire(&spec).await;
+                    };
+                    Self::check_ownership(
+                        existing
+                            .spec
+                            .as_ref()
+                            .and_then(|s| s.labels.clone())
+                            .unwrap_or_default(),
+                        &desired.labels,
+                        ResourceKind::Service,
+                        desired.name.as_str(),
+                    )?;
+                    let existing_spec = existing
+                        .spec
+                        .as_ref()
+                        .ok_or(DockerError::Request("read existing service specification"))?;
+                    let mut observed = Self::observe_service(
+                        existing_spec,
+                        &node_id,
+                        Vec::new(),
+                        existing
+                            .update_status
+                            .as_ref()
+                            .and_then(|status| status.state),
+                    )?;
+                    let networks = self
+                        .client()?
+                        .list_networks(Some(ListNetworksOptionsBuilder::default().build()))
+                        .await
+                        .or_request("list service networks")?;
+                    let network_names = networks
+                        .into_iter()
+                        .filter_map(|network| Some((network.id?, network.name?)))
+                        .collect::<HashMap<_, _>>();
+                    Self::name_networks(&mut observed, &network_names);
+                    Self::observe_ingress_proxies(&mut observed, Self::spec_ingress_proxies(&spec));
+                    if observed.matches(desired) {
+                        return Ok(());
                     }
+                    let held = if observed.replicas == 0 {
+                        &[][..]
+                    } else {
+                        observed.published.as_slice()
+                    };
+                    self.check_ports_free(desired, held).await?;
+                    let version = existing
+                        .version
+                        .and_then(|v| v.index)
+                        .ok_or(DockerError::Request("read existing service version"))?;
+                    let id = existing
+                        .id
+                        .as_deref()
+                        .ok_or(DockerError::Request("read existing service identity"))?;
+                    self.update_service_wire(id, version, &spec).await
                 }),
             )
             .await
@@ -1073,9 +1092,7 @@ impl DockerApi for BollardDocker {
             .await
     }
     /// Removes the network from the inspected service's current
-    /// specification and updates it at the inspected version, so a pending
-    /// rollout is neither applied nor reverted. A concurrent update is not
-    /// retried with the stale specification; the next scan detaches again.
+    /// specification ([`Self::edit_owned_service`]).
     async fn detach_network(
         &self,
         service: &str,
@@ -1086,18 +1103,6 @@ impl DockerApi for BollardDocker {
             .run(
                 "detach network",
                 Box::pin(async {
-                    let Some(existing) = self.inspect_service_wire(service).await? else {
-                        return Ok(());
-                    };
-                    let mut spec = existing
-                        .spec
-                        .ok_or(DockerError::Request("read existing service specification"))?;
-                    Self::check_ownership(
-                        spec.labels.clone().unwrap_or_default(),
-                        ownership,
-                        ResourceKind::Service,
-                        service,
-                    )?;
                     let Some(inspected) = self
                         .client()?
                         .inspect_network(network, None::<InspectNetworkOptions>)
@@ -1108,33 +1113,55 @@ impl DockerApi for BollardDocker {
                         return Ok(());
                     };
                     let network_id = inspected.id;
-                    let Some(attachments) = spec
-                        .task_template
-                        .as_mut()
-                        .and_then(|template| template.networks.as_mut())
-                    else {
-                        return Ok(());
-                    };
-                    let attached = attachments.len();
-                    attachments.retain(|attachment| {
-                        let target = attachment.target.as_deref();
-                        target != Some(network) && target != network_id.as_deref()
-                    });
-                    if attachments.len() == attached {
-                        return Ok(());
-                    }
-                    let version = existing
-                        .version
-                        .and_then(|version| version.index)
-                        .ok_or(DockerError::Request("read existing service version"))?;
-                    let id = existing
-                        .id
-                        .as_deref()
-                        .ok_or(DockerError::Request("read existing service identity"))?;
-                    self.post_service_update(id, version, &spec)
-                        .await
-                        .map_err(|error| error.sanitized("detach network"))
+                    self.edit_owned_service(service, ownership, "detach network", |spec| {
+                        let Some(attachments) = spec
+                            .task_template
+                            .as_mut()
+                            .and_then(|template| template.networks.as_mut())
+                        else {
+                            return false;
+                        };
+                        let attached = attachments.len();
+                        attachments.retain(|attachment| {
+                            let target = attachment.target.as_deref();
+                            target != Some(network) && target != network_id.as_deref()
+                        });
+                        attachments.len() != attached
+                    })
+                    .await
                 }),
+            )
+            .await
+    }
+    /// Removes every host port outside `keep` from the inspected service's
+    /// current specification ([`Self::edit_owned_service`]).
+    async fn withdraw_ports(
+        &self,
+        service: &str,
+        keep: &BTreeSet<u16>,
+        ownership: &BTreeMap<String, String>,
+    ) -> Result<(), DockerError> {
+        DockerTimeout::Request
+            .run(
+                "withdraw ports",
+                Box::pin(
+                    self.edit_owned_service(service, ownership, "withdraw ports", |spec| {
+                        let Some(ports) = spec
+                            .endpoint_spec
+                            .as_mut()
+                            .and_then(|endpoint| endpoint.ports.as_mut())
+                        else {
+                            return false;
+                        };
+                        let published = ports.len();
+                        ports.retain(|port| {
+                            port.published_port
+                                .and_then(|port| u16::try_from(port).ok())
+                                .is_some_and(|port| keep.contains(&port))
+                        });
+                        ports.len() != published
+                    }),
+                ),
             )
             .await
     }
@@ -1291,6 +1318,47 @@ impl DockerApi for BollardDocker {
 }
 
 impl BollardDocker {
+    /// Applies `edit` to owned service `service`'s current specification and
+    /// updates it at the inspected version when `edit` reports a change, so
+    /// a pending rollout is neither applied nor reverted. A missing service
+    /// counts as done. A concurrent update is not retried with the stale
+    /// specification; the next scan edits again. `operation` names the
+    /// change in errors.
+    async fn edit_owned_service(
+        &self,
+        service: &str,
+        ownership: &BTreeMap<String, String>,
+        operation: &'static str,
+        edit: impl FnOnce(&mut bollard::models::ServiceSpec) -> bool,
+    ) -> Result<(), DockerError> {
+        let Some(existing) = self.inspect_service_wire(service).await? else {
+            return Ok(());
+        };
+        let mut spec = existing
+            .spec
+            .ok_or(DockerError::Request("read existing service specification"))?;
+        Self::check_ownership(
+            spec.labels.clone().unwrap_or_default(),
+            ownership,
+            ResourceKind::Service,
+            service,
+        )?;
+        if !edit(&mut spec) {
+            return Ok(());
+        }
+        let version = existing
+            .version
+            .and_then(|version| version.index)
+            .ok_or(DockerError::Request("read existing service version"))?;
+        let id = existing
+            .id
+            .as_deref()
+            .ok_or(DockerError::Request("read existing service identity"))?;
+        self.post_service_update(id, version, &spec)
+            .await
+            .map_err(|error| error.sanitized(operation))
+    }
+
     /// Inspects the containers of running tasks that declare a healthcheck and
     /// maps each container ID to its current verdict.
     ///

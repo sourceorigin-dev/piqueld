@@ -2,9 +2,9 @@
 //! ports the gateway publishes.
 
 use super::{Ingress, gateway::UnmetRequirement};
-use crate::tcp_state::TcpRow;
 use piqueld_core::ErrorChain as _;
 use piqueld_core::api::{CheckState, PublicTraffic, SystemCheck, SystemCheckId};
+use piqueld_core::tcp_state::TcpRow;
 use std::collections::BTreeSet;
 
 impl Ingress {
@@ -124,43 +124,12 @@ impl Ingress {
         let mut listening = BTreeSet::new();
         for table in ["/proc/net/tcp", "/proc/net/tcp6"] {
             match tokio::fs::read_to_string(table).await {
-                Ok(table) => listening.extend(Self::listening_in(&table, ports)),
+                Ok(table) => listening
+                    .extend(TcpRow::listening_ports(&table).filter(|port| ports.contains(port))),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => return Err(error),
             }
         }
         Ok(listening)
-    }
-
-    /// The `ports` listening in one `/proc/net/tcp*` table, whose rows read
-    /// `sl local_address rem_address st …` with hexadecimal addresses, ports
-    /// and states, `0A` being `LISTEN`:
-    ///
-    /// ```text
-    ///   0: 00000000:0050 00000000:0000 0A …
-    /// ```
-    fn listening_in<'a>(table: &'a str, ports: &'a [u16]) -> impl Iterator<Item = u16> + 'a {
-        TcpRow::rows(table).filter_map(|row| {
-            let port = u16::from_str_radix(row.local()?.rsplit_once(':')?.1, 16).ok()?;
-            (row.state() == Some(TcpRow::LISTEN) && ports.contains(&port)).then_some(port)
-        })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Ingress;
-
-    #[test]
-    fn listeners_on_any_address_are_found() {
-        let table = "  sl  local_address rem_address   st tx_queue rx_queue\n\
-            0: 0100007F:1F90 00000000:0000 0A 00000000:00000000\n\
-            1: 0A00000A:01BB 00000000:0000 0A 00000000:00000000\n\
-            2: 0100007F:0050 0100007F:9C40 01 00000000:00000000\n";
-        assert_eq!(
-            Ingress::listening_in(table, &[80, 443]).collect::<Vec<_>>(),
-            [443],
-            "a listener on a public address counts; an established connection does not"
-        );
     }
 }

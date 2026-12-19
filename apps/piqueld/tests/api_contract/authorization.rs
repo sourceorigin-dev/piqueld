@@ -423,6 +423,52 @@ async fn telemetry_grants_need_the_telemetry_grant_permission() {
     assert!(environment.telemetry);
 }
 
+/// Granting host ports takes `ports:publish`, which `apps:write` does not
+/// include, and reading the application, which stays hidden otherwise.
+#[tokio::test]
+async fn port_grants_need_the_ports_publish_permission() {
+    use piqueld::api::{Actor, ApplicationError, Mutation, MutationResponse};
+    use piqueld_core::access::Denied;
+    use piqueld_store::{Caller, StoreError};
+    use std::num::NonZeroU16;
+    let temp = tempfile::tempdir().expect("the temporary directory is created");
+    let state = state(&temp).await;
+    let database = database(&temp);
+    let saved = save(&state, manifest()).await;
+    let id = production(&state, saved.application_id.as_str()).await;
+    let account = |name| {
+        Actor::Account(Caller {
+            credential_id: name,
+            user_id: name,
+        })
+    };
+    seed_account(&database, "writer", &[("apps:write", None)]).await;
+    seed_account(&database, "blind", &[("ports:publish", None)]).await;
+    let grants = [("ports:publish", None), ("apps:read", None)];
+    seed_account(&database, "publisher", &grants).await;
+    let grant = |actor| {
+        let mutation = Mutation::SetPorts {
+            id: id.clone(),
+            ports: NonZeroU16::new(25).into_iter().collect(),
+        };
+        state.accept(actor, mutation, None, false, None)
+    };
+    assert!(matches!(
+        grant(account("writer")).await,
+        Err(ApplicationError::Store(StoreError::Denied(
+            Denied::Missing(_)
+        )))
+    ));
+    assert!(matches!(
+        grant(account("blind")).await,
+        Err(ApplicationError::Store(StoreError::Denied(Denied::Hidden)))
+    ));
+    assert!(matches!(
+        grant(account("publisher")).await,
+        Ok(MutationResponse::Environment(_))
+    ));
+}
+
 /// Attaching a volume needs `apps:write` on the environment and
 /// `system:operate`, since a detached volume may hold any application's
 /// data: either alone is refused, and both reach the volume checks.

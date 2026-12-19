@@ -53,16 +53,16 @@ Services support replicas, environment variables, command and argument arrays,
 health checks, startup dependencies, rollout settings, CPU/memory limits, mounts of declared
 named volumes, read-only [files](#files), file references to application secrets,
 opt-in [security](#security) hardening, and
-receiving the daemon's [telemetry](#telemetry-receivers). Named volumes are retained when an application
+receiving the daemon's [telemetry](#telemetry-receivers), and
+[published TCP ports](#published-ports). Named volumes are retained when an application
 is deleted. Secret values are never manifest fields (manifests may only ask piqueld to
-generate them), and there are no manifest
-fields for directly published ports. HTTP routes, by exact or wildcard
+generate them). HTTP routes, by exact or wildcard
 hostname, are declared in `spec.routes`; see [Routes](#routes) and
 [managed ingress](../networking/routes.md).
 
 Rollouts start each replacement task before stopping the old one, except for
 services that mount any volume without `read_only = true`, or that receive the
-daemon's [telemetry](#telemetry-receivers). Those stop the old task first so
+daemon's [telemetry](#telemetry-receivers), or that [publish ports](#published-ports). Those stop the old task first so
 single-writer stores such as PostgreSQL or SQLite never share their data
 directory, and are briefly unavailable during each rollout. A
 service can choose its own order; see [Rollout](#rollout).
@@ -1086,7 +1086,10 @@ A deployment rolls a service out only after every service in its `depends_on`
 converges in that deployment: all replicas run and pass their health checks.
 A dependency without a health check counts once its replicas are running, so
 declare one on databases and other slow starters. Dependencies that are
-already converged and unchanged do not delay the dependent. A failed or
+already converged and unchanged do not delay the dependent. A service that
+gives up a [host port](../networking/tcp-ports.md) another service takes
+rolls out first, ahead of its own dependencies, so the port is free when the
+other service binds it. A failed or
 timed-out dependency leaves its dependents unchanged. Each dependency gets the
 full `reconciliation.convergence_timeout_seconds` to converge, since the
 deadline restarts whenever a service converges.
@@ -1126,8 +1129,9 @@ shows each rollout's tasks as they are replaced, and how long the service was
 down; so does [`piquelctl`](cli.md) while it waits for a deployment.
 
 Both fields are optional, and an empty or missing block keeps the defaults:
-the order is derived from the mounts (`stop-first` when any volume is mounted
-writable or the service receives telemetry, `start-first` otherwise) and the monitor window is 30 seconds. The
+the order is derived (`stop-first` when any volume is mounted
+writable, the service receives telemetry or it publishes host ports,
+`start-first` otherwise) and the monitor window is 30 seconds. The
 order must be one of the two values above, and `monitor_seconds` must be
 between 1 and 3,600 (`rollout_monitor_invalid`). Docker only reports an update
 as complete once the last replacement's monitor window has passed, so keep it
@@ -1146,8 +1150,9 @@ A rollout fails when Docker pauses it because a replacement task failed within
 its [monitor window](#rollout), or when a service the rollout waits for doesn't
 become ready within
 [`reconciliation.convergence_timeout_seconds`](daemon-settings.md#reconciliationconvergence_timeout_seconds),
-such as when its new tasks stay pending. Each environment chooses what happens
-then:
+such as when its new tasks stay pending, or when a [host port](../networking/tcp-ports.md)
+it would publish is in use (`port_in_use`). Each environment chooses what
+happens then:
 
 ```toml
 [spec.environments.production]
@@ -1160,7 +1165,8 @@ rollback = "automatic"   # or "manual"
   it rolled back, and it becomes the maintained target, so drift repair never
   applies the failed deployment again.
 - `manual` leaves the environment degraded on the failed deployment until you
-  deploy again or restore an earlier deployment.
+  deploy again or restore an earlier deployment. After `port_in_use`, piqueld
+  also retries the deployment once the port is free.
 
 Without the setting, promoted environments roll back automatically and the
 others manually. Previews are never rolled back. Change it with
@@ -1268,6 +1274,36 @@ mounts and files can't use `/run/piqueld/telemetry`. The receiving
 application sees every application's telemetry; see
 [receiving telemetry](../operations/telemetry.md#receive-telemetry-in-an-application)
 for the collector configuration and what that implies.
+
+## Published ports
+
+A service may forward host TCP ports to its container, for protocols other
+than HTTP, such as SMTP:
+
+```toml
+[[spec.services]]
+name = "stalwart"
+ports = [{ published = 25 }, { published = 2465, target = 465 }]
+```
+
+`target` defaults to `published`, and either may reference
+[variables](#variables). A service publishes at most 16 ports
+(`port_count_excessive`), each nonzero (`port_invalid`), and a host port once
+in the application, with each container port reached by one host port
+(`port_duplicate`). Only one container can hold a host port,
+so the service runs one replica (`port_replicas`) and rolls out stop-first
+(`port_start_first` for an explicit `start-first`).
+
+The ports are part of the manifest and its hash, but piqueld publishes one only
+in an environment granted it (`piquelctl env ports APP ENV PORT...`, which
+requires `ports:publish`). Docker publishes it in host mode, so the container
+sees each IPv4 client's address. Without the grant, the service runs without the
+port, and `app plan`, promotion plans and the deployment warn with
+`port_not_granted`. The ports follow the grant within seconds, without a
+deployment, which restarts the service. Before publishing a port, piqueld
+checks that no other program, container or service holds it, and otherwise
+fails with `port_in_use`, leaving the service as it was. Previews are never
+granted ports. See [Publishing TCP ports](../networking/tcp-ports.md).
 
 ## Jobs
 

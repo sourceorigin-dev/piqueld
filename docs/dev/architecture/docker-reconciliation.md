@@ -5,9 +5,10 @@ manages private overlay networks, named volumes, Swarm secrets and configs, and
 replicated services and jobs, verifies ownership before mutations, and retains
 environments' volumes on deletion (deleting a preview removes its own). Service
 updates run one task at a time and pause on failure. By default they are
-start-first, except for services that mount any volume read-write or receive
-telemetry: those stop the old task before starting its replacement, so two tasks
-never write the same data directory or listen on the same socket, at the cost of
+start-first, except for services that mount any volume read-write, receive
+telemetry or publish ports: those stop the old task before starting its
+replacement, so two tasks never write the same data directory or listen on the
+same socket or host port, at the cost of
 a short downtime per rollout. A service's `rollout` block can set the order and
 the monitor window explicitly; observed services whose order or monitor differs
 from the effective setting are updated with `rollout` drift. Tasks are pinned to
@@ -194,7 +195,10 @@ with `deployment_superseded`.
 Every action is followed by observation and fresh planning. No action cursor or
 execution plan is stored. Plans place a service's create or update after the
 convergence waits of its `depends_on` services, so dependents roll out only once
-their dependencies are healthy; independent services still start together. On shutdown,
+their dependencies are healthy; independent services still start together. A
+service that gives up a host port another service takes rolls out first, and
+waits on none of its dependencies, so the port is free when the other service
+binds it. On shutdown,
 running attempts are cancelled and get 10 seconds to record their outcome. Interrupted attempts are recorded on startup, then
 requested again. Each started attempt increments its operation's attempt number.
 
@@ -280,7 +284,8 @@ request aborts its connection driver, and timeout errors retain their cause.
 `DiagnosticCode::deployment_failure` classifies what a failed deployment
 failed at: a job (`job_failed`, `job_timeout`), which ends the deployment
 before rollout as described above, or its rollout (`service_update_failed`:
-Docker paused an update because a task failed within its monitor window).
+Docker paused an update because a task failed within its monitor window;
+`port_in_use`: a host port the rollout would publish is taken).
 `OperationError::deployment_failure` adds `ServiceTimeout`, a service the
 rollout waited for that didn't converge before its deadline. It records
 `convergence_timeout`, which other timeouts share, so only the error tells it
@@ -537,6 +542,57 @@ while the environment is granted, observed under the lock that service
 updates take. That covers revoked and deleted environments, and a renamed
 receiver's old directory once its service is removed. At startup, it removes
 those of environments that no longer exist.
+
+## Published ports
+
+A service's declared `ports` are part of its desired state, but Docker
+publishes only those its environment is granted (the `published_ports` table,
+one environment per port): `ResolvedApplication::with_published_ports`
+projects them onto `DesiredService::published` each time the target is
+planned, like links and the telemetry mount, and never into a prepared target.
+Granting or revoking ports runs a full scan right away, so ordinary repair
+updates the service within seconds, with `ports` drift. Revocation doesn't
+wait for repair: like revoked links, `enforce_ports` (`reconcile/links.rs`)
+withdraws every port the environment no longer holds from its services' live
+specs on each full scan, so a failed deployment never keeps one open. Every
+publish reads the grants under the mutation lock, so a rollout planned before
+a revocation publishes only the ports still granted. `enforce_ports` reads the
+grants and observes the services under the same lock, so it sees any publish
+that was in flight. When a full scan finds an environment's previous
+enforcement still running, that enforcement runs again once it ends. Likewise,
+a full scan skips an environment whose operation is still running, so the
+coordinator scans that environment again as soon as the operation ends, which
+publishes ports granted meanwhile. It also scans an environment again after
+its enforcement withdraws a port, so a port granted again while Docker was
+still withdrawing it is published.
+
+`spec.rs` publishes each one in the endpoint spec as TCP in host mode, never
+through the routing mesh, whose ingress network rewrites the client's address.
+The runtime policy accepts only such ports, each host port once, and
+`observed_ports` reads them back. Declared ports count as a writable mount
+for the default rollout order, so it stays stop-first whether or not they are
+granted.
+
+Every plan the controller checks, before a rollout or job preparation runs
+its next action, passes `DockerApi::check_ports` for each service it ensures,
+and `ensure_service` runs the same `check_ports_free` before creating or
+updating a service that would publish a host port its current spec doesn't.
+Another Swarm service publishing it in either mode, a container of another
+environment's service or of none publishing it, or a listening socket in the
+daemon's `/proc/net/tcp` and `tcp6`, which are the host's since the daemon
+runs there, fails the operation with `DockerError::PortTaken`
+(`port_in_use`) before Docker changes anything, so the services keep their
+working ports, except those a job of the deployment already stopped.
+Containers and listeners of the environment's own services, and task
+containers whose service was removed and are still stopping, don't count: the
+plan moves ports between them, and Swarm starts a task once its port is free. The operation fails at once. Unless automatic rollback
+replaced it, a later full scan retries it once `check_ports` passes, without
+another deployment. While the environment is stopped, the scan reopens a
+promoted operation at once to scale its services down; an unpromoted one waits
+for a start, and active-target repair scales its services and job
+prerequisites down. A development
+instance's engine runs in its own container, so there the socket check reads
+the development machine's listeners rather than the engine's.
 
 ## Security settings
 

@@ -276,6 +276,8 @@ export const routes = {
   setApplicationVolumes: { method: "put", path: "/api/v1/applications/{id}/volumes" },
   /** `PUT /api/v1/environments/{id}/branch` */
   setEnvironmentBranch: { method: "put", path: "/api/v1/environments/{id}/branch" },
+  /** `PUT /api/v1/environments/{id}/ports` */
+  setEnvironmentPorts: { method: "put", path: "/api/v1/environments/{id}/ports" },
   /** `PUT /api/v1/applications/{id}/environments/{environment}/rollback` */
   setEnvironmentRollback: { method: "put", path: "/api/v1/applications/{id}/environments/{environment}/rollback" },
   /** `PUT /api/v1/environments/{id}/source` */
@@ -354,6 +356,8 @@ export const routes = {
   setServiceMounts: { method: "put", path: "/api/v1/applications/{id}/services/{service}/mounts" },
   /** `PUT /api/v1/applications/{id}/services/{service}/name` */
   setServiceName: { method: "put", path: "/api/v1/applications/{id}/services/{service}/name" },
+  /** `PUT /api/v1/applications/{id}/services/{service}/ports` */
+  setServicePorts: { method: "put", path: "/api/v1/applications/{id}/services/{service}/ports" },
   /** `PUT /api/v1/applications/{id}/services/{service}/process` */
   setServiceProcess: { method: "put", path: "/api/v1/applications/{id}/services/{service}/process" },
   /** `PUT /api/v1/applications/{id}/services/{service}/receives-telemetry` */

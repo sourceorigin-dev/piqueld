@@ -71,7 +71,7 @@ is `{ "type": "preview", "branch": "feat/login", "slot": "agent-2", "slug":
 "notes-feat-login-agent-2-503aa8" }`; environments have `{ "type": "environment" }`.
 A preview's `name` is its slug and its `source` is its branch. Application
 views list previews separately in `previews`, never in `environments`, and the
-environment mutation endpoints (deploy, rename, branch, source, sync, telemetry,
+environment mutation endpoints (deploy, rename, branch, source, sync, telemetry, ports,
 promote, restore, delete, reconcile, stop, start) return 404 for a preview's ID, as the preview endpoints do for an
 environment's. The environment read endpoints (`GET /environments/{id}`,
 `detail`, `status`, `deployments` and their attempts, `logs`, `secrets`) accept
@@ -169,6 +169,7 @@ when the complete normalized manifest is needed.
 | POST | `/api/v1/applications/{id}/environments` | Add an environment: `{ "name": "staging", "branch": "main", "commit": null, "expected_generation": 3 }`; `branch` defaults to the one `spec.manifest` names and requires a repository-backed application. `"promote_from": "env-..."` instead creates a promoted environment; it excludes `branch` and `commit` (400 `source_invalid`). A `commit` without `branch` is 400 `revision_invalid`. 409 `environment_declared` for a name the saved manifest declares |
 | PUT | `/api/v1/environments/{id}/branch` | Follow another branch, or pin or unpin a commit, without redeploying: `{ "branch": "release", "commit": null, "expected_generation": 3 }`; 409 `environment_promoted` for a promoted environment |
 | PUT | `/api/v1/environments/{id}/telemetry` | Grant or revoke an environment's [telemetry](../operations/telemetry.md#receive-telemetry-in-an-application): `{ "granted": true }`; needs `telemetry:grant` and no `expected_generation`. Revoking stops export at once. 404 for previews, which are never granted |
+| PUT | `/api/v1/environments/{id}/ports` | Grant an environment [host TCP ports](../networking/tcp-ports.md#grant-ports-to-an-environment), replacing those it had: `{ "ports": [25, 465] }`; `[]` revokes them all. Needs `ports:publish` and no `expected_generation`. 409 `port_taken` for a port another environment holds, and 409 `port_reserved` for 80, 443, 2377 or 7946. 404 for previews, which are never granted |
 | PUT | `/api/v1/environments/{id}/sync` | Opt an environment into or out of its application's sync: `{ "enabled": true }`; needs no `expected_generation`, and opting in while it syncs needs `apps:deploy` too. 404 for previews, which follow their application |
 | PUT | `/api/v1/environments/{id}/source` | Make the environment promoted, `{ "promote_from": "env-...", "expected_generation": 3 }`, or, with `promote_from` null, track the saved manifest or the branch `spec.manifest` names again; deploys nothing |
 | POST | `/api/v1/environments/{id}/promote` | Promote a release into a promoted environment: `{ "deployment": null, "release": null, "expected_generation": 3 }`; 202 with `AcceptedPromotion` |
@@ -296,6 +297,7 @@ to read and replace it.
 | PUT | `/services/{service}/rollout` | `{ "value": { "order": "stop-first", "monitor_seconds": 30 } }`; replaces the rollout block, and omitted fields use their defaults |
 | PUT | `/services/{service}/secrets` | `{ "value": [{ "name": "token", "target": "/run/secrets/token" }] }`; replaces file references without exposing values |
 | PUT | `/services/{service}/security` | `{ "value": { "user": "1000:1000", "read_only_root": true, "drop_capabilities": true, "no_new_privileges": true } }`; replaces the container's [hardening](manifest.md#security) |
+| PUT | `/services/{service}/ports` | `{ "value": [{ "published": 2525, "target": 25 }] }`; replaces the [host TCP ports](../networking/tcp-ports.md) the service publishes, each only where granted |
 | PUT | `/services/{service}/healthcheck` | `{ "value": HealthCheck }`; null clears |
 | PUT | `/services/{service}/healthcheck/{port,path,command,interval,timeout,start-period,retries}` | Typed `{ "value": ... }` |
 | PUT | `/services/{service}/resources/{cpu,memory}` | `{ "value": 500 }`; null clears the selected limit |

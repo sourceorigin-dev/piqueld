@@ -63,6 +63,16 @@ pub enum DockerError {
     /// listener holds, such as ports 80 and 443 of the ingress gateway.
     #[error("Docker could not publish a host port another program uses")]
     PortInUse(#[source] crate::engine::ErrorResponse),
+    /// A service would publish a host port that another program, container
+    /// or service already uses, so it was left as it was.
+    #[error("host port {port} is in use by {holder}")]
+    PortTaken {
+        /// The host port.
+        port: u16,
+        /// What uses it: `service <name>`, `container <name>`, or `another
+        /// program on the host`.
+        holder: String,
+    },
     /// The build machine could not be reached to build an image.
     #[error(transparent)]
     BuilderUnavailable(#[from] crate::builder::BuilderUnavailable),
@@ -98,6 +108,7 @@ impl DockerError {
             | Self::RequestSource { operation, .. } => Some(operation),
             Self::NetworkInUse(_) | Self::NetworkRemoving(_) => Some("delete network"),
             Self::PortInUse(_) => Some("start container"),
+            Self::PortTaken { .. } => Some("publish a host port"),
             Self::NotManager
             | Self::IncompatibleSwarm
             | Self::OwnershipConflict
@@ -138,6 +149,7 @@ impl DockerError {
             }
             Self::BuilderUnavailable(_) => DiagnosticCode::BuilderUnavailable,
             Self::Registry(_) => DiagnosticCode::RegistryDeleteFailed,
+            Self::PortTaken { .. } => DiagnosticCode::PortInUse,
             Self::NetworkInUse(_)
             | Self::NetworkRemoving(_)
             | Self::PortInUse(_)

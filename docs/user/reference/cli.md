@@ -226,6 +226,14 @@ last deployment. `github show` says whether the GitHub App was configured at
 creation time to report pushes. `event` names sync deployments' actor,
 `sync:poll` or `sync:webhook`.
 
+`env ports APP ENV PORT...` grants an environment exactly those host TCP ports,
+which its services declare with `app service ports APP SERVICE
+PUBLISHED[:TARGET]...`; without ports it revokes them all. It needs
+`ports:publish`. Like `env telemetry`, it needs no revision and asks no
+confirmation, and the controller publishes or withdraws the ports within
+seconds. `env show` lists each port and its state. See
+[Publishing TCP ports](../networking/tcp-ports.md).
+
 The manifest is shared; values that differ between environments come from
 [manifest variables](manifest.md#variables). Environments that render
 the same route hostname conflict with `hostname_conflict`, naming the sibling
@@ -1021,7 +1029,7 @@ Previews only exist for repository-backed applications, whose configuration is
 edited in their repository, so `[spec.previews]` is set there.
 
 `app service rollout` replaces the service's rollout block: an omitted `--order`
-derives the order from the mounts, and an omitted `--monitor-seconds` uses 30
+derives the order, as the manifest reference says, and an omitted `--monitor-seconds` uses 30
 seconds, so running it without flags restores the defaults. `app plan` lists each
 service's effective order and monitor window, and warns when `start-first` is set
 on a service with a writable volume.
