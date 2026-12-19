@@ -1,0 +1,84 @@
+# Push relay
+
+The push relay, `piqueld-relay` (`apps/piqueld-relay`), lets installations
+alert their users' phones without holding push provider credentials, and
+without the relay ever reaching a daemon. The user guide's
+[push relay page](../../user/operations/push-relay.md) covers consent, what
+the relay keeps and how to turn it off; this page is the contract.
+
+## Contract
+
+`piqueld_core::push` holds the wire types both sides share, and
+`piqueld_core::push::paths` the endpoints. Every value is a closed enum or
+an opaque token, so no request can carry a daemon URL, credential, manifest,
+branch name, log line or secret: an alert is only an `AlertCategory`, and
+the relay refuses unknown fields.
+
+| Endpoint | Caller | Does |
+| --- | --- | --- |
+| `POST /v1/installations` | anyone, no body | Enrolls an installation, answering its `Credential` once |
+| `POST /v1/installation/secret` | installation | Replaces its secret, answering the new one |
+| `DELETE /v1/installation` | installation | Removes it and its subscriptions |
+| `GET /v1/subscriptions` | installation | Lists its subscriptions, without tokens |
+| `POST /v1/subscriptions` | installation | Adds one for a profile, or replaces that profile's token |
+| `PUT /v1/subscriptions/{subscription}/token` | installation | Replaces a subscription's provider token |
+| `DELETE /v1/subscriptions/{subscription}` | installation | Removes a subscription |
+| `POST /v1/subscriptions/{subscription}/alerts` | installation | Hands an `Alert` to the provider |
+| `GET /health` | anyone | Answers 204 |
+
+An installation authenticates with `Authorization: Bearer <id>.<secret>`.
+The relay stores only each secret's SHA-256 digest. After a rotation the
+previous secret works until the new one is first used, so a daemon that
+loses the answer keeps its access. A subscription another installation owns
+is answered as missing, 404, like one that doesn't exist. Refusals carry a
+`RelayError` whose `code` is a `RelayErrorCode`.
+
+The relay admits 60 requests a minute per installation and 30 enrollments a
+minute in all (`INSTALLATION_REQUESTS`, `ENROLLMENTS`), answering 429 with
+`Retry-After` beyond them, and holds at most 50 subscriptions per
+installation (`MAX_SUBSCRIPTIONS`).
+
+## Retention
+
+- An installation is removed with its subscriptions when it asks, or 30 days
+  after its last authenticated request (`IDLE_RETENTION`, applied by
+  `Relay::prune` every hour).
+- A subscription is removed when its installation asks, with its
+  installation, or when the provider reports its token unregistered.
+- The relay stores no alerts or delivery records. Request counts live in
+  memory for one minute. Logs name IDs, categories and outcomes, never a
+  token or profile key.
+
+## The daemon's side
+
+The daemon module `push` keeps the registration as the setting
+`push.enabled` asks: off, it contacts the relay only to remove retired
+registrations; on, it enrolls, rotates the secret daily and enrolls anew
+after a 401. Each registration records its relay's URL, so a changed
+`[push] relay_url` retires it and never shows its credential to the new
+relay. The store keeps the current registration in
+`push_installation` and retired ones in `push_retired_installations`, their
+secrets encrypted as `SecretOwner::PushInstallation`.
+
+`Store::set_setting` retires the registration in the same transaction that
+turns `push.enabled` off, and `Store::save_push_enrollment` retires one that
+completes after it, so turning the setting on again always enrolls a new
+installation: no subscription made before can be reached again. Anything
+the daemon later records per subscription must belong to the current
+`push_installation` row, so retiring it leaves nothing behind.
+
+## Providers
+
+`Provider` delivers a `DeviceAlert`, the profile key and category, to one
+token. The relay holds the providers' credentials; until it has one, its
+`Unconfigured` provider answers 503 `provider_unavailable`.
+
+## Run it locally
+
+```console
+cargo run --locked --package piqueld-relay -- --database /tmp/relay.db
+```
+
+It serves HTTP on `127.0.0.1:8470` for a reverse proxy that terminates
+HTTPS. Point a development instance at it with
+`[push] relay_url = "http://127.0.0.1:8470"` and turn `push.enabled` on.

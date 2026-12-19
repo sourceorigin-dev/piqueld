@@ -661,7 +661,9 @@ configuration file stay. The [GitHub App](../applications/github.md), whose priv
 is encrypted with it too, is disconnected; delete it on GitHub, and connect a new one.
 Recovery deletes the [SSH repositories](../applications/git-builds.md#read-private-repositories-over-ssh)
 saved in the dashboard, whose keys are encrypted with it; save them again
-with new keys. Recovery also removes the stored Tailscale Services OAuth client. Reconnect it
+with new keys. Recovery also removes the stored Tailscale Services OAuth client, and the
+[push relay registration](../operations/push-relay.md), which piqueld makes
+anew while `push.enabled` is on. Reconnect it
 to resume Service management. Existing Services and file pins remain.
 Recovery discards stored Cloudflare Tunnel credentials but keeps the selected
 public route mode. A disconnected tunnel never switches to ports 80 and 443

@@ -494,6 +494,11 @@ in
               default = "https://raw.githubusercontent.com/sourceorigin-dev/piqueld/channels";
               description = "Directory holding the release channels' feeds, `stable.json` and `nightly.json`, such as a mirror's. The daemon settings `updates.check` and `updates.channel` choose whether piqueld checks, and which channel.";
             };
+            push.relay_url = lib.mkOption {
+              type = lib.types.strMatching "https?://.+";
+              default = "https://push.piqueld.dev";
+              description = "Push relay piqueld registers with while the daemon setting `push.enabled` is on, over HTTPS (plain HTTP only to a loopback address). With it off, the default, piqueld never contacts the relay.";
+            };
             telemetry.endpoint = lib.mkOption {
               type = lib.types.nullOr (lib.types.strMatching "(https?://|unix:///).+");
               default = null;

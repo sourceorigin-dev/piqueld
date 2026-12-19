@@ -647,6 +647,30 @@
       },
       "type": "object"
     },
+    "PushConfig": {
+      "additionalProperties": false,
+      "description": "The push relay piqueld registers with while the daemon setting\n`push.enabled` is on. Once it is turned off, piqueld contacts the relay\nonly to remove the registration.",
+      "properties": {
+        "relay_url": {
+          "default": "https://push.piqueld.dev",
+          "description": "The relay's HTTPS URL, without a user name or password. Plain HTTP\nis accepted only to a loopback address, for a relay under test.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "PushSettings": {
+      "additionalProperties": false,
+      "description": "Registration with the push relay, `[push] relay_url` in the\nconfiguration file, which alerts phones. It is off by default.",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Register this installation with the push relay, so its users can\nlet their phones receive alerts. Registering sends nothing about the\ninstallation; the relay assigns it a random ID and secret. Turning\nthis off removes the registration and every phone's subscription\nwith it; turning it on again registers a new installation.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "ReconciliationConfig": {
       "additionalProperties": false,
       "description": "How often piqueld checks that Docker matches what is deployed, and how\nlong a deployment may take.",
@@ -807,6 +831,10 @@
         "previews": {
           "$ref": "#/definitions/PreviewLimits",
           "description": "How many previews may exist, and what each preview service may use.\n\nCounts are checked when a preview is created, so lowering one below the\ncurrent count keeps every existing preview running and only refuses new\nones. Resource bounds apply when a preview's manifest is rendered, so a\npreview picks up changed bounds on its next deployment. Environments are\nnever bounded."
+        },
+        "push": {
+          "$ref": "#/definitions/PushSettings",
+          "description": "Registration with the push relay, `[push] relay_url` in the\nconfiguration file, which alerts phones. It is off by default."
         },
         "reconciliation": {
           "$ref": "#/definitions/ReconciliationConfig",
@@ -1117,6 +1145,10 @@
     "notifications": {
       "$ref": "#/definitions/NotificationsConfig",
       "description": "Notification destinations this file declares."
+    },
+    "push": {
+      "$ref": "#/definitions/PushConfig",
+      "description": "The push relay piqueld registers with while `push.enabled` is on."
     },
     "server": {
       "$ref": "#/definitions/ServerConfig",

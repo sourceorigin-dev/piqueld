@@ -12089,7 +12089,7 @@ export interface components {
          *     lack.
          * @enum {string}
          */
-        SystemCheckId: "public_url" | "docker" | "ingress_ports" | "ingress" | "dns" | "builder" | "telemetry" | "secret_key" | "runtime_directory" | "tailnet" | "backups" | "certificates" | "github_app" | "webhook_hostname" | "other";
+        SystemCheckId: "public_url" | "docker" | "ingress_ports" | "ingress" | "dns" | "builder" | "telemetry" | "secret_key" | "runtime_directory" | "tailnet" | "backups" | "certificates" | "github_app" | "webhook_hostname" | "push_relay" | "other";
         /**
          * @description Installation health from `GET /api/v1/system/checks`, rendered by
          *     `piquelctl doctor` and the dashboard. Each check runs against the live

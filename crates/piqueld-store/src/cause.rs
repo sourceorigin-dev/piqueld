@@ -70,6 +70,7 @@ causes! {
         VolumeNameError(piqueld_core::VolumeNameError),
         DockerVolumeNameError(piqueld_core::DockerVolumeNameError),
         GithubLoginError(piqueld_core::github::GithubLoginError),
+        PushTokenError(piqueld_core::push::TokenError),
     }
 }
 

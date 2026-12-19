@@ -49,6 +49,10 @@ impl DaemonConfig {
             ("Cloudflare Tunnel".into(), self.tunnel_view()),
             ("Observability".into(), self.observability_view()),
             ("Updates".into(), self.updates_view()),
+            (
+                "Push relay".into(),
+                group([("Relay", self.push.relay_url.clone())]),
+            ),
         ]);
         groups.extend(self.dns_view().map(|view| ("DNS providers".into(), view)));
         HostConfiguration {

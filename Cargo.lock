@@ -3023,6 +3023,7 @@ dependencies = [
  "piqueld-core",
  "piqueld-docker",
  "piqueld-generated",
+ "piqueld-relay",
  "piqueld-store",
  "prettyplease",
  "progenitor",

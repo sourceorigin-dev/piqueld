@@ -66,6 +66,12 @@ Type: table. Optional.
 
 Notification destinations this file declares.
 
+### `push`
+
+Type: table. Optional.
+
+The push relay piqueld registers with while `push.enabled` is on.
+
 ### `server`
 
 Type: table. Optional.
@@ -453,6 +459,16 @@ Type: [credential file](#credential-file). Required.
 
 File holding the webhook URL: HTTPS, or HTTP to a loopback address.
 
+## `[push]` table
+
+The push relay piqueld registers with while the daemon setting `push.enabled` is on. Once it is turned off, piqueld contacts the relay only to remove the registration.
+
+### `push.relay_url`
+
+Type: string. Default: `"https://push.piqueld.dev"`.
+
+The relay's HTTPS URL, without a user name or password. Plain HTTP is accepted only to a loopback address, for a relay under test.
+
 ## `[server]` table
 
 Where the daemon keeps its state and serves its API. The Unix socket `<runtime_dir>/piqueld.sock` always serves the API; `listen_mode` adds TCP listeners, which also serve the dashboard.
@@ -539,6 +555,12 @@ Type: table. Optional.
 How many previews may exist, and what each preview service may use.
 
 Counts are checked when a preview is created, so lowering one below the current count keeps every existing preview running and only refuses new ones. Resource bounds apply when a preview's manifest is rendered, so a preview picks up changed bounds on its next deployment. Environments are never bounded.
+
+### `settings.push`
+
+Type: table. Optional.
+
+Registration with the push relay, `[push] relay_url` in the configuration file, which alerts phones. It is off by default.
 
 ### `settings.reconciliation`
 
@@ -707,6 +729,16 @@ Most replicas a preview service runs; manifests asking for more are capped with 
 Type: integer. Default: `30`.
 
 Previews the whole installation may have; creating more fails with `preview_limit_reached`. `0` refuses every new preview.
+
+## `[settings.push]` table
+
+Registration with the push relay, `[push] relay_url` in the configuration file, which alerts phones. It is off by default.
+
+### `settings.push.enabled`
+
+Type: boolean. Default: `false`.
+
+Register this installation with the push relay, so its users can let their phones receive alerts. Registering sends nothing about the installation; the relay assigns it a random ID and secret. Turning this off removes the registration and every phone's subscription with it; turning it on again registers a new installation.
 
 ## `[settings.reconciliation]` table
 

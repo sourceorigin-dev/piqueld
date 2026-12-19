@@ -266,6 +266,7 @@ impl Store {
             Self::probe_tailnet_services_api_on(tx, cipher).await?,
             Self::probe_ssh_hosts_on(tx, cipher).await?,
             Self::probe_tunnel_on(tx, cipher).await?,
+            Self::probe_push_on(tx, cipher).await?,
         ] {
             match extra {
                 Ciphertext::Decrypts => return Ok(Ciphertext::Decrypts),
@@ -297,6 +298,38 @@ impl Store {
             if cipher.is_some_and(|cipher| {
                 cipher
                     .decrypt(owner, crate::tunnel::FIELD, 1, &envelope)
+                    .is_ok()
+            }) {
+                Ciphertext::Decrypts
+            } else {
+                Ciphertext::Undecryptable
+            },
+        )
+    }
+
+    /// Checks the push relay registration's secret, current or retired, when
+    /// the backup has the tables.
+    async fn probe_push_on(
+        tx: &mut SqliteConnection,
+        cipher: Option<&SecretCipher>,
+    ) -> Result<Ciphertext, StoreError> {
+        let exists = sqlx::query_scalar!("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='push_installation')")
+            .fetch_one(&mut *tx).await.map_err(StoreError::database)?;
+        if exists == 0 {
+            return Ok(Ciphertext::None);
+        }
+        let Some(row) = sqlx::query!(r#"SELECT installation_id AS "installation_id!",nonce AS "nonce!",ciphertext AS "ciphertext!" FROM push_installation
+            UNION ALL SELECT installation_id,nonce,ciphertext FROM push_retired_installations LIMIT 1"#)
+            .fetch_optional(&mut *tx).await.map_err(StoreError::database)? else {return Ok(Ciphertext::None)};
+        let envelope = Envelope {
+            nonce: row.nonce,
+            ciphertext: row.ciphertext,
+        };
+        let owner = SecretOwner::PushInstallation(&row.installation_id);
+        Ok(
+            if cipher.is_some_and(|cipher| {
+                cipher
+                    .decrypt(owner, crate::push::FIELD, 1, &envelope)
                     .is_ok()
             }) {
                 Ciphertext::Decrypts
@@ -580,6 +613,14 @@ impl Store {
             .map_err(StoreError::database)?
             .rows_affected();
         sqlx::query!("DELETE FROM ssh_hosts")
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::database)?;
+        sqlx::query!("DELETE FROM push_installation")
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::database)?;
+        sqlx::query!("DELETE FROM push_retired_installations")
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;

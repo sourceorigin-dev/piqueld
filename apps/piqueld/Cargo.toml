@@ -110,6 +110,8 @@ piqueld-store = { workspace = true, features = ["testing"] }
 tokio-tungstenite.workspace = true
 # The `generate_openapi` example, which `just generate` runs.
 piqueld-generated.workspace = true
+# The push relay the push registration tests register with.
+piqueld-relay.workspace = true
 # Names paths like Progenitor names methods.
 heck.workspace = true
 prettyplease.workspace = true

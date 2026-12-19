@@ -50,6 +50,7 @@
 - [Deploying an observability stack](user/operations/observability-stack.md)
 - [Changing daemon settings](user/operations/settings.md)
 - [Updating piqueld](user/operations/updates.md)
+- [Registering with the push relay](user/operations/push-relay.md)
 - [Backups and upgrades](user/operations/backups.md)
 
 # Reference
@@ -88,6 +89,7 @@
 - [Authentication](dev/architecture/authentication.md)
 - [Authorization](dev/architecture/authorization.md)
 - [Agents and MCP](dev/architecture/agents.md)
+- [Push relay](dev/architecture/push-relay.md)
 - [Dashboard](dev/architecture/dashboard.md)
 - [ADR 0001: SQLx SQLite persistence](dev/architecture/adr/0001-sqlx-sqlite.md)
 - [ADR 0002: Cargo builds the dashboard](dev/architecture/adr/0002-cargo-built-dashboard.md)
