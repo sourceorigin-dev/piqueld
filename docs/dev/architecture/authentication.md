@@ -12,7 +12,7 @@ attached to a request. For decisions after sign-in, see
 | A passkey stopped working after an origin change | [Origin and passkeys](#origin-and-passkeys) |
 | The setup link opens on the old host | [Setup steps](#setup-steps) |
 | A socket request unexpectedly asks for credentials | [The host operator](#the-host-operator) |
-| The terminal is waiting for approval | [CLI device login](#cli-device-login) |
+| The terminal or the mobile app is waiting for approval | [Device login](#device-login) |
 | The dashboard asks for sign-in or confirmation again | [Dashboard reauthentication](#dashboard-reauthentication) |
 | A client requests agent access | [OAuth](agents.md#oauth) |
 
@@ -92,15 +92,38 @@ The store keeps the ancestry needed for an explicit
 [cascading revocation](authorization.md#revocation-reaches-what-was-issued),
 even when an intermediate session has already been pruned.
 
-## CLI device login
+## Device login
 
-Match the browser approval to the terminal's pending request. The
-displayed user code identifies the request. Only the terminal has the
+`piquelctl` and the mobile app sign in through the same device login.
+Match the browser approval to the client's pending request. The
+displayed user code identifies the request. Only the client has the
 device code needed to collect the credential. Behind a proxy, several
-terminals can appear to have the same peer address.
+clients can appear to have the same peer address.
+
+A request names its client with `client`, `cli` when absent. Both get
+sessions of kind `cli` under the same rules, told apart only by name,
+`piquelctl` or `piqueld-mobile`. A daemon older than the field ignores
+it, and its start response has no `client`. A mobile client can check
+for that before it is approved as `piquelctl`.
+
+Denying a request grants nothing, so it needs no recent passkey. The
+next poll answers `denied` once and removes the request. A client
+cancels its own request with its device code.
 
 When testing delayed polling, check proof freshness at approval and
 ensure polling can't recreate a revoked session.
+
+### Returning to the mobile app
+
+After a decision on a mobile request, the dashboard opens the fixed
+`DeviceClient::MOBILE_RETURN_URI`. It only wakes the app: it carries no
+credential, code or outcome, and no request can name another address.
+The app still polls the daemon it started with.
+
+The passkey prompt stays in the browser, on the dashboard's origin. A
+native app may use passkeys only for the domains its build lists, which
+can't include every self-hosted daemon. The approver's session stays in
+the browser too.
 
 ### The CLI's credentials file
 
