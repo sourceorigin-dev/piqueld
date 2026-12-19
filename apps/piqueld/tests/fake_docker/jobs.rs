@@ -1074,3 +1074,77 @@ async fn blocked_deployment_runs_no_jobs() {
     );
     assert_eq!(harness.started_jobs().await, [] as [String; 0]);
 }
+
+/// Stopping an environment whose deployment failed with `port_in_use` after
+/// its job ran scales every service down, the job's prerequisites included,
+/// and leaves the deployment failed until a start, whether or not the job
+/// stopped services.
+#[tokio::test]
+async fn a_stopped_busy_port_deployment_scales_down_and_waits_for_a_start() {
+    for stop_service in [true, false] {
+        let harness = ControllerHarness::new().await;
+        let created = harness.apply(manifest(), None).await;
+        harness.finish(&created).await;
+        let id = created.environment_id.clone();
+        let mutation = piqueld::api::Mutation::SetPorts {
+            id: id.clone(),
+            ports: std::num::NonZeroU16::new(2525).into_iter().collect(),
+        };
+        Box::pin(
+            harness
+                .applications()
+                .accept(Daemon, mutation, None, false, None),
+        )
+        .await
+        .expect("the port grant is accepted");
+        let mut holder = harness.observe(&id).await.services[0].clone();
+        holder.name = "elsewhere".into();
+        holder.labels.clear();
+        holder.published = vec![piqueld_core::manifest::ValidatedPublishedPort {
+            published: std::num::NonZeroU16::new(2525).expect("the port is nonzero"),
+            target: std::num::NonZeroU16::new(25).expect("the port is nonzero"),
+        }];
+        let mut next = manifest_with_job_dependencies();
+        next.spec.jobs[0].stop_service = stop_service;
+        next.spec.services[0].ports = vec!["2525:25".parse().expect("the port parses")];
+        harness.docker.hold_jobs.store(true, Ordering::SeqCst);
+        let failed = harness.apply(next, None).await;
+        let conflict = async {
+            harness.wait_for_job_starts(1).await;
+            harness.docker.observed.lock().await.services.push(holder);
+            harness.docker.hold_jobs.store(false, Ordering::SeqCst);
+        };
+        tokio::join!(harness.scan(), conflict);
+        assert_eq!(
+            harness.scan_result(&failed).await,
+            (OperationState::Failed, Some("port_in_use".into()))
+        );
+        let attempt = harness.operation(&failed.id).await.attempt;
+
+        harness
+            .applications()
+            .stop(&id)
+            .await
+            .expect("the stop is accepted");
+        for _ in 0..3 {
+            harness.scan().await;
+            let operation = harness.operation(&failed.id).await;
+            let running = harness
+                .observe(&id)
+                .await
+                .services
+                .iter()
+                .filter(|service| {
+                    service.labels.contains_key(SERVICE_LABEL) && service.replicas > 0
+                })
+                .map(|service| service.labels[SERVICE_LABEL].clone())
+                .collect::<Vec<_>>();
+            assert_eq!(running, [] as [String; 0], "stop_service: {stop_service}");
+            assert_eq!(
+                (operation.state, operation.attempt),
+                (OperationState::Failed, attempt),
+                "the deployment is not retried while stopped"
+            );
+        }
+    }
+}
