@@ -662,7 +662,7 @@ async fn remote_http_rejects_credentials_before_sending() {
             .await
             .expect_err("the apply request fails"),
         anonymous
-            .auth_device_start(None)
+            .auth_device_start(None, piqueld_client::auth::DeviceClient::Cli)
             .await
             .expect_err("the device start request fails"),
         anonymous

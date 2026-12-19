@@ -20,8 +20,12 @@ export const routes = {
   attachVolume: { method: "put", path: "/api/v1/environments/{id}/volumes/{name}" },
   /** `POST /api/v1/auth/device/approve` */
   authDeviceApprove: { method: "post", path: "/api/v1/auth/device/approve" },
+  /** `POST /api/v1/auth/device/cancel` */
+  authDeviceCancel: { method: "post", path: "/api/v1/auth/device/cancel" },
   /** `POST /api/v1/auth/device/confirm` */
   authDeviceConfirm: { method: "post", path: "/api/v1/auth/device/confirm" },
+  /** `POST /api/v1/auth/device/deny` */
+  authDeviceDeny: { method: "post", path: "/api/v1/auth/device/deny" },
   /** `POST /api/v1/auth/device/inspect` */
   authDeviceInspect: { method: "post", path: "/api/v1/auth/device/inspect" },
   /** `POST /api/v1/auth/device/poll` */
