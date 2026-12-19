@@ -200,7 +200,7 @@ test('a service receives telemetry once its environment is granted it', async ({
   expect(environment.telemetry).toBe(true);
 });
 
-test('a service publishes a host port once its environment is granted it', async ({ page, account }) => {
+test('a service publishes a host port once its environment is granted it, and a revoke left mid-request stays revoked', async ({ page, account }) => {
   void account;
   const { app, env } = await apply(page, webManifest('mail'));
   await page.goto(`/dashboard/applications/${app}/services/web`);
@@ -224,6 +224,24 @@ test('a service publishes a host port once its environment is granted it', async
   await expect(ports.getByRole('button', { name: 'Revoke port 2525', exact: true })).toBeVisible();
   const detail = await call(page, 'GET', `environments/${env}/detail`) as Schemas['EnvironmentDetailView'];
   expect(detail.ports?.granted).toEqual([2525]);
+
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route(`**/environments/${env}/ports*`, async route => {
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  await ports.getByRole('button', { name: 'Revoke port 2525', exact: true }).click();
+  await page.locator('a.brand').click();
+  await expect(page).toHaveURL(url => url.pathname === '/dashboard/');
+  const revoked = page.waitForResponse(response => response.url().includes(`/environments/${env}/ports`));
+  release();
+  expect((await revoked).status()).toBe(200);
+  await page.goBack();
+  await expect(ports).toBeVisible();
+  expect(await ports.getByRole('button', { name: 'Revoke port 2525', exact: true }).count()).toBe(0);
+  await expect(ports.getByText('No port is granted', { exact: false })).toBeVisible();
 });
 
 test('a deployed environment stops and starts from its page', async ({ page, account }) => {

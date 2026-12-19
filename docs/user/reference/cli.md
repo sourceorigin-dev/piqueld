@@ -1029,7 +1029,7 @@ Previews only exist for repository-backed applications, whose configuration is
 edited in their repository, so `[spec.previews]` is set there.
 
 `app service rollout` replaces the service's rollout block: an omitted `--order`
-derives the order from the mounts, and an omitted `--monitor-seconds` uses 30
+derives the order, as the manifest reference says, and an omitted `--monitor-seconds` uses 30
 seconds, so running it without flags restores the defaults. `app plan` lists each
 service's effective order and monitor window, and warns when `start-first` is set
 on a service with a writable volume.

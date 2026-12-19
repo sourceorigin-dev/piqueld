@@ -113,7 +113,7 @@ impl ValidatedRollout {
         }
     }
 
-    /// Whether the order is set explicitly or derived from the mounts.
+    /// Whether the order is set explicitly or derived.
     #[must_use]
     pub const fn order_source(&self) -> RolloutOrderSource {
         match self.order {

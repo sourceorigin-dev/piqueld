@@ -12,6 +12,7 @@ use super::super::{confirm, confirm_if, dashboard_context};
 use super::deployments::EnvironmentAction;
 use super::{Draft, EditorContext, editor};
 use crate::environments::{BranchDraft, EnvironmentEdit, NAME_FORM, SOURCE_FORM, SourceDraft};
+use futures_util::future::Either;
 use leptos::prelude::*;
 use leptos_router::NavigateOptions;
 use leptos_router::components::A;
@@ -43,10 +44,17 @@ impl EditorContext {
             .saved
             .with_untracked(|saved| (saved.application.id().to_string(), saved.generation));
         let replayable = change.replayable();
+        let ports = matches!(change, EnvironmentEdit::Ports { .. });
+        let dashboard = self.dashboard.get_value();
         let applied_change = change.clone();
         let send = move |client: Client| {
             let (change, application) = (change.clone(), application.clone());
-            async move { change.send(&client, &application, generation).await }
+            let request = async move { change.send(&client, &application, generation).await };
+            if ports {
+                Either::Left(dashboard.change_ports(request))
+            } else {
+                Either::Right(request)
+            }
         };
         let applied = move |environment: Option<EnvironmentView>| {
             self.saved

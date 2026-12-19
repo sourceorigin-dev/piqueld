@@ -1129,7 +1129,7 @@ shows each rollout's tasks as they are replaced, and how long the service was
 down; so does [`piquelctl`](cli.md) while it waits for a deployment.
 
 Both fields are optional, and an empty or missing block keeps the defaults:
-the order is derived from the mounts (`stop-first` when any volume is mounted
+the order is derived (`stop-first` when any volume is mounted
 writable, the service receives telemetry or it publishes host ports,
 `start-first` otherwise) and the monitor window is 30 seconds. The
 order must be one of the two values above, and `monitor_seconds` must be

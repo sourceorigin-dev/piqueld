@@ -1390,7 +1390,7 @@ fn rollout_fields(form: RwSignal<ServiceForm>) -> AnyView {
                     }}
                 />
                 <datalist id="rollout-orders">
-                    <option value="derived">"Derived from mounts"</option>
+                    <option value="derived">"Derived"</option>
                     <option value="stop-first">"Stop first"</option>
                     <option value="start-first">"Start first"</option>
                 </datalist>

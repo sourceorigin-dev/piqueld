@@ -11435,7 +11435,7 @@ export interface components {
             monitor_seconds: number;
             /** @description Effective update order. */
             order: components["schemas"]["RolloutOrder"];
-            /** @description Whether the order is set explicitly or derived from the mounts. */
+            /** @description Whether the order is set explicitly or derived. */
             order_source: components["schemas"]["RolloutOrderSource"];
             /** @description Logical service name. */
             service: string;

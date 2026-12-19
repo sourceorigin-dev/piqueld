@@ -103,6 +103,9 @@ the environment holds and the ports its services declare.
 
 Select **Revoke** beside a port to withdraw it.
 
+After each change, the card loads the environment's ports again before it
+accepts another one.
+
 ### With piquelctl
 
 ```console

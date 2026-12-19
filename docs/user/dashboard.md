@@ -355,8 +355,8 @@ and scaling, command and arguments, resource limits), **Configuration**
 dependencies, rollout), **Security** (security, host ports, telemetry), and **Logs**. Files lists each
 read-only file's container path, mode, and inline content; files a
 repository-backed manifest reads show their repository path. Startup dependencies list the
-application's other services as checkboxes. Rollout selects an order (derived
-from mounts, stop first, or start first) and an optional monitor window, blank
+application's other services as checkboxes. Rollout selects an order (derived,
+stop first, or start first) and an optional monitor window, blank
 for the 30-second default. Host ports lists each host port the service
 publishes and, when it differs, the container port it forwards to. Telemetry marks the service as the application's
 telemetry receiver. Select **Show** to open a service settings group.

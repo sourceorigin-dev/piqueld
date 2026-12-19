@@ -16918,7 +16918,7 @@
           },
           "order_source": {
             "$ref": "#/components/schemas/RolloutOrderSource",
-            "description": "Whether the order is set explicitly or derived from the mounts."
+            "description": "Whether the order is set explicitly or derived."
           },
           "service": {
             "description": "Logical service name.",
