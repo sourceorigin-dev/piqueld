@@ -4481,7 +4481,7 @@ Options:
 
 Choose what happens when an environment's rollout fails.
 
-A rollout fails when Docker pauses a service update because a new container failed within its monitor window, when a service the rollout waits for doesn't become ready within the convergence timeout, or when a host port it would publish is in use. With `automatic`, piqueld then restores the environment's last successful deployment, like `env restore`; with `manual`, the environment stays degraded until you deploy or restore, or, for a busy port, until piqueld retries once it is free. `default` is automatic for promoted environments and manual for the others. The setting is saved in the environment's `[spec.environments.<name>]` block. Data is never reverted.
+A rollout fails when a new container fails within its monitor window, a service isn't ready within the convergence timeout, or a host port it would publish is in use. `automatic` then restores the last successful deployment, like `env restore`; `manual` leaves the environment degraded until you deploy or restore, or, for a busy port, until piqueld retries once it is free. `default` is automatic for promoted environments and manual for the others. The setting is saved in `[spec.environments.<name>]`. Data is never reverted.
 
 ```text
 piquelctl env rollback [OPTIONS] <APPLICATION> <ENVIRONMENT> <ROLLBACK>
