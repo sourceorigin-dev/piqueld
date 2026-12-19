@@ -26,8 +26,8 @@ impl<D: DockerApi> Controller<D> {
     /// Stops `id`'s services publishing the host ports it is no longer
     /// granted, without waiting for a rollout: a failed deployment never
     /// keeps a revoked port open. Holds the mutation lock throughout, and
-    /// reads the grants and observes the services under it, so no grant
-    /// change or publish falls between them and the withdrawal. Each service
+    /// reads the grants and observes the services under it, so no publish
+    /// falls between them and the withdrawal. Each service
     /// is tried even when an earlier one fails; the first failure is
     /// returned. Runs on full scans and as an environment's deletion ends.
     /// Each change is journaled under `operation_id`.

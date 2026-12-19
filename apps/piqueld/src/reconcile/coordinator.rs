@@ -102,7 +102,10 @@ impl<D: DockerApi> Controller<D> {
                             let id = application.id().clone();
                             let generation = application.application.generation;
                             if full && !health_active.insert(id.clone()) {
-                                health_skipped.insert(id.clone(), (operation.id.clone(), generation));
+                                health_skipped.insert(
+                                    id.clone(),
+                                    (operation.id.clone(), generation, Arc::clone(&failures)),
+                                );
                             } else if full {
                                 health_jobs.push(health(
                                     id.clone(),
@@ -140,11 +143,11 @@ impl<D: DockerApi> Controller<D> {
                 }
                 Some(id) = health_jobs.next(), if !health_jobs.is_empty() => {
                     match health_skipped.remove(&id) {
-                        Some((operation_id, generation)) => health_jobs.push(health(
+                        Some((operation_id, generation, failures)) => health_jobs.push(health(
                             id,
                             operation_id,
                             generation,
-                            ScanFailures::default(),
+                            failures,
                         )),
                         None => {
                             health_active.remove(&id);
@@ -207,9 +210,10 @@ impl<D: DockerApi> Controller<D> {
     }
 
     /// Scans `application` and its discovered `operation` until `token`
-    /// cancels it, reporting a journal failure as a diagnostic, then asks the
-    /// environments it links to to replan when its links changed. Resolves to
-    /// the environment's ID.
+    /// cancels it, reporting a journal failure as a diagnostic. Then asks for
+    /// a full scan when its links changed, so the environments it links to
+    /// replan, or when its port grants changed, so the ports granted while it
+    /// ran are published. Resolves to the environment's ID.
     async fn scan_job(
         &self,
         application: StoredEnvironment,
@@ -217,6 +221,7 @@ impl<D: DockerApi> Controller<D> {
         token: CancellationToken,
         failures: ScanFailures,
     ) -> EnvironmentId {
+        let granted = self.store.granted_ports(application.id()).await.ok();
         if let Err(error) =
             Box::pin(self.scan_application(&application, &operation, &token, &failures)).await
         {
@@ -225,7 +230,9 @@ impl<D: DockerApi> Controller<D> {
                 .report_diagnostic(&failure.diagnostic(), Some(application.id()))
                 .await;
         }
-        if self.relinked(&application).await {
+        if self.relinked(&application).await
+            || self.store.granted_ports(application.id()).await.ok() != granted
+        {
             self.relink.notify_one();
         }
         application.id().clone()

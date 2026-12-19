@@ -558,7 +558,10 @@ publish reads the grants under the mutation lock, so a rollout planned before
 a revocation publishes only the ports still granted. `enforce_ports` reads the
 grants and observes the services under the same lock, so it sees any publish
 that was in flight. When a full scan finds an environment's previous
-enforcement still running, that enforcement runs again once it ends.
+enforcement still running, that enforcement runs again once it ends. A full
+scan also skips an environment whose operation is still running, so when the
+grants changed while it ran, `Controller::scan_job` asks for another full scan
+as it ends, which publishes newly granted ports.
 
 `spec.rs` publishes each one in the endpoint spec as TCP in host mode, never
 through the routing mesh, whose ingress network rewrites the client's address.
