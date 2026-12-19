@@ -17,29 +17,29 @@ impl<D: DockerApi> Controller<D> {
         observed: &ObservedApplication,
     ) -> Result<(), OperationError> {
         let links = Box::pin(self.enforce_links(id, operation_id, observed)).await;
-        let ports = Box::pin(self.enforce_ports(id, operation_id, observed)).await;
+        let ports = Box::pin(self.enforce_ports(id, operation_id)).await;
         links
             .and(ports)
             .and(Box::pin(self.enforce_telemetry(id)).await)
     }
 
     /// Stops `id`'s services publishing the host ports it is no longer
-    /// granted, as `observed` shows them, without waiting for a rollout: a
-    /// failed deployment never keeps a revoked port open. Holds the mutation
-    /// lock throughout and reads the grants under it, so no grant change
-    /// falls between the read and the withdrawal. Each service is tried even
-    /// when an earlier one fails; the first failure is returned. Runs on full
-    /// scans and as an environment's deletion ends. Each change is journaled
-    /// under `operation_id`.
+    /// granted, without waiting for a rollout: a failed deployment never
+    /// keeps a revoked port open. Holds the mutation lock throughout, and
+    /// reads the grants and observes the services under it, so no grant
+    /// change or publish falls between them and the withdrawal. Each service
+    /// is tried even when an earlier one fails; the first failure is
+    /// returned. Runs on full scans and as an environment's deletion ends.
+    /// Each change is journaled under `operation_id`.
     async fn enforce_ports(
         &self,
         id: &EnvironmentId,
         operation_id: &str,
-        observed: &ObservedApplication,
     ) -> Result<(), OperationError> {
         let ownership = self.ownership_labels(id);
         let _guard = self.mutations.lock().await;
         let granted = self.store.granted_ports(id).await?;
+        let observed = self.docker.observe(id).await?;
         let mut withdrawn = Ok(());
         for service in observed.revoked_ports(self.store.instance_id(), id, &granted) {
             let result = self

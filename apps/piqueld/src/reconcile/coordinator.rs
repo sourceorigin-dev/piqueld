@@ -27,8 +27,8 @@ const MAX_TICK: Duration = Duration::from_secs(1);
 impl<D: DockerApi> Controller<D> {
     /// Polls environment futures and discovery concurrently. Full scans run
     /// every `interval`, or every `reconciliation.scan_interval_seconds` in
-    /// effect when `None`, and again as soon as a health refresh one skipped
-    /// ends.
+    /// effect when `None`. A health refresh a full scan finds still running
+    /// runs again for that environment as soon as it ends.
     ///
     /// # Panics
     /// Panics if the scan interval is zero.
@@ -48,7 +48,17 @@ impl<D: DockerApi> Controller<D> {
         let mut jobs = FuturesUnordered::new();
         let mut active = HashMap::new();
         let mut health_active = HashSet::new();
-        let mut health_skipped = HashSet::new();
+        let mut health_skipped = HashMap::new();
+        let health = |id: EnvironmentId, operation_id: String, generation: u64, failures| {
+            let span = tracing::debug_span!(
+                "application_health",
+                environment_id = %id,
+                operation_id = %operation_id,
+                generation,
+            );
+            self.refresh_health(id, operation_id, generation, failures)
+                .instrument(span)
+        };
         let mut health_jobs = FuturesUnordered::new();
         let mut discovery: Option<BoxFuture<'_, Option<Discovered>>> = None;
         let mut tick = wait::ticks(MAX_TICK.min(interval()));
@@ -90,22 +100,16 @@ impl<D: DockerApi> Controller<D> {
                         let failures = ScanFailures::default();
                         for (application, operation) in applications {
                             let id = application.id().clone();
+                            let generation = application.application.generation;
                             if full && !health_active.insert(id.clone()) {
-                                health_skipped.insert(id.clone());
+                                health_skipped.insert(id.clone(), (operation.id.clone(), generation));
                             } else if full {
-                                let span = tracing::debug_span!(
-                                    "application_health",
-                                    environment_id = %id,
-                                    operation_id = %operation.id,
-                                    generation = application.application.generation,
-                                );
-                                let health = self.refresh_health(
+                                health_jobs.push(health(
                                     id.clone(),
                                     operation.id.clone(),
-                                    application.application.generation,
+                                    generation,
                                     Arc::clone(&failures),
-                                );
-                                health_jobs.push(health.instrument(span));
+                                ));
                             }
                             if let Some((current, token)) = active.get(&id) {
                                 let token: &CancellationToken = token;
@@ -135,9 +139,16 @@ impl<D: DockerApi> Controller<D> {
                     }
                 }
                 Some(id) = health_jobs.next(), if !health_jobs.is_empty() => {
-                    health_active.remove(&id);
-                    if health_skipped.remove(&id) {
-                        self.relink.notify_one();
+                    match health_skipped.remove(&id) {
+                        Some((operation_id, generation)) => health_jobs.push(health(
+                            id,
+                            operation_id,
+                            generation,
+                            ScanFailures::default(),
+                        )),
+                        None => {
+                            health_active.remove(&id);
+                        }
                     }
                 }
                 Some(id) = jobs.next(), if !jobs.is_empty() => {
