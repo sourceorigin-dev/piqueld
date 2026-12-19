@@ -82,8 +82,13 @@ impl<D: DockerApi> Controller<D> {
         };
         let mut granted = Vec::new();
         if !environment.delete_intent() {
+            let stopped = self.store.is_stopped(id).await?;
             let prepared = self
-                .rolling_out(&self.store.operation(operation_id).await?, observed)
+                .rolling_out(
+                    &self.store.operation(operation_id).await?,
+                    observed,
+                    stopped,
+                )
                 .await?;
             for target in environment.resolved.into_iter().chain(prepared) {
                 granted.push(self.store.with_links(target, observed).await?);

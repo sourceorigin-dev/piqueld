@@ -429,7 +429,7 @@ impl<D: DockerApi> Controller<D> {
     /// 3. Otherwise plans the latest target against fresh observations: blocked
     ///    plans degrade the environment, converged plans mark it ready, and drift
     ///    after success, a cleared permanent blocker, or a freed host port
-    ///    reopens it; a stopped environment reopens only a promoted one.
+    ///    reopens it; while stopped, a busy-port failure reopens only if promoted.
     ///
     /// Observation failures are recorded as deduplicated diagnostics, not errors.
     async fn scan_latest_operation(
@@ -454,7 +454,7 @@ impl<D: DockerApi> Controller<D> {
         if Self::retry_due(latest) {
             if let Some(operation) = self
                 .store
-                .request_reconcile(application.id(), &latest.id)
+                .request_reconcile(application.id(), &latest.id, true)
                 .await?
             {
                 Box::pin(self.run_operation(&operation, cancellation)).await?;
@@ -534,9 +534,10 @@ impl<D: DockerApi> Controller<D> {
             if running {
                 return Box::pin(self.run_operation(latest, cancellation)).await;
             }
+            let while_stopped = Self::failure(latest) != Some(DiagnosticCode::PortInUse);
             if let Some(operation) = self
                 .store
-                .request_reconcile(application.id(), &latest.id)
+                .request_reconcile(application.id(), &latest.id, while_stopped)
                 .await?
             {
                 Box::pin(self.run_operation(&operation, cancellation)).await?;
@@ -568,15 +569,17 @@ impl<D: DockerApi> Controller<D> {
     /// any, as `observed` shows the runtime. A failed job or a cancellation
     /// ends the deployment once no job container can still be running, and so
     /// does a failure a host port in use causes, or one whose own plan a
-    /// conflict only an operator resolves blocks. While the environment runs,
-    /// a deployment whose job that stops services succeeded stays until it
-    /// continues, as those services would run against data in the new format.
+    /// conflict only an operator resolves blocks. Unless `stopped`, the state
+    /// the caller plans the environment in, a deployment whose job that stops
+    /// services succeeded stays until it continues, as those services would
+    /// run against data in the new format.
     /// Other failures are retried, so restoring the active target meanwhile
     /// would only churn their prerequisites.
     pub(super) async fn rolling_out(
         &self,
         operation: &Operation,
         observed: &piqueld_core::ObservedApplication,
+        stopped: bool,
     ) -> Result<Option<piqueld_core::ResolvedApplication>, StoreError> {
         let Some(prepared) = self.store.prepared_target(&operation.id).await? else {
             return Ok(None);
@@ -586,8 +589,7 @@ impl<D: DockerApi> Controller<D> {
             || (operation.state == OperationState::Failed
                 && (Self::failure(operation) == Some(DiagnosticCode::PortInUse)
                     || self.conflict_blocks(&prepared, observed).await?)
-                && (self.store.is_stopped(&operation.environment_id).await?
-                    || !self.migrated_while_stopped(operation, &prepared).await?));
+                && (stopped || !self.migrated_while_stopped(operation, &prepared).await?));
         let stopping = ended
             && !self
                 .store
@@ -719,7 +721,11 @@ impl<D: DockerApi> Controller<D> {
             return Ok(false);
         }
         if let Some(prepared) = self
-            .rolling_out(&self.store.operation(operation_id).await?, &observed)
+            .rolling_out(
+                &self.store.operation(operation_id).await?,
+                &observed,
+                stopped,
+            )
             .await?
         {
             let prepared = self
