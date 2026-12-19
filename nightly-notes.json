@@ -1,6 +1,53 @@
 [
   {
     "version": {
+      "number": "0.2.0-nightly.20261218T221933",
+      "commit": "473cdb8a8ad6d49f5f2b52f380845864c6aaa4d2",
+      "committed_at_ms": 1797632373000,
+      "channel": "nightly"
+    },
+    "sections": [
+      {
+        "heading": "Highlights",
+        "changes": [
+          "Dashboard address: Administrators can check and change the dashboard address after setup and get a passkey link there.",
+          "DNS providers: Manage named DNS accounts alongside read-only providers configured in piqueld.toml.",
+          "Reliable Git deployments: Pinned commits use less checkout space, and deployments consistently build the intended revision across services and retries.",
+          "Setup checklist: The Overview now shows remaining setup using the same checks as the CLI and API.",
+          "Settings navigation: Installation controls are grouped into clearer tabs, including Networking, Connections and Resources."
+        ]
+      },
+      {
+        "heading": "Breaking changes and upgrading",
+        "changes": [
+          "If piqueld.toml lists DNS providers, run piquelctl dns provider list before upgrading and remove obsolete accounts with piquelctl dns provider delete NAME. Previously ignored accounts will become active, including accounts configured to manage records. If two providers claim a zone, piqueld leaves it unused until the conflict is resolved."
+        ]
+      },
+      {
+        "heading": "Other fixes and performance improvements · 1",
+        "changes": []
+      }
+    ],
+    "changelog": [
+      "feat(api): move the dashboard to another address after setup, with a passkey link there (#1093)",
+      "feat(dns): manage additional providers alongside file-configured accounts (#1100)",
+      "refactor(build): separate working trees from Git checkout (#1094)",
+      "fix(git): fetch pinned commits without cloning the default branch (#1095)",
+      "fix(store): preserve sync requests across operator retries (#1097)",
+      "fix(deploy): pin shared Git branches to the manifest commit (#1098)",
+      "refactor(api): separate GitHub push verification from repository sync (#1099)",
+      "chore: hold the TypeScript client and mobile app to strict checks (#1101)",
+      "feat(client): generate TypeScript operations and paths from the daemon contract (#1102)",
+      "feat(client): expose typed requests and daemon errors to TypeScript callers (#1103)",
+      "feat(ui): show what's left to set up on the Overview, from doctor's checks (#1106)",
+      "feat(api): check certificates, the GitHub App and the webhook hostname in doctor (#1104)",
+      "fix(deploy): restore production builds of docs.piqueld.dev (#1112)",
+      "feat(ui): group installation settings into Networking, Connections and Resources tabs (#1105)",
+      "chore(client): upgrade Progenitor to 0.17.1 (#1115)"
+    ]
+  },
+  {
+    "version": {
       "number": "0.2.0-nightly.20261217T185737",
       "commit": "1beba17d0c103b2f56c177c0f92c800264313dde",
       "committed_at_ms": 1797533857000,
