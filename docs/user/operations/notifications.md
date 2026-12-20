@@ -162,23 +162,24 @@ url_file = "ops-webhook"
 categories = ["build_failures", "deployment_failures", "recovery"]
 ```
 
-Settings you leave out take the defaults of a destination added in the
-dashboard. `categories = []` receives no category, and `applications = []`
-only daemon-wide notifications, while leaving either out receives every
-one. See [the configuration reference](../reference/configuration.md#notification-destinations)
+By default, the destination receives every category except
+`deployment_succeeded` for every application. Set `categories = []` to
+receive nothing or `applications = []` to receive only daemon-wide
+notifications. See [the configuration reference](../reference/configuration.md#notification-destinations)
 for every setting.
 
-piqueld reads the file when it starts, and the destination then shows on
-the **Notifications** page as **Set in the configuration file**. Test it
-there as any other. The dashboard and `piquelctl` can't change it: edit the
-file and restart piqueld.
+On **Notifications**, destinations from the configuration file appear as
+**Read-only**. Run `piquelctl notification test ops` to send a test. To
+change the destination, edit the file and restart piqueld.
 
-A destination you saved in the dashboard under the same name is kept, but
-receives nothing while the file declares one. Its row reads **Set in the
-configuration file, over a saved destination**, and **Delete saved**, or
-`piquelctl notification delete ops`, deletes it. Once you remove the
-destination from the file and restart, the saved one receives again, from
-the next event on.
+If you already saved a destination with the same name, its row says
+**Configuration file overrides a saved destination**. Only the destination
+in the file receives notifications. Remove it from the file and restart
+piqueld to resume sending to the saved one from the next event onward.
+
+To permanently delete the saved copy while the file still overrides it,
+run `piquelctl notification delete ops`. The destination in the file
+stays active.
 
 ## Read the delivery history
 

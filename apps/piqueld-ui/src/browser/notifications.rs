@@ -95,17 +95,17 @@ fn Destinations(
         let name = destination.name.to_string();
         let (test, remove) = (name.clone(), name.clone());
         let settings = destination.settings.clone();
-        let (configured, stored) = (destination.configured, destination.overrides_stored);
-        let source = match (configured, stored) {
-            (false, _) => None,
-            (true, false) => Some("Set in the configuration file"),
-            (true, true) => Some("Set in the configuration file, over a saved destination"),
+        let configured = destination.configured;
+        let source = if destination.overrides_stored {
+            "Configuration file overrides a saved destination"
+        } else {
+            "Configuration file"
         };
         view! {
             <tr>
                 <td>
                     <strong>{name.clone()}</strong>
-                    {source.map(|source| view! { <div class="muted">{source}</div> })}
+                    {configured.then(|| view! { <div class="muted">{source}</div> })}
                 </td>
                 <td>{settings.kind.to_string()}</td>
                 <td>
@@ -126,7 +126,8 @@ fn Destinations(
                     }}
                 </td>
                 <td class="actions">
-                    <Show when={move || manage.get()}>
+                    {configured.then(|| Tone::Neutral.badge("Read-only"))}
+                    <Show when={move || !configured && manage.get()}>
                         <span class="btn-group btn-group-end">
                             <button
                                 type="button"
@@ -153,25 +154,17 @@ fn Destinations(
                             >
                                 "Test"
                             </button>
-                            {(!configured)
-                                .then(|| {
-                                    view! {
-                                <button
-                                    type="button"
-                                    class="btn btn-sm"
-                                    disabled={move || outcome.busy.get()}
-                                    on:click={
-                                        let destination = destination.clone();
-                                        move |_| edit(Some(destination.clone()))
-                                    }
-                                >
-                                    "Edit"
-                                </button>
-                                    }
-                                })}
-                            {(!configured || stored)
-                                .then(|| {
-                                    view! {
+                            <button
+                                type="button"
+                                class="btn btn-sm"
+                                disabled={move || outcome.busy.get()}
+                                on:click={
+                                    let destination = destination.clone();
+                                    move |_| edit(Some(destination.clone()))
+                                }
+                            >
+                                "Edit"
+                            </button>
                             <button
                                 type="button"
                                 class="btn btn-ghost btn-sm"
@@ -179,15 +172,9 @@ fn Destinations(
                                 on:click={
                                     let name = remove.clone();
                                     move |_| {
-                                        let message = if configured {
-                                            format!(
-                                                "Delete the destination saved as {name}? The configuration file's stays in use.",
-                                            )
-                                        } else {
-                                            format!(
-                                                "Delete {name}? Its pending deliveries are cancelled.",
-                                            )
-                                        };
+                                        let message = format!(
+                                            "Delete {name}? Its pending deliveries are cancelled.",
+                                        );
                                         let name = name.clone();
                                         confirm("Delete destination", message, move || {
                                             outcome.run(
@@ -203,10 +190,8 @@ fn Destinations(
                                     }
                                 }
                             >
-                                {if configured { "Delete saved" } else { "Delete" }}
+                                "Delete"
                             </button>
-                                    }
-                                })}
                         </span>
                     </Show>
                 </td>

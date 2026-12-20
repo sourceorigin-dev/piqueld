@@ -763,17 +763,19 @@ status, and [managing DNS records](../networking/dns-records.md) for DNS.
 Each `[[notifications.destinations]]` table declares a
 [notification destination](../operations/notifications.md). Its webhook URL
 is read from `url_file`, a credential file, when piqueld starts, and stored
-encrypted like a destination added in the dashboard.
+encrypted like a destination added in the dashboard. Choose a name of
+1–63 lowercase letters, digits or hyphens. Start with a letter and end
+with a letter or digit.
 
 ```toml
 [[notifications.destinations]]
-name = "ops"                         # 1–64 lowercase letters, digits and dashes
+name = "ops"
 kind = "discord"                     # json (default), discord or slack
 url_file = "ops-webhook"             # HTTPS, or HTTP to a loopback address
 enabled = true                       # optional, true by default
 categories = ["build_failures", "deployment_failures", "recovery"]
 messages = { build_failures = "<@&123456789>" } # optional, by category
-applications = ["app-0193c2…"]       # optional, by ID; every application by default
+# applications = ["<application-id>"] # optional, replace with a full application ID
 previews = false                     # optional, false by default
 ```
 

@@ -240,9 +240,10 @@ with a file pin, use `settings.ingress.private.services.oauth_client_id`,
 `oauth_client_secret_file` and `tag` together.
 
 [Notification destinations](../operations/notifications.md) are
-`settings.notifications.destinations`. Each webhook URL goes in `url_file`,
-which systemd passes to the daemon as the `notification-<name>` credential,
-so it never enters the Nix store. Options left null keep the daemon's
+`settings.notifications.destinations`. Keep each webhook URL in a file
+outside the Nix store. Set `url_file` to its absolute path. systemd passes
+the file to the daemon as the `notification-<name>` credential.
+Options left null keep the daemon's
 defaults, and an empty list declares none, leaving destinations to the
 dashboard and `piquelctl notification`:
 
