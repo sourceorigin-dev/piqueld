@@ -395,7 +395,7 @@ Text sent with each notification of the category `<category>`, such as a Discord
 
 Type: string. Required.
 
-Its unique name: 1–64 lowercase letters, digits and dashes.
+Its unique name: 1–63 lowercase letters, digits and dashes, starting with a letter and ending with a letter or digit.
 
 ### `notifications.destinations[].previews`
 

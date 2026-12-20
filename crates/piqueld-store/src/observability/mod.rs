@@ -17,6 +17,7 @@ pub use notifications::RetryError;
 /// disabled, changed or deleted.
 pub(crate) const DESTINATION_CHANGED: &str = "The destination was disabled, changed or deleted";
 use destinations::DestinationRow;
+pub(crate) use destinations::FileReceiver;
 use piqueld_core::EventKind;
 use sqlx::SqliteConnection;
 

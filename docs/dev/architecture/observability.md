@@ -296,15 +296,24 @@ These are current samples; piqueld does not persist a resource time series.
 
 ## Notifications
 
-Notifications go to destinations: webhooks stored in the database and managed
+Notifications go to webhooks declared in the configuration file or saved
 through the API, `piquelctl notification`, or the dashboard. See the user
 guide's [notifications](../../user/operations/notifications.md) for what a
 destination receives and how to set one up.
 
 Listing destinations needs `system:read` or `notifications:manage`, and
-changing them `notifications:manage`. URLs are credentials: they are stored encrypted with
-the [secret master key](../../user/reference/configuration.md#secret-storage) and never returned,
-and lost-key recovery deletes the destinations. Deliveries go straight to the
+changing them `notifications:manage`. URLs are never returned. Lost-key
+recovery deletes saved destinations whose URLs were encrypted with the
+[secret master key](../../user/reference/configuration.md#secret-storage).
+
+A file destination takes precedence by name, even when disabled. Its URL
+and rules live in memory. SQLite keeps a fingerprint of the receiver
+(name, kind and URL), a fingerprint of the rules, timestamps and the last
+excluded event per category. A changed receiver or removed pin detaches
+its deliveries. Unpinning advances the saved destination's category
+cursors past existing events before it resumes.
+
+Deliveries go straight to the
 destination. They never follow redirects or use a proxy set in the
 environment (`HTTPS_PROXY`), which would see the URL.
 

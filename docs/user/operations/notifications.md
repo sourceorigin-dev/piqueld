@@ -20,7 +20,8 @@ fails, a service degrades, or someone gains administrator access.
 ## Add a destination
 
 The webhook URL is a credential: anyone who has it can post to your channel.
-piqueld stores it encrypted, and never shows it again.
+piqueld never shows it again. It encrypts URLs you save through the
+dashboard, CLI or API. A URL read from a credential file stays in memory.
 
 Destinations belong to the whole installation, not to an application, so the
 manifest can't set them: use the dashboard or `piquelctl`, or
@@ -297,5 +298,6 @@ When you write the receiver:
   failure can't be sent again once its problem has been resolved, and a
   recovery can't once the problem has come back.
 - **Destinations disappeared.** Recovering a lost
-  [secret key](../reference/configuration.md#secret-storage) deletes them,
-  since their URLs were encrypted with it. Add them again.
+  [secret key](../reference/configuration.md#secret-storage) deletes stored
+  destinations. Add them again. Destinations in the configuration file and
+  their pending deliveries stay in place.

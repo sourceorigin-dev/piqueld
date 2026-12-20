@@ -140,6 +140,7 @@ pub(super) async fn destinations(
 }
 /// Creates or replaces a notification destination.
 ///
+/// A name declared in the configuration file returns 409 `integration_pinned`.
 /// Creating one requires `url`; omitted, an existing destination keeps its
 /// URL. A new URL or kind makes it a new receiver: its pending deliveries are
 /// cancelled, and recoveries of failures it was sent before are not sent.
@@ -148,7 +149,7 @@ pub(super) async fn destinations(
 /// Invalid URLs fail with 400 `destination_url_invalid`, a missing one with
 /// `destination_url_required`, and unknown applications with
 /// `destination_application_unknown`.
-#[utoipa::path(put,path="/api/v1/notifications/destinations/{name}",operation_id="putNotificationDestination",params(("name"=String,Path)),request_body=DestinationRequest,responses((status=200,body=Envelope<NotificationDestination>),ApiErrors<400, 415, 503>))]
+#[utoipa::path(put,path="/api/v1/notifications/destinations/{name}",operation_id="putNotificationDestination",params(("name"=String,Path)),request_body=DestinationRequest,responses((status=200,body=Envelope<NotificationDestination>),ApiErrors<400, 409, 415, 503>))]
 pub(super) async fn put_destination(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,
@@ -160,9 +161,11 @@ pub(super) async fn put_destination(
         .put_notification_destination(audited.author(&identity), &name, request)
         .await?))
 }
-/// Deletes a notification destination.
+/// Deletes a saved notification destination.
 ///
-/// Cancels its pending deliveries; delivery history keeps its name.
+/// Cancels its pending deliveries. Delivery history keeps its name.
+/// A destination declared in the configuration file stays active even
+/// when this deletes a saved destination of the same name.
 #[utoipa::path(delete,path="/api/v1/notifications/destinations/{name}",operation_id="deleteNotificationDestination",params(("name"=String,Path)),responses((status=200,body=Envelope<bool>),ApiErrors<400, 404, 503>))]
 pub(super) async fn delete_destination(
     State(state): State<ApiState>,

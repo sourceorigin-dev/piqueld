@@ -2751,7 +2751,8 @@ export interface paths {
         get?: never;
         /**
          * Creates or replaces a notification destination.
-         * @description Creating one requires `url`; omitted, an existing destination keeps its
+         * @description A name declared in the configuration file returns 409 `integration_pinned`.
+         *     Creating one requires `url`; omitted, an existing destination keeps its
          *     URL. A new URL or kind makes it a new receiver: its pending deliveries are
          *     cancelled, and recoveries of failures it was sent before are not sent.
          *     Disabling it or removing a category cancels the pending deliveries
@@ -2763,8 +2764,10 @@ export interface paths {
         put: operations["putNotificationDestination"];
         post?: never;
         /**
-         * Deletes a notification destination.
-         * @description Cancels its pending deliveries; delivery history keeps its name.
+         * Deletes a saved notification destination.
+         * @description Cancels its pending deliveries. Delivery history keeps its name.
+         *     A destination declared in the configuration file stays active even
+         *     when this deletes a saved destination of the same name.
          */
         delete: operations["deleteNotificationDestination"];
         options?: never;
@@ -3657,8 +3660,9 @@ export interface paths {
         put?: never;
         /**
          * Recovers from a lost secret master key.
-         * @description Discards stored and generated secrets, notification destinations, stored DNS
-         *     providers and Cloudflare Tunnel credentials. Disconnects the GitHub App and
+         * @description Discards stored and generated secrets, stored notification destinations,
+         *     stored DNS providers and Cloudflare Tunnel credentials. File destinations
+         *     keep their pending deliveries. Disconnects the GitHub App and
          *     stored Tailscale Services OAuth client. Keeps running services and route mode.
          *     While encrypted values exist, the key must be missing, the wrong length or
          *     unable to decrypt any value (409 otherwise). An unreadable key returns 503
@@ -26829,6 +26833,15 @@ export interface operations {
             };
             /** @description The request body stopped arriving */
             408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

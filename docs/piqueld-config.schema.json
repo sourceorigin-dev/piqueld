@@ -230,7 +230,7 @@
           "type": "object"
         },
         "name": {
-          "description": "Its unique name: 1–64 lowercase letters, digits and dashes.",
+          "description": "Its unique name: 1–63 lowercase letters, digits and dashes,\nstarting with a letter and ending with a letter or digit.",
           "type": "string"
         },
         "previews": {

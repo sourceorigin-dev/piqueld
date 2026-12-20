@@ -623,7 +623,7 @@ needs `system:operate` and a
 which `piquelctl` asks you to confirm in a browser and API tokens never have.
 Run it as the host operator, with `sudo` on the host, to skip both.
 Names, generations, file references and deployment history remain; discarded
-versions are marked unavailable. [Notification destinations](../operations/notifications.md),
+versions are marked unavailable. Stored [notification destinations](../operations/notifications.md),
 whose URLs are encrypted with the same key, are deleted, and so are the DNS provider
 accounts piqueld stores, whose credentials are; create them again. Those in the
 configuration file stay. The [GitHub App](../applications/github.md), whose private key
@@ -762,8 +762,9 @@ status, and [managing DNS records](../networking/dns-records.md) for DNS.
 
 Each `[[notifications.destinations]]` table declares a
 [notification destination](../operations/notifications.md). Its webhook URL
-is read from `url_file`, a credential file, when piqueld starts, and stored
-encrypted like a destination added in the dashboard. Choose a name of
+comes from the credential file `url_file`. piqueld reads it at startup
+and keeps it in memory. Back up the credential file separately.
+Choose a name of
 1–63 lowercase letters, digits or hyphens. Start with a letter and end
 with a letter or digit.
 
@@ -782,8 +783,7 @@ previews = false                     # optional, false by default
 Leaving out `categories` receives every category but
 `deployment_succeeded`. Leaving out `applications` receives every
 application, and `applications = []` only daemon-wide notifications. An
-application ID that doesn't exist when piqueld starts is left out, with a
-warning in its log.
+application ID matches only events for that application.
 
 Each table pins the destination of its name. The API refuses to change it
 with 409 `integration_pinned`. A destination of the same name stored through

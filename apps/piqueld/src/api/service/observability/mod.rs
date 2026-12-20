@@ -343,32 +343,6 @@ impl ApplicationService {
             .put_notification_destination(author, name, request)
             .await?)
     }
-    /// Stores the notification destinations the configuration file
-    /// declares, in place of those it declared before. A failure, such as
-    /// a lost master key, is logged, and the destinations stored before
-    /// stay in use.
-    pub(crate) async fn configure_notification_destinations(
-        &self,
-        config: &piqueld_config::NotificationsConfig,
-    ) {
-        let destinations = (config.destinations.iter())
-            .map(|destination| piqueld_store::ConfiguredDestination {
-                name: destination.name.clone(),
-                settings: destination.settings.clone(),
-                url: zeroize::Zeroizing::new(destination.url.expose().to_owned()),
-            })
-            .collect();
-        if let Err(error) = (self.store)
-            .configure_notification_destinations(destinations)
-            .await
-        {
-            log_error!(
-                ERROR,
-                error,
-                "could not store the configured notification destinations"
-            );
-        }
-    }
     /// Deletes a notification destination set through the API, even one a
     /// configured destination takes the place of.
     /// # Errors

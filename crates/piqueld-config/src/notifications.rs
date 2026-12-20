@@ -69,7 +69,8 @@ pub struct DestinationConfig {
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct RawDestinationConfig {
-    /// Its unique name: 1–64 lowercase letters, digits and dashes.
+    /// Its unique name: 1–63 lowercase letters, digits and dashes,
+    /// starting with a letter and ending with a letter or digit.
     #[schema(value_type = String)]
     name: DestinationName,
     /// Payload format: `json`, `discord` or `slack`.

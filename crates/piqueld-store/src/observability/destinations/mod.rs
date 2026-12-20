@@ -1,7 +1,9 @@
 //! Notification destinations: where notifications go, what each receives,
-//! and its URL, encrypted with the secret master key.
+//! and the webhook URL read from the host or decrypted from storage.
+mod file;
 use crate::secrets::{Envelope, SecretCipher, SecretOwner};
 use crate::{Actor, Author, SecurityEvent, Store, StoreError, new_id, now_ms};
+pub(crate) use file::FileReceiver;
 use piqueld_core::{
     ApplicationId,
     access::{GlobalPermission, Permission},
@@ -11,7 +13,7 @@ use piqueld_core::{
     },
 };
 use sqlx::SqliteConnection;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use zeroize::Zeroizing;
 
 /// A destination change refused before anything is stored.
@@ -37,8 +39,7 @@ struct WebhookUrl(Zeroizing<String>);
 
 impl WebhookUrl {
     /// Checks `url`, see [`WebhookUrl`].
-    fn parse(url: String) -> Result<Self, DestinationError> {
-        let url = Zeroizing::new(url);
+    fn parse(url: Zeroizing<String>) -> Result<Self, DestinationError> {
         if DestinationRequest::accepts_url(&url) {
             Ok(Self(url))
         } else {
@@ -47,17 +48,23 @@ impl WebhookUrl {
     }
 }
 
-/// A destination as a delivery uses it: its URL still encrypted, see
+/// A destination as a delivery uses it. For its URL see
 /// [`Store::destination_url`].
 pub struct DestinationRow {
-    /// Stable identity; a new URL or kind keeps it but detaches deliveries.
-    id: String,
     /// Payload format.
     pub kind: DestinationKind,
     /// The text of the delivery's category, sent with it.
     pub message: Option<String>,
-    /// Encrypted URL.
-    envelope: Envelope,
+    /// Source of the credential.
+    url: DeliveryUrl,
+}
+
+/// A saved credential or a copy of the one read from the host.
+enum DeliveryUrl {
+    /// The destination ID authenticates the ciphertext.
+    Stored(String, Envelope),
+    /// Read at startup.
+    File(Zeroizing<String>),
 }
 
 impl DestinationRow {
@@ -70,23 +77,11 @@ impl DestinationRow {
         ciphertext: Vec<u8>,
     ) -> Result<Self, StoreError> {
         Ok(Self {
-            id,
             kind: DestinationKind::parse(kind).ok_or(StoreError::Corrupt)?,
             message,
-            envelope: Envelope { nonce, ciphertext },
+            url: DeliveryUrl::Stored(id, Envelope { nonce, ciphertext }),
         })
     }
-}
-
-/// A destination row as listed.
-struct ListedRow {
-    /// Destination ID.
-    id: String,
-    /// Whether a destination set through the API has its name: for a
-    /// configured row, the one it takes the place of.
-    overrides: bool,
-    /// The destination.
-    destination: NotificationDestination,
 }
 
 /// A destination the configuration file declares, see
@@ -190,9 +185,7 @@ const MANAGE: Permission = Permission::Global(GlobalPermission::NotificationsMan
 
 impl Store {
     /// Lists every destination by name, without URLs, leaving out
-    /// categories this version does not know, read in one snapshot. A
-    /// destination the configuration file declares takes the place of one
-    /// of the same name set through the API.
+    /// categories this version does not know, read in one snapshot.
     ///
     /// # Errors
     /// Returns storage errors.
@@ -200,34 +193,9 @@ impl Store {
         &self,
     ) -> Result<Vec<NotificationDestination>, StoreError> {
         let mut tx = self.snapshot().await?;
-        let all = Self::destinations_in(&mut tx).await?;
-        let configured: BTreeSet<_> = (all.iter())
-            .filter(|row| row.destination.configured)
-            .map(|row| row.destination.name.clone())
-            .collect();
-        Ok(all
-            .into_iter()
-            .filter_map(|row| {
-                let mut destination = row.destination;
-                let shadowed = configured.contains(&destination.name);
-                if destination.configured {
-                    destination.overrides_stored = row.overrides;
-                    Some(destination)
-                } else {
-                    (!shadowed).then_some(destination)
-                }
-            })
-            .collect())
-    }
-
-    /// Every destination row, configured or not, read in `tx`. Configured
-    /// rows come after the stored one of the same name.
-    async fn destinations_in(tx: &mut SqliteConnection) -> Result<Vec<ListedRow>, StoreError> {
         let rows = sqlx::query!(
-            "SELECT id AS \"id!\",name,configured,kind,enabled,all_applications,previews,created_at_ms,updated_at_ms,
-            EXISTS (SELECT 1 FROM notification_destinations s
-                WHERE s.name=d.name AND s.configured=0) AS \"overrides!: bool\"
-            FROM notification_destinations d ORDER BY name,configured"
+            "SELECT id AS \"id!\",name,kind,enabled,all_applications,previews,created_at_ms,updated_at_ms
+            FROM notification_destinations"
         )
         .fetch_all(&mut *tx)
         .await
@@ -244,7 +212,8 @@ impl Store {
         .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        rows.into_iter()
+        let mut destinations = rows
+            .into_iter()
             .map(|row| {
                 let categories = categories
                     .iter()
@@ -276,10 +245,11 @@ impl Store {
                             .collect::<Result<_, _>>()?,
                     )
                 };
-                Ok(ListedRow {
-                    id: row.id,
-                    overrides: row.overrides,
-                    destination: NotificationDestination {
+                Ok((
+                    row.name.clone(),
+                    NotificationDestination {
+                        configured: false,
+                        overrides_stored: false,
                         name: DestinationName::parse(row.name).map_err(StoreError::corrupt)?,
                         settings: DestinationSettings {
                             kind: DestinationKind::parse(&row.kind).ok_or(StoreError::Corrupt)?,
@@ -288,14 +258,18 @@ impl Store {
                             applications,
                             previews: row.previews != 0,
                         },
-                        configured: row.configured != 0,
-                        overrides_stored: false,
                         created_at_ms: row.created_at_ms,
                         updated_at_ms: row.updated_at_ms,
                     },
-                })
+                ))
             })
-            .collect()
+            .collect::<Result<BTreeMap<_, _>, StoreError>>()?;
+        for (name, receiver) in self.file_receivers.iter() {
+            let mut destination = receiver.destination.clone();
+            destination.overrides_stored = destinations.contains_key(name);
+            destinations.insert(name.clone(), destination);
+        }
+        Ok(destinations.into_values().collect())
     }
 
     /// Creates or replaces the destination `name`, which the author's actor needs
@@ -314,7 +288,11 @@ impl Store {
         name: &DestinationName,
         request: DestinationRequest,
     ) -> Result<NotificationDestination, StoreError> {
-        let url = request.url.map(WebhookUrl::parse).transpose()?;
+        let url = request
+            .url
+            .map(Zeroizing::new)
+            .map(WebhookUrl::parse)
+            .transpose()?;
         let settings = request.settings;
         let author = author.into();
         let actor = author.actor;
@@ -322,148 +300,43 @@ impl Store {
         actor.require_on(&mut tx, MANAGE, None).await?;
         if let ApplicationSelection::Only(applications) = &settings.applications {
             for application in applications {
-                if !Self::application_exists(&mut tx, application).await? {
-                    return Err(DestinationError::UnknownApplication(application.clone()).into());
-                }
+                let id = application.as_str();
+                sqlx::query_scalar!(
+                    "SELECT 1 AS \"found!: i64\" FROM applications WHERE id=?1",
+                    id
+                )
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(StoreError::database)?
+                .ok_or_else(|| DestinationError::UnknownApplication(application.clone()))?;
             }
         }
         let saved = self
-            .write_destination(&mut tx, actor, name, false, &settings, url.as_ref())
+            .save_destination(&mut tx, name, &settings, url.as_ref())
             .await?;
-        let change = saved.audit_change(name, &settings);
-        author
-            .commit_recorded(tx, Some(&change), (None, None))
-            .await?;
-        Ok(NotificationDestination {
-            name: name.clone(),
-            settings,
-            configured: false,
-            overrides_stored: false,
-            created_at_ms: saved.created_at_ms,
-            updated_at_ms: saved.updated_at_ms,
-        })
-    }
-
-    /// Whether the application `id` exists.
-    async fn application_exists(
-        tx: &mut SqliteConnection,
-        id: &ApplicationId,
-    ) -> Result<bool, StoreError> {
-        let id = id.as_str();
-        sqlx::query_scalar!(
-            "SELECT 1 AS \"found!: i64\" FROM applications WHERE id=?1",
-            id
-        )
-        .fetch_optional(&mut *tx)
-        .await
-        .map(|found| found.is_some())
-        .map_err(StoreError::database)
-    }
-
-    /// Saves the destination row of `name`, `configured` or set through the
-    /// API, settles its deliveries and rules, and records the security
-    /// event of the change by `actor`.
-    async fn write_destination(
-        &self,
-        tx: &mut SqliteConnection,
-        actor: Actor<'_>,
-        name: &DestinationName,
-        configured: bool,
-        settings: &DestinationSettings,
-        url: Option<&WebhookUrl>,
-    ) -> Result<SavedDestination, StoreError> {
-        let saved = self
-            .save_destination(tx, name, configured, settings, url)
-            .await?;
-        Self::settle_deliveries(tx, &saved, settings).await?;
-        let file = if configured {
-            " in the configuration file"
-        } else {
-            ""
-        };
-        let message = format!("Notification destination {name} was {}{file}", saved.change);
+        Self::settle_deliveries(&mut tx, &saved, &settings).await?;
+        let message = format!("Notification destination {name} was {}", saved.change);
         Self::security_event_on(
-            tx,
+            &mut tx,
             SecurityEvent::DestinationChanged,
             None,
             &message,
             actor.attribution(),
         )
         .await?;
-        Self::save_rules(tx, &saved, settings).await?;
-        Ok(saved)
-    }
-
-    /// Stores the destinations the configuration file declares, as the
-    /// daemon, in place of those it declared before: each takes the place
-    /// of a destination of its name set through the API, which is kept,
-    /// and receives again once the file no longer declares it. Selected
-    /// applications that don't exist are left out. Writes, and audits,
-    /// only what changed.
-    ///
-    /// # Errors
-    /// Returns secret storage or database errors.
-    pub async fn configure_notification_destinations(
-        &self,
-        destinations: Vec<ConfiguredDestination>,
-    ) -> Result<(), StoreError> {
-        let author = Author::from(Actor::Daemon);
-        let mut tx = self.begin_immediate().await?;
-        let existing = Self::destinations_in(&mut tx).await?;
-        let declared: BTreeSet<_> = destinations.iter().map(|d| d.name.clone()).collect();
-        let mut changes = Vec::new();
-        for ConfiguredDestination {
-            name,
-            mut settings,
-            url,
-        } in destinations
-        {
-            if let ApplicationSelection::Only(applications) = &mut settings.applications {
-                let mut kept = BTreeSet::new();
-                for application in std::mem::take(applications) {
-                    if Self::application_exists(&mut tx, &application).await? {
-                        kept.insert(application);
-                    } else {
-                        tracing::warn!(destination = %name, %application, "a configured notification destination selects an application that doesn't exist");
-                    }
-                }
-                *applications = kept;
-            }
-            let url = WebhookUrl::parse(url.to_string())?;
-            let current = (existing.iter())
-                .find(|row| row.destination.configured && row.destination.name == name);
-            if let Some(current) = current
-                && current.destination.settings == settings
-                && self.destination_url_is(&current.id, &url, &mut tx).await
-            {
-                continue;
-            }
-            let saved = self
-                .write_destination(&mut tx, Actor::Daemon, &name, true, &settings, Some(&url))
-                .await?;
-            if saved.change == DestinationChange::Created
-                && let Some(stored) = (existing.iter())
-                    .find(|row| !row.destination.configured && row.destination.name == name)
-            {
-                Self::cancel_deliveries(&mut tx, &stored.id, Cancel::All, saved.updated_at_ms)
-                    .await?;
-            }
-            changes.push(saved.audit_change(&name, &settings));
-        }
-        for row in existing.iter().filter(|row| row.destination.configured) {
-            let name = &row.destination.name;
-            if declared.contains(name) {
-                continue;
-            }
-            changes.push(Self::remove_destination(&mut tx, Actor::Daemon, name, &row.id).await?);
-            Self::restart_rules(&mut tx, name).await?;
-        }
-        if changes.is_empty() {
-            return Ok(());
-        }
+        Self::save_rules(&mut tx, &saved, &settings).await?;
+        let change = saved.audit_change(name, &settings);
         author
-            .commit_recorded(tx, Some(&changes.join("; ")), (None, None))
-            .await
+            .commit_recorded(tx, Some(&change), (None, None))
+            .await?;
+        Ok(NotificationDestination {
+            configured: false,
+            overrides_stored: false,
+            name: name.clone(),
+            settings,
+            created_at_ms: saved.created_at_ms,
+            updated_at_ms: saved.updated_at_ms,
+        })
     }
 
     /// Inserts or updates the destination row of `name`, encrypting `url`
@@ -472,16 +345,14 @@ impl Store {
         &self,
         tx: &mut SqliteConnection,
         name: &DestinationName,
-        configured: bool,
         settings: &DestinationSettings,
         url: Option<&WebhookUrl>,
     ) -> Result<SavedDestination, StoreError> {
         let name = name.as_str();
         let existing = sqlx::query!(
             "SELECT id AS \"id!\",kind,enabled,nonce,ciphertext,created_at_ms
-            FROM notification_destinations WHERE name=?1 AND configured=?2",
+            FROM notification_destinations WHERE name=?1",
             name,
-            configured,
         )
         .fetch_optional(&mut *tx)
         .await
@@ -501,8 +372,8 @@ impl Store {
             let id = new_id("destination");
             let envelope = Self::encrypt_url(cipher, &id, url)?;
             sqlx::query!(
-                "INSERT INTO notification_destinations(id,name,configured,kind,enabled,nonce,ciphertext,all_applications,previews,created_at_ms,updated_at_ms)
-                VALUES(?1,?2,?10,?3,?4,?5,?6,?7,?8,?9,?9)",
+                "INSERT INTO notification_destinations(id,name,kind,enabled,nonce,ciphertext,all_applications,previews,created_at_ms,updated_at_ms)
+                VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?9)",
                 id,
                 name,
                 kind,
@@ -512,7 +383,6 @@ impl Store {
                 all_applications,
                 previews,
                 now,
-                configured,
             )
             .execute(&mut *tx)
             .await
@@ -700,93 +570,32 @@ impl Store {
         actor.require_on(&mut tx, MANAGE, None).await?;
         let name_str = name.as_str();
         let id = sqlx::query_scalar!(
-            "SELECT id AS \"id!\" FROM notification_destinations WHERE name=?1 AND configured=0",
+            "SELECT id AS \"id!\" FROM notification_destinations WHERE name=?1",
             name_str,
         )
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::database)?
         .ok_or(StoreError::NotFound)?;
-        let change = Self::remove_destination(&mut tx, actor, name, &id).await?;
-        author
-            .commit_recorded(tx, Some(&change), (None, None))
-            .await?;
-        Ok(())
-    }
-
-    /// Deletes the destination row `id`, named `name`, cancelling its
-    /// pending deliveries, and records the security event of its deletion
-    /// by `actor`. Returns the change for the audit trail.
-    async fn remove_destination(
-        tx: &mut SqliteConnection,
-        actor: Actor<'_>,
-        name: &DestinationName,
-        id: &str,
-    ) -> Result<String, StoreError> {
-        Self::cancel_deliveries(tx, id, Cancel::All, now_ms()).await?;
+        Self::cancel_deliveries(&mut tx, &id, Cancel::All, now_ms()).await?;
         sqlx::query!("DELETE FROM notification_destinations WHERE id=?1", id)
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
         let message = format!("Notification destination {name} was deleted");
         Self::security_event_on(
-            tx,
+            &mut tx,
             SecurityEvent::DestinationChanged,
             None,
             &message,
             actor.attribution(),
         )
         .await?;
-        Ok(format!("destination {:?} {id} deleted", name.as_str()))
-    }
-
-    /// Starts every category of the destination `name` set through the API
-    /// after the latest event, as it receives again once a configured one
-    /// no longer takes its place.
-    async fn restart_rules(
-        tx: &mut SqliteConnection,
-        name: &DestinationName,
-    ) -> Result<(), StoreError> {
-        let name = name.as_str();
-        sqlx::query!(
-            "UPDATE notification_destination_categories
-            SET after_event_id=(SELECT COALESCE(MAX(id),0) FROM events)
-            WHERE destination_id IN (SELECT id FROM notification_destinations WHERE name=?1 AND configured=0)",
-            name,
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(StoreError::database)?;
+        let change = format!("destination {:?} {id} deleted", name.as_str());
+        author
+            .commit_recorded(tx, Some(&change), (None, None))
+            .await?;
         Ok(())
-    }
-
-    /// Whether the destination row `id` has the URL `url`.
-    async fn destination_url_is(
-        &self,
-        id: &str,
-        url: &WebhookUrl,
-        tx: &mut SqliteConnection,
-    ) -> bool {
-        let Ok(row) = sqlx::query!(
-            "SELECT nonce,ciphertext FROM notification_destinations WHERE id=?1",
-            id,
-        )
-        .fetch_one(&mut *tx)
-        .await
-        else {
-            return false;
-        };
-        let envelope = Envelope {
-            nonce: row.nonce,
-            ciphertext: row.ciphertext,
-        };
-        self.decrypt(
-            SecretOwner::NotificationDestination(id),
-            "url",
-            1,
-            &envelope,
-        )
-        .is_ok_and(|stored| stored.as_slice() == url.0.as_bytes())
     }
 
     /// The destination `name`, to send a test notification to, without a
@@ -798,10 +607,12 @@ impl Store {
         &self,
         name: &DestinationName,
     ) -> Result<DestinationRow, StoreError> {
+        if let Some(receiver) = self.file_receivers.get(name.as_str()) {
+            return Ok(receiver.row(None));
+        }
         let name = name.as_str();
         let row = sqlx::query!(
-            "SELECT id AS \"id!\",kind,nonce,ciphertext FROM notification_destinations
-            WHERE name=?1 ORDER BY configured DESC LIMIT 1",
+            "SELECT id AS \"id!\",kind,nonce,ciphertext FROM notification_destinations WHERE name=?1",
             name,
         )
         .fetch_optional(&self.pool)
@@ -811,7 +622,7 @@ impl Store {
         DestinationRow::new(row.id, &row.kind, None, row.nonce, row.ciphertext)
     }
 
-    /// Decrypts `destination`'s URL.
+    /// Returns `destination`'s URL, decrypting a saved one.
     ///
     /// # Errors
     /// Returns secret storage errors, such as a lost master key.
@@ -819,8 +630,12 @@ impl Store {
         &self,
         destination: &DestinationRow,
     ) -> Result<Zeroizing<String>, StoreError> {
-        let owner = SecretOwner::NotificationDestination(&destination.id);
-        let url = self.decrypt(owner, "url", 1, &destination.envelope)?;
+        let url = match &destination.url {
+            DeliveryUrl::File(url) => return Ok(url.clone()),
+            DeliveryUrl::Stored(id, envelope) => {
+                self.decrypt(SecretOwner::NotificationDestination(id), "url", 1, envelope)?
+            }
+        };
         String::from_utf8(url.to_vec())
             .map(Zeroizing::new)
             .map_err(StoreError::corrupt)
@@ -893,7 +708,11 @@ mod tests {
             ("https://hooks.example.com/secret#fragment", false),
             ("file:///secret", false),
         ] {
-            assert_eq!(WebhookUrl::parse(url.into()).is_ok(), accepted, "{url}");
+            assert_eq!(
+                WebhookUrl::parse(Zeroizing::new(url.into())).is_ok(),
+                accepted,
+                "{url}"
+            );
         }
     }
 }

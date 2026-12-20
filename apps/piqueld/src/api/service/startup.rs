@@ -94,9 +94,6 @@ impl ApplicationService {
             .await
             .map_err(StartupError::BindWebhooks)?;
         let traffic = ingress.bind_traffic().await?;
-        (service)
-            .configure_notification_destinations(&config.notifications)
-            .await;
         service.record_start(config).await?;
         let auto_initialize_swarm = config.docker.auto_initialize_swarm;
         let background = service.clone();
@@ -244,9 +241,22 @@ impl ApplicationService {
         config: &DaemonConfig,
         telemetry: &crate::telemetry::Telemetry,
     ) -> Result<(Arc<Store>, piqueld_store::JournalPosition), StartupError> {
-        let store = Store::open(config.server.database_path())
+        let mut store = Store::open(config.server.database_path())
             .await
             .map_err(StartupError::OpenStore)?;
+        let destinations = config
+            .notifications
+            .destinations
+            .iter()
+            .map(|destination| piqueld_store::ConfiguredDestination {
+                name: destination.name.clone(),
+                settings: destination.settings.clone(),
+                url: zeroize::Zeroizing::new(destination.url.expose().to_owned()),
+            })
+            .collect();
+        store
+            .configure_notification_destinations(destinations)
+            .await?;
         store.configure_settings(config.settings.clone(), config.requirements());
         store.upgrade_renamed_settings().await?;
         info!(path = %config.server.database_path().display(), "opened control-plane state");

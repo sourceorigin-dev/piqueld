@@ -528,6 +528,8 @@ pub struct Store {
     /// reader reads where it applies them (see [`Store::settings`]).
     settings: tokio::sync::watch::Sender<SettingsState>,
 
+    /// Notification receivers read from the host before workers start.
+    file_receivers: std::sync::Arc<std::collections::BTreeMap<String, observability::FileReceiver>>,
     /// Secret master key file, stored next to the database as `secrets.key`.
     secret_key_path: std::path::PathBuf,
     /// Process-wide writer queue serializing `BEGIN IMMEDIATE` transactions.
@@ -737,6 +739,7 @@ impl Store {
             acknowledgements: std::sync::Arc::default(),
             database_path: path.to_path_buf(),
             started: std::time::Instant::now(),
+            file_receivers: std::sync::Arc::default(),
             stats_cache: std::sync::Arc::default(),
             access_changes: tokio::sync::watch::Sender::new(()),
         })

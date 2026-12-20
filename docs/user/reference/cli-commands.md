@@ -935,7 +935,7 @@ Commands:
 
 Recover from a lost secret key by discarding every value it encrypted.
 
-Use only if `secrets.key` is lost with no backup. Discards stored and generated secrets for ALL applications and environments, notification destinations, stored DNS providers and Cloudflare Tunnel credentials. Disconnects the GitHub App and stored Tailscale Services OAuth client. File settings and public route mode stay unchanged. Restore values and integrations before deploying again. Requires `system:operate` and asks for browser confirmation if your passkey sign-in is over 2 minutes old.
+Use only if `secrets.key` is lost with no backup. Discards stored and generated secrets for ALL applications and environments, stored notification destinations, stored DNS providers and Cloudflare Tunnel credentials. Disconnects the GitHub App and stored Tailscale Services OAuth client. File settings and public route mode stay unchanged. Restore values and integrations before deploying again. Requires `system:operate` and asks for browser confirmation if your passkey sign-in is over 2 minutes old.
 
 ```text
 piquelctl secrets recover-key [OPTIONS]

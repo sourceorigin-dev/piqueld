@@ -6,7 +6,7 @@ use crate::{
 };
 impl Client {
     /// Recovers from a lost master key: discards every stored and generated
-    /// secret value, deletes the notification destinations, and disconnects
+    /// secret value, deletes stored notification destinations, and disconnects
     /// the GitHub App.
     /// # Errors
     /// Returns an API error if the current key still works, or transport errors.

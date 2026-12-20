@@ -21,7 +21,7 @@ holds everything piqueld needs: the database `piqueld.db`, the secret key
 `secrets.key`, and the state of its tailnet nodes and ingress gateway. Back it
 up whole:
 
-- Without `secrets.key`, the secrets, notification destinations and GitHub
+- Without `secrets.key`, the secrets, stored notification destinations and GitHub
   App credentials in the database can't be decrypted (see
   [secret storage](../reference/configuration.md#secret-storage)).
 - Without the tailnet state, the daemon joins the tailnet as a new node, which
@@ -237,7 +237,7 @@ you roll back. Within minutes of an upgrade, that is still anything done in
 those minutes, such as an automated deployment or a secret rotation:
 
 - **Records:** applications, environments, deployments, accounts, API
-  tokens, sessions, secret values and notification destinations go back to
+  tokens, sessions, secret values and stored notification destinations go back to
   the backup. A token or session revoked since works again, and a secret set
   since has its earlier value.
 - **Deployments:** each environment returns to the deployment the backup
