@@ -613,17 +613,16 @@ async fn key_recovery_preserves_pending_deliveries_to_file_destinations() {
     assert!(store.claim_delivery().await.expect("claim retry").is_some());
 }
 
-/// A restart before the worker catches up keeps the backlog for a new
-/// category but excludes events from before the receiver was added.
+/// A receiver needs retained delivery history to resume the backlog.
 #[tokio::test]
-async fn file_receivers_resume_the_backlog_with_current_categories() {
+async fn file_receivers_resume_the_backlog_only_with_delivery_history() {
     let (temp, mut store) = Store::temporary().await;
+    let url = "https://example.com/ops";
     store
-        .record_daemon_started("0.1.0")
+        .record_daemon_rolled_back("snapshot", "rollback before activation")
         .await
         .expect("before activation");
-    let file = file_destination("https://example.com/ops");
-    let mut initial = file_destination("https://example.com/ops");
+    let mut initial = file_destination(url);
     initial
         .settings
         .categories
@@ -633,6 +632,12 @@ async fn file_receivers_resume_the_backlog_with_current_categories() {
         .await
         .expect("configure");
     store
+        .process_notifications()
+        .await
+        .expect("process backlog");
+    assert!(store.claim_delivery().await.expect("claim").is_none());
+    assert_eq!(delivered_url(&store, "first").await, url);
+    store
         .record_daemon_started("0.2.0")
         .await
         .expect("after activation");
@@ -641,16 +646,19 @@ async fn file_receivers_resume_the_backlog_with_current_categories() {
         .await
         .expect("reopen");
     store
-        .configure_notification_destinations(vec![file])
+        .configure_notification_destinations(vec![file_destination(url)])
         .await
-        .expect("add category");
+        .expect("resume");
     store
         .process_notifications()
         .await
         .expect("process backlog");
-    let deliveries = store.deliveries(None, 10).await.expect("history").items;
-    assert_eq!(deliveries.len(), 1);
-    let event = store.event(deliveries[0].event_id).await.expect("event");
+    let (delivery, _) = store
+        .claim_delivery()
+        .await
+        .expect("claim")
+        .expect("backlog");
+    let event = store.event(delivery.event_id).await.expect("event");
     assert_eq!(event.resource.as_deref(), Some("0.2.0"));
 }
 
@@ -698,9 +706,25 @@ async fn configured_destinations_replace_stored_ones_until_the_file_drops_them()
         .complete_delivery(&delivery.id, DeliveryState::Delivered, None, 0)
         .await
         .expect("acknowledge");
+    let rejected = named_application(&store, "rejected").await;
+    fail(&store, &rejected).await;
+    let (failed, _) = store
+        .claim_delivery()
+        .await
+        .expect("claim")
+        .expect("pending");
+    store
+        .complete_delivery(&failed.id, DeliveryState::Failed, Some("Rejected"), 0)
+        .await
+        .expect("fail");
     let pending = named_application(&store, "pending").await;
     fail(&store, &pending).await;
     configure(&mut store, Some("https://example.com/replacement")).await;
+    configure(&mut store, Some("https://example.com/configured")).await;
+    assert!(matches!(
+        store.retry_delivery(Actor::Daemon, &failed.id).await,
+        Err(StoreError::Retry(RetryError::NotReceived))
+    ));
     rerun(&store, &op).await;
     succeed(&store, &op).await;
     assert!(

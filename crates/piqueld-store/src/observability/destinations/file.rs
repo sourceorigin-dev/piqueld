@@ -12,6 +12,8 @@ pub(crate) struct FileReceiver {
     pub(super) destination: NotificationDestination,
     /// Host credential, never written to the database.
     url: WebhookUrl,
+    /// Identifies this name, format and webhook on a queued delivery.
+    pub(crate) fingerprint: Vec<u8>,
     /// Ignore events that predate a new receiver until the worker catches up.
     after: i64,
 }
@@ -64,26 +66,22 @@ impl FileReceiver {
                 })
     }
 
-    /// Cancels pending work that no longer has a receiver or matches its rules.
-    async fn settle(
-        tx: &mut SqliteConnection,
-        name: &str,
-        current: Option<&Self>,
-    ) -> Result<(), StoreError> {
+    /// Cancels pending deliveries excluded by the current rules.
+    async fn settle(&self, tx: &mut SqliteConnection) -> Result<(), StoreError> {
+        let name = self.destination.name.as_str();
         let pending = sqlx::query!(
             "SELECT id AS \"id!\",event_id,category FROM notification_deliveries
-            WHERE file_receiver=?1 AND state='pending'",
+            WHERE destination=?1 AND receiver_fingerprint IS NOT NULL AND state='pending'",
             name
         )
         .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::database)?;
         for row in pending {
-            if let Some(receiver) = current
-                && let Some(category) = NotificationCategory::parse(&row.category)
-                && receiver.receives(category, None)
+            if let Some(category) = NotificationCategory::parse(&row.category)
+                && self.receives(category, None)
                 && (category == NotificationCategory::Recovery
-                    || receiver.includes(tx, row.event_id).await?)
+                    || self.includes(tx, row.event_id).await?)
             {
                 continue;
             }
@@ -102,10 +100,8 @@ impl FileReceiver {
 
 impl Store {
     /// Installs the configuration before sharing the store with workers.
-    /// Stores only a fingerprint for each name. An unchanged receiver uses
-    /// the global notification cursor, even when its filters change. A
-    /// configuration event still ahead of the cursor excludes older events
-    /// if the daemon restarted before the worker caught up.
+    /// Receivers with matching delivery history resume at the global cursor.
+    /// Without that history, start after the latest event.
     ///
     /// # Errors
     /// Returns URL validation and database errors.
@@ -114,19 +110,15 @@ impl Store {
         destinations: Vec<ConfiguredDestination>,
     ) -> Result<(), StoreError> {
         let mut tx = self.begin_immediate().await?;
-        let change = piqueld_core::EventKind::NotificationDestinationChanged.as_str();
         let mut previous = sqlx::query!(
-            "SELECT name,fingerprint,
-                (SELECT MAX(id) FROM events WHERE kind=?1 AND resource=r.name
-                 AND id>(SELECT event_id FROM notification_cursor WHERE singleton=1)) AS \"activation?: i64\"
-             FROM notification_file_receivers r",
-            change,
+            "SELECT DISTINCT destination,receiver_fingerprint AS \"fingerprint!\"
+             FROM notification_deliveries WHERE receiver_fingerprint IS NOT NULL"
         )
         .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::database)?
         .into_iter()
-        .map(|row| (row.name, (row.fingerprint, row.activation)))
+        .map(|row| (row.destination, row.fingerprint))
         .collect::<BTreeMap<_, _>>();
         let mut files = BTreeMap::new();
         let now = now_ms();
@@ -152,12 +144,7 @@ impl Store {
                 .finalize()
                 .to_vec();
             let old = previous.remove(key);
-            let (unchanged, after) = match &old {
-                Some((previous, activation)) if *previous == fingerprint => {
-                    (true, activation.map_or(0, |id| id - 1))
-                }
-                _ => (false, watermark),
-            };
+            let unchanged = old.as_ref() == Some(&fingerprint);
             let file = FileReceiver {
                 destination: NotificationDestination {
                     name: name.clone(),
@@ -168,39 +155,28 @@ impl Store {
                     updated_at_ms: now,
                 },
                 url,
-                after,
+                fingerprint,
+                after: if unchanged { 0 } else { watermark },
             };
-            FileReceiver::settle(&mut tx, key, unchanged.then_some(&file)).await?;
-            if !unchanged {
-                if old.is_none()
-                    && let Some(id) = sqlx::query_scalar!(
-                        "SELECT id AS \"id!\" FROM notification_destinations WHERE name=?1",
-                        key,
-                    )
-                    .fetch_optional(&mut *tx)
-                    .await
-                    .map_err(StoreError::database)?
-                {
-                    Self::cancel_deliveries(&mut tx, &id, super::Cancel::All, now).await?;
-                }
-                if old.is_some() {
-                    Self::detach_file_receiver(&mut tx, key).await?;
-                }
-                sqlx::query!(
-                    "INSERT INTO notification_file_receivers(name,fingerprint) VALUES(?1,?2)",
-                    key,
-                    fingerprint,
-                )
-                .execute(&mut *tx)
-                .await
-                .map_err(StoreError::database)?;
-                Self::file_destination_changed(&mut tx, key, "configured").await?;
+            if let Some(id) = sqlx::query_scalar!(
+                "SELECT id AS \"id!\" FROM notification_destinations WHERE name=?1",
+                key,
+            )
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(StoreError::database)?
+            {
+                Self::cancel_deliveries(&mut tx, &id, super::Cancel::All, now).await?;
+            }
+            if unchanged {
+                file.settle(&mut tx).await?;
+            } else if old.is_some() {
+                Self::detach_file_receiver(&mut tx, key, "replaced").await?;
             }
             files.insert(key.to_owned(), file);
         }
         for key in previous.keys() {
-            FileReceiver::settle(&mut tx, key, None).await?;
-            Self::detach_file_receiver(&mut tx, key).await?;
+            Self::detach_file_receiver(&mut tx, key, "removed").await?;
             sqlx::query!(
                 "UPDATE notification_destination_categories SET after_event_id=?2
                 WHERE destination_id IN (SELECT id FROM notification_destinations WHERE name=?1)",
@@ -210,31 +186,32 @@ impl Store {
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
-            Self::file_destination_changed(&mut tx, key, "removed").await?;
         }
         tx.commit().await.map_err(StoreError::database)?;
         self.file_receivers = files.into();
         Ok(())
     }
 
-    /// Detaches old deliveries through the receiver's foreign key.
-    async fn detach_file_receiver(tx: &mut SqliteConnection, name: &str) -> Result<(), StoreError> {
-        sqlx::query!(
-            "DELETE FROM notification_file_receivers WHERE name=?1",
-            name
-        )
-        .execute(tx)
-        .await
-        .map_err(StoreError::database)?;
-        Ok(())
-    }
-
-    /// Records a change without the webhook or its fingerprint.
-    async fn file_destination_changed(
+    /// Invalidates past deliveries even if the same webhook returns later.
+    async fn detach_file_receiver(
         tx: &mut SqliteConnection,
         name: &str,
         change: &str,
     ) -> Result<(), StoreError> {
+        let now = now_ms();
+        sqlx::query!(
+            "UPDATE notification_deliveries SET receiver_fingerprint=NULL,
+                last_error=IIF(state='pending',?2,last_error),
+                updated_at_ms=IIF(state='pending',?3,updated_at_ms),
+                state=IIF(state='pending','cancelled',state)
+             WHERE destination=?1 AND receiver_fingerprint IS NOT NULL",
+            name,
+            crate::DESTINATION_CHANGED,
+            now,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
         let message =
             format!("Notification destination {name} was {change} in the configuration file");
         Self::security_event_on(

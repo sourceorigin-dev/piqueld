@@ -173,15 +173,18 @@ On **Notifications**, destinations from the configuration file appear as
 **Read-only**. Run `piquelctl notification test ops` to send a test. To
 change the destination, edit the file and restart piqueld.
 
-A new name, URL or kind starts with the next event. If you keep all three
-the same, piqueld applies the new settings to events it has yet to process.
-For example, a category you enable can send alerts for events that
-occurred before the restart. piqueld never replays events it already processed.
+At startup, piqueld looks for a past delivery to the same name, URL and
+kind. With a match, it applies the current settings to events still waiting
+for processing. A newly enabled category can therefore send alerts from
+before the restart. Without a match, including when retention has cleared
+all matching deliveries, the destination starts with the next event.
 
 If you already saved a destination with the same name, its row says
 **Configuration file overrides a saved destination**. Only the destination
 in the file receives notifications. Remove it from the file and restart
-piqueld to resume sending to the saved one from the next event onward.
+piqueld to resume sending to the saved one. If the file destination has
+no remaining delivery history, the saved one can receive events still
+waiting for processing.
 
 To permanently delete the saved copy while the file still overrides it,
 run `piquelctl notification delete ops`. The destination in the file

@@ -788,7 +788,7 @@ application ID matches only events for that application.
 Each table pins the destination of its name. The API refuses to change it
 with 409 `integration_pinned`. A destination of the same name stored through
 the API is kept, receives nothing, and can still be deleted. It receives
-again from the next event once the file no longer declares the name. A
+again once the file no longer declares the name. A
 changed URL counts as a new receiver, as it does through the API.
 
 ## DNS providers

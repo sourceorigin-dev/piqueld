@@ -307,17 +307,17 @@ recovery deletes saved destinations whose URLs were encrypted with the
 [secret master key](../../user/reference/configuration.md#secret-storage).
 
 A file destination takes precedence by name, even when disabled. Its URL
-and rules live in memory. SQLite keeps only the name and a fingerprint
-of the name, kind and URL for each file receiver. Its API timestamps
-report when the daemon loaded it.
+and rules live in memory. Its API timestamps report when the daemon
+loaded it. Each delivery to a file destination carries a fingerprint
+of the name, kind and URL. Deliveries to saved destinations keep their
+destination ID instead.
 
-New and replaced receivers start after the latest event at startup.
-Unchanged receivers use the global notification cursor and apply the
-current filters to the backlog. If the daemon restarts before the worker
-reaches a receiver's configuration event, that event still marks the
-start of delivery. Replacing or removing a receiver detaches its old
-deliveries. Unpinning advances the saved destination's category cursors
-past existing events before it resumes.
+At startup, a file receiver with matching delivery history resumes at
+the global notification cursor. Without a match, it starts after the
+latest event. Removing or replacing a receiver clears its fingerprints
+and cancels pending deliveries. Reusing an old URL cannot revive them.
+When a pin with delivery history disappears, piqueld advances the saved
+destination's category cursors past existing events before it resumes.
 
 Deliveries go straight to the destination. They never follow redirects or use a proxy set in the
 environment (`HTTPS_PROXY`), which would see the URL.
