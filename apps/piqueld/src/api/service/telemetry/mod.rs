@@ -70,19 +70,15 @@ impl ApplicationService {
     /// Exports journal events after `start` every second, samples daemon and
     /// service gauges every 30 seconds, refreshes receivers every
     /// [`RECEIVERS_INTERVAL`], and exports the containers' output and usage
-    /// while enabled and anything receives it, until cancelled. Each runs on
-    /// its own, so a slow Docker observation never holds up the journal or
-    /// export health, and none holds up reconciliation or requests. Without
-    /// container export, forgets where it stopped reading, so enabling it
-    /// again starts from the present.
+    /// while `telemetry.containers` is on and anything receives it, until
+    /// cancelled. Each runs on its own, so a slow Docker observation never
+    /// holds up the journal or export health, and none holds up
+    /// reconciliation or requests.
     pub(super) async fn export_telemetry(
         &self,
         start: JournalPosition,
         cancellation: CancellationToken,
     ) {
-        if !self.telemetry.containers() {
-            self.forget_container_cursors().await;
-        }
         let Some(journal) = self.telemetry.journal(start.running) else {
             return;
         };
@@ -121,11 +117,7 @@ impl ApplicationService {
                     .await
                 {}
             },
-            async {
-                if self.telemetry.containers() {
-                    self.export_received_containers(&cancellation).await;
-                }
-            },
+            self.export_received_containers(&cancellation),
         );
     }
 
@@ -208,6 +200,7 @@ impl ApplicationService {
             destinations.push(destination);
         }
         status.destinations = destinations;
+        status.containers = self.store.settings().telemetry.containers;
         status
     }
 

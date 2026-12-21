@@ -253,6 +253,11 @@ impl DaemonConfig {
                 "[ingress.private] enabled",
                 self.ingress.private.enabled.map(Value::from),
             ),
+            (
+                "telemetry.containers",
+                "[telemetry] containers",
+                self.telemetry.containers.map(Value::from),
+            ),
         ];
         for (key, path, value) in legacy {
             self.settings

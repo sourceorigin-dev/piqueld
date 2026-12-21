@@ -513,6 +513,18 @@ settings! {
         /// fail with `snapshot_too_large`.
         max_upload_bytes("Largest upload (bytes)"): u64 = 256 * 1024 * 1024, at least 1;
     }
+
+    /// What piqueld exports along with its own traces, metrics and logs.
+    telemetry("Telemetry") TelemetrySettings {
+        /// Also export the output and resource usage of every container
+        /// piqueld runs, to the collector and to granted receiving services. A
+        /// receiving service's own output goes only to the collector. A change
+        /// applies within seconds; turned off, export forgets where it stopped
+        /// reading, so turning it on again starts from the present. The
+        /// configuration file can pin it under `[settings.telemetry]` or as
+        /// `containers` under `[telemetry]`, but not both.
+        containers("Export containers' output and usage"): bool = true;
+    }
 }
 
 /// The former keys of renamed settings, each with its key now.

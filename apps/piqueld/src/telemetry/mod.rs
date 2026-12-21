@@ -74,8 +74,6 @@ struct Hub {
     tracer: SdkTracerProvider,
     /// Exports logs.
     logger: SdkLoggerProvider,
-    /// Whether container output and resource usage are exported too.
-    containers: bool,
     /// Set once the installation is known, see [`Telemetry::start`].
     started: OnceLock<Started>,
     /// Where receivers' sockets are.
@@ -208,7 +206,6 @@ impl Telemetry {
         let fanout = Fanout(Arc::clone(&destinations));
         Ok(Self(Some(Arc::new(Hub {
             destinations,
-            containers: config.containers,
             tracer: SdkTracerProvider::builder()
                 .with_span_processor(fanout.clone())
                 .build(),
@@ -467,7 +464,7 @@ impl Telemetry {
         }
         piqueld_core::api::TelemetryStatus {
             destinations,
-            containers: self.containers(),
+            containers: false,
         }
     }
 

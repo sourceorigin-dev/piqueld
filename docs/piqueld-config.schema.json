@@ -804,6 +804,10 @@
           "$ref": "#/definitions/SnapshotsConfig",
           "description": "Uploads of local worktrees by `piquelctl preview deploy --local`."
         },
+        "telemetry": {
+          "$ref": "#/definitions/TelemetrySettings",
+          "description": "What piqueld exports along with its own traces, metrics and logs."
+        },
         "updates": {
           "$ref": "#/definitions/UpdatesSettings",
           "description": "Checks for newer piqueld builds, on the release channel's feed under\n`updates.feed_url` in the configuration file."
@@ -910,9 +914,12 @@
       "description": "Export of the daemon's traces, metrics and logs\nover OTLP/gRPC to a collector. Export is off until `endpoint` is set.",
       "properties": {
         "containers": {
-          "default": true,
-          "description": "Also export the output and resource usage of every container piqueld\nruns.",
-          "type": "boolean"
+          "default": null,
+          "description": "Pins the daemon setting `telemetry.containers`, whether the output\nand resource usage of every container piqueld runs are exported too,\nas `[settings.telemetry]` would, even when `false`. The daemon refuses\na configuration that sets both. Omit it to change it from the\ndashboard or with `piquelctl settings`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "endpoint": {
           "default": null,
@@ -933,6 +940,18 @@
               "description": "gRPC metadata sent with every export, such as a collector token, one\n`name: value` per line. Requires `endpoint`."
             }
           ]
+        }
+      },
+      "type": "object"
+    },
+    "TelemetrySettings": {
+      "additionalProperties": false,
+      "description": "What piqueld exports along with its own traces, metrics and logs.",
+      "properties": {
+        "containers": {
+          "default": true,
+          "description": "Also export the output and resource usage of every container\npiqueld runs, to the collector and to granted receiving services. A\nreceiving service's own output goes only to the collector. A change\napplies within seconds; turned off, export forgets where it stopped\nreading, so turning it on again starts from the present. The\nconfiguration file can pin it under `[settings.telemetry]` or as\n`containers` under `[telemetry]`, but not both.",
+          "type": "boolean"
         }
       },
       "type": "object"

@@ -691,3 +691,33 @@ fn notification_destinations_tell_omitted_from_empty() {
     )
     .expect_err("a message needs its category");
 }
+
+/// `[telemetry] containers` pins `telemetry.containers`, even to `false`;
+/// omitted, it is left to the API, and setting both places is refused.
+#[test]
+fn telemetry_containers_pins_even_when_false() {
+    let pinned = |document: &str| {
+        let settings = DaemonConfig::from_toml(document)
+            .expect("the configuration is valid")
+            .settings;
+        let key = "telemetry.containers";
+        settings.pins(key).then(|| settings.enabled(key))
+    };
+    assert_eq!(pinned(""), None);
+    assert_eq!(pinned("[telemetry]\ncontainers = false"), Some(false));
+    assert_eq!(
+        pinned("[settings.telemetry]\ncontainers = true"),
+        Some(true)
+    );
+    let error = DaemonConfig::from_toml(
+        "[telemetry]\ncontainers = false\n[settings.telemetry]\ncontainers = false",
+    )
+    .expect_err("the setting is pinned twice")
+    .to_string();
+    assert!(
+        error.contains(
+            "telemetry.containers is set both under [settings] and as [telemetry] containers"
+        ),
+        "{error}"
+    );
+}

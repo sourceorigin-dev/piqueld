@@ -152,12 +152,15 @@ impl ApplicationService {
     /// environment's receiving service does, checked every
     /// [`RECEIVERS_INTERVAL`]. Once nothing does, forgets where it stopped
     /// reading, so export starts again from the present.
+    ///
+    /// Only while `telemetry.containers` is on, which is checked as often:
+    /// turned off, export stops and forgets where it stopped reading too.
     pub(super) async fn export_received_containers(&self, cancellation: &CancellationToken) {
         let mut tick = Ticker::new(RECEIVERS_INTERVAL);
         loop {
-            if !self.telemetry.exporting() {
+            if !self.collecting_containers() {
                 self.forget_container_cursors().await;
-                while !self.telemetry.exporting() {
+                while !self.collecting_containers() {
                     if !tick.tick(cancellation).await {
                         return;
                     }
@@ -165,7 +168,7 @@ impl ApplicationService {
             }
             let exporting = cancellation.child_token();
             let unreceived = async {
-                while self.telemetry.exporting() {
+                while self.collecting_containers() {
                     if !tick.tick(&exporting).await {
                         return;
                     }
@@ -177,6 +180,12 @@ impl ApplicationService {
                 return;
             }
         }
+    }
+
+    /// Whether containers' telemetry is exported now: `telemetry.containers`
+    /// is on, and anything receives it.
+    fn collecting_containers(&self) -> bool {
+        self.store.settings().telemetry.containers && self.telemetry.exporting()
     }
 
     /// Exports the output and resource usage of every container piqueld

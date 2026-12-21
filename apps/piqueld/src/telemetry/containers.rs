@@ -405,12 +405,6 @@ pub(super) fn group_logs(logs: Vec<ContainerLog>) -> (Vec<ResourceLogs>, Vec<Arc
 }
 
 impl Telemetry {
-    /// Whether container output and resource usage are exported.
-    #[must_use]
-    pub fn containers(&self) -> bool {
-        self.0.as_ref().is_some_and(|hub| hub.containers)
-    }
-
     /// Exports `logs`, `container`'s output read from where it resumes,
     /// until it ends: each line at or after that point, cleaned of terminal
     /// escapes, moves the container's read cursor. Lines over the container's

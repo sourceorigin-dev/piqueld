@@ -67,9 +67,17 @@ any machine where it's signed in.
    ```
 
 piqueld also exports the output and resource usage of every container it runs.
-To export only its own telemetry, set
-[`containers = false`](../reference/configuration-settings.md#telemetrycontainers) under `[telemetry]`, or `services.piqueld.settings.telemetry.containers = false;` on
-NixOS.
+To export only its own telemetry, turn off **Export containers' output and
+usage** under **Settings → General → Telemetry**, or run:
+
+```console
+piquelctl settings set telemetry.containers false
+```
+
+The change applies within seconds, and turning it on again exports from the
+present. [`containers = false`](../reference/daemon-settings.md#telemetrycontainers)
+under `[telemetry]`, or `services.piqueld.settings.telemetry.containers = false;`
+on NixOS, pins it off instead; leave it out to keep it editable.
 
 ## Check that it works
 
