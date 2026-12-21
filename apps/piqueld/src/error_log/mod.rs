@@ -10,7 +10,7 @@ use crate::{
     api::{ApplicationError, WebhookError},
     application::BoundaryError,
     reconcile::RollbackError,
-    tailnet::{self, TailnetError},
+    tailnet,
 };
 use piqueld_core::{ValidationError, ValidationErrors};
 use piqueld_docker::{
@@ -72,7 +72,7 @@ impl<'a> FreeText<'a> {
     };
 
     /// Each type that holds free text, found in a chain link.
-    const CARRIERS: [Find; 11] = [
+    const CARRIERS: [Find; 10] = [
         CommandError::found_in,
         BuildError::found_in,
         RegisterError::found_in,
@@ -83,7 +83,6 @@ impl<'a> FreeText<'a> {
         WebhookError::found_in,
         RollbackError::found_in,
         tailnet::CommandError::found_in,
-        TailnetError::found_in,
     ];
 
     /// The free text of `error` and its causes: the first of each value.
@@ -307,37 +306,6 @@ impl Carrier for tailnet::CommandError {
             | Self::CaptureStderr
             | Self::ReadOutput { .. }
             | Self::Wait(_) => FreeText::NONE,
-        }
-    }
-}
-
-impl Carrier for TailnetError {
-    fn free_text(&self) -> FreeText<'_> {
-        match self {
-            Self::Command(command) => command.free_text(),
-            Self::MissingProgram(_)
-            | Self::LocalApi(_)
-            | Self::AppsNodeName(_)
-            | Self::NoLoginPending(_)
-            | Self::NotRunning { .. }
-            | Self::NoDnsName
-            | Self::Certificate(_)
-            | Self::InvalidCertificate(_)
-            | Self::BindForwarder(_)
-            | Self::ForwarderAddress(_)
-            | Self::Forward(_)
-            | Self::PortTakenOver { .. }
-            | Self::PrepareState { .. }
-            | Self::Login(_)
-            | Self::ExitedDuringLogin(_)
-            | Self::RemoveStaleSocket(_)
-            | Self::Start(_)
-            | Self::CaptureLogs
-            | Self::ExitedDuringStartup(_)
-            | Self::StartupTimedOut { .. }
-            | Self::Process(_)
-            | Self::Exited(_)
-            | Self::Supervisor(_) => FreeText::NONE,
         }
     }
 }

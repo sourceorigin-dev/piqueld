@@ -56,7 +56,7 @@ pub enum CommandError {
 /// Why the daemon's tailnet node failed to start or keep running.
 #[derive(Debug, Error)]
 pub enum TailnetError {
-    /// A program the selected node needs is missing.
+    /// A program the node needs is missing.
     #[error(transparent)]
     MissingProgram(#[from] super::MissingProgram),
     /// A stored dedicated node name now belongs to the apps node.
@@ -69,7 +69,7 @@ pub enum TailnetError {
     #[error("No login is pending. Tailscale is {0}")]
     NoLoginPending(piqueld_core::tailnet::BackendState),
     /// `tailscaled` is not logged in and connected.
-    #[error("the tailscaled at {} is {state}; log it in first", socket.display())]
+    #[error("tailscaled at {} reported {state} after login", socket.display())]
     NotRunning {
         /// The `tailscaled`'s socket.
         socket: PathBuf,
@@ -96,14 +96,6 @@ pub enum TailnetError {
     /// Forwarding the HTTPS port failed.
     #[error("failed to forward the tailnet node's HTTPS port")]
     Forward(#[source] CommandError),
-    /// Another process took the port while the node started.
-    #[error(
-        "another process took tailnet HTTPS port {port} over while piqueld started; stop it or set another tailscale.https_port"
-    )]
-    PortTakenOver {
-        /// The HTTPS port.
-        port: u16,
-    },
     /// The state directory could not be prepared.
     #[error("failed to prepare tailnet state {}: {source}", dir.display())]
     PrepareState {
@@ -139,9 +131,6 @@ pub enum TailnetError {
         /// The limit it exceeded.
         timeout: Duration,
     },
-    /// A `tailscale` command failed outside the steps that name their own.
-    #[error(transparent)]
-    Command(#[from] CommandError),
     /// `tailscaled`'s exit status could not be read.
     #[error(transparent)]
     Process(io::Error),

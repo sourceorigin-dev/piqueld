@@ -286,9 +286,6 @@ fn tailscale_node_settings_are_validated() {
     let moved = DaemonConfig::from_toml("[server]\nport = 7900").expect("the port parses");
     assert_eq!(moved.public_url(), "http://localhost:7900");
     assert_eq!(config.tailscale.https_port.get(), 443);
-    let port = DaemonConfig::from_toml("[tailscale]\nenabled = true\nhttps_port = 7846")
-        .expect("a dedicated node's port parses");
-    assert_eq!(port.tailscale.https_port.get(), 7846);
     for document in [
         "[tailscale]\nhostname = ''",
         "[tailscale]\nhostname = 'piqueld.example'",
@@ -481,7 +478,6 @@ fn checks_locate_credential_files_without_reading_them() {
         "[server]\nport = 0",
         "[ingress.tunnel]\nenabled = true",
         "[telemetry]\nheaders_file = 'otlp-headers'",
-        "[tailscale]\nsocket = '/run/ts.sock'",
     ] {
         assert!(check(invalid).is_err(), "accepted {invalid}");
     }

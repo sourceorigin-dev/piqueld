@@ -60,11 +60,10 @@ fn validation_errors_keep_each_record_apart() {
     assert!(records(&in_path).contains(r#"path: "spec.services[0].environment.A: `bad""#));
 }
 
-/// A failed `tailscale` command's stderr stays apart in `stderr`, found past
-/// `TailnetError`'s transparent variant.
+/// A failed `tailscale serve` command's stderr stays apart in `stderr`.
 #[test]
 fn tailscale_stderr_stays_apart() {
-    let error = TailnetError::Command(CommandError::Failed {
+    let error = TailnetError::Forward(CommandError::Failed {
         operation: "serve".to_owned(),
         status: ExitStatus::from_raw(256),
         stderr: "denied\nerror=forged".to_owned(),

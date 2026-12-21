@@ -23,7 +23,7 @@ pub use programs::{MissingProgram, ProgramPath};
 pub use proxy::ProxyListener;
 pub use whois::{LookupTimedOut, TailnetLookup, Whois};
 
-use piqueld_config::tailscale::{LocalApi, LocalApiError, PortUse};
+use piqueld_config::tailscale::LocalApi;
 use piqueld_core::api::TailnetStatus;
 use std::{convert::Infallible, path::PathBuf, process::Stdio, time::Duration};
 use tokio::{
@@ -115,11 +115,6 @@ impl Tailscaled {
                 ..TailnetStatus::default()
             });
         }
-    }
-
-    /// How the node serves `port`.
-    async fn serving(&self, port: u16) -> Result<PortUse, LocalApiError> {
-        Ok(self.api.serve_config().await?.port(port))
     }
 
     /// Runs `tailscale <args>` to completion and returns stdout. Only

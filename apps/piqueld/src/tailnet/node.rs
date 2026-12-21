@@ -6,7 +6,6 @@
 use super::{Diagnostic, ProxyListener, Tailscaled};
 use super::{Enrollment, ProgramPath, TailnetError};
 use axum::serve::{ListenerExt, TapIo};
-use piqueld_config::tailscale::PortUse;
 use piqueld_config::{CredentialFile, DaemonConfig};
 use piqueld_core::api::{TailnetNodeRequest, TailnetStatus};
 use piqueld_core::tailnet::BackendState;
@@ -38,13 +37,14 @@ const SHUTDOWN_RACE: Duration = Duration::from_secs(1);
 
 /// A logged-in tailnet node forwarding its HTTPS port to piqueld.
 pub struct Node {
-    /// The `tailscaled` behind the node, which piqueld stops on exit and
-    /// exits if it does.
+    /// The `tailscaled` process this node supervises.
     daemon: Child,
     /// Supervises `tailscaled` and publishes the node's status.
     monitor: Monitor,
     /// Loopback listener the HTTPS port forwards to.
     listener: TcpListener,
+    /// The loopback address that receives forwarded connections.
+    address: SocketAddr,
 }
 
 /// Kills and awaits `child`, logging a warning if killing fails.
@@ -182,7 +182,7 @@ impl Node {
                 stop_child(&mut daemon).await;
                 return Ok(None);
             }
-            setup = Self::prepare_forward(&tailscaled) => setup,
+            setup = Self::prepare_forward(&tailscaled, https_port) => setup,
         };
         let (state, dns_name, expires_at_ms, listener, address) = match setup {
             Ok(ready) => ready,
@@ -211,20 +211,14 @@ impl Node {
                 tailscaled,
                 dns_name,
                 url,
-                https_port,
                 public_url_matches,
                 expires_at_ms,
-                address,
                 status,
             },
             listener,
+            address,
         };
         let monitor = &node.monitor;
-        let result = monitor.configure_forward(cancellation).await;
-        if !matches!(result, Ok(Some(()))) {
-            node.leave().await;
-            return result.map(|_| None);
-        }
         if !public_url_matches {
             tracing::warn!(public_url, node = %monitor.url,
                 "auth.public_url is not the tailnet node's origin; passkeys only work on auth.public_url");
@@ -239,10 +233,11 @@ impl Node {
         Ok(Some(node))
     }
 
-    /// Reads the logged-in node's DNS name and HTTPS certificate, and binds
-    /// a loopback listener.
+    /// Reads the node's DNS name and certificate, binds a loopback listener
+    /// and forwards `https_port` to it.
     async fn prepare_forward(
         tailscaled: &Tailscaled,
+        https_port: u16,
     ) -> Result<(BackendState, String, i64, TcpListener, SocketAddr), TailnetError> {
         let backend = tailscaled.api.status().await?;
         if !backend.running() {
@@ -259,6 +254,16 @@ impl Node {
         let address = listener
             .local_addr()
             .map_err(TailnetError::ForwarderAddress)?;
+        tailscaled
+            .run(&[
+                "serve",
+                "--bg",
+                &format!("--tls-terminated-tcp={https_port}"),
+                "--proxy-protocol=2",
+                &format!("tcp://{address}"),
+            ])
+            .await
+            .map_err(TailnetError::Forward)?;
         Ok((
             backend.backend_state,
             dns_name,
@@ -439,16 +444,15 @@ impl Node {
     }
 
     /// Starts accepting forwarded connections and refreshing status until
-    /// cancellation. Returns the listener and the supervisor task, which
-    /// cancels the daemon and fails if its tailscaled exits, so piqueld
-    /// exits with an error and the service manager restarts both.
+    /// cancellation. Returns the listener and the supervisor task. If
+    /// `tailscaled` exits unexpectedly, the task cancels `cancellation`
+    /// and returns an error.
     #[must_use]
     pub fn listener(
         self,
         cancellation: CancellationToken,
     ) -> (NodeListener, JoinHandle<Result<(), TailnetError>>) {
-        let listener =
-            ProxyListener::spawn(self.listener, self.monitor.address, cancellation.clone());
+        let listener = ProxyListener::spawn(self.listener, self.address, cancellation.clone());
         let supervisor = tokio::spawn(self.monitor.run(self.daemon, cancellation));
         let tap: fn(&mut TcpStream) = |_| {};
         (listener.tap_io(tap), supervisor)
@@ -463,48 +467,15 @@ struct Monitor {
     dns_name: String,
     /// The node's HTTPS URL.
     url: String,
-    /// Port the node serves HTTPS on.
-    https_port: u16,
     /// Whether `auth.public_url` is the node's URL.
     public_url_matches: bool,
     /// When the node's certificate expires, in Unix milliseconds.
     expires_at_ms: i64,
-    /// The loopback listener the HTTPS port forwards to.
-    address: SocketAddr,
     /// Where the node's status is published.
     status: watch::Sender<TailnetStatus>,
 }
 
 impl Monitor {
-    /// Installs the forward and verifies its target. Let the bounded Serve
-    /// command finish before cancellation so cleanup sees its final state.
-    async fn configure_forward(
-        &self,
-        cancellation: Option<&CancellationToken>,
-    ) -> Result<Option<()>, TailnetError> {
-        let https_port = self.https_port;
-        let address = self.address;
-        self.tailscaled
-            .run(&[
-                "serve",
-                "--bg",
-                &format!("--tls-terminated-tcp={https_port}"),
-                "--proxy-protocol=2",
-                &format!("tcp://{address}"),
-            ])
-            .await
-            .map_err(TailnetError::Forward)?;
-        let serving = tokio::select! {
-            biased;
-            () = cancelled(cancellation) => return Ok(None),
-            serving = self.tailscaled.serving(https_port) => serving?,
-        };
-        if serving != PortUse::Forwarded(address) {
-            return Err(TailnetError::PortTakenOver { port: https_port });
-        }
-        Ok(Some(()))
-    }
-
     /// Owns tailscaled until cancellation, then kills it and waits for it
     /// to exit, failing if it exits on its own.
     async fn run(

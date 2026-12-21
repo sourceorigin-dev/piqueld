@@ -275,11 +275,11 @@ impl Card {
         let stored = overview.services.stored;
         let (question, done) = match (node, stored) {
             (true, true) => (
-                "Stop the dashboard node and remove the stored OAuth client? A dedicated node keeps its login.",
+                "Stop the dashboard node and remove the stored OAuth client? The node keeps its login.",
                 "Stopped the dashboard node and removed the stored OAuth client.",
             ),
             (true, false) => (
-                "Stop the dashboard node? A dedicated node keeps its login.",
+                "Stop the dashboard node? The node keeps its login.",
                 "Stopped the dashboard node.",
             ),
             (false, _) => (
