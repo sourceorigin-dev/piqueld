@@ -176,7 +176,9 @@ change the destination, edit the file and restart piqueld.
 At startup, piqueld looks for a past delivery to the same name, URL and
 kind. With a match, it applies the current settings to events still waiting
 for processing. A newly enabled category can therefore send alerts from
-before the restart. Without a match, including when retention has cleared
+before the restart. This includes sustained failures that only cross the
+alert threshold after the restart. Without a match, including when retention
+has cleared
 all matching deliveries, the destination starts with the next event.
 
 If you already saved a destination with the same name, its row says

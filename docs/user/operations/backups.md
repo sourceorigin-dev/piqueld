@@ -17,7 +17,7 @@ upgrade.
 
 The data directory,
 [`server.data_dir`](../reference/configuration-settings.md#serverdata_dir),
-holds everything piqueld needs: the database `piqueld.db`, the secret key
+holds the database `piqueld.db`, the secret key
 `secrets.key`, and the state of its tailnet nodes and ingress gateway. Back it
 up whole:
 
@@ -28,6 +28,11 @@ up whole:
   may get another name, and passkeys registered for the
   [tailnet node's origin](../getting-started/install.md#piquelds-own-tailnet-node)
   only work with the old name.
+
+Back up the daemon configuration and any external credential files
+separately, including [notification webhook URLs](notifications.md#declare-destinations-in-the-configuration-file).
+Keep those backups encrypted or restore the files from your secret manager
+before starting piqueld.
 
 Your applications' data lives in Docker volumes, which aren't part of it. Back
 them up separately.

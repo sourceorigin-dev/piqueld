@@ -244,6 +244,11 @@ impl ApplicationService {
         let mut store = Store::open(config.server.database_path())
             .await
             .map_err(StartupError::OpenStore)?;
+        store.configure_settings(config.settings.clone(), config.requirements());
+        store.upgrade_renamed_settings().await?;
+        info!(path = %config.server.database_path().display(), "opened control-plane state");
+        telemetry.start(store.instance_id());
+        let journaled = store.journal_position().await?;
         let destinations = config
             .notifications
             .destinations
@@ -257,11 +262,6 @@ impl ApplicationService {
         store
             .configure_notification_destinations(destinations)
             .await?;
-        store.configure_settings(config.settings.clone(), config.requirements());
-        store.upgrade_renamed_settings().await?;
-        info!(path = %config.server.database_path().display(), "opened control-plane state");
-        telemetry.start(store.instance_id());
-        let journaled = store.journal_position().await?;
         if let Some(sockets) = telemetry.sockets() {
             for id in sockets.environments() {
                 if matches!(store.get(&id).await, Err(StoreError::NotFound)) {
