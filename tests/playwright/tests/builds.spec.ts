@@ -1,23 +1,25 @@
 import { test, expect, rewrite } from '../fixtures.js';
 
-test('the builds page shows the build machine, and warns while it is unreachable', async ({ page, account }) => {
+test('the builds page refreshes the current machine after checking an earlier one', async ({ page, account }) => {
   void account;
-  // The fixture daemon has no build machine: its status and a check report one.
   const machine = { endpoint: 'tls://build.example.ts.net:1234', repository: 'build.example.ts.net:5000/piqueld' };
+  let replaced = false;
   await rewrite(page, '/api/v1/system/status', data => {
-    data.builder = {
-      ...machine,
-      last_check: { reachable: false, checked_at_ms: Date.now() - 60_000, message: 'Connection refused (os error 111)' },
-    };
+    data.builder = replaced
+      ? { ...machine, endpoint: 'tls://new.example.ts.net:1234', last_check: { reachable: true, checked_at_ms: Date.now() } }
+      : { ...machine, last_check: { reachable: false, checked_at_ms: Date.now() - 60_000, message: 'Connection refused (os error 111)' } };
   });
-  await page.route(url => url.pathname === '/api/v1/system/builder/check', route =>
-    route.fulfill({ json: { data: { reachable: true, checked_at_ms: Date.now() } } }));
+  await page.route(url => url.pathname === '/api/v1/system/builder/check', route => {
+    replaced = true;
+    return route.fulfill({ json: { data: { reachable: false, checked_at_ms: Date.now(), message: 'Old machine failed' } } });
+  });
   await page.goto('/dashboard/builds');
   const builder = page.getByRole('group', { name: 'Build machine' });
   await expect(builder).toContainText('Images build on the build machine at tls://build.example.ts.net:1234');
-  await expect(builder).toContainText('It was unreachable');
+  await expect(builder).toContainText('The check failed');
   await expect(builder).toContainText('Connection refused');
   await builder.getByRole('button', { name: 'Check now', exact: true }).click();
+  await expect(builder).toContainText('tls://new.example.ts.net:1234');
   await expect(builder).toContainText('It answered');
 });
 

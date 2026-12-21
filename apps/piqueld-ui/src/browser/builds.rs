@@ -2,6 +2,7 @@
 use super::access::can;
 use super::format::{relative, timestamp};
 use super::logs::{LogKind, LogViewer, StreamFilter};
+use super::observability::Outcome;
 use super::ui::{
     Icon, PageHeader, Tone, build_badge, code_or, empty, expander_summary, load_older, when,
 };
@@ -164,75 +165,106 @@ pub(super) fn BuildHistory(
 }
 
 /// Where images build, when the host has a build machine the caller may see
-/// (`system:read`): its address and its latest check, warning while it was
-/// unreachable. With `system:operate`, **Check now** checks it again.
+/// (`system:read`), its address and the result of its latest check.
+/// With `system:operate`, **Check now** checks it again.
 #[component]
 fn BuildMachine() -> impl IntoView {
-    let signals = dashboard_context().signals;
+    let context = dashboard_context();
+    let signals = context.signals;
+    let refresh = context.refresh;
     let operate = can(Permission::Global(GlobalPermission::SystemOperate));
-    let checking = RwSignal::new(false);
-    let error = RwSignal::new(None::<String>);
-    let builder = move || {
-        signals
-            .system
-            .with(|system| system.as_ref().and_then(|system| system.builder.clone()))
-    };
-    let check = move |_| {
-        checking.set(true);
-        spawn_local(async move {
-            match Client::browser().check_builder().await {
-                Ok(check) => {
-                    error.set(None);
-                    signals.system.update(|system| {
-                        if let Some(builder) =
-                            system.as_mut().and_then(|system| system.builder.as_mut())
-                        {
-                            builder.last_check = Some(check);
-                        }
-                    });
-                }
-                Err(e) => error.set(Some(e.user_message())),
-            }
-            checking.set(false);
-        });
-    };
+    let check = MachineCheck::new(Outcome::new());
     move || {
-        builder().map(|builder: BuilderStatus| {
-            let location = format!(
-                "Images build on the build machine at {}, which pushes them to {}.",
-                builder.endpoint, builder.repository
-            );
-            let state = match &builder.last_check {
-                None => Tone::Neutral.notice(format!("{location} It has not been checked yet.")),
-                Some(check) if check.reachable => Tone::Ok.notice(
-                    format!("{location} It answered {}.", relative(check.checked_at_ms)),
-                ),
-                Some(check) => Tone::Warn.notice(format!(
-                        "{location} It was unreachable {}: {}. Deployments that have to build can't use it until it answers.",
-                        relative(check.checked_at_ms),
-                        check.message.as_deref().unwrap_or("no reason given"),
-                    )),
-            };
+        let builder = signals
+            .system
+            .with(|system| system.as_ref().and_then(|system| system.builder.clone()));
+        builder.map(|builder: BuilderStatus| {
+            let state = check.notice(&builder);
             view! {
                 <div class="stack-sm" role="group" aria-label="Build machine">
                     {state}
-                    {move || error.get().map(|e| Tone::Bad.notice(e))}
-                    <Show when={move || operate.get()}>
-                        <div>
-                            <button
-                                type="button"
-                                class="btn btn-sm"
-                                disabled={move || checking.get()}
-                                on:click={check}
-                            >
-                                {Icon::Refresh.view()}
-                                {move || if checking.get() { "Checking…" } else { "Check now" }}
-                            </button>
-                        </div>
-                    </Show>
+                    {operate.get().then(|| view! {
+                        <div>{check.button(builder, move || refresh.run(()))}</div>
+                    })}
                 </div>
             }
         })
+    }
+}
+
+/// A manual build machine check and any request error for the status checked.
+#[derive(Clone, Copy)]
+pub(super) struct MachineCheck {
+    /// Other actions on this machine, such as disconnecting it.
+    actions: Outcome,
+    /// Whether a check is running.
+    checking: RwSignal<bool>,
+    /// A failed request, separate from a successful request reporting a failed probe.
+    error: RwSignal<Option<(BuilderStatus, String)>>,
+}
+
+impl MachineCheck {
+    /// Starts with no request error.
+    pub(super) fn new(actions: Outcome) -> Self {
+        Self {
+            actions,
+            checking: RwSignal::new(false),
+            error: RwSignal::new(None),
+        }
+    }
+
+    /// Whether a check or another action is running.
+    pub(super) fn busy(self) -> bool {
+        self.checking.get() || self.actions.busy.get()
+    }
+
+    /// Checks the current machine, then reloads the status even on a request failure.
+    pub(super) fn button(
+        self,
+        builder: BuilderStatus,
+        refresh: impl Fn() + Copy + 'static,
+    ) -> impl IntoView {
+        let check = move |_| {
+            let checked = builder.clone();
+            self.checking.set(true);
+            self.actions.message.set(None);
+            self.error.set(None);
+            spawn_local(async move {
+                let result = Client::browser().check_builder().await;
+                self.error
+                    .set(result.err().map(|e| (checked, e.user_message())));
+                refresh();
+                self.checking.set(false);
+            });
+        };
+        view! {
+            <button type="button" class="btn btn-sm" disabled={move || self.busy()} on:click={check}>
+                {Icon::Refresh.view()}
+                {move || if self.checking.get() { "Checking…" } else { "Check now" }}
+            </button>
+        }
+    }
+
+    /// Where images build on `builder` and which check failed, if any.
+    pub(super) fn notice(self, builder: &BuilderStatus) -> AnyView {
+        let failure = self.error.get().filter(|(checked, _)| checked == builder);
+        let location = format!(
+            "Images build on the build machine at {}, which pushes them to {}.",
+            builder.endpoint, builder.repository
+        );
+        let state = match &builder.last_check {
+            None => Tone::Neutral.notice(format!("{location} It has not been checked yet.")),
+            Some(check) if check.reachable => Tone::Ok.notice(format!(
+                "{location} It answered {}.",
+                relative(check.checked_at_ms)
+            )),
+            Some(check) => Tone::Warn.notice(format!(
+                "{location} The check failed {}: {}.",
+                relative(check.checked_at_ms),
+                check.message.as_deref().unwrap_or("no reason given"),
+            )),
+        };
+        view! { {state} {failure.map(|(_, message)| Tone::Bad.notice(message))} }.into_any()
     }
 }
 

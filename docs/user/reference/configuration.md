@@ -295,8 +295,9 @@ each OpenSSH key without a passphrase at startup. See
 
 `[build]` can name a build machine: another machine that builds images instead
 of the host, which keeps builds from competing with the applications the host
-runs. `builder` and `repository` pin it: `piquelctl builder connect` can't
-change it then. Without them, the build machine connected with it applies, else images build on the host's Docker Engine. Either way,
+runs. `builder` and `repository` pin it: the dashboard and `piquelctl builder
+connect` can't change it then. Without them, the build machine connected
+there applies, else images build on the host's Docker Engine. Either way,
 how many build at once is the
 [`build.parallel` daemon setting](daemon-settings.md#buildparallel), one by
 default. `parallel` under `[build]` still pins it, as `[settings.build]`
@@ -377,7 +378,9 @@ Buildx could not register the saved build machine at startup.
 
 To see whether the build machine answers, run `piquelctl builder check`, which
 checks it now, or `piquelctl builder status`, which shows its latest check
-and where it is set. The dashboard shows it at the top of the **Builds** page, with **Check now**. Each
+and where it is set. The dashboard shows it on the **Build machine** card in
+**Settings** → **Connections** and at the top of the **Builds** page, with
+**Check now**. Each
 build shows where it ran: `piquelctl build list` ends its line with `on the
 build machine` or `on the host`, and the dashboard lists it as **Built on**.
 
