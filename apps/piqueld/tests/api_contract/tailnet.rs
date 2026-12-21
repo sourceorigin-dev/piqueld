@@ -480,11 +480,15 @@ async fn tailscale_reports_each_capability_and_connects_in_one_step() {
 
 /// A shared node an older version stored never runs: the status, the
 /// installation check and the dashboard capability say what to do. It stays
-/// stored, refusing a new node while the dashboard is at its address, until
-/// a dedicated node replaces it.
+/// stored, refusing a new node while the dashboard is at its address, stored
+/// or set in the configuration file, until a dedicated node replaces it.
 #[tokio::test]
 async fn a_stored_shared_node_is_reported_until_replaced() {
-    for in_use in [true, false] {
+    for (in_use, source) in [
+        (true, SettingSource::Changed),
+        (true, SettingSource::Configured),
+        (false, SettingSource::Default),
+    ] {
         let temp = tempfile::tempdir().expect("the temporary directory is created");
         let store = open_store(&temp).await;
         execute(
@@ -503,18 +507,20 @@ async fn a_stored_shared_node_is_reported_until_replaced() {
         let mut state = state.with_configuration(&config).with_tailnet(control);
         if in_use {
             let url = "https://server.tail.ts.net:7846";
-            let saved = piqueld_store::Addresses {
-                public_url: Some(url.into()),
-                ..Default::default()
-            };
-            store
-                .set_addresses(Daemon, &saved, None)
-                .await
-                .expect("save address");
+            if source == SettingSource::Changed {
+                let saved = piqueld_store::Addresses {
+                    public_url: Some(url.into()),
+                    ..Default::default()
+                };
+                store
+                    .set_addresses(Daemon, &saved, None)
+                    .await
+                    .expect("save address");
+            }
             state = state
                 .with_public_url(url)
                 .with_address_sources(piqueld::api::AddressSources {
-                    public_url: SettingSource::Changed,
+                    public_url: source,
                     ..Default::default()
                 });
         }

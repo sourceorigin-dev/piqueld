@@ -225,10 +225,13 @@ piquelctl tailnet status
 
 - **Connected in Settings or with `piquelctl tailnet share`:** the status
   shows a **Shared HTTPS port**. Follow
-  [A stored shared node](#a-stored-shared-node).
-- **Set in the configuration file:** `[tailscale]` sets `socket`, and the
-  status shows **Set by**. Follow
-  [A shared node in the configuration file](#a-shared-node-in-the-configuration-file).
+  [A stored shared node](#a-stored-shared-node), unless the configuration
+  file sets `auth.public_url` to the shared node's address.
+- **Set in the configuration file:** `[tailscale]` sets `enabled = true`
+  and `socket`, and the status shows **Set by**. Follow
+  [The configuration file sets the address](#the-configuration-file-sets-the-address).
+  Follow it too for a stored shared node when `auth.public_url` names the
+  shared node's address.
 
 If the dashboard's address isn't on the shared node, such as when it uses
 [your own domain](private-routes.md#serve-the-dashboard-on-your-own-domain),
@@ -274,29 +277,36 @@ these steps with the version you run now.
 
 5. Give every other account a passkey at the new address, with
    `piquelctl account enroll <username>`.
-6. Update piqueld. If nothing else needs localhost, set
+6. If `[tailscale]` in the configuration file sets `socket`, remove it, and
+   [check that the shared node stopped forwarding](#check-the-shared-node).
+7. Update piqueld. If nothing else needs localhost, set
    `server.listen_mode` back and restart.
 
 If you already use [your own domain](private-routes.md#set-it-up), you can
 move with `--domain` in step 2 instead of `--localhost`.
 
-### A shared node in the configuration file
+### The configuration file sets the address
 
 The configuration file sets the dashboard's address, so the move happens
 there, and passkeys are enrolled again through the
-[host operator](../accounts/recovery.md#the-host-operator).
+[host operator](../accounts/recovery.md#the-host-operator). Choose the
+dedicated node's name first, such as `piqueld`: its address is
+`https://piqueld.<tailnet>.ts.net`.
 
-1. In `[tailscale]`, remove `socket`, and set `hostname` to the dedicated
-   node's name. Remove `https_port` too, unless you want the node to serve
-   on a port other than 443. If `auth.public_url` names the shared node's
-   address, remove it, so it defaults to the new node's, or set the new
-   address.
-2. Restart piqueld, and log the node in with
-   `sudo piqueld tailnet-login-url`, as in
-   [Start the daemon with a dedicated node](#start-the-daemon-with-a-dedicated-node).
-   The previous version removes its port from the shared node when it
-   stops.
-3. Passkeys from the old address don't work at the new one. On the host,
+1. Edit the configuration file:
+   - In `[tailscale]`, remove `socket`.
+   - If `[tailscale]` sets `enabled = true`, set `hostname` to the node's
+     name, and remove `https_port`, unless you want the node to serve on a
+     port other than 443. Remove `auth.public_url` if it names the shared
+     node's address, so it defaults to the new node's.
+   - Otherwise, set `auth.public_url` to the new node's address.
+2. Restart piqueld, and log the node in:
+   - With `enabled = true`, run `sudo piqueld tailnet-login-url`, as in
+     [Start the daemon with a dedicated node](#start-the-daemon-with-a-dedicated-node).
+   - Otherwise, run `sudo piquelctl tailnet connect piqueld`, with the name
+     you chose, and open the login link it prints.
+3. [Check that the shared node stopped forwarding](#check-the-shared-node).
+4. Passkeys from the old address don't work at the new one. On the host,
    create a recovery administrator and give every account a new passkey, as
    [No administrator can sign in](../accounts/recovery.md#no-administrator-can-sign-in)
    shows:
@@ -308,6 +318,26 @@ there, and passkeys are enrolled again through the
 You can do these steps before or after updating: the new version accepts
 the edited file.
 
+### Check the shared node
+
+The previous version removes its port from the shared node's Serve
+configuration when it stops or switches nodes, if the port still forwards to
+piqueld. That can fail, and the daemon log then says so. On the shared
+node's host, check that the port is gone:
+
+```console
+tailscale serve status
+```
+
+If it still lists the port, such as `:7846`, remove it:
+
+```console
+tailscale serve --tls-terminated-tcp=7846 off
+```
+
+Only remove piqueld's own port. Other Serve entries on that node belong to
+other services.
+
 ### If you already updated
 
 piqueld doesn't change the shared node, start another node or move the
@@ -316,19 +346,26 @@ dashboard on its own. It says what it found instead:
 - **A file that sets `socket`:** `piqueld check-config` and startup fail,
   naming the setting. `piqueld update` refuses such a version, so the one
   you run keeps running. On NixOS, the system build fails with the same
-  advice. Edit the file as above.
+  advice. Follow
+  [A stored shared node](#a-stored-shared-node) or
+  [The configuration file sets the address](#the-configuration-file-sets-the-address),
+  as the list above says.
 - **A stored shared node:** piqueld starts, and the **Tailscale** card,
   `piquelctl tailnet status` and `piquelctl doctor` report the dashboard
   node as `blocked`, with what to do. The stored node stays until you
-  replace or remove it. If the dashboard's address is on the shared node,
-  [go back to the previous version](../operations/updates.md#go-back-to-the-previous-version),
-  such as with `sudo piqueld update rollback`, follow
-  [A stored shared node](#a-stored-shared-node), then update again.
-  Otherwise connect a dedicated node, or run `piquelctl tailnet disconnect`.
+  replace or remove it, and piqueld refuses both while the dashboard's
+  address is on the shared node.
+  - If the configuration file sets that address, follow
+    [The configuration file sets the address](#the-configuration-file-sets-the-address).
+  - If piqueld stores it,
+    [go back to the previous version](../operations/updates.md#go-back-to-the-previous-version),
+    such as with `sudo piqueld update rollback`, follow
+    [A stored shared node](#a-stored-shared-node), then update again.
+  - Otherwise, connect a dedicated node or run
+    `piquelctl tailnet disconnect`.
 
-If a piqueld that crashed left its port forwarding on the shared node,
-remove it on that node's host, such as with
-`tailscale serve --tls-terminated-tcp=7846 off`.
+Then [check the shared node](#check-the-shared-node): the new version never
+changes its Serve configuration.
 
 ## Check that it works
 

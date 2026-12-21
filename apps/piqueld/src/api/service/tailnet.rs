@@ -337,8 +337,10 @@ impl ApplicationService {
         Ok(())
     }
 
-    /// Rejects removing or replacing the node serving the dashboard. Retrying
-    /// its existing connection is safe even while the node is offline.
+    /// Rejects removing or replacing the node serving the dashboard, or a
+    /// stored shared node on whose port a `ts.net` dashboard address is, even
+    /// when the configuration file sets that address. Retrying its existing
+    /// connection is safe even while the node is offline.
     async fn check_tailnet_change(
         &self,
         next: Option<&TailnetNodeRequest>,
@@ -349,7 +351,13 @@ impl ApplicationService {
         let stored = self.address_sources.public_url == SettingSource::Changed
             && self.store.addresses().await?.public_url.is_some();
         let current = self.store.tailnet_node().await?;
-        if (stored || self.tailnet_status().url.as_deref() == Some(self.public_url.as_str()))
+        let on_shared = matches!(&current, Some(StoredTailnetNode::Shared { shared_port })
+        if url::Url::parse(&self.public_url).is_ok_and(|url| {
+            url.host_str().is_some_and(|host| host.ends_with(".ts.net"))
+                && url.port_or_known_default() == Some(shared_port.get())
+        }));
+        let serving = self.tailnet_status().url.as_deref() == Some(self.public_url.as_str());
+        if (stored || serving || on_shared)
             && (next.is_none() || current.and_then(StoredTailnetNode::dedicated).as_ref() != next)
         {
             return Err(ApplicationError::DashboardInUse(
