@@ -117,7 +117,13 @@ impl ApplicationService {
                 "Move the dashboard off its private hostname before turning off private traffic.",
             ));
         }
-        Ok(self.store.set_setting(author, key, value).await?)
+        let setting = self.store.set_setting(author, key, value).await?;
+        let limit = self.store.settings().checkouts.max_bytes();
+        let checkouts = self.sources.checkouts();
+        if checkouts.max_bytes() != limit.get() {
+            checkouts.resize(limit);
+        }
+        Ok(setting)
     }
 
     /// The attached host configuration.

@@ -93,7 +93,7 @@ pub(crate) struct Checkout<R> {
     /// Temporary directory removed when the checkout is dropped.
     directory: tempfile::TempDir,
     /// Disk reservation released after the directory is removed.
-    _disk: tokio::sync::OwnedSemaphorePermit,
+    _disk: crate::git::DiskReservation,
     /// Revision actually checked out.
     pub(crate) revision: R,
 }
@@ -134,7 +134,7 @@ impl<R> Checkout<R> {
     /// Holds the directory and its disk reservation until the reader is done.
     pub(crate) fn new(
         directory: tempfile::TempDir,
-        disk: tokio::sync::OwnedSemaphorePermit,
+        disk: crate::git::DiskReservation,
         revision: R,
     ) -> Self {
         Self {

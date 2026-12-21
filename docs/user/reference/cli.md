@@ -384,7 +384,7 @@ When there is no such ancestor, or the daemon cannot fetch it
 (`snapshot_base_unavailable`), the command fails rather than send the whole
 history; push the base, or pass `--full-history` to upload every commit of
 `HEAD`. Snapshots whose files take more than the daemon's
-[`checkouts.max_bytes`](configuration.md#git-checkouts), or number more than
+[`checkouts.max_bytes`](daemon-settings.md#checkoutsmax_bytes), or number more than
 it accepts, are refused before anything is staged, naming the largest files,
 and bundles over its [`snapshots.max_upload_bytes`](configuration.md#local-snapshots)
 before they are uploaded; the daemon refuses both with `snapshot_too_large`

@@ -62,6 +62,16 @@ Type: integer from 1 to 3650. Default: `30`.
 
 Days a build's output is kept after it finishes. The build stays listed, marked as expired.
 
+## `checkouts` section
+
+The Git checkouts deployments read manifests from and build sources in, under `<data_dir>/checkouts`.
+
+### `checkouts.max_bytes`
+
+Type: integer of at least 1. Default: `4294967296` (4 GiB).
+
+The most bytes all finished checkouts may take together, including history and working trees. Up to four downloads can use extra space. Each keeps a cap of one quarter of the limit in effect when it started, even if you lower the limit. A checkout waits for room beside the others. Lowering the limit keeps held checkouts but refuses any waiting checkout larger than the new limit. Local snapshots must also fit within the limit. The configuration file can pin it under `[settings.checkouts]` or as `max_bytes` under `[checkouts]`, but not both.
+
 ## `images` section
 
 Cleanup of the images this installation builds. Cleanup keeps what every environment and preview runs or is deploying, and removes the rest. It never removes pulled images, images built by hand, or images other installations built on the same Docker Engine. With a build machine, it also deletes from the build registry the images this host's builds pushed that no deployment it keeps there uses.

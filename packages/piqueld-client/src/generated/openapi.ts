@@ -11681,7 +11681,7 @@ export interface components {
             /**
              * Format: int64
              * @description The most bytes its files may take, each file and directory charged
-             *     [`Self::file_cost`]: `[checkouts] max_bytes`.
+             *     [`Self::file_cost`]: the `checkouts.max_bytes` setting.
              */
             max_tree_bytes: number;
             /**

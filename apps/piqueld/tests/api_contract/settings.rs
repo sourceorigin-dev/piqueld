@@ -8,8 +8,7 @@ use super::*;
 async fn settings_change_and_reset_unless_unknown_unavailable_or_out_of_range() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let store = open_store(&temp).await;
-    let (_runtime, state) =
-        contract_state(&temp, Arc::clone(&store), &DaemonConfig::default()).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     let server = Server::tcp(state.router(FakeAuth)).await;
     let client = server.client();
 
@@ -25,6 +24,27 @@ async fn settings_change_and_reset_unless_unknown_unavailable_or_out_of_range() 
         .expect("the setting is reset");
     assert_eq!(reset.value, serde_json::json!(90));
     assert_eq!(store.settings().retention.event_days, 90);
+
+    let tree_limit = async || {
+        client
+            .system_status()
+            .await
+            .expect("status is available without a controller")
+            .snapshots
+            .expect("the daemon reports snapshot limits")
+            .max_tree_bytes
+    };
+    let original = tree_limit().await;
+    client
+        .put_setting("checkouts.max_bytes", serde_json::json!(1024))
+        .await
+        .expect("the checkout limit is lowered");
+    assert_eq!(tree_limit().await, 1024);
+    client
+        .reset_setting("checkouts.max_bytes")
+        .await
+        .expect("the checkout limit is reset");
+    assert_eq!(tree_limit().await, original);
 
     for (key, value, status, code) in [
         (
@@ -66,7 +86,7 @@ async fn a_configured_setting_is_refused_with_its_source() {
     let store = open_store(&temp).await;
     let config = DaemonConfig::from_toml("[settings.retention]\nevent_days = 30")
         .expect("the configuration parses");
-    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     let server = Server::tcp(state.with_configuration(&config).router(FakeAuth)).await;
     let client = server.client();
     client
@@ -114,7 +134,7 @@ async fn optional_features_are_skipped_until_set_up_and_disabled_once_turned_off
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let store = open_store(&temp).await;
     let config = DaemonConfig::default();
-    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     let server = Server::tcp(state.with_configuration(&config).router(FakeAuth)).await;
     let client = server.client();
     let state_of = |checks: &piqueld_core::api::SystemChecks, id| {

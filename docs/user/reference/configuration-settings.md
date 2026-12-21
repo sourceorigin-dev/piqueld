@@ -40,7 +40,7 @@ Where images build.
 
 Type: table. Optional.
 
-The disk space Git checkouts may take.
+The former place of the daemon setting `checkouts.max_bytes`.
 
 ### `dns`
 
@@ -136,9 +136,9 @@ The Git checkouts deployments read manifests from and build sources in, under `<
 
 ### `checkouts.max_bytes`
 
-Type: integer of at least 1. Default: `4294967296` (4 GiB).
+Type: integer of at least 1. Optional.
 
-The most bytes the finished checkouts held at once may take, history and working tree. Clones still downloading can take as much again. A checkout waits until it fits beside the others, and one larger than this, or a local snapshot that would be, is refused.
+Pins the daemon setting `checkouts.max_bytes`, the most bytes all checkouts may take at once, as `[settings.checkouts]` would. The daemon refuses a configuration that sets both. Omit it to change it from the dashboard or with `piquelctl settings`.
 
 ## `[dns]` table
 
@@ -470,6 +470,12 @@ Type: table. Optional.
 
 How much output of each build is kept, and for how long. Builds themselves are listed until deployment history pruning removes their operation.
 
+### `settings.checkouts`
+
+Type: table. Optional.
+
+The Git checkouts deployments read manifests from and build sources in, under `<data_dir>/checkouts`.
+
 ### `settings.images`
 
 Type: table. Optional.
@@ -561,6 +567,16 @@ The most output kept per build, in bytes. Output within it is kept whole. Of lon
 Type: integer from 1 to 3650. Default: `30`.
 
 Days a build's output is kept after it finishes. The build stays listed, marked as expired.
+
+## `[settings.checkouts]` table
+
+The Git checkouts deployments read manifests from and build sources in, under `<data_dir>/checkouts`.
+
+### `settings.checkouts.max_bytes`
+
+Type: integer of at least 1. Default: `4294967296` (4 GiB).
+
+The most bytes all finished checkouts may take together, including history and working trees. Up to four downloads can use extra space. Each keeps a cap of one quarter of the limit in effect when it started, even if you lower the limit. A checkout waits for room beside the others. Lowering the limit keeps held checkouts but refuses any waiting checkout larger than the new limit. Local snapshots must also fit within the limit. The configuration file can pin it under `[settings.checkouts]` or as `max_bytes` under `[checkouts]`, but not both.
 
 ## `[settings.images]` table
 

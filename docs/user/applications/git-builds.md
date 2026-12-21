@@ -438,7 +438,7 @@ prints the earlier part.
   GitHub URLs to SSH. Git ignores `/etc/gitconfig`: add the setting to the
   daemon user's `~/.gitconfig`.
 - **A large repository fails to check out.** Checkouts must fit in
-  [`checkouts.max_bytes`](../reference/configuration-settings.md#checkoutsmax_bytes), 4 GiB
+  [`checkouts.max_bytes`](../reference/daemon-settings.md#checkoutsmax_bytes), 4 GiB
   by default, and hold at most 500,000 files and directories. piqueld doesn't
   fetch Git submodules or Git LFS files.
 - **The build output skips part of its middle.** piqueld keeps 4 MiB of each

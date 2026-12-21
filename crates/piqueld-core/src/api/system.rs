@@ -86,7 +86,7 @@ pub struct SnapshotLimits {
     /// The largest bundle an upload may carry: the `snapshots.max_upload_bytes` setting.
     pub max_upload_bytes: u64,
     /// The most bytes its files may take, each file and directory charged
-    /// [`Self::file_cost`]: `[checkouts] max_bytes`.
+    /// [`Self::file_cost`]: the `checkouts.max_bytes` setting.
     pub max_tree_bytes: u64,
     /// The most files and directories it may have.
     pub max_files: u64,

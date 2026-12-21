@@ -189,7 +189,15 @@ piquelctl update rollback
 
 On the host, `sudo piqueld update rollback` does the same.
 
-It refuses when the version you run took the newest backup before updating
+Before going back to a build that only reads the
+[Git checkout limit](../reference/configuration.md#git-checkouts) from
+`[checkouts]`, check `piquelctl settings get checkouts.max_bytes`. To keep
+that limit, set `max_bytes` under `[checkouts]` in the configuration the
+older build will use. Remove any `[settings.checkouts]` section, which the
+older build rejects. Without the file pin, that build uses 4 GiB even if
+you saved a lower limit through the dashboard or API.
+
+Rollback is refused when the version you run took the newest backup before updating
 the database, which older versions can't read, and `piquelctl` names that
 backup. Then go forward instead with `piqueld update --version`, or restore
 that backup, which goes back to the previous version too; see

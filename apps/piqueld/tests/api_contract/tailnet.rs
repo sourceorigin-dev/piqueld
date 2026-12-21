@@ -33,7 +33,7 @@ async fn the_dashboard_node_can_be_retried_but_not_removed_or_replaced() {
     let temp = tempfile::tempdir().expect("tempdir");
     let store = open_store(&temp).await;
     let config = DaemonConfig::default();
-    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     let (control, _supervisor) =
         TailnetControl::connectable(programs(temp.path(), &TailscaleProgram::ALL));
     let url = "https://home.tail.ts.net";
@@ -97,8 +97,7 @@ async fn the_dashboard_node_can_be_retried_but_not_removed_or_replaced() {
 async fn the_node_is_connected_renamed_and_disconnected() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let store = open_store(&temp).await;
-    let (_runtime, state) =
-        contract_state(&temp, Arc::clone(&store), &DaemonConfig::default()).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     let (control, _supervisor) =
         TailnetControl::connectable(programs(temp.path(), &TailscaleProgram::ALL));
     let server = Server::tcp(
@@ -184,8 +183,7 @@ async fn the_node_is_connected_renamed_and_disconnected() {
 async fn a_node_without_tailscale_is_refused() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let store = open_store(&temp).await;
-    let (_runtime, state) =
-        contract_state(&temp, Arc::clone(&store), &DaemonConfig::default()).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     let (control, _supervisor) =
         TailnetControl::connectable(programs(temp.path(), &[TailscaleProgram::Tailscaled]));
     let server = Server::tcp(state.with_tailnet(control).router(FakeAuth)).await;
@@ -221,8 +219,7 @@ async fn a_node_without_tailscale_is_refused() {
 async fn a_configured_node_is_pinned() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let store = open_store(&temp).await;
-    let (_runtime, state) =
-        contract_state(&temp, Arc::clone(&store), &DaemonConfig::default()).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     let (_status, receiver) = tokio::sync::watch::channel(TailnetStatus::default());
     let control = TailnetControl::pinned(receiver);
     let server = Server::tcp(state.with_tailnet(control).router(FakeAuth)).await;
@@ -258,8 +255,7 @@ async fn a_configured_node_is_pinned() {
 async fn tailnet_services_credentials_round_trip() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let store = open_store(&temp).await;
-    let (_runtime, state) =
-        contract_state(&temp, Arc::clone(&store), &DaemonConfig::default()).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     let server = Server::tcp(state.router(FakeAuth)).await;
     let client = server.client();
 
@@ -358,7 +354,7 @@ async fn configured_tailnet_services_are_pinned() {
         oauth_client_secret: piqueld_config::Credential::from("tskey-client-pinned"),
         tag: Some(tag),
     });
-    let (_runtime, pinned_state) = contract_state(&temp, Arc::clone(&store), &pinned_config).await;
+    let (_runtime, pinned_state) = contract_state(&temp, Arc::clone(&store)).await;
     let pinned_server = Server::tcp(
         pinned_state
             .with_configuration(&pinned_config)
@@ -401,8 +397,7 @@ async fn configured_tailnet_services_are_pinned() {
 async fn tailscale_reports_each_capability_and_connects_in_one_step() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let store = open_store(&temp).await;
-    let (_runtime, state) =
-        contract_state(&temp, Arc::clone(&store), &DaemonConfig::default()).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     let (control, _supervisor) =
         TailnetControl::connectable(programs(temp.path(), &TailscaleProgram::ALL));
     let server = Server::tcp(

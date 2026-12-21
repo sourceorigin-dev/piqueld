@@ -22,7 +22,7 @@ async fn public_addresses_are_saved_previewed_and_reset() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let store = open_store(&temp).await;
     let config = DaemonConfig::default();
-    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     let server = Server::tcp(state.with_configuration(&config).router(FakeAuth)).await;
     let client = server.client();
 
@@ -98,7 +98,7 @@ async fn pinned_public_addresses_are_refused() {
         .expect("the addresses are stored");
     let mut config = DaemonConfig::default();
     config.ingress.public_addresses = Some(Vec::new());
-    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     let server = Server::tcp(state.with_configuration(&config).router(FakeAuth)).await;
     let client = server.client();
 

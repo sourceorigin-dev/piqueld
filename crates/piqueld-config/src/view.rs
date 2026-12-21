@@ -43,13 +43,6 @@ impl DaemonConfig {
             ("Server".into(), self.server_view()),
             ("Docker".into(), self.docker_view()),
             ("Builds".into(), self.build_view()),
-            (
-                "Git checkouts".into(),
-                group([(
-                    "Largest total working trees (bytes)",
-                    self.checkouts.max_bytes.to_string(),
-                )]),
-            ),
             ("Ingress".into(), self.ingress_view()),
             ("Tailscale".into(), self.tailscale_view()),
             ("Private ingress".into(), self.private_ingress_view()),

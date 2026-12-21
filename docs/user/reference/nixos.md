@@ -220,7 +220,7 @@ other `_file` settings), `ingress.private.dashboard_hostname`,
 credential, required while the tunnel is enabled), `ingress.webhook_hostname`,
 `ingress.mcp_hostname`,
 `dns.providers`, `notifications.destinations`,
-[`checkouts.max_bytes`](configuration.md#git-checkouts),
+`checkouts.max_bytes`,
 `telemetry.endpoint`, `telemetry.headers_file` (a systemd credential), and
 `telemetry.containers`, with the daemon's defaults. Unknown settings are
 rejected; [daemon settings](daemon-settings.md) go in `daemonSettings`, as
@@ -233,9 +233,10 @@ Setting either one, even to `false`, pins it. `settings.ingress.enabled` and
 `settings.ingress.private.enabled` are their
 [former names](../operations/settings.md#former-switch-names), and still pin
 them; setting a former and a current name together is refused. Likewise, leave
-`settings.build.parallel` unset to change
-[how many images build at once](daemon-settings.md#buildparallel) from the
-dashboard or `piquelctl settings`; setting it pins it. To automate Tailscale Services
+`settings.build.parallel` and `settings.checkouts.max_bytes` unset to change
+[how many images build at once](daemon-settings.md#buildparallel) and
+[the disk Git checkouts take](daemon-settings.md#checkoutsmax_bytes) from the
+dashboard or `piquelctl settings`; setting one pins it. To automate Tailscale Services
 with a file pin, use `settings.ingress.private.services.oauth_client_id`,
 `oauth_client_secret_file` and `tag` together.
 

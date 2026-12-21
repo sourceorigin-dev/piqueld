@@ -111,7 +111,8 @@ async fn receives_thin_and_complete_bundles() {
         assert!(snapshots.path(&commit).exists());
     }
     let source = snapshots.source(&remote.display().to_string(), &commit);
-    let checkouts = Checkouts::open(root.path().join("checkouts"))
+    let max_bytes = piqueld_core::settings::CheckoutsSettings::default().max_bytes();
+    let checkouts = Checkouts::open(root.path().join("checkouts"), max_bytes)
         .await
         .expect("the store opens");
     let checkout = checkouts

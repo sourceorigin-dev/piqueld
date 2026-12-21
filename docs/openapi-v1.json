@@ -17653,7 +17653,7 @@
             "type": "integer"
           },
           "max_tree_bytes": {
-            "description": "The most bytes its files may take, each file and directory charged\n[`Self::file_cost`]: `[checkouts] max_bytes`.",
+            "description": "The most bytes its files may take, each file and directory charged\n[`Self::file_cost`]: the `checkouts.max_bytes` setting.",
             "format": "int64",
             "minimum": 0,
             "type": "integer"

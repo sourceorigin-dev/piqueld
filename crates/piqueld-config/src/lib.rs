@@ -98,7 +98,7 @@ pub struct DaemonConfig {
     /// Notification destinations this file declares.
     #[serde(default)]
     pub notifications: NotificationsConfig,
-    /// The disk space Git checkouts may take.
+    /// The former place of the daemon setting `checkouts.max_bytes`.
     #[serde(default)]
     pub checkouts: CheckoutsConfig,
     /// Daemon settings this file pins, by section: `retention.event_days`
@@ -225,6 +225,13 @@ impl DaemonConfig {
                 self.build
                     .parallel
                     .map(|parallel| Value::from(parallel.get())),
+            ),
+            (
+                "checkouts.max_bytes",
+                "[checkouts] max_bytes",
+                self.checkouts
+                    .max_bytes
+                    .map(|max_bytes| Value::from(max_bytes.get())),
             ),
             (
                 "ingress.public",
@@ -866,26 +873,15 @@ pub struct DnsConfig {
 
 /// The Git checkouts deployments read manifests from and build sources in,
 /// under `<data_dir>/checkouts`.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, ToSchema)]
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct CheckoutsConfig {
-    /// The most bytes the finished checkouts held at once may take, history
-    /// and working tree. Clones still downloading can take as much again. A
-    /// checkout waits until it fits beside the others, and one larger than
-    /// this, or a local snapshot that would be, is refused.
-    #[schema(value_type = u64, minimum = 1)]
-    pub max_bytes: std::num::NonZeroU64,
-}
-
-impl Default for CheckoutsConfig {
-    fn default() -> Self {
-        Self {
-            max_bytes: const {
-                std::num::NonZeroU64::new(4 * 1024 * 1024 * 1024)
-                    .expect("the default checkout budget is not zero")
-            },
-        }
-    }
+    /// Pins the daemon setting `checkouts.max_bytes`, the most bytes all
+    /// checkouts may take at once, as `[settings.checkouts]` would. The
+    /// daemon refuses a configuration that sets both. Omit it to change it
+    /// from the dashboard or with `piquelctl settings`.
+    #[schema(value_type = Option<u64>, minimum = 1)]
+    pub max_bytes: Option<std::num::NonZeroU64>,
 }
 
 /// Rejects relative paths, naming the offending setting in the error.

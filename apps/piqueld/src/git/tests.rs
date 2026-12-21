@@ -118,10 +118,10 @@ async fn checkout_refuses_unencrypted_transports_a_rewrite_leads_to() {
 
 /// Checkouts in a temporary directory within `max_bytes`.
 async fn checkouts(root: &Path, max_bytes: u64) -> Checkouts {
-    Checkouts::open(root.join("checkouts"))
+    let max_bytes = std::num::NonZeroU64::new(max_bytes).expect("the value is valid");
+    Checkouts::open(root.join("checkouts"), max_bytes)
         .await
         .expect("the store opens")
-        .with_max_bytes(std::num::NonZeroU64::new(max_bytes).expect("the value is valid"))
 }
 
 /// A repository with one commit of `Dockerfile`, returning its source.
@@ -232,16 +232,18 @@ async fn checkout_pins_commits_and_confines_paths() {
 }
 
 /// A tree that can never fit is refused before it is written; one that
-/// fits once another checkout is gone waits for it.
+/// fits once another checkout is gone waits for it, and releases what it
+/// held once dropped.
 #[tokio::test]
 async fn checkouts_wait_for_room_and_refuse_trees_that_never_fit() {
     let repository = tempfile::tempdir().expect("the temp dir is created");
     let source = fixture(repository.path()).await;
-    let checkouts = checkouts(repository.path(), 1 << 20).await;
+    let checkouts = checkouts(repository.path(), 1 << 30).await;
     let held = checkouts
-        .checkout(&source, None)
+        .disk
+        .reserve((1 << 30) - 1)
         .await
-        .expect("checkout succeeds");
+        .expect("the budget has room");
     let waiting = checkouts.checkout(&source, None);
     tokio::pin!(waiting);
     assert!(
@@ -251,16 +253,17 @@ async fn checkouts_wait_for_room_and_refuse_trees_that_never_fit() {
     );
     drop(held);
     waiting.await.expect("the waiting checkout completes");
+    assert_eq!(checkouts.disk.held(), 0);
 
-    let small = self::checkouts(repository.path(), 4).await;
-    let error = small
+    checkouts.resize(std::num::NonZeroU64::new(4).expect("the limit is positive"));
+    let error = checkouts
         .checkout(&source, None)
         .await
         .err()
         .expect("the checkout is refused");
     assert!(matches!(error, GitError::TooLarge(_)), "{error:#}");
     assert_eq!(
-        std::fs::read_dir(&small.root)
+        std::fs::read_dir(&checkouts.root)
             .expect("read dir succeeds")
             .count(),
         0

@@ -19,7 +19,7 @@ fn cloudflare(token: &str) -> DnsProviderRequest {
 async fn an_account_is_stored_listed_and_deleted() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let store = open_store(&temp).await;
-    let (_runtime, state) = contract_state(&temp, store, &DaemonConfig::default()).await;
+    let (_runtime, state) = contract_state(&temp, store).await;
     let server = Server::tcp(state.router(FakeAuth)).await;
     let client = server.client();
 
@@ -70,7 +70,7 @@ async fn an_account_is_stored_listed_and_deleted() {
 async fn new_credentials_keep_whether_records_are_managed() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let store = open_store(&temp).await;
-    let (_runtime, state) = contract_state(&temp, store, &DaemonConfig::default()).await;
+    let (_runtime, state) = contract_state(&temp, store).await;
     let server = Server::tcp(state.router(FakeAuth)).await;
     let client = server.client();
     let managed = DnsProviderRequest {
@@ -104,7 +104,7 @@ async fn stored_accounts_coexist_with_configured_providers() {
     ))
     .expect("the configuration parses");
     let store = open_store(&temp).await;
-    let (_runtime, state) = contract_state(&temp, store, &config).await;
+    let (_runtime, state) = contract_state(&temp, store).await;
     let server = Server::tcp(state.with_configuration(&config).router(FakeAuth)).await;
     let client = server.client();
 
