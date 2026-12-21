@@ -130,8 +130,8 @@ shows what each destination receives, and the reference of
 [`notification set`](../reference/cli-commands.md#piquelctl-notification-set)
 lists every option.
 
-Changes apply at once and never replay the past: a category you add starts
-with the next event.
+For destinations saved through the dashboard or CLI, a category you add
+starts with the next event.
 
 ## Change or remove a destination
 
@@ -172,6 +172,11 @@ for every setting.
 On **Notifications**, destinations from the configuration file appear as
 **Read-only**. Run `piquelctl notification test ops` to send a test. To
 change the destination, edit the file and restart piqueld.
+
+A new name, URL or kind starts with the next event. If you keep all three
+the same, piqueld applies the new settings to events it has yet to process.
+For example, a category you enable can send alerts for events that
+occurred before the restart. piqueld never replays events it already processed.
 
 If you already saved a destination with the same name, its row says
 **Configuration file overrides a saved destination**. Only the destination

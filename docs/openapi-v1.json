@@ -6845,7 +6845,7 @@
                 "type": "boolean"
               },
               "created_at_ms": {
-                "description": "Creation timestamp.",
+                "description": "Creation time, or load time for a configured destination.",
                 "format": "int64",
                 "type": "integer"
               },
@@ -6862,7 +6862,7 @@
                 "description": "What it receives and how."
               },
               "updated_at_ms": {
-                "description": "Last change timestamp.",
+                "description": "Last change time, or load time for a configured destination.",
                 "format": "int64",
                 "type": "integer"
               }
@@ -9630,7 +9630,7 @@
                   "type": "boolean"
                 },
                 "created_at_ms": {
-                  "description": "Creation timestamp.",
+                  "description": "Creation time, or load time for a configured destination.",
                   "format": "int64",
                   "type": "integer"
                 },
@@ -9647,7 +9647,7 @@
                   "description": "What it receives and how."
                 },
                 "updated_at_ms": {
-                  "description": "Last change timestamp.",
+                  "description": "Last change time, or load time for a configured destination.",
                   "format": "int64",
                   "type": "integer"
                 }
@@ -13266,7 +13266,7 @@
             "type": "boolean"
           },
           "created_at_ms": {
-            "description": "Creation timestamp.",
+            "description": "Creation time, or load time for a configured destination.",
             "format": "int64",
             "type": "integer"
           },
@@ -13283,7 +13283,7 @@
             "description": "What it receives and how."
           },
           "updated_at_ms": {
-            "description": "Last change timestamp.",
+            "description": "Last change time, or load time for a configured destination.",
             "format": "int64",
             "type": "integer"
           }

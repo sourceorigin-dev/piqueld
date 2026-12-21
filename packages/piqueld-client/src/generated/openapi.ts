@@ -6890,7 +6890,7 @@ export interface components {
                 configured?: boolean;
                 /**
                  * Format: int64
-                 * @description Creation timestamp.
+                 * @description Creation time, or load time for a configured destination.
                  */
                 created_at_ms: number;
                 /** @description Unique name. */
@@ -6905,7 +6905,7 @@ export interface components {
                 settings: components["schemas"]["DestinationSettings"];
                 /**
                  * Format: int64
-                 * @description Last change timestamp.
+                 * @description Last change time, or load time for a configured destination.
                  */
                 updated_at_ms: number;
             };
@@ -8145,7 +8145,7 @@ export interface components {
                 configured?: boolean;
                 /**
                  * Format: int64
-                 * @description Creation timestamp.
+                 * @description Creation time, or load time for a configured destination.
                  */
                 created_at_ms: number;
                 /** @description Unique name. */
@@ -8160,7 +8160,7 @@ export interface components {
                 settings: components["schemas"]["DestinationSettings"];
                 /**
                  * Format: int64
-                 * @description Last change timestamp.
+                 * @description Last change time, or load time for a configured destination.
                  */
                 updated_at_ms: number;
             }[];
@@ -9694,7 +9694,7 @@ export interface components {
             configured?: boolean;
             /**
              * Format: int64
-             * @description Creation timestamp.
+             * @description Creation time, or load time for a configured destination.
              */
             created_at_ms: number;
             /** @description Unique name. */
@@ -9709,7 +9709,7 @@ export interface components {
             settings: components["schemas"]["DestinationSettings"];
             /**
              * Format: int64
-             * @description Last change timestamp.
+             * @description Last change time, or load time for a configured destination.
              */
             updated_at_ms: number;
         };

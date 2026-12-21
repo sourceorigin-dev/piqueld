@@ -99,9 +99,9 @@ while pinned, removal included.
 
 Notification destinations were stored from the start, and the file pins
 them one at a time: each `[[notifications.destinations]]` pins the
-destination of its name. The queue stores delivery progress and receiver
-fingerprints so a restart can resume pending deliveries without sending
-them to a replacement webhook. The file supplies the settings and URL at
+destination of its name. The queue uses a global event cursor and a fingerprint
+per receiver to resume pending deliveries without sending them to a
+replacement webhook. The file supplies the settings and URL at
 startup. A stored destination with the same name resumes on unpin.
 
 ## Consequences

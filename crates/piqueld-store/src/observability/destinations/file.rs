@@ -1,4 +1,4 @@
-//! File destinations and the delivery cursors that survive a restart.
+//! File destinations and their receiver identities.
 use super::{
     Actor, ApplicationSelection, BTreeMap, ConfiguredDestination, DeliveryUrl, DestinationRow,
     NotificationCategory, NotificationDestination, NotificationMessage, SecurityEvent,
@@ -6,14 +6,14 @@ use super::{
 };
 use sha2::{Digest, Sha256};
 
-/// A file destination, with the last excluded event for each active category.
+/// A destination loaded from the configuration file.
 pub(crate) struct FileReceiver {
     /// Public settings and timestamps.
     pub(super) destination: NotificationDestination,
     /// Host credential, never written to the database.
     url: WebhookUrl,
-    /// Delivery watermarks, empty while disabled.
-    after: BTreeMap<NotificationCategory, i64>,
+    /// Ignore events that predate a new receiver until the worker catches up.
+    after: i64,
 }
 
 impl FileReceiver {
@@ -31,11 +31,12 @@ impl FileReceiver {
         }
     }
 
-    /// Whether this category is active, past its watermark for a new event.
+    /// Whether the receiver accepts this category and optional new event.
     pub(crate) fn receives(&self, category: NotificationCategory, event: Option<i64>) -> bool {
-        self.after
-            .get(&category)
-            .is_some_and(|after| event.is_none_or(|id| id > *after))
+        let settings = &self.destination.settings;
+        settings.enabled
+            && settings.categories.contains_key(&category)
+            && event.is_none_or(|id| id > self.after)
     }
 
     /// Matches the same event scopes as the stored notification audience.
@@ -101,7 +102,10 @@ impl FileReceiver {
 
 impl Store {
     /// Installs the configuration before sharing the store with workers.
-    /// Keeps only receiver and rule fingerprints and delivery progress on disk.
+    /// Stores only a fingerprint for each name. An unchanged receiver uses
+    /// the global notification cursor, even when its filters change. A
+    /// configuration event still ahead of the cursor excludes older events
+    /// if the daemon restarted before the worker caught up.
     ///
     /// # Errors
     /// Returns URL validation and database errors.
@@ -110,13 +114,20 @@ impl Store {
         destinations: Vec<ConfiguredDestination>,
     ) -> Result<(), StoreError> {
         let mut tx = self.begin_immediate().await?;
-        let mut previous = sqlx::query!("SELECT name,receiver,rules,after_events,created_at_ms,updated_at_ms FROM notification_file_cursors")
-            .fetch_all(&mut *tx)
-            .await
-            .map_err(StoreError::database)?
-            .into_iter()
-            .map(|row| (row.name.clone(), row))
-            .collect::<BTreeMap<_, _>>();
+        let change = piqueld_core::EventKind::NotificationDestinationChanged.as_str();
+        let mut previous = sqlx::query!(
+            "SELECT name,fingerprint,
+                (SELECT MAX(id) FROM events WHERE kind=?1 AND resource=r.name
+                 AND id>(SELECT event_id FROM notification_cursor WHERE singleton=1)) AS \"activation?: i64\"
+             FROM notification_file_receivers r",
+            change,
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(StoreError::database)?
+        .into_iter()
+        .map(|row| (row.name, (row.fingerprint, row.activation)))
+        .collect::<BTreeMap<_, _>>();
         let mut files = BTreeMap::new();
         let now = now_ms();
         let watermark =
@@ -132,7 +143,7 @@ impl Store {
         {
             let url = WebhookUrl::parse(url)?;
             let key = name.as_str();
-            let receiver = Sha256::new()
+            let fingerprint = Sha256::new()
                 .chain_update(key)
                 .chain_update([0])
                 .chain_update(settings.kind.as_str())
@@ -140,40 +151,27 @@ impl Store {
                 .chain_update(url.0.as_bytes())
                 .finalize()
                 .to_vec();
-            let rules = Sha256::digest(serde_json::to_vec(&settings).map_err(StoreError::corrupt)?)
-                .to_vec();
             let old = previous.remove(key);
-            let same = old.as_ref().filter(|row| row.receiver == receiver);
-            let changed = same.is_none_or(|row| row.rules != rules);
-            let mut after: BTreeMap<NotificationCategory, i64> = match same {
-                Some(row) => crate::decode_json(&row.after_events)?,
-                None => BTreeMap::new(),
-            };
-            after.retain(|category, _| {
-                settings.enabled && settings.categories.contains_key(category)
-            });
-            if settings.enabled {
-                for category in settings.categories.keys() {
-                    after.entry(*category).or_insert(watermark);
+            let (unchanged, after) = match &old {
+                Some((previous, activation)) if *previous == fingerprint => {
+                    (true, activation.map_or(0, |id| id - 1))
                 }
-            }
-            let created = old.as_ref().map_or(now, |row| row.created_at_ms);
-            let updated = same
-                .filter(|_| !changed)
-                .map_or(now, |row| row.updated_at_ms);
+                _ => (false, watermark),
+            };
             let file = FileReceiver {
                 destination: NotificationDestination {
                     name: name.clone(),
                     settings,
                     configured: true,
                     overrides_stored: false,
-                    created_at_ms: created,
-                    updated_at_ms: updated,
+                    created_at_ms: now,
+                    updated_at_ms: now,
                 },
                 url,
                 after,
             };
-            if changed {
+            FileReceiver::settle(&mut tx, key, unchanged.then_some(&file)).await?;
+            if !unchanged {
                 if old.is_none()
                     && let Some(id) = sqlx::query_scalar!(
                         "SELECT id AS \"id!\" FROM notification_destinations WHERE name=?1",
@@ -185,21 +183,13 @@ impl Store {
                 {
                     Self::cancel_deliveries(&mut tx, &id, super::Cancel::All, now).await?;
                 }
-                FileReceiver::settle(&mut tx, key, same.map(|_| &file)).await?;
-                if old.is_some() && same.is_none() {
+                if old.is_some() {
                     Self::detach_file_receiver(&mut tx, key).await?;
                 }
-                let cursors = serde_json::to_string(&file.after).map_err(StoreError::corrupt)?;
                 sqlx::query!(
-                    "INSERT INTO notification_file_cursors(name,receiver,rules,after_events,created_at_ms,updated_at_ms)
-                    VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(name) DO UPDATE SET
-                    rules=excluded.rules,after_events=excluded.after_events,updated_at_ms=excluded.updated_at_ms",
+                    "INSERT INTO notification_file_receivers(name,fingerprint) VALUES(?1,?2)",
                     key,
-                    receiver,
-                    rules,
-                    cursors,
-                    created,
-                    updated,
+                    fingerprint,
                 )
                 .execute(&mut *tx)
                 .await
@@ -227,12 +217,15 @@ impl Store {
         Ok(())
     }
 
-    /// Detaches old deliveries through the cursor's foreign key.
+    /// Detaches old deliveries through the receiver's foreign key.
     async fn detach_file_receiver(tx: &mut SqliteConnection, name: &str) -> Result<(), StoreError> {
-        sqlx::query!("DELETE FROM notification_file_cursors WHERE name=?1", name)
-            .execute(tx)
-            .await
-            .map_err(StoreError::database)?;
+        sqlx::query!(
+            "DELETE FROM notification_file_receivers WHERE name=?1",
+            name
+        )
+        .execute(tx)
+        .await
+        .map_err(StoreError::database)?;
         Ok(())
     }
 
@@ -247,7 +240,7 @@ impl Store {
         Self::security_event_on(
             tx,
             SecurityEvent::DestinationChanged,
-            None,
+            Some(name),
             &message,
             Actor::Daemon.attribution(),
         )

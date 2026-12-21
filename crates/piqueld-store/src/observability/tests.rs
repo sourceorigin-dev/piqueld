@@ -613,6 +613,47 @@ async fn key_recovery_preserves_pending_deliveries_to_file_destinations() {
     assert!(store.claim_delivery().await.expect("claim retry").is_some());
 }
 
+/// A restart before the worker catches up keeps the backlog for a new
+/// category but excludes events from before the receiver was added.
+#[tokio::test]
+async fn file_receivers_resume_the_backlog_with_current_categories() {
+    let (temp, mut store) = Store::temporary().await;
+    store
+        .record_daemon_started("0.1.0")
+        .await
+        .expect("before activation");
+    let file = file_destination("https://example.com/ops");
+    let mut initial = file_destination("https://example.com/ops");
+    initial
+        .settings
+        .categories
+        .remove(&NotificationCategory::DaemonStarted);
+    store
+        .configure_notification_destinations(vec![initial])
+        .await
+        .expect("configure");
+    store
+        .record_daemon_started("0.2.0")
+        .await
+        .expect("after activation");
+    drop(store);
+    let mut store = Store::open_unsynced(temp.path().join("db"))
+        .await
+        .expect("reopen");
+    store
+        .configure_notification_destinations(vec![file])
+        .await
+        .expect("add category");
+    store
+        .process_notifications()
+        .await
+        .expect("process backlog");
+    let deliveries = store.deliveries(None, 10).await.expect("history").items;
+    assert_eq!(deliveries.len(), 1);
+    let event = store.event(deliveries[0].event_id).await.expect("event");
+    assert_eq!(event.resource.as_deref(), Some("0.2.0"));
+}
+
 /// A destination the configuration file declares takes the place of the
 /// stored one of its name, which receives again once the file drops it.
 #[tokio::test]
@@ -643,11 +684,7 @@ async fn configured_destinations_replace_stored_ones_until_the_file_drops_them()
     let mut store = Store::open_unsynced(temp.path().join("db"))
         .await
         .expect("reopen");
-    let again = configure(&mut store, Some("https://example.com/configured")).await;
-    assert_eq!(
-        again[0].updated_at_ms, listed[0].updated_at_ms,
-        "an unchanged file writes nothing"
-    );
+    configure(&mut store, Some("https://example.com/configured")).await;
     let (delivery, receiver) = store
         .claim_delivery()
         .await

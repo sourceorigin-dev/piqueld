@@ -312,9 +312,9 @@ pub struct NotificationDestination {
     /// file no longer does, and deleting this destination deletes it.
     #[serde(default)]
     pub overrides_stored: bool,
-    /// Creation timestamp.
+    /// Creation time, or load time for a configured destination.
     pub created_at_ms: i64,
-    /// Last change timestamp.
+    /// Last change time, or load time for a configured destination.
     pub updated_at_ms: i64,
 }
 

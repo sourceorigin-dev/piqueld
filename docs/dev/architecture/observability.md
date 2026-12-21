@@ -307,20 +307,25 @@ recovery deletes saved destinations whose URLs were encrypted with the
 [secret master key](../../user/reference/configuration.md#secret-storage).
 
 A file destination takes precedence by name, even when disabled. Its URL
-and rules live in memory. SQLite keeps a fingerprint of the receiver
-(name, kind and URL), a fingerprint of the rules, timestamps and the last
-excluded event per category. A changed receiver or removed pin detaches
-its deliveries. Unpinning advances the saved destination's category
-cursors past existing events before it resumes.
+and rules live in memory. SQLite keeps only the name and a fingerprint
+of the name, kind and URL for each file receiver. Its API timestamps
+report when the daemon loaded it.
 
-Deliveries go straight to the
-destination. They never follow redirects or use a proxy set in the
+New and replaced receivers start after the latest event at startup.
+Unchanged receivers use the global notification cursor and apply the
+current filters to the backlog. If the daemon restarts before the worker
+reaches a receiver's configuration event, that event still marks the
+start of delivery. Replacing or removing a receiver detaches its old
+deliveries. Unpinning advances the saved destination's category cursors
+past existing events before it resumes.
+
+Deliveries go straight to the destination. They never follow redirects or use a proxy set in the
 environment (`HTTPS_PROXY`), which would see the URL.
 
 Disabling a destination, removing a category, or narrowing its applications
 or previews cancels the pending deliveries affected; recoveries still follow
-the failures it was sent. Enabling it again, or adding a category, starts
-after the latest event and never replays history. A new URL or kind makes it a new
+the failures it was sent. For a saved destination, enabling it again or adding
+a category starts after the latest event and never replays history. A new URL or kind makes it a new
 receiver: its pending deliveries are cancelled, and it never receives the
 recovery of a failure sent before. Deleting a destination cancels its pending
 deliveries; delivery history keeps its name. A test notification is sent at
