@@ -210,7 +210,7 @@ services.piqueld.settings.tailscale = {
 `settings` declares typed options for `server.listen_mode`, `server.port`,
 `server.allowed_hosts`, `auth.public_url`, `tailscale.enabled`,
 `tailscale.hostname`, `tailscale.auth_key_file`, `tailscale.https_port`,
-`tailscale.socket`, `docker.socket`, `docker.auto_initialize_swarm`,
+`docker.socket`, `docker.auto_initialize_swarm`,
 `build.parallel`, `build.builder`, `build.repository` (set both, or neither),
 `ingress.enabled`, `ingress.public_addresses`, `ingress.acme.directory`,
 `ingress.acme.email`, `ingress.private.enabled`, `ingress.private.hostname`,

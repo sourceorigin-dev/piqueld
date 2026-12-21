@@ -14,7 +14,7 @@ Run the piqueld single\-node Docker control plane.
 .PP
 piqueld deploys applications to the Docker Engine of the host it runs on, as a single\-node Swarm. From each application\*(Aqs manifest, it pulls or builds the images, runs the services, routes HTTPS traffic to them, and keeps them running. You manage it through its dashboard, the \fBpiquelctl\fR CLI, or its HTTP API.
 .PP
-Without a command, \fBpiqueld\fR runs the daemon until it is stopped. It always serves the API on a Unix socket. To serve the dashboard and API over HTTP on loopback, set \fBserver.listen_mode\fR to \fBlocalhost\fR. For HTTPS on your tailnet, connect a dedicated or shared node.
+Without a command, \fBpiqueld\fR runs the daemon until it is stopped. It always serves the API on a Unix socket. To serve the dashboard and API over HTTP on loopback, set \fBserver.listen_mode\fR to \fBlocalhost\fR. For HTTPS on your tailnet, connect a tailnet node.
 .SH OPTIONS
 .TP
 \fB\-\-config\fR \fI<PATH>\fR

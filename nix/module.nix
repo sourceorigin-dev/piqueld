@@ -240,11 +240,6 @@ in
               default = 443;
               description = "Node port serving the website over HTTPS.";
             };
-            tailscale.socket = lib.mkOption {
-              type = lib.types.nullOr absolutePath;
-              default = null;
-              description = "Socket of a logged-in tailscaled, running as the piqueld user, to share instead of starting a dedicated one. piqueld then only adds https_port to its Serve configuration.";
-            };
             docker.socket = lib.mkOption {
               type = absolutePath;
               default = "/var/run/docker.sock";

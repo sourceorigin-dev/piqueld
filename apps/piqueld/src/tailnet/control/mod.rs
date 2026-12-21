@@ -1,5 +1,5 @@
 //! piqueld's tailnet node, connected and disconnected through the API while
-//! the daemon runs: the API selects a dedicated or shared node, and the
+//! the daemon runs: the API stores the node name, and the
 //! [`Supervisor`] starts, renames or stops the node to match.
 
 use super::{Enrollment, Node, NodeListener, ProgramPath, TailnetError, Whois};
@@ -126,16 +126,10 @@ impl TailnetControl {
             (Some(_), Some(_)) => SettingSource::Changed,
             (Some(_), None) => SettingSource::Default,
         };
-        let (hostname, shared_port) = match request {
-            Some(TailnetNodeRequest::Dedicated { hostname }) => (Some(hostname), None),
-            Some(TailnetNodeRequest::Shared { shared_port }) => (None, Some(shared_port)),
-            None => (None, self.status.borrow().shared_port),
-        };
         TailnetStatus {
-            shared_port,
             source,
-            hostname,
-            missing_program: self.missing_program(shared_port.is_some()),
+            hostname: request.map(|request| request.hostname),
+            missing_program: self.missing_program(),
             ..self.status.borrow().clone()
         }
     }
@@ -144,15 +138,15 @@ impl TailnetControl {
     /// or `None` when every one is installed or the configuration file pins
     /// the node.
     #[must_use]
-    pub fn missing_program(&self, shared: bool) -> Option<TailscaleProgram> {
+    pub fn missing_program(&self) -> Option<TailscaleProgram> {
         self.connection
             .as_ref()
-            .and_then(|connection| connection.programs.missing(shared))
+            .and_then(|connection| connection.programs.missing())
     }
 
     /// Whether the daemon can tell who a connection through the node came
     /// from: a pinned node always can, and a node the API connects while it
-    /// runs and forwards HTTPS, whether dedicated or shared.
+    /// runs and forwards HTTPS.
     #[must_use]
     pub fn identifies_peers(&self) -> bool {
         self.connection.is_none() || {
@@ -172,7 +166,6 @@ impl TailnetControl {
         let enrolls = enrollment.is_some();
         *connection.enrollment.lock() = enrollment.map(Arc::new);
         let request = connection.desired.borrow().1.clone();
-        let dedicated = matches!(request, Some(TailnetNodeRequest::Dedicated { .. }));
         let unlogged = {
             let status = self.status.borrow();
             status.login_url.is_some()
@@ -182,7 +175,7 @@ impl TailnetControl {
                         BackendState::NoState | BackendState::Starting | BackendState::NeedsLogin
                     ))
         };
-        if enrolls && dedicated && unlogged {
+        if enrolls && request.is_some() && unlogged {
             let generation = connection
                 .status
                 .advance(Self::connecting(request.as_ref()));

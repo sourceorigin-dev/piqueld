@@ -11,7 +11,7 @@ use std::{fs, os::unix::fs::PermissionsExt as _, path::Path};
 
 /// A request connecting the node as `name`.
 fn node(name: &str) -> TailnetNodeRequest {
-    TailnetNodeRequest::Dedicated {
+    TailnetNodeRequest {
         hostname: TailnetHostname::parse(name).expect("the name parses"),
     }
 }
@@ -149,26 +149,16 @@ async fn the_node_is_connected_renamed_and_disconnected() {
     }
     fs::remove_file(temp.path().join(TailscaleProgram::Tailscaled.as_str()))
         .expect("the stand-in is removed");
-    let shared_port = 7846_u16.try_into().expect("nonzero port");
-    let shared = TailnetNodeRequest::Shared { shared_port };
-    let status = client
-        .connect_tailnet(&shared)
-        .await
-        .expect("shared connection accepted");
-    assert_eq!(
-        (status.hostname, status.shared_port, status.missing_program),
-        (None, Some(shared_port), None)
-    );
     let refused = api_error(
         client
-            .connect_tailnet(&node("home"))
+            .connect_tailnet(&node("away"))
             .await
-            .expect_err("switching to a dedicated node requires tailscaled"),
+            .expect_err("a node needs tailscaled"),
     );
     assert_eq!(refused.code.as_str(), "tailscale_missing");
     assert_eq!(
         store.tailnet_node().await.expect("stored connection"),
-        Some(shared)
+        Some(node("home"))
     );
     let disconnected = client
         .disconnect_tailnet()

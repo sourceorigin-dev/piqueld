@@ -75,10 +75,9 @@ impl ApplicationService {
         let id = match (&plan.goal, next) {
             (Some(SetupGoal::Tailscale { hostname }), Some(id @ Id::TailnetNode)) => {
                 let status = self.tailnet_status();
-                let request = match (status.enabled, status.hostname, status.shared_port) {
-                    (true, Some(hostname), _) => TailnetNodeRequest::Dedicated { hostname },
-                    (true, None, Some(shared_port)) => TailnetNodeRequest::Shared { shared_port },
-                    _ => TailnetNodeRequest::Dedicated {
+                let request = match (status.enabled, status.hostname) {
+                    (true, Some(hostname)) => TailnetNodeRequest { hostname },
+                    _ => TailnetNodeRequest {
                         hostname: hostname.clone().unwrap_or_else(TailnetHostname::piqueld),
                     },
                 };
@@ -195,14 +194,10 @@ impl ApplicationService {
             );
         }
         let tailnet = self.tailnet_status();
-        let node_port = tailnet.shared_port.map_or_else(
-            || {
-                self.configuration
-                    .as_ref()
-                    .map_or(443, |config| config.daemon.tailscale.https_port.get())
-            },
-            std::num::NonZeroU16::get,
-        );
+        let node_port = self
+            .configuration
+            .as_ref()
+            .map_or(443, |config| config.daemon.tailscale.https_port.get());
         let node_origin = url::Url::parse(url).is_ok_and(|url| {
             url.host_str().is_some_and(|host| host.ends_with(".ts.net"))
                 && url.port_or_known_default() == Some(node_port)

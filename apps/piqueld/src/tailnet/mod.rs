@@ -1,11 +1,11 @@
 //! The daemon's own tailnet node. It serves the website over HTTPS with the
 //! tailnet-issued certificate, independently of the host's Tailscale daemon.
 //!
-//! piqueld supervises a dedicated `tailscaled` in userspace-networking mode, or
-//! shares a configured one. It reads the node's state through the `LocalAPI`
-//! (see [`piqueld_config::tailscale`]), and runs the `tailscale` CLI to log the
-//! node in and change its Serve configuration, which the `LocalAPI` can't do
-//! as simply. So the CLI (and `tailscaled`, unless shared) must be on `PATH`.
+//! piqueld supervises a dedicated `tailscaled` in userspace-networking mode.
+//! It reads the node's state through the `LocalAPI` (see
+//! [`piqueld_config::tailscale`]), and runs the `tailscale` CLI to log the node
+//! in and change its Serve configuration, which the `LocalAPI` can't do as
+//! simply. So both programs must be on `PATH`.
 
 mod control;
 mod enrollment;
@@ -23,12 +23,11 @@ pub use programs::{MissingProgram, ProgramPath};
 pub use proxy::ProxyListener;
 pub use whois::{LookupTimedOut, TailnetLookup, Whois};
 
-use piqueld_config::tailscale::{LocalApi, LocalApiError, PortUse};
+use piqueld_config::tailscale::LocalApi;
 use piqueld_core::api::TailnetStatus;
-use std::{convert::Infallible, io::ErrorKind, path::PathBuf, process::Stdio, time::Duration};
+use std::{convert::Infallible, path::PathBuf, process::Stdio, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, BufReader},
-    net::TcpStream,
     process::Command,
     sync::watch,
 };
@@ -36,8 +35,6 @@ use tokio::{
 /// Bounds `LocalAPI` reads and non-interactive commands, allowing certificate
 /// issuance time.
 const COMMAND_TIMEOUT: Duration = Duration::from_mins(2);
-/// A live loopback listener accepts at once; this only bounds a stuck one.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 /// How often a node waiting for its login reports its state.
 const LOGIN_POLL: Duration = Duration::from_secs(1);
 /// What a node waiting for machine approval needs, after its name.
@@ -82,54 +79,6 @@ impl Tailscaled {
         }
     }
 
-    /// Checks that a shared node can forward connections to the listener
-    /// before requesting its certificate or changing its Serve ports.
-    async fn check_shared_user(&self) -> Result<(), TailnetError> {
-        let socket = self.api.socket();
-        let failure = |source| TailnetError::SharedSocket {
-            socket: socket.to_owned(),
-            source,
-        };
-        let peer = tokio::net::UnixStream::connect(socket)
-            .await
-            .and_then(|stream| stream.peer_cred())
-            .map_err(failure)?;
-        if peer.uid() != rustix::process::geteuid().as_raw() {
-            return Err(TailnetError::SharedUser);
-        }
-        Ok(())
-    }
-
-    /// Fails unless piqueld may take `port`, served as `serving`, over: it
-    /// is unserved, or forwards to an address that refuses connections, such
-    /// as that of a daemon that crashed without removing it. Only a refusal
-    /// shows the owner is gone: a timeout may be a live owner that is stuck.
-    async fn check_takeover(port: u16, serving: PortUse) -> Result<(), TailnetError> {
-        match serving {
-            PortUse::Unserved => Ok(()),
-            PortUse::Forwarded(target) => {
-                match tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(target)).await {
-                    Ok(Err(error)) if error.kind() == ErrorKind::ConnectionRefused => {
-                        tracing::info!(port, %target, "replacing the tailnet HTTPS port's stale forward");
-                        Ok(())
-                    }
-                    Ok(Ok(_)) => Err(TailnetError::ForwardAccepting { port, target }),
-                    Ok(Err(source)) => Err(TailnetError::ForwardUnreachable {
-                        port,
-                        target,
-                        source,
-                    }),
-                    Err(source) => Err(TailnetError::ForwardTimedOut {
-                        port,
-                        target,
-                        source,
-                    }),
-                }
-            }
-            PortUse::Other => Err(TailnetError::PortServed { port }),
-        }
-    }
-
     /// Publishes the node's state on `status` every [`LOGIN_POLL`], with the
     /// URL that logs it in once `tailscaled` has one, until dropped.
     async fn report_login(&self, status: &watch::Sender<TailnetStatus>) -> Infallible {
@@ -166,11 +115,6 @@ impl Tailscaled {
                 ..TailnetStatus::default()
             });
         }
-    }
-
-    /// How the node serves `port`.
-    async fn serving(&self, port: u16) -> Result<PortUse, LocalApiError> {
-        Ok(self.api.serve_config().await?.port(port))
     }
 
     /// Runs `tailscale <args>` to completion and returns stdout. Only

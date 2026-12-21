@@ -39,9 +39,6 @@ const CONFIG_FILE: &str = "piqueld.local.toml";
 /// Held every user's runtime directories before [`Instance::runtime_root`];
 /// `just dev config --force` moves a configuration that still uses it.
 const LEGACY_RUNTIME_ROOT: &str = "/tmp/piqueld-dev";
-/// The end of the socket path of the shared tailnet node that instances
-/// served on before T3 Code's port forwarding replaced it.
-const LEGACY_TAILNET_SOCKET: &str = "tailnet/tailscaled.sock";
 /// Changes to these rebuild and restart the daemon. It embeds the dashboard and
 /// the migrations at compile time, so they are watched too, as are the build
 /// settings, and it reads its configuration at startup.
@@ -139,9 +136,6 @@ struct Config {
     /// The Docker engine the daemon uses.
     #[serde(default)]
     docker: DockerConfig,
-    /// The tailnet settings, which are only read to notice an old configuration.
-    #[serde(default)]
-    tailscale: TailscaleConfig,
 }
 
 /// The `[server]` settings the tasks read.
@@ -159,14 +153,6 @@ struct ServerConfig {
 #[derive(Default, Deserialize)]
 struct DockerConfig {
     /// The engine's socket, if the configuration names one.
-    socket: Option<PathBuf>,
-}
-
-/// Read only to notice a configuration that serves on the removed shared
-/// tailnet node.
-#[derive(Default, Deserialize)]
-struct TailscaleConfig {
-    /// The tailnet node's socket, if the configuration names one.
     socket: Option<PathBuf>,
 }
 
@@ -247,13 +233,6 @@ impl Instance {
             eprintln!(
                 "warning: runtime_dir is in {LEGACY_RUNTIME_ROOT}, which other users can claim; \
                  {replace}"
-            );
-        }
-        let socket = self.config.tailscale.socket.as_deref();
-        if socket.is_some_and(|socket| socket.ends_with(LEGACY_TAILNET_SOCKET)) {
-            eprintln!(
-                "warning: {CONFIG_FILE} serves on the shared tailnet node, which `just dev` \
-                 no longer starts; {replace}"
             );
         }
         Self::own_private_dir(parent.to_owned())?;

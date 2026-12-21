@@ -1746,7 +1746,6 @@ Commands:
 
 - [`piquelctl tailnet status`](#piquelctl-tailnet-status): Show how ready each Tailscale capability is and what to do next: the dashboard node, the apps node, Tailscale Services and tailnet-bound tokens. Needs `system:read` or `settings:manage`.
 - [`piquelctl tailnet connect`](#piquelctl-tailnet-connect): Connect piqueld to your tailnet, or rename its node, without a restart.
-- [`piquelctl tailnet share`](#piquelctl-tailnet-share): Serve the dashboard on a free HTTPS port of an existing, logged-in node. Uses the daemon host's Tailscale socket or `tailscale.socket`. Needs `settings:manage`. Disconnect releases just this port.
 - [`piquelctl tailnet disconnect`](#piquelctl-tailnet-disconnect): Disconnect the node and stop it.
 - [`piquelctl tailnet services`](#piquelctl-tailnet-services): Configure the Tailscale OAuth client piqueld uses to create, approve and delete Tailscale Services for private `ts.net` routes.
 
@@ -1779,18 +1778,6 @@ Options:
 - `--replace-secret`: Prompt for or read a new OAuth client secret when updating existing credentials.
 - `--tag <TAG>`: Optional Tailscale ACL tag attached to created Services and to keys piqueld mints to log nodes in, such as `tag:piqueld`. Omit to keep the current tag.
 - `--no-tag`: Clear the stored tag and stop logging nodes in automatically.
-
-## `piquelctl tailnet share`
-
-Serve the dashboard on a free HTTPS port of an existing, logged-in node. Uses the daemon host's Tailscale socket or `tailscale.socket`. Needs `settings:manage`. Disconnect releases just this port.
-
-```text
-piquelctl tailnet share [OPTIONS] <PORT>
-```
-
-Arguments:
-
-- `<PORT>`: Unused Serve port on the shared node.
 
 ## `piquelctl tailnet disconnect`
 

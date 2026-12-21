@@ -48,9 +48,8 @@ creates the directory and its parent if needed and checks that only you can
 access them. It refuses to run otherwise, such as when another user created
 the directory first.
 
-`just dev` warns about a `runtime_dir` in the shared `/tmp/piqueld-dev`, and
-about a `[tailscale]` section that serves on the shared development node
-older checkouts ran. To replace either, run `just dev stop`, then
+`just dev` warns about a `runtime_dir` in the shared `/tmp/piqueld-dev`.
+To replace it, run `just dev stop`, then
 `just dev config --force`; `config --force` refuses to replace the
 configuration of a running instance. The next `just dev` recreates the
 instance's engine for new directories and keeps its images, Swarm, and

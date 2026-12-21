@@ -8,10 +8,7 @@ use crate::{
 use clap::{Args, Subcommand};
 use piqueld_client::{
     Client,
-    system::{
-        SettingSource, TailnetNodeRequest, TailnetServicesRequest, TailnetStatus, TailnetTag,
-        TailscaleRequest,
-    },
+    system::{SettingSource, TailnetServicesRequest, TailnetStatus, TailnetTag, TailscaleRequest},
 };
 use piqueld_core::{names::TailnetHostname, tailnet::BackendState, wait};
 use std::{path::PathBuf, time::Duration};
@@ -47,13 +44,6 @@ pub(crate) enum TailnetCommand {
         /// The rest of the OAuth client.
         #[command(flatten)]
         oauth: OAuthArgs,
-    },
-    /// Serve the dashboard on a free HTTPS port of an existing, logged-in
-    /// node. Uses the daemon host's Tailscale socket or `tailscale.socket`.
-    /// Needs `settings:manage`. Disconnect releases just this port.
-    Share {
-        /// Unused Serve port on the shared node.
-        port: std::num::NonZeroU16,
     },
     /// Disconnect the node and stop it.
     ///
@@ -158,12 +148,6 @@ impl TailnetCommand {
                     oauth,
                 };
                 client.connect_tailscale(&request).await?;
-                let status = Self::follow(client, console).await?;
-                console.emit(&status)
-            }
-            Self::Share { port } => {
-                let request = TailnetNodeRequest::Shared { shared_port: *port };
-                client.connect_tailnet(&request).await?;
                 let status = Self::follow(client, console).await?;
                 console.emit(&status)
             }

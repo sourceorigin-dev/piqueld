@@ -32,9 +32,6 @@ hostname = "piqueld-dev"
 # auth_key_file = "/tmp/piqueld-dev-ts-auth-key"
 # Node port serving HTTPS.
 # https_port = 443
-# Share a logged-in tailscaled, running as the daemon's user, instead of
-# starting one; piqueld then only adds https_port to its Serve configuration.
-# socket = "/run/tailscale-shared/tailscaled.sock"
 
 [docker]
 socket = "/var/run/docker.sock"

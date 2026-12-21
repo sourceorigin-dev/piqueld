@@ -154,11 +154,11 @@ impl Client {
         self.generated.tailnet().data().await
     }
 
-    /// Connects piqueld's tailnet node by name or shared port. It
+    /// Connects piqueld's tailnet node by name. It
     /// starts in the background: poll [`Client::tailnet`] for its login URL,
     /// then its address. Fails with `integration_pinned` while the
     /// configuration file sets `[tailscale]`, or `tailscale_missing` if
-    /// piqueld cannot run a program the selected mode needs.
+    /// piqueld cannot run a program the node needs.
     ///
     /// # Errors
     /// Returns [`ClientError`] when transport, decoding, or API response handling fails.

@@ -57,7 +57,7 @@ impl ApplicationService {
         request: TailscaleRequest,
     ) -> Result<(), ApplicationError> {
         let TailscaleRequest { hostname, oauth } = request;
-        let node = hostname.map(|hostname| TailnetNodeRequest::Dedicated { hostname });
+        let node = hostname.map(|hostname| TailnetNodeRequest { hostname });
         if node.is_none() && oauth.is_none() {
             return Err(ApplicationError::EmptyTailscaleRequest);
         }
@@ -81,8 +81,8 @@ impl ApplicationService {
         Ok(())
     }
 
-    /// Disconnects the dashboard node the API connected, dedicated or
-    /// shared, and removes the stored OAuth client. Refuses, changing
+    /// Disconnects the dashboard node the API connected and removes the
+    /// stored OAuth client. Refuses, changing
     /// nothing, while the dashboard is in use at the node's address. Holds
     /// `addresses_applying` throughout.
     ///
@@ -323,8 +323,7 @@ impl ApplicationService {
     /// Rejects `connection` while the configuration file sets the node, its
     /// program isn't installed, or its name is the apps node's.
     fn check_tailnet_node(&self, connection: &TailnetNodeRequest) -> Result<(), ApplicationError> {
-        let shared = matches!(connection, TailnetNodeRequest::Shared { .. });
-        if let Some(program) = self.connectable_tailnet()?.missing_program(shared) {
+        if let Some(program) = self.connectable_tailnet()?.missing_program() {
             return Err(ApplicationError::TailscaleMissing(MissingProgram(program)));
         }
         if let Some(config) = &self.configuration {

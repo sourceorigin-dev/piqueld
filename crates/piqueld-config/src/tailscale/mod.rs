@@ -8,7 +8,6 @@
 //! whois         GET   /localapi/v0/whois?addr=<ip>
 //! certificate   GET   /localapi/v0/cert/<name>?type=cert
 //! key pair      GET   /localapi/v0/cert/<name>?type=pair[&min_validity=<seconds>s]
-//! serve config  GET   /localapi/v0/serve-config
 //! services      GET   /localapi/v0/prefs
 //! advertise     PATCH /localapi/v0/prefs
 //! start         POST  /localapi/v0/start
@@ -24,17 +23,12 @@ use piqueld_core::tailnet::{BackendState, TailnetPeer};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::json;
 use std::{
-    collections::BTreeMap,
-    net::{IpAddr, SocketAddr},
+    net::IpAddr,
     path::{Path, PathBuf},
     time::Duration,
 };
 use thiserror::Error;
 use zeroize::Zeroizing;
-
-/// The socket of the host's `tailscaled` on Linux, which the `tailscale` CLI
-/// uses unless told otherwise.
-pub const HOST_SOCKET: &str = "/var/run/tailscale/tailscaled.sock";
 
 /// Why a `LocalAPI` read failed.
 #[derive(Debug, Error)]
@@ -189,15 +183,6 @@ impl LocalApi {
         self.send(Method::POST, "login-interactive", None).await?;
         Ok(())
     }
-
-    /// The node's Serve configuration.
-    ///
-    /// # Errors
-    /// Fails when `tailscaled` doesn't answer or answers with an error.
-    pub async fn serve_config(&self) -> Result<ServeConfig, LocalApiError> {
-        let config: Option<ServeConfig> = self.get("serve-config", "serve config").await?;
-        Ok(config.unwrap_or_default())
-    }
 }
 
 /// The fields piqueld reads from a `tailscaled`'s status.
@@ -312,49 +297,6 @@ impl WhoIs {
         let tags = self.node.tags.unwrap_or_default();
         let login = self.user.filter(|_| tags.is_empty()).map(|user| user.login);
         TailnetPeer { login, node, tags }
-    }
-}
-
-/// The node's TCP ports in its Serve configuration, by number.
-#[derive(Default, Deserialize)]
-pub struct ServeConfig {
-    /// The Serve handler of each TCP port.
-    #[serde(rename = "TCP", default)]
-    tcp: BTreeMap<u16, PortHandler>,
-}
-
-/// What serves one TCP port.
-#[derive(Deserialize)]
-struct PortHandler {
-    /// `<host>:<port>` a TCP forward sends connections to.
-    #[serde(rename = "TCPForward")]
-    tcp_forward: Option<String>,
-}
-
-/// How the node serves one TCP port.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum PortUse {
-    /// Not in the Serve configuration.
-    Unserved,
-    /// Forwarded to this address, such as another piqueld's listener.
-    Forwarded(SocketAddr),
-    /// Served some other way, such as a web handler, which piqueld can't
-    /// tell is in use.
-    Other,
-}
-
-impl ServeConfig {
-    /// How `port` is served.
-    #[must_use]
-    pub fn port(&self, port: u16) -> PortUse {
-        match self.tcp.get(&port) {
-            None => PortUse::Unserved,
-            Some(handler) => handler
-                .tcp_forward
-                .as_deref()
-                .and_then(|target| target.parse().ok())
-                .map_or(PortUse::Other, PortUse::Forwarded),
-        }
     }
 }
 

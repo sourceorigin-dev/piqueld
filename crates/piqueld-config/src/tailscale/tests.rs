@@ -113,37 +113,6 @@ async fn certificates_are_read_as_pem_and_refusals_are_errors() {
     );
 }
 
-#[tokio::test]
-async fn serve_config_reads_forwards_and_nothing_served() {
-    let fake = FakeLocalApi::serve(&[(
-        "/localapi/v0/serve-config",
-        200,
-        r#"{"TCP":{"7001":{"TCPForward":"127.0.0.1:4000","TerminateTLS":"node.ts.net","ProxyProtocol":2},
-        "443":{"HTTPS":true}},"Web":{}}"#,
-    )]).expect("the fake local api starts");
-    let config = fake
-        .api()
-        .serve_config()
-        .await
-        .expect("the serve config is read");
-    assert_eq!(
-        config.port(7001),
-        PortUse::Forwarded("127.0.0.1:4000".parse().expect("the address parses"))
-    );
-    assert_eq!(config.port(443), PortUse::Other);
-    assert_eq!(config.port(7002), PortUse::Unserved);
-    for empty in ["null", "{}"] {
-        let fake = FakeLocalApi::serve(&[("/localapi/v0/serve-config", 200, empty)])
-            .expect("the fake local api starts");
-        let config = fake
-            .api()
-            .serve_config()
-            .await
-            .expect("the serve config is read");
-        assert_eq!(config.port(443), PortUse::Unserved, "{empty}");
-    }
-}
-
 /// Without a `tailscaled`, or with one that stopped and left its socket,
 /// every read fails naming the socket.
 #[tokio::test]

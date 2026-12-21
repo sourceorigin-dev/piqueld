@@ -110,13 +110,7 @@ impl DaemonConfig {
             ("Enabled", tailscale.enabled.to_string()),
             ("Hostname", tailscale.hostname.clone()),
             ("Auth key", or_none(tailscale.auth_key_file.as_ref())),
-            (
-                "tailscaled",
-                tailscale.socket.as_ref().map_or_else(
-                    || format!("own, state in {}", self.server.tailscale_dir().display()),
-                    |socket| format!("shared, {}", socket.display()),
-                ),
-            ),
+            ("State", self.server.tailscale_dir().display().to_string()),
             ("HTTPS port", tailscale.https_port.to_string()),
             ("Public URL", self.public_url().into_owned()),
         ])

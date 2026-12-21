@@ -22,7 +22,7 @@ pub const DEFAULT_CONFIG_PATH: &str = "/etc/piqueld/config.toml";
 /// Without a command, `piqueld` runs the daemon until it is stopped. It
 /// always serves the API on a Unix socket. To serve the dashboard and
 /// API over HTTP on loopback, set `server.listen_mode` to `localhost`.
-/// For HTTPS on your tailnet, connect a dedicated or shared node.
+/// For HTTPS on your tailnet, connect a tailnet node.
 #[derive(Debug, clap::Parser)]
 #[command(name = "piqueld", version = piqueld_core::version::NUMBER)]
 pub struct Args {

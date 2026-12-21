@@ -7,7 +7,6 @@ before you connect a device.
 | You want to open | Where to start | What serves it |
 | --- | --- | --- |
 | `https://piqueld.tail1234.ts.net` | [Connect a dedicated node](#connect-a-dedicated-node) | A device for the dashboard and API |
-| `https://server.tail1234.ts.net:7846` | [Share a node](#share-a-node) | One HTTPS port on a device you already run |
 | `https://notes.tail1234.ts.net` | [Connect Tailscale Services](private-routes.md#use-a-tailscale-service-instead-of-a-domain) | The apps node hosting `svc:notes` |
 | `https://admin.example.com` | [Use your own domain](private-routes.md#set-it-up) | The apps node and a certificate issued through your DNS provider |
 | `https://dashboard.example.com` | [Serve the dashboard on your own domain](private-routes.md#serve-the-dashboard-on-your-own-domain) | The apps node forwarding to piqueld |
@@ -30,11 +29,9 @@ its own tailnet name, leave ingress off.
 - Enable [MagicDNS and HTTPS certificates](https://tailscale.com/kb/1153/enabling-https)
   for your tailnet. Choose names you can disclose. Public certificate
   transparency logs can reveal names even when the services are private.
-- Install the `tailscale` CLI on the daemon host. A dedicated node also
-  needs `tailscaled` on the daemon's `PATH`. The NixOS module provides both.
-  If **Connect** is disabled in the dialog, check the program named on the
-  **Tailscale** card. If only `tailscaled` is missing,
-  [sharing a node](#share-a-node) can still use the host's running node.
+- Install the `tailscale` CLI and `tailscaled` on the daemon's `PATH`. The
+  NixOS module provides both. If **Connect** is disabled in the dialog,
+  check the program named on the **Tailscale** card.
 - Have a way back in, such as the host's Unix socket, before changing the
   address you're using. Run `piquelctl` on the host as the
   [host operator](../accounts/recovery.md#the-host-operator) or on a machine
@@ -177,35 +174,6 @@ and then remove the file. Leaving the setting in place requires the file
 on every start. Losing the device state or revoking the device can require
 a new login. A spent key cannot enroll a replacement.
 
-## Share a node
-
-Use this when the host already runs a signed-in `tailscaled` as the **same
-Unix user** as piqueld. A system service running as root and piqueld
-running as a different user don't meet this requirement. In that case use
-a dedicated node. Only share a node with services you trust. Browser
-cookies on the same hostname can be sent to different ports.
-
-1. Choose an unused Tailscale Serve port, such as `7846`. The daemon uses
-   `/var/run/tailscale/tailscaled.sock` unless the host sets
-   [`tailscale.socket`](../reference/configuration.md#sharing-a-tailscaled).
-2. On the host, run:
-
-   ```console
-   piquelctl tailnet share 7846
-   ```
-
-3. Open the address it prints. The existing device keeps its name, login
-   and other Serve ports.
-
-Settings shows a shared node on the **Tailscale** card, but connects only
-dedicated nodes. **Edit** keeps the shared node while **Dashboard node
-name** is empty, and starts a dedicated node once you enter one. The
-HTTP API shares a node with `PUT /api/v1/system/tailnet` and
-`{"shared_port":7846}`. This connection follows
-the same passkey and retry rules as a live dedicated connection. To require
-the shared node at startup, pin both `socket` and `https_port` and enable
-`[tailscale]`. A shared node never takes an auth key from piqueld.
-
 ## Change or disconnect a node
 
 If the dashboard uses this node's address, move it first. During onboarding,
@@ -216,18 +184,17 @@ its address, set `auth.public_url` to a working replacement and restart
 piqueld. You will need to
 [enroll a passkey for the new address](routes.md#move-the-dashboard-off-the-gateway).
 
-Use another connection first. Changing modes or ports stops the previous
-forward before the replacement is ready. A failed replacement can leave
-that address unavailable.
+Use another connection first. Changing the name stops the previous node
+before the replacement is ready. A failed replacement can leave that
+address unavailable.
 
 1. Select **Edit** to change the dedicated name or the OAuth client. With
-   the CLI, repeat `tailnet connect` or `tailnet share` with the new value.
+   the CLI, repeat `tailnet connect` with the new name.
 2. To stop serving the dashboard address, run
    `piquelctl tailnet disconnect`. To also remove the stored OAuth client,
    select **Disconnect** in Settings or run
-   `piquelctl tailnet disconnect --all`. A shared device keeps running. piqueld
-   releases its own forward if it still owns it. A dedicated device keeps
-   its login under `<data_dir>/tailscale`.
+   `piquelctl tailnet disconnect --all`. The device keeps its login under
+   `<data_dir>/tailscale`.
 3. To retire the dedicated device permanently, also remove it from the
    Tailscale admin console. Disconnecting the dashboard leaves the apps
    node and private routes alone.
@@ -237,7 +204,7 @@ For automation, [the HTTP API](../reference/api.md) connects both parts with
 `{"hostname":"piqueld","oauth":{"oauth_client_id":"…","oauth_client_secret":"…","tag":"tag:piqueld"}}`.
 `GET` on the same path reports each capability, and `DELETE` disconnects
 both. `PUT /api/v1/system/tailnet` takes the node alone, as
-`{"hostname":"piqueld"}` or `{"shared_port":7846}`. A file pin takes
+`{"hostname":"piqueld"}`. A file pin takes
 precedence over a stored connection. Removing the pin makes the stored
 choice active again.
 
@@ -285,16 +252,12 @@ choice active again.
 - **No login link.** Check which device is waiting on the **Tailscale**
   card or with `piquelctl tailnet status`. For a pinned dashboard node, use
   the startup command above. A node
-  waiting for device approval needs action in Tailscale. A shared node
-  needs to be signed in by its operator.
-- **The shared connection fails.** Check the socket, Unix user, permission
-  to configure Serve, HTTPS certificates and port. Select a different
-  port if another service uses it, then retry.
+  waiting for device approval needs action in Tailscale.
 - **Moving from plain HTTP.** The daemon accepts `off` and `localhost` for
   [`server.listen_mode`](../reference/configuration.md#tcp-listen-modes-and-tailscale).
   If your file still sets `tailscale` or `both`, replace it before starting
   piqueld. Use `localhost` to keep local browser access or `off` for the
-  Unix socket. Connect a dedicated or shared node, then use its HTTPS
+  Unix socket. Connect a dedicated node, then use its HTTPS
   address in your browser and CLI profiles.
 - **Private routes are unavailable.** Check the
   [private route diagnostics](private-routes.md#troubleshooting), including

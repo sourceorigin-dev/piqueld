@@ -402,7 +402,7 @@ back to the latest version. Navigation warns about unsaved edits. The host's
 settings are read-only. There is no raw manifest editor.
 
 The daemon can serve the dashboard over HTTP on loopback or over HTTPS on a
-[dedicated or shared Tailscale node](networking/tailscale.md). To serve it
+[dedicated Tailscale node](networking/tailscale.md). To serve it
 on your own domain through private ingress, set a
 [dashboard hostname](networking/private-routes.md#serve-the-dashboard-on-your-own-domain).
 The API Unix socket is API-only, and the daemon does not add CORS, browser telemetry,

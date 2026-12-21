@@ -577,9 +577,6 @@ report!(TailnetStatus, self, out, {
     if !self.enabled {
         return out.line("No tailnet node is connected.");
     }
-    if let Some(port) = self.shared_port {
-        out.label("Shared HTTPS port", port)?;
-    }
     match &self.dns_name {
         None => {
             out.label(

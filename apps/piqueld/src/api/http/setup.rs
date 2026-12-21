@@ -68,8 +68,7 @@ pub(super) async fn status(State(state): State<ApiState>) -> Result<impl IntoRes
     Ok(ok(state.setup_status().await?))
 }
 
-/// Connects or changes piqueld's tailnet node during onboarding: a dedicated
-/// node, or a port on the host's shared node.
+/// Connects or renames piqueld's tailnet node during onboarding.
 #[utoipa::path(put,path="/api/v1/setup/tailnet",operation_id="setupConnectTailnet",request_body=TailnetNodeRequest,responses((status=200,body=Envelope<TailnetStatus>),ApiErrors<400, 401, 409, 415, 503>))]
 pub(super) async fn connect_tailnet(
     State(state): State<ApiState>,

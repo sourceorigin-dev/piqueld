@@ -1,4 +1,4 @@
-//! The programs piqueld needs for a dedicated or shared tailnet node.
+//! The programs piqueld needs for its tailnet node.
 
 use piqueld_core::api::TailscaleProgram;
 use rustix::fs::{Access, AtFlags, CWD, accessat};
@@ -29,23 +29,20 @@ impl ProgramPath {
     ///
     /// # Errors
     /// Names the first required executable missing from the daemon's `PATH`.
-    pub(super) fn check(shared: bool) -> Result<(), MissingProgram> {
+    pub(super) fn check() -> Result<(), MissingProgram> {
         Self::from_env()
-            .missing(shared)
+            .missing()
             .map_or(Ok(()), |program| Err(MissingProgram(program)))
     }
 
-    /// The first required program piqueld cannot execute, checking the CLI first.
+    /// The first program piqueld cannot execute, checking the CLI first.
     #[must_use]
-    pub fn missing(&self, shared: bool) -> Option<TailscaleProgram> {
-        TailscaleProgram::ALL
-            .into_iter()
-            .filter(|program| program.required_for(shared))
-            .find(|program| {
-                !self.0.iter().any(|dir| {
-                    let path = dir.join(program.as_str());
-                    path.is_file() && accessat(CWD, path, Access::EXEC_OK, AtFlags::EACCESS).is_ok()
-                })
+    pub fn missing(&self) -> Option<TailscaleProgram> {
+        TailscaleProgram::ALL.into_iter().find(|program| {
+            !self.0.iter().any(|dir| {
+                let path = dir.join(program.as_str());
+                path.is_file() && accessat(CWD, path, Access::EXEC_OK, AtFlags::EACCESS).is_ok()
             })
+        })
     }
 }

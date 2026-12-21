@@ -9178,7 +9178,7 @@
                         "$ref": "#/components/schemas/TailscaleProgram"
                       }
                     ],
-                    "description": "A Tailscale program the node needs that isn't on the daemon's `PATH`,\nfor the current connection or a dedicated node while disconnected.\nBoth modes need `tailscale`. Only a dedicated node needs `tailscaled`."
+                    "description": "A Tailscale program the node needs that isn't on the daemon's `PATH`:\n`tailscale`, which logs it in and changes what it serves, or\n`tailscaled`, which runs it."
                   },
                   {
                     "enum": [
@@ -9192,14 +9192,6 @@
               "public_url_matches": {
                 "description": "Whether `auth.public_url` is the node's HTTPS origin.",
                 "type": "boolean"
-              },
-              "shared_port": {
-                "description": "The HTTPS port requested on an existing node, when sharing one.",
-                "format": "int32",
-                "maximum": 65535,
-                "minimum": 1,
-                "nullable": true,
-                "type": "integer"
               },
               "source": {
                 "$ref": "#/components/schemas/SettingSource",
@@ -18255,38 +18247,18 @@
         "type": "string"
       },
       "TailnetNodeRequest": {
-        "description": "Connect a dedicated node by name or share the host's logged-in node on one port.",
-        "oneOf": [
-          {
-            "description": "Start a dedicated node.",
-            "properties": {
-              "hostname": {
-                "$ref": "#/components/schemas/TailnetHostname",
-                "description": "The node's name, which becomes `<hostname>.<tailnet>.ts.net`."
-              }
-            },
-            "required": [
-              "hostname"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "Use the node at `tailscale.socket` or the host's standard socket.",
-            "properties": {
-              "shared_port": {
-                "description": "A free HTTPS port in that node's Serve configuration.",
-                "format": "int32",
-                "maximum": 65535,
-                "minimum": 1,
-                "type": "integer"
-              }
-            },
-            "required": [
-              "shared_port"
-            ],
-            "type": "object"
+        "additionalProperties": false,
+        "description": "Connect a dedicated node by name.",
+        "properties": {
+          "hostname": {
+            "$ref": "#/components/schemas/TailnetHostname",
+            "description": "The node's name, which becomes `<hostname>.<tailnet>.ts.net`."
           }
-        ]
+        },
+        "required": [
+          "hostname"
+        ],
+        "type": "object"
       },
       "TailnetServicesApiStatus": {
         "description": "Status of the Tailscale API credentials piqueld uses to create and delete\nTailscale Services for private routes on `ts.net` hostnames.",
@@ -18471,7 +18443,7 @@
                     "$ref": "#/components/schemas/TailscaleProgram"
                   }
                 ],
-                "description": "A Tailscale program the node needs that isn't on the daemon's `PATH`,\nfor the current connection or a dedicated node while disconnected.\nBoth modes need `tailscale`. Only a dedicated node needs `tailscaled`."
+                "description": "A Tailscale program the node needs that isn't on the daemon's `PATH`:\n`tailscale`, which logs it in and changes what it serves, or\n`tailscaled`, which runs it."
               },
               {
                 "enum": [
@@ -18485,14 +18457,6 @@
           "public_url_matches": {
             "description": "Whether `auth.public_url` is the node's HTTPS origin.",
             "type": "boolean"
-          },
-          "shared_port": {
-            "description": "The HTTPS port requested on an existing node, when sharing one.",
-            "format": "int32",
-            "maximum": 65535,
-            "minimum": 1,
-            "nullable": true,
-            "type": "integer"
           },
           "source": {
             "$ref": "#/components/schemas/SettingSource",
@@ -41346,7 +41310,7 @@
             "description": "Structured, sanitized error"
           }
         },
-        "summary": "Connects or changes piqueld's tailnet node during onboarding: a dedicated\nnode, or a port on the host's shared node.",
+        "summary": "Connects or renames piqueld's tailnet node during onboarding.",
         "x-piqueld-access": "setup"
       }
     },
@@ -43330,7 +43294,7 @@
         "x-piqueld-access": "authenticated"
       },
       "put": {
-        "description": "The node starts in the background: poll `GET /api/v1/system/tailnet`\nfor the URL that logs it in, then for its address. Connecting again\nretries a node that failed. Fails with 409 `integration_pinned` while\nthe configuration file sets `[tailscale]`, or 409 `tailscale_missing`\nif piqueld can't run `tailscale` or, for a dedicated node, `tailscaled` from its `PATH`.",
+        "description": "The node starts in the background: poll `GET /api/v1/system/tailnet`\nfor the URL that logs it in, then for its address. Connecting again\nretries a node that failed. Fails with 409 `integration_pinned` while\nthe configuration file sets `[tailscale]`, or 409 `tailscale_missing`\nif piqueld can't run `tailscale` or `tailscaled` from its `PATH`.",
         "operationId": "connectTailnet",
         "requestBody": {
           "content": {
@@ -43414,7 +43378,7 @@
             "description": "Structured, sanitized error"
           }
         },
-        "summary": "Connects piqueld's tailnet node by `hostname` or shares an existing node on `shared_port`.",
+        "summary": "Connects piqueld's tailnet node by `hostname`, replacing any stored node.",
         "x-piqueld-access": "settings:manage"
       }
     },

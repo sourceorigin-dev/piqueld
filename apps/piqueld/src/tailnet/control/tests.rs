@@ -57,10 +57,10 @@ async fn crashes_publish_failed_and_stale_updates_are_dropped() {
 
     assert!(!control.identifies_peers());
     let mut status_rx = control.status.clone();
-    let first = TailnetNodeRequest::Dedicated {
+    let first = TailnetNodeRequest {
         hostname: TailnetHostname::parse("first").expect("the name parses"),
     };
-    control.connect(Some(first.clone()));
+    control.connect(Some(first));
     status_rx
         .wait_for(|status| status.state == BackendState::Running)
         .await
@@ -77,7 +77,7 @@ async fn crashes_publish_failed_and_stale_updates_are_dropped() {
     assert!(failed.message.contains("The tailnet node failed:"));
     assert!(!control.identifies_peers());
 
-    let second = TailnetNodeRequest::Dedicated {
+    let second = TailnetNodeRequest {
         hostname: TailnetHostname::parse("second").expect("the name parses"),
     };
     control.connect(Some(second.clone()));
