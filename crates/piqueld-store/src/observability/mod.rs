@@ -9,7 +9,7 @@ mod notifications;
 pub mod traffic;
 
 pub use containers::ContainerCursors;
-pub use destinations::DestinationError;
+pub use destinations::{ConfiguredDestination, DestinationError};
 pub use event::{HistoryBounds, HistoryCursor, Incident};
 pub use notifications::RetryError;
 
@@ -17,6 +17,7 @@ pub use notifications::RetryError;
 /// disabled, changed or deleted.
 pub(crate) const DESTINATION_CHANGED: &str = "The destination was disabled, changed or deleted";
 use destinations::DestinationRow;
+pub(crate) use destinations::FileReceiver;
 use piqueld_core::EventKind;
 use sqlx::SqliteConnection;
 

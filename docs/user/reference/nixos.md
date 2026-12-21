@@ -219,7 +219,8 @@ other `_file` settings), `ingress.private.dashboard_hostname`,
 `ingress.tunnel.enabled`, `ingress.tunnel.credentials_file` (also a systemd
 credential, required while the tunnel is enabled), `ingress.webhook_hostname`,
 `ingress.mcp_hostname`,
-`dns.providers`, [`checkouts.max_bytes`](configuration.md#git-checkouts),
+`dns.providers`, `notifications.destinations`,
+[`checkouts.max_bytes`](configuration.md#git-checkouts),
 `telemetry.endpoint`, `telemetry.headers_file` (a systemd credential), and
 `telemetry.containers`, with the daemon's defaults. Unknown settings are
 rejected; [daemon settings](daemon-settings.md) go in `daemonSettings`, as
@@ -238,8 +239,24 @@ dashboard or `piquelctl settings`; setting it pins it. To automate Tailscale Ser
 with a file pin, use `settings.ingress.private.services.oauth_client_id`,
 `oauth_client_secret_file` and `tag` together.
 
-[Notification destinations](../operations/notifications.md) are managed with
-`piquelctl notification` or the dashboard, not the module.
+[Notification destinations](../operations/notifications.md) are
+`settings.notifications.destinations`. Keep each webhook URL in a file
+outside the Nix store. Set `url_file` to its absolute path. systemd passes
+the file to the daemon as the `notification-<name>` credential.
+Options left null keep the daemon's
+defaults, and an empty list declares none, leaving destinations to the
+dashboard and `piquelctl notification`:
+
+```nix
+services.piqueld.settings.notifications.destinations = [
+  {
+    name = "ops";
+    kind = "slack";
+    url_file = config.age.secrets.ops-webhook.path;
+    categories = [ "build_failures" "deployment_failures" "recovery" ];
+  }
+];
+```
 
 [Telemetry export](../operations/telemetry.md) pushes traces, metrics
 and logs to an OTLP/gRPC collector, along with the

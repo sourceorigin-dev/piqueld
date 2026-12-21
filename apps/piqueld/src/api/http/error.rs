@@ -485,10 +485,13 @@ impl From<StoreError> for ApiError {
 }
 
 impl From<piqueld_store::DestinationError> for ApiError {
-    /// Rejects an invalid destination change with 400.
+    /// Rejects a pinned destination change with 409 or an invalid request with 400.
     fn from(error: piqueld_store::DestinationError) -> Self {
         use piqueld_store::DestinationError;
         let code = match error {
+            DestinationError::Pinned => {
+                return ApplicationError::IntegrationPinned("notifications.destinations").into();
+            }
             DestinationError::UrlRequired => ApiErrorCode::DestinationUrlRequired,
             DestinationError::UrlInvalid => ApiErrorCode::DestinationUrlInvalid,
             DestinationError::UnknownApplication(_) => ApiErrorCode::DestinationApplicationUnknown,

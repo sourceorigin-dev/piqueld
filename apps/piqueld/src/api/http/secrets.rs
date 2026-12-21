@@ -310,8 +310,9 @@ pub(super) async fn delete_stored(
 
 /// Recovers from a lost secret master key.
 ///
-/// Discards stored and generated secrets, notification destinations, stored DNS
-/// providers and Cloudflare Tunnel credentials. Disconnects the GitHub App and
+/// Discards stored and generated secrets, stored notification destinations,
+/// stored DNS providers and Cloudflare Tunnel credentials. File destinations
+/// keep their pending deliveries. Disconnects the GitHub App and
 /// stored Tailscale Services OAuth client. Keeps running services and route mode.
 /// While encrypted values exist, the key must be missing, the wrong length or
 /// unable to decrypt any value (409 otherwise). An unreadable key returns 503

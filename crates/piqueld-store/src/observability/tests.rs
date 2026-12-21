@@ -541,6 +541,229 @@ async fn disabling_cancels_pending_and_reenabling_never_replays() {
             .is_none()
     );
 }
+/// Fails the deployment of a new application `name` and claims the one
+/// delivery it queues, returning the URL it goes to.
+async fn delivered_url(store: &Store, name: &str) -> String {
+    let op = named_application(store, name).await;
+    fail(store, &op).await;
+    let (delivery, destination) = store
+        .claim_delivery()
+        .await
+        .expect("the delivery claims")
+        .expect("a delivery is pending");
+    store
+        .complete_delivery(&delivery.id, DeliveryState::Delivered, None, 0)
+        .await
+        .expect("the store can complete delivery");
+    assert!(
+        store
+            .claim_delivery()
+            .await
+            .expect("the delivery claims")
+            .is_none()
+    );
+    store
+        .destination_url(&destination)
+        .expect("the URL decrypts")
+        .to_string()
+}
+/// A file pin over the saved destination created by `notify`.
+fn file_destination(url: &str) -> ConfiguredDestination {
+    ConfiguredDestination {
+        name: DestinationName::parse("test").expect("the destination name is valid"),
+        settings: settings(),
+        url: url.to_owned().into(),
+    }
+}
+
+#[tokio::test]
+async fn key_recovery_preserves_pending_deliveries_to_file_destinations() {
+    let (temp, mut store) = Store::temporary().await;
+    notify(&store).await;
+    let url = "https://example.com/from-file";
+    store
+        .configure_notification_destinations(vec![file_destination(url)])
+        .await
+        .expect("configure");
+    let op = application(&store).await;
+    fail(&store, &op).await;
+    fs::write(temp.path().join("secrets.key"), [42; 32]).expect("replace test key");
+    let recovery = store
+        .recover_secret_key(Actor::Daemon)
+        .await
+        .expect("recover");
+    assert_eq!(recovery.deleted_destinations, 1);
+    let (delivery, receiver) = store
+        .claim_delivery()
+        .await
+        .expect("claim")
+        .expect("file delivery");
+    assert_eq!(
+        store.destination_url(&receiver).expect("file URL").as_str(),
+        url
+    );
+    store
+        .complete_delivery(&delivery.id, DeliveryState::Failed, Some("Rejected"), 0)
+        .await
+        .expect("fail");
+    store
+        .retry_delivery(Actor::Daemon, &delivery.id)
+        .await
+        .expect("retry");
+    assert!(store.claim_delivery().await.expect("claim retry").is_some());
+}
+
+/// A receiver needs retained delivery history to resume the backlog.
+#[tokio::test]
+async fn file_receivers_resume_the_backlog_only_with_delivery_history() {
+    let (temp, mut store) = Store::temporary().await;
+    let url = "https://example.com/ops";
+    store
+        .record_daemon_rolled_back("snapshot", "rollback before activation")
+        .await
+        .expect("before activation");
+    let mut initial = file_destination(url);
+    initial
+        .settings
+        .categories
+        .remove(&NotificationCategory::DaemonStarted);
+    store
+        .configure_notification_destinations(vec![initial])
+        .await
+        .expect("configure");
+    store
+        .process_notifications()
+        .await
+        .expect("process backlog");
+    assert!(store.claim_delivery().await.expect("claim").is_none());
+    assert_eq!(delivered_url(&store, "first").await, url);
+    store
+        .record_daemon_started("0.2.0")
+        .await
+        .expect("after activation");
+    drop(store);
+    let mut store = Store::open_unsynced(temp.path().join("db"))
+        .await
+        .expect("reopen");
+    store
+        .configure_notification_destinations(vec![file_destination(url)])
+        .await
+        .expect("resume");
+    store
+        .process_notifications()
+        .await
+        .expect("process backlog");
+    let (delivery, _) = store
+        .claim_delivery()
+        .await
+        .expect("claim")
+        .expect("backlog");
+    let event = store.event(delivery.event_id).await.expect("event");
+    assert_eq!(event.resource.as_deref(), Some("0.2.0"));
+}
+
+/// A destination the configuration file declares takes the place of the
+/// stored one of its name, which receives again once the file drops it.
+#[tokio::test]
+async fn configured_destinations_replace_stored_ones_until_the_file_drops_them() {
+    let (temp, mut store) = Store::temporary().await;
+    notify(&store).await;
+    let configure = async |store: &mut Store, url: Option<&str>| {
+        let destinations = url.map(|url| {
+            let mut receiver = file_destination(url);
+            receiver
+                .settings
+                .categories
+                .entry(NotificationCategory::Security)
+                .or_default();
+            receiver
+        });
+        store
+            .configure_notification_destinations(destinations.into_iter().collect())
+            .await
+            .expect("the destinations are configured");
+        store
+            .notification_destinations()
+            .await
+            .expect("the destinations list")
+    };
+    let listed = configure(&mut store, Some("https://example.com/configured")).await;
+    assert_eq!(listed.len(), 1);
+    assert!(listed[0].configured && listed[0].overrides_stored);
+    let change = DestinationRequest {
+        settings: settings(),
+        url: None,
+    };
+    assert!(matches!(
+        store
+            .put_notification_destination(Actor::Daemon, &listed[0].name, change)
+            .await,
+        Err(StoreError::Destination(DestinationError::Pinned))
+    ));
+    assert_eq!(
+        delivered_url(&store, "first").await,
+        "https://example.com/configured"
+    );
+    let op = named_application(&store, "waiting").await;
+    fail(&store, &op).await;
+    drop(store);
+    let mut store = Store::open_unsynced(temp.path().join("db"))
+        .await
+        .expect("reopen");
+    configure(&mut store, Some("https://example.com/configured")).await;
+    let (delivery, receiver) = store
+        .claim_delivery()
+        .await
+        .expect("claim")
+        .expect("pending after restart");
+    assert_eq!(
+        store.destination_url(&receiver).expect("file URL").as_str(),
+        "https://example.com/configured"
+    );
+    store
+        .complete_delivery(&delivery.id, DeliveryState::Delivered, None, 0)
+        .await
+        .expect("acknowledge");
+    let rejected = named_application(&store, "rejected").await;
+    fail(&store, &rejected).await;
+    let (failed, _) = store
+        .claim_delivery()
+        .await
+        .expect("claim")
+        .expect("pending");
+    store
+        .complete_delivery(&failed.id, DeliveryState::Failed, Some("Rejected"), 0)
+        .await
+        .expect("fail");
+    let pending = named_application(&store, "pending").await;
+    fail(&store, &pending).await;
+    configure(&mut store, Some("https://example.com/replacement")).await;
+    store
+        .process_notifications()
+        .await
+        .expect("process the replacement");
+    assert!(
+        drain(&store).await.is_empty(),
+        "a replacement should not receive its own change event"
+    );
+    configure(&mut store, Some("https://example.com/configured")).await;
+    assert!(matches!(
+        store.retry_delivery(Actor::Daemon, &failed.id).await,
+        Err(StoreError::Retry(RetryError::NotReceived))
+    ));
+    rerun(&store, &op).await;
+    succeed(&store, &op).await;
+    assert!(
+        store.claim_delivery().await.expect("claim").is_none(),
+        "a replacement receives neither pending deliveries nor the old receiver's recovery"
+    );
+    let listed = configure(&mut store, None).await;
+    assert!(!listed[0].configured && !listed[0].overrides_stored);
+    assert_eq!(
+        delivered_url(&store, "second").await,
+        "https://example.com/private-token"
+    );
+}
 /// A new URL makes the destination a new receiver, which is never sent the
 /// recovery of a failure the old one received.
 #[tokio::test]

@@ -11457,6 +11457,7 @@ impl Client {
     }
     /*Creates or replaces a notification destination
 
+    A name declared in the configuration file returns 409 `integration_pinned`.
     Creating one requires `url`; omitted, an existing destination keeps its
     URL. A new URL or kind makes it a new receiver: its pending deliveries are
     cancelled, and recoveries of failures it was sent before are not sent.
@@ -11518,6 +11519,9 @@ impl Client {
             408u16 => Err(Error::ErrorResponse(
                 crate::client::decode_response(response).await?,
             )),
+            409u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
             415u16 => Err(Error::ErrorResponse(
                 crate::client::decode_response(response).await?,
             )),
@@ -11527,9 +11531,11 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
-    /*Deletes a notification destination
+    /*Deletes a saved notification destination
 
-    Cancels its pending deliveries; delivery history keeps its name.
+    Cancels its pending deliveries. Delivery history keeps its name.
+    A destination declared in the configuration file stays active even
+    when this deletes a saved destination of the same name.
 
     Sends a `DELETE` request to `/api/v1/notifications/destinations/{name}`
 
@@ -14263,8 +14269,9 @@ impl Client {
     }
     /*Recovers from a lost secret master key
 
-    Discards stored and generated secrets, notification destinations, stored DNS
-    providers and Cloudflare Tunnel credentials. Disconnects the GitHub App and
+    Discards stored and generated secrets, stored notification destinations,
+    stored DNS providers and Cloudflare Tunnel credentials. File destinations
+    keep their pending deliveries. Disconnects the GitHub App and
     stored Tailscale Services OAuth client. Keeps running services and route mode.
     While encrypted values exist, the key must be missing, the wrong length or
     unable to decrypt any value (409 otherwise). An unreadable key returns 503

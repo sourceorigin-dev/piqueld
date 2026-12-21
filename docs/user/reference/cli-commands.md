@@ -935,7 +935,7 @@ Commands:
 
 Recover from a lost secret key by discarding every value it encrypted.
 
-Use only if `secrets.key` is lost with no backup. Discards stored and generated secrets for ALL applications and environments, notification destinations, stored DNS providers and Cloudflare Tunnel credentials. Disconnects the GitHub App and stored Tailscale Services OAuth client. File settings and public route mode stay unchanged. Restore values and integrations before deploying again. Requires `system:operate` and asks for browser confirmation if your passkey sign-in is over 2 minutes old.
+Use only if `secrets.key` is lost with no backup. Discards stored and generated secrets for ALL applications and environments, stored notification destinations, stored DNS providers and Cloudflare Tunnel credentials. Disconnects the GitHub App and stored Tailscale Services OAuth client. File settings and public route mode stay unchanged. Restore values and integrations before deploying again. Requires `system:operate` and asks for browser confirmation if your passkey sign-in is over 2 minutes old.
 
 ```text
 piquelctl secrets recover-key [OPTIONS]
@@ -1064,7 +1064,7 @@ Commands:
 - [`piquelctl notification list`](#piquelctl-notification-list): List notification destinations and what each receives.
 - [`piquelctl notification set`](#piquelctl-notification-set): Create a notification destination, or change one.
 - [`piquelctl notification test`](#piquelctl-notification-test): Send a test notification to a destination now.
-- [`piquelctl notification delete`](#piquelctl-notification-delete): Delete a notification destination and cancel its pending deliveries.
+- [`piquelctl notification delete`](#piquelctl-notification-delete): Delete a saved notification destination and cancel its pending deliveries.
 - [`piquelctl notification deliveries`](#piquelctl-notification-deliveries): List notification deliveries, newest first, with their state, attempts and last error.
 - [`piquelctl notification retry`](#piquelctl-notification-retry): Try a failed delivery again now, with the destination's current settings.
 
@@ -1082,7 +1082,7 @@ piquelctl notification list [OPTIONS]
 
 Create a notification destination, or change one.
 
-Options you omit keep the current settings. A new destination needs `--url-file` or `--url-stdin`. It receives every category but `deployment_succeeded`, about every application, without previews. Changing its URL or kind cancels its pending deliveries. Needs `notifications:manage`.
+Options you omit keep the current settings. A new destination needs `--url-file` or `--url-stdin`. It receives every category but `deployment_succeeded`, about every application, without previews. Changing its URL or kind cancels its pending deliveries. A destination the daemon's configuration file declares can't be changed. Needs `notifications:manage`.
 
 ```text
 piquelctl notification set [OPTIONS] <NAME>
@@ -1136,9 +1136,9 @@ Arguments:
 
 ## `piquelctl notification delete`
 
-Delete a notification destination and cancel its pending deliveries.
+Delete a saved notification destination and cancel its pending deliveries.
 
-The delivery history keeps its name. Needs `notifications:manage`.
+Delivery history keeps its name. A destination of the same name in the configuration file stays active. Needs `notifications:manage`.
 
 ```text
 piquelctl notification delete [OPTIONS] <NAME>

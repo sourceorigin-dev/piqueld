@@ -342,7 +342,8 @@ impl ApplicationService {
             .put_notification_destination(author, name, request)
             .await?)
     }
-    /// Deletes a notification destination.
+    /// Deletes a notification destination set through the API, even one a
+    /// configured destination takes the place of.
     /// # Errors
     /// Returns refusal, absence or storage failures.
     pub async fn delete_notification_destination(

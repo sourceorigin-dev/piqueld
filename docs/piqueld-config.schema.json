@@ -185,6 +185,70 @@
       "description": "The path of a file holding a secret, such as an API token. The daemon\nreads it once at startup, so restart it after changing the file.\nSurrounding whitespace, such as a trailing newline, is removed, and the\nfile must be a non-empty regular file; symlinks to one are followed.\n`tailscale.auth_key_file` is the exception: Tailscale reads it instead.\nA relative path resolves against `$CREDENTIALS_DIRECTORY`, where systemd's\n`LoadCredential=` puts credentials, and may not contain `.` or `..`.\nErrors and the settings shown by the dashboard name the file, never its\ncontents.",
       "type": "string"
     },
+    "DestinationConfig": {
+      "additionalProperties": false,
+      "description": "A notification destination. Settings it omits take the defaults of a\ndestination created in the dashboard.",
+      "properties": {
+        "applications": {
+          "description": "Applications it receives notifications about, by ID. Omitted, every\napplication; `[]` none, leaving daemon-wide notifications.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "categories": {
+          "description": "Categories it receives. Omitted, every category but\n`deployment_succeeded`; `[]` receives none.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "enabled": {
+          "default": true,
+          "description": "Whether it receives notifications.",
+          "type": "boolean"
+        },
+        "kind": {
+          "default": "json",
+          "description": "Payload format: `json`, `discord` or `slack`.",
+          "type": "string"
+        },
+        "messages": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Text sent with each notification of the category `<category>`, such\nas a Discord role mention. The category must be one it receives.",
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "name": {
+          "description": "Its unique name: 1–63 lowercase letters, digits and dashes,\nstarting with a letter and ending with a letter or digit.",
+          "type": "string"
+        },
+        "previews": {
+          "default": false,
+          "description": "Whether it receives notifications about previews.",
+          "type": "boolean"
+        },
+        "url_file": {
+          "$ref": "#/definitions/CredentialFile",
+          "description": "File holding the webhook URL: HTTPS, or HTTP to a loopback address."
+        }
+      },
+      "required": [
+        "name",
+        "url_file"
+      ],
+      "type": "object"
+    },
     "DnsConfig": {
       "additionalProperties": false,
       "description": "DNS provider accounts. piqueld uses them to obtain DNS-01 certificates\nand, where `manage_records` is set, to maintain routes' DNS records. It\ndiscovers each account's zones through the provider's API at startup and\nhourly; a hostname belongs to the provider with the longest matching\nzone.",
@@ -407,6 +471,21 @@
         "localhost"
       ],
       "type": "string"
+    },
+    "NotificationsConfig": {
+      "additionalProperties": false,
+      "description": "Where the daemon sends notifications, besides the destinations stored\nthrough the API.",
+      "properties": {
+        "destinations": {
+          "default": [],
+          "description": "Notification destinations, one `[[notifications.destinations]]`\ntable each. Each pins the destination of its name: the API,\n`piquelctl notification` and the dashboard can't change it, and a\ndestination of that name set through them is kept, unused, until the\nfile no longer declares it.",
+          "items": {
+            "$ref": "#/definitions/DestinationConfig"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
     },
     "Ovh": {
       "description": "An OVH account.",
@@ -936,6 +1015,10 @@
     "ingress": {
       "$ref": "#/definitions/IngressConfig",
       "description": "The managed HTTP gateway that serves applications' routes."
+    },
+    "notifications": {
+      "$ref": "#/definitions/NotificationsConfig",
+      "description": "Notification destinations this file declares."
     },
     "server": {
       "$ref": "#/definitions/ServerConfig",

@@ -644,3 +644,42 @@ fn private_services_config_validates_oauth_and_tag() {
         DaemonConfig::from_toml(bad).expect_err(bad);
     }
 }
+
+/// A configured destination takes a dashboard destination's defaults for
+/// what it omits, and an empty list selects nothing; its URL must be one the
+/// API would take.
+#[test]
+fn notification_destinations_tell_omitted_from_empty() {
+    use piqueld_core::observability::{ApplicationSelection, DestinationKind, DestinationSettings};
+    let directory = tempfile::tempdir().expect("the temp dir is created");
+    let url = directory.path().join("url");
+    let parse = |url_text: &str, extra: &str| {
+        std::fs::write(&url, url_text).expect("the file is written");
+        DaemonConfig::from_toml(&format!(
+            "[[notifications.destinations]]\nname = 'ops'\nkind = 'slack'\nurl_file = '{}'\n{extra}",
+            url.display()
+        ))
+    };
+    let config = parse("https://hooks.example.com/secret\n", "").expect("the config parses");
+    let ops = &config.notifications.destinations[0];
+    assert_eq!(ops.url.expose(), "https://hooks.example.com/secret");
+    assert_eq!(
+        ops.settings,
+        DestinationSettings::new(DestinationKind::Slack)
+    );
+    let config = parse(
+        "https://hooks.example.com/secret",
+        "categories = []\napplications = []\nenabled = false",
+    )
+    .expect("the config parses");
+    let settings = &config.notifications.destinations[0].settings;
+    assert!(settings.categories.is_empty() && !settings.enabled);
+    assert_eq!(settings.applications, ApplicationSelection::Only([].into()));
+    let refused = parse("http://hooks.example.com/secret", "").expect_err("plain HTTP is refused");
+    assert!(!format!("{refused:?}").contains("secret"), "{refused:?}");
+    parse(
+        "https://hooks.example.com/secret",
+        "categories = ['recovery']\nmessages = { build_failures = 'hi' }",
+    )
+    .expect_err("a message needs its category");
+}

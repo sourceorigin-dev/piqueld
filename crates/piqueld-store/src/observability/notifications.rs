@@ -129,11 +129,12 @@ impl Store {
         );
         actor.require_on(&mut tx, operate, None).await?;
         let row = sqlx::query!(
-            "SELECT d.state,d.category,d.event_id,c.category IS NOT NULL
+            "SELECT d.state,d.category,d.event_id,d.destination,d.receiver_fingerprint,c.category IS NOT NULL
                 AND (d.category='recovery' OR EXISTS (SELECT 1 FROM notification_audience au
                     WHERE au.destination_id=n.id AND au.event_id=d.event_id)) AS \"delivers!: bool\"
             FROM notification_deliveries d
-            LEFT JOIN notification_destinations n ON n.id=d.destination_id AND n.enabled=1
+            LEFT JOIN notification_destinations n ON n.id=d.destination_id
+                AND n.enabled=1
             LEFT JOIN notification_destination_categories c ON c.destination_id=n.id AND c.category=d.category
             WHERE d.id=?1",
             id,
@@ -148,7 +149,15 @@ impl Store {
         }
         let category =
             NotificationCategory::parse(&row.category).ok_or(RetryError::UnknownCategory)?;
-        if !row.delivers {
+        let delivers = if let Some(file) = self.file_receivers.get(&row.destination) {
+            row.receiver_fingerprint.as_ref() == Some(&file.fingerprint)
+                && file.receives(category, None)
+                && (category == NotificationCategory::Recovery
+                    || file.includes(&mut tx, row.event_id).await?)
+        } else {
+            row.delivers
+        };
+        if !delivers {
             return Err(RetryError::NotReceived.into());
         }
         let recovered = sqlx::query_scalar!(
@@ -335,7 +344,7 @@ impl Store {
                 NotificationCategory::BuildFailures,
                 NotificationCategory::DeploymentFailures,
             ] {
-                Self::close_condition(
+                self.close_condition(
                     tx,
                     &format!("{}:{category}", id.as_deref().unwrap_or("daemon")),
                     event.id,
@@ -349,18 +358,18 @@ impl Store {
                 .map_err(StoreError::database)?;
             if id.is_some() && kind.is_some_and(|kind| kind != OperationKind::Delete.as_str()) {
                 let deployed = NotificationCategory::DeploymentSucceeded;
-                return Self::enqueue(tx, event.id, deployed).await;
+                return self.enqueue(tx, event.id, deployed).await;
             }
         }
         if crate::SecurityEvent::parse(&event.kind).is_some() {
             let security = NotificationCategory::Security;
-            return Self::enqueue(tx, event.id, security).await;
+            return self.enqueue(tx, event.id, security).await;
         }
         if let Some(&(_, category)) = Self::OCCURRENCES
             .iter()
             .find(|(kind, _)| known == Some(*kind))
         {
-            return Self::enqueue(tx, event.id, category).await;
+            return self.enqueue(tx, event.id, category).await;
         }
         let code = event.error_code.as_deref().map(DiagnosticCode::parse);
         let category = match (known, event.scope, code) {
@@ -417,18 +426,19 @@ impl Store {
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
-            Self::open_incident(tx, event.id, category).await?;
+            self.open_incident(tx, event.id, category).await?;
         }
         Ok(())
     }
     /// Records a new failure and queues any matching deliveries.
     async fn open_incident(
+        &self,
         tx: &mut SqliteConnection,
         event: i64,
         category: NotificationCategory,
     ) -> Result<(), StoreError> {
         Self::record_incident(tx, event, category).await?;
-        Self::enqueue(tx, event, category).await
+        self.enqueue(tx, event, category).await
     }
 
     /// Records one transition per event, including a success that closes several conditions.
@@ -452,16 +462,24 @@ impl Store {
     /// Queues a delivery of `event` to every enabled destination in its
     /// `notification_audience` receiving `category` since before it.
     async fn enqueue(
+        &self,
         tx: &mut SqliteConnection,
         event: i64,
         category: NotificationCategory,
     ) -> Result<(), StoreError> {
+        for (name, file) in self.file_receivers.iter() {
+            if file.receives(category, Some(event)) && file.includes(tx, event).await? {
+                self.enqueue_destination(tx, event, category.as_str(), None, name)
+                    .await?;
+            }
+        }
         let category = category.as_str();
         let destinations = sqlx::query!(
             "SELECT d.id AS \"id!\",d.name FROM notification_audience au
             JOIN notification_destination_categories c ON c.destination_id=au.destination_id
                 AND c.category=?2 AND c.after_event_id<au.event_id
-            JOIN notification_destinations d ON d.id=au.destination_id AND d.enabled=1
+            JOIN notification_destinations d ON d.id=au.destination_id
+                AND d.enabled=1
             WHERE au.event_id=?1",
             event,
             category,
@@ -470,8 +488,17 @@ impl Store {
         .await
         .map_err(StoreError::database)?;
         for destination in destinations {
-            Self::enqueue_destination(tx, event, category, &destination.id, &destination.name)
-                .await?;
+            if self.file_receivers.contains_key(&destination.name) {
+                continue;
+            }
+            self.enqueue_destination(
+                tx,
+                event,
+                category,
+                Some(&destination.id),
+                &destination.name,
+            )
+            .await?;
         }
         Ok(())
     }
@@ -480,19 +507,24 @@ impl Store {
     /// returns its ID, new or existing. The delivery keeps the current names
     /// of the event's application and environment as its subject.
     async fn enqueue_destination(
+        &self,
         tx: &mut SqliteConnection,
         event: i64,
         category: &str,
-        destination: &str,
+        destination: Option<&str>,
         name: &str,
     ) -> Result<String, StoreError> {
         let now = now_ms();
         let id = new_id("delivery");
+        let fingerprint = self
+            .file_receivers
+            .get(name)
+            .map(|file| file.fingerprint.as_slice());
         sqlx::query!(
             "INSERT INTO notification_deliveries(
-            id,event_id,destination,destination_id,category,state,
+            id,event_id,destination,destination_id,receiver_fingerprint,category,state,
             created_at_ms,retry_started_at_ms,next_attempt_ms,updated_at_ms,subject_json
-            ) SELECT ?1,?2,?3,?4,?5,'pending',?6,?6,?6,?6,
+            ) SELECT ?1,?2,?3,?4,?7,?5,'pending',?6,?6,?6,?6,
             json_object('application',a.name,'environment',v.name,
                 'preview',json(IIF(v.kind='preview','true','false')),'branch',v.branch)
             FROM events e LEFT JOIN applications a ON a.id=e.application_id
@@ -505,6 +537,7 @@ impl Store {
             destination,
             category,
             now,
+            fingerprint,
         )
         .execute(&mut *tx)
         .await
@@ -526,6 +559,7 @@ impl Store {
     /// `notification_recovery_sources` so the recovery is sent only after the
     /// failure is acknowledged.
     async fn close_condition(
+        &self,
         tx: &mut SqliteConnection,
         key: &str,
         event: i64,
@@ -541,13 +575,14 @@ impl Store {
             Self::record_incident(tx, event, NotificationCategory::Recovery).await?;
             let recovery = NotificationCategory::Recovery.as_str();
             let failures = sqlx::query!(
-                "SELECT f.id AS \"id!\",d.id AS \"destination_id!\",d.name
+                "SELECT f.id AS \"id!\",f.destination_id,f.destination,f.receiver_fingerprint
                 FROM notification_deliveries f
-                JOIN notification_destinations d ON d.id=f.destination_id AND d.enabled=1
-                JOIN notification_destination_categories c ON c.destination_id=d.id AND c.category=f.category
-                JOIN notification_destination_categories r ON r.destination_id=d.id AND r.category=?3
+                LEFT JOIN notification_destination_categories c ON c.destination_id=f.destination_id AND c.category=f.category
+                LEFT JOIN notification_destination_categories r ON r.destination_id=f.destination_id AND r.category=?3
                     AND r.after_event_id<?4
-                WHERE f.event_id=?1 AND f.category=?2 AND f.state IN ('pending','delivered')",
+                WHERE f.event_id=?1 AND f.category=?2 AND f.state IN ('pending','delivered')
+                AND (f.receiver_fingerprint IS NOT NULL OR (f.destination_id IN (SELECT id FROM notification_destinations WHERE enabled=1)
+                    AND c.category IS NOT NULL AND r.category IS NOT NULL))",
                 condition.event_id,
                 condition.category,
                 recovery,
@@ -557,14 +592,26 @@ impl Store {
             .await
             .map_err(StoreError::database)?;
             for failure in failures {
-                let recovery = Self::enqueue_destination(
-                    tx,
-                    event,
-                    recovery,
-                    &failure.destination_id,
-                    &failure.name,
-                )
-                .await?;
+                let file = self.file_receivers.get(&failure.destination);
+                if failure.receiver_fingerprint.as_ref() != file.map(|file| &file.fingerprint) {
+                    continue;
+                }
+                if let Some(file) = file
+                    && (!file.receives(NotificationCategory::Recovery, Some(event))
+                        || !NotificationCategory::parse(&condition.category)
+                            .is_some_and(|c| file.receives(c, None)))
+                {
+                    continue;
+                }
+                let recovery = self
+                    .enqueue_destination(
+                        tx,
+                        event,
+                        recovery,
+                        failure.destination_id.as_deref(),
+                        &failure.destination,
+                    )
+                    .await?;
                 sqlx::query!(
                     "INSERT INTO notification_recovery_sources(recovery_id,failure_id,condition_key)
                     VALUES(?1,?2,?3) ON CONFLICT DO NOTHING",
@@ -736,11 +783,11 @@ impl Store {
                 .await
                 .map_err(StoreError::database)?;
             } else {
-                Self::close_condition(&mut tx, &condition_key, event).await?;
+                self.close_condition(&mut tx, &condition_key, event).await?;
             }
         }
         if failed {
-            Self::notify_sustained_failure(&mut tx, &condition_key, category, gap, observed)
+            self.notify_sustained_failure(&mut tx, &condition_key, category, gap, observed)
                 .await?;
         }
         sqlx::query!(
@@ -761,6 +808,7 @@ impl Store {
     /// window after an observation gap, and notifies once it has failed
     /// continuously for [`FAILURE_THRESHOLD_MS`].
     async fn notify_sustained_failure(
+        &self,
         tx: &mut SqliteConnection,
         condition_key: &str,
         category: NotificationCategory,
@@ -786,7 +834,7 @@ impl Store {
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::database)? {
-            Self::open_incident(tx, condition.event_id, category).await?;
+            self.open_incident(tx, condition.event_id, category).await?;
             sqlx::query!(
                 "UPDATE notification_conditions SET notified=1 WHERE key=?1",
                 condition_key,
@@ -854,11 +902,12 @@ impl Store {
             let row = sqlx::query!(
                 "SELECT d.id AS \"id!\",d.destination,d.subject_json,d.event_id,d.category,d.attempts,
                 d.created_at_ms,d.updated_at_ms,d.last_error,
-                n.id AS \"destination_id?\",n.kind AS \"kind?\",n.nonce AS \"nonce?\",
+                d.receiver_fingerprint,n.id AS \"destination_id?\",n.kind AS \"kind?\",n.nonce AS \"nonce?\",
                 n.ciphertext AS \"ciphertext?\",c.message,
                 c.category IS NOT NULL AS \"receives!: bool\"
                 FROM notification_deliveries d
-                LEFT JOIN notification_destinations n ON n.id=d.destination_id AND n.enabled=1
+                LEFT JOIN notification_destinations n ON n.id=d.destination_id
+                AND n.enabled=1
                 LEFT JOIN notification_destination_categories c ON c.destination_id=n.id
                     AND c.category=d.category
                 WHERE d.state='pending' AND d.next_attempt_ms<=?1
@@ -872,7 +921,7 @@ impl Store {
                 ))
                 AND (d.category!='deployment_succeeded' OR NOT EXISTS (
                 SELECT 1 FROM notification_deliveries r WHERE r.event_id=d.event_id
-                AND r.category='recovery' AND r.destination_id=d.destination_id
+                AND r.category='recovery' AND (r.destination_id=d.destination_id OR r.receiver_fingerprint=d.receiver_fingerprint)
                 AND r.state='pending'))
                 ORDER BY d.next_attempt_ms,d.id LIMIT 1",
                 now,
@@ -895,12 +944,19 @@ impl Store {
                 .await?;
                 continue;
             };
+            let pinned = self.file_receivers.get(&row.destination);
+            if let Some(file) = pinned
+                && row.receiver_fingerprint.as_ref() == Some(&file.fingerprint)
+                && file.receives(category, None)
+            {
+                break (row, category, file.row(Some(category)));
+            }
             let (Some(id), Some(kind), Some(nonce), Some(ciphertext), true) = (
                 row.destination_id.clone(),
                 row.kind.as_deref(),
                 row.nonce.clone(),
                 row.ciphertext.clone(),
-                row.receives,
+                row.receives && pinned.is_none(),
             ) else {
                 Self::settle_undeliverable(
                     &mut tx,
@@ -984,7 +1040,7 @@ impl Store {
             SET state='cancelled',last_error='Its recovery was delivered instead',updated_at_ms=?1
             WHERE state='pending' AND category='deployment_succeeded' AND EXISTS (
             SELECT 1 FROM notification_deliveries r WHERE r.event_id=notification_deliveries.event_id
-            AND r.category='recovery' AND r.destination_id=notification_deliveries.destination_id
+            AND r.category='recovery' AND (r.destination_id=notification_deliveries.destination_id OR r.receiver_fingerprint=notification_deliveries.receiver_fingerprint)
             AND r.state='delivered')",
             now,
         )
@@ -996,7 +1052,7 @@ impl Store {
 
     /// Settles the pending delivery `id` as `state` with `error`, for
     /// `claim_delivery` to move past it.
-    async fn settle_undeliverable(
+    pub(super) async fn settle_undeliverable(
         tx: &mut SqliteConnection,
         id: &str,
         state: DeliveryState,

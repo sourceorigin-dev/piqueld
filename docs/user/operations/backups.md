@@ -17,17 +17,22 @@ upgrade.
 
 The data directory,
 [`server.data_dir`](../reference/configuration-settings.md#serverdata_dir),
-holds everything piqueld needs: the database `piqueld.db`, the secret key
+holds the database `piqueld.db`, the secret key
 `secrets.key`, and the state of its tailnet nodes and ingress gateway. Back it
 up whole:
 
-- Without `secrets.key`, the secrets, notification destinations and GitHub
+- Without `secrets.key`, the secrets, stored notification destinations and GitHub
   App credentials in the database can't be decrypted (see
   [secret storage](../reference/configuration.md#secret-storage)).
 - Without the tailnet state, the daemon joins the tailnet as a new node, which
   may get another name, and passkeys registered for the
   [tailnet node's origin](../getting-started/install.md#piquelds-own-tailnet-node)
   only work with the old name.
+
+Back up the daemon configuration and any external credential files
+separately, including [notification webhook URLs](notifications.md#declare-destinations-in-the-configuration-file).
+Keep those backups encrypted or restore the files from your secret manager
+before starting piqueld.
 
 Your applications' data lives in Docker volumes, which aren't part of it. Back
 them up separately.
@@ -237,7 +242,7 @@ you roll back. Within minutes of an upgrade, that is still anything done in
 those minutes, such as an automated deployment or a secret rotation:
 
 - **Records:** applications, environments, deployments, accounts, API
-  tokens, sessions, secret values and notification destinations go back to
+  tokens, sessions, secret values and stored notification destinations go back to
   the backup. A token or session revoked since works again, and a secret set
   since has its earlier value.
 - **Deployments:** each environment returns to the deployment the backup

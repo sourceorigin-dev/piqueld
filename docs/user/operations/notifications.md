@@ -20,10 +20,12 @@ fails, a service degrades, or someone gains administrator access.
 ## Add a destination
 
 The webhook URL is a credential: anyone who has it can post to your channel.
-piqueld stores it encrypted, and never shows it again.
+piqueld never shows it again. It encrypts URLs you save through the
+dashboard, CLI or API. A URL read from a credential file stays in memory.
 
 Destinations belong to the whole installation, not to an application, so the
-manifest can't set them: use the dashboard or `piquelctl`.
+manifest can't set them: use the dashboard or `piquelctl`, or
+[declare them in the configuration file](#declare-destinations-in-the-configuration-file).
 
 In the dashboard:
 
@@ -128,8 +130,8 @@ shows what each destination receives, and the reference of
 [`notification set`](../reference/cli-commands.md#piquelctl-notification-set)
 lists every option.
 
-Changes apply at once and never replay the past: a category you add starts
-with the next event.
+For destinations saved through the dashboard or CLI, a category you add
+starts with the next event.
 
 ## Change or remove a destination
 
@@ -145,6 +147,50 @@ with the next event.
 - **Delete it:** select **Delete** on its row, or run
   `piquelctl notification delete ops`. This cancels what it hadn't delivered.
   Its deliveries stay in the history, under its name.
+
+## Declare destinations in the configuration file
+
+On a host you configure declaratively, such as with NixOS, list destinations
+in the daemon's configuration file instead. Each `[[notifications.destinations]]`
+table declares one, and its webhook URL comes from a
+[credential file](../reference/configuration.md#credential-files):
+
+```toml
+[[notifications.destinations]]
+name = "ops"
+kind = "slack"
+url_file = "ops-webhook"
+categories = ["build_failures", "deployment_failures", "recovery"]
+```
+
+By default, the destination receives every category except
+`deployment_succeeded` for every application. Set `categories = []` to
+receive nothing or `applications = []` to receive only daemon-wide
+notifications. See [the configuration reference](../reference/configuration.md#notification-destinations)
+for every setting.
+
+On **Notifications**, destinations from the configuration file appear as
+**Read-only**. Run `piquelctl notification test ops` to send a test. To
+change the destination, edit the file and restart piqueld.
+
+At startup, piqueld looks for a past delivery to the same name, URL and
+kind. With a match, it applies the current settings to events still waiting
+for processing. A newly enabled category can therefore send alerts from
+before the restart. This includes sustained failures that only cross the
+alert threshold after the restart. Without a match, including when retention
+has cleared
+all matching deliveries, the destination starts with the next event.
+
+If you already saved a destination with the same name, its row says
+**Configuration file overrides a saved destination**. Only the destination
+in the file receives notifications. Remove it from the file and restart
+piqueld to resume sending to the saved one. If the file destination has
+no remaining delivery history, the saved one can receive events still
+waiting for processing.
+
+To permanently delete the saved copy while the file still overrides it,
+run `piquelctl notification delete ops`. The destination in the file
+stays active.
 
 ## Read the delivery history
 
@@ -262,5 +308,6 @@ When you write the receiver:
   failure can't be sent again once its problem has been resolved, and a
   recovery can't once the problem has come back.
 - **Destinations disappeared.** Recovering a lost
-  [secret key](../reference/configuration.md#secret-storage) deletes them,
-  since their URLs were encrypted with it. Add them again.
+  [secret key](../reference/configuration.md#secret-storage) deletes stored
+  destinations. Add them again. Destinations in the configuration file and
+  their pending deliveries stay in place.

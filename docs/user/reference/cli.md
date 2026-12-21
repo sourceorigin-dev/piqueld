@@ -166,8 +166,10 @@ piquelctl notification test ops
 ```
 
 `notification test` sends a test notification at once and fails unless the
-receiver acknowledges it; `list` shows destinations without URLs, and `delete`
-removes one (`--yes` skips confirmation). Changing destinations needs
+receiver acknowledges it. `list` shows destinations without URLs. For a
+name declared in the configuration file, `test` uses the configured webhook,
+`set` is refused and `delete` removes only the saved copy. Use `--yes` to skip
+confirmation. Changing destinations needs
 `notifications:manage`, and listing them `system:read` or `notifications:manage`.
 
 List the latest deliveries, newest first:
@@ -1418,8 +1420,8 @@ which would fail the next deploy until replaced.
 
 If the daemon's `secrets.key` is lost and no backup exists, recover by discarding
 every value it encrypted: the stored and generated values of ALL applications
-and environments, every notification destination and each stored DNS provider
-account. Recovery disconnects the GitHub App and the stored Tailscale Services
+and environments, every stored notification destination and each stored DNS
+provider account. Recovery disconnects the GitHub App and the stored Tailscale Services
 OAuth client. It removes stored Cloudflare Tunnel credentials and keeps the
 selected public route mode. The `disconnected_tunnel` field reports whether
 credentials were removed. Reconnect these integrations and restore the DNS provider
@@ -1437,4 +1439,4 @@ stored values using the same names,
 [connect and install a GitHub App](../applications/github.md) again (before
 deploying, if any application reads a private GitHub repository), then Deploy
 explicitly, which also generates new values for discarded generated secrets.
-Then add the notification destinations again with `notification set`.
+Then restore the saved notification destinations with `notification set`.

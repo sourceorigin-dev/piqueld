@@ -8,6 +8,7 @@ mod credential;
 pub mod directories;
 pub mod dns;
 mod listeners;
+mod notifications;
 pub mod runtime_dir;
 pub mod tailscale;
 mod telemetry;
@@ -18,6 +19,7 @@ pub use build::BuildConfig;
 use credential::Resolution;
 pub use credential::{Credential, CredentialError, CredentialFile};
 pub use listeners::ListenError;
+pub use notifications::{DestinationConfig, NotificationsConfig};
 pub use telemetry::{Headers, HeadersError, OtlpEndpoint, TelemetryConfig};
 pub use tunnel::{TunnelConfig, TunnelConfigError, TunnelCredentials};
 
@@ -93,6 +95,9 @@ pub struct DaemonConfig {
     /// Export of the daemon's traces, metrics and logs over OTLP.
     #[serde(default)]
     pub telemetry: TelemetryConfig,
+    /// Notification destinations this file declares.
+    #[serde(default)]
+    pub notifications: NotificationsConfig,
     /// The disk space Git checkouts may take.
     #[serde(default)]
     pub checkouts: CheckoutsConfig,
@@ -299,6 +304,7 @@ impl DaemonConfig {
     /// `server.allowed_hosts` DNS hostname syntax, and the daemon settings.
     fn validate(&self) -> Result<(), ConfigError> {
         self.telemetry.validate()?;
+        self.notifications.validate()?;
         self.settings
             .check(&self.requirements())
             .map_err(|error| ConfigError::Invalid(format!("[settings]: {error}")))?;

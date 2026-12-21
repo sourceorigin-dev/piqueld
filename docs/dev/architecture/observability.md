@@ -296,22 +296,38 @@ These are current samples; piqueld does not persist a resource time series.
 
 ## Notifications
 
-Notifications go to destinations: webhooks stored in the database and managed
+Notifications go to webhooks declared in the configuration file or saved
 through the API, `piquelctl notification`, or the dashboard. See the user
 guide's [notifications](../../user/operations/notifications.md) for what a
 destination receives and how to set one up.
 
 Listing destinations needs `system:read` or `notifications:manage`, and
-changing them `notifications:manage`. URLs are credentials: they are stored encrypted with
-the [secret master key](../../user/reference/configuration.md#secret-storage) and never returned,
-and lost-key recovery deletes the destinations. Deliveries go straight to the
-destination. They never follow redirects or use a proxy set in the
+changing them `notifications:manage`. URLs are never returned. Lost-key
+recovery deletes saved destinations whose URLs were encrypted with the
+[secret master key](../../user/reference/configuration.md#secret-storage).
+
+A file destination takes precedence by name, even when disabled. Its URL
+and rules live in memory. Its API timestamps report when the daemon
+loaded it. Each delivery to a file destination carries a fingerprint
+of the name, kind and URL. Deliveries to saved destinations keep their
+destination ID instead.
+
+At startup, a file receiver with matching delivery history resumes at
+the global notification cursor. Without a match, it starts after the
+latest event. Removing or replacing a receiver clears its fingerprints
+and cancels pending deliveries. Reusing an old URL cannot revive them.
+The daemon records a security event for a replacement or removal it
+detects from delivery history. It keeps no history of file rules.
+When a pin with delivery history disappears, piqueld advances the saved
+destination's category cursors past existing events before it resumes.
+
+Deliveries go straight to the destination. They never follow redirects or use a proxy set in the
 environment (`HTTPS_PROXY`), which would see the URL.
 
 Disabling a destination, removing a category, or narrowing its applications
 or previews cancels the pending deliveries affected; recoveries still follow
-the failures it was sent. Enabling it again, or adding a category, starts
-after the latest event and never replays history. A new URL or kind makes it a new
+the failures it was sent. For a saved destination, enabling it again or adding
+a category starts after the latest event and never replays history. A new URL or kind makes it a new
 receiver: its pending deliveries are cancelled, and it never receives the
 recovery of a failure sent before. Deleting a destination cancels its pending
 deliveries; delivery history keeps its name. A test notification is sent at

@@ -2751,7 +2751,8 @@ export interface paths {
         get?: never;
         /**
          * Creates or replaces a notification destination.
-         * @description Creating one requires `url`; omitted, an existing destination keeps its
+         * @description A name declared in the configuration file returns 409 `integration_pinned`.
+         *     Creating one requires `url`; omitted, an existing destination keeps its
          *     URL. A new URL or kind makes it a new receiver: its pending deliveries are
          *     cancelled, and recoveries of failures it was sent before are not sent.
          *     Disabling it or removing a category cancels the pending deliveries
@@ -2763,8 +2764,10 @@ export interface paths {
         put: operations["putNotificationDestination"];
         post?: never;
         /**
-         * Deletes a notification destination.
-         * @description Cancels its pending deliveries; delivery history keeps its name.
+         * Deletes a saved notification destination.
+         * @description Cancels its pending deliveries. Delivery history keeps its name.
+         *     A destination declared in the configuration file stays active even
+         *     when this deletes a saved destination of the same name.
          */
         delete: operations["deleteNotificationDestination"];
         options?: never;
@@ -3657,8 +3660,9 @@ export interface paths {
         put?: never;
         /**
          * Recovers from a lost secret master key.
-         * @description Discards stored and generated secrets, notification destinations, stored DNS
-         *     providers and Cloudflare Tunnel credentials. Disconnects the GitHub App and
+         * @description Discards stored and generated secrets, stored notification destinations,
+         *     stored DNS providers and Cloudflare Tunnel credentials. File destinations
+         *     keep their pending deliveries. Disconnects the GitHub App and
          *     stored Tailscale Services OAuth client. Keeps running services and route mode.
          *     While encrypted values exist, the key must be missing, the wrong length or
          *     unable to decrypt any value (409 otherwise). An unreadable key returns 503
@@ -5677,14 +5681,11 @@ export interface components {
         DestinationSettings: {
             /** @description Applications it receives notifications about. */
             applications: components["schemas"]["ApplicationSelection"];
-            /** @description Categories it receives. Adding one never replays earlier events. */
+            /** @description Categories it receives. Adding one to a saved destination only affects new events. */
             categories: {
                 [key: string]: components["schemas"]["CategoryRule"];
             };
-            /**
-             * @description Whether it receives notifications. Disabling cancels pending
-             *     deliveries; enabling again never replays what happened meanwhile.
-             */
+            /** @description Whether it receives notifications. Disabling cancels pending deliveries. */
             enabled: boolean;
             /** @description Payload format. */
             kind: components["schemas"]["DestinationKind"];
@@ -6880,17 +6881,28 @@ export interface components {
             /** @description A notification destination; its URL is never returned. */
             data: {
                 /**
+                 * @description Whether the daemon's configuration file declares it: only the file
+                 *     changes it.
+                 */
+                configured?: boolean;
+                /**
                  * Format: int64
-                 * @description Creation timestamp.
+                 * @description Creation time, or load time for a configured destination.
                  */
                 created_at_ms: number;
                 /** @description Unique name. */
                 name: components["schemas"]["DestinationName"];
+                /**
+                 * @description Whether a destination of the same name set through the API is kept,
+                 *     unused, while the file declares this one. It receives again once the
+                 *     file no longer does, and deleting this destination deletes it.
+                 */
+                overrides_stored?: boolean;
                 /** @description What it receives and how. */
                 settings: components["schemas"]["DestinationSettings"];
                 /**
                  * Format: int64
-                 * @description Last change timestamp.
+                 * @description Last change time, or load time for a configured destination.
                  */
                 updated_at_ms: number;
             };
@@ -8124,17 +8136,28 @@ export interface components {
         Envelope_Vec_NotificationDestination: {
             data: {
                 /**
+                 * @description Whether the daemon's configuration file declares it: only the file
+                 *     changes it.
+                 */
+                configured?: boolean;
+                /**
                  * Format: int64
-                 * @description Creation timestamp.
+                 * @description Creation time, or load time for a configured destination.
                  */
                 created_at_ms: number;
                 /** @description Unique name. */
                 name: components["schemas"]["DestinationName"];
+                /**
+                 * @description Whether a destination of the same name set through the API is kept,
+                 *     unused, while the file declares this one. It receives again once the
+                 *     file no longer does, and deleting this destination deletes it.
+                 */
+                overrides_stored?: boolean;
                 /** @description What it receives and how. */
                 settings: components["schemas"]["DestinationSettings"];
                 /**
                  * Format: int64
-                 * @description Last change timestamp.
+                 * @description Last change time, or load time for a configured destination.
                  */
                 updated_at_ms: number;
             }[];
@@ -9662,17 +9685,28 @@ export interface components {
         /** @description A notification destination; its URL is never returned. */
         NotificationDestination: {
             /**
+             * @description Whether the daemon's configuration file declares it: only the file
+             *     changes it.
+             */
+            configured?: boolean;
+            /**
              * Format: int64
-             * @description Creation timestamp.
+             * @description Creation time, or load time for a configured destination.
              */
             created_at_ms: number;
             /** @description Unique name. */
             name: components["schemas"]["DestinationName"];
+            /**
+             * @description Whether a destination of the same name set through the API is kept,
+             *     unused, while the file declares this one. It receives again once the
+             *     file no longer does, and deleting this destination deletes it.
+             */
+            overrides_stored?: boolean;
             /** @description What it receives and how. */
             settings: components["schemas"]["DestinationSettings"];
             /**
              * Format: int64
-             * @description Last change timestamp.
+             * @description Last change time, or load time for a configured destination.
              */
             updated_at_ms: number;
         };
@@ -26796,6 +26830,15 @@ export interface operations {
             };
             /** @description The request body stopped arriving */
             408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,7 +1,9 @@
 //! Notification destinations: where notifications go, what each receives,
-//! and its URL, encrypted with the secret master key.
+//! and the webhook URL read from the host or decrypted from storage.
+mod file;
 use crate::secrets::{Envelope, SecretCipher, SecretOwner};
-use crate::{Author, SecurityEvent, Store, StoreError, new_id, now_ms};
+use crate::{Actor, Author, SecurityEvent, Store, StoreError, new_id, now_ms};
+pub(crate) use file::FileReceiver;
 use piqueld_core::{
     ApplicationId,
     access::{GlobalPermission, Permission},
@@ -17,6 +19,9 @@ use zeroize::Zeroizing;
 /// A destination change refused before anything is stored.
 #[derive(Debug, thiserror::Error)]
 pub enum DestinationError {
+    /// The configuration file owns this name.
+    #[error("the configuration file sets this notification destination")]
+    Pinned,
     /// Creating a destination needs its URL.
     #[error("a new destination needs a URL")]
     UrlRequired,
@@ -37,30 +42,8 @@ struct WebhookUrl(Zeroizing<String>);
 
 impl WebhookUrl {
     /// Checks `url`, see [`WebhookUrl`].
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            map_err_ignore,
-            reason = "the destination URL can carry credentials, so it is reported only as invalid"
-        )
-    )]
-    fn parse(url: String) -> Result<Self, DestinationError> {
-        let url = Zeroizing::new(url);
-        let parsed = url::Url::parse(&url).map_err(|_| DestinationError::UrlInvalid)?;
-        let loopback_http = parsed.scheme() == "http"
-            && parsed.host_str().is_some_and(|host| {
-                host == "localhost"
-                    || host
-                        .trim_matches(['[', ']'])
-                        .parse::<std::net::IpAddr>()
-                        .is_ok_and(|ip| ip.is_loopback())
-            });
-        if (parsed.scheme() == "https" || loopback_http)
-            && parsed.host_str().is_some()
-            && parsed.username().is_empty()
-            && parsed.password().is_none()
-            && parsed.fragment().is_none()
-        {
+    fn parse(url: Zeroizing<String>) -> Result<Self, DestinationError> {
+        if DestinationRequest::accepts_url(&url) {
             Ok(Self(url))
         } else {
             Err(DestinationError::UrlInvalid)
@@ -68,17 +51,23 @@ impl WebhookUrl {
     }
 }
 
-/// A destination as a delivery uses it: its URL still encrypted, see
+/// A destination as a delivery uses it. For its URL see
 /// [`Store::destination_url`].
 pub struct DestinationRow {
-    /// Stable identity; a new URL or kind keeps it but detaches deliveries.
-    id: String,
     /// Payload format.
     pub kind: DestinationKind,
     /// The text of the delivery's category, sent with it.
     pub message: Option<String>,
-    /// Encrypted URL.
-    envelope: Envelope,
+    /// Source of the credential.
+    url: DeliveryUrl,
+}
+
+/// A saved credential or a copy of the one read from the host.
+enum DeliveryUrl {
+    /// The destination ID authenticates the ciphertext.
+    Stored(String, Envelope),
+    /// Read at startup.
+    File(Zeroizing<String>),
 }
 
 impl DestinationRow {
@@ -91,12 +80,22 @@ impl DestinationRow {
         ciphertext: Vec<u8>,
     ) -> Result<Self, StoreError> {
         Ok(Self {
-            id,
             kind: DestinationKind::parse(kind).ok_or(StoreError::Corrupt)?,
             message,
-            envelope: Envelope { nonce, ciphertext },
+            url: DeliveryUrl::Stored(id, Envelope { nonce, ciphertext }),
         })
     }
+}
+
+/// A destination the configuration file declares, see
+/// [`Store::configure_notification_destinations`].
+pub struct ConfiguredDestination {
+    /// Its name.
+    pub name: DestinationName,
+    /// What it receives and how.
+    pub settings: DestinationSettings,
+    /// Its webhook URL.
+    pub url: Zeroizing<String>,
 }
 
 /// A destination row just saved.
@@ -199,7 +198,7 @@ impl Store {
         let mut tx = self.snapshot().await?;
         let rows = sqlx::query!(
             "SELECT id AS \"id!\",name,kind,enabled,all_applications,previews,created_at_ms,updated_at_ms
-            FROM notification_destinations ORDER BY name"
+            FROM notification_destinations"
         )
         .fetch_all(&mut *tx)
         .await
@@ -216,7 +215,8 @@ impl Store {
         .fetch_all(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        rows.into_iter()
+        let mut destinations = rows
+            .into_iter()
             .map(|row| {
                 let categories = categories
                     .iter()
@@ -248,20 +248,31 @@ impl Store {
                             .collect::<Result<_, _>>()?,
                     )
                 };
-                Ok(NotificationDestination {
-                    name: DestinationName::parse(row.name).map_err(StoreError::corrupt)?,
-                    settings: DestinationSettings {
-                        kind: DestinationKind::parse(&row.kind).ok_or(StoreError::Corrupt)?,
-                        enabled: row.enabled != 0,
-                        categories,
-                        applications,
-                        previews: row.previews != 0,
+                Ok((
+                    row.name.clone(),
+                    NotificationDestination {
+                        configured: false,
+                        overrides_stored: false,
+                        name: DestinationName::parse(row.name).map_err(StoreError::corrupt)?,
+                        settings: DestinationSettings {
+                            kind: DestinationKind::parse(&row.kind).ok_or(StoreError::Corrupt)?,
+                            enabled: row.enabled != 0,
+                            categories,
+                            applications,
+                            previews: row.previews != 0,
+                        },
+                        created_at_ms: row.created_at_ms,
+                        updated_at_ms: row.updated_at_ms,
                     },
-                    created_at_ms: row.created_at_ms,
-                    updated_at_ms: row.updated_at_ms,
-                })
+                ))
             })
-            .collect()
+            .collect::<Result<BTreeMap<_, _>, StoreError>>()?;
+        for (name, receiver) in self.file_receivers.iter() {
+            let mut destination = receiver.destination.clone();
+            destination.overrides_stored = destinations.contains_key(name);
+            destinations.insert(name.clone(), destination);
+        }
+        Ok(destinations.into_values().collect())
     }
 
     /// Creates or replaces the destination `name`, which the author's actor needs
@@ -280,12 +291,19 @@ impl Store {
         name: &DestinationName,
         request: DestinationRequest,
     ) -> Result<NotificationDestination, StoreError> {
-        let url = request.url.map(WebhookUrl::parse).transpose()?;
-        let settings = request.settings;
         let author = author.into();
         let actor = author.actor;
         let mut tx = self.begin_immediate().await?;
         actor.require_on(&mut tx, MANAGE, None).await?;
+        if self.file_receivers.contains_key(name.as_str()) {
+            return Err(DestinationError::Pinned.into());
+        }
+        let url = request
+            .url
+            .map(Zeroizing::new)
+            .map(WebhookUrl::parse)
+            .transpose()?;
+        let settings = request.settings;
         if let ApplicationSelection::Only(applications) = &settings.applications {
             for application in applications {
                 let id = application.as_str();
@@ -318,6 +336,8 @@ impl Store {
             .commit_recorded(tx, Some(&change), (None, None))
             .await?;
         Ok(NotificationDestination {
+            configured: false,
+            overrides_stored: false,
             name: name.clone(),
             settings,
             created_at_ms: saved.created_at_ms,
@@ -593,6 +613,9 @@ impl Store {
         &self,
         name: &DestinationName,
     ) -> Result<DestinationRow, StoreError> {
+        if let Some(receiver) = self.file_receivers.get(name.as_str()) {
+            return Ok(receiver.row(None));
+        }
         let name = name.as_str();
         let row = sqlx::query!(
             "SELECT id AS \"id!\",kind,nonce,ciphertext FROM notification_destinations WHERE name=?1",
@@ -605,7 +628,7 @@ impl Store {
         DestinationRow::new(row.id, &row.kind, None, row.nonce, row.ciphertext)
     }
 
-    /// Decrypts `destination`'s URL.
+    /// Returns `destination`'s URL, decrypting a saved one.
     ///
     /// # Errors
     /// Returns secret storage errors, such as a lost master key.
@@ -613,8 +636,12 @@ impl Store {
         &self,
         destination: &DestinationRow,
     ) -> Result<Zeroizing<String>, StoreError> {
-        let owner = SecretOwner::NotificationDestination(&destination.id);
-        let url = self.decrypt(owner, "url", 1, &destination.envelope)?;
+        let url = match &destination.url {
+            DeliveryUrl::File(url) => return Ok(url.clone()),
+            DeliveryUrl::Stored(id, envelope) => {
+                self.decrypt(SecretOwner::NotificationDestination(id), "url", 1, envelope)?
+            }
+        };
         String::from_utf8(url.to_vec())
             .map(Zeroizing::new)
             .map_err(StoreError::corrupt)
@@ -687,7 +714,11 @@ mod tests {
             ("https://hooks.example.com/secret#fragment", false),
             ("file:///secret", false),
         ] {
-            assert_eq!(WebhookUrl::parse(url.into()).is_ok(), accepted, "{url}");
+            assert_eq!(
+                WebhookUrl::parse(Zeroizing::new(url.into())).is_ok(),
+                accepted,
+                "{url}"
+            );
         }
     }
 }

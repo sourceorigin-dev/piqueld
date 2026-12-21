@@ -241,7 +241,7 @@ impl ApplicationService {
         config: &DaemonConfig,
         telemetry: &crate::telemetry::Telemetry,
     ) -> Result<(Arc<Store>, piqueld_store::JournalPosition), StartupError> {
-        let store = Store::open(config.server.database_path())
+        let mut store = Store::open(config.server.database_path())
             .await
             .map_err(StartupError::OpenStore)?;
         store.configure_settings(config.settings.clone(), config.requirements());
@@ -249,6 +249,19 @@ impl ApplicationService {
         info!(path = %config.server.database_path().display(), "opened control-plane state");
         telemetry.start(store.instance_id());
         let journaled = store.journal_position().await?;
+        let destinations = config
+            .notifications
+            .destinations
+            .iter()
+            .map(|destination| piqueld_store::ConfiguredDestination {
+                name: destination.name.clone(),
+                settings: destination.settings.clone(),
+                url: zeroize::Zeroizing::new(destination.url.expose().to_owned()),
+            })
+            .collect();
+        store
+            .configure_notification_destinations(destinations)
+            .await?;
         if let Some(sockets) = telemetry.sockets() {
             for id in sockets.environments() {
                 if matches!(store.get(&id).await, Err(StoreError::NotFound)) {

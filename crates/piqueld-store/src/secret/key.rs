@@ -477,7 +477,7 @@ impl Store {
         sqlx::query!(
             "UPDATE notification_deliveries
             SET state='cancelled',last_error=?2,updated_at_ms=?1
-            WHERE state='pending'",
+            WHERE state='pending' AND destination_id IS NOT NULL",
             now,
             deleted,
         )

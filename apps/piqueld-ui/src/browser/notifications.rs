@@ -95,10 +95,17 @@ fn Destinations(
         let name = destination.name.to_string();
         let (test, remove) = (name.clone(), name.clone());
         let settings = destination.settings.clone();
+        let configured = destination.configured;
+        let source = if destination.overrides_stored {
+            "Configuration file overrides a saved destination"
+        } else {
+            "Configuration file"
+        };
         view! {
             <tr>
                 <td>
                     <strong>{name.clone()}</strong>
+                    {configured.then(|| view! { <div class="muted">{source}</div> })}
                 </td>
                 <td>{settings.kind.to_string()}</td>
                 <td>
@@ -119,7 +126,8 @@ fn Destinations(
                     }}
                 </td>
                 <td class="actions">
-                    <Show when={move || manage.get()}>
+                    {configured.then(|| Tone::Neutral.badge("Read-only"))}
+                    <Show when={move || !configured && manage.get()}>
                         <span class="btn-group btn-group-end">
                             <button
                                 type="button"
