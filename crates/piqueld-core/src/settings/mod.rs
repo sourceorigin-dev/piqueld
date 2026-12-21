@@ -495,12 +495,13 @@ settings! {
     /// The Git checkouts deployments read manifests from and build sources
     /// in, under `<data_dir>/checkouts`.
     checkouts("Git checkouts") CheckoutsSettings {
-        /// The most bytes the finished checkouts held at once may take, history
-        /// and working tree. Clones still downloading can take as much again. A
-        /// checkout waits until it fits beside the others, and one larger than
-        /// this, or a local snapshot that would be, is refused. Lowering it
-        /// keeps every checkout held: waiting ones go as those finish, and
-        /// those that no longer fit are refused. The configuration file can
+        /// The most bytes all finished checkouts may take together, including
+        /// history and working trees. Up to four downloads can use extra space.
+        /// Each keeps a cap of one quarter of the limit in effect when it
+        /// started, even if you lower the limit. A checkout waits for room
+        /// beside the others. Lowering the limit keeps held checkouts but
+        /// refuses any waiting checkout larger than the new limit. Local
+        /// snapshots must also fit within the limit. The configuration file can
         /// pin it under `[settings.checkouts]` or as `max_bytes` under
         /// `[checkouts]`, but not both.
         max_bytes("Largest total checkouts (bytes)"): u64 = 4 * 1024 * 1024 * 1024, at least 1;

@@ -177,7 +177,7 @@
       "properties": {
         "max_bytes": {
           "default": 4294967296,
-          "description": "The most bytes the finished checkouts held at once may take, history\nand working tree. Clones still downloading can take as much again. A\ncheckout waits until it fits beside the others, and one larger than\nthis, or a local snapshot that would be, is refused. Lowering it\nkeeps every checkout held: waiting ones go as those finish, and\nthose that no longer fit are refused. The configuration file can\npin it under `[settings.checkouts]` or as `max_bytes` under\n`[checkouts]`, but not both.",
+          "description": "The most bytes all finished checkouts may take together, including\nhistory and working trees. Up to four downloads can use extra space.\nEach keeps a cap of one quarter of the limit in effect when it\nstarted, even if you lower the limit. A checkout waits for room\nbeside the others. Lowering the limit keeps held checkouts but\nrefuses any waiting checkout larger than the new limit. Local\nsnapshots must also fit within the limit. The configuration file can\npin it under `[settings.checkouts]` or as `max_bytes` under\n`[checkouts]`, but not both.",
           "format": "int64",
           "minimum": 1,
           "type": "integer"

@@ -244,16 +244,19 @@ enough, and refuses those that no longer fit. piqueld downloads the branch tip o
 commit, about one compressed copy of its tree. Pinned checkouts keep the
 `origin` remote and follow tags pointing to the fetched commit. If the
 server refuses a direct fetch, piqueld tries the history of all branches
-under the same limit. At most four downloads run at once, and
-one is stopped once it has downloaded more than a quarter of `max_bytes`.
+under the same limit. At most four downloads run at once. Each download
+has a cap of a quarter of `max_bytes` when it starts. If you lower the limit
+from 4 GiB to 1 GiB, downloads already running keep their 1 GiB cap, while
+new ones get 256 MiB each.
 Each tree is then measured before its files are written, each file and
 directory charged its size in whole 4 KiB blocks, at least one, plus 256
 bytes for Git's index; the history counts as the disk it takes. A checkout
 waits until it fits beside the others, and one larger than `max_bytes`, or with
 more than 500,000 files and directories, fails. Once checked out, the disk a
 checkout really takes is compared with what it was charged: a checkout that
-takes more than the budget has room for fails. Clones still downloading are not counted, so
-checkouts take at most twice `max_bytes`. Files are checked out as
+takes more than the budget has room for fails. Allow extra disk space for downloads,
+which only count toward the shared budget once the checkout reserves space.
+Files are checked out as
 committed: the repository's attributes cannot run filters such as LFS's, or
 convert encodings, line endings or `$Id$`. Their modes are Git's too,
 whatever the daemon's umask: `0644`, or `0755` for executables and
