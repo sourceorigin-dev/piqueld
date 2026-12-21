@@ -54,21 +54,42 @@ async fn reservations_that_can_no_longer_fit_are_refused() {
     assert_eq!(waiting.await.err().map(|error| error.limit), Some(7));
 }
 
-/// A smaller checkout can use space while a larger one waits.
+/// A smaller request keeps its place across limit changes, even when it
+/// could fit before the first request. Cancelling the first lets it proceed.
 #[tokio::test]
-async fn a_waiting_checkout_does_not_block_one_that_fits() {
+async fn reservations_wait_in_order_until_admitted_or_cancelled() {
     let budget = DiskBudget::new(limit(10));
-    let held = budget.reserve(6).await.expect("6 bytes fit in 10");
-    let large = budget.reserve(8);
-    tokio::pin!(large);
-    assert!(large.as_mut().now_or_never().is_none());
-    let _small = budget
-        .reserve(2)
+    let _held = budget.reserve(6).await.expect("6 bytes fit in 10");
+    let mut first = Box::pin(budget.reserve(8));
+    let mut second = Box::pin(budget.reserve(3));
+    assert!(first.as_mut().now_or_never().is_none());
+    assert!(second.as_mut().now_or_never().is_none());
+
+    let mut third = Box::pin(budget.reserve(1));
+    assert!(third.as_mut().now_or_never().is_none());
+    budget.resize(limit(9));
+    assert!(second.as_mut().now_or_never().is_none());
+    drop(first);
+    assert!(third.as_mut().now_or_never().is_none());
+    let _second = second.await.expect("3 bytes fit beside 6");
+    assert!(third.as_mut().now_or_never().is_none());
+    budget.resize(limit(10));
+    third.await.expect("1 byte fits beside 9");
+}
+
+/// Lowering the limit rejects an oversized waiter even behind a blocked one.
+#[tokio::test]
+async fn a_request_can_be_refused_before_its_turn() {
+    let budget = DiskBudget::new(limit(10));
+    let _held = budget.reserve(6).await.expect("6 bytes fit in 10");
+    let mut first = Box::pin(budget.reserve(5));
+    let mut second = Box::pin(budget.reserve(8));
+    assert!(first.as_mut().now_or_never().is_none());
+    assert!(second.as_mut().now_or_never().is_none());
+    budget.resize(limit(7));
+    let refused = second
         .now_or_never()
-        .expect("2 bytes fit immediately")
-        .expect("2 bytes fit beside 6");
-    drop(held);
-    large
-        .await
-        .expect("8 bytes fit beside 2 once 6 are released");
+        .expect("the second request cannot fit");
+    assert_eq!(refused.err().map(|error| error.limit), Some(7));
+    assert!(first.as_mut().now_or_never().is_none());
 }

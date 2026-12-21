@@ -374,9 +374,8 @@ impl Checkouts {
         tokio::fs::create_dir_all(directory).await
     }
 
-    /// Keeps checkouts within `max_bytes` from now on: every checkout held
-    /// stays, waiting ones that fit go ahead, and those that can't fit any
-    /// more are refused.
+    /// Sets the disk limit without evicting held checkouts. Requests larger
+    /// than `max_bytes` fail. The rest proceed in order as space permits.
     pub(crate) fn resize(&self, max_bytes: std::num::NonZeroU64) {
         self.disk.resize(max_bytes);
     }

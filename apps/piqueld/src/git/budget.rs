@@ -8,11 +8,13 @@ use tokio::sync::Notify;
 
 /// The bytes every checkout held at once may take, `checkouts.max_bytes`,
 /// which [`Self::resize`] changes while checkouts are held and others wait.
-/// Any reservation that fits can proceed. A lower limit
-/// never takes back what is held: it applies as reservations are released.
+/// Reservations wait in the order requested. A lower limit leaves held
+/// reservations in place until they are released.
 /// A reservation larger than the limit is refused, including one already
 /// waiting when the limit drops below it.
 pub(crate) struct DiskBudget {
+    /// Only the oldest waiter may reserve space.
+    admission: tokio::sync::Mutex<()>,
     /// The limit and the bytes held now.
     state: Mutex<State>,
     /// Wakes every waiting reservation to look again after any change.
@@ -51,6 +53,7 @@ impl DiskBudget {
     /// A budget of `limit` bytes, none held.
     pub(crate) fn new(limit: NonZeroU64) -> Arc<Self> {
         Arc::new(Self {
+            admission: tokio::sync::Mutex::new(()),
             state: Mutex::new(State {
                 limit: limit.get(),
                 held: 0,
@@ -70,15 +73,13 @@ impl DiskBudget {
         self.state.lock().held
     }
 
-    /// Holds at most `limit` bytes from now on, and has every waiting
-    /// reservation look again: one that fits now goes ahead, and one larger
-    /// than `limit` is refused.
+    /// Changes the limit and wakes all waiters to recheck their requests.
     pub(crate) fn resize(&self, limit: NonZeroU64) {
         self.state.lock().limit = limit.get();
         self.changed.notify_waiters();
     }
 
-    /// Holds `bytes` as soon as they fit.
+    /// Holds `bytes` once earlier requests have had their turn and there is room.
     ///
     /// # Errors
     /// [`TreeTooLarge`] when `bytes` exceed the limit, now or while waiting.
@@ -86,6 +87,9 @@ impl DiskBudget {
         self: &Arc<Self>,
         bytes: u64,
     ) -> Result<DiskReservation, TreeTooLarge> {
+        let admission = self.admission.lock();
+        tokio::pin!(admission);
+        let mut turn = None;
         loop {
             let changed = self.changed.notified();
             {
@@ -93,14 +97,18 @@ impl DiskBudget {
                 if bytes > state.limit {
                     return Err(TreeTooLarge { limit: state.limit });
                 }
-                if state.try_hold(bytes) {
+                if turn.is_some() && state.try_hold(bytes) {
                     return Ok(DiskReservation {
                         budget: Arc::clone(self),
                         bytes,
                     });
                 }
             }
-            changed.await;
+            tokio::select! {
+                biased;
+                guard = &mut admission, if turn.is_none() => turn = Some(guard),
+                () = changed => {}
+            }
         }
     }
 }
