@@ -318,7 +318,7 @@ pub(crate) struct Checkouts {
     /// bound what waiting clones take.
     cloning: Semaphore,
     /// The bytes of history and working tree each [`Checkout`] holds.
-    disk: budget::DiskBudget,
+    disk: Arc<budget::DiskBudget>,
     /// The GitHub App Git reads github.com repositories as; without it,
     /// every repository is read anonymously.
     github: Option<Arc<crate::github::Github>>,
