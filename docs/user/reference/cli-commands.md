@@ -1064,7 +1064,7 @@ Commands:
 - [`piquelctl notification list`](#piquelctl-notification-list): List notification destinations and what each receives.
 - [`piquelctl notification set`](#piquelctl-notification-set): Create a notification destination, or change one.
 - [`piquelctl notification test`](#piquelctl-notification-test): Send a test notification to a destination now.
-- [`piquelctl notification delete`](#piquelctl-notification-delete): Delete a notification destination and cancel its pending deliveries.
+- [`piquelctl notification delete`](#piquelctl-notification-delete): Delete a saved notification destination and cancel its pending deliveries.
 - [`piquelctl notification deliveries`](#piquelctl-notification-deliveries): List notification deliveries, newest first, with their state, attempts and last error.
 - [`piquelctl notification retry`](#piquelctl-notification-retry): Try a failed delivery again now, with the destination's current settings.
 
@@ -1136,9 +1136,9 @@ Arguments:
 
 ## `piquelctl notification delete`
 
-Delete a notification destination and cancel its pending deliveries.
+Delete a saved notification destination and cancel its pending deliveries.
 
-The delivery history keeps its name. A destination the daemon's configuration file declares stays: this deletes only the one of its name stored before. Needs `notifications:manage`.
+Delivery history keeps its name. A destination of the same name in the configuration file stays active. Needs `notifications:manage`.
 
 ```text
 piquelctl notification delete [OPTIONS] <NAME>

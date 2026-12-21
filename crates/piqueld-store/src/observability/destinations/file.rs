@@ -60,9 +60,10 @@ impl FileReceiver {
             || (settings.previews || row.kind.as_deref() != Some("preview"))
                 && match &settings.applications {
                     ApplicationSelection::All => true,
-                    ApplicationSelection::Only(ids) => ids
-                        .iter()
-                        .any(|id| Some(id.as_str()) == row.application_id.as_deref()),
+                    ApplicationSelection::Only(ids) => row
+                        .application_id
+                        .as_deref()
+                        .is_some_and(|id| ids.contains(id)),
                 })
     }
 
@@ -110,7 +111,7 @@ impl Store {
         destinations: Vec<ConfiguredDestination>,
     ) -> Result<(), StoreError> {
         let mut tx = self.begin_immediate().await?;
-        let mut previous = sqlx::query!(
+        let previous = sqlx::query!(
             "SELECT DISTINCT destination,receiver_fingerprint AS \"fingerprint!\"
              FROM notification_deliveries WHERE receiver_fingerprint IS NOT NULL"
         )
@@ -122,11 +123,6 @@ impl Store {
         .collect::<BTreeMap<_, _>>();
         let mut files = BTreeMap::new();
         let now = now_ms();
-        let watermark =
-            sqlx::query_scalar!("SELECT COALESCE(MAX(id),0) AS \"id!: i64\" FROM events")
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(StoreError::database)?;
         for ConfiguredDestination {
             name,
             settings,
@@ -143,8 +139,6 @@ impl Store {
                 .chain_update(url.0.as_bytes())
                 .finalize()
                 .to_vec();
-            let old = previous.remove(key);
-            let unchanged = old.as_ref() == Some(&fingerprint);
             let file = FileReceiver {
                 destination: NotificationDestination {
                     name: name.clone(),
@@ -156,7 +150,7 @@ impl Store {
                 },
                 url,
                 fingerprint,
-                after: if unchanged { 0 } else { watermark },
+                after: 0,
             };
             if let Some(id) = sqlx::query_scalar!(
                 "SELECT id AS \"id!\" FROM notification_destinations WHERE name=?1",
@@ -168,15 +162,30 @@ impl Store {
             {
                 Self::cancel_deliveries(&mut tx, &id, super::Cancel::All, now).await?;
             }
-            if unchanged {
-                file.settle(&mut tx).await?;
-            } else if old.is_some() {
-                Self::detach_file_receiver(&mut tx, key, "replaced").await?;
-            }
             files.insert(key.to_owned(), file);
         }
-        for key in previous.keys() {
-            Self::detach_file_receiver(&mut tx, key, "removed").await?;
+        let mut removed = Vec::new();
+        for (key, fingerprint) in &previous {
+            match files.get(key) {
+                Some(file) if &file.fingerprint == fingerprint => file.settle(&mut tx).await?,
+                Some(_) => Self::detach_file_receiver(&mut tx, key, "replaced").await?,
+                None => {
+                    Self::detach_file_receiver(&mut tx, key, "removed").await?;
+                    removed.push(key);
+                }
+            }
+        }
+        let watermark =
+            sqlx::query_scalar!("SELECT COALESCE(MAX(id),0) AS \"id!: i64\" FROM events")
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(StoreError::database)?;
+        for (key, file) in &mut files {
+            if previous.get(key) != Some(&file.fingerprint) {
+                file.after = watermark;
+            }
+        }
+        for key in removed {
             sqlx::query!(
                 "UPDATE notification_destination_categories SET after_event_id=?2
                 WHERE destination_id IN (SELECT id FROM notification_destinations WHERE name=?1)",

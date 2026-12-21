@@ -150,32 +150,3 @@ async fn committed_changes_record_themselves_with_the_backlog_full() {
         .expect("the trail is read");
     assert_eq!(actions, ["POST /api/v1/applications generation 1"]);
 }
-
-/// The API refuses to change a destination the configuration file
-/// declares, and only that one.
-#[tokio::test]
-async fn configured_destinations_refuse_changes_through_the_api() {
-    use piqueld_core::observability::{
-        DestinationKind, DestinationName, DestinationRequest, DestinationSettings,
-    };
-    let directory = tempfile::tempdir().expect("the temp dir is created");
-    let (mut service, _) = crate::api::service::dns::tests::service(directory.path(), false).await;
-    let ops = DestinationName::parse("ops").expect("the name parses");
-    service.destinations = service.destinations.pinned_by(Some([ops.clone()].into()));
-    let request = DestinationRequest {
-        settings: DestinationSettings::new(DestinationKind::Json),
-        url: Some("https://hooks.example.com/token".into()),
-    };
-    let put = async |name: &str| {
-        let name = DestinationName::parse(name).expect("the name parses");
-        (service.put_notification_destination(crate::api::Actor::Daemon, &name, request.clone()))
-            .await
-    };
-    assert!(matches!(
-        put("ops").await,
-        Err(ApplicationError::IntegrationPinned(_))
-    ));
-    put("other")
-        .await
-        .expect("an undeclared destination changes");
-}

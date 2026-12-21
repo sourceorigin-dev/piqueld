@@ -669,7 +669,15 @@ async fn configured_destinations_replace_stored_ones_until_the_file_drops_them()
     let (temp, mut store) = Store::temporary().await;
     notify(&store).await;
     let configure = async |store: &mut Store, url: Option<&str>| {
-        let destinations = url.map(file_destination);
+        let destinations = url.map(|url| {
+            let mut receiver = file_destination(url);
+            receiver
+                .settings
+                .categories
+                .entry(NotificationCategory::Security)
+                .or_default();
+            receiver
+        });
         store
             .configure_notification_destinations(destinations.into_iter().collect())
             .await
@@ -682,6 +690,16 @@ async fn configured_destinations_replace_stored_ones_until_the_file_drops_them()
     let listed = configure(&mut store, Some("https://example.com/configured")).await;
     assert_eq!(listed.len(), 1);
     assert!(listed[0].configured && listed[0].overrides_stored);
+    let change = DestinationRequest {
+        settings: settings(),
+        url: None,
+    };
+    assert!(matches!(
+        store
+            .put_notification_destination(Actor::Daemon, &listed[0].name, change)
+            .await,
+        Err(StoreError::Destination(DestinationError::Pinned))
+    ));
     assert_eq!(
         delivered_url(&store, "first").await,
         "https://example.com/configured"
@@ -720,6 +738,14 @@ async fn configured_destinations_replace_stored_ones_until_the_file_drops_them()
     let pending = named_application(&store, "pending").await;
     fail(&store, &pending).await;
     configure(&mut store, Some("https://example.com/replacement")).await;
+    store
+        .process_notifications()
+        .await
+        .expect("process the replacement");
+    assert!(
+        drain(&store).await.is_empty(),
+        "a replacement should not receive its own change event"
+    );
     configure(&mut store, Some("https://example.com/configured")).await;
     assert!(matches!(
         store.retry_delivery(Actor::Daemon, &failed.id).await,

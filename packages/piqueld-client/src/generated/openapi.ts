@@ -5681,14 +5681,11 @@ export interface components {
         DestinationSettings: {
             /** @description Applications it receives notifications about. */
             applications: components["schemas"]["ApplicationSelection"];
-            /** @description Categories it receives. Adding one never replays earlier events. */
+            /** @description Categories it receives. Adding one to a saved destination only affects new events. */
             categories: {
                 [key: string]: components["schemas"]["CategoryRule"];
             };
-            /**
-             * @description Whether it receives notifications. Disabling cancels pending
-             *     deliveries; enabling again never replays what happened meanwhile.
-             */
+            /** @description Whether it receives notifications. Disabling cancels pending deliveries. */
             enabled: boolean;
             /** @description Payload format. */
             kind: components["schemas"]["DestinationKind"];

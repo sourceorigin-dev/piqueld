@@ -922,8 +922,8 @@ caller holds `events:read` on, and daemon history requires `system:read`. See th
 | `GET /api/v1/audit` | The [audit trail](../operations/audit.md): the caller's own requests, or every account's with `audit:read` |
 | `GET /api/v1/audit/verify` | Recompute the audit trail's chain and name the first broken record; `audit:read` |
 | `GET /api/v1/notifications/destinations` | [Notification destinations](../operations/notifications.md), without URLs; `system:read` or `notifications:manage` |
-| `PUT /api/v1/notifications/destinations/{name}` | Create or replace a destination |
-| `DELETE /api/v1/notifications/destinations/{name}` | Delete a destination |
+| `PUT /api/v1/notifications/destinations/{name}` | Create or replace a saved destination. A configured name returns 409 `integration_pinned`. |
+| `DELETE /api/v1/notifications/destinations/{name}` | Delete the saved destination. A configured webhook stays active. |
 | `POST /api/v1/notifications/destinations/{name}/test` | Send a test notification now |
 | `GET /api/v1/notifications/deliveries` | Credential-free delivery history |
 | `POST /api/v1/notifications/deliveries/{id}/retry` | Retry a failed delivery under current policy; `system:operate`. 409 `delivery_not_retryable` names why one cannot be |
@@ -1192,9 +1192,9 @@ database from backup), or can't be read for another reason, such as an I/O
 error or a key file that is not private to the daemon user (fix the host and
 retry the request that failed). Discarded versions are
 marked unavailable; metadata, running Docker services and their secrets are
-preserved. Every [notification destination](../operations/notifications.md) is deleted
-too, and so is every DNS provider account piqueld stores, but not those in the
-configuration file; create them again. The [GitHub App](../applications/github.md) is
+preserved. Recreate the stored [notification destinations](../operations/notifications.md)
+and DNS provider accounts that recovery deletes. Entries declared in the
+configuration file stay active. The [GitHub App](../applications/github.md) is
 disconnected. Recovery also removes the stored Tailscale Services OAuth client.
 Reconnect both as needed. Recovery removes stored Cloudflare Tunnel credentials
 and preserves the selected public route mode. A tunnel with `source: missing`

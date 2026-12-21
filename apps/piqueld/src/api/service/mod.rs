@@ -245,11 +245,6 @@ pub struct ApplicationService {
     /// and tag of `[ingress.private.services]` while the configuration file
     /// sets it.
     tailnet_services: integration::Integration<piqueld_store::TailnetServicesSettings>,
-    /// The names of the notification destinations the configuration file
-    /// declares, which the API can't change.
-    destinations: integration::Integration<
-        std::collections::BTreeSet<piqueld_core::observability::DestinationName>,
-    >,
     /// The built images as of the last cleanup; `None` without a controller.
     images: Option<tokio::sync::watch::Receiver<piqueld_core::api::ImageStatus>>,
     /// The build machine images build on, if the host has one.
@@ -372,7 +367,6 @@ impl ApplicationService {
             tailnet: None,
             tailnet_applying: Arc::default(),
             tailnet_services: integration::Integration::new("Tailscale Services settings"),
-            destinations: integration::Integration::new("Configured notification destinations"),
             images: None,
             builder: None,
             telemetry: crate::telemetry::Telemetry::default(),
@@ -578,11 +572,6 @@ impl ApplicationService {
             daemon: config.clone(),
         }));
         self.updates = Arc::new(self.updates.configured(config));
-        let destinations = &config.notifications.destinations;
-        self.destinations = self.destinations.pinned_by(
-            (!destinations.is_empty())
-                .then(|| destinations.iter().map(|d| d.name.clone()).collect()),
-        );
         let services = config.ingress.private.services.api.as_ref();
         self.tailnet_services = self.tailnet_services.pinned_by(services.map(|api| {
             piqueld_store::TailnetServicesSettings {

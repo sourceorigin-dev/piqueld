@@ -337,7 +337,6 @@ impl ApplicationService {
         name: &piqueld_core::observability::DestinationName,
         request: piqueld_core::observability::DestinationRequest,
     ) -> Result<piqueld_core::observability::NotificationDestination, ApplicationError> {
-        (self.destinations).require_unpinned_where(|names| names.contains(name))?;
         Ok(self
             .store
             .put_notification_destination(author, name, request)

@@ -47,11 +47,10 @@ pub(crate) enum NotificationCommand {
         /// Destination name.
         name: String,
     },
-    /// Delete a notification destination and cancel its pending deliveries.
+    /// Delete a saved notification destination and cancel its pending deliveries.
     ///
-    /// The delivery history keeps its name. A destination the daemon's
-    /// configuration file declares stays: this deletes only the one of its
-    /// name stored before. Needs `notifications:manage`.
+    /// Delivery history keeps its name. A destination of the same name in
+    /// the configuration file stays active. Needs `notifications:manage`.
     Delete {
         /// Destination name.
         name: String,
@@ -301,11 +300,11 @@ impl NotificationCommand {
                 console
                     .confirm(
                         *yes,
-                        &format!("Delete notification destination {name:?}, cancelling its pending deliveries?"),
+                        &format!("Delete saved notification destination {name:?} and cancel its pending deliveries? A destination in the configuration file stays active."),
                     )
                     .await?;
                 client.delete_notification_destination(name).await?;
-                console.emit(&crate::output::reports::NameDeletionReport { deleted: name })
+                console.emit(&DeletedDestination { deleted: name })
             }
             Self::Deliveries(page) => console.emit(
                 &client
@@ -327,6 +326,19 @@ async fn application_names(client: &Client) -> Result<BTreeMap<ApplicationId, St
     })
     .await
 }
+
+/// The saved destination removed by the command.
+#[derive(serde::Serialize)]
+struct DeletedDestination<'a> {
+    /// Name of the saved destination.
+    deleted: &'a str,
+}
+report!(DeletedDestination<'_>, self, out, {
+    out.line(format_args!(
+        "Deleted saved notification destination {}.",
+        self.deleted
+    ))
+});
 
 /// Destinations with their settings; JSON is the destinations.
 struct DestinationsReport<'a> {
@@ -353,7 +365,7 @@ report!(DestinationsReport<'_> as [NotificationDestination] = destinations, self
             out.label(
                 "  Source",
                 if destination.overrides_stored {
-                    "configuration file, over a stored destination"
+                    "configuration file, overrides a saved destination"
                 } else {
                     "configuration file"
                 },

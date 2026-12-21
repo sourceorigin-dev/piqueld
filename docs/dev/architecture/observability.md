@@ -316,6 +316,8 @@ At startup, a file receiver with matching delivery history resumes at
 the global notification cursor. Without a match, it starts after the
 latest event. Removing or replacing a receiver clears its fingerprints
 and cancels pending deliveries. Reusing an old URL cannot revive them.
+The daemon records a security event for a replacement or removal it
+detects from delivery history. It keeps no history of file rules.
 When a pin with delivery history disappears, piqueld advances the saved
 destination's category cursors past existing events before it resumes.
 

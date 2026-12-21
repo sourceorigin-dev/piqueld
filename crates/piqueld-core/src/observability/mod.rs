@@ -265,10 +265,9 @@ pub struct CategoryRule {
 pub struct DestinationSettings {
     /// Payload format.
     pub kind: DestinationKind,
-    /// Whether it receives notifications. Disabling cancels pending
-    /// deliveries; enabling again never replays what happened meanwhile.
+    /// Whether it receives notifications. Disabling cancels pending deliveries.
     pub enabled: bool,
-    /// Categories it receives. Adding one never replays earlier events.
+    /// Categories it receives. Adding one to a saved destination only affects new events.
     pub categories: BTreeMap<NotificationCategory, CategoryRule>,
     /// Applications it receives notifications about.
     pub applications: ApplicationSelection,

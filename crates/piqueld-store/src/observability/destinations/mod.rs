@@ -19,6 +19,9 @@ use zeroize::Zeroizing;
 /// A destination change refused before anything is stored.
 #[derive(Debug, thiserror::Error)]
 pub enum DestinationError {
+    /// The configuration file owns this name.
+    #[error("the configuration file sets this notification destination")]
+    Pinned,
     /// Creating a destination needs its URL.
     #[error("a new destination needs a URL")]
     UrlRequired,
@@ -288,16 +291,19 @@ impl Store {
         name: &DestinationName,
         request: DestinationRequest,
     ) -> Result<NotificationDestination, StoreError> {
+        let author = author.into();
+        let actor = author.actor;
+        let mut tx = self.begin_immediate().await?;
+        actor.require_on(&mut tx, MANAGE, None).await?;
+        if self.file_receivers.contains_key(name.as_str()) {
+            return Err(DestinationError::Pinned.into());
+        }
         let url = request
             .url
             .map(Zeroizing::new)
             .map(WebhookUrl::parse)
             .transpose()?;
         let settings = request.settings;
-        let author = author.into();
-        let actor = author.actor;
-        let mut tx = self.begin_immediate().await?;
-        actor.require_on(&mut tx, MANAGE, None).await?;
         if let ApplicationSelection::Only(applications) = &settings.applications {
             for application in applications {
                 let id = application.as_str();
