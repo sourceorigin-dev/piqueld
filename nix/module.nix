@@ -159,7 +159,7 @@ in
       "services"
       "piqueld"
       "notificationDestinationsFile"
-    ] "Notification destinations are managed with `piquelctl notification` or the dashboard.")
+    ] "Use services.piqueld.settings.notifications.destinations, `piquelctl notification` or the dashboard.")
     (lib.mkRenamedOptionModule
       [
         "services"
@@ -387,7 +387,7 @@ in
                 lib.types.submodule {
                   options = {
                     name = lib.mkOption {
-                      type = lib.types.strMatching "[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?";
+                      type = lib.types.strMatching "[a-z]([a-z0-9-]{0,61}[a-z0-9])?";
                       description = "Unique name of the destination, such as `ops`.";
                     };
                     kind = lib.mkOption {
