@@ -25,6 +25,27 @@ async fn settings_change_and_reset_unless_unknown_unavailable_or_out_of_range() 
     assert_eq!(reset.value, serde_json::json!(90));
     assert_eq!(store.settings().retention.event_days, 90);
 
+    let tree_limit = async || {
+        client
+            .system_status()
+            .await
+            .expect("status is available without a controller")
+            .snapshots
+            .expect("the daemon reports snapshot limits")
+            .max_tree_bytes
+    };
+    let original = tree_limit().await;
+    client
+        .put_setting("checkouts.max_bytes", serde_json::json!(1024))
+        .await
+        .expect("the checkout limit is lowered");
+    assert_eq!(tree_limit().await, 1024);
+    client
+        .reset_setting("checkouts.max_bytes")
+        .await
+        .expect("the checkout limit is reset");
+    assert_eq!(tree_limit().await, original);
+
     for (key, value, status, code) in [
         (
             "retention.forever",

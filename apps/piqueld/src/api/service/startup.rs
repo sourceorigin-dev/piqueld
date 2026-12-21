@@ -109,8 +109,9 @@ impl ApplicationService {
                     cancellation.cancel();
                     result
                 });
-                let (result, (), (), ()) = tokio::join!(
+                let (result, (), (), (), ()) = tokio::join!(
                     reconcile,
+                    reconciler.run_build_limit(cancellation.child_token()),
                     reconciler.run_image_cleanup(cancellation.child_token()),
                     reconciler.run_volume_survey(cancellation.child_token()),
                     async {
@@ -121,9 +122,8 @@ impl ApplicationService {
                 );
                 result
             };
-            let (result, (), (), (), (), (), (), (), (), ()) = tokio::join!(
+            let (result, (), (), (), (), (), (), (), ()) = tokio::join!(
                 runtime,
-                reconciler.run_limits(cancellation.child_token()),
                 background.watch_updates(cancellation.child_token()),
                 background.watch_update_runs(cancellation.child_token()),
                 background.observe_notifications(cancellation.child_token()),

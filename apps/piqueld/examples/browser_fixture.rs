@@ -203,7 +203,7 @@ impl Backend {
             };
             let (result, (), (), ()) = tokio::join!(
                 reconcile,
-                controller.run_limits(cancellation.child_token()),
+                controller.run_build_limit(cancellation.child_token()),
                 controller.run_image_cleanup(cancellation.child_token()),
                 notifications.deliver_notifications(cancellation.child_token()),
             );
