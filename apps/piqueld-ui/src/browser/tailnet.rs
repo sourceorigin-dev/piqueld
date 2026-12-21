@@ -144,19 +144,17 @@ struct Card {
 
 impl Card {
     /// Opens the dialog on what is connected, or the suggested defaults
-    /// when nothing is. A shared node keeps its port unless a name is
-    /// entered.
+    /// when nothing is.
     fn edit(self, overview: Option<TailscaleOverview>) {
         let Some(overview) = overview else {
             return;
         };
         let dashboard = &overview.dashboard;
-        let hostname = match (&dashboard.hostname, dashboard.shared_port) {
+        let hostname = match &dashboard.hostname {
             _ if dashboard.source == SettingSource::Configured => String::new(),
-            (Some(name), _) => name.to_string(),
-            (None, Some(_)) => String::new(),
-            (None, None) if overview.services.stored => String::new(),
-            (None, None) => DEFAULT_HOSTNAME.to_owned(),
+            Some(name) => name.to_string(),
+            None if overview.services.stored => String::new(),
+            None => DEFAULT_HOSTNAME.to_owned(),
         };
         self.hostname.set(hostname);
         let services = &overview.services;
@@ -395,11 +393,7 @@ impl Card {
 
     /// A dashboard node that failed: why, and a button connecting it again.
     fn failed(self, status: &TailnetStatus, manage: Signal<bool>) -> AnyView {
-        let request = (status.hostname.clone())
-            .map(|hostname| TailnetNodeRequest::Dedicated { hostname })
-            .or_else(|| {
-                (status.shared_port).map(|shared_port| TailnetNodeRequest::Shared { shared_port })
-            });
+        let request = (status.hostname.clone()).map(|hostname| TailnetNodeRequest { hostname });
         let retry = request.map(|request| {
             view! {
                 <Show when={move || manage.get()}>
@@ -436,10 +430,6 @@ impl Card {
         let stored = move || read(|o| o.services.stored);
         let connected =
             move || read(|o| o.dashboard.source == SettingSource::Changed || o.services.stored);
-        let shared = move || {
-            self.overview
-                .with(|overview| overview.as_ref().and_then(|o| o.dashboard.shared_port))
-        };
         let unavailable = move || {
             let missing = self
                 .overview
@@ -458,21 +448,18 @@ impl Card {
                     <p class="hint">
                         {move || {
                             let name = self.hostname.with(|name| name.trim().to_owned());
-                            match (name.is_empty(), shared()) {
-                                (true, Some(port)) => view! {
-                                    {format!("The dashboard is shared on port {port} of the host's node. Enter a name to start a dedicated node instead.")}
-                                }
-                                .into_any(),
-                                (true, None) => view! {
+                            if name.is_empty() {
+                                view! {
                                     "Enter a name to run a dashboard node. An empty name leaves the dashboard node as it is, or starts none."
                                 }
-                                .into_any(),
-                                (false, _) => view! {
+                                .into_any()
+                            } else {
+                                view! {
                                     "piqueld runs its own node for the dashboard and API. Its address will be "
                                     <code>{format!("https://{name}.<tailnet>.ts.net")}</code>
                                     ". Sign-in stays at its current address."
                                 }
-                                .into_any(),
+                                .into_any()
                             }
                         }}
                     </p>

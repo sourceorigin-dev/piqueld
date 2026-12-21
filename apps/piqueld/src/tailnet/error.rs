@@ -2,7 +2,7 @@
 
 use crate::certificate::LeafError;
 use piqueld_config::tailscale::LocalApiError;
-use std::{io, net::SocketAddr, path::PathBuf, process::ExitStatus, time::Duration};
+use std::{io, path::PathBuf, process::ExitStatus, time::Duration};
 use thiserror::Error;
 use tokio::time::error::Elapsed;
 
@@ -68,20 +68,6 @@ pub enum TailnetError {
     /// There is no interactive login in progress.
     #[error("No login is pending. Tailscale is {0}")]
     NoLoginPending(piqueld_core::tailnet::BackendState),
-    /// The shared socket could not identify its server.
-    #[error("could not check the shared Tailscale socket at {}: {source}", socket.display())]
-    SharedSocket {
-        /// The configured socket.
-        socket: PathBuf,
-        /// Why the socket or peer credentials were unavailable.
-        #[source]
-        source: io::Error,
-    },
-    /// A shared node's forwards must come from the daemon's own user.
-    #[error(
-        "Run the shared tailscaled as the same Unix user as piqueld or choose a dedicated node"
-    )]
-    SharedUser,
     /// `tailscaled` is not logged in and connected.
     #[error("the tailscaled at {} is {state}; log it in first", socket.display())]
     NotRunning {
@@ -107,52 +93,6 @@ pub enum TailnetError {
     /// The loopback listener has no local address.
     #[error(transparent)]
     ForwarderAddress(io::Error),
-    /// A shared `tailscaled` already forwards the port to a live listener.
-    #[error(
-        "tailnet HTTPS port {port} already forwards to {target}; stop that process or set another tailscale.https_port (it still accepts connections)"
-    )]
-    ForwardAccepting {
-        /// The HTTPS port.
-        port: u16,
-        /// Where it forwards.
-        target: SocketAddr,
-    },
-    /// A shared `tailscaled` forwards the port to an address that failed
-    /// without refusing.
-    #[error(
-        "tailnet HTTPS port {port} already forwards to {target}; stop that process or set another tailscale.https_port"
-    )]
-    ForwardUnreachable {
-        /// The HTTPS port.
-        port: u16,
-        /// Where it forwards.
-        target: SocketAddr,
-        /// The connection failure.
-        #[source]
-        source: io::Error,
-    },
-    /// A shared `tailscaled` forwards the port to an address that did not
-    /// answer in time.
-    #[error(
-        "tailnet HTTPS port {port} already forwards to {target}; stop that process or set another tailscale.https_port"
-    )]
-    ForwardTimedOut {
-        /// The HTTPS port.
-        port: u16,
-        /// Where it forwards.
-        target: SocketAddr,
-        /// The elapsed timeout.
-        #[source]
-        source: Elapsed,
-    },
-    /// The port is already in the Serve configuration some other way.
-    #[error(
-        "tailnet HTTPS port {port} is already in the node's Serve configuration; remove it or set another tailscale.https_port"
-    )]
-    PortServed {
-        /// The HTTPS port.
-        port: u16,
-    },
     /// Forwarding the HTTPS port failed.
     #[error("failed to forward the tailnet node's HTTPS port")]
     Forward(#[source] CommandError),

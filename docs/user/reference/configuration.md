@@ -517,13 +517,10 @@ Over the HTTP API, `PUT /api/v1/system/tailnet` with
 shows its login URL and then its name, and `DELETE /api/v1/system/tailnet`
 stops it.
 
-You don't need an auth key. Both modes need `tailscale` on the daemon's
-`PATH`. A dedicated node also needs `tailscaled`. If only `tailscaled` is
-missing, you can still share the host's running node with
-`piquelctl tailnet share`. The card and `piquelctl tailnet status` name a
-missing program. The API
-returns 409 `tailscale_missing` for a mode that needs it and leaves the
-stored connection unchanged.
+You don't need an auth key. The node needs `tailscale` and `tailscaled` on
+the daemon's `PATH`. The card and `piquelctl tailnet status` name a missing
+program. The API returns 409 `tailscale_missing` and leaves the stored
+connection unchanged.
 
 Once you connect, piqueld saves the name and reconnects at every start.
 A disconnected node's login stays in the data directory, so connecting it
@@ -537,44 +534,11 @@ A node connected this way differs from `[tailscale]` in a few ways:
   again to retry, such as with **Connect again** on the card.
 - A tailnet-bound token works while the node runs and serves HTTPS, as
   with a pinned node or a private dashboard hostname.
-- Without `enabled = true` in `[tailscale]`, `https_port` still sets the port
-  for a dedicated node. A shared node uses `socket` and the port you choose
-  when connecting. `hostname` and `auth_key_file` only apply to a pinned node.
+- Without `enabled = true` in `[tailscale]`, `https_port` still sets the
+  node's port. `hostname` and `auth_key_file` only apply to a pinned node.
 
 While `[tailscale] enabled = true`, piqueld uses that node, and
 refuses to connect or disconnect one with 409 `integration_pinned`.
-
-### Sharing a tailscaled
-
-For a live connection run `piquelctl tailnet share 7846`. The host can set `socket`
-alone to select a different socket. Leave `enabled` unset for this mode.
-To make the shared node a startup requirement, use the following settings.
-
-`socket` makes piqueld use a `tailscaled` that is already logged in instead of
-starting its own, and `https_port` serves the website on another port of the
-node. Several daemons can then share one node, each on its own port:
-
-```toml
-[tailscale]
-enabled = true
-socket = "/run/tailscale-shared/tailscaled.sock"
-https_port = 7846         # https://<node>.<tailnet>.ts.net:7846
-```
-
-- piqueld only adds its port to the node's Serve configuration, and removes it
-  when it stops. The `tailscale` CLI must be on piqueld's `PATH`. Shared
-  mode uses the running node, so piqueld doesn't need to start `tailscaled`.
-  The node must already be logged in. Its preferences stay unchanged.
-  piqueld ignores `hostname` and rejects `auth_key_file` in this mode.
-- Startup fails if the port is already in the Serve configuration, such as
-  another daemon's, unless its address refuses connections. A daemon that
-  crashed without removing its port therefore doesn't block the next one, and
-  a stopping daemon leaves alone a port another one has taken over.
-- The `tailscaled` must run as the daemon's user, because the forwarding
-  listener only accepts that user's connections.
-- An unset `auth.public_url` becomes `https://<node>:<https_port>`.
-- piqueld keeps running if the shared `tailscaled` exits; `piquelctl status`
-  and the dashboard report the node as unhealthy until it is back.
 
 ## Authentication origin
 

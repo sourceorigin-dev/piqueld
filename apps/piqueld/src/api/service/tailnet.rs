@@ -11,7 +11,7 @@ use piqueld_core::api::{
     TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus, TailscaleCapability,
     TailscaleCapabilityId, TailscaleOverview, TailscaleRequest,
 };
-use piqueld_store::{StoreError, StoredTailnetServices, TailnetServicesError};
+use piqueld_store::{StoreError, StoredTailnetNode, StoredTailnetServices, TailnetServicesError};
 
 /// How to connect what's missing.
 const CONNECT_STEP: &str = "Connect Tailscale in Settings, or run `piquelctl tailnet connect`.";
@@ -57,7 +57,7 @@ impl ApplicationService {
         request: TailscaleRequest,
     ) -> Result<(), ApplicationError> {
         let TailscaleRequest { hostname, oauth } = request;
-        let node = hostname.map(|hostname| TailnetNodeRequest::Dedicated { hostname });
+        let node = hostname.map(|hostname| TailnetNodeRequest { hostname });
         if node.is_none() && oauth.is_none() {
             return Err(ApplicationError::EmptyTailscaleRequest);
         }
@@ -81,8 +81,8 @@ impl ApplicationService {
         Ok(())
     }
 
-    /// Disconnects the dashboard node the API connected, dedicated or
-    /// shared, and removes the stored OAuth client. Refuses, changing
+    /// Disconnects the dashboard node the API connected, and removes the
+    /// stored OAuth client. Refuses, changing
     /// nothing, while the dashboard is in use at the node's address. Holds
     /// `addresses_applying` throughout.
     ///
@@ -259,6 +259,11 @@ impl ApplicationService {
         }
     }
 
+    /// Whether the API stored a shared node, which piqueld no longer runs.
+    pub(super) fn stores_shared_node(&self) -> bool {
+        (self.tailnet.as_ref()).is_some_and(TailnetControl::stores_shared_node)
+    }
+
     /// The node's latest status, and whether the configuration file pins it.
     #[must_use]
     pub fn tailnet_status(&self) -> TailnetStatus {
@@ -323,8 +328,7 @@ impl ApplicationService {
     /// Rejects `connection` while the configuration file sets the node, its
     /// program isn't installed, or its name is the apps node's.
     fn check_tailnet_node(&self, connection: &TailnetNodeRequest) -> Result<(), ApplicationError> {
-        let shared = matches!(connection, TailnetNodeRequest::Shared { .. });
-        if let Some(program) = self.connectable_tailnet()?.missing_program(shared) {
+        if let Some(program) = self.connectable_tailnet()?.missing_program() {
             return Err(ApplicationError::TailscaleMissing(MissingProgram(program)));
         }
         if let Some(config) = &self.configuration {
@@ -344,8 +348,9 @@ impl ApplicationService {
         }
         let stored = self.address_sources.public_url == SettingSource::Changed
             && self.store.addresses().await?.public_url.is_some();
+        let current = self.store.tailnet_node().await?;
         if (stored || self.tailnet_status().url.as_deref() == Some(self.public_url.as_str()))
-            && (next.is_none() || self.store.tailnet_node().await?.as_ref() != next)
+            && (next.is_none() || current.and_then(StoredTailnetNode::dedicated).as_ref() != next)
         {
             return Err(ApplicationError::DashboardInUse(
                 "Move the dashboard to another address before changing or disconnecting its Tailscale node.",
@@ -356,7 +361,8 @@ impl ApplicationService {
 
     /// Hands the stored node, if any, to the running supervisor, unless the
     /// configuration file pins it. When it can't be read, it logs why and
-    /// leaves the node as it is.
+    /// leaves the node as it is. A stored shared node, which piqueld no
+    /// longer runs, is logged as an error and reported as failed.
     pub async fn apply_tailnet_node(&self) {
         let Ok(control) = self.connectable_tailnet() else {
             return;
@@ -364,7 +370,15 @@ impl ApplicationService {
         let _applying = self.tailnet_applying.lock().await;
         control.enroll_with(self.enrollment().await);
         match self.store.tailnet_node().await {
-            Ok(connection) => control.connect(connection),
+            Ok(connection) => {
+                if let Some(StoredTailnetNode::Shared { shared_port }) = &connection {
+                    tracing::error!(
+                        %shared_port,
+                        "the stored tailnet node is a shared node, which piqueld no longer runs; see the Tailscale guide's \"Migrate from a shared node\""
+                    );
+                }
+                control.connect(connection);
+            }
             Err(error) => log_error!(ERROR, error, "could not read the stored tailnet node"),
         }
     }

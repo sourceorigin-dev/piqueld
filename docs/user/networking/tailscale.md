@@ -7,7 +7,6 @@ before you connect a device.
 | You want to open | Where to start | What serves it |
 | --- | --- | --- |
 | `https://piqueld.tail1234.ts.net` | [Connect a dedicated node](#connect-a-dedicated-node) | A device for the dashboard and API |
-| `https://server.tail1234.ts.net:7846` | [Share a node](#share-a-node) | One HTTPS port on a device you already run |
 | `https://notes.tail1234.ts.net` | [Connect Tailscale Services](private-routes.md#use-a-tailscale-service-instead-of-a-domain) | The apps node hosting `svc:notes` |
 | `https://admin.example.com` | [Use your own domain](private-routes.md#set-it-up) | The apps node and a certificate issued through your DNS provider |
 | `https://dashboard.example.com` | [Serve the dashboard on your own domain](private-routes.md#serve-the-dashboard-on-your-own-domain) | The apps node forwarding to piqueld |
@@ -30,11 +29,9 @@ its own tailnet name, leave ingress off.
 - Enable [MagicDNS and HTTPS certificates](https://tailscale.com/kb/1153/enabling-https)
   for your tailnet. Choose names you can disclose. Public certificate
   transparency logs can reveal names even when the services are private.
-- Install the `tailscale` CLI on the daemon host. A dedicated node also
-  needs `tailscaled` on the daemon's `PATH`. The NixOS module provides both.
-  If **Connect** is disabled in the dialog, check the program named on the
-  **Tailscale** card. If only `tailscaled` is missing,
-  [sharing a node](#share-a-node) can still use the host's running node.
+- Install the `tailscale` CLI and `tailscaled` on the daemon's `PATH`. The
+  NixOS module provides both. If **Connect** is disabled in the dialog,
+  check the program named on the **Tailscale** card.
 - Have a way back in, such as the host's Unix socket, before changing the
   address you're using. Run `piquelctl` on the host as the
   [host operator](../accounts/recovery.md#the-host-operator) or on a machine
@@ -177,35 +174,6 @@ and then remove the file. Leaving the setting in place requires the file
 on every start. Losing the device state or revoking the device can require
 a new login. A spent key cannot enroll a replacement.
 
-## Share a node
-
-Use this when the host already runs a signed-in `tailscaled` as the **same
-Unix user** as piqueld. A system service running as root and piqueld
-running as a different user don't meet this requirement. In that case use
-a dedicated node. Only share a node with services you trust. Browser
-cookies on the same hostname can be sent to different ports.
-
-1. Choose an unused Tailscale Serve port, such as `7846`. The daemon uses
-   `/var/run/tailscale/tailscaled.sock` unless the host sets
-   [`tailscale.socket`](../reference/configuration.md#sharing-a-tailscaled).
-2. On the host, run:
-
-   ```console
-   piquelctl tailnet share 7846
-   ```
-
-3. Open the address it prints. The existing device keeps its name, login
-   and other Serve ports.
-
-Settings shows a shared node on the **Tailscale** card, but connects only
-dedicated nodes. **Edit** keeps the shared node while **Dashboard node
-name** is empty, and starts a dedicated node once you enter one. The
-HTTP API shares a node with `PUT /api/v1/system/tailnet` and
-`{"shared_port":7846}`. This connection follows
-the same passkey and retry rules as a live dedicated connection. To require
-the shared node at startup, pin both `socket` and `https_port` and enable
-`[tailscale]`. A shared node never takes an auth key from piqueld.
-
 ## Change or disconnect a node
 
 If the dashboard uses this node's address, move it first. During onboarding,
@@ -216,18 +184,17 @@ its address, set `auth.public_url` to a working replacement and restart
 piqueld. You will need to
 [enroll a passkey for the new address](routes.md#move-the-dashboard-off-the-gateway).
 
-Use another connection first. Changing modes or ports stops the previous
-forward before the replacement is ready. A failed replacement can leave
-that address unavailable.
+Use another connection first. Changing the name stops the previous node
+before the replacement is ready. A failed replacement can leave that
+address unavailable.
 
 1. Select **Edit** to change the dedicated name or the OAuth client. With
-   the CLI, repeat `tailnet connect` or `tailnet share` with the new value.
+   the CLI, repeat `tailnet connect` with the new name.
 2. To stop serving the dashboard address, run
    `piquelctl tailnet disconnect`. To also remove the stored OAuth client,
    select **Disconnect** in Settings or run
-   `piquelctl tailnet disconnect --all`. A shared device keeps running. piqueld
-   releases its own forward if it still owns it. A dedicated device keeps
-   its login under `<data_dir>/tailscale`.
+   `piquelctl tailnet disconnect --all`. The device keeps its login under
+   `<data_dir>/tailscale`.
 3. To retire the dedicated device permanently, also remove it from the
    Tailscale admin console. Disconnecting the dashboard leaves the apps
    node and private routes alone.
@@ -237,9 +204,131 @@ For automation, [the HTTP API](../reference/api.md) connects both parts with
 `{"hostname":"piqueld","oauth":{"oauth_client_id":"…","oauth_client_secret":"…","tag":"tag:piqueld"}}`.
 `GET` on the same path reports each capability, and `DELETE` disconnects
 both. `PUT /api/v1/system/tailnet` takes the node alone, as
-`{"hostname":"piqueld"}` or `{"shared_port":7846}`. A file pin takes
+`{"hostname":"piqueld"}`. A file pin takes
 precedence over a stored connection. Removing the pin makes the stored
 choice active again.
+
+## Migrate from a shared node
+
+Earlier versions could serve the dashboard on one HTTPS port of a
+`tailscaled` piqueld didn't start, such as
+`https://server.tail1234.ts.net:7846`. piqueld now runs only its own
+dedicated node. Passkeys only work at the address they were created on, so
+move the dashboard to a dedicated node **before you update**, while the
+shared node still serves it.
+
+Find out how your installation shares a node, on the host:
+
+```console
+piquelctl tailnet status
+```
+
+- **Connected in Settings or with `piquelctl tailnet share`:** the status
+  shows a **Shared HTTPS port**. Follow
+  [A stored shared node](#a-stored-shared-node).
+- **Set in the configuration file:** `[tailscale]` sets `socket`, and the
+  status shows **Set by**. Follow
+  [A shared node in the configuration file](#a-shared-node-in-the-configuration-file).
+
+If the dashboard's address isn't on the shared node, such as when it uses
+[your own domain](private-routes.md#serve-the-dashboard-on-your-own-domain),
+only the node changes: connect a dedicated one, or disconnect the shared
+one, then update.
+
+### A stored shared node
+
+The dashboard can't move straight from the shared node to a dedicated one:
+switching nodes stops the old address before you can confirm the move with
+a passkey there. Move it through the host's localhost address instead. Do
+these steps with the version you run now.
+
+1. On the host, set `server.listen_mode = "localhost"` in the configuration
+   file and restart piqueld, if it isn't set already.
+2. Move the dashboard to localhost, signed in with your account:
+
+   ```console
+   piquelctl addresses move-dashboard --localhost
+   ```
+
+   Confirm with your passkey. To open the enrollment link from another
+   computer, forward the port first, such as with
+   `ssh -L 7845:localhost:7845 <host>`, then open the link there and save
+   the new passkey. [Moving the dashboard](moving-the-dashboard.md) explains
+   each step.
+3. Switch to a dedicated node, on the host:
+
+   ```console
+   sudo piquelctl tailnet connect piqueld
+   ```
+
+   Open the login link it prints, as in
+   [Connect a dedicated node](#connect-a-dedicated-node). piqueld removes
+   its port from the shared node's Serve configuration if it still forwards
+   to piqueld, and leaves the rest of that node alone.
+4. Signed in at localhost, move the dashboard to the new node, and save the
+   passkey its enrollment link adds:
+
+   ```console
+   piquelctl addresses move-dashboard --tailscale
+   ```
+
+5. Give every other account a passkey at the new address, with
+   `piquelctl account enroll <username>`.
+6. Update piqueld. If nothing else needs localhost, set
+   `server.listen_mode` back and restart.
+
+If you already use [your own domain](private-routes.md#set-it-up), you can
+move with `--domain` in step 2 instead of `--localhost`.
+
+### A shared node in the configuration file
+
+The configuration file sets the dashboard's address, so the move happens
+there, and passkeys are enrolled again through the
+[host operator](../accounts/recovery.md#the-host-operator).
+
+1. In `[tailscale]`, remove `socket`, and set `hostname` to the dedicated
+   node's name. Remove `https_port` too, unless you want the node to serve
+   on a port other than 443. If `auth.public_url` names the shared node's
+   address, remove it, so it defaults to the new node's, or set the new
+   address.
+2. Restart piqueld, and log the node in with
+   `sudo piqueld tailnet-login-url`, as in
+   [Start the daemon with a dedicated node](#start-the-daemon-with-a-dedicated-node).
+   The previous version removes its port from the shared node when it
+   stops.
+3. Passkeys from the old address don't work at the new one. On the host,
+   create a recovery administrator and give every account a new passkey, as
+   [No administrator can sign in](../accounts/recovery.md#no-administrator-can-sign-in)
+   shows:
+
+   ```console
+   sudo piquelctl recover-admin
+   ```
+
+You can do these steps before or after updating: the new version accepts
+the edited file.
+
+### If you already updated
+
+piqueld doesn't change the shared node, start another node or move the
+dashboard on its own. It says what it found instead:
+
+- **A file that sets `socket`:** `piqueld check-config` and startup fail,
+  naming the setting. `piqueld update` refuses such a version, so the one
+  you run keeps running. On NixOS, the system build fails with the same
+  advice. Edit the file as above.
+- **A stored shared node:** piqueld starts, and the **Tailscale** card,
+  `piquelctl tailnet status` and `piquelctl doctor` report the dashboard
+  node as `blocked`, with what to do. The stored node stays until you
+  replace or remove it. If the dashboard's address is on the shared node,
+  [go back to the previous version](../operations/updates.md#go-back-to-the-previous-version),
+  such as with `sudo piqueld update rollback`, follow
+  [A stored shared node](#a-stored-shared-node), then update again.
+  Otherwise connect a dedicated node, or run `piquelctl tailnet disconnect`.
+
+If a piqueld that crashed left its port forwarding on the shared node,
+remove it on that node's host, such as with
+`tailscale serve --tls-terminated-tcp=7846 off`.
 
 ## Check that it works
 
@@ -285,16 +374,14 @@ choice active again.
 - **No login link.** Check which device is waiting on the **Tailscale**
   card or with `piquelctl tailnet status`. For a pinned dashboard node, use
   the startup command above. A node
-  waiting for device approval needs action in Tailscale. A shared node
-  needs to be signed in by its operator.
-- **The shared connection fails.** Check the socket, Unix user, permission
-  to configure Serve, HTTPS certificates and port. Select a different
-  port if another service uses it, then retry.
+  waiting for device approval needs action in Tailscale.
+- **A shared node is stored.** piqueld no longer runs one: see
+  [Migrate from a shared node](#migrate-from-a-shared-node).
 - **Moving from plain HTTP.** The daemon accepts `off` and `localhost` for
   [`server.listen_mode`](../reference/configuration.md#tcp-listen-modes-and-tailscale).
   If your file still sets `tailscale` or `both`, replace it before starting
   piqueld. Use `localhost` to keep local browser access or `off` for the
-  Unix socket. Connect a dedicated or shared node, then use its HTTPS
+  Unix socket. Connect a dedicated node, then use its HTTPS
   address in your browser and CLI profiles.
 - **Private routes are unavailable.** Check the
   [private route diagnostics](private-routes.md#troubleshooting), including

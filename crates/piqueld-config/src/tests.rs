@@ -286,17 +286,27 @@ fn tailscale_node_settings_are_validated() {
     let moved = DaemonConfig::from_toml("[server]\nport = 7900").expect("the port parses");
     assert_eq!(moved.public_url(), "http://localhost:7900");
     assert_eq!(config.tailscale.https_port.get(), 443);
+    let port = DaemonConfig::from_toml("[tailscale]\nenabled = true\nhttps_port = 7846")
+        .expect("a dedicated node's port parses");
+    assert_eq!(port.tailscale.https_port.get(), 7846);
     let shared = DaemonConfig::from_toml(
-        "[tailscale]\nsocket = '/run/tailscale-shared/tailscaled.sock'\nhttps_port = 7846",
+        "[tailscale]\nenabled = true\nsocket = '/run/tailscale-shared/tailscaled.sock'\nhttps_port = 7846",
     )
-    .expect("the shared tailscale settings parse");
-    assert_eq!(shared.tailscale.https_port.get(), 7846);
+    .expect_err("a shared node is refused");
+    assert!(
+        matches!(
+            &shared,
+            ConfigError::Parse(TomlDiagnostic {
+                message,
+                location: Some(piqueld_core::TomlLocation { line: 3, .. }),
+            }) if message == TailscaleConfig::SHARED_SOCKET_REMOVED
+        ),
+        "{shared:?}"
+    );
     for document in [
         "[tailscale]\nhostname = ''",
         "[tailscale]\nhostname = 'piqueld.example'",
         "[tailscale]\nhostname = '-piqueld'",
-        "[tailscale]\nsocket = 'tailscaled.sock'",
-        "[tailscale]\nsocket = '/run/ts.sock'\nauth_key_file = '/run/credentials/ts-auth-key'",
     ] {
         assert!(
             DaemonConfig::from_toml(document).is_err(),
@@ -485,7 +495,7 @@ fn checks_locate_credential_files_without_reading_them() {
         "[server]\nport = 0",
         "[ingress.tunnel]\nenabled = true",
         "[telemetry]\nheaders_file = 'otlp-headers'",
-        "[tailscale]\nsocket = '/run/ts.sock'\nauth_key_file = 'ts-auth-key'",
+        "[tailscale]\nsocket = '/run/ts.sock'",
     ] {
         assert!(check(invalid).is_err(), "accepted {invalid}");
     }

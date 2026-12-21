@@ -3121,10 +3121,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /**
-         * Connects or changes piqueld's tailnet node during onboarding: a dedicated
-         *     node, or a port on the host's shared node.
-         */
+        /** Connects or renames piqueld's tailnet node during onboarding. */
         put: operations["setupConnectTailnet"];
         post?: never;
         /** Disconnects piqueld's tailnet node during onboarding. */
@@ -3747,12 +3744,12 @@ export interface paths {
          */
         get: operations["tailnet"];
         /**
-         * Connects piqueld's tailnet node by `hostname` or shares an existing node on `shared_port`.
+         * Connects piqueld's tailnet node by `hostname`, replacing any stored node.
          * @description The node starts in the background: poll `GET /api/v1/system/tailnet`
          *     for the URL that logs it in, then for its address. Connecting again
          *     retries a node that failed. Fails with 409 `integration_pinned` while
          *     the configuration file sets `[tailscale]`, or 409 `tailscale_missing`
-         *     if piqueld can't run `tailscale` or, for a dedicated node, `tailscaled` from its `PATH`.
+         *     if piqueld can't run `tailscale` or `tailscaled` from its `PATH`.
          */
         put: operations["connectTailnet"];
         post?: never;
@@ -7914,11 +7911,6 @@ export interface components {
                 /** @description Whether `auth.public_url` is the node's HTTPS origin. */
                 public_url_matches: boolean;
                 /**
-                 * Format: int32
-                 * @description The HTTPS port requested on an existing node, when sharing one.
-                 */
-                shared_port?: number | null;
-                /**
                  * @description Who sets the node: nobody, the API, or the configuration file's
                  *     `[tailscale]`, which the API can't change.
                  */
@@ -11904,16 +11896,10 @@ export interface components {
          *     becomes `<name>.<tailnet>.ts.net`.
          */
         TailnetHostname: string;
-        /** @description Connect a dedicated node by name or share the host's logged-in node on one port. */
+        /** @description Connect a dedicated node by name. */
         TailnetNodeRequest: {
             /** @description The node's name, which becomes `<hostname>.<tailnet>.ts.net`. */
             hostname: components["schemas"]["TailnetHostname"];
-        } | {
-            /**
-             * Format: int32
-             * @description A free HTTPS port in that node's Serve configuration.
-             */
-            shared_port: number;
         };
         /**
          * @description Status of the Tailscale API credentials piqueld uses to create and delete
@@ -11982,11 +11968,6 @@ export interface components {
             missing_program?: components["schemas"]["TailscaleProgram"] | (null);
             /** @description Whether `auth.public_url` is the node's HTTPS origin. */
             public_url_matches: boolean;
-            /**
-             * Format: int32
-             * @description The HTTPS port requested on an existing node, when sharing one.
-             */
-            shared_port?: number | null;
             /**
              * @description Who sets the node: nobody, the API, or the configuration file's
              *     `[tailscale]`, which the API can't change.

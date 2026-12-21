@@ -321,12 +321,6 @@ string_enum! {
 }
 
 impl TailscaleProgram {
-    /// Whether piqueld runs this program for the selected node.
-    #[must_use]
-    pub fn required_for(self, shared: bool) -> bool {
-        !shared || self == Self::Tailscale
-    }
-
     /// How to make Tailscale available to piqueld.
     pub const INSTALL: &str = "Install Tailscale on the daemon's host and check the service's PATH. \
                                On NixOS, update the piqueld flake input and rebuild.";
@@ -346,10 +340,6 @@ pub struct TailnetStatus {
     /// the node.
     #[serde(default)]
     pub hostname: Option<TailnetHostname>,
-    /// The HTTPS port requested on an existing node, when sharing one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schema(value_type = Option<u16>, minimum = 1, maximum = 65535)]
-    pub shared_port: Option<std::num::NonZeroU16>,
     /// The URL that logs the node in, while it waits for a login.
     #[serde(default)]
     pub login_url: Option<String>,
@@ -370,28 +360,19 @@ pub struct TailnetStatus {
     pub public_url_matches: bool,
     /// Safe diagnostic, with detailed causes in daemon logs.
     pub message: String,
-    /// A Tailscale program the node needs that isn't on the daemon's `PATH`,
-    /// for the current connection or a dedicated node while disconnected.
-    /// Both modes need `tailscale`. Only a dedicated node needs `tailscaled`.
+    /// A Tailscale program the node needs that isn't on the daemon's `PATH`:
+    /// `tailscale`, which logs it in and changes what it serves, or
+    /// `tailscaled`, which runs it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missing_program: Option<TailscaleProgram>,
 }
 
-/// Connect a dedicated node by name or share the host's logged-in node on one port.
+/// Connect a dedicated node by name.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
-#[serde(untagged, deny_unknown_fields)]
-pub enum TailnetNodeRequest {
-    /// Start a dedicated node.
-    Dedicated {
-        /// The node's name, which becomes `<hostname>.<tailnet>.ts.net`.
-        hostname: TailnetHostname,
-    },
-    /// Use the node at `tailscale.socket` or the host's standard socket.
-    Shared {
-        /// A free HTTPS port in that node's Serve configuration.
-        #[schema(value_type = u16, minimum = 1, maximum = 65535)]
-        shared_port: std::num::NonZeroU16,
-    },
+#[serde(deny_unknown_fields)]
+pub struct TailnetNodeRequest {
+    /// The node's name, which becomes `<hostname>.<tailnet>.ts.net`.
+    pub hostname: TailnetHostname,
 }
 
 /// A dedicated dashboard node would take the apps node's name.
@@ -405,9 +386,7 @@ impl TailnetNodeRequest {
     /// # Errors
     /// Returns an error when the two names match, ignoring ASCII case.
     pub fn check_name(&self, apps_hostname: &str) -> Result<(), AppsNodeNameConflict> {
-        if let Self::Dedicated { hostname } = self
-            && hostname.as_str().eq_ignore_ascii_case(apps_hostname)
-        {
+        if self.hostname.as_str().eq_ignore_ascii_case(apps_hostname) {
             return Err(AppsNodeNameConflict);
         }
         Ok(())
@@ -416,10 +395,7 @@ impl TailnetNodeRequest {
 
 impl std::fmt::Display for TailnetNodeRequest {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Dedicated { hostname } => hostname.fmt(f),
-            Self::Shared { shared_port } => write!(f, "a shared node on port {shared_port}"),
-        }
+        self.hostname.fmt(f)
     }
 }
 

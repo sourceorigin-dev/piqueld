@@ -240,10 +240,12 @@ in
               default = 443;
               description = "Node port serving the website over HTTPS.";
             };
+            # Removed: kept only so the assertion below can say how to migrate.
             tailscale.socket = lib.mkOption {
               type = lib.types.nullOr absolutePath;
               default = null;
-              description = "Socket of a logged-in tailscaled, running as the piqueld user, to share instead of starting a dedicated one. piqueld then only adds https_port to its Serve configuration.";
+              visible = false;
+              description = "Removed: piqueld no longer shares a tailscaled.";
             };
             docker.socket = lib.mkOption {
               type = absolutePath;
@@ -428,6 +430,10 @@ in
   };
   config = lib.mkIf cfg.enable {
     assertions = [
+      {
+        assertion = cfg.settings.tailscale.socket == null;
+        message = "services.piqueld.settings.tailscale.socket was removed: piqueld no longer shares a tailscaled. The dashboard's address and passkeys may belong to that node: keep the current system, move the dashboard to a dedicated node, and then update (see https://docs.piqueld.dev/user/networking/tailscale.html#migrate-from-a-shared-node).";
+      }
       {
         assertion = dedicatedBelow "/var/lib/" cfg.dataDir;
         message = "services.piqueld.dataDir must be a dedicated directory below /var/lib";

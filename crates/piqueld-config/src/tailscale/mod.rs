@@ -32,10 +32,6 @@ use std::{
 use thiserror::Error;
 use zeroize::Zeroizing;
 
-/// The socket of the host's `tailscaled` on Linux, which the `tailscale` CLI
-/// uses unless told otherwise.
-pub const HOST_SOCKET: &str = "/var/run/tailscale/tailscaled.sock";
-
 /// Why a `LocalAPI` read failed.
 #[derive(Debug, Error)]
 pub enum LocalApiError {

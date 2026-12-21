@@ -682,31 +682,25 @@ The daemon's own tailnet node, which serves the website (dashboard and API) over
 
 Type: [credential file](#credential-file). Optional.
 
-The key is used only for the first login. Later starts reuse the node's state, but the file must exist until you remove this setting. Without a key, run `piqueld tailnet-login-url` on the host while startup waits. If the daemon uses `--config`, pass the same file before `tailnet-login-url`. Not allowed with `socket`.
+The key is used only for the first login. Later starts reuse the node's state, but the file must exist until you remove this setting. Without a key, run `piqueld tailnet-login-url` on the host while startup waits. If the daemon uses `--config`, pass the same file before `tailnet-login-url`.
 
 ### `tailscale.enabled`
 
 Type: boolean. Default: `false`.
 
-Join the tailnet as a node and serve the website on its `https_port`. The `tailscale` CLI must be on `PATH`, since piqueld runs it to log the node in and change its Serve configuration. So must `tailscaled` unless `socket` is set, since piqueld otherwise starts its own.
+Join the tailnet as a node and serve the website on its `https_port`. piqueld starts its own `tailscaled` and runs the `tailscale` CLI to log the node in and change its Serve configuration, so both must be on `PATH`.
 
 ### `tailscale.hostname`
 
 Type: string. Default: `"piqueld"`.
 
-The node's name, a single DNS label, which becomes `<hostname>.<tailnet>.ts.net`. Unused with `socket`, whose node already has a name.
+The node's name, a single DNS label, which becomes `<hostname>.<tailnet>.ts.net`.
 
 ### `tailscale.https_port`
 
 Type: integer from 1 to 65535. Default: `443`.
 
 The node port serving the website over HTTPS.
-
-### `tailscale.socket`
-
-Type: string. Optional.
-
-The absolute path of the socket of a logged-in `tailscaled` to share instead of starting one. piqueld then only adds `https_port` to that node's Serve configuration, so several daemons can share one node, each on its own port. That `tailscaled` must run as the daemon's user.
 
 ## `[telemetry]` table
 

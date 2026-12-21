@@ -71,7 +71,9 @@ mod stopped;
 mod sync;
 mod tailnet;
 pub mod tunnel;
-pub use tailnet::{StoredTailnetServices, TailnetServicesError, TailnetServicesSettings};
+pub use tailnet::{
+    StoredTailnetNode, StoredTailnetServices, TailnetServicesError, TailnetServicesSettings,
+};
 mod telemetry;
 mod timeline;
 mod volume;

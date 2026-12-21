@@ -4,7 +4,7 @@
 //! as [`crate::ingress::Ingress::docker_check`].
 
 use super::{ApplicationError, ApplicationService, addresses::PublicHostname};
-use crate::{backup::Backups, ingress::Ingress};
+use crate::{backup::Backups, ingress::Ingress, tailnet::TailnetControl};
 use piqueld_core::ErrorChain as _;
 use piqueld_core::api::{
     CheckAction, CheckState, PublicIngressStatus, SettingSource, SystemCheck, SystemCheckId,
@@ -293,7 +293,8 @@ impl ApplicationService {
 
     /// Reports the tailnet node's login and certificate from its latest
     /// status, and whether `auth.public_url` is its origin. A node still
-    /// starting is pending.
+    /// starting is pending, and a stored shared node, which piqueld no longer
+    /// runs, is blocked.
     pub(super) fn tailnet_check(&self) -> SystemCheck {
         let status = self.tailnet_status();
         let check = |state, message: &str| SystemCheck::new(SystemCheckId::Tailnet, state, message);
@@ -303,6 +304,10 @@ impl ApplicationService {
             public_url_matches,
             ..
         } = status;
+        if self.stores_shared_node() {
+            return check(CheckState::Blocked, &status.message)
+                .next_step(TailnetControl::SHARED_NODE_STEP);
+        }
         match (enabled, healthy, public_url_matches) {
             (false, ..) => check(CheckState::Unconfigured, "no tailnet node is connected"),
             (true, false, _)

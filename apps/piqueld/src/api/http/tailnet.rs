@@ -96,13 +96,13 @@ pub(super) async fn status(
     Ok(ok(status))
 }
 
-/// Connects piqueld's tailnet node by `hostname` or shares an existing node on `shared_port`.
+/// Connects piqueld's tailnet node by `hostname`, replacing any stored node.
 ///
 /// The node starts in the background: poll `GET /api/v1/system/tailnet`
 /// for the URL that logs it in, then for its address. Connecting again
 /// retries a node that failed. Fails with 409 `integration_pinned` while
 /// the configuration file sets `[tailscale]`, or 409 `tailscale_missing`
-/// if piqueld can't run `tailscale` or, for a dedicated node, `tailscaled` from its `PATH`.
+/// if piqueld can't run `tailscale` or `tailscaled` from its `PATH`.
 #[utoipa::path(put,path="/api/v1/system/tailnet",operation_id="connectTailnet",request_body=TailnetNodeRequest,responses((status=200,body=Envelope<TailnetStatus>),ApiErrors<400, 409, 415, 503>))]
 pub(super) async fn connect(
     State(state): State<ApiState>,

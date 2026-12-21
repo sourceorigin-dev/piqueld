@@ -7,13 +7,19 @@ use piqueld_client::system::{
     TailnetTag, TailscaleCapabilityId, TailscaleProgram, TailscaleRequest,
 };
 use piqueld_core::{names::TailnetHostname, tailnet::BackendState};
+use piqueld_store::StoredTailnetNode;
 use std::{fs, os::unix::fs::PermissionsExt as _, path::Path};
 
 /// A request connecting the node as `name`.
 fn node(name: &str) -> TailnetNodeRequest {
-    TailnetNodeRequest::Dedicated {
+    TailnetNodeRequest {
         hostname: TailnetHostname::parse(name).expect("the name parses"),
     }
+}
+
+/// The stored connection of the node `name`.
+fn stored(name: &str) -> StoredTailnetNode {
+    StoredTailnetNode::Dedicated(node(name))
 }
 
 /// A `PATH` of `dir` holding `programs` as executable stand-ins.
@@ -83,7 +89,7 @@ async fn the_dashboard_node_can_be_retried_but_not_removed_or_replaced() {
     }
     assert_eq!(
         store.tailnet_node().await.expect("node"),
-        Some(node("home"))
+        Some(stored("home"))
     );
     assert!(
         (store.tailnet_services_api().await.expect("client")).is_none(),
@@ -144,31 +150,21 @@ async fn the_node_is_connected_renamed_and_disconnected() {
         );
         assert_eq!(
             store.tailnet_node().await.expect("the store reads it"),
-            Some(node(name))
+            Some(stored(name))
         );
     }
     fs::remove_file(temp.path().join(TailscaleProgram::Tailscaled.as_str()))
         .expect("the stand-in is removed");
-    let shared_port = 7846_u16.try_into().expect("nonzero port");
-    let shared = TailnetNodeRequest::Shared { shared_port };
-    let status = client
-        .connect_tailnet(&shared)
-        .await
-        .expect("shared connection accepted");
-    assert_eq!(
-        (status.hostname, status.shared_port, status.missing_program),
-        (None, Some(shared_port), None)
-    );
     let refused = api_error(
         client
-            .connect_tailnet(&node("home"))
+            .connect_tailnet(&node("away"))
             .await
-            .expect_err("switching to a dedicated node requires tailscaled"),
+            .expect_err("a node needs tailscaled"),
     );
     assert_eq!(refused.code.as_str(), "tailscale_missing");
     assert_eq!(
         store.tailnet_node().await.expect("stored connection"),
-        Some(shared)
+        Some(stored("home"))
     );
     let disconnected = client
         .disconnect_tailnet()
@@ -464,7 +460,7 @@ async fn tailscale_reports_each_capability_and_connects_in_one_step() {
     );
     assert_eq!(
         store.tailnet_node().await.expect("node"),
-        Some(node("home"))
+        Some(stored("home"))
     );
 
     let disconnected = client
@@ -480,4 +476,93 @@ async fn tailscale_reports_each_capability_and_connects_in_one_step() {
             .expect_err("nothing is connected"),
     );
     assert_eq!(again.status, 404);
+}
+
+/// A shared node an older version stored never runs: the status, the
+/// installation check and the dashboard capability say what to do. It stays
+/// stored, refusing a new node while the dashboard is at its address, until
+/// a dedicated node replaces it.
+#[tokio::test]
+async fn a_stored_shared_node_is_reported_until_replaced() {
+    for in_use in [true, false] {
+        let temp = tempfile::tempdir().expect("the temporary directory is created");
+        let store = open_store(&temp).await;
+        execute(
+            &database(&temp),
+            r#"INSERT INTO tailnet_node(id,connection_json,created_at_ms,updated_at_ms) VALUES(1,'{"shared_port":7846}',1,1)"#,
+        )
+        .await;
+        let shared = Some(StoredTailnetNode::Shared {
+            shared_port: 7846.try_into().expect("nonzero port"),
+        });
+        assert_eq!(store.tailnet_node().await.expect("node"), shared);
+        let config = DaemonConfig::default();
+        let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+        let (control, _supervisor) =
+            TailnetControl::connectable(programs(temp.path(), &TailscaleProgram::ALL));
+        let mut state = state.with_configuration(&config).with_tailnet(control);
+        if in_use {
+            let url = "https://server.tail.ts.net:7846";
+            let saved = piqueld_store::Addresses {
+                public_url: Some(url.into()),
+                ..Default::default()
+            };
+            store
+                .set_addresses(Daemon, &saved, None)
+                .await
+                .expect("save address");
+            state = state
+                .with_public_url(url)
+                .with_address_sources(piqueld::api::AddressSources {
+                    public_url: SettingSource::Changed,
+                    ..Default::default()
+                });
+        }
+        state.apply_tailnet_node().await;
+        let server = Server::tcp(state.router(FakeAuth)).await;
+        let client = server.client();
+
+        let status = client.tailnet().await.expect("the status reads");
+        assert_eq!(
+            (
+                status.enabled,
+                &status.state,
+                status.source,
+                status.hostname
+            ),
+            (true, &BackendState::Failed, SettingSource::Changed, None)
+        );
+        assert!(status.message.contains("port 7846"), "{}", status.message);
+        let overview = client.tailscale().await.expect("the overview reads");
+        let dashboard = &overview.capabilities[0];
+        assert_eq!(
+            (
+                dashboard.id,
+                dashboard.state,
+                dashboard.next_step.as_deref()
+            ),
+            (
+                TailscaleCapabilityId::DashboardNode,
+                CheckState::Blocked,
+                Some(TailnetControl::SHARED_NODE_STEP)
+            )
+        );
+
+        let connected = client.connect_tailnet(&node("home")).await;
+        if in_use {
+            let refused = api_error(connected.expect_err("the dashboard is at its address"));
+            assert_eq!(refused.status, 409);
+            assert_eq!(store.tailnet_node().await.expect("node"), shared);
+        } else {
+            let status = connected.expect("a dedicated node replaces it");
+            assert_eq!(
+                (status.state, status.source),
+                (BackendState::Starting, SettingSource::Changed)
+            );
+            assert_eq!(
+                store.tailnet_node().await.expect("node"),
+                Some(stored("home"))
+            );
+        }
+    }
 }

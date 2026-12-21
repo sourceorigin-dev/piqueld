@@ -1,5 +1,5 @@
 use super::*;
-use piqueld_config::tailscale::{FakeLocalApi, ServeConfig};
+use piqueld_config::tailscale::FakeLocalApi;
 use piqueld_core::ErrorChain as _;
 
 #[tokio::test(start_paused = true)]
@@ -92,62 +92,6 @@ async fn certificate_expiry_is_read_from_the_local_api() {
     );
     assert!(refused.contains("HTTP 500"), "{refused}");
     assert!(refused.contains("invalid domain"), "{refused}");
-}
-
-/// A port forwarding to a live listener is refused, and one whose
-/// listener refuses connections is taken over, as is an unserved port. A
-/// port whose owner can't be reached, or served any other way, is
-/// refused.
-#[tokio::test]
-async fn only_unserved_or_stale_ports_are_taken_over() {
-    let bind = || tokio::net::TcpListener::bind("127.0.0.1:0");
-    let listener = bind().await.expect("the listener binds");
-    let live = listener.local_addr().expect("the listener has an address");
-    let stale = bind()
-        .await
-        .expect("the listener binds")
-        .local_addr()
-        .expect("the listener has an address");
-    let config = format!(
-        r#"{{"TCP":{{
-            "7001":{{"TCPForward":"{live}","TerminateTLS":"node.ts.net","ProxyProtocol":2}},
-            "7002":{{"TCPForward":"{stale}"}},
-            "443":{{"HTTPS":true}}
-        }},"Web":{{}}}}"#
-    );
-    let fake = FakeLocalApi::serve(&[("/localapi/v0/serve-config", 200, &config)])
-        .expect("serve succeeds");
-    let tailscaled = &Tailscaled::at(fake.socket().to_owned());
-    let check = |port| async move {
-        Tailscaled::check_takeover(
-            port,
-            tailscaled.serving(port).await.expect("serving succeeds"),
-        )
-        .await
-    };
-    assert_eq!(
-        tailscaled.serving(7001).await.expect("serving succeeds"),
-        PortUse::Forwarded(live)
-    );
-    let refused = check(7001)
-        .await
-        .expect_err("the port check fails")
-        .to_string();
-    assert!(refused.contains("still accepts connections"), "{refused}");
-    check(7002).await.expect("the port check succeeds");
-    let unreachable: ServeConfig =
-        serde_json::from_str(r#"{"TCP":{"7004":{"TCPForward":"192.0.2.1:7"}}}"#)
-            .expect("the value deserializes");
-    let refused = Tailscaled::check_takeover(7004, unreachable.port(7004))
-        .await
-        .expect_err("check takeover fails");
-    assert!(
-        refused.chain().contains("192.0.2.1:7"),
-        "{}",
-        refused.chain()
-    );
-    check(7003).await.expect("the port check succeeds");
-    check(443).await.expect_err("the port check fails");
 }
 
 /// A certificate that doesn't read names the part that failed, then its

@@ -337,7 +337,6 @@ impl DaemonConfig {
         self.check_mcp_hostname()?;
         ConfigError::require(
             !self.tailscale.enabled
-                || self.tailscale.socket.is_some()
                 || !self
                     .tailscale
                     .hostname
@@ -498,29 +497,40 @@ pub struct InvalidOrigin(pub &'static str);
 #[serde(default, deny_unknown_fields)]
 pub struct TailscaleConfig {
     /// Join the tailnet as a node and serve the website on its `https_port`.
-    /// The `tailscale` CLI must be on `PATH`, since piqueld runs it to log
-    /// the node in and change its Serve configuration. So must `tailscaled`
-    /// unless `socket` is set, since piqueld otherwise starts its own.
+    /// piqueld starts its own `tailscaled` and runs the `tailscale` CLI to
+    /// log the node in and change its Serve configuration, so both must be
+    /// on `PATH`.
     pub enabled: bool,
     /// The node's name, a single DNS label, which becomes
-    /// `<hostname>.<tailnet>.ts.net`. Unused with `socket`, whose node
-    /// already has a name.
+    /// `<hostname>.<tailnet>.ts.net`.
     pub hostname: String,
     /// The key is used only for the first login. Later starts reuse the
     /// node's state, but the file must exist until you remove this setting.
     /// Without a key, run `piqueld tailnet-login-url` on the host while
     /// startup waits. If the daemon uses `--config`, pass the same file
-    /// before `tailnet-login-url`. Not allowed with `socket`.
+    /// before `tailnet-login-url`.
     pub auth_key_file: Option<CredentialFile>,
-    /// The absolute path of the socket of a logged-in `tailscaled` to share
-    /// instead of starting one. piqueld then only adds `https_port` to that
-    /// node's Serve configuration, so several daemons can share one node,
-    /// each on its own port. That `tailscaled` must run as the daemon's user.
-    #[schema(value_type = Option<String>)]
-    pub socket: Option<PathBuf>,
     /// The node port serving the website over HTTPS.
     #[schema(value_type = u16, minimum = 1, maximum = 65_535)]
     pub https_port: NonZeroU16,
+    /// The removed `socket` setting, which shared a `tailscaled` piqueld
+    /// didn't start: loading a file that sets it fails with how to migrate.
+    #[serde(rename = "socket")]
+    #[schema(ignore)]
+    shared_socket: RemovedSocket,
+}
+
+/// The removed `tailscale.socket` setting: deserializing any value fails
+/// with [`TailscaleConfig::SHARED_SOCKET_REMOVED`].
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct RemovedSocket;
+
+impl<'de> Deserialize<'de> for RemovedSocket {
+    fn deserialize<D: serde::Deserializer<'de>>(_: D) -> Result<Self, D::Error> {
+        Err(serde::de::Error::custom(
+            TailscaleConfig::SHARED_SOCKET_REMOVED,
+        ))
+    }
 }
 
 impl Default for TailscaleConfig {
@@ -529,25 +539,22 @@ impl Default for TailscaleConfig {
             enabled: false,
             hostname: "piqueld".into(),
             auth_key_file: None,
-            socket: None,
             https_port: const { NonZeroU16::new(443).expect("443 is not zero") },
+            shared_socket: RemovedSocket,
         }
     }
 }
 
 impl TailscaleConfig {
-    /// Checks the node name, and the socket and auth key settings against each other.
+    /// Why piqueld refuses a file that still sets `tailscale.socket`.
+    pub const SHARED_SOCKET_REMOVED: &str = "piqueld no longer shares a tailscaled, so \
+        tailscale.socket was removed. The dashboard's address and passkeys may belong to that \
+        node: keep the version you run, move the dashboard to a dedicated node, and then \
+        update (see https://docs.piqueld.dev/user/networking/tailscale.html#migrate-from-a-shared-node)";
+
+    /// Checks the node name.
     fn validate(&self) -> Result<(), ConfigError> {
-        dns_label("tailscale.hostname", &self.hostname)?;
-        if let Some(socket) = &self.socket {
-            absolute_file("tailscale.socket", socket)?;
-            ConfigError::require(
-                self.auth_key_file.is_none(),
-                "tailscale.auth_key_file is only used by piqueld's own tailscaled; \
-                 log the shared tailscaled in instead",
-            )?;
-        }
-        Ok(())
+        dns_label("tailscale.hostname", &self.hostname)
     }
 }
 

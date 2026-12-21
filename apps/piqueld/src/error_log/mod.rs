@@ -319,18 +319,12 @@ impl Carrier for TailnetError {
             | Self::LocalApi(_)
             | Self::AppsNodeName(_)
             | Self::NoLoginPending(_)
-            | Self::SharedSocket { .. }
-            | Self::SharedUser
             | Self::NotRunning { .. }
             | Self::NoDnsName
             | Self::Certificate(_)
             | Self::InvalidCertificate(_)
             | Self::BindForwarder(_)
             | Self::ForwarderAddress(_)
-            | Self::ForwardAccepting { .. }
-            | Self::ForwardUnreachable { .. }
-            | Self::ForwardTimedOut { .. }
-            | Self::PortServed { .. }
             | Self::Forward(_)
             | Self::PortTakenOver { .. }
             | Self::PrepareState { .. }
