@@ -3,13 +3,7 @@
 use super::TreeTooLarge;
 use piqueld_core::{GitCommitError, ValidationErrors};
 use piqueld_docker::command::CommandError;
-use std::{
-    io,
-    num::{ParseIntError, TryFromIntError},
-    path::PathBuf,
-    process::ExitStatus,
-    string::FromUtf8Error,
-};
+use std::{io, num::ParseIntError, path::PathBuf, process::ExitStatus, string::FromUtf8Error};
 use thiserror::Error;
 use tokio::{sync::AcquireError, task::JoinError, time::error::Elapsed};
 
@@ -79,9 +73,6 @@ pub enum GitError {
     /// The checkout is larger than admitted.
     #[error("{0}")]
     TooLarge(#[from] TreeTooLarge),
-    /// The checkout's size needs more disk permits than exist.
-    #[error("count the checkout's disk permits")]
-    DiskPermits(#[source] TryFromIntError),
     /// `.git/info` could not be created.
     #[error("create Git info directory")]
     CreateInfo(#[source] io::Error),

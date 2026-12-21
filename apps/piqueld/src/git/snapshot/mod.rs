@@ -4,7 +4,7 @@
 //! header must name one snapshot ref, `git bundle verify` and
 //! `transfer.fsckObjects` check it, its prerequisites (fetched from the
 //! application's repository) must share one base the snapshot descends from, and
-//! its tree must fit `[checkouts] max_bytes` (see [`Checkouts::measure`]). The
+//! its tree must fit the `checkouts.max_bytes` setting (see [`Checkouts::measure`]). The
 //! repository then moves to `<commit>.git`, from which deployments read their
 //! manifest. Unused snapshots are removed (see [`Snapshots::prune`]).
 use super::{Checkout, Checkouts, GitError, TreeTooLarge};
@@ -28,7 +28,7 @@ pub enum SnapshotError {
         limit: u64,
     },
     /// The snapshot, or the history it needs, would not fit
-    /// `[checkouts] max_bytes`.
+    /// the `checkouts.max_bytes` setting.
     #[error(
         "the snapshot, or the history it needs, takes more than the {limit}-byte checkout limit"
     )]

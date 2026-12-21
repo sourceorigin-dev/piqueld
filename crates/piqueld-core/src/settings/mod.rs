@@ -492,6 +492,20 @@ settings! {
         convergence_timeout_seconds("Convergence timeout (seconds)"): u64 = 120, from 1 to 86_400;
     }
 
+    /// The Git checkouts deployments read manifests from and build sources
+    /// in, under `<data_dir>/checkouts`.
+    checkouts("Git checkouts") CheckoutsSettings {
+        /// The most bytes the finished checkouts held at once may take, history
+        /// and working tree. Clones still downloading can take as much again. A
+        /// checkout waits until it fits beside the others, and one larger than
+        /// this, or a local snapshot that would be, is refused. Lowering it
+        /// keeps every checkout held: waiting ones go as those finish, and
+        /// those that no longer fit are refused. The configuration file can
+        /// pin it under `[settings.checkouts]` or as `max_bytes` under
+        /// `[checkouts]`, but not both.
+        max_bytes("Largest total checkouts (bytes)"): u64 = 4 * 1024 * 1024 * 1024, at least 1;
+    }
+
     /// Uploads of local worktrees by `piquelctl preview deploy --local`.
     snapshots("Local snapshots") SnapshotsConfig {
         /// The largest Git bundle one upload may carry, in bytes. Larger uploads
@@ -895,6 +909,17 @@ impl BuildSettings {
         match std::num::NonZeroU8::new(self.parallel) {
             Some(parallel) => parallel,
             None => std::num::NonZeroU8::MIN,
+        }
+    }
+}
+
+impl CheckoutsSettings {
+    /// The most bytes all checkouts may take at once, never fewer than one.
+    #[must_use]
+    pub const fn max_bytes(&self) -> std::num::NonZeroU64 {
+        match std::num::NonZeroU64::new(self.max_bytes) {
+            Some(max_bytes) => max_bytes,
+            None => std::num::NonZeroU64::MIN,
         }
     }
 }

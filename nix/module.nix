@@ -440,9 +440,9 @@ in
               description = "Notification destinations. Each pins the destination of its name: the dashboard and piquelctl can't change it, and one of that name saved through them is kept, unused, until this list no longer declares it.";
             };
             checkouts.max_bytes = lib.mkOption {
-              type = lib.types.ints.positive;
-              default = 4294967296;
-              description = "Most bytes all Git checkouts, history and working tree, may take at once; a checkout waits for room, and a larger one, or a local snapshot that would be, is refused.";
+              type = lib.types.nullOr lib.types.ints.positive;
+              default = null;
+              description = "Pin the most bytes all Git checkouts, history and working tree, may take at once: the daemon setting checkouts.max_bytes. Leave unset to change it in the dashboard or with piquelctl settings, where it starts at 4294967296 (4 GiB). Setting daemonSettings.checkouts.max_bytes too is refused.";
             };
             updates.feed_url = lib.mkOption {
               type = lib.types.strMatching "https?://.+";

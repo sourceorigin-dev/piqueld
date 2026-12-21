@@ -8,8 +8,7 @@ use super::*;
 async fn settings_change_and_reset_unless_unknown_unavailable_or_out_of_range() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let store = open_store(&temp).await;
-    let (_runtime, state) =
-        contract_state(&temp, Arc::clone(&store), &DaemonConfig::default()).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     let server = Server::tcp(state.router(FakeAuth)).await;
     let client = server.client();
 
@@ -66,7 +65,7 @@ async fn a_configured_setting_is_refused_with_its_source() {
     let store = open_store(&temp).await;
     let config = DaemonConfig::from_toml("[settings.retention]\nevent_days = 30")
         .expect("the configuration parses");
-    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     let server = Server::tcp(state.with_configuration(&config).router(FakeAuth)).await;
     let client = server.client();
     client
@@ -114,7 +113,7 @@ async fn optional_features_are_skipped_until_set_up_and_disabled_once_turned_off
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let store = open_store(&temp).await;
     let config = DaemonConfig::default();
-    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     let server = Server::tcp(state.with_configuration(&config).router(FakeAuth)).await;
     let client = server.client();
     let state_of = |checks: &piqueld_core::api::SystemChecks, id| {

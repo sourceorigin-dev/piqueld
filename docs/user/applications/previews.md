@@ -280,7 +280,7 @@ limit`, and the dashboard marks the preview **Bounded**.
   `snapshot_too_large`. The upload or the worktree is larger than the daemon
   accepts:
   [`snapshots.max_upload_bytes`](../reference/daemon-settings.md#snapshotsmax_upload_bytes)
-  and [`checkouts.max_bytes`](../reference/configuration-settings.md#checkoutsmax_bytes).
+  and [`checkouts.max_bytes`](../reference/daemon-settings.md#checkoutsmax_bytes).
   When the files are too large, the command names the largest ones.
 - **`--local` refuses the worktree.** Git submodules, nested repositories,
   Git LFS and other filters, partial clones and SHA-256 repositories aren't

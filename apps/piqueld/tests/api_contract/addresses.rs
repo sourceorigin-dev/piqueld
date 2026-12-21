@@ -23,7 +23,7 @@ async fn the_mcp_hostname_is_stored_and_applied_by_a_restart() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let store = open_store(&temp).await;
     let config = DaemonConfig::default();
-    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     let state = state.with_configuration(&config);
     let server = Server::tcp(state.clone().router(FakeAuth)).await;
     let client = server.client();
@@ -74,7 +74,7 @@ async fn pinned_and_colliding_mcp_hostnames_are_refused() {
     let store = open_store(&temp).await;
     let mut config = DaemonConfig::default();
     config.ingress.webhook_hostname = Some(mcp("hooks.example.com").hostname);
-    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     let free = Server::tcp(state.clone().with_configuration(&config).router(FakeAuth)).await;
     let colliding = api_error(
         free.client()
@@ -123,7 +123,7 @@ async fn an_mcp_hostname_a_route_uses_is_refused() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let store = open_store(&temp).await;
     let config = DaemonConfig::default();
-    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     let state = state.with_configuration(&config);
     let mut routed = manifest();
     routed.spec.routes = serde_json::from_value(serde_json::json!([
@@ -170,7 +170,7 @@ async fn the_webhook_hostname_is_checked_then_stored_and_applied_by_a_restart() 
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let store = open_store(&temp).await;
     let config = DaemonConfig::default();
-    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     let state = state
         .with_configuration(&config)
         .with_webhook_hostname(Some(webhooks("old-hooks.example.com").hostname));
@@ -241,7 +241,7 @@ async fn pinned_and_colliding_webhook_hostnames_are_refused() {
     let store = open_store(&temp).await;
     let mut config = DaemonConfig::default();
     config.ingress.mcp_hostname = Some(webhooks("mcp.example.com").hostname);
-    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     let mut routed = manifest();
     routed.spec.routes = serde_json::from_value(serde_json::json!([
         {"hostname": "notes.example.com", "service": "web", "port": 80}
@@ -312,7 +312,7 @@ async fn push_delivery_follows_the_chosen_mode_and_the_webhook_hostname() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");
     let store = open_store(&temp).await;
     let config = DaemonConfig::default();
-    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     let state = state.with_configuration(&config);
     let start = |mode| GithubAppStart {
         mode: Some(mode),
@@ -472,7 +472,7 @@ async fn the_dashboard_moves_with_an_enrollment_link_at_the_new_address() {
         .expect("the tailnet address is stored");
     let config =
         DaemonConfig::from_toml("[server]\nlisten_mode = 'localhost'").expect("the config parses");
-    let (_runtime, state) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
     store
         .seed_auth_user(
             &piqueld_core::auth::User {
@@ -528,7 +528,7 @@ async fn the_dashboard_moves_with_an_enrollment_link_at_the_new_address() {
         None
     );
 
-    let (_runtime, restarted) = contract_state(&temp, Arc::clone(&store), &config).await;
+    let (_runtime, restarted) = contract_state(&temp, Arc::clone(&store)).await;
     let restarted = restarted
         .with_configuration(&config)
         .with_public_url("http://localhost:7845");

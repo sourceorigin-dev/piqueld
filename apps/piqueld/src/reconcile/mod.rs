@@ -56,7 +56,7 @@ pub struct Controller<D> {
 impl<D> Controller<D> {
     /// Creates a controller with the default retry policy, running as many
     /// image builds at once as `build.parallel` says now;
-    /// [`Self::run_build_limit`] follows its changes.
+    /// [`Self::run_limits`] follows its changes.
     #[must_use]
     pub fn new(docker: Arc<D>, store: Arc<Store>, sources: Arc<crate::git::Sources>) -> Self {
         Self {
@@ -127,13 +127,17 @@ impl<D> Controller<D> {
     }
 
     /// Runs as many image builds at once as `build.parallel` says, and
-    /// follows each change until cancelled. Running builds are never
+    /// keeps Git checkouts within `checkouts.max_bytes`, following each
+    /// change until cancelled. Running builds and held checkouts are never
     /// interrupted: a lower limit applies as they finish.
-    pub async fn run_build_limit(&self, cancellation: CancellationToken) {
+    pub async fn run_limits(&self, cancellation: CancellationToken) {
         let mut settings = self.store.settings_changes();
         loop {
-            let parallel = settings.borrow_and_update().effective().build.parallel();
-            self.docker.set_builds(parallel);
+            let effective = settings.borrow_and_update().effective().clone();
+            self.docker.set_builds(effective.build.parallel());
+            self.sources
+                .checkouts()
+                .resize(effective.checkouts.max_bytes());
             tokio::select! {
                 () = cancellation.cancelled() => return,
                 changed = settings.changed() => if changed.is_err() {

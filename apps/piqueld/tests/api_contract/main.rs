@@ -432,9 +432,7 @@ async fn state_with(temp: &TempDir, max_upload_bytes: Option<std::num::NonZeroU6
     if let Some(limit) = max_upload_bytes {
         store.assume_settings(|settings| settings.snapshots.max_upload_bytes = limit.get());
     }
-    contract_state(temp, store, &DaemonConfig::default())
-        .await
-        .1
+    contract_state(temp, store).await.1
 }
 
 /// Waits until `ready` finds what it looks for, checking again after each
@@ -450,33 +448,28 @@ async fn written_until<T>(state: &ApiState, mut ready: impl AsyncFnMut() -> Opti
 }
 
 /// The runtime and state of a contract daemon over `store`, opened in
-/// `temp` with `config`.
-async fn contract_state(
-    temp: &TempDir,
-    store: Arc<Store>,
-    config: &DaemonConfig,
-) -> (Arc<FakeRuntime>, ApiState) {
+/// `temp`.
+async fn contract_state(temp: &TempDir, store: Arc<Store>) -> (Arc<FakeRuntime>, ApiState) {
     seed_account(&database(temp), "contract-admin", &[("admin", None)]).await;
     let runtime = Arc::new(FakeRuntime::new(&store));
-    let sources = sources(temp, Arc::clone(&store), config).await;
+    let sources = sources(temp, Arc::clone(&store)).await;
     let state = ApiState::new(store, runtime.clone(), sources).expect("the api state builds");
     (runtime, state)
 }
 
 /// The API service over `store` and `runtime`, with its Git sources in `temp`.
 async fn api_state(temp: &TempDir, store: Arc<Store>, runtime: Arc<FakeRuntime>) -> ApiState {
-    let sources = sources(temp, Arc::clone(&store), &DaemonConfig::default()).await;
+    let sources = sources(temp, Arc::clone(&store)).await;
     ApiState::new(store, runtime, sources).expect("the api state builds")
 }
 
-/// The Git sources in `temp`, limited by `config`, with the GitHub App
-/// connected in `store`.
-async fn sources(temp: &TempDir, store: Arc<Store>, config: &DaemonConfig) -> Arc<Sources> {
+/// The Git sources in `temp`, limited by `store`'s settings, with the
+/// GitHub App connected in `store`.
+async fn sources(temp: &TempDir, store: Arc<Store>) -> Arc<Sources> {
     Arc::new(
         Sources::open(temp.path(), store)
             .await
-            .expect("the sources open")
-            .configured(config),
+            .expect("the sources open"),
     )
 }
 
@@ -940,8 +933,7 @@ struct AcceptanceApi {
 impl AcceptanceApi {
     async fn start(temp: &TempDir) -> Self {
         let store = open_store(temp).await;
-        let (runtime, state) =
-            contract_state(temp, Arc::clone(&store), &DaemonConfig::default()).await;
+        let (runtime, state) = contract_state(temp, Arc::clone(&store)).await;
         let server = Server::tcp(state.clone().router(FakeAuth)).await;
         Self {
             client: server.client(),
@@ -1156,8 +1148,7 @@ impl GrantFixture {
         let temp = TempDir::new().expect("the temporary directory is created");
         let database = database(&temp);
         let store = open_store(&temp).await;
-        let (runtime, state) =
-            contract_state(&temp, Arc::clone(&store), &DaemonConfig::default()).await;
+        let (runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
         let mut ids = Vec::new();
         for name in ["blog", "shop"] {
             let mut input = manifest();

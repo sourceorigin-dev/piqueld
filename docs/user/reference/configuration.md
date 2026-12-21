@@ -227,15 +227,20 @@ most two unaccepted uploads are on disk at once.
 ## Git checkouts
 
 Deployments check Git repositories out to read their manifest and build
-`git` sources, in `<data_dir>/checkouts`, which is emptied at startup:
+`git` sources, in `<data_dir>/checkouts`, which is emptied at startup. The
+[`checkouts.max_bytes` daemon setting](daemon-settings.md#checkoutsmax_bytes),
+4 GiB by default and at least 1, bounds the bytes all checkouts, history and
+working tree, take at once. `max_bytes` under `[checkouts]` still pins it, as
+`[settings.checkouts]` would; set it in only one of them:
 
 ```toml
 [checkouts]
 max_bytes = 4294967296
 ```
 
-`max_bytes`, at least 1, bounds the bytes all checkouts, history and
-working tree, take at once. piqueld downloads the branch tip or pinned
+A change applies at once. Raised, it lets waiting checkouts go; lowered, it
+keeps every checkout held, lets waiting ones go once those finish and free
+enough, and refuses those that no longer fit. piqueld downloads the branch tip or pinned
 commit, about one compressed copy of its tree. Pinned checkouts keep the
 `origin` remote and follow tags pointing to the fetched commit. If the
 server refuses a direct fetch, piqueld tries the history of all branches

@@ -118,7 +118,9 @@ new previews, tokens and uploads are checked against the new limits, the
 gateway starts or stops counting traffic, and the next build follows
 `build.unavailable`. A new `build.parallel` starts waiting builds at once
 when raised; lowered, it lets running builds finish and starts the next only
-once fewer run.
+once fewer run. Likewise, a raised `checkouts.max_bytes` lets waiting Git
+checkouts go at once; lowered, it keeps the checkouts held, and refuses
+waiting ones that no longer fit.
 Lowering a limit never removes what already exists: existing previews keep
 running, and existing tokens keep their lifetime.
 

@@ -132,7 +132,7 @@ fn SettingsTabs(tabs: &'static [Tab], daemon: Option<Daemon>) -> impl IntoView {
             .into_any(),
             Tab::Resources => cards(
                 tab,
-                "How many builds run at once, how many previews exist and what they use, and the largest upload.",
+                "How many builds run at once, how many previews exist and what they use, and the disk Git checkouts and uploads may take.",
             )
             .into_any(),
             Tab::Retention => cards(
@@ -358,7 +358,7 @@ fn section_tab(settings: &[Setting]) -> Tab {
         .map(|(section, _)| section)
     {
         Some("ingress") => Tab::Networking,
-        Some("build" | "previews" | "snapshots") => Tab::Resources,
+        Some("build" | "previews" | "checkouts" | "snapshots") => Tab::Resources,
         _ => Tab::General,
     }
 }

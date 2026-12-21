@@ -2,10 +2,12 @@
 //! and the snapshots of local worktrees deployments check out instead (see
 //! [`snapshot`]). No shared mutable repository or credential store.
 
+mod budget;
 mod error;
 pub(crate) mod snapshot;
 
 use crate::github::GitAccess;
+pub(crate) use budget::DiskReservation;
 pub use error::{GitError, ModeError, SourcesError};
 use piqueld_core::api::BranchState;
 use piqueld_core::manifest::{GitRepository, GitTransport};
@@ -15,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::{collections::BTreeMap, time::Duration};
 use tokio::process::Command;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::Semaphore;
 
 /// Where deployments get their Git sources: the checkouts they read
 /// manifests from and build in, and the snapshots uploaded from local
@@ -38,10 +40,11 @@ impl Sources {
     /// previews deploy.
     pub const SNAPSHOTS: &str = "snapshots";
 
-    /// Opens `checkouts/` and `snapshots/` in `directory` with the default
-    /// limits, removing what a previous process left in progress. Git reads
-    /// the github.com repositories the GitHub App connected in `store` is
-    /// installed on as the app.
+    /// Opens `checkouts/` and `snapshots/` in `directory`, removing what a
+    /// previous process left in progress, with checkouts within `store`'s
+    /// `checkouts.max_bytes` now ([`Checkouts::resize`] changes it). Git
+    /// reads the github.com repositories the GitHub App connected in `store`
+    /// is installed on as the app.
     ///
     /// # Errors
     /// Returns the file system error preparing either directory, or the
@@ -50,8 +53,9 @@ impl Sources {
         directory: &Path,
         store: Arc<piqueld_store::Store>,
     ) -> Result<Self, SourcesError> {
+        let max_bytes = store.settings().checkouts.max_bytes();
         let github = Arc::new(crate::github::Github::new(store)?);
-        let checkouts = Checkouts::open(directory.join(Self::CHECKOUTS))
+        let checkouts = Checkouts::open(directory.join(Self::CHECKOUTS), max_bytes)
             .await?
             .with_github(Arc::clone(&github));
         Ok(Self {
@@ -59,16 +63,6 @@ impl Sources {
             snapshots: snapshot::Snapshots::open(directory.join(Self::SNAPSHOTS)).await?,
             github,
         })
-    }
-
-    /// Applies the daemon's `[checkouts] max_bytes`, before any checkout is
-    /// made.
-    #[must_use]
-    pub fn configured(self, config: &piqueld_config::DaemonConfig) -> Self {
-        Self {
-            checkouts: Arc::new(self.checkouts.with_max_bytes(config.checkouts.max_bytes)),
-            ..self
-        }
     }
 
     /// The GitHub App.
@@ -308,12 +302,14 @@ impl Drop for Reader<'_> {
 
 /// Admission for Git checkouts, which every clone goes through: at most
 /// [`Self::CLONING`] clones at once, and the files of every checkout held
-/// at once, history and working tree, within `[checkouts] max_bytes`. A
+/// at once, history and working tree, within `checkouts.max_bytes`. A
 /// clone is stopped once it downloads more than its share of the budget
 /// (see [`Self::bounded`]); its tree is then measured before its files are
-/// written. A checkout waits until it fits, and one that never could, or has
+/// written. A checkout waits until it fits, and one that can't fit, or has
 /// more than [`Self::FILES`] files, is refused. Clones in progress are not
-/// counted, so checkouts take at most twice `max_bytes`.
+/// counted, so checkouts take at most twice `max_bytes`. A lower
+/// `max_bytes` (see [`Self::resize`]) keeps every checkout held, and
+/// applies as they are released.
 pub(crate) struct Checkouts {
     /// Where checkouts are made: `<data_dir>/checkouts`, emptied at startup.
     root: PathBuf,
@@ -321,11 +317,8 @@ pub(crate) struct Checkouts {
     /// waits for `disk`: its download isn't counted there yet, so these
     /// bound what waiting clones take.
     cloning: Semaphore,
-    /// One permit per MiB of history and working tree, held by each
-    /// [`Checkout`].
-    disk: Arc<Semaphore>,
-    /// The most bytes all checkouts may take at once.
-    max_bytes: u64,
+    /// The bytes of history and working tree each [`Checkout`] holds.
+    disk: budget::DiskBudget,
     /// The GitHub App Git reads github.com repositories as; without it,
     /// every repository is read anonymously.
     github: Option<Arc<crate::github::Github>>,
@@ -335,7 +328,7 @@ pub(crate) struct Checkouts {
 #[derive(Debug, thiserror::Error)]
 #[error("it takes more than {limit} bytes, or has more than {files} files", files = Checkouts::FILES)]
 pub struct TreeTooLarge {
-    /// `[checkouts] max_bytes`.
+    /// `checkouts.max_bytes`.
     pub(crate) limit: u64,
 }
 
@@ -350,17 +343,25 @@ impl Checkouts {
     const ATTRIBUTES: &str = "* -text -filter -working-tree-encoding -ident\n";
     /// Most files one working tree may have.
     pub(crate) const FILES: usize = 500_000;
-    /// Bytes per permit of `disk`.
-    const MIB: u64 = 1024 * 1024;
 
     /// Opens `root`, removing checkouts a previous process left behind, with
-    /// the default `[checkouts] max_bytes`.
-    pub(crate) async fn open(root: PathBuf) -> std::io::Result<Self> {
+    /// checkouts within `max_bytes`.
+    pub(crate) async fn open(
+        root: PathBuf,
+        max_bytes: std::num::NonZeroU64,
+    ) -> std::io::Result<Self> {
         Self::recreate(&root).await?;
-        Ok(Self::new(
+        Ok(Self::new(root, max_bytes))
+    }
+
+    /// Checkouts in `root` within `max_bytes`.
+    fn new(root: PathBuf, max_bytes: std::num::NonZeroU64) -> Self {
+        Self {
             root,
-            piqueld_config::CheckoutsConfig::default().max_bytes,
-        ))
+            cloning: Semaphore::new(Self::CLONING),
+            disk: budget::DiskBudget::new(max_bytes),
+            github: None,
+        }
     }
 
     /// Empties `directory`, removing whatever a previous process left in it,
@@ -373,14 +374,11 @@ impl Checkouts {
         tokio::fs::create_dir_all(directory).await
     }
 
-    /// The same checkouts directory within `max_bytes` instead, before any
-    /// checkout is made.
-    #[must_use]
-    pub(crate) fn with_max_bytes(&self, max_bytes: std::num::NonZeroU64) -> Self {
-        Self {
-            github: self.github.clone(),
-            ..Self::new(self.root.clone(), max_bytes)
-        }
+    /// Keeps checkouts within `max_bytes` from now on: every checkout held
+    /// stays, waiting ones that fit go ahead, and those that can't fit any
+    /// more are refused.
+    pub(crate) fn resize(&self, max_bytes: std::num::NonZeroU64) {
+        self.disk.resize(max_bytes);
     }
 
     /// The same checkouts, reading github.com repositories as `github`'s app.
@@ -414,30 +412,15 @@ impl Checkouts {
         .map_err(GitError::ListTimedOut)?
     }
 
-    /// Checkouts in `root` within `max_bytes`.
-    fn new(root: PathBuf, max_bytes: std::num::NonZeroU64) -> Self {
-        let max_bytes = max_bytes.get();
-        let permits = usize::try_from(max_bytes.div_ceil(Self::MIB))
-            .unwrap_or(usize::MAX)
-            .min(Semaphore::MAX_PERMITS);
-        Self {
-            root,
-            cloning: Semaphore::new(Self::CLONING),
-            disk: Arc::new(Semaphore::new(permits)),
-            max_bytes,
-            github: None,
-        }
-    }
-
-    /// The most bytes all checkouts may take at once.
-    pub(crate) const fn max_bytes(&self) -> u64 {
-        self.max_bytes
+    /// The most bytes all checkouts may take at once now.
+    pub(crate) fn max_bytes(&self) -> u64 {
+        self.disk.limit()
     }
 
     /// The refusal of a checkout or download larger than `max_bytes`.
-    const fn too_large(&self) -> TreeTooLarge {
+    fn too_large(&self) -> TreeTooLarge {
         TreeTooLarge {
-            limit: self.max_bytes,
+            limit: self.max_bytes(),
         }
     }
 
@@ -464,17 +447,12 @@ impl Checkouts {
             .map_err(GitError::CreateDirectory)?;
         let root = directory.path().join("repository");
         let download = Box::pin(self.download(repository, &root, log));
-        let share = self.max_bytes / Self::CLONING as u64;
+        let share = self.max_bytes() / Self::CLONING as u64;
         Self::bounded(directory.path(), share, download).await?;
         let revision = repository.commit.as_deref().unwrap_or("HEAD");
         let tree = self.measure(&root, revision).await?;
         let bytes = tree.saturating_add(Self::disk_usage(directory.path()).await?);
-        if bytes > self.max_bytes {
-            return Err(self.too_large().into());
-        }
-        let disk = Arc::clone(&self.disk)
-            .acquire_many_owned(Self::permits(bytes)?)
-            .await?;
+        let disk = self.disk.reserve(bytes).await?;
         let info = root.join(".git/info");
         tokio::fs::create_dir_all(&info)
             .await
@@ -489,7 +467,7 @@ impl Checkouts {
         )
         .await?;
         let commit = Checkout::head(&root).await?;
-        let disk = self.settle(directory.path(), disk).await?;
+        let disk = Self::settle(directory.path(), disk).await?;
         let checkout = Checkout::new(directory, disk, commit);
         checkout.restore_modes().await?;
         Ok(checkout)
@@ -498,32 +476,15 @@ impl Checkouts {
     /// Checks the disk a checkout in `directory` takes against `disk`, its
     /// reservation, which an estimate may fall short of: it is topped up
     /// without waiting, or the checkout is refused.
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            map_err_ignore,
-            reason = "the only failure is no free permit, which `TreeTooLarge` names"
-        )
-    )]
     async fn settle(
-        &self,
         directory: &Path,
-        mut disk: OwnedSemaphorePermit,
-    ) -> Result<OwnedSemaphorePermit, GitError> {
-        let needed = Self::permits(Self::disk_usage(directory).await?)?;
-        let held = u32::try_from(disk.num_permits()).map_err(GitError::DiskPermits)?;
-        if let Some(more) = needed.checked_sub(held).filter(|more| *more > 0) {
-            let more = Arc::clone(&self.disk)
-                .try_acquire_many_owned(more)
-                .map_err(|_| self.too_large())?;
-            disk.merge(more);
+        mut disk: DiskReservation,
+    ) -> Result<DiskReservation, GitError> {
+        let needed = Self::disk_usage(directory).await?;
+        if let Some(more) = needed.checked_sub(disk.bytes()).filter(|more| *more > 0) {
+            disk.grow(more)?;
         }
         Ok(disk)
-    }
-
-    /// The permits of `disk` that `bytes` take.
-    fn permits(bytes: u64) -> Result<u32, GitError> {
-        u32::try_from(bytes.div_ceil(Self::MIB).max(1)).map_err(GitError::DiskPermits)
     }
 
     /// The bytes `revision`'s working tree takes in the repository at
@@ -533,7 +494,7 @@ impl Checkouts {
     ///
     /// # Errors
     /// Returns a Git failure, or [`TreeTooLarge`] when it takes more than
-    /// `[checkouts] max_bytes` or has more than [`Self::FILES`] files.
+    /// `checkouts.max_bytes` or has more than [`Self::FILES`] files.
     pub(crate) async fn measure(&self, repository: &Path, revision: &str) -> Result<u64, GitError> {
         let mut command = Checkout::command_in(repository);
         command.args([
@@ -555,7 +516,7 @@ impl Checkouts {
             None => GitError::Command(error),
         })?;
         let output = String::from_utf8(output).map_err(GitError::DecodeSizes)?;
-        let mut bytes = 0_u64;
+        let (mut bytes, limit) = (0_u64, self.max_bytes());
         for (files, entry) in output.lines().enumerate() {
             let size = match entry.split_once(' ') {
                 Some(("blob", size)) => size.parse().map_err(GitError::ParseSize)?,
@@ -563,7 +524,7 @@ impl Checkouts {
             };
             let cost = piqueld_core::api::SnapshotLimits::file_cost(size);
             bytes = bytes.saturating_add(cost);
-            if files >= Self::FILES || bytes > self.max_bytes {
+            if files >= Self::FILES || bytes > limit {
                 return Err(self.too_large().into());
             }
         }

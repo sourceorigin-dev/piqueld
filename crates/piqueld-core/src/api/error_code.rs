@@ -583,7 +583,7 @@ string_enum! {
         PreviewReplicasCapped => "preview_replicas_capped",
         /// 413: a local snapshot bundle is larger than
         /// the `snapshots.max_upload_bytes` setting, or its tree than
-        /// `[checkouts] max_bytes`.
+        /// the `checkouts.max_bytes` setting.
         SnapshotTooLarge => "snapshot_too_large",
         /// 422: a local snapshot upload is not a valid Git bundle of one
         /// snapshot commit.

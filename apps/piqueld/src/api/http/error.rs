@@ -1004,7 +1004,7 @@ impl From<crate::git::snapshot::SnapshotError> for ApiError {
             SnapshotError::TreeTooLarge { limit } => Self::new(
                 StatusCode::PAYLOAD_TOO_LARGE,
                 ApiErrorCode::SnapshotTooLarge,
-                format!("{message}; raise [checkouts] max_bytes, or ignore the files the preview doesn't need"),
+                format!("{message}; raise the checkouts.max_bytes setting, or ignore the files the preview doesn't need"),
             )
             .details(json!({ "limit": limit })),
             SnapshotError::Invalid(_) => Self::new(

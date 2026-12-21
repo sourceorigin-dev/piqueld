@@ -92,26 +92,34 @@ private = true",
     }
 }
 
-/// `[build] parallel`, the older path of `build.parallel`, pins it; an
-/// omitted one leaves it to the API, and setting both is refused.
+/// A setting's older path outside `[settings]`, such as `[build] parallel`
+/// for `build.parallel`, pins it; an omitted one leaves it to the API, and
+/// setting both is refused.
 #[test]
-fn build_parallel_pins_from_either_path_but_not_both() {
-    let pinned = |document| {
-        DaemonConfig::from_toml(document)
-            .expect("the configuration is valid")
-            .settings
-            .pins("build.parallel")
-    };
-    assert!(!pinned(""));
-    assert!(pinned("[build]\nparallel = 8"));
-    assert!(pinned("[settings.build]\nparallel = 8"));
-    let error = DaemonConfig::from_toml("[build]\nparallel = 8\n[settings.build]\nparallel = 4")
+fn moved_settings_pin_from_either_path_but_not_both() {
+    for (table, field) in [("build", "parallel"), ("checkouts", "max_bytes")] {
+        let key = format!("{table}.{field}");
+        let pinned = |document: &str| {
+            DaemonConfig::from_toml(document)
+                .expect("the configuration is valid")
+                .settings
+                .pins(&key)
+        };
+        assert!(!pinned(""), "{key}");
+        assert!(pinned(&format!("[{table}]\n{field} = 8")), "{key}");
+        assert!(pinned(&format!("[settings.{table}]\n{field} = 8")), "{key}");
+        let error = DaemonConfig::from_toml(&format!(
+            "[{table}]\n{field} = 8\n[settings.{table}]\n{field} = 4"
+        ))
         .expect_err("the setting is pinned twice")
         .to_string();
-    assert!(
-        error.contains("build.parallel is set both under [settings] and as [build] parallel"),
-        "{error}"
-    );
+        assert!(
+            error.contains(&format!(
+                "{key} is set both under [settings] and as [{table}] {field}"
+            )),
+            "{error}"
+        );
+    }
 }
 
 #[test]

@@ -112,9 +112,11 @@ directory = "https://acme-v02.api.letsencrypt.org/directory"
 # application_secret_file = "/tmp/piqueld-dev-ovh-application-secret"
 # consumer_key_file = "/tmp/piqueld-dev-ovh-consumer-key"
 
-# Most bytes all Git checkouts may take at once.
 [checkouts]
-max_bytes = 4294967296
+# The most bytes all Git checkouts may take at once is the daemon setting
+# checkouts.max_bytes, which the dashboard and `piquelctl settings` change.
+# Uncomment to pin it here.
+# max_bytes = 4294967296
 
 # Pushes traces, metrics and logs over OTLP/gRPC; off without an endpoint.
 [telemetry]
