@@ -3,7 +3,6 @@
 //! taking the next one through the same operations onboarding uses.
 use super::{ApplicationError, ApplicationService, Author};
 use crate::auth::{Auth, AuthError};
-use crate::tailnet::TailnetControl;
 use piqueld_config::dns::ZoneError;
 use piqueld_core::api::{
     BackendState, CheckAction, CheckState, SettingSource, SetupAdvance, SetupGoal, SetupPlan,
@@ -283,10 +282,6 @@ impl ApplicationService {
             )
             .next_step(TailscaleProgram::INSTALL)
         };
-        if self.stores_shared_node() {
-            return step(CheckState::Blocked, &status.message)
-                .next_step(TailnetControl::SHARED_NODE_STEP);
-        }
         if !status.enabled {
             return match status.missing_program {
                 Some(program) => missing(program),

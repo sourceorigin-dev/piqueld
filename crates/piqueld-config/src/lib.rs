@@ -513,24 +513,6 @@ pub struct TailscaleConfig {
     /// The node port serving the website over HTTPS.
     #[schema(value_type = u16, minimum = 1, maximum = 65_535)]
     pub https_port: NonZeroU16,
-    /// The removed `socket` setting, which shared a `tailscaled` piqueld
-    /// didn't start: loading a file that sets it fails with how to migrate.
-    #[serde(rename = "socket")]
-    #[schema(ignore)]
-    shared_socket: RemovedSocket,
-}
-
-/// The removed `tailscale.socket` setting: deserializing any value fails
-/// with [`TailscaleConfig::SHARED_SOCKET_REMOVED`].
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-struct RemovedSocket;
-
-impl<'de> Deserialize<'de> for RemovedSocket {
-    fn deserialize<D: serde::Deserializer<'de>>(_: D) -> Result<Self, D::Error> {
-        Err(serde::de::Error::custom(
-            TailscaleConfig::SHARED_SOCKET_REMOVED,
-        ))
-    }
 }
 
 impl Default for TailscaleConfig {
@@ -540,18 +522,11 @@ impl Default for TailscaleConfig {
             hostname: "piqueld".into(),
             auth_key_file: None,
             https_port: const { NonZeroU16::new(443).expect("443 is not zero") },
-            shared_socket: RemovedSocket,
         }
     }
 }
 
 impl TailscaleConfig {
-    /// Why piqueld refuses a file that still sets `tailscale.socket`.
-    pub const SHARED_SOCKET_REMOVED: &str = "piqueld no longer shares a tailscaled, so \
-        tailscale.socket was removed. The dashboard's address and passkeys may belong to that \
-        node: keep the version you run, move the dashboard to a dedicated node, and then \
-        update (see https://docs.piqueld.dev/user/networking/tailscale.html#migrate-from-a-shared-node)";
-
     /// Checks the node name.
     fn validate(&self) -> Result<(), ConfigError> {
         dns_label("tailscale.hostname", &self.hostname)

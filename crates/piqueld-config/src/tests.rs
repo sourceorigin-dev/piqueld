@@ -289,20 +289,6 @@ fn tailscale_node_settings_are_validated() {
     let port = DaemonConfig::from_toml("[tailscale]\nenabled = true\nhttps_port = 7846")
         .expect("a dedicated node's port parses");
     assert_eq!(port.tailscale.https_port.get(), 7846);
-    let shared = DaemonConfig::from_toml(
-        "[tailscale]\nenabled = true\nsocket = '/run/tailscale-shared/tailscaled.sock'\nhttps_port = 7846",
-    )
-    .expect_err("a shared node is refused");
-    assert!(
-        matches!(
-            &shared,
-            ConfigError::Parse(TomlDiagnostic {
-                message,
-                location: Some(piqueld_core::TomlLocation { line: 3, .. }),
-            }) if message == TailscaleConfig::SHARED_SOCKET_REMOVED
-        ),
-        "{shared:?}"
-    );
     for document in [
         "[tailscale]\nhostname = ''",
         "[tailscale]\nhostname = 'piqueld.example'",

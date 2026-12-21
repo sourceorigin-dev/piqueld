@@ -1,14 +1,12 @@
 //! piqueld's tailnet node, connected and disconnected through the API while
-//! the daemon runs: the API stores the node's name, and the [`Supervisor`]
-//! starts, renames or stops the node to match. A shared node an older
-//! version stored never runs, and reports why.
+//! the daemon runs: the API stores the node name, and the
+//! [`Supervisor`] starts, renames or stops the node to match.
 
 use super::{Enrollment, Node, NodeListener, ProgramPath, TailnetError, Whois};
 use parking_lot::Mutex;
 use piqueld_config::DaemonConfig;
 use piqueld_core::api::{SettingSource, TailnetNodeRequest, TailnetStatus, TailscaleProgram};
 use piqueld_core::tailnet::BackendState;
-use piqueld_store::StoredTailnetNode;
 use std::future::Future;
 use std::sync::Arc;
 use tokio::{sync::watch, task::JoinHandle};
@@ -27,8 +25,8 @@ pub struct TailnetControl {
 /// Where the API asks for the node it wants.
 #[derive(Clone)]
 struct Connection {
-    /// Generation and stored connection, or `None` for no node.
-    desired: watch::Sender<(u64, Option<StoredTailnetNode>)>,
+    /// Generation and desired connection, or `None` for no node.
+    desired: watch::Sender<(u64, Option<TailnetNodeRequest>)>,
     /// The node's status, which a change resets until the new node reports.
     status: StatusSlot,
     /// Where the node's programs are found.
@@ -79,9 +77,6 @@ impl StatusSlot {
 }
 
 impl TailnetControl {
-    /// What to do about a stored shared node, which piqueld no longer runs.
-    pub const SHARED_NODE_STEP: &str = "Move the dashboard off the shared node's address if it's there, then connect a dedicated node in Settings or with `piquelctl tailnet connect`. If nobody can sign in, roll back to the previous version and migrate there, as the Tailscale guide's \"Migrate from a shared node\" says.";
-
     /// A node the configuration file's `[tailscale]` sets, reporting on
     /// `status`.
     #[must_use]
@@ -133,23 +128,10 @@ impl TailnetControl {
         };
         TailnetStatus {
             source,
-            hostname: request
-                .and_then(StoredTailnetNode::dedicated)
-                .map(|request| request.hostname),
+            hostname: request.map(|request| request.hostname),
             missing_program: self.missing_program(),
             ..self.status.borrow().clone()
         }
-    }
-
-    /// Whether the API stored a shared node, which piqueld no longer runs.
-    #[must_use]
-    pub fn stores_shared_node(&self) -> bool {
-        self.connection.as_ref().is_some_and(|connection| {
-            matches!(
-                connection.desired.borrow().1,
-                Some(StoredTailnetNode::Shared { .. })
-            )
-        })
     }
 
     /// The Tailscale program a node the API connects needs but can't find,
@@ -184,7 +166,6 @@ impl TailnetControl {
         let enrolls = enrollment.is_some();
         *connection.enrollment.lock() = enrollment.map(Arc::new);
         let request = connection.desired.borrow().1.clone();
-        let dedicated = matches!(request, Some(StoredTailnetNode::Dedicated(_)));
         let unlogged = {
             let status = self.status.borrow();
             status.login_url.is_some()
@@ -194,7 +175,7 @@ impl TailnetControl {
                         BackendState::NoState | BackendState::Starting | BackendState::NeedsLogin
                     ))
         };
-        if enrolls && dedicated && unlogged {
+        if enrolls && request.is_some() && unlogged {
             let generation = connection
                 .status
                 .advance(Self::connecting(request.as_ref()));
@@ -208,13 +189,11 @@ impl TailnetControl {
         self.connection.is_none()
     }
 
-    /// Connects the node the store holds, `request`, or disconnects it with
-    /// `None`. The node starts, renames or stops in the background; a pinned
-    /// node is left alone, and for a shared one, no node runs and the status
-    /// reports it failed. Repeating the same connection while the node is already
-    /// running or connecting leaves it alone; connecting again retries a failed
-    /// node.
-    pub fn connect(&self, request: Option<StoredTailnetNode>) {
+    /// Connects the node using `request`, or disconnects it with `None`. The
+    /// node starts, renames or stops in the background; a pinned node is
+    /// left alone. Repeating the same connection while the node is already running
+    /// or connecting leaves it alone; connecting again retries a failed node.
+    pub fn connect(&self, request: Option<TailnetNodeRequest>) {
         let Some(connection) = &self.connection else {
             return;
         };
@@ -229,22 +208,13 @@ impl TailnetControl {
         connection.desired.send_replace((generation, request));
     }
 
-    /// The status of a node starting with `request`, of a shared node,
-    /// which doesn't start, or of no node.
-    fn connecting(request: Option<&StoredTailnetNode>) -> TailnetStatus {
+    /// The status of a node starting with `request`, or of no node.
+    fn connecting(request: Option<&TailnetNodeRequest>) -> TailnetStatus {
         match request {
-            Some(StoredTailnetNode::Dedicated(request)) => TailnetStatus {
+            Some(request) => TailnetStatus {
                 enabled: true,
                 state: BackendState::Starting,
                 message: format!("Connecting to the tailnet as {request}"),
-                ..TailnetStatus::default()
-            },
-            Some(StoredTailnetNode::Shared { shared_port }) => TailnetStatus {
-                enabled: true,
-                state: BackendState::Failed,
-                message: format!(
-                    "piqueld no longer serves the dashboard on a shared tailscaled, so port {shared_port} of that node doesn't serve it; that node was left as it was"
-                ),
                 ..TailnetStatus::default()
             },
             None => Self::disconnected(),
@@ -263,8 +233,8 @@ impl TailnetControl {
 
 /// Runs the node the API asks for, one at a time.
 pub struct Supervisor {
-    /// Generation and stored connection.
-    desired: watch::Receiver<(u64, Option<StoredTailnetNode>)>,
+    /// Generation and desired connection.
+    desired: watch::Receiver<(u64, Option<TailnetNodeRequest>)>,
     /// Where the node's status is published.
     status: StatusSlot,
     /// How a new dedicated node logs in.
@@ -343,18 +313,18 @@ impl Supervisor {
 
     /// Runs the node using `request` until `stop` is cancelled or it fails,
     /// then waits for it to stop. A failure while `stop` is not cancelled is
-    /// published on `status`. No node runs for `None` or a shared node.
+    /// published on `status`. No node runs for `None`.
     async fn node<F, Fut>(
         status: &StatusSlot,
         generation: u64,
-        request: Option<StoredTailnetNode>,
+        request: Option<TailnetNodeRequest>,
         stop: CancellationToken,
         run_node: &F,
     ) where
         F: Fn(TailnetNodeRequest, watch::Sender<TailnetStatus>, CancellationToken) -> Fut,
         Fut: Future<Output = Result<(), TailnetError>>,
     {
-        let Some(request) = request.and_then(StoredTailnetNode::dedicated) else {
+        let Some(request) = request else {
             return;
         };
         let (node_status, mut updates) = watch::channel(TailnetStatus::default());

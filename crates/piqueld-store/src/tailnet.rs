@@ -1,6 +1,5 @@
 //! piqueld's tailnet node, connected through the API: the name it joins the
-//! tailnet as, while it is connected, or a shared node an older version
-//! stored.
+//! tailnet as, while it is connected.
 use crate::integration::{IntegrationChange, Replacement, Sealed};
 use crate::secrets::{Envelope, SecretOwner};
 use crate::{Author, SecurityEvent, Store, StoreError, now_ms};
@@ -19,32 +18,6 @@ pub enum TailnetServicesError {
         "Tailscale Services OAuth credentials can't be empty and the client ID can't contain whitespace"
     )]
     CredentialEmpty,
-}
-
-/// The tailnet node connection the API stored.
-#[derive(Clone, Debug, serde::Deserialize, Eq, PartialEq)]
-#[serde(untagged)]
-pub enum StoredTailnetNode {
-    /// A dedicated node.
-    Dedicated(TailnetNodeRequest),
-    /// A port on a `tailscaled` piqueld didn't start, which piqueld no
-    /// longer serves on. It stays stored, unused, until a connection
-    /// replaces it or a disconnect removes it.
-    Shared {
-        /// The HTTPS port the shared node served the dashboard on.
-        shared_port: std::num::NonZeroU16,
-    },
-}
-
-impl StoredTailnetNode {
-    /// The dedicated node, or `None` for a shared one.
-    #[must_use]
-    pub fn dedicated(self) -> Option<TailnetNodeRequest> {
-        match self {
-            Self::Dedicated(request) => Some(request),
-            Self::Shared { .. } => None,
-        }
-    }
 }
 
 /// Tailscale Services API settings, stored or set in the configuration
@@ -80,7 +53,7 @@ impl Store {
     ///
     /// # Errors
     /// Returns storage errors.
-    pub async fn tailnet_node(&self) -> Result<Option<StoredTailnetNode>, StoreError> {
+    pub async fn tailnet_node(&self) -> Result<Option<TailnetNodeRequest>, StoreError> {
         sqlx::query_scalar!("SELECT connection_json FROM tailnet_node")
             .fetch_optional(&self.pool)
             .await

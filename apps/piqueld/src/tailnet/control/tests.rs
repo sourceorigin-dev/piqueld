@@ -60,7 +60,7 @@ async fn crashes_publish_failed_and_stale_updates_are_dropped() {
     let first = TailnetNodeRequest {
         hostname: TailnetHostname::parse("first").expect("the name parses"),
     };
-    control.connect(Some(StoredTailnetNode::Dedicated(first)));
+    control.connect(Some(first));
     status_rx
         .wait_for(|status| status.state == BackendState::Running)
         .await
@@ -80,13 +80,13 @@ async fn crashes_publish_failed_and_stale_updates_are_dropped() {
     let second = TailnetNodeRequest {
         hostname: TailnetHostname::parse("second").expect("the name parses"),
     };
-    control.connect(Some(StoredTailnetNode::Dedicated(second.clone())));
+    control.connect(Some(second.clone()));
     status_rx
         .wait_for(|status| status.dns_name.as_deref() == Some("second.tail.ts.net"))
         .await
         .expect("the second node runs");
 
-    control.connect(Some(StoredTailnetNode::Dedicated(second)));
+    control.connect(Some(second));
     tokio::task::yield_now().await;
     assert_eq!(attempts.load(Ordering::SeqCst), 2);
     assert_eq!(

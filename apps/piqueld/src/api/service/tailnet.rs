@@ -11,7 +11,7 @@ use piqueld_core::api::{
     TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus, TailscaleCapability,
     TailscaleCapabilityId, TailscaleOverview, TailscaleRequest,
 };
-use piqueld_store::{StoreError, StoredTailnetNode, StoredTailnetServices, TailnetServicesError};
+use piqueld_store::{StoreError, StoredTailnetServices, TailnetServicesError};
 
 /// How to connect what's missing.
 const CONNECT_STEP: &str = "Connect Tailscale in Settings, or run `piquelctl tailnet connect`.";
@@ -81,7 +81,7 @@ impl ApplicationService {
         Ok(())
     }
 
-    /// Disconnects the dashboard node the API connected, and removes the
+    /// Disconnects the dashboard node the API connected and removes the
     /// stored OAuth client. Refuses, changing
     /// nothing, while the dashboard is in use at the node's address. Holds
     /// `addresses_applying` throughout.
@@ -259,11 +259,6 @@ impl ApplicationService {
         }
     }
 
-    /// Whether the API stored a shared node, which piqueld no longer runs.
-    pub(super) fn stores_shared_node(&self) -> bool {
-        (self.tailnet.as_ref()).is_some_and(TailnetControl::stores_shared_node)
-    }
-
     /// The node's latest status, and whether the configuration file pins it.
     #[must_use]
     pub fn tailnet_status(&self) -> TailnetStatus {
@@ -337,10 +332,8 @@ impl ApplicationService {
         Ok(())
     }
 
-    /// Rejects removing or replacing the node serving the dashboard, or a
-    /// stored shared node on whose port a `ts.net` dashboard address is, even
-    /// when the configuration file sets that address. Retrying its existing
-    /// connection is safe even while the node is offline.
+    /// Rejects removing or replacing the node serving the dashboard. Retrying
+    /// its existing connection is safe even while the node is offline.
     async fn check_tailnet_change(
         &self,
         next: Option<&TailnetNodeRequest>,
@@ -350,15 +343,8 @@ impl ApplicationService {
         }
         let stored = self.address_sources.public_url == SettingSource::Changed
             && self.store.addresses().await?.public_url.is_some();
-        let current = self.store.tailnet_node().await?;
-        let on_shared = matches!(&current, Some(StoredTailnetNode::Shared { shared_port })
-        if url::Url::parse(&self.public_url).is_ok_and(|url| {
-            url.host_str().is_some_and(|host| host.ends_with(".ts.net"))
-                && url.port_or_known_default() == Some(shared_port.get())
-        }));
-        let serving = self.tailnet_status().url.as_deref() == Some(self.public_url.as_str());
-        if (stored || serving || on_shared)
-            && (next.is_none() || current.and_then(StoredTailnetNode::dedicated).as_ref() != next)
+        if (stored || self.tailnet_status().url.as_deref() == Some(self.public_url.as_str()))
+            && (next.is_none() || self.store.tailnet_node().await?.as_ref() != next)
         {
             return Err(ApplicationError::DashboardInUse(
                 "Move the dashboard to another address before changing or disconnecting its Tailscale node.",
@@ -369,8 +355,7 @@ impl ApplicationService {
 
     /// Hands the stored node, if any, to the running supervisor, unless the
     /// configuration file pins it. When it can't be read, it logs why and
-    /// leaves the node as it is. A stored shared node, which piqueld no
-    /// longer runs, is logged as an error and reported as failed.
+    /// leaves the node as it is.
     pub async fn apply_tailnet_node(&self) {
         let Ok(control) = self.connectable_tailnet() else {
             return;
@@ -378,15 +363,7 @@ impl ApplicationService {
         let _applying = self.tailnet_applying.lock().await;
         control.enroll_with(self.enrollment().await);
         match self.store.tailnet_node().await {
-            Ok(connection) => {
-                if let Some(StoredTailnetNode::Shared { shared_port }) = &connection {
-                    tracing::error!(
-                        %shared_port,
-                        "the stored tailnet node is a shared node, which piqueld no longer runs; see the Tailscale guide's \"Migrate from a shared node\""
-                    );
-                }
-                control.connect(connection);
-            }
+            Ok(connection) => control.connect(connection),
             Err(error) => log_error!(ERROR, error, "could not read the stored tailnet node"),
         }
     }
