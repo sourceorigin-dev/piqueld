@@ -528,9 +528,10 @@ prints the earlier part.
   server redirects to one, and Git refuses it. Rewrite it to an `https://` or
   SSH URL instead.
 - **The deployment fails with `builder_unavailable`.** The host has a [build
-  machine](../reference/configuration.md#build-machine), and could not reach
-  its BuildKit daemon or its registry. Start them, then deploy again, or run
-  `piquelctl env reconcile <app> <environment>`.
+  machine](../reference/configuration.md#build-machine) that could not be
+  registered or failed a check. Read the build output and follow the
+  [troubleshooting steps](build-machine.md#troubleshooting), then deploy
+  again or run `piquelctl env reconcile <app> <environment>`.
 - **A Git setting of the host doesn't apply,** such as a rule rewriting
   GitHub URLs to SSH. Git ignores `/etc/gitconfig`: add the setting to the
   daemon user's `~/.gitconfig`.

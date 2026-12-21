@@ -12,6 +12,7 @@ mod audit;
 mod auth;
 mod backup;
 mod build;
+mod build_machine;
 mod cause;
 mod deployment;
 pub mod dns;

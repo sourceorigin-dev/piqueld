@@ -124,8 +124,8 @@ pub enum OperationError {
     /// Git source preparation failed before rollout.
     #[error("Git source build failed")]
     GitBuildFailed(#[source] crate::application::GitBuildError),
-    /// The build machine could not be reached to build an image.
-    #[error("the build machine is unreachable")]
+    /// The build machine was unavailable for a required build.
+    #[error("the build machine is unavailable")]
     BuilderUnavailable,
     /// Image cleanup could not delete an image from the build registry.
     #[error("the build registry did not delete an image")]

@@ -129,10 +129,10 @@ impl WireError {
 /// Why a build has no build machine to run on.
 #[derive(Debug, thiserror::Error)]
 pub enum ReachError {
-    /// The build machine is unreachable and the build must not run elsewhere.
+    /// The build machine is unavailable and the build must not run elsewhere.
     #[error(transparent)]
     Unavailable(#[from] super::BuilderUnavailable),
-    /// The build log could not record why the build machine is unreachable.
+    /// The build log could not record why the build machine is unavailable.
     #[error(transparent)]
     Log(#[from] crate::command::LogError),
 }
@@ -150,35 +150,33 @@ impl BollardDocker {
         Ok(Self {
             docker: Arc::default(),
             socket: Arc::from(socket),
-            builder: None,
+            builder: super::BuildMachine::default(),
         })
     }
 
-    /// Builds images on `builder`'s build machine instead of the engine.
+    /// Builds images on `machine`'s build machine, whenever it has one,
+    /// instead of the engine.
     #[must_use]
-    pub fn with_builder(mut self, builder: super::RemoteBuilder) -> Self {
-        self.builder = Some(Arc::new(builder));
+    pub fn with_build_machine(mut self, machine: super::BuildMachine) -> Self {
+        self.builder = machine;
         self
     }
 
     /// The build machine images build on, if any.
     #[must_use]
-    pub fn builder(&self) -> Option<&Arc<super::RemoteBuilder>> {
-        self.builder.as_ref()
+    pub fn build_machine(&self) -> &super::BuildMachine {
+        &self.builder
     }
 
-    /// The registry the build machine pushes to.
+    /// The build machine images build on now.
     ///
     /// # Errors
     /// [`DockerError::Validation`] when images build on this host, which
     /// pushes none.
-    pub(super) fn build_registry(&self) -> Result<&super::BuildRegistry, DockerError> {
-        self.builder
-            .as_ref()
-            .map(|builder| builder.registry())
-            .ok_or(DockerError::Validation(
-                "reach a build registry without a build machine",
-            ))
+    pub(super) fn remote_builder(&self) -> Result<Arc<super::RemoteBuilder>, DockerError> {
+        self.builder.registered().ok_or(DockerError::Validation(
+            "reach a build registry without a build machine",
+        ))
     }
 
     /// The typed Bollard client, created on first use. Its requests name no
@@ -510,8 +508,8 @@ impl BollardDocker {
         Ok(info.swarm.unwrap_or_default())
     }
 
-    /// The build machine a build runs on: the configured one, once its
-    /// `BuildKit` daemon and its build registry accept connections. While
+    /// The build machine a build runs on: the one in use as it starts, once
+    /// its `BuildKit` node and registry pass their checks. While
     /// either does not, the build fails with
     /// [`super::BuilderUnavailable`], or runs on the engine if
     /// `when_unavailable`, the build's `build.unavailable` setting, is
@@ -521,25 +519,29 @@ impl BollardDocker {
         &self,
         when_unavailable: piqueld_core::build_machine::WhenUnavailable,
         log: Option<&dyn crate::command::OutputLog>,
-    ) -> Result<Option<&super::RemoteBuilder>, ReachError> {
-        let Some(remote) = self.builder.as_deref() else {
-            return Ok(None);
-        };
-        let Err(unavailable) = remote.probe().await else {
-            return Ok(Some(remote));
+    ) -> Result<Option<Arc<super::RemoteBuilder>>, ReachError> {
+        let unavailable = match self.builder.current() {
+            Ok(None) => return Ok(None),
+            Ok(Some(remote)) => match remote.probe().await {
+                Ok(()) => return Ok(Some(remote)),
+                Err(error) => error,
+            },
+            Err(error) => error,
         };
         let local = when_unavailable == piqueld_core::build_machine::WhenUnavailable::Local;
-        tracing::warn!(error = %unavailable.chain_line(), local, "the build machine is unreachable");
+        tracing::warn!(error = %unavailable.chain_line(), local, "the build machine is unavailable");
         if let Some(log) = log {
             let outcome = if local {
                 "WARN Building on this host instead, as build.unavailable allows"
+            } else if matches!(unavailable, super::BuilderUnavailable::Registration(_)) {
+                "ERROR Check the daemon log and reconnect the build machine, then deploy again"
             } else {
-                "ERROR Start it, then deploy again"
+                "ERROR Check the build machine and registry, then deploy again"
             };
             log.append(
                 format!(
-                    "The build machine's {} is unreachable: {}\n{outcome}.\n",
-                    unavailable.part, unavailable.source
+                    "Build machine unavailable: {}\n{outcome}.\n",
+                    unavailable.reason()
                 )
                 .as_bytes(),
                 piqueld_core::api::LogStream::Stderr,

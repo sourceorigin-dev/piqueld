@@ -289,6 +289,12 @@ string_enum! {
         /// 422: the host's keys couldn't be read, or Git couldn't list a
         /// repository on it with its key.
         SshHostCheckFailed => "ssh_host_check_failed",
+        /// 422: Buildx refused the build machine, or its `BuildKit` daemon
+        /// or its build registry didn't answer.
+        BuildMachineCheckFailed => "build_machine_check_failed",
+        /// 500: a build machine change stopped in the daemon before it
+        /// finished.
+        BuildMachineChangeFailed => "build_machine_change_failed",
         /// 500: a webhook or MCP hostname change, or a public addresses
         /// change, stopped in the daemon before it finished.
         AddressesChangeFailed => "addresses_change_failed",

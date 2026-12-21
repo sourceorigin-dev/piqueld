@@ -82,7 +82,7 @@ impl ApplicationService {
         .with_telemetry(telemetry.sockets().cloned());
         let service = Self::new(store, reconciler.runtime(Arc::clone(&wake)), sources)?
             .with_image_status(reconciler.image_status())
-            .with_builder(docker.builder().cloned())
+            .with_build_machine(docker.build_machine().clone())
             .with_configuration(config)
             .with_ingress(Arc::clone(&ingress))
             .with_webhook_hostname(config.ingress.webhook_hostname.clone())
@@ -97,6 +97,7 @@ impl ApplicationService {
             .await
             .map_err(StartupError::BindWebhooks)?;
         let traffic = ingress.bind_traffic().await?;
+        Box::pin(service.apply_build_machine(None)).await?;
         service.record_start(config).await?;
         let auto_initialize_swarm = config.docker.auto_initialize_swarm;
         let background = service.clone();
@@ -219,19 +220,25 @@ impl ApplicationService {
     }
 
     /// Configures the Docker Engine client, which builds on the build machine
-    /// when one is configured. Neither need be reachable yet:
+    /// the configuration file pins, if any. Logs failures to remove stale
+    /// Buildx registrations. The service applies a stored one instead (see
+    /// [`Self::apply_build_machine`]). Neither need be reachable yet:
     /// `establish_swarm` waits for Docker and its socket, and registering the
     /// build machine only records its address.
     async fn connect_docker(config: &DaemonConfig) -> Result<BollardDocker, StartupError> {
         let docker =
             BollardDocker::connect(&config.docker.socket).map_err(StartupError::ConfigureDocker)?;
-        let Some(remote) = &config.build.remote else {
-            return Ok(docker);
-        };
-        let builder = piqueld_docker::RemoteBuilder::register(remote, &config.server.data_dir)
-            .await
-            .map_err(StartupError::RegisterBuilder)?;
-        Ok(docker.with_builder(builder))
+        let data_dir = &config.server.data_dir;
+        if let Err(error) = piqueld_docker::RemoteBuilder::remove_registrations(data_dir).await {
+            log_error!(WARN, error, "could not remove stale Buildx registrations");
+        }
+        if let Some(remote) = &config.build.remote {
+            let builder = piqueld_docker::RemoteBuilder::register(remote, data_dir)
+                .await
+                .map_err(StartupError::RegisterBuilder)?;
+            docker.build_machine().replace(Some(Arc::new(builder)));
+        }
+        Ok(docker)
     }
 
     /// Opens the control-plane state, records the daemon settings the
@@ -399,6 +406,29 @@ impl AddressSources {
 mod tests {
     use super::*;
     use piqueld_store::Actor;
+
+    #[tokio::test]
+    async fn stale_buildx_files_do_not_block_local_startup() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut config = DaemonConfig::validated_default().expect("default");
+        config.server.data_dir = dir.path().to_owned();
+        config.docker.socket = dir.path().join("docker.sock");
+        std::fs::write(
+            dir.path().join(piqueld_docker::RemoteBuilder::DIRECTORY),
+            "stale",
+        )
+        .expect("file instead of a directory");
+        let client = ApplicationService::connect_docker(&config)
+            .await
+            .expect("local startup");
+        assert!(
+            client
+                .build_machine()
+                .current()
+                .expect("no failure")
+                .is_none()
+        );
+    }
 
     #[tokio::test]
     async fn a_stored_dashboard_binds_the_private_gateway_unless_the_file_overrides_it() {

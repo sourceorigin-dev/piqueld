@@ -849,6 +849,17 @@ impl From<ApplicationError> for ApiError {
                 "the DNS provider could not list the account's zones",
                 &error,
             ),
+            E::BuildMachineCheck(error) => {
+                log_error!(WARN, error, "build machine check failed");
+                Self::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    ApiErrorCode::BuildMachineCheckFailed,
+                    error.to_string(),
+                )
+            }
+            error @ E::BuildMachineChange(_) => {
+                Self::internal_kind(&error, InternalKind::BuildMachine)
+            }
             E::TailnetServicesCheck(error) => Self::provider_check(
                 ApiErrorCode::TailnetServicesCheckFailed,
                 "Tailscale refused the OAuth credentials",
@@ -900,6 +911,8 @@ enum InternalKind {
     Tailnet,
     /// Detached address change stopped before finishing.
     Addresses,
+    /// Detached build machine change stopped before finishing.
+    BuildMachine,
     /// Detached GitHub App webhook change stopped before finishing.
     Github,
     /// Detached ACME account change stopped before finishing.
@@ -946,6 +959,11 @@ impl ApiError {
                 "tailnet change failed",
                 ApiErrorCode::TailnetChangeFailed,
                 "the tailnet change stopped before it finished; see the daemon's log",
+            ),
+            InternalKind::BuildMachine => (
+                "build machine change failed",
+                ApiErrorCode::BuildMachineChangeFailed,
+                "the build machine change stopped before it finished; see the daemon's log",
             ),
             InternalKind::Addresses => (
                 "address change failed",

@@ -121,6 +121,26 @@ impl Store {
         });
     }
 
+    /// Records whether the installation meets `requirement` now, such as
+    /// once a build machine is connected or disconnected through the API. A
+    /// value stored for a setting needing it stays stored, applying again
+    /// once it is met.
+    pub fn meet(&self, requirement: Requirement, met: bool) {
+        self.settings.send_if_modified(|state| {
+            let changed = state.layers.met.contains(&requirement) != met;
+            if changed {
+                state.change(|layers| {
+                    if met {
+                        layers.met.insert(requirement);
+                    } else {
+                        layers.met.remove(&requirement);
+                    }
+                });
+            }
+            changed
+        });
+    }
+
     /// Moves the values stored under renamed settings' former keys to their
     /// keys now (see [`SettingLayers::upgrade_renamed`]). Call it once, at
     /// startup, after [`Self::configure_settings`].

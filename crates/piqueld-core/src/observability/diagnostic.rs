@@ -37,7 +37,7 @@ string_enum! {
     PreparationTimeout => "preparation_timeout",
     /// Repository checkout or image build failed.
     GitBuildFailed => "git_build_failed",
-    /// The build machine could not be reached to build an image.
+    /// The build machine was unavailable for a required build.
     BuilderUnavailable => "builder_unavailable",
     /// Image cleanup could not delete an image from the build registry.
     RegistryDeleteFailed => "registry_delete_failed",
@@ -109,8 +109,8 @@ const ENVIRONMENT_PROMOTED: &str = "The environment was made promoted after this
 const TELEMETRY_EXPORT: &str = "Check that the collector at telemetry.endpoint is reachable and accepts the configured headers. Records are dropped until it does.";
 /// Guidance for a Docker Engine that is not the manager of a single-node Swarm.
 const SWARM: &str = "Make Docker Engine the active manager of a single-node Swarm. Reconciliation retries once it is.";
-/// Guidance for a build machine the host could not reach.
-const BUILDER_UNAVAILABLE: &str = "Start the build machine and its build registry, and check that this host can reach both, then retry the deployment.";
+/// Guidance for an unavailable build machine.
+const BUILDER_UNAVAILABLE: &str = "Check the build output for the cause, or run `piquelctl doctor` with system:read. Fix the build machine or registry, then retry the deployment.";
 /// Guidance for an unreachable Docker Engine.
 const DOCKER_UNAVAILABLE: &str =
     "Check Docker Engine availability. Reconciliation retries after connectivity recovers.";

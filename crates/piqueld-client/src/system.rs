@@ -1,8 +1,8 @@
 //! Control-plane status, configuration, and readiness.
 pub use piqueld_core::api::{
     AcmeAccount, AcmeSettings, AcmeSettingsError, AddressCandidate, AddressScope, Addresses,
-    AddressesChange, BackendState, BuilderCheck, BuilderStatus, BuiltOn, CertificateStatus,
-    CheckAction, CheckState, CheckStatus, CloudflareAccount, DashboardAddress,
+    AddressesChange, BackendState, BuildMachine, BuilderCheck, BuilderStatus, BuiltOn,
+    CertificateStatus, CheckAction, CheckState, CheckStatus, CloudflareAccount, DashboardAddress,
     DashboardMoveDependency, DashboardMovePlan, DashboardMoveRequest, DashboardMoveStarted,
     DatabaseBackup, DependencyStatus, DnsCredentials, DnsProviderAccount, DnsProviderKind,
     DnsProviderName, DnsProviderNameError, DnsProviderRequest, DnsProviderStatus, DnsProviders,
@@ -24,6 +24,9 @@ pub use piqueld_core::api::{
 pub use piqueld_core::api::{
     HostKey, SshHost, SshHostError, SshHostKey, SshHostKeyError, SshRepository,
     SshRepositoryRequest, SshRepositoryView,
+};
+pub use piqueld_core::build_machine::{
+    BuildMachinePart, BuildRepository, BuilderEndpoint, RemoteBuild, UnencryptedBuilder,
 };
 
 use crate::{
@@ -456,6 +459,40 @@ impl Client {
         request: &DashboardMoveRequest,
     ) -> Result<DashboardMoveStarted, ClientError> {
         self.generated.move_dashboard(request).data().await
+    }
+
+    /// Reports the build machine images build on: where it is set, its
+    /// `BuildKit` daemon and image repository, and its latest check.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
+    pub async fn build_machine(&self) -> Result<BuildMachine, ClientError> {
+        self.generated.build_machine().data().await
+    }
+
+    /// Connects the build machine `remote`, or replaces the one connected,
+    /// once its `BuildKit` daemon and build registry answer. Fails with
+    /// `build_machine_check_failed` when one doesn't, and
+    /// `integration_pinned` while `[build] builder` and `repository` are set
+    /// in the configuration file.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
+    pub async fn put_build_machine(
+        &self,
+        remote: &RemoteBuild,
+    ) -> Result<BuildMachine, ClientError> {
+        self.generated.put_build_machine(remote).data().await
+    }
+
+    /// Disconnects the build machine connected through the API, so images
+    /// build on this host's Docker Engine unless the configuration file
+    /// pins one.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, absence, decoding, or API response handling fails.
+    pub async fn delete_build_machine(&self) -> Result<BuildMachine, ClientError> {
+        self.generated.delete_build_machine().data().await
     }
 
     /// Checks the build machine's `BuildKit` daemon and its build registry

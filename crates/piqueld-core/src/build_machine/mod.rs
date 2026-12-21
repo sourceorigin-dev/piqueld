@@ -6,16 +6,98 @@ use crate::{RepositoryDigest, Sha256Digest};
 use serde::{Deserialize, Serialize};
 
 /// A build machine: its `BuildKit` daemon, and where that pushes the images
-/// this host then pulls.
-#[derive(Clone, Debug, Eq, PartialEq)]
+/// this host then pulls. The two are set together, and the daemon must be
+/// reached over TLS unless it is on this host's loopback: build one with
+/// [`Self::new`], or deserialize `{"builder": …, "repository": …}`.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, utoipa::ToSchema)]
+#[serde(try_from = "RemoteBuildFields")]
 pub struct RemoteBuild {
-    /// The `BuildKit` daemon that runs the builds.
+    /// The `BuildKit` daemon that runs the builds, as `tls://host:port`, or
+    /// `tcp://host:port` on this host's loopback.
+    #[schema(value_type = String, example = "tls://build.example.ts.net:1234")]
     pub builder: BuilderEndpoint,
-    /// The image repository the builds are pushed to.
+    /// The image repository the builds are pushed to and this host pulls
+    /// from, as `registry-host[:port]/path`, without a tag.
+    #[schema(value_type = String, example = "registry.example.ts.net:5000/piqueld")]
     pub repository: BuildRepository,
 }
 
-/// What a build does while its build machine can't be reached.
+/// A build machine's `BuildKit` daemon reached without TLS on another host,
+/// where builds would cross the network unencrypted.
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "build.builder must be tls://host:port: tcp:// is not encrypted, so it is only for a loopback address"
+)]
+pub struct UnencryptedBuilder;
+
+impl RemoteBuild {
+    /// The build machine whose `BuildKit` daemon is `builder`, pushing to
+    /// `repository`.
+    ///
+    /// # Errors
+    /// [`UnencryptedBuilder`] when `builder` is `tcp://` off this host's
+    /// loopback.
+    pub fn new(
+        builder: BuilderEndpoint,
+        repository: BuildRepository,
+    ) -> Result<Self, UnencryptedBuilder> {
+        if !builder.is_private() {
+            return Err(UnencryptedBuilder);
+        }
+        Ok(Self {
+            builder,
+            repository,
+        })
+    }
+}
+
+/// The fields of a [`RemoteBuild`], before [`RemoteBuild::new`] checks them.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RemoteBuildFields {
+    /// See [`RemoteBuild::builder`].
+    builder: BuilderEndpoint,
+    /// See [`RemoteBuild::repository`].
+    repository: BuildRepository,
+}
+
+impl TryFrom<RemoteBuildFields> for RemoteBuild {
+    type Error = UnencryptedBuilder;
+    fn try_from(fields: RemoteBuildFields) -> Result<Self, Self::Error> {
+        Self::new(fields.builder, fields.repository)
+    }
+}
+
+impl std::fmt::Display for RemoteBuild {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "{}, pushing to {}",
+            self.builder, self.repository
+        )
+    }
+}
+
+/// The part of a build machine a build needs to reach.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BuildMachinePart {
+    /// The `BuildKit` daemon that runs the build.
+    Buildkit,
+    /// The registry the build pushes its image to, `build.repository`'s.
+    Registry,
+}
+
+impl std::fmt::Display for BuildMachinePart {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Buildkit => "BuildKit daemon",
+            Self::Registry => "build registry",
+        })
+    }
+}
+
+/// What a build does if its build machine is unavailable.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WhenUnavailable {

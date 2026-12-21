@@ -766,12 +766,13 @@ fn status_shows_the_build_machine_and_its_latest_check() {
         reachable: false,
         checked_at_ms: 1_792_839_646_134,
         message: Some("connection refused".into()),
+        failed: Some(piqueld_core::build_machine::BuildMachinePart::Buildkit),
     };
     for (builder, expected) in [
         (status(None), "(not checked yet)"),
         (
             status(Some(unreachable)),
-            "(unreachable at 2026-10-24 11:00:46Z: connection refused)",
+            "(check failed at 2026-10-24 11:00:46Z: connection refused)",
         ),
     ] {
         let text = Capture::human(&builder);

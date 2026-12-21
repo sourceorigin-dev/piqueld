@@ -59,13 +59,16 @@ environment context after deletion. Application events use
 Daemon settings are the installation's policy, which change while the daemon
 runs: retention, preview limits, reconciliation timing and the like. The
 configuration file keeps what the daemon needs before its database opens and
-facts about its host, such as listeners, credentials, DNS providers, ingress,
-build machines and the disk Git checkouts may take. Its `[settings]` table can
+facts about its host, such as listeners, credentials, ingress and the disk
+Git checkouts may take. Integrations, such as DNS providers and the build
+machine, are stored and the file pins them ([ADR
+0003](adr/0003-stored-integrations.md)). Its `[settings]` table can
 also pin daemon settings.
 
 `piqueld_core::settings` declares every daemon setting once, in its
 `settings!` macro, with its section, label, type, default, range, what it
-needs of the installation (a `Requirement`, such as a build machine) and doc
+needs of the installation (a `Requirement`, such as a build machine, which
+the daemon updates as one is connected or disconnected) and doc
 comment. A type implementing `SettingType` says which values it takes: whole
 numbers, switches or choices. The macro generates:
 

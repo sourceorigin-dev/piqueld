@@ -97,7 +97,7 @@ manifest branch's commit from the deployment input. Local snapshots and
 explicit commits bypass branch resolution.
 
 Images build through Docker Buildx: on the engine's own builder, which yields
-a local image ID, or, with a `[build]` machine, on its BuildKit daemon through
+a local image ID, or, with a build machine, on its BuildKit daemon through
 Buildx's `remote` driver, over TLS with the daemon's certificate verified
 against the system's certificate authorities, unless the daemon is on the
 host's loopback. That daemon pushes the image by digest to the
@@ -105,6 +105,21 @@ configured repository, the engine pulls it, and the source resolves to the
 repository digest, like an image source. A resolved Git source therefore holds
 either (`BuiltImage`), and only a pushed one can be pulled again when the
 engine has lost it.
+
+The build machine comes from `[build]`, else the one connected through the
+API (ADR 0003's precedence), and lives in a `BuildMachine` the Docker
+boundary and the API service share. A change checks both ports, registers
+the candidate in its own Buildx directory and verifies both services before
+storing and applying the pair. The same read-only checks run on request and
+before each build. Buildx must report a running remote node and the registry
+must answer `GET /v2/` without credentials. If Buildx cannot register a stored pair at startup,
+`BuildMachine` keeps the error. Each build then follows `build.unavailable`
+until the operator reconnects or disconnects the machine. A build reads it once, as it starts, and keeps that
+`RemoteBuilder` to its end, whose directory goes when its last user drops it.
+Cleanup records the Buildx registration ID before listing the repository.
+When it changes, even on reconnecting the same machine, cleanup stops
+starting deletions and discards the old registry's status. A deletion
+already in flight finishes against its original repository.
 Maintaining the active target during preparation does not replace the requested
 candidate or report it as successfully deployed.
 

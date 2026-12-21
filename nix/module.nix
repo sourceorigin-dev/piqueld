@@ -272,7 +272,7 @@ in
               type = lib.types.nullOr (lib.types.strMatching "(tls|tcp)://.+:[0-9]+");
               default = null;
               example = "tls://build.example.ts.net:1234";
-              description = "BuildKit daemon of a build machine that builds images instead of this host, as tls://host:port: over TLS, with a certificate for that host from an authority this host trusts, as the piqueld-builder module serves it. TLS doesn't say who connects, so only this host should be able to reach that port, as with a tailnet's access rules. tcp://host:port, without TLS, is only for a daemon on this host's loopback. Requires build.repository.";
+              description = "BuildKit daemon of a build machine that builds images instead of this host, as tls://host:port: over TLS, with a certificate for that host from an authority this host trusts, as the piqueld-builder module serves it. TLS doesn't say who connects, so only this host should be able to reach that port, as with a tailnet's access rules. tcp://host:port, without TLS, is only for a daemon on this host's loopback. Requires build.repository. Together they pin the build machine, which piquelctl builder connect and the API then can't change. When both are null, the build machine connected through the API applies, else images build on this host.";
             };
             build.repository = lib.mkOption {
               type = lib.types.nullOr lib.types.str;

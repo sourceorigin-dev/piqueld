@@ -691,7 +691,7 @@ impl DockerApi for BollardDocker {
             let metadata = directory.path().join("metadata.json");
             let builder = self.reachable_builder(build.unavailable, log).await?;
             let platform = self.platform().await?;
-            let mut command = if let Some(remote) = builder {
+            let mut command = if let Some(remote) = &builder {
                 let mut command = remote.docker();
                 command
                     .args(["buildx", "build"])
@@ -724,7 +724,9 @@ impl DockerApi for BollardDocker {
                 .map_err(BuildError::Digest)?;
             let provenance = piqueld_core::api::BuildProvenance {
                 platform,
-                builder: builder.map(|remote| remote.endpoint.clone()),
+                builder: builder
+                    .as_ref()
+                    .map(|remote| remote.remote().builder.clone()),
                 base_images: metadata.base_images(),
             };
             let Some(remote) = builder else {
@@ -782,24 +784,37 @@ impl DockerApi for BollardDocker {
             .await
     }
 
-    fn build_repository(&self) -> Option<&piqueld_core::build_machine::BuildRepository> {
-        self.builder
-            .as_ref()
-            .map(|builder| &builder.registry().repository)
+    fn registry_target(&self) -> Option<crate::RegistryTarget> {
+        let builder = self.builder.registered()?;
+        Some(crate::RegistryTarget {
+            repository: builder.remote().repository.clone(),
+            registration: builder.registration,
+        })
     }
 
     async fn pushed_images(
         &self,
         owner: &piqueld_core::InstanceId,
     ) -> Result<BTreeSet<piqueld_core::RepositoryDigest>, DockerError> {
-        Ok(self.build_registry()?.pushed_images(owner).await?)
+        Ok(self
+            .remote_builder()?
+            .registry()
+            .pushed_images(owner)
+            .await?)
     }
 
     async fn delete_pushed_image(
         &self,
+        target: &crate::RegistryTarget,
         image: &piqueld_core::RepositoryDigest,
     ) -> Result<(), DockerError> {
-        Ok(self.build_registry()?.delete(image).await?)
+        let builder = self.remote_builder()?;
+        if builder.registration != target.registration {
+            return Err(DockerError::Validation(
+                "delete an image after the build machine changed",
+            ));
+        }
+        Ok(builder.registry().delete(image).await?)
     }
     async fn prune_health_probes(
         &self,

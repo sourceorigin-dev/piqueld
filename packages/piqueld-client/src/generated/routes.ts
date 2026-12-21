@@ -64,6 +64,8 @@ export const routes = {
   authStatus: { method: "get", path: "/api/v1/auth/status" },
   /** `GET /api/v1/builds/{id}/logs` */
   buildLogs: { method: "get", path: "/api/v1/builds/{id}/logs" },
+  /** `GET /api/v1/system/build-machine` */
+  buildMachine: { method: "get", path: "/api/v1/system/build-machine" },
   /** `POST /api/v1/system/tunnel` */
   changeTunnel: { method: "post", path: "/api/v1/system/tunnel" },
   /** `POST /api/v1/system/builder/check` */
@@ -96,6 +98,8 @@ export const routes = {
   deleteApplication: { method: "delete", path: "/api/v1/applications/{id}" },
   /** `DELETE /api/v1/applications/{id}/secrets/{name}` */
   deleteApplicationSecret: { method: "delete", path: "/api/v1/applications/{id}/secrets/{name}" },
+  /** `DELETE /api/v1/system/build-machine` */
+  deleteBuildMachine: { method: "delete", path: "/api/v1/system/build-machine" },
   /** `DELETE /api/v1/system/dns/providers/{name}` */
   deleteDnsProvider: { method: "delete", path: "/api/v1/system/dns/providers/{name}" },
   /** `DELETE /api/v1/environments/{id}` */
@@ -212,6 +216,8 @@ export const routes = {
   publicDns: { method: "get", path: "/api/v1/system/public-dns" },
   /** `PUT /api/v1/applications/{id}/secrets/{name}` */
   putApplicationSecret: { method: "put", path: "/api/v1/applications/{id}/secrets/{name}" },
+  /** `PUT /api/v1/system/build-machine` */
+  putBuildMachine: { method: "put", path: "/api/v1/system/build-machine" },
   /** `PUT /api/v1/system/dns/providers/{name}` */
   putDnsProvider: { method: "put", path: "/api/v1/system/dns/providers/{name}" },
   /** `PUT /api/v1/notifications/destinations/{name}` */

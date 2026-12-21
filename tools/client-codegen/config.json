@@ -216,6 +216,16 @@
       "rustType": "piqueld_core::api::SshRepositoryRequest"
     },
     {
+      "schema": "Envelope_BuildMachine",
+      "name": "EnvelopeBuildMachine",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::BuildMachine>"
+    },
+    {
+      "schema": "RemoteBuild",
+      "name": "RemoteBuild",
+      "rustType": "piqueld_core::build_machine::RemoteBuild"
+    },
+    {
       "schema": "Envelope_TailscaleOverview",
       "name": "EnvelopeTailscaleOverview",
       "rustType": "piqueld_core::api::Envelope<piqueld_core::api::TailscaleOverview>"

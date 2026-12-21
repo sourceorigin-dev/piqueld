@@ -82,7 +82,7 @@ pub struct BollardDocker {
     /// Engine socket path, reused for raw service requests and `docker buildx build`.
     socket: Arc<str>,
     /// The build machine images build on; the engine builds them without one.
-    builder: Option<Arc<RemoteBuilder>>,
+    builder: BuildMachine,
 }
 
 mod driver;
@@ -93,9 +93,9 @@ pub use timeout::DockerTimeout;
 mod build_queue;
 pub use build_queue::BuildPriority;
 mod builder;
-pub use builder::{BuilderUnavailable, RegisterError, RemoteBuilder};
+pub use builder::{BuildMachine, BuilderUnavailable, ConnectError, RegisterError, RemoteBuilder};
 mod registry;
-pub use registry::{BuildRegistry, RegistryError};
+pub use registry::{BuildRegistry, RegistryError, RegistryTarget};
 mod configs;
 mod containers;
 pub use containers::{
@@ -498,8 +498,8 @@ pub trait DockerApi: Send + Sync + 'static {
         id: &piqueld_core::Sha256Digest,
     ) -> Result<(), DockerError>;
     /// The repository the build machine pushes images to, if images build
-    /// on one.
-    fn build_repository(&self) -> Option<&piqueld_core::build_machine::BuildRepository>;
+    /// on one now.
+    fn registry_target(&self) -> Option<RegistryTarget>;
     /// The images `owner`'s builds pushed to the build registry that are
     /// still there, found by the tags the build machine pushed them under.
     /// Listing them is how image cleanup checks the registry answers.
@@ -507,9 +507,13 @@ pub trait DockerApi: Send + Sync + 'static {
         &self,
         owner: &InstanceId,
     ) -> Result<BTreeSet<RepositoryDigest>, DockerError>;
-    /// Deletes `image`, which the build machine pushed, from the build registry by
-    /// digest. An image the registry doesn't have counts as deleted.
-    async fn delete_pushed_image(&self, image: &RepositoryDigest) -> Result<(), DockerError>;
+    /// Deletes `image` by digest while `target` is still registered.
+    /// An image the registry doesn't have counts as deleted.
+    async fn delete_pushed_image(
+        &self,
+        target: &RegistryTarget,
+        image: &RepositoryDigest,
+    ) -> Result<(), DockerError>;
     /// Removes `instance`'s `piqueld-probe` configs of other versions that no
     /// service mounts, such as those older daemons published.
     async fn prune_health_probes(&self, instance: &InstanceId) -> Result<(), DockerError>;

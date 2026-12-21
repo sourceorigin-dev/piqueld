@@ -202,8 +202,8 @@ impl<D: DockerApi> DockerApi for LimitedDocker<D> {
     ) -> Result<(), DockerError> {
         self.inner.remove_image(instance, id).await
     }
-    fn build_repository(&self) -> Option<&piqueld_core::build_machine::BuildRepository> {
-        self.inner.build_repository()
+    fn registry_target(&self) -> Option<crate::RegistryTarget> {
+        self.inner.registry_target()
     }
     async fn pushed_images(
         &self,
@@ -213,9 +213,10 @@ impl<D: DockerApi> DockerApi for LimitedDocker<D> {
     }
     async fn delete_pushed_image(
         &self,
+        target: &crate::RegistryTarget,
         image: &piqueld_core::RepositoryDigest,
     ) -> Result<(), DockerError> {
-        self.inner.delete_pushed_image(image).await
+        self.inner.delete_pushed_image(target, image).await
     }
     async fn prune_health_probes(
         &self,

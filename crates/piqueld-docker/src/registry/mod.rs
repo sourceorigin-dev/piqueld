@@ -10,9 +10,10 @@
 //! HEAD   https://registry.example.ts.net:5000/v2/piqueld/manifests/<instance ID>.<UUIDv7>
 //! DELETE https://registry.example.ts.net:5000/v2/piqueld/manifests/sha256:<64 hex>
 //! ```
+use crate::builder::ProbeError;
 use crate::cause::ReachCause;
 use piqueld_core::{InstanceId, RepositoryDigest, Sha256Digest, build_machine::BuildRepository};
-use reqwest::{RequestBuilder, Response, StatusCode, header};
+use reqwest::{RequestBuilder, Response, StatusCode, header, redirect::Policy};
 use std::{
     collections::{BTreeMap, BTreeSet},
     time::Duration,
@@ -93,6 +94,15 @@ impl RegistryError {
     }
 }
 
+/// The repository and Buildx registration a cleanup pass started with.
+#[derive(Debug, PartialEq, Eq)]
+pub struct RegistryTarget {
+    /// Where this registration pushes images.
+    pub repository: BuildRepository,
+    /// The UUID of the registration's directory.
+    pub(crate) registration: uuid::Uuid,
+}
+
 /// The build registry's repository, `build.repository`, and a client of the
 /// registry.
 #[derive(Debug)]
@@ -127,6 +137,17 @@ impl BuildRegistry {
     /// Returns why the HTTP client could not be created.
     pub(crate) fn new(repository: BuildRepository) -> reqwest::Result<Self> {
         let client = reqwest::Client::builder()
+            .redirect(Policy::custom(|attempt| {
+                if attempt
+                    .previous()
+                    .first()
+                    .is_some_and(|url| url.path() == "/v2/")
+                {
+                    attempt.stop()
+                } else {
+                    Policy::default().redirect(attempt)
+                }
+            }))
             .connect_timeout(Self::CONNECT_TIMEOUT)
             .timeout(Self::REQUEST_TIMEOUT)
             .build()?;
@@ -135,6 +156,43 @@ impl BuildRegistry {
             client,
             digests: parking_lot::Mutex::default(),
         })
+    }
+
+    /// Checks anonymous access to the registry API without reading any images.
+    /// Accepts the Docker API version header or the usual empty JSON object.
+    pub(crate) async fn check(&self) -> Result<(), ProbeError> {
+        let mut response = self
+            .client
+            .get(format!("{}/v2/", self.base()))
+            .send()
+            .await?;
+        match response.status() {
+            StatusCode::OK => {}
+            status @ (StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) => {
+                return Err(ProbeError::Denied(status));
+            }
+            status => return Err(ProbeError::Status(status)),
+        }
+        if let Some(version) = response.headers().get("docker-distribution-api-version") {
+            return if version == "registry/2.0" {
+                Ok(())
+            } else {
+                Err(ProbeError::InvalidRegistry)
+            };
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await? {
+            if body.len() + chunk.len() > 1024 {
+                return Err(ProbeError::InvalidRegistry);
+            }
+            body.extend_from_slice(&chunk);
+        }
+        if matches!(serde_json::from_slice(&body), Ok(serde_json::Value::Object(map)) if map.is_empty())
+        {
+            Ok(())
+        } else {
+            Err(ProbeError::InvalidRegistry)
+        }
     }
 
     /// A new tag for an image `owner` pushes, `<owner>.<UUIDv7>`: unique, so

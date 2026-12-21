@@ -4,9 +4,9 @@ use piqueld_core::build_machine::{BuildRepository, BuilderEndpoint, RemoteBuild}
 use serde::Deserialize;
 use std::num::NonZeroU8;
 
-/// The `[build]` table. Images build on this host's Docker Engine unless it
-/// names a build machine. Its schema is that of its TOML form,
-/// `RawBuildConfig`.
+/// The `[build]` table. Images build on this host's Docker Engine unless it,
+/// or the build machine connected through the API, names a build machine.
+/// Its schema is that of its TOML form, `RawBuildConfig`.
 ///
 /// ```toml
 /// [build]
@@ -19,7 +19,7 @@ use std::num::NonZeroU8;
 pub struct BuildConfig {
     /// The value `[build] parallel` pins `build.parallel` to, if set.
     pub parallel: Option<NonZeroU8>,
-    /// The build machine images build on, if any.
+    /// The build machine the file pins, if any.
     pub remote: Option<RemoteBuild>,
 }
 
@@ -29,8 +29,10 @@ pub struct BuildConfig {
 /// piqueld still checks repositories out here, and sends each build to the
 /// machine's `BuildKit` daemon, which pushes the image to a registry
 /// this host's Docker Engine pulls it from. Set `builder` and `repository`
-/// together, or neither: without them, images build on this host's Docker
-/// Engine.
+/// together, or neither. Together they pin the build machine, which
+/// `piquelctl builder connect` and the API then can't change. Without
+/// them, the build machine connected through the API applies, else images build on
+/// this host's Docker Engine.
 #[derive(Default, Deserialize, utoipa::ToSchema)]
 #[serde(default, deny_unknown_fields)]
 struct RawBuildConfig {
@@ -62,21 +64,15 @@ struct RawBuildConfig {
 }
 
 impl TryFrom<RawBuildConfig> for BuildConfig {
-    type Error = &'static str;
+    type Error = String;
     fn try_from(raw: RawBuildConfig) -> Result<Self, Self::Error> {
         let remote = match (raw.builder, raw.repository) {
             (None, None) => None,
-            (Some(builder), Some(_)) if !builder.is_private() => {
-                return Err(
-                    "build.builder must be tls://host:port: tcp:// is not encrypted, so it is only for a loopback address",
-                );
+            (Some(builder), Some(repository)) => {
+                Some(RemoteBuild::new(builder, repository).map_err(|error| error.to_string())?)
             }
-            (Some(builder), Some(repository)) => Some(RemoteBuild {
-                builder,
-                repository,
-            }),
-            (Some(_), None) => return Err("build.builder requires build.repository"),
-            (None, Some(_)) => return Err("build.repository requires build.builder"),
+            (Some(_), None) => return Err("build.builder requires build.repository".to_owned()),
+            (None, Some(_)) => return Err("build.repository requires build.builder".to_owned()),
         };
         Ok(Self {
             parallel: raw.parallel,

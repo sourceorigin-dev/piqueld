@@ -174,14 +174,19 @@ impl SettingType for Channel {
 /// refuses to change the setting.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Requirement {
-    /// A build machine, `build.builder`.
+    /// A connected or configured build machine.
     BuildMachine,
+}
+
+impl Requirement {
+    /// Every requirement.
+    pub const ALL: [Self; 1] = [Self::BuildMachine];
 }
 
 impl std::fmt::Display for Requirement {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::BuildMachine => "a build machine, build.builder",
+            Self::BuildMachine => "a build machine",
         })
     }
 }
@@ -406,11 +411,12 @@ settings! {
         /// configuration file can pin it under `[settings.build]` or as
         /// `parallel` under `[build]`, but not both.
         parallel("Builds at once"): u8 = 1, from 1 to 255;
-        /// What a deployment that has to build does while the build machine
-        /// or its registry can't be reached: `fail`, the default, fails it with
-        /// `builder_unavailable`, and `local` builds on this host's Docker Engine
-        /// instead, where a build competes with the applications the host runs.
-        unavailable("While the build machine is unreachable"): WhenUnavailable
+        /// What happens when Buildx cannot register the saved build machine
+        /// or the `BuildKit` node or registry fails its check. The default,
+        /// `fail`, fails deployments that need a build with `builder_unavailable`.
+        /// With `local`, builds run on this host's Docker Engine and compete
+        /// with the applications it runs.
+        unavailable("While the build machine is unavailable"): WhenUnavailable
             = WhenUnavailable::Fail, needs BuildMachine;
     }
 

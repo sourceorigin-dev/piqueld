@@ -32,9 +32,9 @@ can be on the build machine, on another machine, or any registry that meets
   [Limit who reaches them](#limit-who-reaches-them) with your tailnet's access
   rules. Both also listen on their machine's loopback, so every local user of
   those machines can reach them too.
-- Checking the build machine needs the `system:operate`
-  [permission](../accounts/permissions.md#grants), and changing
-  `build.unavailable` needs `settings:manage`.
+- Connecting the build machine and changing `build.unavailable` need the
+  `settings:manage` [permission](../accounts/permissions.md#grants), and
+  checking it needs `system:operate`.
 - Build only repositories you trust. A build step can reach BuildKit itself,
   the registry, and whatever else listens on the build machine's addresses
   other than its loopback.
@@ -215,11 +215,30 @@ tailnet with the host's firewall.
 
 ## Point the host at them
 
-Name BuildKit and the build registry in the host's [daemon
-configuration](../reference/configuration.md#build-machine), by their tailnet
-names. `builder` starts with `tls://` and gives the build machine's full
-tailnet name, which its certificate is for. `repository` is a repository on
-the registry, such as `piqueld`. On NixOS:
+Connect BuildKit and the build registry by their tailnet names. `builder`
+starts with `tls://` and gives the build machine's full tailnet name, which
+its certificate is for. `repository` is a repository on the registry, such as
+`piqueld`. Give each piqueld installation its own repository.
+
+Run on your machine:
+
+```console
+piquelctl builder connect --builder tls://build.example.ts.net:1234 \
+  --repository registry.example.ts.net:5000/piqueld
+```
+
+It needs the `settings:manage`
+[permission](../accounts/permissions.md#grants). piqueld checks the BuildKit node and the registry API
+[before saving the pair](#check-that-it-works). If either check fails,
+`build_machine_check_failed` names the service and the previous connection
+stays in use. Builds that start afterwards run on the build machine, without
+a restart.
+
+### Pin it in the configuration file
+
+On a declarative host, such as NixOS, name them in the host's [daemon
+configuration](../reference/configuration.md#build-machine) instead. The file
+then decides, and `piquelctl` can't change it. On NixOS:
 
 ```nix
 services.piqueld.settings.build = {
@@ -244,11 +263,34 @@ restart it:
 sudo systemctl restart piqueld
 ```
 
-Give each piqueld installation its own repository.
+Set both or neither. Without them, the build machine connected with
+`piquelctl` applies, else images build on the host.
+
+## Change or disconnect it
+
+Connect again with the new BuildKit daemon or registry. Builds already running finish where they started,
+and a refused change keeps the build machine in use.
+
+To build on the host again, run:
+
+```console
+piquelctl builder disconnect
+```
+
+Images already pushed stay in the old registry, and deployments that use them
+keep running: the host still has them. [Image
+cleanup](../reference/configuration.md#cleaning-up-the-registry) only cleans
+the registry in use, so delete the old repository yourself once nothing needs
+it. While the configuration file pins a build machine, disconnecting only
+removes the one saved through `piquelctl`.
+
+`piquelctl builder status` shows the build machine in use, where it comes
+from (`configured` for the file, `changed` for one connected through the API,
+`default` for builds on the host), and its latest check.
 
 ## Check that it works
 
-On the host, check that BuildKit and the registry accept connections:
+On the host, check the BuildKit node and the registry API.
 
 ```console
 $ piquelctl builder check
@@ -258,8 +300,15 @@ Build machine: reachable at 2026-11-18 21:04:12Z
 In the dashboard, the top of the **Builds** page shows the build machine, and
 **Check now** checks it again.
 
-Then build an application again, with **Rebuild** on its page in the dashboard,
-or with `piquelctl`:
+When you connect, run a check or start a build, piqueld asks Buildx to
+inspect the remote node and sends `GET /v2/` to the registry. Buildx must
+report a running node and the registry must answer without credentials.
+The host verifies both TLS certificates for remote services.
+
+The check creates no images. To confirm that the build machine can push to
+the repository and the host can pull from it, rebuild an application.
+Select **Rebuild** on its page in the dashboard or run this command on
+your machine.
 
 ```console
 piquelctl app deploy welcome --rebuild
@@ -278,7 +327,7 @@ that only changes a secret.
 A deployment that has to build fails with `builder_unavailable`, as it does
 while the registry is off. Deploy it again once both are back, or build on
 the host instead, where builds compete with your applications: set **While
-the build machine is unreachable** to `local` on the **Resources** tab of
+the build machine is unavailable** to `local` on the **Resources** tab of
 the dashboard's **Settings** page, or run on your machine:
 
 ```console
@@ -286,7 +335,9 @@ piquelctl settings set build.unavailable local
 ```
 
 It applies to the next build, without a restart; set it back to `fail` once
-the build machine is back. `build.unavailable` is a
+the build machine is back. It only applies while a build machine is
+connected: once you disconnect it, builds run on the host anyway, and the
+saved value applies again when you connect one. `build.unavailable` is a
 [daemon setting](../operations/settings.md): the configuration file can
 [pin it](../operations/settings.md#pin-a-setting-in-the-configuration-file)
 instead, and then only a change to the file changes it.
@@ -296,20 +347,31 @@ so it needs the registry to be reachable, wherever it runs.
 
 ## Troubleshooting
 
+- **Connecting fails with `build_machine_check_failed`.** The message names
+  the service that failed its check, BuildKit or the registry. Follow the entry
+  for it below, then connect again. Nothing was saved, and the build machine
+  in use, if any, stays.
+- **`piquelctl builder connect` fails with `integration_pinned`.** The
+  host's configuration file sets `[build] builder` and `repository`: change
+  them there, or remove both to manage the build machine with `piquelctl`.
+- **The Overview or `piquelctl doctor` says the build machine could not be
+  registered with Buildx.** The daemon couldn't register the saved build
+  machine when it started, such as when the host's `docker` lacks the Buildx
+  plugin or certificate authorities. Deployments that need a build fail
+  unless you set `build.unavailable` to `local`. Check the daemon log,
+  fix the cause and connect the build machine again.
 - **The daemon doesn't start, or the NixOS rebuild fails, with
   `build.builder must be tls://host:port`.** `builder` starts with `tcp://`,
   which sends builds without TLS and is only accepted for a BuildKit daemon
   on the host's own loopback. Serve BuildKit over TLS on the build machine,
   as in [Set up the build machine](#set-up-the-build-machine), then change
   `builder` to `tls://` on the host.
-- **`piquelctl builder check` says the build machine's BuildKit daemon is
-  unreachable.** Check that BuildKit runs, with `systemctl status buildkitd`
+- **`piquelctl builder check` reports a failed BuildKit check.**
+  Check that BuildKit runs, with `systemctl status buildkitd`
   on NixOS, that `tailscale serve status` on the build machine lists port
   1234, and that your access rules let the host reach it.
-- **A build waits about 20 seconds, then fails with `context deadline
-  exceeded`, while `piquelctl builder check` says the build machine is
-  reachable.** The host connects to BuildKit's port, but TLS fails. Check it
-  from the host:
+- **Buildx finds no running node even though the port is open.** Check
+  that the port serves BuildKit and that TLS works from the host.
 
   ```console
   openssl s_client -connect build.example.ts.net:1234 \
@@ -323,7 +385,9 @@ so it needs the registry to be reachable, wherever it runs.
   tailnet has no HTTPS certificates enabled. The first build on a new build
   machine can also time out while Tailscale gets its certificate, which may
   take up to a minute: build again.
-- **`piquelctl builder check` says the build registry is unreachable.** Check
+- **The registry check fails.** A 401 or 403 means the host lacks
+  anonymous access. A redirect or a login page can mean the address points
+  to a web interface. Use the registry API address instead. Check
   that the machine running the registry is on, with `tailscale status` on the
   host, then that it answers, as the next entry says.
 - **The build fails to push, or the host fails to pull.** The build machine

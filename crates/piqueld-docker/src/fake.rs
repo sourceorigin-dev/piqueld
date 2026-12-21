@@ -739,10 +739,10 @@ impl DockerApi for FakeDocker {
             return Err(DockerError::Validation("find the build context"));
         }
         if self.builder_unavailable.load(Ordering::SeqCst) {
-            return Err(crate::BuilderUnavailable {
-                part: crate::builder::BuildPart::BuildKit,
+            return Err(crate::BuilderUnavailable::Failed {
+                part: piqueld_core::build_machine::BuildMachinePart::Buildkit,
                 address: "build.example.ts.net:1234".into(),
-                source: std::io::ErrorKind::ConnectionRefused.into(),
+                source: std::io::Error::from(std::io::ErrorKind::ConnectionRefused).into(),
             }
             .into());
         }
@@ -879,8 +879,11 @@ impl DockerApi for FakeDocker {
         Ok(self.local_images.lock().await.clone())
     }
 
-    fn build_repository(&self) -> Option<&piqueld_core::build_machine::BuildRepository> {
-        self.build_repository.as_ref()
+    fn registry_target(&self) -> Option<crate::RegistryTarget> {
+        Some(crate::RegistryTarget {
+            repository: self.build_repository.clone()?,
+            registration: uuid::Uuid::nil(),
+        })
     }
 
     /// The images of `owner`'s tags, as the real registry client finds them.
@@ -904,6 +907,7 @@ impl DockerApi for FakeDocker {
     /// another repository is refused, as by the real registry client.
     async fn delete_pushed_image(
         &self,
+        _target: &crate::RegistryTarget,
         image: &piqueld_core::RepositoryDigest,
     ) -> Result<(), DockerError> {
         self.reach_registry()?;

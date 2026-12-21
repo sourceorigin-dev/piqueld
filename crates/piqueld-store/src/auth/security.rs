@@ -46,6 +46,10 @@ pub enum SecurityEvent {
     /// A host Git reaches over SSH was saved or removed, which changes the
     /// key piqueld signs in with there or the host keys it trusts.
     SshHostChanged,
+    /// The build machine was connected, changed or disconnected, which
+    /// changes where builds, with their build arguments, run and where
+    /// the images this host runs come from.
+    BuildMachineChanged,
     /// A stored address was changed or cleared: the dashboard's, which
     /// changes the origin passkeys bind to, the MCP endpoint's, which
     /// changes where agents on the internet sign in, or the public
@@ -55,7 +59,7 @@ pub enum SecurityEvent {
 
 impl SecurityEvent {
     /// Every security event.
-    const ALL: [Self; 16] = [
+    const ALL: [Self; 17] = [
         Self::AdminGranted,
         Self::PrivilegedToken,
         Self::DenialBurst,
@@ -71,6 +75,7 @@ impl SecurityEvent {
         Self::TailnetNodeChanged,
         Self::TailnetServicesChanged,
         Self::SshHostChanged,
+        Self::BuildMachineChanged,
         Self::AddressesChanged,
     ];
 
@@ -93,6 +98,7 @@ impl SecurityEvent {
             Self::TailnetNodeChanged => EventKind::TailnetNodeChanged,
             Self::TailnetServicesChanged => EventKind::TailnetServicesChanged,
             Self::SshHostChanged => EventKind::SshHostChanged,
+            Self::BuildMachineChanged => EventKind::BuildMachineChanged,
             Self::AddressesChanged => EventKind::AddressesChanged,
         }
     }

@@ -7,6 +7,7 @@ mod addresses;
 mod agents;
 mod analytics;
 mod auth;
+mod builder;
 mod cli;
 mod commands;
 mod deployments;

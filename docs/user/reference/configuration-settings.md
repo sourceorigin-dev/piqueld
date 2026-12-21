@@ -76,7 +76,7 @@ API listeners and state directories.
 
 Type: table. Optional.
 
-Daemon settings this file pins, by section: `retention.event_days` is `event_days` under `[settings.retention]`. The API, `piquelctl settings` and the dashboard show a pinned setting as set in the configuration file, and can't change it; one the file omits takes the value set through the API, else its default. TOML has no null, so a setting such as `auth.max_token_days` can only be pinned to a number. Each value is checked as the API checks a change: an unknown section or setting, a value it doesn't take, or one needing what the installation lacks, such as `build.unavailable` without a build machine, fails the file.
+Daemon settings this file pins, by section: `retention.event_days` is `event_days` under `[settings.retention]`. The API, `piquelctl settings` and the dashboard show a pinned setting as set in the configuration file, and can't change it; one the file omits takes the value set through the API, else its default. TOML has no null, so a setting such as `auth.max_token_days` can only be pinned to a number. An unknown section or setting, or a value the setting doesn't take, fails the file. You can pin `build.unavailable` before connecting a build machine. It applies once you connect one.
 
 ### `tailscale`
 
@@ -110,7 +110,7 @@ The website's canonical origin, such as `https://piqueld.example.com`. Passkeys 
 
 Where images build.
 
-A build machine builds this installation's images instead of this host. piqueld still checks repositories out here, and sends each build to the machine's `BuildKit` daemon, which pushes the image to a registry this host's Docker Engine pulls it from. Set `builder` and `repository` together, or neither: without them, images build on this host's Docker Engine.
+A build machine builds this installation's images instead of this host. piqueld still checks repositories out here, and sends each build to the machine's `BuildKit` daemon, which pushes the image to a registry this host's Docker Engine pulls it from. Set `builder` and `repository` together, or neither. Together they pin the build machine, which `piquelctl builder connect` and the API then can't change. Without them, the build machine connected through the API applies, else images build on this host's Docker Engine.
 
 ### `build.builder`
 
@@ -600,7 +600,7 @@ How many images build at once, on this host or the build machine. Further builds
 
 Type: `"fail"` or `"local"`. Default: `"fail"`.
 
-What a deployment that has to build does while the build machine or its registry can't be reached: `fail`, the default, fails it with `builder_unavailable`, and `local` builds on this host's Docker Engine instead, where a build competes with the applications the host runs.
+What happens when Buildx cannot register the saved build machine or the `BuildKit` node or registry fails its check. The default, `fail`, fails deployments that need a build with `builder_unavailable`. With `local`, builds run on this host's Docker Engine and compete with the applications it runs.
 
 ## `[settings.build_history]` table
 

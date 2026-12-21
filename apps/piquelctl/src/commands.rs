@@ -1,8 +1,8 @@
 //! Connected command implementations plus shared application lookup and operation waiting.
 use crate::{
     cli::{
-        AppCommand, ApplyArgs, BuildCommand, BuilderCommand, Cli, Command, DeleteArgs,
-        ManifestArgs, OperationArgs, UpdateCommand, expected_generation,
+        AppCommand, ApplyArgs, BuildCommand, Cli, Command, DeleteArgs, ManifestArgs, OperationArgs,
+        UpdateCommand, expected_generation,
     },
     environments,
     error::{CliError, ErrorKind, Result},
@@ -78,9 +78,7 @@ impl Cli {
             Command::Addresses { command } => command.run(client, console).await,
             Command::Tailnet { command } => command.run(client, console).await,
             Command::SshRepositories { command } => command.run(client, console).await,
-            Command::Builder {
-                command: BuilderCommand::Check,
-            } => check_builder(client, console).await,
+            Command::Builder { command } => command.run(client, console).await,
             Command::Update { command } => update(client, console, command).await,
             Command::App { command } => self.app(client, console, command).await,
             Command::Env { command } => command.run(self, client, console).await,
@@ -434,21 +432,6 @@ async fn run_update(client: &Client, console: &mut Console, requested: UpdateSta
             run.message.unwrap_or_else(|| "the update failed".into()),
         )),
         None => Ok(()),
-    }
-}
-
-/// Checks the build machine now and prints it, failing like a deployment
-/// that needs it when it is unreachable.
-async fn check_builder(client: &Client, console: &mut Console) -> Result<()> {
-    let check = client.check_builder().await?;
-    console.emit(&check)?;
-    if check.reachable {
-        Ok(())
-    } else {
-        Err(CliError::new(
-            ErrorKind::Unhealthy,
-            "the build machine or its registry is unreachable; start it, then check again",
-        ))
     }
 }
 

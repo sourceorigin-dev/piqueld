@@ -10,7 +10,7 @@ use piqueld_core::api::{
     CheckAction, CheckState, PublicIngressStatus, SettingSource, SystemCheck, SystemCheckId,
     SystemChecks, TailnetStatus,
 };
-use piqueld_core::build_machine::WhenUnavailable;
+use piqueld_core::build_machine::{BuildMachinePart, WhenUnavailable};
 use piqueld_core::github::GithubPush;
 use piqueld_core::tailnet::BackendState;
 use std::{os::unix::fs::MetadataExt, path::PathBuf, time::Duration};
@@ -606,16 +606,35 @@ impl ApplicationService {
     /// Reports the build machine's latest check: pending before the first,
     /// ready when it answered, and when it didn't, blocked if
     /// `build.unavailable` fails deployments or degraded if they build on
-    /// this host instead.
+    /// this host instead, with the next step for the part that didn't
+    /// answer or a failed Buildx registration.
     fn builder_check(&self) -> SystemCheck {
         let check =
             |state, message: String| SystemCheck::new(SystemCheckId::Builder, state, message);
-        let Some(builder) = &self.builder else {
-            return check(
-                CheckState::Unconfigured,
-                "no build machine is set up, so images build on this host's Docker Engine"
-                    .to_owned(),
-            );
+        let unavailable = |reason: String| {
+            let (state, effect) = match self.store.settings().build.unavailable {
+                WhenUnavailable::Fail => (CheckState::Blocked, "deployments that build fail"),
+                WhenUnavailable::Local => (
+                    CheckState::Degraded,
+                    "deployments build on this host instead",
+                ),
+            };
+            check(state, format!("{reason}, so {effect}"))
+        };
+        let builder = match self.build_machine.current() {
+            Ok(Some(builder)) => builder,
+            Ok(None) => {
+                return check(
+                    CheckState::Unconfigured,
+                    "no build machine is set up, so images build on this host's Docker Engine"
+                        .to_owned(),
+                );
+            }
+            Err(error) => {
+                return unavailable(error.to_string()).next_step(
+                    "Check the daemon log, then reconnect with `piquelctl builder connect`.",
+                );
+            }
         };
         let status = builder.status();
         let again = CheckAction::Command {
@@ -640,24 +659,22 @@ impl ApplicationService {
                 ),
             ),
             Some(last) => {
-                let (state, effect) = match self.store.settings().build.unavailable {
-                    WhenUnavailable::Fail => (CheckState::Blocked, "deployments that build fail"),
-                    WhenUnavailable::Local => (
-                        CheckState::Degraded,
-                        "deployments build on this host instead",
-                    ),
-                };
-                check(
-                    state,
-                    format!(
-                        "{}: {}, so {effect}",
-                        status.endpoint,
-                        last.message.as_deref().unwrap_or("did not answer")
-                    ),
-                )
-                .next_step(
-                    "Start the build machine or its registry, then run `piquelctl builder check`.",
-                )
+                unavailable(format!(
+                    "{}: {}",
+                    status.endpoint,
+                    last.message.as_deref().unwrap_or("did not answer")
+                ))
+                .next_step(match last.failed {
+                    Some(BuildMachinePart::Buildkit) => {
+                        "Check that BuildKit is running and this host trusts its certificate, then run `piquelctl builder check`."
+                    }
+                    Some(BuildMachinePart::Registry) => {
+                        "Check that this host can reach the registry’s /v2/ API without signing in, then run `piquelctl builder check`."
+                    }
+                    None => {
+                        "Start the build machine or its registry, then run `piquelctl builder check`."
+                    }
+                })
                 .action(again)
             }
         }

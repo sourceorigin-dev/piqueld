@@ -69,14 +69,36 @@ pub struct BuilderStatus {
 /// One check of a build machine's `BuildKit` daemon and its build registry.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct BuilderCheck {
-    /// Whether both accepted a connection.
+    /// Whether Buildx found a running node and the registry API check passed.
     pub reachable: bool,
     /// When it was checked, in Unix milliseconds.
     pub checked_at_ms: i64,
-    /// Which did not answer and why, such as
+    /// What failed and why, such as
     /// `build registry: no answer within 5 seconds`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// Which service failed its check, if any. Absent from older daemons.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<crate::build_machine::BuildMachinePart>,
+}
+
+/// The build machine images build on, and where it is set: the
+/// configuration file's `[build]`, the one connected through the API, or
+/// none, so images build on this host's Docker Engine.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct BuildMachine {
+    /// Where the build machine in use is set: `configured` while
+    /// `[build] builder` and `repository` pin it, `changed` when one is
+    /// connected through the API, `default` while images build on this host.
+    pub source: SettingSource,
+    /// Whether one is connected through the API, in use or not: the
+    /// configuration file's overrides it.
+    pub stored: bool,
+    /// The build machine in use and its latest check; absent while images
+    /// build on this host, or while a stored one could not be registered at
+    /// startup: the daemon log says why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<BuilderStatus>,
 }
 
 /// How large a snapshot `piquelctl preview deploy --local` uploads may be,
