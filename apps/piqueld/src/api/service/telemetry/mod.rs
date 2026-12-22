@@ -184,9 +184,8 @@ impl ApplicationService {
     /// Export state of the configured endpoint and of the receivers of
     /// `readable` applications, named.
     pub(super) async fn telemetry_status(&self, readable: &Scope) -> TelemetryStatus {
-        let mut status = self.telemetry.status();
         let mut destinations = Vec::new();
-        for mut destination in status.destinations {
+        for mut destination in self.telemetry.destinations() {
             if let Some(receiver) = &mut destination.receiver {
                 let Ok(stored) = self.store.get(&receiver.environment_id).await else {
                     continue;
@@ -199,9 +198,10 @@ impl ApplicationService {
             }
             destinations.push(destination);
         }
-        status.destinations = destinations;
-        status.containers = self.store.settings().telemetry.containers;
-        status
+        TelemetryStatus {
+            destinations,
+            containers: self.store.settings().telemetry.containers,
+        }
     }
 
     /// Records whether export to `receiver`'s receiving service, or the

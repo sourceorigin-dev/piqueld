@@ -418,7 +418,6 @@ OpenTelemetry Collector or Grafana Alloy:
 [telemetry]
 endpoint = "https://otel.example.com:4317" # or "http://host:4317", "unix:///run/otel/otlp.sock"
 headers_file = "otlp-headers"              # optional
-containers = true                          # pins container export on
 ```
 
 Without an endpoint, nothing is exported there; an application can still
@@ -465,14 +464,17 @@ failure code. Events of an operation or action link to its span. Failures are
 
 ### Container telemetry
 
-With `containers = true`, the default, piqueld also exports the output and
+By default, piqueld also exports the output and
 resource usage of every container it runs: the tasks of manifest services, job
 runs, and its own ingress containers (the gateway, the apps node joining the
 tailnet, and `cloudflared`). piqueld is their only observer, so a collector
 needs neither the Docker socket nor host mounts, and manifests still cannot
-mount either. Omit `containers` to change [`telemetry.containers`](../../user/reference/daemon-settings.md#telemetrycontainers)
-while the daemon runs. Setting it to `false` in the file pins container export
-off and leaves the daemon's own telemetry on.
+mount either.
+
+Change [`telemetry.containers`](../../user/reference/daemon-settings.md#telemetrycontainers)
+while the daemon runs to stop or resume container export. The daemon keeps
+exporting its own telemetry either way. Setting `containers` under `[telemetry]`
+pins the switch to that value, even when it matches the default.
 
 Container telemetry goes to [receiving services](#receiving-telemetry-in-an-application)
 too. Without an endpoint, it is exported only while some environment
@@ -504,8 +506,8 @@ Delivery is at least once across daemon restarts: every 10 seconds, piqueld
 saves the last line of each container that was sent, or dropped as described
 below, and resumes from there, so lines sent just before a restart may be sent
 again, but none still queued or written while piqueld was down are missed, as
-long as Docker still has them. When export is first enabled, or enabled again
-after `containers = false`, it starts from the present. Within one run, lines
+long as Docker still has them. When container export starts or resumes
+after being switched off, it starts from the present. Within one run, lines
 are dropped like any other record when the queue is full or the collector fails.
 
 **Metrics**, polled every 30 seconds with one-shot Docker stats for every running

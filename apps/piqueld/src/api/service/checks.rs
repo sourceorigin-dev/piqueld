@@ -671,8 +671,7 @@ impl ApplicationService {
             |state, message: String| SystemCheck::new(SystemCheckId::Telemetry, state, message);
         let Some(destination) = self
             .telemetry
-            .status()
-            .destinations
+            .destinations()
             .into_iter()
             .find(|destination| destination.receiver.is_none())
         else {
