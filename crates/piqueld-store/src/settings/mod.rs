@@ -214,10 +214,7 @@ impl Store {
                 spec.default_value()
             )
         };
-        if spec.key == "telemetry.containers"
-            && before == Value::Bool(false)
-            && value.as_ref() != Some(&before)
-        {
+        if spec.key == "telemetry.containers" && value == Some(Value::Bool(false)) {
             Self::clear_container_cursors_on(&mut tx).await?;
         }
         let appended = author
