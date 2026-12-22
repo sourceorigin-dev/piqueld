@@ -13,33 +13,22 @@ use tonic::metadata::{AsciiMetadataKey, AsciiMetadataValue, MetadataMap};
 /// [telemetry]
 /// endpoint = "https://otel.example.com:4317" # or "http://…", "unix:///run/otel/otlp.sock"
 /// headers_file = "otlp-headers"              # optional, one `name: value` per line
-/// containers = true                          # container logs and resource usage
+/// containers = false                         # pins the `telemetry.containers` setting
 /// ```
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
 #[serde(try_from = "RawTelemetryConfig")]
 pub struct TelemetryConfig {
     /// OTLP/gRPC collector receiving every signal.
     pub endpoint: Option<OtlpEndpoint>,
     /// gRPC metadata sent with every export, such as a collector token.
     pub headers: Option<Credential>,
-    /// Whether the output and resource usage of every container piqueld
-    /// runs are exported too.
-    pub containers: bool,
-}
-
-impl Default for TelemetryConfig {
-    fn default() -> Self {
-        Self {
-            endpoint: None,
-            headers: None,
-            containers: true,
-        }
-    }
+    /// The value `containers` pins `telemetry.containers` to, if set.
+    pub containers: Option<bool>,
 }
 
 /// Export of the daemon's traces, metrics and logs
 /// over OTLP/gRPC to a collector. Export is off until `endpoint` is set.
-#[derive(Deserialize, utoipa::ToSchema)]
+#[derive(Default, Deserialize, utoipa::ToSchema)]
 #[serde(default, deny_unknown_fields)]
 struct RawTelemetryConfig {
     /// The OTLP/gRPC collector receiving every signal:
@@ -50,19 +39,12 @@ struct RawTelemetryConfig {
     /// gRPC metadata sent with every export, such as a collector token, one
     /// `name: value` per line. Requires `endpoint`.
     headers_file: Option<CredentialFile>,
-    /// Also export the output and resource usage of every container piqueld
-    /// runs.
-    containers: bool,
-}
-
-impl Default for RawTelemetryConfig {
-    fn default() -> Self {
-        Self {
-            endpoint: None,
-            headers_file: None,
-            containers: TelemetryConfig::default().containers,
-        }
-    }
+    /// Pins the daemon setting `telemetry.containers`, whether the output
+    /// and resource usage of every container piqueld runs are exported too,
+    /// as `[settings.telemetry]` would, even when `false`. The daemon refuses
+    /// a configuration that sets both. Omit it to change it from the
+    /// dashboard or with `piquelctl settings`.
+    containers: Option<bool>,
 }
 
 impl TryFrom<RawTelemetryConfig> for TelemetryConfig {

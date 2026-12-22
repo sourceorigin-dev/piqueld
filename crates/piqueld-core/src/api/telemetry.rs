@@ -13,8 +13,8 @@ pub struct TelemetryStatus {
     /// `system:read`, then the receiving service of each granted environment
     /// the caller can read.
     pub destinations: Vec<TelemetryDestinationStatus>,
-    /// Whether the logs and resource usage of the containers piqueld runs are
-    /// exported along with the daemon's own telemetry.
+    /// Whether container log and resource usage collection is enabled.
+    /// Queued records may still be delivered after collection stops.
     #[serde(default)]
     pub containers: bool,
 }
@@ -26,7 +26,7 @@ impl TelemetryStatus {
         if self.containers {
             "daemon traces, metrics and logs; container logs and resource usage"
         } else {
-            "daemon traces, metrics and logs"
+            "daemon traces, metrics and logs. Container collection off. Queued records may still arrive."
         }
     }
 }

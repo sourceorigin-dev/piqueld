@@ -97,22 +97,26 @@ private = true",
 /// setting both is refused.
 #[test]
 fn moved_settings_pin_from_either_path_but_not_both() {
-    for (table, field) in [("build", "parallel"), ("checkouts", "max_bytes")] {
+    for (table, field, value) in [
+        ("build", "parallel", serde_json::json!(8)),
+        ("checkouts", "max_bytes", serde_json::json!(8)),
+        ("telemetry", "containers", serde_json::json!(false)),
+    ] {
         let key = format!("{table}.{field}");
         let pinned = |document: &str| {
             DaemonConfig::from_toml(document)
                 .expect("the configuration is valid")
                 .settings
-                .pins(&key)
+                .take(&key)
         };
-        assert!(!pinned(""), "{key}");
-        assert!(pinned(&format!("[{table}]\n{field} = 8")), "{key}");
-        assert!(pinned(&format!("[settings.{table}]\n{field} = 8")), "{key}");
-        let error = DaemonConfig::from_toml(&format!(
-            "[{table}]\n{field} = 8\n[settings.{table}]\n{field} = 4"
-        ))
-        .expect_err("the setting is pinned twice")
-        .to_string();
+        let legacy = format!("[{table}]\n{field} = {value}");
+        let current = format!("[settings.{table}]\n{field} = {value}");
+        assert_eq!(pinned(""), None, "{key}");
+        assert_eq!(pinned(&legacy), Some(value.clone()), "{key}");
+        assert_eq!(pinned(&current), Some(value), "{key}");
+        let error = DaemonConfig::from_toml(&format!("{legacy}\n{current}"))
+            .expect_err("the setting is pinned twice")
+            .to_string();
         assert!(
             error.contains(&format!(
                 "{key} is set both under [settings] and as [{table}] {field}"

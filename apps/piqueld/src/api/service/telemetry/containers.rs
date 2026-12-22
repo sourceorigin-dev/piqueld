@@ -134,6 +134,8 @@ impl Exported {
 
 /// Discovery's state between runs.
 struct Discovery {
+    /// Number of disables before this export session started.
+    session: u64,
     /// Cursors saved by the previous process, used once per container.
     saved: BTreeMap<String, i64>,
     /// Where containers the previous process did not know start reading.
@@ -147,41 +149,54 @@ struct Discovery {
 }
 
 impl ApplicationService {
-    /// Exports containers' telemetry while anything receives it, until
-    /// cancelled: always with a configured endpoint, otherwise while some
-    /// environment's receiving service does, checked every
-    /// [`RECEIVERS_INTERVAL`]. Once nothing does, forgets where it stopped
-    /// reading, so export starts again from the present.
+    /// Exports container telemetry while enabled and anything receives it.
+    /// Follows settings changes and checks receivers every [`RECEIVERS_INTERVAL`].
+    /// When either stops, drops the followers and forgets their cursors so
+    /// export resumes from the present.
     pub(super) async fn export_received_containers(&self, cancellation: &CancellationToken) {
+        let mut settings = self.store.settings_changes();
         let mut tick = Ticker::new(RECEIVERS_INTERVAL);
+        let mut session = settings.borrow().container_stops();
+        let mut wait_for_change = async |running: Option<u64>| {
+            loop {
+                {
+                    let state = settings.borrow_and_update();
+                    let allowed =
+                        state.effective().telemetry.containers && self.telemetry.exporting();
+                    if allowed.then_some(state.container_stops()) != running {
+                        return Some(state.container_stops());
+                    }
+                }
+                tokio::select! {
+                    () = cancellation.cancelled() => return None,
+                    () = tick.next() => {}
+                    changed = settings.changed() => if changed.is_err() { return None; },
+                }
+            }
+        };
         loop {
-            if !self.telemetry.exporting() {
-                self.forget_container_cursors().await;
-                while !self.telemetry.exporting() {
-                    if !tick.tick(cancellation).await {
-                        return;
-                    }
+            tokio::select! {
+                biased;
+                changed = wait_for_change(Some(session)) => if changed.is_none() { return; },
+                () = self.export_containers(session, cancellation) => return,
+            }
+            while let Err(error) = self.store.clear_container_cursors().await {
+                log_error!(ERROR, error, "container log cursors could not be cleared");
+                tokio::select! {
+                    () = cancellation.cancelled() => return,
+                    () = piqueld_core::wait::pause(RECEIVERS_INTERVAL) => {}
                 }
             }
-            let exporting = cancellation.child_token();
-            let unreceived = async {
-                while self.telemetry.exporting() {
-                    if !tick.tick(&exporting).await {
-                        return;
-                    }
-                }
-                exporting.cancel();
-            };
-            tokio::join!(self.export_containers(&exporting), unreceived);
-            if cancellation.is_cancelled() {
+            let Some(next) = wait_for_change(None).await else {
                 return;
-            }
+            };
+            session = next;
         }
     }
 
     /// Exports the output and resource usage of every container piqueld
     /// runs, until cancelled.
-    pub(super) async fn export_containers(&self, cancellation: &CancellationToken) {
+    async fn export_containers(&self, session: u64, cancellation: &CancellationToken) {
         let saved = self
             .store
             .container_cursors()
@@ -195,6 +210,7 @@ impl ApplicationService {
             })
             .unwrap_or_default();
         let mut discovery = Discovery {
+            session,
             start: saved.watermark.unwrap_or_else(now_ns),
             saved: saved.containers,
             scanned: None,
@@ -278,7 +294,11 @@ impl ApplicationService {
                     .map(|(id, exported)| (id.clone(), exported.export.cursor()))
                     .collect(),
             };
-            if let Err(error) = self.store.save_container_cursors(&cursors).await {
+            if let Err(error) = self
+                .store
+                .save_container_cursors(discovery.session, &cursors)
+                .await
+            {
                 log_error!(ERROR, error, "container log cursors could not be saved");
             }
         }

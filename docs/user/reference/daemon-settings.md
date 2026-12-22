@@ -230,6 +230,16 @@ Type: integer of at least 1. Default: `268435456` (256 MiB).
 
 The largest Git bundle one upload may carry, in bytes. Larger uploads fail with `snapshot_too_large`.
 
+## `telemetry` section
+
+What piqueld exports along with its own traces, metrics and logs.
+
+### `telemetry.containers`
+
+Type: boolean. Default: `true`.
+
+Also export the output and resource usage of every container piqueld runs, to the collector and to granted receiving services. A receiving service's own output goes only to the collector. A change applies within seconds; turned off, export forgets where it stopped reading, so turning it on again starts from the present. The configuration file can pin it under `[settings.telemetry]` or as `containers` under `[telemetry]`, but not both.
+
 ## `updates` section
 
 Checks for newer piqueld builds, on the release channel's feed under `updates.feed_url` in the configuration file.

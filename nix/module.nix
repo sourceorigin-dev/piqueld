@@ -457,9 +457,9 @@ in
             };
             telemetry.headers_file = credentialFile "Host file with gRPC headers for the collector, one `name: value` per line (such as `authorization: Bearer …`)" "";
             telemetry.containers = lib.mkOption {
-              type = lib.types.bool;
-              default = true;
-              description = "Also export the stdout/stderr and resource usage of every container piqueld runs, to the endpoint and to granted receiving services. A receiving service's own output goes only to the endpoint.";
+              type = lib.types.nullOr lib.types.bool;
+              default = null;
+              description = "Pin whether the stdout/stderr and resource usage of every container piqueld runs are exported too, to the endpoint and to granted receiving services: the daemon setting telemetry.containers. false pins it off. Leave unset to change it in the dashboard or with piquelctl settings, where it starts on. Setting daemonSettings.telemetry.containers too is refused.";
             };
           };
         }

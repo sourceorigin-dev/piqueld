@@ -244,10 +244,6 @@ impl DaemonConfig {
                 "Telemetry headers",
                 or_none(self.telemetry.headers.as_ref()),
             ),
-            (
-                "Telemetry containers",
-                self.telemetry.containers.to_string(),
-            ),
         ])
     }
 }

@@ -122,6 +122,7 @@ directory = "https://acme-v02.api.letsencrypt.org/directory"
 [telemetry]
 # endpoint = "unix:///run/otel/otlp.sock" # or "https://otel.example.com:4317"
 # headers_file = "otlp-headers"           # `name: value` lines, e.g. a token
+# containers = false                      # Pin container export off.
 
 # Pins daemon settings, which the dashboard, piquelctl and the API then can't
 # change; a setting left out takes the value set through them, else its

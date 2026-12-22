@@ -418,7 +418,6 @@ OpenTelemetry Collector or Grafana Alloy:
 [telemetry]
 endpoint = "https://otel.example.com:4317" # or "http://host:4317", "unix:///run/otel/otlp.sock"
 headers_file = "otlp-headers"              # optional
-containers = true                          # default
 ```
 
 Without an endpoint, nothing is exported there; an application can still
@@ -428,8 +427,8 @@ it only on loopback or a private network. `headers_file` holds gRPC metadata sen
 with every export, such as a collector token, as one `name: value` per line. It
 is a [credential file](../../user/reference/configuration.md#credential-files): relative paths
 resolve against `$CREDENTIALS_DIRECTORY`, and only its path is ever shown.
-Endpoints cannot carry credentials or a path. Configuration is read at startup;
-restart after changing it.
+Endpoints cannot carry credentials or a path. Restart the daemon after changing
+the endpoint or headers in the configuration file.
 
 Every daemon record carries the resource attributes `service.name = piqueld`,
 `service.version`, and `service.instance.id`, the installation's ID (the
@@ -465,13 +464,17 @@ failure code. Events of an operation or action link to its span. Failures are
 
 ### Container telemetry
 
-With `containers = true`, the default, piqueld also exports the output and
+By default, piqueld also exports the output and
 resource usage of every container it runs: the tasks of manifest services, job
 runs, and its own ingress containers (the gateway, the apps node joining the
 tailnet, and `cloudflared`). piqueld is their only observer, so a collector
 needs neither the Docker socket nor host mounts, and manifests still cannot
-mount either. Set `containers = false` to export only the daemon's own
-telemetry.
+mount either.
+
+Change [`telemetry.containers`](../../user/reference/daemon-settings.md#telemetrycontainers)
+while the daemon runs to stop or resume container export. The daemon keeps
+exporting its own telemetry either way. Setting `containers` under `[telemetry]`
+pins the switch to that value, even when it matches the default.
 
 Container telemetry goes to [receiving services](#receiving-telemetry-in-an-application)
 too. Without an endpoint, it is exported only while some environment
@@ -503,8 +506,8 @@ Delivery is at least once across daemon restarts: every 10 seconds, piqueld
 saves the last line of each container that was sent, or dropped as described
 below, and resumes from there, so lines sent just before a restart may be sent
 again, but none still queued or written while piqueld was down are missed, as
-long as Docker still has them. When export is first enabled, or enabled again
-after `containers = false`, it starts from the present. Within one run, lines
+long as Docker still has them. When container export starts or resumes
+after being switched off, it starts from the present. Within one run, lines
 are dropped like any other record when the queue is full or the collector fails.
 
 **Metrics**, polled every 30 seconds with one-shot Docker stats for every running
@@ -544,8 +547,9 @@ endpoint, the file its headers came from, the last successful export, how many
 records were dropped since the daemon started, and whether it is connected or
 failing, and whether container telemetry is exported. They list the
 [receiving services](#receiving-telemetry-in-an-application) of the
-environments you can read too. The settings themselves appear read-only in the
-configuration view.
+environments you can read too. The configuration view shows the endpoint
+and headers file. **Settings → General → Telemetry** shows the container
+export switch.
 
 piqueld doesn't serve a Prometheus scrape endpoint. Prometheus 3 receives
 OTLP itself (over HTTP, with `--web.enable-otlp-receiver`), so the collector

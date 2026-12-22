@@ -5,8 +5,8 @@
 //! socket (see [`Sockets`]). Traces cover each journaled operation, see
 //! [`journal`], and API requests; metrics cover deployments, builds, API latency
 //! and gauges of the daemon and its services; logs are `tracing` and journal
-//! events. With `[telemetry] containers`, container output and resource usage
-//! is exported too, see [`containers`].
+//! events. When `telemetry.containers` is on, piqueld also exports container
+//! output and resource usage (see [`containers`]).
 //!
 //! Records flow through the OpenTelemetry SDK into [`Fanout`], which copies them
 //! onto each destination's bounded queues, dropping and counting on overflow.
@@ -74,8 +74,6 @@ struct Hub {
     tracer: SdkTracerProvider,
     /// Exports logs.
     logger: SdkLoggerProvider,
-    /// Whether container output and resource usage are exported too.
-    containers: bool,
     /// Set once the installation is known, see [`Telemetry::start`].
     started: OnceLock<Started>,
     /// Where receivers' sockets are.
@@ -208,7 +206,6 @@ impl Telemetry {
         let fanout = Fanout(Arc::clone(&destinations));
         Ok(Self(Some(Arc::new(Hub {
             destinations,
-            containers: config.containers,
             tracer: SdkTracerProvider::builder()
                 .with_span_processor(fanout.clone())
                 .build(),
@@ -459,16 +456,13 @@ impl Telemetry {
     /// Export state of every destination, the configured endpoint first,
     /// for the status API. Receivers' names are left unset.
     #[must_use]
-    pub fn status(&self) -> piqueld_core::api::TelemetryStatus {
+    pub fn destinations(&self) -> Vec<TelemetryDestinationStatus> {
         let mut destinations = Vec::new();
         if let Some(hub) = &self.0 {
             hub.destinations
                 .each(|destination| destinations.push(destination.status()));
         }
-        piqueld_core::api::TelemetryStatus {
-            destinations,
-            containers: self.containers(),
-        }
+        destinations
     }
 
     /// Export state of environment `id`'s receiving service, while it
@@ -629,8 +623,7 @@ mod tests {
             .await
             .expect("receive succeeds");
         let receivers = telemetry
-            .status()
-            .destinations
+            .destinations()
             .into_iter()
             .filter_map(|destination| {
                 Some((destination.receiver?.environment_id, destination.endpoint))

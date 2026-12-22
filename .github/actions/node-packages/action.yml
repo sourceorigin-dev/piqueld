@@ -15,7 +15,7 @@ runs:
     - name: Install pinned pnpm locally
       shell: bash
       run: |
-        npm install --prefix "$RUNNER_TEMP/piqueld-node-tools" pnpm@12.3.4
+        npm install --prefix "$RUNNER_TEMP/piqueld-node-tools" pnpm@12.10.1
         echo "$RUNNER_TEMP/piqueld-node-tools/node_modules/.bin" >> "$GITHUB_PATH"
     - shell: bash
       run: pnpm install --frozen-lockfile --ignore-scripts

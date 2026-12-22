@@ -262,14 +262,16 @@ services.piqueld.settings.notifications.destinations = [
 [Telemetry export](../operations/telemetry.md) pushes traces, metrics
 and logs to an OTLP/gRPC collector, along with the
 [logs and resource usage of every container](../operations/telemetry.md#what-piqueld-sends)
-unless `containers = false`. A collector token goes in `headers_file`, which
+unless the daemon setting
+[`telemetry.containers`](daemon-settings.md#telemetrycontainers) is off.
+`containers = false` pins it off; leave it unset to change it from the
+dashboard or `piquelctl settings`. A collector token goes in `headers_file`, which
 systemd passes to the daemon as the `otlp-headers` credential:
 
 ```nix
 services.piqueld.settings.telemetry = {
   endpoint = "https://otel.example.com:4317"; # or "unix:///run/otel/otlp.sock"
   headers_file = config.age.secrets.otlp-headers.path; # `authorization: Bearer …`
-  containers = true; # the default
 };
 ```
 

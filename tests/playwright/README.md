@@ -18,7 +18,7 @@ See [screenshots](../../docs/dev/documentation.md#screenshots).
 ## Setup and execution
 
 Use the repository's normal Rust/dashboard build environment, Node.js 24,
-pnpm 12.3.4, and Docker. On Linux (including NixOS):
+pnpm 12.10.1, and Docker. On Linux (including NixOS):
 
 ```console
 just setup-playwright

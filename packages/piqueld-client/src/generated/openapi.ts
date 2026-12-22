@@ -12143,8 +12143,8 @@ export interface components {
          */
         TelemetryStatus: {
             /**
-             * @description Whether the logs and resource usage of the containers piqueld runs are
-             *     exported along with the daemon's own telemetry.
+             * @description Whether container log and resource usage collection is enabled.
+             *     Queued records may still be delivered after collection stops.
              */
             containers?: boolean;
             /**

@@ -33,23 +33,35 @@ impl Store {
         decode_optional_json(state.as_deref()).map(Option::unwrap_or_default)
     }
 
-    /// Replaces the saved cursors.
+    /// Replaces the saved cursors if export is still enabled and the number
+    /// of disables still matches `session` from the start of discovery.
+    /// A cancelled save cannot restore cursors after a subsequent
+    /// [`Self::clear_container_cursors`].
     ///
     /// # Errors
     /// Returns a storage error.
     pub async fn save_container_cursors(
         &self,
+        session: u64,
         cursors: &ContainerCursors,
     ) -> Result<(), StoreError> {
         let state = serde_json::to_string(cursors).map_err(StoreError::invalid_input)?;
-        self.write(sqlx::query!(
+        let mut tx = self.begin_immediate().await?;
+        {
+            let state = self.settings.borrow();
+            if !state.effective().telemetry.containers || state.container_stops() != session {
+                return Ok(());
+            }
+        }
+        sqlx::query!(
             "INSERT INTO container_log_cursors(singleton,state_json) VALUES(1,?1)
             ON CONFLICT(singleton) DO UPDATE SET state_json=excluded.state_json",
             state,
-        ))
+        )
+        .execute(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        Ok(())
+        tx.commit().await.map_err(StoreError::database)
     }
 
     /// Forgets the saved cursors, so export enabled again later starts from
@@ -58,7 +70,17 @@ impl Store {
     /// # Errors
     /// Returns a storage error.
     pub async fn clear_container_cursors(&self) -> Result<(), StoreError> {
-        self.write(sqlx::query!("DELETE FROM container_log_cursors"))
+        let mut tx = self.begin_immediate().await?;
+        Self::clear_container_cursors_on(&mut tx).await?;
+        tx.commit().await.map_err(StoreError::database)
+    }
+
+    /// Deletes saved cursors within the caller’s transaction.
+    pub(crate) async fn clear_container_cursors_on(
+        connection: &mut sqlx::SqliteConnection,
+    ) -> Result<(), StoreError> {
+        sqlx::query!("DELETE FROM container_log_cursors")
+            .execute(connection)
             .await
             .map_err(StoreError::database)?;
         Ok(())
@@ -85,7 +107,7 @@ mod tests {
                 containers: [("container".to_owned(), at)].into(),
             };
             store
-                .save_container_cursors(&cursors)
+                .save_container_cursors(0, &cursors)
                 .await
                 .expect("the store can save container cursors");
             assert_eq!(
