@@ -61,6 +61,7 @@ instant-acme = { version = "0.8.5", default-features = false, features = ["aws-l
 openssl = "0.10.81"
 openssl-probe = "0.2.1"
 parking_lot = "0.12.5"
+percent-encoding = "2.3.2"
 # Telemetry export over OTLP/gRPC, through opentelemetry-proto's clients rather
 # than opentelemetry-otlp's exporters: the daemon queues records itself.
 opentelemetry = { version = "0.33.1", default-features = false, features = ["trace", "metrics", "logs"] }
@@ -98,6 +99,7 @@ serde_path_to_error = "0.1.17"
 sha2 = "0.10.9"
 sourceorigin-standard = "0.2.0"
 sqlx = { version = "0.8.6", default-features = false, features = ["macros", "runtime-tokio", "sqlite"] }
+ssh-key = { version = "0.6.7", default-features = false, features = ["alloc", "ecdsa"] }
 tempfile = "3.20.0"
 thiserror = "2.0.12"
 tokio = { version = "1.46.0", features = ["fs", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }

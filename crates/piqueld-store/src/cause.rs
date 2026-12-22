@@ -62,6 +62,8 @@ causes! {
         DestinationNameError(piqueld_core::names::DestinationNameError),
         DnsProviderNameError(piqueld_core::names::DnsProviderNameError),
         TailnetHostnameError(piqueld_core::names::TailnetHostnameError),
+        SshRepositoryError(piqueld_core::names::SshRepositoryError),
+        SshHostKeyError(piqueld_core::names::SshHostKeyError),
         TailnetTagError(piqueld_core::names::TailnetTagError),
         InvalidBuilderEndpoint(piqueld_core::build_machine::InvalidBuilderEndpoint),
         VolumeIdError(piqueld_core::VolumeIdError),

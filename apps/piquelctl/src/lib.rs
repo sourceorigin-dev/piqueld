@@ -24,6 +24,7 @@ mod secrets;
 mod settings;
 mod setup;
 mod snapshot;
+mod ssh_hosts;
 mod support;
 mod tailnet;
 mod traffic;

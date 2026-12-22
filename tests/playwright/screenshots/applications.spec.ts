@@ -298,3 +298,49 @@ test('connecting GitHub', async ({ page, account }) => {
   await expect(github.getByText('Delivered', { exact: true })).toBeVisible();
   await shoot(page, 'applications/github-connected', github, github);
 });
+
+// docs/user/applications/git-builds.md: adding a repository and inspecting
+// its keys alongside a pinned repository. The test daemon contacts no server.
+test('SSH repositories', async ({ page, account }) => {
+  void account;
+  await rewrite(page, '/api/v1/system/configuration', data => { data.groups = {}; });
+  const keys = [
+    { key: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl', fingerprint: 'SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU' },
+    { key: 'ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=', fingerprint: 'SHA256:p2QAMXNIC1TJYWeIOttrVc98/R1BUFWu3/LiyKgUfQM' },
+  ];
+  await page.route(url => url.pathname === '/api/v1/system/ssh-hosts/github.com/scan', route => route.fulfill({ json: { data: keys } }));
+  await page.goto('/dashboard/settings?tab=connections');
+  const hosts = card(page, 'SSH repositories');
+  await hosts.getByRole('button', { name: 'Add repository' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add SSH repository' });
+  await dialog.getByRole('textbox', { name: 'Repository', exact: true }).fill('git@github.com:example/notes.git');
+  await dialog.getByRole('button', { name: 'Read from host' }).click();
+  await expect(dialog.getByText(keys[0].fingerprint)).toBeVisible();
+  await dialog.getByText('These fingerprints match the ones the host publishes', { exact: true }).click();
+  await shoot(page, 'applications/ssh-host-add');
+  await page.keyboard.press('Escape');
+
+  await page.route(url => url.pathname === '/api/v1/system/ssh-repositories', route => route.fulfill({
+    json: {
+      data: [{
+        trust_configured: true,
+        repository: 'git@git.example.com:example/website.git',
+        public_key: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl website',
+        host_keys: keys.slice(1),
+        source: 'configured',
+        overrides_stored: false,
+      }, {
+        trust_configured: false,
+        repository: 'git@github.com:example/notes.git',
+        public_key: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGl8yN7rKqf3S4pW2mZcVb0dQe9TtJ1uXo6hRaLsYkPn piqueld',
+        host_keys: keys,
+        source: 'changed',
+        overrides_stored: false,
+      }],
+    },
+  }));
+  await page.reload();
+  await hosts.getByRole('button', { name: /example\/notes/ }).click();
+  await expect(hosts.getByRole('button', { name: 'Copy public key' })).toBeVisible();
+  await shoot(page, 'applications/ssh-hosts', hosts, hosts);
+});

@@ -64,8 +64,14 @@ impl ApplicationService {
         let pinned = config.ingress.public_addresses.is_some();
         Self::restore_public_addresses(&ingress, &store, pinned).await?;
         Self::restore_acme(&ingress, &store, &config.ingress.acme.pinned()).await?;
-        let sources =
-            Arc::new(crate::git::Sources::open(&config.server.data_dir, Arc::clone(&store)).await?);
+        let sources = Arc::new(
+            crate::git::Sources::open_with_ssh(
+                &config.server.data_dir,
+                Arc::clone(&store),
+                &config.checkouts,
+            )
+            .await?,
+        );
         let wake = Arc::new(Notify::new());
         let reconciler = Controller::new(
             Arc::clone(&docker),

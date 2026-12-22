@@ -86,6 +86,7 @@ Commands:
 - [`piquelctl tunnel`](#piquelctl-tunnel): Manage the Cloudflare Tunnel that carries public traffic. Changes need settings:manage.
 - [`piquelctl addresses`](#piquelctl-addresses): Show where piqueld serves the dashboard, the MCP endpoint and GitHub webhooks, and set the public MCP and webhook hostnames.
 - [`piquelctl tailnet`](#piquelctl-tailnet): Connect piqueld to Tailscale, and show what each capability needs.
+- [`piquelctl ssh-repositories`](#piquelctl-ssh-repositories): Let Git read private repositories over SSH with a key of piqueld's own, on hosts whose keys you trust.
 - [`piquelctl builder`](#piquelctl-builder): Inspect the build machine images build on.
 - [`piquelctl update`](#piquelctl-update): Check for, install and roll back piqueld updates.
 - [`piquelctl app`](#piquelctl-app): Create, inspect, edit and deploy applications.
@@ -935,7 +936,7 @@ Commands:
 
 Recover from a lost secret key by discarding every value it encrypted.
 
-Use only if `secrets.key` is lost with no backup. Discards stored and generated secrets for ALL applications and environments, stored notification destinations, stored DNS providers and Cloudflare Tunnel credentials. Disconnects the GitHub App and stored Tailscale Services OAuth client. File settings and public route mode stay unchanged. Restore values and integrations before deploying again. Requires `system:operate` and asks for browser confirmation if your passkey sign-in is over 2 minutes old.
+Use only if `secrets.key` is lost with no backup. Discards stored and generated secrets for ALL applications and environments, stored notification destinations, saved SSH repositories and their private keys, stored DNS providers and Cloudflare Tunnel credentials. Disconnects the GitHub App and stored Tailscale Services OAuth client. File settings and public route mode stay unchanged. Restore values and integrations before deploying again. Requires `system:operate` and asks for browser confirmation if your passkey sign-in is over 2 minutes old.
 
 ```text
 piquelctl secrets recover-key [OPTIONS]
@@ -1847,6 +1848,87 @@ piquelctl tailnet services remove [OPTIONS]
 Options:
 
 - `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl ssh-repositories`
+
+Let Git read private repositories over SSH with a key of piqueld's own, on hosts whose keys you trust.
+
+```text
+piquelctl ssh-repositories [OPTIONS] <COMMAND>
+```
+
+Commands:
+
+- [`piquelctl ssh-repositories list`](#piquelctl-ssh-repositories-list): List SSH repositories with their public keys and trusted host keys, the configuration file's first. Needs `system:read` or `settings:manage`.
+- [`piquelctl ssh-repositories scan`](#piquelctl-ssh-repositories-scan): Print the keys a host presents now, with their fingerprints, without trusting them. Compare each fingerprint with the one the host's owner publishes before saving it with `set`. Needs `settings:manage`.
+- [`piquelctl ssh-repositories set`](#piquelctl-ssh-repositories-set): Save a repository. Omit --private-key-file to keep its key or generate an Ed25519 deploy key. Grant the public key read access. Omit --host-keys-file to reuse shared trust. Supplying it changes trust for all repositories on the host. Needs `settings:manage`.
+- [`piquelctl ssh-repositories remove`](#piquelctl-ssh-repositories-remove): Remove a saved deploy key. Configured keys stay active. Needs `settings:manage`.
+- [`piquelctl ssh-repositories check`](#piquelctl-ssh-repositories-check): Check read access with the repository's deploy key. Needs `settings:manage`.
+
+## `piquelctl ssh-repositories list`
+
+List SSH repositories with their public keys and trusted host keys, the configuration file's first. Needs `system:read` or `settings:manage`.
+
+```text
+piquelctl ssh-repositories list [OPTIONS]
+```
+
+## `piquelctl ssh-repositories scan`
+
+Print the keys a host presents now, with their fingerprints, without trusting them. Compare each fingerprint with the one the host's owner publishes before saving it with `set`. Needs `settings:manage`.
+
+```text
+piquelctl ssh-repositories scan [OPTIONS] <HOST>
+```
+
+Arguments:
+
+- `<HOST>`: The host, such as `github.com` or `git.example.com:2222`.
+
+## `piquelctl ssh-repositories set`
+
+Save a repository. Omit --private-key-file to keep its key or generate an Ed25519 deploy key. Grant the public key read access. Omit --host-keys-file to reuse shared trust. Supplying it changes trust for all repositories on the host. Needs `settings:manage`.
+
+```text
+piquelctl ssh-repositories set [OPTIONS] <REPOSITORY>
+```
+
+Arguments:
+
+- `<REPOSITORY>`: SSH repository URL, such as `git@github.com:example/notes.git`.
+
+Options:
+
+- `--host-keys-file <PATH>`: Trust the host keys in this file, one a line, as `ssh-keyscan` prints them or `known_hosts` holds them.
+- `--private-key-file <PATH>`: Sign in with the OpenSSH private key in this file, which has no passphrase.
+
+## `piquelctl ssh-repositories remove`
+
+Remove a saved deploy key. Configured keys stay active. Needs `settings:manage`.
+
+```text
+piquelctl ssh-repositories remove [OPTIONS] <REPOSITORY>
+```
+
+Arguments:
+
+- `<REPOSITORY>`: SSH repository URL.
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl ssh-repositories check`
+
+Check read access with the repository's deploy key. Needs `settings:manage`.
+
+```text
+piquelctl ssh-repositories check [OPTIONS] <REPOSITORY>
+```
+
+Arguments:
+
+- `<REPOSITORY>`: SSH repository URL.
 
 ## `piquelctl builder`
 

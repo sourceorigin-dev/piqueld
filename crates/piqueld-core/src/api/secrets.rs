@@ -276,6 +276,9 @@ pub struct SecretKeyRecovery {
     /// credentials were encrypted.
     #[serde(default)]
     pub deleted_dns_providers: i64,
+    /// Saved SSH repositories deleted with their encrypted private keys.
+    #[serde(default)]
+    pub deleted_ssh_repositories: i64,
     /// Whether the GitHub App was disconnected, since its private key was
     /// encrypted.
     #[serde(default)]

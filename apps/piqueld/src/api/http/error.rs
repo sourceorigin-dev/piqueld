@@ -439,6 +439,11 @@ impl From<StoreError> for ApiError {
             StoreError::Destination(error) => error.into(),
             StoreError::DnsProvider(error) => error.into(),
             StoreError::TailnetServices(error) => error.into(),
+            StoreError::SshHostKeysMissing => Self::new(
+                StatusCode::BAD_REQUEST,
+                ApiErrorCode::SshHostInvalid,
+                value.to_string(),
+            ),
             StoreError::GithubAppConnected => Self::new(
                 StatusCode::CONFLICT,
                 ApiErrorCode::GithubAppConnected,
@@ -670,6 +675,8 @@ invalid_input! {
     VolumeNameError => ApiErrorCode::NameInvalid, |error| error.to_string();
     piqueld_core::observability::DestinationNameError => ApiErrorCode::DestinationNameInvalid, |error| error.to_string();
     piqueld_core::api::DnsProviderNameError => ApiErrorCode::NameInvalid, |error| error.to_string();
+    piqueld_core::api::SshRepositoryError => ApiErrorCode::SshHostInvalid, |error| error.to_string();
+    piqueld_core::api::SshHostError => ApiErrorCode::SshHostInvalid, |error| error.to_string();
 }
 
 impl From<piqueld_core::ValidationErrors> for ApiError {
@@ -845,6 +852,18 @@ impl From<ApplicationError> for ApiError {
             E::TailnetServicesCheck(error) => Self::provider_check(
                 ApiErrorCode::TailnetServicesCheckFailed,
                 "Tailscale refused the OAuth credentials",
+                &error,
+            ),
+            E::SshHostInvalid(error) => bad(ApiErrorCode::SshHostInvalid, &error),
+            E::SshHostKey(error) => Self::provider_check(
+                ApiErrorCode::SshHostCheckFailed,
+                "the SSH host could not be checked",
+                &error,
+            ),
+            E::SshHostCheck(crate::git::GitError::SshKey(error)) => (*error).into(),
+            E::SshHostCheck(error) => Self::provider_check(
+                ApiErrorCode::SshHostCheckFailed,
+                "Git could not list the repository",
                 &error,
             ),
             E::ManifestSerialization(error) => Self::internal_kind(&error, InternalKind::Manifest),

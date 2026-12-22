@@ -77,6 +77,7 @@ impl Cli {
             Command::Tunnel { command } => command.run(client, console).await,
             Command::Addresses { command } => command.run(client, console).await,
             Command::Tailnet { command } => command.run(client, console).await,
+            Command::SshRepositories { command } => command.run(client, console).await,
             Command::Builder {
                 command: BuilderCommand::Check,
             } => check_builder(client, console).await,

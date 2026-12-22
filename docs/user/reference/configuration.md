@@ -268,6 +268,29 @@ operator setting such as rewriting GitHub URLs to SSH does not reach checkouts.
 preview deploy --local` can refuse a snapshot that would not fit before
 packing it.
 
+`[[checkouts.ssh_hosts]]` pins verified server keys by host and port.
+`[[checkouts.ssh_repositories]]` pins deploy keys by repository URL.
+
+```toml
+[[checkouts.ssh_hosts]]
+host = "github.com"
+host_keys = ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"]
+
+[[checkouts.ssh_repositories]]
+repository = "git@github.com:example/notes.git"
+private_key_file = "/run/agenix/notes-deploy-key"
+
+[[checkouts.ssh_repositories]]
+repository = "git@github.com:example/website.git"
+private_key_file = "/run/agenix/website-deploy-key"
+```
+
+Declare each host and repository once. Use a lowercase DNS name or IPv4
+address with an optional nonstandard port. Each repository needs a matching
+host with at least one trusted server key. The daemon must be able to read
+each OpenSSH key without a passphrase at startup. See
+[reading private repositories over SSH](../applications/git-builds.md#read-private-repositories-over-ssh).
+
 ## Build machine
 
 `[build]` can name a build machine: another machine that builds images instead
@@ -636,7 +659,9 @@ whose URLs are encrypted with the same key, are deleted, and so are the DNS prov
 accounts piqueld stores, whose credentials are; create them again. Those in the
 configuration file stay. The [GitHub App](../applications/github.md), whose private key
 is encrypted with it too, is disconnected; delete it on GitHub, and connect a new one.
-Recovery also removes the stored Tailscale Services OAuth client. Reconnect it
+Recovery deletes the [SSH repositories](../applications/git-builds.md#read-private-repositories-over-ssh)
+saved in the dashboard, whose keys are encrypted with it; save them again
+with new keys. Recovery also removes the stored Tailscale Services OAuth client. Reconnect it
 to resume Service management. Existing Services and file pins remain.
 Recovery discards stored Cloudflare Tunnel credentials but keeps the selected
 public route mode. A disconnected tunnel never switches to ports 80 and 443

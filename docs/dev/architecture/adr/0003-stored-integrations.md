@@ -104,6 +104,11 @@ on each file delivery to resume pending work without sending them to a
 replacement webhook. The file supplies the settings and URL at
 startup. A stored destination with the same name resumes on unpin.
 
+Git SSH trust is shared by host and port. Each repository has a separate
+deploy key sealed with its repository identifier. Configuration can pin
+server trust and individual repositories. Recovery deletes saved deploy
+keys and shared trust while leaving configuration intact.
+
 ## Consequences
 
 - The database and the master key together reveal integration credentials,

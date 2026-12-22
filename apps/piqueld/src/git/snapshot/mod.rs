@@ -194,7 +194,18 @@ impl Snapshots {
         let repository = Staged::in_staging(staging.path());
         repository.init().await?;
         if !header.prerequisites.is_empty() {
-            let access = checkouts.access(url).await;
+            let access = checkouts
+                .access(url, Checkout::command_in(&repository.0))
+                .await
+                .map_err(|error| match error {
+                    GitError::MissingTrust | GitError::SshRewrite => {
+                        log_error!(WARN, error, "snapshot prerequisite access failed");
+                        SnapshotError::BaseUnavailable {
+                            prerequisites: header.prerequisites.clone(),
+                        }
+                    }
+                    error => SnapshotError::internal(error),
+                })?;
             let fetch = repository.fetch(url, &access, &header.prerequisites);
             Checkouts::bounded(staging.path(), checkouts.max_bytes(), fetch).await?;
         }
@@ -365,7 +376,7 @@ impl Staged {
     async fn fetch(
         &self,
         url: &str,
-        access: &crate::github::GitAccess,
+        access: &crate::git::GitAccess,
         prerequisites: &[String],
     ) -> Result<(), SnapshotError> {
         let refspecs = prerequisites

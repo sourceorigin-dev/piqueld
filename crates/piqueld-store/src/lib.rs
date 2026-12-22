@@ -67,8 +67,10 @@ pub use restore::RestoreError;
 mod secret;
 mod settings;
 pub use settings::SettingsState;
+mod ssh_hosts;
 mod status;
 mod stopped;
+pub use ssh_hosts::{SshKeyChange, SshKeyPair, StoredSshRepository};
 mod sync;
 mod tailnet;
 pub mod tunnel;
@@ -205,6 +207,9 @@ pub enum StoreError {
     /// A unique logical name or identifier already exists.
     #[error("resource already exists")]
     AlreadyExists,
+    /// No server keys are trusted for the repository's SSH host.
+    #[error("verify the server keys for this host before saving the repository")]
+    SshHostKeysMissing,
     /// A GitHub App is already connected; disconnect it first.
     #[error("a GitHub App is already connected")]
     GithubAppConnected,

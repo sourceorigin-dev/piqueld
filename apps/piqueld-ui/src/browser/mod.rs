@@ -20,6 +20,7 @@ mod public_dns;
 mod runtime;
 mod settings;
 mod setup;
+mod ssh_hosts;
 mod stream;
 mod tailnet;
 mod tunnel;

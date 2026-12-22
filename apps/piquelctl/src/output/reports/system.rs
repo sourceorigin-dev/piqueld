@@ -9,10 +9,10 @@ use piqueld_client::{
     system::{
         AcmeAccount, Addresses, AddressesChange, BackendState, BuilderCheck, BuilderStatus,
         DashboardMovePlan, DashboardMoveStarted, DnsProviderAccount, DnsProviders,
-        HostConfiguration, IngressStatus, PublicDns, PublicDnsPreview, PublicIngressStatus,
-        PublicTraffic, RecordChange, SettingSource, SystemCheck, TailnetServicesIntegration,
-        TailnetStatus, TailscaleOverview, TailscaleProgram, TunnelAccounts, TunnelSource,
-        TunnelState, UpdateStatus,
+        HostConfiguration, HostKey, IngressStatus, PublicDns, PublicDnsPreview,
+        PublicIngressStatus, PublicTraffic, RecordChange, SettingSource, SshRepositoryView,
+        SystemCheck, TailnetServicesIntegration, TailnetStatus, TailscaleOverview,
+        TailscaleProgram, TunnelAccounts, TunnelSource, TunnelState, UpdateStatus,
     },
 };
 use serde::Serialize;
@@ -125,6 +125,55 @@ report!(piqueld_client::system::PrivateIngressStatus, self, out, {
             "Tailscale Services API",
             format_args!("{state} ({})", services_api.message),
         )?;
+    }
+    Ok(())
+});
+
+report!(Vec<SshRepositoryView> as [SshRepositoryView], self, out, {
+    if self.is_empty() {
+        return out.line(
+            "No SSH repositories: Git uses the daemon user's ~/.ssh (add one with `piquelctl ssh-repositories set`)",
+        );
+    }
+    for (index, host) in self.iter().enumerate() {
+        if index > 0 {
+            out.blank()?;
+        }
+        host.render_human(out)?;
+    }
+    Ok(())
+});
+
+report!(SshRepositoryView, self, out, {
+    out.heading(self.repository.as_str())?;
+    out.label("Source", self.source.label())?;
+    out.label("Public key", &self.public_key)?;
+    if self.host_keys.is_empty() {
+        out.label(
+            "Host keys",
+            "missing, verify the server keys before checking access",
+        )?;
+    } else if self.trust_configured {
+        out.label("Host keys", "set in the configuration file")?;
+    }
+    for key in &self.host_keys {
+        out.label(
+            "Trusts",
+            format_args!("{} {}", key.key.kind(), key.fingerprint),
+        )?;
+    }
+    if self.overrides_stored {
+        out.label(
+            "Saved repository",
+            "unused while the configuration file sets this repository",
+        )?;
+    }
+    Ok(())
+});
+
+report!(Vec<HostKey> as [HostKey], self, out, {
+    for key in self {
+        out.line(format_args!("{}  {}", key.fingerprint, key.key))?;
     }
     Ok(())
 });

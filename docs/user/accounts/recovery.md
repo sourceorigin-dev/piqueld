@@ -190,7 +190,13 @@ Before the first account exists, there's nothing to recover:
 
 The daemon's secret key, `secrets.key` in its data directory, encrypts the
 values of stored secrets, the addresses of stored notification destinations, and
-the credentials of the DNS provider accounts piqueld stores.
+the credentials of saved DNS providers and Git SSH repositories. Key recovery
+deletes saved SSH repositories. Restore them before fetching private repositories.
+If recovery stops while moving the old key aside, the database may already
+have recorded the recovery and deleted the saved deploy keys. Check the audit
+log and have the host operator verify that the old key was retired before
+saving new credentials.
+
 Accounts, passkeys, sessions and tokens don't depend on it, so losing it
 doesn't stop anyone signing in.
 [Secret storage](../reference/configuration.md#secret-storage) explains what

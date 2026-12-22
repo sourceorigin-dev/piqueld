@@ -308,12 +308,12 @@ pub(super) async fn delete_stored(
     Ok(ok(true))
 }
 
-/// Recovers from a lost secret master key.
+/// Recovers from a lost secret master key. Running services and route mode stay unchanged.
 ///
 /// Discards stored and generated secrets, stored notification destinations,
-/// stored DNS providers and Cloudflare Tunnel credentials. File destinations
-/// keep their pending deliveries. Disconnects the GitHub App and
-/// stored Tailscale Services OAuth client. Keeps running services and route mode.
+/// saved SSH repositories and their private keys, stored DNS providers and Cloudflare
+/// Tunnel credentials. Keeps pending deliveries to configured destinations.
+/// Disconnects the GitHub App and stored Tailscale Services OAuth client.
 /// While encrypted values exist, the key must be missing, the wrong length or
 /// unable to decrypt any value (409 otherwise). An unreadable key returns 503
 /// `secret_storage_unavailable` without changes. With no values, recovery moves

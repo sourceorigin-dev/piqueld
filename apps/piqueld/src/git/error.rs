@@ -23,6 +23,12 @@ pub struct ModeError {
 /// Why the Git sources could not be opened.
 #[derive(Debug, Error)]
 pub enum SourcesError {
+    /// A configured repository's deploy key could not be read.
+    #[error("read the deploy key for SSH repository {0}")]
+    SshKey(
+        Box<piqueld_core::api::SshRepository>,
+        #[source] super::ssh::OpenSshError,
+    ),
     /// The checkouts or snapshots directory could not be prepared.
     #[error("failed to prepare the Git checkouts and snapshots directories")]
     Directory(#[from] io::Error),
@@ -34,6 +40,21 @@ pub enum SourcesError {
 /// Why a Git listing or checkout failed.
 #[derive(Debug, Error)]
 pub enum GitError {
+    /// Git returned an unreadable repository URL.
+    #[error("could not resolve Git repository URL")]
+    ResolveUrl,
+    /// The configured host was removed without saved server keys.
+    #[error("verify the SSH host keys before reading this repository")]
+    MissingTrust,
+    /// A Git rewrite would change the managed SSH endpoint.
+    #[error("Git rewrites the repository URL away from its managed SSH repository")]
+    SshRewrite,
+    /// The saved SSH key could not be opened.
+    #[error("could not read the managed SSH key")]
+    SshKey(#[source] Box<piqueld_store::StoreError>),
+    /// A managed SSH identity could not be prepared.
+    #[error("could not prepare the managed SSH key")]
+    SshIdentity(#[source] io::Error),
     /// `git ls-remote`, with the GitHub App's token, outlived
     /// [`Heads::TIMEOUT`](super::Heads).
     #[error("git ls-remote timed out")]

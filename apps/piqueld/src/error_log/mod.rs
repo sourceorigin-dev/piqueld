@@ -199,6 +199,7 @@ impl Carrier for StoreError {
             | Self::Restore(_)
             | Self::Volume(_)
             | Self::AlreadyExists
+            | Self::SshHostKeysMissing
             | Self::GithubAppConnected
             | Self::Lockout(_)
             | Self::Denied(_)
@@ -254,6 +255,9 @@ impl Carrier for ApplicationError {
             | Self::TailnetChange(_)
             | Self::TailscaleMissing(_)
             | Self::TailnetServicesCheck(_)
+            | Self::SshHostInvalid(_)
+            | Self::SshHostKey(_)
+            | Self::SshHostCheck(_)
             | Self::AddressesChange(_)
             | Self::GithubChange(_)
             | Self::PublicAddressLocal(_)
