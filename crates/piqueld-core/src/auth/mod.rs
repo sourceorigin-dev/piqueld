@@ -595,17 +595,15 @@ string_enum! {
 }
 
 impl Default for DeviceClient {
-    /// Clients older than this field are `piquelctl`.
+    /// `Cli`, for a request that names no client.
     fn default() -> Self {
         Self::Cli
     }
 }
 
 impl DeviceClient {
-    /// The fixed address the dashboard opens after approving or denying a
-    /// mobile request. It only wakes the app, which still polls the daemon
-    /// with its secret device code: it never carries a token, a code or the
-    /// outcome, and no request can choose another.
+    /// The address the dashboard opens after approving or denying a mobile
+    /// request. It carries nothing: the app polls the daemon for the outcome.
     pub const MOBILE_RETURN_URI: &str = "piqueld-mobile://auth/return";
 
     /// Where the dashboard sends the browser once the request is approved
@@ -629,7 +627,7 @@ impl DeviceClient {
     }
 }
 
-/// Optional limits for a device login.
+/// What a device login asks for: its client, and any limit on its grants.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, ToSchema)]
 pub struct DeviceStartRequest {
     /// Grants the issued session is limited to; absent for the approving
@@ -671,9 +669,8 @@ pub struct DeviceStart {
     /// action, as the approval page names them.
     #[serde(default)]
     pub confirms: Option<DeviceConfirmation>,
-    /// The client the request is for, as requested. Daemons older than
-    /// mobile requests omit it, so a mobile client can tell it would be
-    /// approved as `piquelctl`, without returning to the app.
+    /// The client the request is for, as requested. Absent when the daemon
+    /// doesn't support mobile requests and treats every client as `piquelctl`.
     #[serde(default)]
     pub client: Option<DeviceClient>,
 }
@@ -739,14 +736,14 @@ pub struct DeviceConfirmation {
     pub login: String,
 }
 
-/// Polling or cancelling request of the initiating client.
+/// The secret device code of a request, to poll or cancel it.
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
 pub struct DevicePoll {
     /// Secret from device initiation.
     pub device_code: String,
 }
 
-/// Browser decision on the code shown by the initiating client.
+/// The user code of a device request, to inspect, approve or deny it.
 #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 pub struct DeviceApprove {
     /// Code entered by the user.

@@ -1990,8 +1990,6 @@ async fn device_polls_issue_once_without_blocking_other_logins() {
     assert_eq!(cli_logins().await, 1, "the revoked session stays revoked");
 }
 
-/// A mobile request names its client to the approver and its session
-/// `piqueld-mobile`, under the same rules as a CLI login.
 #[tokio::test]
 async fn mobile_device_logins_name_their_client_and_session() {
     let f = Fixture::new().await;
@@ -2035,8 +2033,6 @@ async fn mobile_device_logins_name_their_client_and_session() {
     );
 }
 
-/// A denied request answers `denied` to its next poll, once, and can
-/// no longer be approved; only a full-access credential may deny.
 #[tokio::test]
 async fn denied_device_logins_end_at_the_next_poll() {
     let f = Fixture::new().await;
@@ -2093,8 +2089,6 @@ async fn denied_device_logins_end_at_the_next_poll() {
         .expect_err("the request is refused");
 }
 
-/// Its client cancels a request with the device code, approved or not:
-/// it can then be neither approved nor polled, and issues nothing.
 #[tokio::test]
 async fn cancelled_device_logins_issue_nothing() {
     let f = Fixture::new().await;

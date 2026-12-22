@@ -583,7 +583,7 @@ impl Approval {
     /// 1. Prints the verification URL (with the code filled in when the
     ///    daemon supports it), the code, and the requester address.
     /// 2. Polls at the daemon's interval (backing off on `slow_down`) until
-    ///    complete, returning the result, or denied.
+    ///    complete, returning the result. A denied request is an error.
     ///
     /// Bounded by the daemon's `expires_in` (capped at
     /// `MAX_DEVICE_LOGIN_SECS`) and Ctrl-C, which cancels the request on the

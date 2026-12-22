@@ -914,10 +914,10 @@ pub(super) async fn manage(
 /// Public. Returns a device code to poll with and a user code to approve in a
 /// signed-in browser. The optional JSON body's `grants` limit the session,
 /// and its `client`, `mobile` or `cli` by default, names it; both are echoed
-/// back. Once a `mobile` request is decided, the dashboard opens the fixed
-/// `piqueld-mobile://auth/return`, which carries nothing: the app still polls
-/// here with its device code. Bodies over 16 KiB answer 413. Rate limited per
-/// client address (429 with `Retry-After`).
+/// back. Once a `mobile` request is decided, the dashboard opens
+/// `piqueld-mobile://auth/return`, without the outcome: poll for it. Bodies
+/// over 16 KiB answer 413. Rate limited per client address (429 with
+/// `Retry-After`).
 #[utoipa::path(post,path="/api/v1/auth/device/start",operation_id="authDeviceStart",request_body=DeviceStartRequest,responses((status=200,body=DeviceStart),ApiErrors<413>))]
 pub(super) async fn device_start(
     Extension(auth): Extension<Auth>,
@@ -942,9 +942,9 @@ pub(super) async fn device_start(
 /// dashboard page `verification_uri_complete`, by its own account. Once
 /// approved, polling answers `complete` without a token: the CLI keeps its
 /// login, now confirmed, and retries the action. Only CLI logins confirm this
-/// way; API tokens are refused with 403 `reauthentication_required`. A
-/// `client` of `mobile` returns to the app like a mobile sign-in. Rate
-/// limited per client address (429 with `Retry-After`).
+/// way; API tokens are refused with 403 `reauthentication_required`. With a
+/// `client` of `mobile`, the dashboard returns to the app once the request is
+/// decided. Rate limited per client address (429 with `Retry-After`).
 #[utoipa::path(post,path="/api/v1/auth/device/confirm",operation_id="authDeviceConfirm",request_body=DeviceConfirmRequest,responses((status=200,body=DeviceStart),(status=403,response=inline(super::openapi::ReauthenticationResponse))))]
 pub(super) async fn device_confirm(
     Extension(auth): Extension<Auth>,
@@ -998,11 +998,10 @@ fn device_start_route<S: Clone + Send + Sync + 'static>(
 ///
 /// Public. Poll at most every five seconds: the status is
 /// `authorization_pending` until approval, `slow_down` when polled too fast,
-/// `complete` with a 30-day token exactly once after approval, and
-/// `denied` once after denial. Clients older than denial treat that
-/// status as an unexpected answer and stop. Expired, cancelled, denied
-/// and unknown codes then fail with 401. An approval whose passkey sign-in is over 2 minutes
-/// old by then fails with 403 `reauthentication_required`; sign in again.
+/// `complete` with a 30-day token exactly once after approval, and `denied`
+/// once after denial. Expired, cancelled and unknown codes fail with 401, as
+/// does polling again after `complete` or `denied`. An approval whose passkey
+/// sign-in is over 2 minutes old by then fails with 403 `reauthentication_required`; sign in again.
 #[utoipa::path(post,path="/api/v1/auth/device/poll",operation_id="authDevicePoll",request_body=DevicePoll,responses((status=200,body=DeviceToken),(status=403,response=inline(super::openapi::ReauthenticationResponse))))]
 pub(super) async fn device_poll(
     Extension(auth): Extension<Auth>,
@@ -1024,9 +1023,8 @@ pub(super) async fn device_poll(
 }
 /// Cancels a device sign-in its client stopped waiting for.
 ///
-/// Public: the secret device code proves the caller started it. The
-/// request can then no longer be approved, and an approval it already had
-/// issues nothing. Expired or unknown codes fail with 401.
+/// Public. The request can then no longer be approved, and an approval not
+/// yet polled issues nothing. Expired or unknown codes fail with 401.
 #[utoipa::path(post,path="/api/v1/auth/device/cancel",operation_id="authDeviceCancel",request_body=DevicePoll,responses((status=200,body=Managed)))]
 pub(super) async fn device_cancel(
     Extension(auth): Extension<Auth>,
@@ -1068,10 +1066,9 @@ pub(super) async fn device_approve(
 }
 /// Denies a pending device sign-in.
 ///
-/// The device's next poll answers `denied` and ends the request.
-/// Needs no recent passkey sign-in, since it grants nothing; API tokens and
-/// agents are refused with 403. A mobile request's approval page then
-/// returns to the app, as after approving.
+/// The device's next poll answers `denied` and ends the request. Needs no
+/// recent passkey sign-in. Credentials limited to their own grants, such as
+/// API tokens and agents, are refused with 403.
 #[utoipa::path(post,path="/api/v1/auth/device/deny",operation_id="authDeviceDeny",request_body=DeviceApprove,responses((status=200,body=Managed)))]
 pub(super) async fn device_deny(
     Extension(auth): Extension<Auth>,

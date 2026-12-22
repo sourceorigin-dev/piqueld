@@ -990,17 +990,15 @@ impl Feedback {
     }
 }
 
-/// Two-step device approval for piquelctl or the mobile app: the approver
-/// first sees which client asks and where the request came from, then
-/// approves or denies it. A `code` from the client's link is reviewed
-/// straight away, leaving only the decision to the user. Once a mobile
-/// request is decided, the page opens the app's fixed return address, which
-/// carries nothing: the app learns the outcome by polling the daemon.
+/// Device approval for piquelctl or the mobile app: shows which client asks
+/// and from where, then approves or denies the request. A `code` from the
+/// client's link is reviewed straight away. Once a mobile request is
+/// decided, the page opens the app's return address.
 #[component]
 fn DeviceApproval(
     /// Name of the signed-in account, shown with the request.
     who: String,
-    /// The client's device code, or empty to have it typed in.
+    /// The user code from the client's link, or empty to have it typed in.
     code: String,
 ) -> impl IntoView {
     let feedback = Feedback::new();

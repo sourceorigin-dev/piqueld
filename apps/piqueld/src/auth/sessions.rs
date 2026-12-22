@@ -331,9 +331,7 @@ pub(super) struct Approval {
     pub(super) authenticated_at: i64,
 }
 
-/// The CLI session an approved device login issues: its secret, credential
-/// ID, name, and expiry, kept so a later poll can answer the same session
-/// when the poll that stored it lost its answer.
+/// The CLI session an approved device login issues, with its secret.
 #[derive(Clone)]
 pub(super) struct Prepared {
     /// Bearer secret answered to the client.
@@ -730,10 +728,9 @@ impl Auth {
         Ok(device.client)
     }
     /// Denies a pending device request the caller can see: its next poll
-    /// answers `denied` and ends it. Denying grants nothing, so it
-    /// needs no recent passkey, and the host operator may deny a sign-in it
-    /// cannot approve; credentials limited to their own grants may not.
-    /// Returns the client the request is for.
+    /// answers `denied` and ends it. Needs no recent passkey sign-in, and the
+    /// host operator may deny too; credentials limited to their own grants are
+    /// refused. Returns the client the request is for.
     pub(crate) fn device_deny(&self, code: &str, identity: &Identity) -> Result<DeviceClient> {
         if identity.scoped {
             return Err(Denied::Scoped.into());
@@ -749,10 +746,9 @@ impl Auth {
         );
         Ok(device.client)
     }
-    /// Cancels the device request started with secret `code`, for a client
-    /// that stopped waiting: approving it is then impossible, and an
-    /// approval it already had issues nothing. Unknown or expired codes are
-    /// unauthorized. Returns the client the request was for.
+    /// Cancels the device request started with secret `code`: it can no longer
+    /// be approved, and an approval not yet polled issues nothing. Unknown or
+    /// expired codes are unauthorized. Returns the client the request was for.
     pub(crate) fn device_cancel(&self, code: &str) -> Result<DeviceClient> {
         let mut devices = self.0.devices.lock();
         let device = devices
@@ -769,9 +765,9 @@ impl Auth {
     /// Polls a device login by its secret device code.
     ///
     /// Returns `slow_down` when polled faster than every five seconds,
-    /// `authorization_pending` until approved, and `complete` with a 30-day CLI
-    /// token once approved. Completion removes the request so it cannot be reused;
-    /// expired or unknown codes are unauthorized.
+    /// `authorization_pending` until a decision, `complete` with a 30-day CLI
+    /// token once approved, and `denied` once denied. The last two remove the
+    /// request so it cannot be reused; expired or unknown codes are unauthorized.
     ///
     /// The first poll after approval prepares the session (see [`Prepared`]) and
     /// stores it, while concurrent polls answer `authorization_pending`. After a

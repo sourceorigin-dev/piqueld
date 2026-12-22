@@ -1280,9 +1280,8 @@ export interface paths {
         put?: never;
         /**
          * Cancels a device sign-in its client stopped waiting for.
-         * @description Public: the secret device code proves the caller started it. The
-         *     request can then no longer be approved, and an approval it already had
-         *     issues nothing. Expired or unknown codes fail with 401.
+         * @description Public. The request can then no longer be approved, and an approval not
+         *     yet polled issues nothing. Expired or unknown codes fail with 401.
          */
         post: operations["authDeviceCancel"];
         delete?: never;
@@ -1308,9 +1307,9 @@ export interface paths {
          *     dashboard page `verification_uri_complete`, by its own account. Once
          *     approved, polling answers `complete` without a token: the CLI keeps its
          *     login, now confirmed, and retries the action. Only CLI logins confirm this
-         *     way; API tokens are refused with 403 `reauthentication_required`. A
-         *     `client` of `mobile` returns to the app like a mobile sign-in. Rate
-         *     limited per client address (429 with `Retry-After`).
+         *     way; API tokens are refused with 403 `reauthentication_required`. With a
+         *     `client` of `mobile`, the dashboard returns to the app once the request is
+         *     decided. Rate limited per client address (429 with `Retry-After`).
          */
         post: operations["authDeviceConfirm"];
         delete?: never;
@@ -1330,10 +1329,9 @@ export interface paths {
         put?: never;
         /**
          * Denies a pending device sign-in.
-         * @description The device's next poll answers `denied` and ends the request.
-         *     Needs no recent passkey sign-in, since it grants nothing; API tokens and
-         *     agents are refused with 403. A mobile request's approval page then
-         *     returns to the app, as after approving.
+         * @description The device's next poll answers `denied` and ends the request. Needs no
+         *     recent passkey sign-in. Credentials limited to their own grants, such as
+         *     API tokens and agents, are refused with 403.
          */
         post: operations["authDeviceDeny"];
         delete?: never;
@@ -1377,11 +1375,10 @@ export interface paths {
          * Polls a device sign-in.
          * @description Public. Poll at most every five seconds: the status is
          *     `authorization_pending` until approval, `slow_down` when polled too fast,
-         *     `complete` with a 30-day token exactly once after approval, and
-         *     `denied` once after denial. Clients older than denial treat that
-         *     status as an unexpected answer and stop. Expired, cancelled, denied
-         *     and unknown codes then fail with 401. An approval whose passkey sign-in is over 2 minutes
-         *     old by then fails with 403 `reauthentication_required`; sign in again.
+         *     `complete` with a 30-day token exactly once after approval, and `denied`
+         *     once after denial. Expired, cancelled and unknown codes fail with 401, as
+         *     does polling again after `complete` or `denied`. An approval whose passkey
+         *     sign-in is over 2 minutes old by then fails with 403 `reauthentication_required`; sign in again.
          */
         post: operations["authDevicePoll"];
         delete?: never;
@@ -1404,10 +1401,10 @@ export interface paths {
          * @description Public. Returns a device code to poll with and a user code to approve in a
          *     signed-in browser. The optional JSON body's `grants` limit the session,
          *     and its `client`, `mobile` or `cli` by default, names it; both are echoed
-         *     back. Once a `mobile` request is decided, the dashboard opens the fixed
-         *     `piqueld-mobile://auth/return`, which carries nothing: the app still polls
-         *     here with its device code. Bodies over 16 KiB answer 413. Rate limited per
-         *     client address (429 with `Retry-After`).
+         *     back. Once a `mobile` request is decided, the dashboard opens
+         *     `piqueld-mobile://auth/return`, without the outcome: poll for it. Bodies
+         *     over 16 KiB answer 413. Rate limited per client address (429 with
+         *     `Retry-After`).
          */
         post: operations["authDeviceStart"];
         delete?: never;
@@ -5842,7 +5839,7 @@ export interface components {
             environment: components["schemas"]["EnvironmentName"];
             name?: components["schemas"]["VolumeName"] | (null);
         };
-        /** @description Browser decision on the code shown by the initiating client. */
+        /** @description The user code of a device request, to inspect, approve or deny it. */
         DeviceApprove: {
             /** @description Code entered by the user. */
             user_code: string;
@@ -5867,7 +5864,7 @@ export interface components {
             /** @description ID of the existing CLI login to confirm. */
             login: string;
         };
-        /** @description Polling or cancelling request of the initiating client. */
+        /** @description The secret device code of a request, to poll or cancel it. */
         DevicePoll: {
             /** @description Secret from device initiation. */
             device_code: string;
@@ -5928,7 +5925,7 @@ export interface components {
              */
             verification_uri_complete?: string | null;
         };
-        /** @description Optional limits for a device login. */
+        /** @description What a device login asks for: its client, and any limit on its grants. */
         DeviceStartRequest: {
             /**
              * @description The client signing in; absent for `cli`. A `mobile` request issues a

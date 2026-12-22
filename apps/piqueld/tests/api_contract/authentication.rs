@@ -136,9 +136,6 @@ async fn device_sign_ins_are_audited() {
     assert_eq!(polls, [(json!("allowed"), json!("deployer"))]);
 }
 
-/// A mobile sign-in is echoed and audited as one, and issues a session
-/// named `piqueld-mobile`; a start without a client, as older clients send,
-/// is `cli`. A denied request answers its poll `denied` once.
 #[tokio::test]
 async fn mobile_device_sign_ins_are_named_and_denials_end_them() {
     use serde_json::json;
