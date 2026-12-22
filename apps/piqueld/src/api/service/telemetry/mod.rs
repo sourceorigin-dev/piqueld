@@ -59,14 +59,6 @@ struct Tail {
 }
 
 impl ApplicationService {
-    /// Forgets where container export stopped reading, so it starts again
-    /// from the present, logging a failure.
-    async fn forget_container_cursors(&self) {
-        if let Err(error) = self.store.clear_container_cursors().await {
-            log_error!(ERROR, error, "container log cursors could not be cleared");
-        }
-    }
-
     /// Exports journal events after `start` every second, samples daemon and
     /// service gauges every 30 seconds, refreshes receivers every
     /// [`RECEIVERS_INTERVAL`], and exports the containers' output and usage

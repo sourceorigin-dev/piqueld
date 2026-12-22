@@ -177,7 +177,13 @@ impl ApplicationService {
                 stopped = wait_for(false) => if !stopped { return; },
                 () = self.export_containers(cancellation) => return,
             }
-            self.forget_container_cursors().await;
+            while let Err(error) = self.store.clear_container_cursors().await {
+                log_error!(ERROR, error, "container log cursors could not be cleared");
+                tokio::select! {
+                    () = cancellation.cancelled() => return,
+                    () = piqueld_core::wait::pause(RECEIVERS_INTERVAL) => {}
+                }
+            }
             if !wait_for(true).await {
                 return;
             }
