@@ -128,10 +128,11 @@ page in your phone's browser, with its code filled in.
    To refuse it, select **Deny**.
 3. The page opens the app again. If it doesn't, select **Return to the app**.
 
-The app then collects its login from the daemon itself. Going back to the app
-never carries the login, the code or your decision, so you can't approve the
-app from someone else's link. Your passkey stays with the dashboard's
-address, in the browser: passkeys only work there.
+The app then collects its login from the daemon itself: going back to the app
+carries neither the login, the code nor your decision. Approving signs in
+whoever started the request, so deny one you didn't start, even if someone sent
+you its link. Your passkey stays with the dashboard's address, in the browser:
+passkeys only work there.
 
 The app's login shows as a **Cli** login named `piqueld-mobile` under
 [**Sessions and API tokens**](accounts.md#revoke-sessions-and-tokens) and in
