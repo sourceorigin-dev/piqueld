@@ -418,7 +418,7 @@ OpenTelemetry Collector or Grafana Alloy:
 [telemetry]
 endpoint = "https://otel.example.com:4317" # or "http://host:4317", "unix:///run/otel/otlp.sock"
 headers_file = "otlp-headers"              # optional
-containers = true                          # default
+containers = true                          # pins container export on
 ```
 
 Without an endpoint, nothing is exported there; an application can still
@@ -470,8 +470,9 @@ resource usage of every container it runs: the tasks of manifest services, job
 runs, and its own ingress containers (the gateway, the apps node joining the
 tailnet, and `cloudflared`). piqueld is their only observer, so a collector
 needs neither the Docker socket nor host mounts, and manifests still cannot
-mount either. Set `containers = false` to export only the daemon's own
-telemetry.
+mount either. Omit `containers` to change [`telemetry.containers`](../../user/reference/daemon-settings.md#telemetrycontainers)
+while the daemon runs. Setting it to `false` in the file pins container export
+off and leaves the daemon's own telemetry on.
 
 Container telemetry goes to [receiving services](#receiving-telemetry-in-an-application)
 too. Without an endpoint, it is exported only while some environment

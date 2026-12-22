@@ -97,22 +97,26 @@ private = true",
 /// setting both is refused.
 #[test]
 fn moved_settings_pin_from_either_path_but_not_both() {
-    for (table, field) in [("build", "parallel"), ("checkouts", "max_bytes")] {
+    for (table, field, value) in [
+        ("build", "parallel", serde_json::json!(8)),
+        ("checkouts", "max_bytes", serde_json::json!(8)),
+        ("telemetry", "containers", serde_json::json!(false)),
+    ] {
         let key = format!("{table}.{field}");
         let pinned = |document: &str| {
             DaemonConfig::from_toml(document)
                 .expect("the configuration is valid")
                 .settings
-                .pins(&key)
+                .take(&key)
         };
-        assert!(!pinned(""), "{key}");
-        assert!(pinned(&format!("[{table}]\n{field} = 8")), "{key}");
-        assert!(pinned(&format!("[settings.{table}]\n{field} = 8")), "{key}");
-        let error = DaemonConfig::from_toml(&format!(
-            "[{table}]\n{field} = 8\n[settings.{table}]\n{field} = 4"
-        ))
-        .expect_err("the setting is pinned twice")
-        .to_string();
+        let legacy = format!("[{table}]\n{field} = {value}");
+        let current = format!("[settings.{table}]\n{field} = {value}");
+        assert_eq!(pinned(""), None, "{key}");
+        assert_eq!(pinned(&legacy), Some(value.clone()), "{key}");
+        assert_eq!(pinned(&current), Some(value), "{key}");
+        let error = DaemonConfig::from_toml(&format!("{legacy}\n{current}"))
+            .expect_err("the setting is pinned twice")
+            .to_string();
         assert!(
             error.contains(&format!(
                 "{key} is set both under [settings] and as [{table}] {field}"
@@ -690,34 +694,4 @@ fn notification_destinations_tell_omitted_from_empty() {
         "categories = ['recovery']\nmessages = { build_failures = 'hi' }",
     )
     .expect_err("a message needs its category");
-}
-
-/// `[telemetry] containers` pins `telemetry.containers`, even to `false`;
-/// omitted, it is left to the API, and setting both places is refused.
-#[test]
-fn telemetry_containers_pins_even_when_false() {
-    let pinned = |document: &str| {
-        let settings = DaemonConfig::from_toml(document)
-            .expect("the configuration is valid")
-            .settings;
-        let key = "telemetry.containers";
-        settings.pins(key).then(|| settings.enabled(key))
-    };
-    assert_eq!(pinned(""), None);
-    assert_eq!(pinned("[telemetry]\ncontainers = false"), Some(false));
-    assert_eq!(
-        pinned("[settings.telemetry]\ncontainers = true"),
-        Some(true)
-    );
-    let error = DaemonConfig::from_toml(
-        "[telemetry]\ncontainers = false\n[settings.telemetry]\ncontainers = false",
-    )
-    .expect_err("the setting is pinned twice")
-    .to_string();
-    assert!(
-        error.contains(
-            "telemetry.containers is set both under [settings] and as [telemetry] containers"
-        ),
-        "{error}"
-    );
 }

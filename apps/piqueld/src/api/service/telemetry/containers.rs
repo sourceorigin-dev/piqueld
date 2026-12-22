@@ -147,37 +147,32 @@ struct Discovery {
 }
 
 impl ApplicationService {
-    /// Exports containers' telemetry while anything receives it, until
-    /// cancelled: always with a configured endpoint, otherwise while some
-    /// environment's receiving service does, checked every
-    /// [`RECEIVERS_INTERVAL`]. Once nothing does, forgets where it stopped
-    /// reading, so export starts again from the present.
-    ///
-    /// Only while `telemetry.containers` is on, which is checked as often:
-    /// turned off, export stops and forgets where it stopped reading too.
+    /// Exports container telemetry while enabled and anything receives it.
+    /// Checks both every [`RECEIVERS_INTERVAL`]. When either stops, drops
+    /// the followers and forgets their cursors so export resumes from now.
     pub(super) async fn export_received_containers(&self, cancellation: &CancellationToken) {
         let mut tick = Ticker::new(RECEIVERS_INTERVAL);
         loop {
-            if !self.collecting_containers() {
-                self.forget_container_cursors().await;
-                while !self.collecting_containers() {
+            let stopped = async {
+                while self.collecting_containers() {
                     if !tick.tick(cancellation).await {
                         return;
                     }
                 }
-            }
-            let exporting = cancellation.child_token();
-            let unreceived = async {
-                while self.collecting_containers() {
-                    if !tick.tick(&exporting).await {
-                        return;
-                    }
-                }
-                exporting.cancel();
             };
-            tokio::join!(self.export_containers(&exporting), unreceived);
+            tokio::select! {
+                biased;
+                () = stopped => {}
+                () = self.export_containers(cancellation) => return,
+            }
             if cancellation.is_cancelled() {
                 return;
+            }
+            self.forget_container_cursors().await;
+            while !self.collecting_containers() {
+                if !tick.tick(cancellation).await {
+                    return;
+                }
             }
         }
     }
