@@ -37,7 +37,8 @@ network access or credentials.
    ```
 
    Without Nix, install Android Studio with SDK platform 37, build tools
-   37.0.0 and 36.0.0, NDK 27.1.12297006 and JDK 17, and set `ANDROID_HOME` to the SDK.
+   37.0.0 and 36.0.0, NDK 27.1.12297006 and JDK 17, and set `ANDROID_HOME` to
+   the SDK. Create the emulator in its Device Manager.
 
 3. For iOS, use macOS with Xcode and CocoaPods.
 

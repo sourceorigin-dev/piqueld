@@ -353,6 +353,9 @@ jobs:
           tool: just
       - uses: ./.github/actions/node-packages
       - run: just mobile-android
+        env:
+          # One CPU type: compiling all four takes most of the job.
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: x86_64
 
   mobile-ios:
     name: mobile (iOS)

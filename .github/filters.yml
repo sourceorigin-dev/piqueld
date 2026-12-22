@@ -27,7 +27,8 @@ daemon: &daemon
   - *crates
   - apps/piqueld/**
   - crates/**
-# The apps but the mobile one, which no Rust or browser job builds.
+# The apps but the mobile one, which no Rust or browser job builds. A new app
+# goes here too.
 apps: &apps
   - apps/piquelctl/**
   - apps/piqueld/**

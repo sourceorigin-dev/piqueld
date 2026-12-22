@@ -313,9 +313,10 @@
           # Only the documentation tools, for the `docs` CI job.
           docs = pkgs.mkShell { packages = docsTools; };
           # The mobile app's Android builds: the SDK and NDK React Native
-          # needs, an emulator, and JDK 17. docs/dev/mobile.md says how to
-          # enter it, which accepts the Android SDK licence.
-          android =
+          # needs, an emulator, and JDK 17. It exists only once the Android SDK
+          # licence is accepted, as docs/dev/mobile.md says, so `nix flake
+          # check` works without it.
+          ${if builtins.getEnv "NIXPKGS_ACCEPT_ANDROID_SDK_LICENSE" == "1" then "android" else null} =
             let
               sdk =
                 (pkgs.androidenv.composeAndroidPackages {
