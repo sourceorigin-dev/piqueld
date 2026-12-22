@@ -97,8 +97,6 @@ fn limited_credentials_are_never_requested_from_older_daemons() {
     );
 }
 
-/// A login denied in the browser stops waiting at the next poll and saves
-/// nothing.
 #[test]
 fn denied_logins_stop_waiting() {
     let server = start_server(false, 3, |request| {
