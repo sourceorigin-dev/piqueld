@@ -33,7 +33,8 @@ impl Store {
         decode_optional_json(state.as_deref()).map(Option::unwrap_or_default)
     }
 
-    /// Replaces the saved cursors.
+    /// Replaces the saved cursors. A cancelled save cannot restore cursors
+    /// after a subsequent [`Self::clear_container_cursors`].
     ///
     /// # Errors
     /// Returns a storage error.
@@ -42,14 +43,16 @@ impl Store {
         cursors: &ContainerCursors,
     ) -> Result<(), StoreError> {
         let state = serde_json::to_string(cursors).map_err(StoreError::invalid_input)?;
-        self.write(sqlx::query!(
+        let mut tx = self.begin_immediate().await?;
+        sqlx::query!(
             "INSERT INTO container_log_cursors(singleton,state_json) VALUES(1,?1)
             ON CONFLICT(singleton) DO UPDATE SET state_json=excluded.state_json",
             state,
-        ))
+        )
+        .execute(&mut *tx)
         .await
         .map_err(StoreError::database)?;
-        Ok(())
+        tx.commit().await.map_err(StoreError::database)
     }
 
     /// Forgets the saved cursors, so export enabled again later starts from
