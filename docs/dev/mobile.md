@@ -73,7 +73,8 @@ run it on an emulator:
 1. Start one, from the `android` shell:
 
    ```console
-   avdmanager create avd --name piqueld --package "system-images;android-37.0;google_apis_ps16k;x86_64"
+   abi=$(ls "$ANDROID_HOME/system-images/android-37.0/google_apis_ps16k")
+   avdmanager create avd --name piqueld --package "system-images;android-37.0;google_apis_ps16k;$abi"
    emulator -avd piqueld
    ```
 
@@ -135,7 +136,7 @@ it: change `ios.bundleIdentifier` in `app.json` on your machine only.
 
 | Build | Signed with | Held by |
 | --- | --- | --- |
-| Android debug | The debug key the Android Gradle plugin creates in `~/.android/debug.keystore` | Each machine; it is no secret |
+| Android debug | The public debug key in Expo's template, which `expo prebuild` writes to `android/app/debug.keystore` | Nobody: it is the same everywhere |
 | iOS simulator | Nothing | |
 | iPhone development | A development certificate and provisioning profile | The developer's Apple account and keychain |
 

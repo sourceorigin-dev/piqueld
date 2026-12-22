@@ -1,5 +1,5 @@
 # The TypeScript workspace, installed from the one pnpm-lock.yaml: the API
-# client package, the mobile app once it exists, and the browser tests.
+# client package, the mobile app, and the browser tests.
 packages:
   - packages/*
   - apps/piqueld-mobile

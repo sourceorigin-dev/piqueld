@@ -95,7 +95,7 @@ typescript:
   - apps/piqueld-mobile/**
   - tests/playwright/**
   - tests/typescript/**
-# The mobile app's native builds: the app, the client it bundles, and the
+# The mobile app's native builds: the app, the client it imports, and the
 # workspace's packages.
 mobile:
   - *workspace

@@ -14,6 +14,12 @@ import { MissingProfile, Row, Screen, Section } from "../../../ui.tsx";
 /** Which applications the list shows. */
 type Filter = "all" | "attention";
 
+/** What the list says when a filter shows nothing. */
+const empty: Record<Filter, string> = {
+  all: "No applications yet.",
+  attention: "No application needs attention.",
+};
+
 export default function Applications() {
   const profile = useRouteProfile();
   const [filter, setFilter] = useState<Filter>("all");
@@ -44,7 +50,7 @@ export default function Applications() {
           </Picker>
         </Host>
       </View>
-      <Section {...(shown.length === 0 ? { footer: "Every application is running." } : {})}>
+      <Section {...(shown.length === 0 ? { footer: empty[filter] } : {})}>
         {shown.map(({ application, environments, attention }) => (
           <Row
             key={application.id}

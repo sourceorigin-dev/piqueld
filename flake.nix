@@ -313,8 +313,8 @@
           # Only the documentation tools, for the `docs` CI job.
           docs = pkgs.mkShell { packages = docsTools; };
           # The mobile app's Android builds: the SDK and NDK React Native
-          # needs, an emulator, and JDK 17. Accept the Android SDK licence
-          # with `NIXPKGS_ACCEPT_ANDROID_SDK_LICENSE=1 nix develop --impure .#android`.
+          # needs, an emulator, and JDK 17. docs/dev/mobile.md says how to
+          # enter it, which accepts the Android SDK licence.
           android =
             let
               sdk =
