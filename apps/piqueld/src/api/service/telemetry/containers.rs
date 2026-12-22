@@ -134,6 +134,8 @@ impl Exported {
 
 /// Discovery's state between runs.
 struct Discovery {
+    /// Number of disables before this export session started.
+    session: u64,
     /// Cursors saved by the previous process, used once per container.
     saved: BTreeMap<String, i64>,
     /// Where containers the previous process did not know start reading.
@@ -154,31 +156,29 @@ impl ApplicationService {
     pub(super) async fn export_received_containers(&self, cancellation: &CancellationToken) {
         let mut settings = self.store.settings_changes();
         let mut tick = Ticker::new(RECEIVERS_INTERVAL);
-        let mut stops = settings.borrow().container_stops();
-        let mut wait_for = async |enabled: bool| {
+        let mut session = settings.borrow().container_stops();
+        let mut wait_for_change = async |running: Option<u64>| {
             loop {
                 {
                     let state = settings.borrow_and_update();
                     let allowed =
                         state.effective().telemetry.containers && self.telemetry.exporting();
-                    let interrupted = stops != state.container_stops();
-                    stops = state.container_stops();
-                    if allowed == enabled || (!enabled && interrupted) {
-                        return true;
+                    if allowed.then_some(state.container_stops()) != running {
+                        return Some(state.container_stops());
                     }
                 }
                 tokio::select! {
-                    () = cancellation.cancelled() => return false,
+                    () = cancellation.cancelled() => return None,
                     () = tick.next() => {}
-                    changed = settings.changed() => if changed.is_err() { return false; },
+                    changed = settings.changed() => if changed.is_err() { return None; },
                 }
             }
         };
         loop {
             tokio::select! {
                 biased;
-                stopped = wait_for(false) => if !stopped { return; },
-                () = self.export_containers(cancellation) => return,
+                changed = wait_for_change(Some(session)) => if changed.is_none() { return; },
+                () = self.export_containers(session, cancellation) => return,
             }
             while let Err(error) = self.store.clear_container_cursors().await {
                 log_error!(ERROR, error, "container log cursors could not be cleared");
@@ -187,15 +187,16 @@ impl ApplicationService {
                     () = piqueld_core::wait::pause(RECEIVERS_INTERVAL) => {}
                 }
             }
-            if !wait_for(true).await {
+            let Some(next) = wait_for_change(None).await else {
                 return;
-            }
+            };
+            session = next;
         }
     }
 
     /// Exports the output and resource usage of every container piqueld
     /// runs, until cancelled.
-    pub(super) async fn export_containers(&self, cancellation: &CancellationToken) {
+    async fn export_containers(&self, session: u64, cancellation: &CancellationToken) {
         let saved = self
             .store
             .container_cursors()
@@ -209,6 +210,7 @@ impl ApplicationService {
             })
             .unwrap_or_default();
         let mut discovery = Discovery {
+            session,
             start: saved.watermark.unwrap_or_else(now_ns),
             saved: saved.containers,
             scanned: None,
@@ -292,7 +294,11 @@ impl ApplicationService {
                     .map(|(id, exported)| (id.clone(), exported.export.cursor()))
                     .collect(),
             };
-            if let Err(error) = self.store.save_container_cursors(&cursors).await {
+            if let Err(error) = self
+                .store
+                .save_container_cursors(discovery.session, &cursors)
+                .await
+            {
                 log_error!(ERROR, error, "container log cursors could not be saved");
             }
         }

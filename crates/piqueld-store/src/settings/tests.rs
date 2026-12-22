@@ -185,12 +185,13 @@ async fn renamed_traffic_switches_move_once_and_persist() {
 #[tokio::test]
 async fn disabling_container_export_forgets_cursors_before_restart() {
     let (directory, store) = Store::temporary().await;
+    let session = store.settings_changes().borrow().container_stops();
     let cursors = crate::ContainerCursors {
         watermark: Some(1),
         ..Default::default()
     };
     store
-        .save_container_cursors(&cursors)
+        .save_container_cursors(session, &cursors)
         .await
         .expect("save the current position");
     store
@@ -198,14 +199,22 @@ async fn disabling_container_export_forgets_cursors_before_restart() {
         .await
         .expect("disable export");
     store
-        .save_container_cursors(&cursors)
+        .save_container_cursors(session, &cursors)
         .await
         .expect("ignore a late save");
+    store
+        .set_setting(Actor::Daemon, "telemetry.containers", None)
+        .await
+        .expect("reset export");
+    store
+        .save_container_cursors(session, &cursors)
+        .await
+        .expect("ignore a save from the previous session");
     drop(store);
     let store = Store::open_unsynced(directory.path().join("db"))
         .await
         .expect("reopen the store");
-    assert!(!store.settings().telemetry.containers);
+    assert!(store.settings().telemetry.containers);
     let saved = store.container_cursors().await.expect("read cursors");
     assert_eq!(saved.watermark, None);
 }

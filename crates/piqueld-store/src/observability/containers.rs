@@ -33,7 +33,8 @@ impl Store {
         decode_optional_json(state.as_deref()).map(Option::unwrap_or_default)
     }
 
-    /// Replaces the saved cursors while container export is enabled.
+    /// Replaces the saved cursors if export is still enabled and the number
+    /// of disables still matches `session` from the start of discovery.
     /// A cancelled save cannot restore cursors after a subsequent
     /// [`Self::clear_container_cursors`].
     ///
@@ -41,12 +42,16 @@ impl Store {
     /// Returns a storage error.
     pub async fn save_container_cursors(
         &self,
+        session: u64,
         cursors: &ContainerCursors,
     ) -> Result<(), StoreError> {
         let state = serde_json::to_string(cursors).map_err(StoreError::invalid_input)?;
         let mut tx = self.begin_immediate().await?;
-        if !self.settings.borrow().effective().telemetry.containers {
-            return Ok(());
+        {
+            let state = self.settings.borrow();
+            if !state.effective().telemetry.containers || state.container_stops() != session {
+                return Ok(());
+            }
         }
         sqlx::query!(
             "INSERT INTO container_log_cursors(singleton,state_json) VALUES(1,?1)
@@ -70,7 +75,7 @@ impl Store {
         tx.commit().await.map_err(StoreError::database)
     }
 
-    /// Discards cursors in the same transaction that disables export.
+    /// Deletes saved cursors within the caller’s transaction.
     pub(crate) async fn clear_container_cursors_on(
         connection: &mut sqlx::SqliteConnection,
     ) -> Result<(), StoreError> {
@@ -102,7 +107,7 @@ mod tests {
                 containers: [("container".to_owned(), at)].into(),
             };
             store
-                .save_container_cursors(&cursors)
+                .save_container_cursors(0, &cursors)
                 .await
                 .expect("the store can save container cursors");
             assert_eq!(
