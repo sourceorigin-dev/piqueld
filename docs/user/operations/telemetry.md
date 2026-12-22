@@ -74,15 +74,19 @@ usage** under **Settings → General → Telemetry**, or run:
 piquelctl settings set telemetry.containers false
 ```
 
-The change applies within seconds, and turning it on again exports from the
-present.
+Collection stops within seconds. Destinations can still receive container
+records already queued for delivery. Turning collection back on starts from
+the present.
 
 To pin export off in TOML, set [`containers = false`](../reference/configuration-settings.md#telemetrycontainers)
 under either `[telemetry]` or `[settings.telemetry]`. On NixOS, use either
 `services.piqueld.settings.telemetry.containers` or
 `services.piqueld.daemonSettings.telemetry.containers`. Choose only one path.
-Both `true` and `false` pin the setting. To make it editable again, remove the
-pin and restart piqueld.
+Both `true` and `false` pin the setting.
+
+To make the setting editable again, remove the TOML entry and restart
+piqueld. On NixOS, remove the option and run `sudo nixos-rebuild switch` to
+regenerate and activate the configuration.
 
 ## Check that it works
 

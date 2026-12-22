@@ -18876,7 +18876,7 @@
         "description": "Export of the daemon's traces, metrics and logs over OTLP, and of its\ncontainers' logs and resource usage.",
         "properties": {
           "containers": {
-            "description": "Whether the logs and resource usage of the containers piqueld runs are\nexported along with the daemon's own telemetry.",
+            "description": "Whether container log and resource usage collection is enabled.\nQueued records may still be delivered after collection stops.",
             "type": "boolean"
           },
           "destinations": {
