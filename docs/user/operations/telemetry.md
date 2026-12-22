@@ -75,7 +75,7 @@ piquelctl settings set telemetry.containers false
 ```
 
 The change applies within seconds, and turning it on again exports from the
-present. [`containers = false`](../reference/daemon-settings.md#telemetrycontainers)
+present. [`containers = false`](../reference/configuration-settings.md#telemetrycontainers)
 under `[telemetry]`, or `services.piqueld.settings.telemetry.containers = false;`
 on NixOS, pins it off instead; leave it out to keep it editable.
 

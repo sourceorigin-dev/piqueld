@@ -197,6 +197,12 @@ older build will use. Remove any `[settings.checkouts]` section, which the
 older build rejects. Without the file pin, that build uses 4 GiB even if
 you saved a lower limit through the dashboard or API.
 
+Older builds that only read [container telemetry](telemetry.md) from
+`[telemetry]` ignore a saved `telemetry.containers` value and reject
+`[settings.telemetry]`. Remove that section before rolling back. To keep
+container export off, set `containers = false` under `[telemetry]` in the
+older build's configuration. Otherwise it defaults to on.
+
 Rollback is refused when the version you run took the newest backup before updating
 the database, which older versions can't read, and `piquelctl` names that
 backup. Then go forward instead with `piqueld update --version`, or restore

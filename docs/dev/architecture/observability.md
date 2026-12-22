@@ -427,8 +427,8 @@ it only on loopback or a private network. `headers_file` holds gRPC metadata sen
 with every export, such as a collector token, as one `name: value` per line. It
 is a [credential file](../../user/reference/configuration.md#credential-files): relative paths
 resolve against `$CREDENTIALS_DIRECTORY`, and only its path is ever shown.
-Endpoints cannot carry credentials or a path. Configuration is read at startup;
-restart after changing it.
+Endpoints cannot carry credentials or a path. Restart the daemon after changing
+the endpoint or headers in the configuration file.
 
 Every daemon record carries the resource attributes `service.name = piqueld`,
 `service.version`, and `service.instance.id`, the installation's ID (the
@@ -547,8 +547,9 @@ endpoint, the file its headers came from, the last successful export, how many
 records were dropped since the daemon started, and whether it is connected or
 failing, and whether container telemetry is exported. They list the
 [receiving services](#receiving-telemetry-in-an-application) of the
-environments you can read too. The settings themselves appear read-only in the
-configuration view.
+environments you can read too. The configuration view shows the endpoint
+and headers file. **Settings → General → Telemetry** shows the container
+export switch.
 
 piqueld doesn't serve a Prometheus scrape endpoint. Prometheus 3 receives
 OTLP itself (over HTTP, with `--web.enable-otlp-receiver`), so the collector

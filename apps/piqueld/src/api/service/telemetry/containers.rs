@@ -148,39 +148,40 @@ struct Discovery {
 
 impl ApplicationService {
     /// Exports container telemetry while enabled and anything receives it.
-    /// Checks both every [`RECEIVERS_INTERVAL`]. When either stops, drops
-    /// the followers and forgets their cursors so export resumes from now.
+    /// Follows settings changes and checks receivers every [`RECEIVERS_INTERVAL`].
+    /// When either stops, drops the followers and forgets their cursors so
+    /// export resumes from the present.
     pub(super) async fn export_received_containers(&self, cancellation: &CancellationToken) {
+        let mut settings = self.store.settings_changes();
         let mut tick = Ticker::new(RECEIVERS_INTERVAL);
-        loop {
-            let stopped = async {
-                while self.collecting_containers() {
-                    if !tick.tick(cancellation).await {
-                        return;
-                    }
+        let mut wait_for = async |enabled: bool| {
+            loop {
+                let allowed = settings
+                    .borrow_and_update()
+                    .effective()
+                    .telemetry
+                    .containers;
+                if (allowed && self.telemetry.exporting()) == enabled {
+                    return true;
                 }
-            };
+                tokio::select! {
+                    () = cancellation.cancelled() => return false,
+                    () = tick.next() => {}
+                    changed = settings.changed() => if changed.is_err() { return false; },
+                }
+            }
+        };
+        loop {
             tokio::select! {
                 biased;
-                () = stopped => {}
+                stopped = wait_for(false) => if !stopped { return; },
                 () = self.export_containers(cancellation) => return,
             }
-            if cancellation.is_cancelled() {
+            self.forget_container_cursors().await;
+            if !wait_for(true).await {
                 return;
             }
-            self.forget_container_cursors().await;
-            while !self.collecting_containers() {
-                if !tick.tick(cancellation).await {
-                    return;
-                }
-            }
         }
-    }
-
-    /// Whether containers' telemetry is exported now: `telemetry.containers`
-    /// is on, and anything receives it.
-    fn collecting_containers(&self) -> bool {
-        self.store.settings().telemetry.containers && self.telemetry.exporting()
     }
 
     /// Exports the output and resource usage of every container piqueld
