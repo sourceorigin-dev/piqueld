@@ -1041,13 +1041,18 @@ fn DeviceApproval(
             Ok((pending.decided(decision).into(), None))
         });
     };
+    let decided = move || returning.get().is_some();
     let heading = move || {
-        request.with(
-            |pending| match pending.as_ref().map(|pending| pending.client) {
-                Some(DeviceClient::Mobile) => "Sign in to the mobile app",
-                Some(DeviceClient::Cli) | None => "Connect piquelctl",
-            },
-        )
+        let mobile = request.with(|pending| {
+            pending
+                .as_ref()
+                .is_some_and(|pending| pending.client == DeviceClient::Mobile)
+        });
+        if mobile || decided() {
+            "Sign in to the mobile app"
+        } else {
+            "Connect piquelctl"
+        }
     };
     let warning = move || {
         let started =
@@ -1058,23 +1063,27 @@ fn DeviceApproval(
                     None => "in a terminal or the piqueld app you started yourself",
                 },
             );
-        Tone::Warn.notice(view! {
+        (!decided()).then(|| Tone::Warn.notice(view! {
             <strong>{format!("Only approve a code shown {started} in the last ten minutes.")}</strong>
             "Approval lets that client act as your account with the access shown below. Never approve a code or link someone else sent you."
-        })
+        }))
     };
     view! {
         <h2>{heading}</h2>
         <p class="hint">
-            "Signed in as " <strong>{who}</strong>
-            ". Check or enter the code shown by the client you are connecting."
+            "Signed in as " <strong>{who}</strong> "."
+            {move || {
+                (!decided())
+                    .then_some(" Check or enter the code shown by the client you are connecting.")
+            }}
         </p>
         {warning}
         {feedback.view()}
-        {move || {
-            returning
-                .get()
-                .map(|uri| {
+        <fieldset class="mt-sm" disabled={move || {
+            feedback.busy.get()
+        }}>
+            {move || match (request.get(), returning.get()) {
+                (None, Some(uri)) => {
                     view! {
                         <div class="form-actions">
                             <a class="btn btn-primary" href={uri}>
@@ -1082,13 +1091,9 @@ fn DeviceApproval(
                             </a>
                         </div>
                     }
-                })
-        }}
-        <fieldset disabled={move || {
-            feedback.busy.get()
-        }}>
-            {move || match request.get() {
-                None => {
+                        .into_any()
+                }
+                (None, None) => {
                     view! {
                         <div class="stack-sm">
                             <label class="field">
@@ -1113,7 +1118,7 @@ fn DeviceApproval(
                     }
                         .into_any()
                 }
-                Some(pending) => {
+                (Some(pending), _) => {
                     let (what, printed) = match &pending.confirms {
                         Some(confirms) => {
                             (
