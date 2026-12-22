@@ -1,5 +1,6 @@
 //! System endpoints: status, configuration, checks, DNS refresh, health and
 //! readiness.
+use crate::api::ApplicationError;
 use crate::auth::Identity;
 use axum::{
     Extension,
@@ -15,7 +16,7 @@ use piqueld_core::api::{
 };
 
 use super::access::Audited;
-use super::{ApiError, ApiJson, ApiPath, ApiState, ok, openapi::ApiErrors};
+use super::{ApiError, ApiJson, ApiPath, ApiState, detached, ok, openapi::ApiErrors};
 
 /// Counts visible applications, environments, previews and fresh replica
 /// observations, with active changes and unresolved problems. Requires `apps:read`.
@@ -325,9 +326,9 @@ pub(super) async fn put_setting(
     ApiPath(key): ApiPath<String>,
     ApiJson(change): ApiJson<piqueld_core::api::SettingChange>,
 ) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state
-        .set_setting(audited.author(&identity), &key, Some(change.value))
-        .await?))
+    state
+        .change_setting(identity, audited, key, Some(change.value))
+        .await
 }
 
 /// Resets a daemon setting to its default.
@@ -346,9 +347,24 @@ pub(super) async fn reset_setting(
     audited: Audited,
     ApiPath(key): ApiPath<String>,
 ) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state
-        .set_setting(audited.author(&identity), &key, None)
-        .await?))
+    state.change_setting(identity, audited, key, None).await
+}
+
+impl ApiState {
+    /// Finishes publishing a committed setting even if the client disconnects.
+    async fn change_setting(
+        self,
+        identity: Identity,
+        audited: Audited,
+        key: String,
+        value: Option<serde_json::Value>,
+    ) -> Result<Response, ApiError> {
+        let change = async move {
+            self.set_setting(audited.author(&identity), &key, value)
+                .await
+        };
+        Ok(ok(detached(change, ApplicationError::SetupChange).await?))
+    }
 }
 
 /// Checks whether deployment dependencies are ready.
