@@ -1,7 +1,6 @@
 /**
- * The app's root: a native stack whose header, colours and status bar follow
- * the system appearance, inside the safe area provider the screens inset
- * themselves with.
+ * The app's root: a native stack of its screens, whose header, colours and
+ * status bar follow the system appearance.
  */
 
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";

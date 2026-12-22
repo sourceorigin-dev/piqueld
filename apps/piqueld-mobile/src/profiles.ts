@@ -1,8 +1,6 @@
 /**
- * The installations the app can show. Until sign-in exists, the only one is
- * a sample installation of made-up data, built in, so the app runs without a
- * daemon, network access or credentials. Its data has the API's own types,
- * so it stays the shape a daemon returns.
+ * The installations the app can show: for now, only a built-in sample
+ * installation of made-up data.
  */
 
 import type { Schemas } from "@piqueld/client";
@@ -130,7 +128,7 @@ const sample: Profile = {
 /** Every profile, in the order the app lists them. */
 export const profiles: readonly Profile[] = [sample];
 
-/** The profile the current route's `[profile]` segment names, or `undefined` once it no longer exists. */
+/** The profile the current route's `[profile]` segment names, or `undefined` if there is none. */
 export function useRouteProfile(): Profile | undefined {
   const { profile } = useLocalSearchParams<{ profile: string }>();
   return profiles.find(({ id }) => id === profile);

@@ -23,9 +23,9 @@ import { usePalette, type Tone } from "./theme.ts";
 const STACKED_FONT_SCALE = 1.35;
 
 /**
- * A screen's scrolling content. On iOS, the native header's large title
- * collapses as it scrolls, and the system insets it from the header and home
- * indicator; on Android, it is inset from the edge-to-edge system bars.
+ * A screen's scrolling content, inset from the native header, the display's
+ * cutouts and the system bars. On iOS, scrolling it collapses the header's
+ * large title.
  */
 export function Screen({ children }: { children: ReactNode }) {
   const palette = usePalette();

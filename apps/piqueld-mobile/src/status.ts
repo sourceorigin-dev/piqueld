@@ -1,8 +1,4 @@
-/**
- * The words and tones the app shows for the API's states. Each table names
- * every value of its union, so a state the API adds fails to compile until
- * it has words here.
- */
+/** The words and tones the app shows for the API's states. */
 
 import type { Schemas } from "@piqueld/client";
 
@@ -37,12 +33,9 @@ export const problemStatus: Record<Schemas["ProblemKind"], Status> = {
 /** What each kind of operation does, as a verb in progress. */
 export const operationLabel: Record<Schemas["OperationKind"], string> = {
   apply: "Deploying",
-  refresh: "Refreshing",
+  refresh: "Deploying",
   delete: "Deleting",
 };
-
-/** The state of an environment the daemon has no status for yet. */
-export const noStatus = environmentStatus.not_deployed;
 
 /** Whether an environment in `state` needs someone to look at it. */
 export function needsAttention(state: Schemas["ApplicationState"]): boolean {

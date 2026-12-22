@@ -1,12 +1,11 @@
 /**
  * The app's colours, in a light and a dark palette that follow the system
- * appearance. The dark palette is the dashboard's; on iOS, the neutrals are
- * the system's semantic colours, so they also follow its contrast settings.
+ * appearance. On iOS, the neutrals are the system's semantic colours.
  */
 
 import { Platform, PlatformColor, useColorScheme, type ColorValue } from "react-native";
 
-/** How a status reads: its colour, and nothing that relies on colour alone. */
+/** What a status conveys, which picks its text colour. */
 export type Tone = "ok" | "warn" | "bad" | "pending" | "muted";
 
 /** The colours one appearance uses. */
@@ -19,9 +18,9 @@ export interface Palette {
   ink: ColorValue;
   /** Secondary text. */
   muted: ColorValue;
-  /** Hairlines between rows. */
+  /** Hairlines between rows, and the highlight of a pressed row. */
   line: ColorValue;
-  /** Links, the header's buttons and the selected state. */
+  /** The navigation theme's primary colour, which tints the header's buttons on iOS. */
   accent: string;
   /** Each tone's text colour. */
   tone: Record<Tone, ColorValue>;

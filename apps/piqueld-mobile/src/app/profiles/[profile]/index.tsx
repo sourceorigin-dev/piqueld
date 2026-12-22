@@ -1,6 +1,6 @@
 /**
  * A profile's overview: whether anything needs attention, what is changing,
- * and the installation's size, from the daemon's `GET /api/v1/overview`.
+ * and the installation's size.
  */
 
 import { Stack, router } from "expo-router";
@@ -73,7 +73,7 @@ export default function Overview() {
   );
 }
 
-/** How far the headline, already large, grows with the system text size. */
+/** The most the system text size can multiply the headline's size by. */
 const HEADLINE_MAX_SCALE = 1.5;
 
 /** The overview's first line: whether anything needs attention, and when it was read. */
