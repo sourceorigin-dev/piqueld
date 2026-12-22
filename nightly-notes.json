@@ -1,6 +1,35 @@
 [
   {
     "version": {
+      "number": "0.2.0-nightly.20261221T204650",
+      "commit": "5873ad897cac696f4b662da5fc4986433f936bcf",
+      "committed_at_ms": 1797886010000,
+      "channel": "nightly"
+    },
+    "sections": [
+      {
+        "heading": "Highlights",
+        "changes": [
+          "Dashboard node: The dashboard runs on its own Tailscale node and connects by hostname.",
+          "Notification destinations: Configure destinations in TOML or NixOS, with webhook URLs supplied through host credential files.",
+          "Git checkout budget: Change the checkout disk limit at runtime from the dashboard, CLI or API."
+        ]
+      },
+      {
+        "heading": "Breaking changes and upgrading",
+        "changes": [
+          "The shared Tailscale host-node option has been removed. Operators using it must use the dashboard’s own node and account for its new address; the HTTPS port remains configurable."
+        ]
+      }
+    ],
+    "changelog": [
+      "feat(tailnet)!: remove shared Tailscale nodes (#1118)",
+      "feat(notifications): declare notification destinations in the configuration file (#1107)",
+      "feat(git): change the disk Git checkouts may take while the daemon runs (#1117)"
+    ]
+  },
+  {
+    "version": {
       "number": "0.2.0-nightly.20261218T221933",
       "commit": "473cdb8a8ad6d49f5f2b52f380845864c6aaa4d2",
       "committed_at_ms": 1797632373000,
