@@ -21,13 +21,19 @@ pub struct SettingsState {
     layers: SettingLayers,
     /// The settings the daemon applies.
     effective: Settings,
+    /// Number of times container export was disabled during this process.
+    container_stops: u64,
 }
 
 impl SettingsState {
     /// Resolves `layers`.
     fn new(layers: SettingLayers) -> Self {
         let effective = layers.effective();
-        Self { layers, effective }
+        Self {
+            layers,
+            effective,
+            container_stops: 0,
+        }
     }
 
     /// The settings the daemon applies.
@@ -36,10 +42,20 @@ impl SettingsState {
         &self.effective
     }
 
+    /// Detects a disable followed by a reset between two settings reads.
+    #[must_use]
+    pub const fn container_stops(&self) -> u64 {
+        self.container_stops
+    }
+
     /// Changes `layers`, then resolves them again.
     fn change(&mut self, change: impl FnOnce(&mut SettingLayers)) {
         change(&mut self.layers);
-        self.effective = self.layers.effective();
+        let effective = self.layers.effective();
+        if self.effective.telemetry.containers && !effective.telemetry.containers {
+            self.container_stops += 1;
+        }
+        self.effective = effective;
     }
 }
 

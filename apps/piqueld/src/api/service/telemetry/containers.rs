@@ -154,15 +154,18 @@ impl ApplicationService {
     pub(super) async fn export_received_containers(&self, cancellation: &CancellationToken) {
         let mut settings = self.store.settings_changes();
         let mut tick = Ticker::new(RECEIVERS_INTERVAL);
+        let mut stops = settings.borrow().container_stops();
         let mut wait_for = async |enabled: bool| {
             loop {
-                let allowed = settings
-                    .borrow_and_update()
-                    .effective()
-                    .telemetry
-                    .containers;
-                if (allowed && self.telemetry.exporting()) == enabled {
-                    return true;
+                {
+                    let state = settings.borrow_and_update();
+                    let allowed =
+                        state.effective().telemetry.containers && self.telemetry.exporting();
+                    let interrupted = stops != state.container_stops();
+                    stops = state.container_stops();
+                    if allowed == enabled || (!enabled && interrupted) {
+                        return true;
+                    }
                 }
                 tokio::select! {
                     () = cancellation.cancelled() => return false,
