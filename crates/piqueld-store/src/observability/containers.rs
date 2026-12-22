@@ -61,7 +61,17 @@ impl Store {
     /// # Errors
     /// Returns a storage error.
     pub async fn clear_container_cursors(&self) -> Result<(), StoreError> {
-        self.write(sqlx::query!("DELETE FROM container_log_cursors"))
+        let mut tx = self.begin_immediate().await?;
+        Self::clear_container_cursors_on(&mut tx).await?;
+        tx.commit().await.map_err(StoreError::database)
+    }
+
+    /// Discards cursors in the same transaction that restores export.
+    pub(crate) async fn clear_container_cursors_on(
+        connection: &mut sqlx::SqliteConnection,
+    ) -> Result<(), StoreError> {
+        sqlx::query!("DELETE FROM container_log_cursors")
+            .execute(connection)
             .await
             .map_err(StoreError::database)?;
         Ok(())

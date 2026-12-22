@@ -214,6 +214,12 @@ impl Store {
                 spec.default_value()
             )
         };
+        if spec.key == "telemetry.containers"
+            && before == Value::Bool(false)
+            && value.as_ref() != Some(&before)
+        {
+            Self::clear_container_cursors_on(&mut tx).await?;
+        }
         let appended = author
             .record_on(&mut tx, 200, Some(&change), (None, None))
             .await?;

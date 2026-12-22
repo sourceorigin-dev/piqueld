@@ -179,3 +179,32 @@ async fn renamed_traffic_switches_move_once_and_persist() {
         .expect("the keys are read");
     assert_eq!(keys, ["ingress.public"]);
 }
+
+/// A restart can interrupt the exporter's retry after a failed cursor clear.
+#[tokio::test]
+async fn resuming_container_export_forgets_cursors_before_restart() {
+    let (directory, store) = Store::temporary().await;
+    let key = "telemetry.containers";
+    store
+        .set_setting(Actor::Daemon, key, Some(json!(false)))
+        .await
+        .expect("disable export");
+    store
+        .save_container_cursors(&crate::ContainerCursors {
+            watermark: Some(1),
+            ..Default::default()
+        })
+        .await
+        .expect("simulate stale cursors");
+    store
+        .set_setting(Actor::Daemon, key, None)
+        .await
+        .expect("reset to enabled");
+    drop(store);
+    let store = Store::open_unsynced(directory.path().join("db"))
+        .await
+        .expect("reopen the store");
+    assert!(store.settings().telemetry.containers);
+    let saved = store.container_cursors().await.expect("read cursors");
+    assert_eq!(saved.watermark, None);
+}
