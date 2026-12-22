@@ -203,11 +203,6 @@ impl Store {
         let author = author.into();
         let mut tx = self.begin_immediate().await?;
         author.actor.require_on(&mut tx, MANAGE, None).await?;
-        if spec.key == PushSettings::ENABLED
-            && value.as_ref().and_then(Value::as_bool) != Some(true)
-        {
-            Self::retire_push_enrollment_on(&mut tx).await?;
-        }
         let before = {
             let state = self.settings.borrow();
             state.layers.check(spec, value.as_ref())?;
@@ -238,6 +233,9 @@ impl Store {
         };
         if spec.key == "telemetry.containers" && value == Some(Value::Bool(false)) {
             Self::clear_container_cursors_on(&mut tx).await?;
+        }
+        if spec.key == PushSettings::ENABLED && value != Some(Value::Bool(true)) {
+            Self::retire_push_enrollment_on(&mut tx).await?;
         }
         let appended = author
             .record_on(&mut tx, 200, Some(&change), (None, None))

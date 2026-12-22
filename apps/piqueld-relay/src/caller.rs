@@ -1,6 +1,10 @@
 //! Who a request comes from, and how the relay refuses one.
 
-use crate::{Relay, limits::RetryAfter, storage::StorageError};
+use crate::{
+    Relay,
+    limits::RetryAfter,
+    storage::{StorageError, digest},
+};
 use axum::extract::{FromRequest, FromRequestParts, Request};
 use axum::http::{StatusCode, header, request::Parts};
 use axum::response::{IntoResponse, Response};
@@ -112,14 +116,15 @@ impl FromRequestParts<Relay> for Caller {
             .and_then(|value| value.to_str().ok())
             .and_then(Credential::from_authorization)
             .ok_or_else(Refusal::unauthorized)?;
-        let used = relay
-            .authenticate(&credential)
-            .await?
-            .ok_or_else(Refusal::unauthorized)?;
+        let used = digest(&credential.secret);
+        if !relay.accepts(&credential.installation, &used).await? {
+            return Err(Refusal::unauthorized());
+        }
         relay
             .installations
             .admit(credential.installation.clone())
             .map_err(Refusal::rate_limited)?;
+        relay.record_use(&credential.installation, &used).await?;
         Ok(Self {
             installation: credential.installation,
             used,

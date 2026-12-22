@@ -13,7 +13,7 @@ use tower::ServiceExt as _;
 /// unregistered while `unregistered` is set.
 #[derive(Default)]
 struct Recorder {
-    alerts: Mutex<Vec<(Platform, DeviceAlert)>>,
+    alerts: Mutex<Vec<(Platform, String, DeviceAlert)>>,
     unregistered: AtomicBool,
 }
 
@@ -22,13 +22,15 @@ impl Provider for Recorder {
     async fn deliver(
         &self,
         platform: Platform,
-        _token: &ProviderToken,
+        token: &ProviderToken,
         alert: &DeviceAlert,
     ) -> Result<Delivered, ProviderError> {
         if self.unregistered.load(Ordering::SeqCst) {
             return Ok(Delivered::Unregistered);
         }
-        self.alerts.lock().push((platform, alert.clone()));
+        self.alerts
+            .lock()
+            .push((platform, token.as_str().to_owned(), alert.clone()));
         Ok(Delivered::Accepted)
     }
 }
@@ -151,7 +153,7 @@ async fn an_installation_alerts_only_its_own_subscriptions() {
     assert_eq!(
         relay.subscribe(&owner, PROFILE).await,
         subscription,
-        "the profile's subscription takes the new token"
+        "a profile has one subscription"
     );
 
     let (status, body) = relay.alert(&other, &subscription).await;
@@ -204,15 +206,15 @@ async fn an_installation_alerts_only_its_own_subscriptions() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "alerts take no free text");
     assert!(relay.recorder.alerts.lock().is_empty());
 
-    let (status, _) = relay.alert(&owner, &subscription).await;
-    assert_eq!(status, StatusCode::ACCEPTED);
     let (status, _) = relay
         .call(Method::PUT, &path, Some(&owner), Some(token))
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = relay.alert(&owner, &subscription).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
     assert_eq!(
         serde_json::to_value(&*relay.recorder.alerts.lock()).expect("JSON"),
-        json!([["apns", {"profile": PROFILE, "category": "deployment_failed"}]])
+        json!([["apns", "cd".repeat(32), {"profile": PROFILE, "category": "deployment_failed"}]])
     );
 }
 

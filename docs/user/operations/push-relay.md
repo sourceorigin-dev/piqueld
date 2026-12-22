@@ -78,8 +78,8 @@ piquelctl settings set push.enabled false
 Or turn off **Register with the push relay** on the dashboard. piqueld
 then:
 
-1. Forgets its installation ID and secret at once, in the same change as the
-   setting, so it can't send another alert.
+1. Retires the registration at once, in the same change as the setting, and
+   keeps its encrypted secret only to ask for its deletion.
 2. Asks the relay to delete the installation and every phone's subscription.
    If the relay can't be reached, piqueld keeps asking for 30 days, after
    which the relay has removed them itself.
@@ -98,10 +98,14 @@ and registers a new installation with the new one.
 | Each subscription's profile key, provider and provider token | its removal, its installation's deletion, or the provider reports the token unregistered |
 | Alerts | never stored: the relay hands each to the provider and keeps no record |
 
-The relay's logs name installation and subscription IDs, an alert's
-category and its outcome, never a token or profile key. While registered,
-piqueld replaces its secret every day, which also keeps the installation
-from expiring. The relay limits each installation to 60 requests a minute.
+The relay's logs name an installation or subscription only when it is added
+or removed. For an alert they give its category and outcome, and nothing that
+says whose it was. They never hold a token or profile key, and are kept for at
+most 30 days.
+
+While registered, piqueld checks in every hour, which keeps the installation
+from expiring, and replaces its secret every day. The relay limits each
+installation to 60 requests a minute.
 
 ## Limits
 

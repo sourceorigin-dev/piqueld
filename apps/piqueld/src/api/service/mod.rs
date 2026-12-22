@@ -619,6 +619,7 @@ impl ApplicationService {
         }
         self.restore_dns_providers().await;
         self.apply_tailnet_services().await;
+        self.push.wake();
         Ok(recovery)
     }
 

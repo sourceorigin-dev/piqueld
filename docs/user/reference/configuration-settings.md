@@ -467,7 +467,7 @@ The push relay piqueld registers with while the daemon setting `push.enabled` is
 
 Type: string. Default: `"https://push.piqueld.dev"`.
 
-The relay's HTTPS URL, without a user name or password. Plain HTTP is accepted only to a loopback address, for a relay under test.
+The relay's HTTPS URL, without a user name, password, query or fragment. Plain HTTP is accepted only to a loopback address, for a relay under test.
 
 ## `[server]` table
 

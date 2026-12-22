@@ -165,40 +165,41 @@ impl Relay {
         Ok(credential)
     }
 
-    /// Checks `credential` and returns the digest of the secret it used, or
-    /// `None` when it isn't the installation's. The first use of a rotated
-    /// secret retires the previous one, which works until then.
-    pub(crate) async fn authenticate(
+    /// Whether `installation` has the secret `used` digests, as its current
+    /// one or the one before a rotation not yet used.
+    pub(crate) async fn accepts(
         &self,
-        credential: &Credential,
-    ) -> Result<Option<Vec<u8>>, StorageError> {
-        let used = digest(&credential.secret);
-        let now = now_ms();
-        let current = sqlx::query(
-            "UPDATE installations SET previous_sha256=NULL,last_seen_at_ms=?3
-             WHERE id=?1 AND secret_sha256=?2",
+        installation: &InstallationId,
+        used: &[u8],
+    ) -> Result<bool, StorageError> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM installations
+             WHERE id=?1 AND (secret_sha256=?2 OR previous_sha256=?2))",
         )
-        .bind(credential.installation.as_str())
-        .bind(&used)
-        .bind(now)
+        .bind(installation.as_str())
+        .bind(used)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    /// Records a request of `installation` that used the secret `used`
+    /// digests: the first with a rotated secret retires the previous one.
+    pub(crate) async fn record_use(
+        &self,
+        installation: &InstallationId,
+        used: &[u8],
+    ) -> Result<(), StorageError> {
+        sqlx::query(
+            "UPDATE installations SET last_seen_at_ms=?3,
+             previous_sha256=CASE secret_sha256 WHEN ?2 THEN NULL ELSE previous_sha256 END
+             WHERE id=?1",
+        )
+        .bind(installation.as_str())
+        .bind(used)
+        .bind(now_ms())
         .execute(&self.pool)
-        .await?
-        .rows_affected();
-        let previous = if current == 0 {
-            sqlx::query(
-                "UPDATE installations SET last_seen_at_ms=?3
-                 WHERE id=?1 AND previous_sha256=?2",
-            )
-            .bind(credential.installation.as_str())
-            .bind(&used)
-            .bind(now)
-            .execute(&self.pool)
-            .await?
-            .rows_affected()
-        } else {
-            0
-        };
-        Ok((current + previous > 0).then_some(used))
+        .await?;
+        Ok(())
     }
 
     /// Replaces the secret of `installation` and returns the new one. `used`
@@ -363,18 +364,21 @@ impl Relay {
     }
 
     /// Removes `subscription` if it still has `token`, which its provider no
-    /// longer knows; one whose token changed since stays.
+    /// longer knows; `false` when its token changed since.
     pub(crate) async fn remove_unregistered(
         &self,
         subscription: &SubscriptionId,
         token: &ProviderToken,
-    ) -> Result<(), StorageError> {
-        sqlx::query("DELETE FROM subscriptions WHERE id=?1 AND token=?2")
-            .bind(subscription.as_str())
-            .bind(token.as_str())
-            .execute(&self.pool)
-            .await?;
-        Ok(())
+    ) -> Result<bool, StorageError> {
+        Ok(
+            sqlx::query("DELETE FROM subscriptions WHERE id=?1 AND token=?2")
+                .bind(subscription.as_str())
+                .bind(token.as_str())
+                .execute(&self.pool)
+                .await?
+                .rows_affected()
+                > 0,
+        )
     }
 
     /// Where alerts for `subscription` of `installation` go, if the

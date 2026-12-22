@@ -6,7 +6,7 @@
 
 use piqueld_core::ErrorChain as _;
 use piqueld_core::push::{Credential, IDLE_RETENTION, RelayError, RelayErrorCode, Rotated, paths};
-use piqueld_store::{RetiredPushEnrollment, Store, StoreError};
+use piqueld_store::{PushEnrollment, RetiredPushEnrollment, Store, StoreError};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
@@ -81,6 +81,8 @@ pub(crate) struct Push {
     client: reqwest::Client,
     /// Where the registration stands.
     state: parking_lot::Mutex<PushState>,
+    /// Told when the stored registration changed outside [`Self::run`].
+    changed: tokio::sync::Notify,
 }
 
 impl Push {
@@ -98,6 +100,7 @@ impl Push {
                 .redirect(reqwest::redirect::Policy::none())
                 .build()?,
             state: parking_lot::Mutex::new(PushState::Pending),
+            changed: tokio::sync::Notify::new(),
         })
     }
 
@@ -107,6 +110,7 @@ impl Push {
             relay_url: relay_url.trim_end_matches('/').to_owned(),
             client: self.client.clone(),
             state: parking_lot::Mutex::new(PushState::Pending),
+            changed: tokio::sync::Notify::new(),
         }
     }
 
@@ -120,17 +124,20 @@ impl Push {
         self.state.lock().clone()
     }
 
+    /// Has [`Self::run`] look at the registration again, after something else
+    /// changed the stored one.
+    pub(crate) fn wake(&self) {
+        self.changed.notify_one();
+    }
+
     /// Keeps the registration as `push.enabled` asks, at once, after every
-    /// settings change, and every [`CHECK_INTERVAL`], or [`RETRY_INTERVAL`]
+    /// settings change or [`Self::wake`], and every [`CHECK_INTERVAL`], or [`RETRY_INTERVAL`]
     /// after a failure, until cancelled.
     pub(crate) async fn run(&self, store: &Store, cancellation: CancellationToken) {
         let mut settings = store.settings_changes();
         loop {
-            let enabled = settings.borrow_and_update().effective().push.enabled;
-            let Some(step) = cancellation
-                .run_until_cancelled(self.step(store, enabled))
-                .await
-            else {
+            settings.mark_unchanged();
+            let Some(step) = cancellation.run_until_cancelled(self.step(store)).await else {
                 return;
             };
             let wait = match step {
@@ -145,27 +152,29 @@ impl Push {
             tokio::select! {
                 () = cancellation.cancelled() => return,
                 Ok(()) = settings.changed() => {}
+                () = self.changed.notified() => {}
                 () = piqueld_core::wait::pause(wait) => {}
             }
         }
     }
 
-    /// Retires the registration unless `enabled` and with this relay, and
-    /// asks the relays of retired ones to remove them. If `enabled`, also
-    /// registers, or rotates the secret when due, even when a removal fails.
+    /// Retires the registration unless `push.enabled` is on and it is with
+    /// this relay, and asks the relays of retired ones to remove them. While
+    /// `push.enabled` is on, also registers, or rotates the secret when due,
+    /// even when a removal fails.
     ///
     /// # Errors
     /// A relay or the store failed.
-    pub(crate) async fn step(&self, store: &Store, enabled: bool) -> Result<(), PushError> {
+    pub(crate) async fn step(&self, store: &Store) -> Result<(), PushError> {
         let moved = store
             .push_enrollment()
             .await?
             .is_some_and(|enrollment| enrollment.relay_url != self.relay_url);
-        if !enabled || moved {
+        if moved || !store.settings().push.enabled {
             store.retire_push_enrollment().await?;
         }
         let removed = self.remove_retired(store).await;
-        if enabled {
+        if store.settings().push.enabled {
             self.keep(store).await?;
         } else if removed.is_ok() {
             *self.state.lock() = PushState::Off;
@@ -173,9 +182,9 @@ impl Push {
         removed
     }
 
-    /// Asks each retired registration's relay to remove it, and forgets it
-    /// once removed, unknown there, or retired for [`IDLE_RETENTION`], when
-    /// the relay has dropped it by itself.
+    /// Forgets the registrations retired for [`IDLE_RETENTION`], which their
+    /// relay has dropped by itself, and asks the relays of the others to
+    /// remove them, forgetting each once removed or unknown there.
     ///
     /// # Errors
     /// The store failed, or the first removal to fail, after trying them all.
@@ -183,10 +192,13 @@ impl Push {
         let mut result = Ok(());
         for retired in store.retired_push_installations().await? {
             let installation = &retired.credential.installation;
-            match self.remove(&retired).await {
-                Err(error)
-                    if !error.unauthorized() && !elapsed(retired.retired_at_ms, IDLE_RETENTION) =>
-                {
+            let removed = if elapsed(retired.retired_at_ms, IDLE_RETENTION) {
+                Ok(())
+            } else {
+                self.remove(&retired).await
+            };
+            match removed {
+                Err(error) if !error.unauthorized() => {
                     result = result.and(Err(PushError::Removal {
                         relay_url: retired.relay_url,
                         source: Box::new(error),
@@ -194,40 +206,37 @@ impl Push {
                 }
                 Ok(()) | Err(_) => {
                     store.forget_push_installation(installation).await?;
-                    tracing::info!(%installation, "removed the push relay registration");
+                    tracing::info!(%installation, "forgot a retired push relay registration");
                 }
             }
         }
         result
     }
 
-    /// Registers when there is no registration, or rotates a secret older
-    /// than [`ROTATE_AFTER`], registering anew when the relay no longer
-    /// knows it.
+    /// Checks the registration, or registers when there is none, or the relay
+    /// forgot it, and `push.enabled` is still on.
     ///
     /// # Errors
     /// The relay or the store failed.
     async fn keep(&self, store: &Store) -> Result<(), PushError> {
         let registered = match store.push_enrollment().await? {
-            Some(enrollment) if elapsed(enrollment.rotated_at_ms, ROTATE_AFTER) => {
-                let installation = &enrollment.credential.installation;
-                match self.rotate(&enrollment.credential).await {
-                    Ok(Rotated { secret }) => {
-                        store.rotate_push_secret(installation, secret).await?;
-                        true
-                    }
+            Some(enrollment) => {
+                let installation = enrollment.credential.installation.clone();
+                match self.refresh(store, enrollment).await {
+                    Ok(()) => true,
                     Err(error) if error.unauthorized() => {
                         tracing::info!(%installation, "the push relay forgot the registration; registering anew");
-                        store.forget_push_installation(installation).await?;
+                        store.forget_push_installation(&installation).await?;
                         false
                     }
                     Err(error) => return Err(error),
                 }
             }
-            enrollment => enrollment.is_some(),
+            None => false,
         };
-        if !registered {
+        if !registered && store.settings().push.enabled {
             *self.state.lock() = PushState::Pending;
+            store.require_secret_key().await?;
             let credential = self.enroll().await?;
             store
                 .save_push_enrollment(&self.relay_url, &credential)
@@ -241,6 +250,28 @@ impl Push {
             None => PushState::Pending,
         };
         Ok(())
+    }
+
+    /// Rotates the secret of `enrollment` when older than [`ROTATE_AFTER`],
+    /// then uses the current one, which retires any previous one at the relay.
+    ///
+    /// # Errors
+    /// The relay or the store failed.
+    async fn refresh(&self, store: &Store, enrollment: PushEnrollment) -> Result<(), PushError> {
+        let mut credential = enrollment.credential;
+        if elapsed(enrollment.rotated_at_ms, ROTATE_AFTER) {
+            credential.secret = self.rotate(&credential).await?.secret;
+            store
+                .rotate_push_secret(&credential.installation, credential.secret.clone())
+                .await?;
+        }
+        let response = self
+            .client
+            .get(format!("{}{}", self.relay_url, paths::SUBSCRIPTIONS))
+            .header(reqwest::header::AUTHORIZATION, credential.authorization())
+            .send()
+            .await?;
+        Self::accepted(response).await.map(drop)
     }
 
     /// Registers a new installation, sending nothing about this one.

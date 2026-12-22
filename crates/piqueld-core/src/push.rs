@@ -39,7 +39,7 @@ pub mod paths {
 
 /// Why a token is not one the contract takes.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-#[error("a {kind} is {min} to {max} characters of {alphabet}")]
+#[error("the {kind} must be {min} to {max} characters of {alphabet}")]
 pub struct TokenError {
     /// What the token is.
     kind: &'static str,
@@ -140,7 +140,8 @@ tokens! {
     SubscriptionId("subscription ID", 16..=64, "URL-safe base64", base64url, shown);
     /// The phone's random name for the profile a subscription alerts, which
     /// the relay hands back with each alert so the phone opens that profile.
-    ProfileKey("profile key", 16..=64, "URL-safe base64", base64url, shown);
+    /// `Debug` never shows it.
+    ProfileKey("profile key", 16..=64, "URL-safe base64", base64url, redacted);
     /// The secret an installation authenticates with. The relay keeps only
     /// its SHA-256 digest; `Debug` never shows it.
     InstallationSecret("installation secret", 32..=128, "URL-safe base64", base64url, redacted);
@@ -287,7 +288,8 @@ string_enum! {
         /// The provider no longer knows the token, so the relay removed the
         /// subscription: 410.
         Unregistered => "unregistered",
-        /// The relay can't reach the provider, or has no credentials for it: 503.
+        /// The relay can't reach the provider, has no credentials for it, or
+        /// the token changed during delivery: 503.
         ProviderUnavailable => "provider_unavailable",
         /// The relay failed: 500.
         Internal => "internal",

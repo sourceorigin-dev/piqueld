@@ -147,21 +147,21 @@ async fn alert(
         Ok(Delivered::Unregistered) => "unregistered".to_owned(),
         Err(error) => error.chain(),
     };
-    tracing::info!(
-        installation = %caller.installation,
-        subscription = %id,
-        category = %alert.category,
-        %outcome,
-        "delivered an alert"
-    );
+    tracing::info!(category = %alert.category, %outcome, "handed an alert to its provider");
     match delivered {
         Ok(Delivered::Accepted) => Ok(StatusCode::ACCEPTED),
         Ok(Delivered::Unregistered) => {
-            relay.remove_unregistered(&id, &target.token).await?;
-            Err(Refusal::new(
-                RelayErrorCode::Unregistered,
-                "the provider no longer knows the token, so its subscription was removed",
-            ))
+            Err(if relay.remove_unregistered(&id, &target.token).await? {
+                Refusal::new(
+                    RelayErrorCode::Unregistered,
+                    "the provider no longer knows the token, so the subscription was removed",
+                )
+            } else {
+                Refusal::new(
+                    RelayErrorCode::ProviderUnavailable,
+                    "the token changed during delivery; send the alert again",
+                )
+            })
         }
         Err(_) => Err(Refusal::new(RelayErrorCode::ProviderUnavailable, outcome)),
     }

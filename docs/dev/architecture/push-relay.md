@@ -30,13 +30,18 @@ An installation authenticates with `Authorization: Bearer <id>.<secret>`.
 The relay stores only each secret's SHA-256 digest. After a rotation the
 previous secret works until the new one is first used, so a daemon that
 loses the answer keeps its access. A subscription another installation owns
-is answered as missing, 404, like one that doesn't exist. Refusals carry a
-`RelayError` whose `code` is a `RelayErrorCode`.
+is answered as missing, 404, like one that doesn't exist. These endpoints'
+refusals carry a `RelayError` whose `code` is a `RelayErrorCode`.
 
 The relay admits 60 requests a minute per installation and 30 enrollments a
 minute in all (`INSTALLATION_REQUESTS`, `ENROLLMENTS`), answering 429 with
 `Retry-After` beyond them, and holds at most 50 subscriptions per
 installation (`MAX_SUBSCRIPTIONS`).
+
+The relay sees every request come from its reverse proxy, so it can't tell
+anonymous callers apart: one could use up the enrollment limit for everyone.
+The proxy must limit enrollments, and requests answered 401, by client
+address.
 
 ## Retention
 
@@ -46,19 +51,23 @@ installation (`MAX_SUBSCRIPTIONS`).
 - A subscription is removed when its installation asks, with its
   installation, or when the provider reports its token unregistered.
 - The relay stores no alerts or delivery records. Request counts live in
-  memory for one minute. Logs name IDs, categories and outcomes, never a
-  token or profile key.
+  memory for one minute.
+- Logs, on standard output, name an installation or subscription only when it
+  is added or removed, and give an alert's category and outcome without either.
+  They never hold a token or profile key. Whoever runs the relay must delete
+  them, and any reverse proxy's, within 30 days.
 
 ## The daemon's side
 
 The daemon module `push` keeps the registration as the setting
-`push.enabled` asks: off, it contacts the relay only to remove retired
-registrations; on, it enrolls, rotates the secret daily and enrolls anew
-after a 401. Each registration records its relay's URL, so a changed
-`[push] relay_url` retires it and never shows its credential to the new
-relay. The store keeps the current registration in
-`push_installation` and retired ones in `push_retired_installations`, their
-secrets encrypted as `SecretOwner::PushInstallation`.
+`push.enabled` asks. Off, it contacts the relay only to remove retired
+registrations. On, it enrolls, checks the registration hourly, rotates the
+secret daily, using the new one at once so the relay retires the previous,
+and enrolls anew after a 401. Each registration records its relay's URL, so a
+changed `[push] relay_url` retires it and never shows its credential to the
+new relay. The store keeps the current registration in `push_installation`
+and retired ones in `push_retired_installations`, their secrets encrypted as
+`SecretOwner::PushInstallation`.
 
 `Store::set_setting` retires the registration in the same transaction that
 turns `push.enabled` off, and `Store::save_push_enrollment` retires one that

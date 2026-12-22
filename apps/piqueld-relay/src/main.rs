@@ -10,6 +10,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::signal::unix::{SignalKind, signal};
 
 /// How often idle installations are pruned.
 const PRUNE_INTERVAL: Duration = Duration::from_hours(1);
@@ -38,6 +39,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
     let arguments = Arguments::parse();
     let pool = SqlitePoolOptions::new()
+        .max_connections(1)
         .connect_with(
             SqliteConnectOptions::new()
                 .filename(&arguments.database)
@@ -62,10 +64,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     let listener = tokio::net::TcpListener::bind(arguments.listen).await?;
     tracing::info!(address = %arguments.listen, "serving the push relay");
+    let (mut interrupt, mut terminate) = (
+        signal(SignalKind::interrupt())?,
+        signal(SignalKind::terminate())?,
+    );
     axum::serve(listener, relay.router())
-        .with_graceful_shutdown(async {
-            if let Err(error) = tokio::signal::ctrl_c().await {
-                tracing::error!(error = %error.chain(), "couldn't wait for a shutdown signal");
+        .with_graceful_shutdown(async move {
+            tokio::select! {
+                _ = interrupt.recv() => {}
+                _ = terminate.recv() => {}
             }
         })
         .await?;

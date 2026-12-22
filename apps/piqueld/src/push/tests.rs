@@ -1,5 +1,5 @@
 use super::*;
-use piqueld_core::push::{InstallationId, Subscription, paths};
+use piqueld_core::push::{Subscription, paths};
 use piqueld_core::settings::PushSettings;
 use piqueld_store::Actor;
 use serde_json::json;
@@ -76,9 +76,7 @@ async fn disabling_and_enabling_again_revives_no_subscription() {
         .expect("the store opens");
     let push = Push::new(&relay.url).expect("a client");
 
-    push.step(&store, store.settings().push.enabled)
-        .await
-        .expect("a step");
+    push.step(&store).await.expect("a step");
     assert_eq!(push.state(), PushState::Off);
     assert_eq!(
         relay.installations().await,
@@ -87,7 +85,7 @@ async fn disabling_and_enabling_again_revives_no_subscription() {
     );
 
     set_enabled(&store, true).await;
-    push.step(&store, true).await.expect("a step");
+    push.step(&store).await.expect("a step");
     assert!(matches!(push.state(), PushState::Registered { .. }));
     let first = installation(&store).await;
     assert_eq!(
@@ -105,7 +103,7 @@ async fn disabling_and_enabling_again_revives_no_subscription() {
 
     set_enabled(&store, false).await;
     set_enabled(&store, true).await;
-    push.step(&store, true).await.expect("a step");
+    push.step(&store).await.expect("a step");
     let second = installation(&store).await;
     assert_ne!(second.installation, first.installation);
     assert_eq!(
@@ -125,7 +123,7 @@ async fn disabling_and_enabling_again_revives_no_subscription() {
     assert_eq!(listed, []);
 
     set_enabled(&store, false).await;
-    push.step(&store, false).await.expect("a step");
+    push.step(&store).await.expect("a step");
     assert_eq!(push.state(), PushState::Off);
     assert_eq!(relay.installations().await, Vec::<String>::new());
     assert_eq!(
@@ -138,7 +136,7 @@ async fn disabling_and_enabling_again_revives_no_subscription() {
 }
 
 #[tokio::test]
-async fn a_forgotten_registration_is_replaced() {
+async fn a_registration_rotates_and_is_replaced_once_forgotten() {
     let relay = Relay::serve().await;
     let directory = tempfile::tempdir().expect("a directory");
     let store = Store::open_unsynced(directory.path().join("db"))
@@ -146,20 +144,28 @@ async fn a_forgotten_registration_is_replaced() {
         .expect("the store opens");
     set_enabled(&store, true).await;
     let push = Push::new(&relay.url).expect("a client");
-    push.step(&store, true).await.expect("a step");
-    let forgotten = installation(&store).await;
+    push.step(&store).await.expect("a step");
+    let first = installation(&store).await;
+    store
+        .expire_push_secret(&first.installation)
+        .await
+        .expect("the secret expires");
+    push.step(&store).await.expect("a step");
+    let rotated = installation(&store).await;
+    assert_eq!(rotated.installation, first.installation);
+    assert_eq!(
+        relay.subscriptions(&first).await.status(),
+        reqwest::StatusCode::UNAUTHORIZED,
+        "the previous secret is retired"
+    );
+
     sqlx::query("DELETE FROM installations")
         .execute(&relay.pool)
         .await
         .expect("the relay forgets");
-
-    store
-        .expire_push_secret(&forgotten.installation)
-        .await
-        .expect("the secret expires");
-    push.step(&store, true).await.expect("a step");
-    let replaced: InstallationId = installation(&store).await.installation;
-    assert_ne!(replaced, forgotten.installation);
+    push.step(&store).await.expect("a step");
+    let replaced = installation(&store).await.installation;
+    assert_ne!(replaced, first.installation);
     assert_eq!(relay.installations().await, [replaced.to_string()]);
 }
 
@@ -172,11 +178,11 @@ async fn another_relay_gets_its_own_registration_though_the_old_fails() {
         .expect("the store opens");
     set_enabled(&store, true).await;
     let push = Push::new(&old.url).expect("a client");
-    push.step(&store, true).await.expect("a step");
+    push.step(&store).await.expect("a step");
     let first = installation(&store).await;
 
     let moved = push.configured(&new.url);
-    moved.step(&store, true).await.expect("a step");
+    moved.step(&store).await.expect("a step");
     let second = installation(&store).await;
     assert_ne!(second.installation, first.installation);
     assert_eq!(new.installations().await, [second.installation.to_string()]);
@@ -186,7 +192,7 @@ async fn another_relay_gets_its_own_registration_though_the_old_fails() {
         .save_push_enrollment("http://127.0.0.1:1", &first)
         .await
         .expect("the store saves");
-    assert!(moved.step(&store, true).await.is_err());
+    assert!(moved.step(&store).await.is_err());
     let third = installation(&store).await;
     assert_eq!(new.installations().await, [third.installation.to_string()]);
 }

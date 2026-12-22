@@ -51,7 +51,8 @@ pub struct Relay {
 impl Relay {
     /// The relay on `pool`, whose schema it creates if missing, delivering
     /// through `provider`. `pool` must enforce foreign keys, which remove an
-    /// installation's subscriptions with it.
+    /// installation's subscriptions with it, and hold one connection, since
+    /// `SQLite` refuses concurrent writers.
     ///
     /// # Errors
     /// The schema can't be created.
