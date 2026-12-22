@@ -27,9 +27,15 @@ daemon: &daemon
   - *crates
   - apps/piqueld/**
   - crates/**
+# The apps but the mobile one, which no Rust or browser job builds.
+apps: &apps
+  - apps/piquelctl/**
+  - apps/piqueld/**
+  - apps/piqueld-ui/**
+  - apps/site/**
 rust:
   - *daemon
-  - apps/**
+  - *apps
   - tools/**
   - examples/**
   # A piqueld-core test loads piqueld.dev's manifest and its files.
@@ -73,7 +79,7 @@ docker:
   - scripts/**
 playwright:
   - *daemon
-  - apps/**
+  - *apps
   - tools/**
   - examples/**
   - tests/playwright/**

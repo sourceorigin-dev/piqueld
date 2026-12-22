@@ -84,7 +84,7 @@
             fileset = lib.fileset.unions [
               ./Cargo.toml
               ./Cargo.lock
-              ./apps
+              (lib.fileset.difference ./apps ./apps/piqueld-mobile)
               ./crates
               # A workspace member, so Cargo needs it to build anything.
               ./tools/xtask

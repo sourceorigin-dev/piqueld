@@ -99,13 +99,18 @@ Build the app for the simulator, from the repository root, on macOS:
 just mobile-ios
 ```
 
-It prints the app's path. Install and open it on a booted simulator, then
-start Metro:
+It prints the app's path. Start Metro, which the app loads its JavaScript
+from:
+
+```console
+pnpm --filter @piqueld/mobile start
+```
+
+In another terminal, install and open the app on a booted simulator:
 
 ```console
 xcrun simctl install booted apps/piqueld-mobile/ios/build/Build/Products/Debug-iphonesimulator/piqueld.app
 xcrun simctl launch booted dev.piqueld.mobile
-pnpm --filter @piqueld/mobile start
 ```
 
 ## Run on your iPhone
@@ -119,18 +124,21 @@ It loads its JavaScript from Metro on your Mac, over your local network.
 3. In Xcode, open **Settings** > **Accounts** and add your Apple account. A
    free account signs builds that run for seven days; an Apple Developer
    Program membership, for a year.
-4. Build, install and open the app, from the repository root:
+4. Select your team there, choose **Manage Certificates**, and add an **Apple
+   Development** certificate. The Expo CLI needs one before it builds.
+5. Build, install and open the app, from the repository root:
 
    ```console
    pnpm --filter @piqueld/mobile ios --device
    ```
 
-   Pick your iPhone, then your team, when the Expo CLI asks.
+   Pick your iPhone, then your certificate, when the Expo CLI asks.
 
-Xcode creates a development certificate and provisioning profile for the
-bundle identifier `dev.piqueld.mobile` in your account, and keeps them in your
-keychain. If another team already registered that identifier, Xcode refuses
-it: change `ios.bundleIdentifier` in `app.json` on your machine only.
+Xcode keeps the certificate in your keychain, and creates a provisioning
+profile for the bundle identifier `dev.piqueld.mobile` in your account. If
+another team already registered that identifier, Xcode refuses it: change
+`ios.bundleIdentifier` in `app.json` on your machine only, and delete
+`apps/piqueld-mobile/ios`, so the next build generates the project with it.
 
 ## Signing and credentials
 

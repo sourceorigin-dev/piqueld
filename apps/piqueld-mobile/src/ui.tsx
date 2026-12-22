@@ -142,7 +142,7 @@ export function Row({ title, detail, value, tone = "muted", onPress, hint }: Row
       accessibilityRole="button"
       accessibilityLabel={label}
       {...(hint === undefined ? {} : { accessibilityHint: hint })}
-      android_ripple={{ color: palette.line as string }}
+      android_ripple={{ color: palette.line }}
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
