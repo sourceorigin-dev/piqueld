@@ -19,26 +19,38 @@ fn ingress_with_node(engine: &Engine, fake: &FakeLocalApi) -> Ingress {
 
 #[tokio::test]
 async fn the_first_pass_keeps_services_the_running_node_already_advertises() {
+    let engine = Engine::unused().await;
+    let notes = private_ts_route(NOTES);
+    let service = notes.hostname.tailnet_service().expect("Service");
+    let mut mail = private_ts_route("mail.example.com");
+    mail.tcp_ports.insert("993".parse().expect("TCP port"));
+    let vip = engine
+        .ingress(true)
+        .service_for(&mail, service.tailnet())
+        .expect("dedicated Service");
+    engine
+        .store
+        .track_tailnet_service(&vip)
+        .await
+        .expect("tracked");
+    let prefs = json!({"AdvertiseServices":[service.to_string(),vip.to_string()]}).to_string();
     let fake = FakeLocalApi::serve(&[
         ("/localapi/v0/status?peers=false", 200,
          r#"{"BackendState":"Running","Self":{"DNSName":"apps.tail1234.ts.net.","TailscaleIPs":["100.64.0.2"]}}"#),
-        ("/localapi/v0/prefs", 200, r#"{"AdvertiseServices":["svc:notes"]}"#),
+        ("/localapi/v0/prefs", 200, &prefs),
     ]).expect("fake serves");
-    let engine = Engine::unused().await;
     let ingress = ingress_with_node(&engine, &fake);
     let node = ingress.node().expect("apps node");
-    let notes = private_ts_route(NOTES);
-    let service = notes.hostname.tailnet_service().expect("Service");
     let mut legacy = private_ts_route("legacy.tail1234.ts.net");
     legacy.visibility = Visibility::Public;
     let table = [(
         EnvironmentId::parse("env-notes").expect("id"),
-        vec![notes, legacy],
+        vec![notes, mail, legacy],
     )]
     .into();
     let file = ingress.directory.join("tailscale/config/serve.json");
     std::fs::create_dir_all(file.parent().expect("directory")).expect("config directory");
-    let before = serde_json::to_vec(&ingress.serve_configuration(&[service].into(), &table))
+    let before = serde_json::to_vec(&ingress.serve_configuration(&[service, vip].into(), &table))
         .expect("config");
     std::fs::write(&file, &before).expect("existing config");
     let current = ingress.node_status(node).await.expect("running");
@@ -413,6 +425,100 @@ async fn tailnet_services_create_leave_manual_alone_and_delete_owned() {
     let tracked = engine.store.tailnet_services().await.expect("tracked");
     assert_eq!(tracked.len(), 1);
 
+    let mut domain = private_ts_route("mail.example.com");
+    domain.tcp_ports.insert("993".parse().expect("TCP port"));
+    let custom = BTreeMap::from([(env_id.clone(), vec![domain.clone()])]);
+    engine
+        .store
+        .stage_routes(&env_id, std::slice::from_ref(&domain), true, None)
+        .await
+        .expect("stage domain");
+    engine
+        .store
+        .acknowledge_routes(&custom)
+        .await
+        .expect("apply domain");
+    assert!(ingress.tailnet_services(&custom).await.is_empty());
+    ingress
+        .maintain_tailnet_services(start + Duration::from_secs(15), now_ms())
+        .await;
+    let services = ingress.tailnet_services(&custom).await;
+    let vip = services.first().expect("owned service");
+    assert!(vip.name().starts_with("pqd-vip-"));
+    assert_eq!(
+        ingress.private_addresses(&domain, &ingress.health.read().await.private),
+        ["100.100.0.1"]
+    );
+    let config = ingress.serve_configuration(&services, &custom);
+    assert!(config["Services"][vip.to_string()]["TCP"]["993"]["TCPForward"].is_string());
+    let mut notes = private_ts_route(NOTES);
+    notes.tcp_ports.insert("993".parse().expect("valid port"));
+    let table = BTreeMap::from([(env_id.clone(), vec![notes.clone()])]);
+    engine
+        .store
+        .stage_routes(&env_id, &[notes], true, None)
+        .await
+        .expect("stage");
+    engine
+        .store
+        .acknowledge_routes(&table)
+        .await
+        .expect("apply");
+    ingress
+        .maintain_tailnet_services(start + Duration::from_secs(20), now_ms())
+        .await;
+    assert_eq!(
+        state.services.lock().await["svc:notes"].ports,
+        ["tcp:443", "tcp:80", "tcp:993"]
+    );
+    assert!(!state.services.lock().await.contains_key(&vip.to_string()));
+    let serve = ingress.serve_configuration(&ingress.tailnet_services(&table).await, &table);
+    let web = piqueld_core::ServiceName::parse("web").expect("service");
+    let backend = piqueld_core::DockerServiceName::for_service(&env_id, &web);
+    assert_eq!(
+        serve["Services"]["svc:notes"]["TCP"]["993"],
+        serde_json::json!({"TCPForward":format!("{backend}:993")})
+    );
+    assert!(serve["TCP"]["993"].is_null());
+    let mut only = table[&env_id][0].clone();
+    only.tcp_ports = ["993:1993+proxy".parse().expect("mapped port")].into();
+    only.target = piqueld_core::manifest::RouteTarget::Tcp { tcp_service: web };
+    let only_table = BTreeMap::from([(env_id.clone(), vec![only.clone()])]);
+    engine
+        .store
+        .stage_routes(&env_id, &[only], true, None)
+        .await
+        .expect("stage TCP only");
+    engine
+        .store
+        .acknowledge_routes(&only_table)
+        .await
+        .expect("apply TCP only");
+    ingress
+        .maintain_tailnet_services(start + Duration::from_secs(25), now_ms())
+        .await;
+    assert_eq!(state.services.lock().await["svc:notes"].ports, ["tcp:993"]);
+    let config =
+        ingress.serve_configuration(&ingress.tailnet_services(&only_table).await, &only_table);
+    assert_eq!(
+        config["Services"]["svc:notes"]["TCP"],
+        serde_json::json!({"993":{"TCPForward":format!("{backend}:1993"),"ProxyProtocol":2}})
+    );
+    assert!(
+        ingress
+            .dns_and_tailnet_hostnames(&only_table)
+            .iter()
+            .all(|host| host.as_str() != NOTES)
+    );
+    apply_ts_routes(&engine.store, &env_id, &[NOTES]).await;
+    ingress
+        .maintain_tailnet_services(start + Duration::from_secs(30), now_ms())
+        .await;
+    assert_eq!(
+        state.services.lock().await["svc:notes"].ports,
+        ["tcp:443", "tcp:80"]
+    );
+
     state.services.lock().await.remove("svc:notes");
     state.approvals.lock().await.clear();
     let repair = start + Duration::from_mins(6);
@@ -529,4 +635,46 @@ async fn tailnet_services_mints_auth_key_for_waiting_apps_node() {
         "/localapi/v0/start".to_owned(),
         "/localapi/v0/login-interactive".to_owned(),
     ]));
+}
+
+#[tokio::test]
+async fn a_missing_network_withdraws_tcp_and_a_failed_inspection_keeps_only_unchanged_forwards() {
+    for (engine, tcp) in [
+        (Engine::failing().await, true),
+        (Engine::serving(|_| axum::Router::new()).await, false),
+    ] {
+        let ingress = engine.ingress(true).with_private(&private_config());
+        let store = &engine.store;
+        let (id, _) = request_deployment(
+            store,
+            Actor::Daemon,
+            application("notes", "notes.example.com", "body"),
+        )
+        .await;
+        let mut notes = private_ts_route(NOTES);
+        notes.tcp_ports.insert("993".parse().expect("TCP port"));
+        let plain = "995".parse().expect("plain TCP");
+        notes.tcp_ports.insert(plain);
+        store
+            .stage_routes(&id, std::slice::from_ref(&notes), true, None)
+            .await
+            .expect("stage");
+        let table = store.served_table().await.expect("routes");
+        store.acknowledge_routes(&table).await.expect("acknowledge");
+        notes.tcp_ports.remove(&plain);
+        notes
+            .tcp_ports
+            .insert("995+proxy".parse().expect("changed TCP mode"));
+        notes.tcp_ports.insert("997".parse().expect("new TCP port"));
+        let desired = RoutingTable::from([(id.clone(), vec![notes])]);
+        let (accepted, networks, failures) =
+            ingress.prepare_routes(&desired).await.expect("prepare");
+        assert!(networks.is_empty() && failures.contains_key(&id));
+        let services = ingress.services_in(&accepted, &"tail1234.ts.net".parse().expect("tailnet"));
+        let serve = ingress.serve_configuration(&services, &accepted);
+        let ports = &serve["Services"]["svc:notes"]["TCP"];
+        assert!(ports["443"].is_object() && ports["80"].is_object());
+        assert_eq!(ports["993"].is_object(), tcp);
+        assert!(ports["995"].is_null() && ports["997"].is_null());
+    }
 }
