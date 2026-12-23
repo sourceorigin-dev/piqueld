@@ -662,7 +662,8 @@ impl Store {
             deleted_destinations: destinations,
             deleted_ssh_repositories: i64::try_from(ssh_hosts).map_err(StoreError::corrupt)?,
             deleted_dns_providers: i64::try_from(dns_providers).map_err(StoreError::corrupt)?,
-            deleted_telemetry_export: telemetry_export > 0,
+            deleted_telemetry_collectors: i64::try_from(telemetry_export)
+                .map_err(StoreError::corrupt)?,
             disconnected_github_app: github_apps > 0,
             disconnected_tailnet_services: tailnet_services_api > 0,
             disconnected_tunnel,

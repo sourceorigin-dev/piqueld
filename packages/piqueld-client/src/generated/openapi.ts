@@ -3709,9 +3709,9 @@ export interface paths {
          *     Tunnel credentials. Deletes the saved telemetry collector if it has encrypted
          *     headers. Keeps pending deliveries to configured destinations.
          *     Disconnects the saved GitHub App and stored Tailscale Services OAuth client.
-         *     A usable key returns 409. An unreadable key returns 503
-         *     `secret_storage_unavailable` without changes. Recovery moves aside a
-         *     wrong-length key even without encrypted values. The next write creates a key.
+         *     Returns 409 for a usable key or a missing key with nothing encrypted.
+         *     Read errors return 503 `secret_storage_unavailable` without changes. Recovery
+         *     moves aside even an unused wrong-length key. The next write creates a key.
          *     Requires a passkey sign-in within 2 minutes for accounts. API tokens cannot recover the key.
          */
         post: operations["recoverSecretKey"];
@@ -3984,8 +3984,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Reports the collector in use, where it comes from, and whether headers
-         *     are sent to it, never their values.
+         * Reports the collector, its source, availability and whether headers
+         *     are set. Header values stay private.
          * @description Needs `system:read` or `settings:manage`. `source` is `configured` while
          *     `[telemetry] endpoint` is set in the configuration file, which then can't
          *     be changed here.
@@ -7896,8 +7896,11 @@ export interface components {
                  * @description Saved SSH repositories deleted with their encrypted private keys.
                  */
                 deleted_ssh_repositories?: number;
-                /** @description Whether recovery deleted a saved collector with encrypted headers. */
-                deleted_telemetry_export?: boolean;
+                /**
+                 * Format: int64
+                 * @description Saved telemetry collectors deleted with their encrypted headers (zero or one).
+                 */
+                deleted_telemetry_collectors?: number;
                 /**
                  * Format: int64
                  * @description Stored and generated versions discarded; already unavailable versions
@@ -11508,8 +11511,11 @@ export interface components {
              * @description Saved SSH repositories deleted with their encrypted private keys.
              */
             deleted_ssh_repositories?: number;
-            /** @description Whether recovery deleted a saved collector with encrypted headers. */
-            deleted_telemetry_export?: boolean;
+            /**
+             * Format: int64
+             * @description Saved telemetry collectors deleted with their encrypted headers (zero or one).
+             */
+            deleted_telemetry_collectors?: number;
             /**
              * Format: int64
              * @description Stored and generated versions discarded; already unavailable versions

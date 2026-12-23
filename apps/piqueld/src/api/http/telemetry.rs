@@ -9,8 +9,8 @@ use piqueld_core::api::{Envelope, TelemetryExport, TelemetryExportRequest};
 use super::access::Audited;
 use super::{ApiError, ApiJson, ApiState, detached, ok, openapi::ApiErrors};
 
-/// Reports the collector in use, where it comes from, and whether headers
-/// are sent to it, never their values.
+/// Reports the collector, its source, availability and whether headers
+/// are set. Header values stay private.
 ///
 /// Needs `system:read` or `settings:manage`. `source` is `configured` while
 /// `[telemetry] endpoint` is set in the configuration file, which then can't

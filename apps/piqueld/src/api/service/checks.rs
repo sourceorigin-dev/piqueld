@@ -694,7 +694,8 @@ impl ApplicationService {
                 return check(
                     CheckState::Degraded,
                     "the saved telemetry collector could not be loaded".to_owned(),
-                ).next_step("Check the secret key and daemon logs. Restore the key and restart piqueld or replace the collector in Settings.");
+                )
+                .next_step("Check the daemon logs. If the secret key is missing or wrong, restore it and restart piqueld. If the collector accepts exports without headers, you can remove the saved headers in Settings.");
             }
             return check(
                 CheckState::Unconfigured,

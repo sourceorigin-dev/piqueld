@@ -105,7 +105,7 @@ report!(piqueld_client::SecretKeyRecovery, self, out, {
             self.deleted_ssh_repositories
         ))?;
     }
-    if self.deleted_telemetry_export {
+    if self.deleted_telemetry_collectors > 0 {
         out.line("Recovery deleted the saved telemetry collector and its headers. A configured collector stays active.")?;
     }
     if self.disconnected_github_app {

@@ -134,7 +134,7 @@ when the complete normalized manifest is needed.
 | POST | `/api/v1/system/ssh-hosts/{host}/scan` | Read server keys and fingerprints without trusting them (`settings:manage`) |
 | POST | `/api/v1/system/ssh-repositories/{repository}/check` | Check read access with the repository's deploy key (`settings:manage`). Returns `{"data":true}` on success, 404 for an unmanaged repository or 422 if Git fails |
 | DELETE | `/api/v1/system/tailnet-services` | Remove the stored Tailscale Services OAuth credentials at once; existing Services stay in Tailscale (`settings:manage`). Works while `[ingress.private.services]` pins credentials. 404 when none are stored |
-| GET | `/api/v1/system/telemetry/export` | The [telemetry collector](../operations/telemetry.md#set-the-collector-from-the-dashboard), with `unavailable: true` if the saved collector failed to load (`system:read` or `settings:manage`): `endpoint`, whether `headers` are sent (never their values), `source` (`default`, `changed` or `configured`) and `stored` |
+| GET | `/api/v1/system/telemetry/export` | The [telemetry collector](../operations/telemetry.md#set-the-collector-from-the-dashboard), with `unavailable: true` if the saved collector failed to load (`system:read` or `settings:manage`): `endpoint`, whether `headers` are set (never their values), `source` (`default`, `changed` or `configured`) and `stored` |
 | PUT | `/api/v1/system/telemetry/export` | Save the collector `{"endpoint": "https://otel.example.com:4317", "headers": "authorization: Bearer …"}` after a test log record to it succeeds, and export there at once (`settings:manage`). Omit `headers` to keep saved headers for the same endpoint. To change endpoints, replace them or send `""` to remove them. A concurrent change to retained headers returns 409 `telemetry_export_invalid`. 400 `telemetry_export_invalid`, 409 `integration_pinned` while `[telemetry] endpoint` is set, 422 `telemetry_export_check_failed` when the collector refuses the test |
 | DELETE | `/api/v1/system/telemetry/export` | Remove the saved collector and stop exporting to it (`settings:manage`). Works while `[telemetry] endpoint` is set. 404 when none is saved |
 | POST | `/api/v1/system/telemetry/export/test` | Send one test log record to the collector in use (`settings:manage`). 404 without one, 422 `telemetry_export_check_failed` when it's refused |
@@ -1217,7 +1217,7 @@ new values for discarded generated secrets it mounts. Deployments that need
 discarded stored values fail with `secret_unavailable` and the logical names. The response contains
 `affected_environments`, `affected_applications`, `affected_secrets`,
 `discarded_versions`, `deleted_destinations`, `deleted_dns_providers`, `deleted_ssh_repositories`,
-`deleted_telemetry_export`, `disconnected_github_app`,
+`deleted_telemetry_collectors`, `disconnected_github_app`,
 `disconnected_tailnet_services` and `disconnected_tunnel`. No key or
 secret value is returned. Repeating the request after a lost response returns
 `secret_key_usable`, because no stored value then needs the old key; it never

@@ -131,7 +131,7 @@ impl Card {
         });
     }
 
-    /// The endpoint, where it comes from, whether headers are sent, and the
+    /// The endpoint, where it comes from, whether headers are set, and the
     /// buttons.
     fn body(self, export: TelemetryExport) -> AnyView {
         let pinned = export.source == SettingSource::Configured;

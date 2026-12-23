@@ -659,7 +659,7 @@ pub(super) fn sentence_case(text: &str) -> String {
 }
 
 /// The address of `page` of the user guide, such as `operations/settings`.
-pub(super) fn guide_url(page: &str) -> String {
+fn guide_url(page: &str) -> String {
     format!("https://docs.piqueld.dev/user/{page}.html")
 }
 

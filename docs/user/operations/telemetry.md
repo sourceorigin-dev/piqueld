@@ -33,7 +33,7 @@ empty to keep them for the same endpoint. Before changing endpoints, enter
 new headers or select **Remove the saved headers**. **Send test** sends
 another test record. **Remove** stops export to that collector.
 
-![The Telemetry collector card shows the saved endpoint, whether headers are sent, and buttons to change, test or remove the collector](../../images/operations/telemetry-collector.png)
+![The Telemetry collector card shows the saved endpoint, whether headers are set, and buttons to change, test or remove the collector](../../images/operations/telemetry-collector.png)
 
 With `piquelctl`, give the headers in a file:
 
@@ -302,8 +302,13 @@ Each container's records say which container they're about:
 ## Troubleshooting
 
 - **The saved collector could not be loaded.** Check the daemon logs and
-  [secret key](../reference/configuration.md#secret-storage). Restore the key
-  and restart piqueld, or replace the saved collector and headers.
+  [secret key](../reference/configuration.md#secret-storage). If the key is
+  missing or wrong, restore it and restart piqueld. Saving new headers also
+  needs a working key. If the collector accepts exports without headers,
+  select **Remove the saved headers** or pass `--no-headers` to
+  `piquelctl telemetry set`. If you can't restore the key, read about
+  [lost-key recovery](../reference/configuration.md#recovering-from-a-lost-key)
+  before discarding encrypted values.
 - **Nothing arrives.** Check the `Telemetry` line of `piquelctl status`. If it
   says the collector is failing, check that the host can reach the endpoint,
   and the token in the headers file.

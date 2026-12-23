@@ -14454,9 +14454,9 @@ impl Client {
     Tunnel credentials. Deletes the saved telemetry collector if it has encrypted
     headers. Keeps pending deliveries to configured destinations.
     Disconnects the saved GitHub App and stored Tailscale Services OAuth client.
-    A usable key returns 409. An unreadable key returns 503
-    `secret_storage_unavailable` without changes. Recovery moves aside a
-    wrong-length key even without encrypted values. The next write creates a key.
+    Returns 409 for a usable key or a missing key with nothing encrypted.
+    Read errors return 503 `secret_storage_unavailable` without changes. Recovery
+    moves aside even an unused wrong-length key. The next write creates a key.
     Requires a passkey sign-in within 2 minutes for accounts. API tokens cannot recover the key.
 
     Sends a `POST` request to `/api/v1/system/secrets/recover-key`
@@ -15504,8 +15504,8 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
-    /*Reports the collector in use, where it comes from, and whether headers
-    are sent to it, never their values
+    /*Reports the collector, its source, availability and whether headers
+    are set. Header values stay private
 
     Needs `system:read` or `settings:manage`. `source` is `configured` while
     `[telemetry] endpoint` is set in the configuration file, which then can't

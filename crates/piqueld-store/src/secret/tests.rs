@@ -1209,7 +1209,7 @@ async fn key_recovery_records_the_dns_providers_and_github_app_it_discards() {
         .recover_secret_key(author)
         .await
         .expect("the lost key is recovered");
-    assert!(recovery.deleted_telemetry_export);
+    assert_eq!(recovery.deleted_telemetry_collectors, 1);
     assert_eq!(
         store.telemetry_export().await.expect("list collector"),
         None

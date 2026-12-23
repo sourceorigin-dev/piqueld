@@ -64,7 +64,7 @@ macro_rules! setup_goals {
 /// The Settings tab holding the ingress switches, addresses and certificate
 /// authority.
 const NETWORKING_TAB: &str = "/dashboard/settings?tab=networking";
-/// The Settings tab holding GitHub and the DNS providers.
+/// The Settings tab holding provider connections and telemetry export.
 const CONNECTIONS_TAB: &str = "/dashboard/settings?tab=connections";
 setup_goals! {
     Traffic => Ingress, "Route traffic", "traffic", NETWORKING_TAB;
@@ -82,9 +82,8 @@ impl SetupGoal {
     #[must_use]
     pub const fn repair(self) -> &'static str {
         match self {
-            Self::Traffic | Self::Certificates | Self::Telemetry => "/dashboard/system",
-            Self::Dns | Self::GithubApp | Self::Builder => CONNECTIONS_TAB,
-            Self::WebhookHostname => NETWORKING_TAB,
+            Self::Traffic | Self::Certificates => "/dashboard/system",
+            _ => self.place(),
         }
     }
 

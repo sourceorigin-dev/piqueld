@@ -1860,14 +1860,14 @@ piquelctl telemetry [OPTIONS] <COMMAND>
 
 Commands:
 
-- [`piquelctl telemetry status`](#piquelctl-telemetry-status): Show the collector in use, where it comes from, and whether headers are sent to it. Needs `system:read` or `settings:manage`.
+- [`piquelctl telemetry status`](#piquelctl-telemetry-status): Show the collector, its source, availability and whether headers are set. Needs `system:read` or `settings:manage`.
 - [`piquelctl telemetry set`](#piquelctl-telemetry-set): Save the OTLP/gRPC collector and export to it at once, without a restart.
 - [`piquelctl telemetry remove`](#piquelctl-telemetry-remove): Remove the saved collector and stop exporting to it at once.
 - [`piquelctl telemetry test`](#piquelctl-telemetry-test): Send one test log record to the collector in use. Needs `settings:manage`.
 
 ## `piquelctl telemetry status`
 
-Show the collector in use, where it comes from, and whether headers are sent to it. Needs `system:read` or `settings:manage`.
+Show the collector, its source, availability and whether headers are set. Needs `system:read` or `settings:manage`.
 
 ```text
 piquelctl telemetry status [OPTIONS]

@@ -646,7 +646,7 @@ impl ApplicationService {
         let _applying = self.addresses_applying.lock().await;
         let recovery = self.store.recover_secret_key(author).await;
         let removed = match &recovery {
-            Ok(report) => report.deleted_telemetry_export,
+            Ok(report) => report.deleted_telemetry_collectors > 0,
             Err(StoreError::Secret(piqueld_store::SecretFailure::Source(_))) => {
                 matches!(self.store.telemetry_export().await, Ok(None))
             }

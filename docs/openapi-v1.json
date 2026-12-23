@@ -8616,9 +8616,10 @@
                 "format": "int64",
                 "type": "integer"
               },
-              "deleted_telemetry_export": {
-                "description": "Whether recovery deleted a saved collector with encrypted headers.",
-                "type": "boolean"
+              "deleted_telemetry_collectors": {
+                "description": "Saved telemetry collectors deleted with their encrypted headers (zero or one).",
+                "format": "int64",
+                "type": "integer"
               },
               "discarded_versions": {
                 "description": "Stored and generated versions discarded; already unavailable versions\nare excluded.",
@@ -16680,9 +16681,10 @@
             "format": "int64",
             "type": "integer"
           },
-          "deleted_telemetry_export": {
-            "description": "Whether recovery deleted a saved collector with encrypted headers.",
-            "type": "boolean"
+          "deleted_telemetry_collectors": {
+            "description": "Saved telemetry collectors deleted with their encrypted headers (zero or one).",
+            "format": "int64",
+            "type": "integer"
           },
           "discarded_versions": {
             "description": "Stored and generated versions discarded; already unavailable versions\nare excluded.",
@@ -43672,7 +43674,7 @@
     },
     "/api/v1/system/secrets/recover-key": {
       "post": {
-        "description": "Discards stored and generated secrets, stored notification destinations,\nsaved SSH repositories and their private keys, stored DNS providers and Cloudflare\nTunnel credentials. Deletes the saved telemetry collector if it has encrypted\nheaders. Keeps pending deliveries to configured destinations.\nDisconnects the saved GitHub App and stored Tailscale Services OAuth client.\nA usable key returns 409. An unreadable key returns 503\n`secret_storage_unavailable` without changes. Recovery moves aside a\nwrong-length key even without encrypted values. The next write creates a key.\nRequires a passkey sign-in within 2 minutes for accounts. API tokens cannot recover the key.",
+        "description": "Discards stored and generated secrets, stored notification destinations,\nsaved SSH repositories and their private keys, stored DNS providers and Cloudflare\nTunnel credentials. Deletes the saved telemetry collector if it has encrypted\nheaders. Keeps pending deliveries to configured destinations.\nDisconnects the saved GitHub App and stored Tailscale Services OAuth client.\nReturns 409 for a usable key or a missing key with nothing encrypted.\nRead errors return 503 `secret_storage_unavailable` without changes. Recovery\nmoves aside even an unused wrong-length key. The next write creates a key.\nRequires a passkey sign-in within 2 minutes for accounts. API tokens cannot recover the key.",
         "operationId": "recoverSecretKey",
         "responses": {
           "200": {
@@ -44965,7 +44967,7 @@
             "description": "Structured, sanitized error"
           }
         },
-        "summary": "Reports the collector in use, where it comes from, and whether headers\nare sent to it, never their values.",
+        "summary": "Reports the collector, its source, availability and whether headers\nare set. Header values stay private.",
         "x-piqueld-access": "authenticated"
       },
       "put": {

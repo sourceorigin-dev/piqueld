@@ -285,8 +285,8 @@ impl Client {
             .map(|_| ())
     }
 
-    /// Reports the collector the daemon exports its telemetry to, where it
-    /// comes from, and whether headers are sent to it.
+    /// Reports the collector, its source, availability and whether headers
+    /// are set.
     ///
     /// # Errors
     /// Returns [`ClientError`] when transport, authorization, or API

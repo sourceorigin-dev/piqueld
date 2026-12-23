@@ -14,8 +14,8 @@ use std::path::PathBuf;
 /// `piquelctl telemetry` subcommands.
 #[derive(Debug, Subcommand)]
 pub(crate) enum TelemetryCommand {
-    /// Show the collector in use, where it comes from, and whether headers
-    /// are sent to it. Needs `system:read` or `settings:manage`.
+    /// Show the collector, its source, availability and whether headers
+    /// are set. Needs `system:read` or `settings:manage`.
     Status,
     /// Save the OTLP/gRPC collector and export to it at once, without a
     /// restart.
