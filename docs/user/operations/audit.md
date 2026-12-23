@@ -59,8 +59,9 @@ Deleting a secret takes two records: one when piqueld reserves it for
 deletion, and one once its copies are removed and it is deleted. If removing
 them fails, the reservation's record stays, followed by the failed request.
 Recovering the secret key records how many values, notification
-destinations, DNS provider accounts, GitHub Apps, Tailscale Services and
-Cloudflare Tunnel credentials, and push relay registrations it discarded.
+destinations, DNS provider accounts, GitHub Apps, SSH repositories, Tailscale
+Services and Cloudflare Tunnel credentials, and push relay registrations it
+discarded.
 
 An account change's record names what it changed and how it is now: an
 account's new name, its grants, a new token or link with its grants and

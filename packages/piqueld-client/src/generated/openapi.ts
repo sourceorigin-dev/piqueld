@@ -3663,7 +3663,7 @@ export interface paths {
          * @description Discards stored and generated secrets, stored notification destinations,
          *     saved SSH repositories and their private keys, stored DNS providers, Cloudflare
          *     Tunnel credentials and the push relay registration. Keeps pending deliveries to
-         *     configured destinations. Disconnects the GitHub App and Tailscale Services.
+         *     configured destinations. Disconnects the GitHub App and stored Tailscale OAuth client.
          *     While encrypted values exist, the key must be missing, the wrong length or
          *     unable to decrypt any value (409 otherwise). An unreadable key returns 503
          *     `secret_storage_unavailable` without changes. With no values, recovery moves

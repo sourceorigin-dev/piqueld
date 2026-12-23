@@ -1184,7 +1184,8 @@ discarding stored and generated values for **all applications and
 environments**. A key is lost, and recovered, only when something is
 encrypted (the database's key verifier, a stored or generated value, a
 notification destination's URL, a stored DNS provider account's credentials,
-the Tailscale Services OAuth secret, a saved SSH repository's key or the GitHub App's private key) and `secrets.key` is missing, does not hold exactly 32 bytes,
+the Tailscale Services OAuth secret, the Cloudflare Tunnel's credentials, a push relay
+registration's secret, a saved SSH repository's key or the GitHub App's private key) and `secrets.key` is missing, does not hold exactly 32 bytes,
 or decrypts none of it. It returns 409 `secret_key_usable` while the key
 decrypts the verifier, when there is no verifier but the key decrypts a
 stored value or the GitHub App's key, or when nothing is encrypted and the key file

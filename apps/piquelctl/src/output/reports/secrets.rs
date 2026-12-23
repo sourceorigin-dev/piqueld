@@ -106,9 +106,10 @@ report!(piqueld_client::SecretKeyRecovery, self, out, {
         ))?;
     }
     if self.deleted_push_registrations > 0 {
-        out.line(
-            "The push relay registration was deleted with its secret. Its phone subscriptions stop working, and expire at the relay after 30 days. piqueld registers again while `push.enabled` is on.",
-        )?;
+        out.line(format_args!(
+            "{} push relay registrations were deleted with their secrets. Their phone subscriptions stop working, and expire at the relay after 30 days. piqueld registers again while `push.enabled` is on.",
+            self.deleted_push_registrations
+        ))?;
     }
     if self.disconnected_github_app {
         out.line(

@@ -46,7 +46,7 @@ address.
 ## Retention
 
 - An installation is removed with its subscriptions when it asks, or 30 days
-  after its last authenticated request (`IDLE_RETENTION`, applied by
+  after its last other authenticated request (`IDLE_RETENTION`, applied by
   `Relay::prune` every hour).
 - A subscription is removed when its installation asks, with its
   installation, or when the provider reports its token unregistered.

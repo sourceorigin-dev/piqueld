@@ -1,6 +1,6 @@
 //! The relay's endpoints, at [`piqueld_core::push::paths`].
 
-use crate::caller::{Body, Caller, Refusal};
+use crate::caller::{Body, Caller, Leaving, Refusal};
 use crate::storage::SubscribeError;
 use crate::{Delivered, Relay};
 use axum::Json;
@@ -48,9 +48,14 @@ async fn enroll(State(relay): State<Relay>) -> Result<(StatusCode, Json<Credenti
 /// Removes the caller's installation and its subscriptions.
 async fn remove_installation(
     State(relay): State<Relay>,
-    caller: Caller,
+    Leaving(caller): Leaving,
 ) -> Result<StatusCode, Refusal> {
-    relay.remove_installation(&caller.installation).await?;
+    if !relay
+        .remove_installation(&caller.installation, &caller.used)
+        .await?
+    {
+        return Err(Refusal::unauthorized());
+    }
     tracing::info!(installation = %caller.installation, "removed an installation");
     Ok(StatusCode::NO_CONTENT)
 }

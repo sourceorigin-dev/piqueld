@@ -231,16 +231,22 @@ impl Relay {
         Ok(rotated.then_some(secret))
     }
 
-    /// Removes `installation` and its subscriptions.
+    /// Removes `installation` and its subscriptions; `false` when it no longer
+    /// has the secret `used` digests.
     pub(crate) async fn remove_installation(
         &self,
         installation: &InstallationId,
-    ) -> Result<(), StorageError> {
-        sqlx::query("DELETE FROM installations WHERE id=?1")
-            .bind(installation.as_str())
-            .execute(&self.pool)
-            .await?;
-        Ok(())
+        used: &[u8],
+    ) -> Result<bool, StorageError> {
+        Ok(sqlx::query(
+            "DELETE FROM installations WHERE id=?1 AND (secret_sha256=?2 OR previous_sha256=?2)",
+        )
+        .bind(installation.as_str())
+        .bind(used)
+        .execute(&self.pool)
+        .await?
+        .rows_affected()
+            > 0)
     }
 
     /// Removes installations last seen before `cutoff_ms`, and their

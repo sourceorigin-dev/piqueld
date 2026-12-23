@@ -20,6 +20,10 @@ pub(crate) struct Caller {
     pub(crate) used: Vec<u8>,
 }
 
+/// A [`Caller`] asking for its removal. The request doesn't count as a use, so
+/// an installation the relay fails to remove still expires on time.
+pub(crate) struct Leaving(pub(crate) Caller);
+
 /// A refused request, answered with a [`RelayError`].
 #[derive(Debug)]
 pub(crate) struct Refusal {
@@ -109,10 +113,12 @@ impl IntoResponse for Refusal {
     }
 }
 
-impl FromRequestParts<Relay> for Caller {
-    type Rejection = Refusal;
-
-    async fn from_request_parts(parts: &mut Parts, relay: &Relay) -> Result<Self, Refusal> {
+impl Caller {
+    /// The installation `parts` authenticate, once its limit admits them.
+    ///
+    /// # Errors
+    /// Refuses a missing or unknown credential, and requests over the limit.
+    async fn authenticate(parts: &Parts, relay: &Relay) -> Result<Self, Refusal> {
         let credential = parts
             .headers
             .get(header::AUTHORIZATION)
@@ -127,13 +133,31 @@ impl FromRequestParts<Relay> for Caller {
             .installations
             .admit(credential.installation.clone())
             .map_err(Refusal::rate_limited)?;
-        if !relay.record_use(&credential.installation, &used).await? {
-            return Err(Refusal::unauthorized());
-        }
         Ok(Self {
             installation: credential.installation,
             used,
         })
+    }
+}
+
+impl FromRequestParts<Relay> for Caller {
+    type Rejection = Refusal;
+
+    async fn from_request_parts(parts: &mut Parts, relay: &Relay) -> Result<Self, Refusal> {
+        let caller = Self::authenticate(parts, relay).await?;
+        if relay.record_use(&caller.installation, &caller.used).await? {
+            Ok(caller)
+        } else {
+            Err(Refusal::unauthorized())
+        }
+    }
+}
+
+impl FromRequestParts<Relay> for Leaving {
+    type Rejection = Refusal;
+
+    async fn from_request_parts(parts: &mut Parts, relay: &Relay) -> Result<Self, Refusal> {
+        Caller::authenticate(parts, relay).await.map(Self)
     }
 }
 
