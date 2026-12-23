@@ -1017,6 +1017,7 @@ impl From<crate::github::GithubError> for ApiError {
             GithubError::Unreachable(_)
             | GithubError::Refused { .. }
             | GithubError::Sign(_)
+            | GithubError::MissingOwner
             | GithubError::AppMismatch(_) => {
                 log_error!(WARN, error, "GitHub request failed");
                 Self::new(

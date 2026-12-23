@@ -74,11 +74,16 @@ pub enum GithubError {
         /// The message of its JSON error body.
         message: String,
     },
-    /// The authenticated app differs in ID, slug, owner or account type.
+    /// The key in `[github.app]` that differs from the authenticated app.
     #[error(
         "github.app.{0} doesn't match the authenticated GitHub App. Correct it and restart piqueld"
     )]
     AppMismatch(&'static str),
+    /// GitHub didn't identify the authenticated app's owner.
+    #[error(
+        "GitHub returned no owner for the authenticated app, so piqueld can't verify github.app.owner"
+    )]
+    MissingOwner,
     /// The app's private key could not sign a request.
     #[error("sign a request with the GitHub App's private key")]
     Sign(#[source] openssl::error::ErrorStack),
@@ -575,8 +580,9 @@ impl Github {
     ///
     /// # Errors
     /// [`GithubError::AppMismatch`] if the configured identity differs from
-    /// GitHub's, [`GithubError::Sign`], or a request's failure. A webhook
-    /// GitHub has no configuration or deliveries for reads as none.
+    /// GitHub's, [`GithubError::MissingOwner`] if GitHub omits its owner,
+    /// [`GithubError::Sign`], or a request's failure. A webhook GitHub has
+    /// no configuration or deliveries for reads as none.
     pub async fn check(&self, key: &GithubAppKey) -> Result<GithubCheck, GithubError> {
         let jwt = Self::jwt(key)?;
         let get = |path: &str| {
@@ -604,13 +610,13 @@ impl Github {
             if let Some(configured) = self.configured.get() {
                 let app = &configured.app;
                 let actual = self.send::<AuthenticatedApp>(get("/app")).await?;
-                let owner = actual.owner.ok_or(GithubError::AppMismatch("owner"))?;
                 if actual.id != app.id {
                     return Err(GithubError::AppMismatch("id"));
                 }
                 if actual.slug != app.slug {
                     return Err(GithubError::AppMismatch("slug"));
                 }
+                let owner = actual.owner.ok_or(GithubError::MissingOwner)?;
                 if !owner
                     .login
                     .as_str()
