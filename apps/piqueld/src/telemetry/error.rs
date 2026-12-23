@@ -15,6 +15,12 @@ pub enum TelemetryError {
     /// The headers file does not parse.
     #[error(transparent)]
     Headers(#[from] HeadersError),
+    /// The collector refused a test export, or couldn't be reached.
+    #[error("test export failed with gRPC status {0}")]
+    Refused(tonic::Code),
+    /// The collector reported a partial success that rejected the test record.
+    #[error("the collector rejected the test log record")]
+    Rejected,
 }
 
 /// Why tracing could not be installed.

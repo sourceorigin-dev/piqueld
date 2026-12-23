@@ -231,6 +231,8 @@ string_enum! {
         SecretMissing => "secret_missing",
         /// 409: the secret master key still works, so recovery is refused.
         SecretKeyUsable => "secret_key_usable",
+        /// 500: secret key recovery stopped before finishing.
+        SecretKeyRecoveryFailed => "secret_key_recovery_failed",
         /// 503: secret storage is unavailable.
         SecretStorageUnavailable => "secret_storage_unavailable",
         /// 409: the secret is being deleted.
@@ -295,6 +297,13 @@ string_enum! {
         /// 500: a build machine change stopped in the daemon before it
         /// finished.
         BuildMachineChangeFailed => "build_machine_change_failed",
+        /// 400 for invalid collector settings, 409 if retained headers changed during the test.
+        TelemetryExportInvalid => "telemetry_export_invalid",
+        /// 422: the collector refused a test export, or couldn't be reached.
+        TelemetryExportCheckFailed => "telemetry_export_check_failed",
+        /// 500: a telemetry collector change stopped in the daemon before
+        /// it finished.
+        TelemetryExportChangeFailed => "telemetry_export_change_failed",
         /// 500: a webhook or MCP hostname change, or a public addresses
         /// change, stopped in the daemon before it finished.
         AddressesChangeFailed => "addresses_change_failed",

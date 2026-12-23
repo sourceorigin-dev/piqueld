@@ -4,16 +4,6 @@
 use piqueld_client::system::{CheckState, SystemCheck, SystemCheckId, SystemChecks};
 use std::collections::BTreeSet;
 
-/// Where a goal is set up.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SetupPlace {
-    /// A dashboard address.
-    Dashboard(&'static str),
-    /// A page of the user guide, such as `applications/build-machine`, for
-    /// a feature only the configuration file sets up.
-    Guide(&'static str),
-}
-
 /// Declares [`SetupGoal`] with, for each goal, the check reporting it, its
 /// title, its key in stored preferences and where it is set up.
 macro_rules! setup_goals {
@@ -62,7 +52,7 @@ macro_rules! setup_goals {
 
             /// Where it is set up.
             #[must_use]
-            pub const fn place(self) -> SetupPlace {
+            pub const fn place(self) -> &'static str {
                 match self {
                     $(Self::$goal => $place,)+
                 }
@@ -74,21 +64,16 @@ macro_rules! setup_goals {
 /// The Settings tab holding the ingress switches, addresses and certificate
 /// authority.
 const NETWORKING_TAB: &str = "/dashboard/settings?tab=networking";
-/// The Settings tab holding GitHub and the DNS providers.
+/// The Settings tab holding provider connections and telemetry export.
 const CONNECTIONS_TAB: &str = "/dashboard/settings?tab=connections";
-/// Where traffic, addresses and certificates are set up.
-const NETWORKING: SetupPlace = SetupPlace::Dashboard(NETWORKING_TAB);
-/// Where GitHub and the DNS providers are set up.
-const CONNECTIONS: SetupPlace = SetupPlace::Dashboard(CONNECTIONS_TAB);
-
 setup_goals! {
-    Traffic => Ingress, "Route traffic", "traffic", NETWORKING;
-    Dns => Dns, "DNS provider", "dns", CONNECTIONS;
-    Certificates => Certificates, "Certificates", "certificates", NETWORKING;
-    GithubApp => GithubApp, "GitHub App", "github-app", CONNECTIONS;
-    WebhookHostname => WebhookHostname, "Webhook hostname", "webhook-hostname", NETWORKING;
-    Builder => Builder, "Build machine", "builder", CONNECTIONS;
-    Telemetry => Telemetry, "Telemetry export", "telemetry", SetupPlace::Guide("operations/telemetry");
+    Traffic => Ingress, "Route traffic", "traffic", NETWORKING_TAB;
+    Dns => Dns, "DNS provider", "dns", CONNECTIONS_TAB;
+    Certificates => Certificates, "Certificates", "certificates", NETWORKING_TAB;
+    GithubApp => GithubApp, "GitHub App", "github-app", CONNECTIONS_TAB;
+    WebhookHostname => WebhookHostname, "Webhook hostname", "webhook-hostname", NETWORKING_TAB;
+    Builder => Builder, "Build machine", "builder", CONNECTIONS_TAB;
+    Telemetry => Telemetry, "Telemetry export", "telemetry", CONNECTIONS_TAB;
 }
 
 impl SetupGoal {
@@ -97,9 +82,8 @@ impl SetupGoal {
     #[must_use]
     pub const fn repair(self) -> &'static str {
         match self {
-            Self::Traffic | Self::Certificates | Self::Telemetry => "/dashboard/system",
-            Self::Dns | Self::GithubApp | Self::Builder => CONNECTIONS_TAB,
-            Self::WebhookHostname => NETWORKING_TAB,
+            Self::Traffic | Self::Certificates => "/dashboard/system",
+            _ => self.place(),
         }
     }
 

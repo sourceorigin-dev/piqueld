@@ -79,6 +79,7 @@ impl Cli {
             Command::Tailnet { command } => command.run(client, console).await,
             Command::SshRepositories { command } => command.run(client, console).await,
             Command::Builder { command } => command.run(client, console).await,
+            Command::Telemetry { command } => command.run(client, console).await,
             Command::Update { command } => update(client, console, command).await,
             Command::App { command } => self.app(client, console, command).await,
             Command::Env { command } => command.run(self, client, console).await,

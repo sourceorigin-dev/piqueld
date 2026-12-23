@@ -365,6 +365,12 @@ pub fn delete_tailnet_services() -> String {
     String::from("/api/v1/system/tailnet-services")
 }
 
+/// `DELETE /api/v1/system/telemetry/export`
+#[must_use]
+pub fn delete_telemetry_export() -> String {
+    String::from("/api/v1/system/telemetry/export")
+}
+
 /// `DELETE /api/v1/volumes/{volume}`
 #[must_use]
 pub fn delete_volume(volume: &str) -> String {
@@ -738,6 +744,12 @@ pub fn put_ssh_repository(repository: &str) -> String {
 #[must_use]
 pub fn put_tailnet_services() -> String {
     String::from("/api/v1/system/tailnet-services")
+}
+
+/// `PUT /api/v1/system/telemetry/export`
+#[must_use]
+pub fn put_telemetry_export() -> String {
+    String::from("/api/v1/system/telemetry/export")
 }
 
 /// `POST /api/v1/environments/{id}/reconcile`
@@ -1587,6 +1599,12 @@ pub fn tailscale() -> String {
     String::from("/api/v1/system/tailscale")
 }
 
+/// `GET /api/v1/system/telemetry/export`
+#[must_use]
+pub fn telemetry_export() -> String {
+    String::from("/api/v1/system/telemetry/export")
+}
+
 /// `POST /api/v1/notifications/destinations/{name}/test`
 #[must_use]
 pub fn test_notification_destination(name: &str) -> String {
@@ -1594,6 +1612,12 @@ pub fn test_notification_destination(name: &str) -> String {
         "/api/v1/notifications/destinations/{name}/test",
         name = encode_path(name)
     )
+}
+
+/// `POST /api/v1/system/telemetry/export/test`
+#[must_use]
+pub fn test_telemetry_export() -> String {
+    String::from("/api/v1/system/telemetry/export/test")
 }
 
 /// `GET /api/v1/system/tunnel/accounts/{provider}`

@@ -286,7 +286,7 @@ impl ApplicationService {
                 github,
                 self.webhook_check(),
                 self.builder_check(),
-                self.telemetry_check(),
+                self.telemetry_check().await,
             ],
         })
     }
@@ -684,22 +684,24 @@ impl ApplicationService {
         }
     }
 
-    /// Reports export to the installation's `[telemetry]` collector:
-    /// unconfigured without an endpoint, pending until connected, degraded
-    /// while exports fail.
-    fn telemetry_check(&self) -> SystemCheck {
+    /// Reports the installation collector as degraded if it failed to load
+    /// or exports keep failing, and pending until it connects.
+    pub(super) async fn telemetry_check(&self) -> SystemCheck {
         let check =
             |state, message: String| SystemCheck::new(SystemCheckId::Telemetry, state, message);
-        let Some(destination) = self
-            .telemetry
-            .destinations()
-            .into_iter()
-            .find(|destination| destination.receiver.is_none())
-        else {
+        let Some(destination) = self.telemetry.collector() else {
+            if !matches!(self.store.telemetry_export().await, Ok(None)) {
+                return check(
+                    CheckState::Degraded,
+                    "the saved telemetry collector could not be loaded".to_owned(),
+                )
+                .next_step("Check the daemon logs. If the secret key is missing or wrong, restore it and restart piqueld. If the collector accepts exports without headers, you can remove the saved headers in Settings.");
+            }
             return check(
                 CheckState::Unconfigured,
-                "no [telemetry] endpoint is set".to_owned(),
-            );
+                "no telemetry collector is set".to_owned(),
+            )
+            .next_step("Set a collector in Settings, or run `piquelctl telemetry set`.");
         };
         let state = match (destination.failing, destination.connected) {
             (true, _) => CheckState::Degraded,

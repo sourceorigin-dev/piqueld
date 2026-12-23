@@ -191,6 +191,7 @@ Before the first account exists, there's nothing to recover:
 The daemon's secret key, `secrets.key` in its data directory, encrypts the
 values of stored secrets, the addresses of stored notification destinations, and
 the credentials of saved DNS providers and Git SSH repositories. Key recovery
+deletes the saved telemetry collector if it has encrypted headers. It also
 deletes saved SSH repositories. Restore them before fetching private repositories.
 If recovery stops while moving the old key aside, the database may already
 have recorded the recovery and deleted the saved deploy keys. Check the audit

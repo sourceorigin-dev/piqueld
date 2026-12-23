@@ -1130,7 +1130,7 @@ async fn requested_secret_deletions_and_recovery_record_each_committed_stage() {
             format!(
                 "{route} secret key recovery discarded 1 values across 0 environments \
                 and 1 applications, 0 notification destinations, \
-                0 DNS provider accounts, 0 GitHub Apps, 0 Tailscale Services credentials, 0 SSH repositories, \
+                0 DNS provider accounts, 0 GitHub Apps, 0 Tailscale Services credentials, 0 SSH repositories, 0 telemetry collectors, \
                 and 0 Cloudflare Tunnel credentials"
             ),
         ]
@@ -1190,6 +1190,14 @@ async fn key_recovery_records_the_dns_providers_and_github_app_it_discards() {
         )
         .await
         .expect("Tailscale Services credentials are stored");
+    let collector = piqueld_core::api::TelemetryExportRequest {
+        endpoint: "https://collector.example".into(),
+        headers: Some("authorization: Bearer synthetic".into()),
+    };
+    store
+        .put_telemetry_export(Daemon, &collector, None)
+        .await
+        .expect("save collector");
     std::fs::write(temp.path().join("secrets.key"), [42; 32]).expect("the lost key is written");
     let route = "POST /api/v1/system/secrets/recover-key";
     let request = crate::testing::audit_request(route);
@@ -1201,6 +1209,11 @@ async fn key_recovery_records_the_dns_providers_and_github_app_it_discards() {
         .recover_secret_key(author)
         .await
         .expect("the lost key is recovered");
+    assert_eq!(recovery.deleted_telemetry_collectors, 1);
+    assert_eq!(
+        store.telemetry_export().await.expect("list collector"),
+        None
+    );
     assert!(recovery.disconnected_github_app);
     assert!(recovery.disconnected_tailnet_services);
     assert_eq!(store.github_app().await.expect("the store reads"), None);
@@ -1213,7 +1226,7 @@ async fn key_recovery_records_the_dns_providers_and_github_app_it_discards() {
         [format!(
             "{route} secret key recovery discarded 0 values across 0 environments \
             and 0 applications, 0 notification destinations, \
-            1 DNS provider accounts, 1 GitHub Apps, 1 Tailscale Services credentials, 0 SSH repositories, \
+            1 DNS provider accounts, 1 GitHub Apps, 1 Tailscale Services credentials, 0 SSH repositories, 1 telemetry collectors, \
             and 0 Cloudflare Tunnel credentials"
         )]
     );

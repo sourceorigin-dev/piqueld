@@ -27,13 +27,15 @@ pub struct TelemetryConfig {
 }
 
 /// Export of the daemon's traces, metrics and logs
-/// over OTLP/gRPC to a collector. Export is off until `endpoint` is set.
+/// over OTLP/gRPC to a collector. Without `endpoint`, the collector is set
+/// from the dashboard or `piquelctl`, if at all.
 #[derive(Default, Deserialize, utoipa::ToSchema)]
 #[serde(default, deny_unknown_fields)]
 struct RawTelemetryConfig {
-    /// The OTLP/gRPC collector receiving every signal:
-    /// `https://host[:port]`, `http://host[:port]` or `unix:///path` for a
-    /// Unix socket, without credentials or a path.
+    /// The OTLP/gRPC collector receiving every signal. Use `https://host[:port]`
+    /// or `http://host[:port]` without credentials or a path, or
+    /// `unix:///absolute/path` for a Unix socket. Setting it pins the
+    /// collector. Leave it out to set one from the dashboard or `piquelctl`.
     #[schema(value_type = Option<String>)]
     endpoint: Option<OtlpEndpoint>,
     /// gRPC metadata sent with every export, such as a collector token, one

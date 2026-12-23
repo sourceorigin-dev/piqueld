@@ -232,7 +232,14 @@ async fn main() -> anyhow::Result<()> {
     store.configure_settings(config.settings.clone(), config.requirements());
     let sources = Arc::new(Sources::open(&dir, Arc::clone(&store)).await?);
     let (state, mut controller) = Backend::from_env().serve(store, sources, &origin)?;
-    let state = state.with_configuration(&config).with_public_url(&origin);
+    let telemetry = piqueld::telemetry::Telemetry::new(
+        &config.telemetry,
+        piqueld::telemetry::Sockets::new(&dir),
+    )?;
+    let state = state
+        .with_telemetry(telemetry)
+        .with_configuration(&config)
+        .with_public_url(&origin);
     let router = state.clone().web_router(UiAssets::resolve(), auth.clone());
     let mut server = tokio::spawn(async move {
         axum::serve(

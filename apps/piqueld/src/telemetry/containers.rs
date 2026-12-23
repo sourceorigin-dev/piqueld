@@ -55,7 +55,7 @@ pub(crate) struct ContainerExport {
 impl ContainerExport {
     /// A container labelled with `attributes`, such as `service.name`, whose
     /// output is read from `cursor`, in Unix nanoseconds; a `receiver`'s
-    /// output reaches only the configured endpoint.
+    /// output reaches only the collector.
     pub(crate) fn new(
         attributes: Vec<(&'static str, String)>,
         cursor: i64,

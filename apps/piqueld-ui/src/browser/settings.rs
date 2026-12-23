@@ -119,7 +119,7 @@ fn SettingsTabs(tabs: &'static [Tab], daemon: Option<Daemon>) -> impl IntoView {
             }
             .into_any(),
             Tab::Connections => view! {
-                {lead("The accounts piqueld uses at GitHub, DNS providers, Cloudflare and Tailscale, and the machine it builds images on.")}
+                {lead("Manage Git access, DNS providers, Cloudflare, Tailscale, the build machine and telemetry export.")}
                 {shown(tab, |settings| view! {
                     <div class="stack connections">
                         <GithubCard />
@@ -128,6 +128,7 @@ fn SettingsTabs(tabs: &'static [Tab], daemon: Option<Daemon>) -> impl IntoView {
                         <super::tunnel::Tunnel />
                         <super::tailnet::Tailscale />
                         <super::build_machine::BuildMachineCard settings={settings} />
+                        <super::telemetry::TelemetryCollector />
                     </div>
                 }.into_any())}
             }

@@ -24,6 +24,7 @@ mod setup;
 mod ssh_hosts;
 mod stream;
 mod tailnet;
+mod telemetry;
 mod tunnel;
 mod ui;
 mod updates;

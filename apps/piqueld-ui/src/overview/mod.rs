@@ -15,4 +15,4 @@ pub use builds::{BuildList, OutputChunks, build_arguments};
 pub use dashboard::{ApplicationRow, EnvironmentRow, PreviewLoad};
 pub use dns::DnsProviderDraft;
 pub use notifications::{DestinationDraft, Receives};
-pub use setup::{SetupChecklist, SetupGoal, SetupItem, SetupPlace};
+pub use setup::{SetupChecklist, SetupGoal, SetupItem};

@@ -38,8 +38,8 @@ use opentelemetry_sdk::metrics::{
     exporter::PushMetricExporter,
 };
 use opentelemetry_sdk::trace::{SdkTracerProvider, Span, SpanData, SpanProcessor};
-use parking_lot::RwLock;
-use piqueld_config::{OtlpEndpoint, TelemetryConfig};
+use parking_lot::{Mutex, RwLock};
+use piqueld_config::{Credential, OtlpEndpoint, TelemetryConfig};
 use piqueld_core::api::TelemetryDestinationStatus;
 use piqueld_core::{EnvironmentId, ServiceName};
 use std::sync::{Arc, OnceLock};
@@ -70,6 +70,8 @@ pub struct Telemetry(Option<Arc<Hub>>);
 struct Hub {
     /// Every destination to export to.
     destinations: Arc<Destinations>,
+    /// Previous collectors still sending their last batches.
+    draining: Mutex<Vec<tokio::task::JoinHandle<()>>>,
     /// Exports spans.
     tracer: SdkTracerProvider,
     /// Exports logs.
@@ -94,7 +96,7 @@ struct Started {
 }
 
 /// Every destination, shared with the SDK processors feeding them: the
-/// configured endpoint, then receivers.
+/// collector, then receivers.
 #[derive(Default)]
 struct Destinations(RwLock<Vec<Arc<Destination>>>);
 
@@ -206,6 +208,7 @@ impl Telemetry {
         let fanout = Fanout(Arc::clone(&destinations));
         Ok(Self(Some(Arc::new(Hub {
             destinations,
+            draining: Mutex::default(),
             tracer: SdkTracerProvider::builder()
                 .with_span_processor(fanout.clone())
                 .build(),
@@ -399,6 +402,56 @@ impl Telemetry {
         Ok(())
     }
 
+    /// Replaces the collector under the destinations write lock, or removes
+    /// it with `None`. The previous worker drains its queues before stopping.
+    /// Receivers remain unchanged.
+    ///
+    /// # Errors
+    /// Returns invalid headers or TLS configuration, changing nothing.
+    pub fn export_to(
+        &self,
+        collector: Option<(&OtlpEndpoint, Option<&Credential>)>,
+    ) -> Result<(), TelemetryError> {
+        let Some(hub) = &self.0 else {
+            return Ok(());
+        };
+        let replacement = collector
+            .map(|(endpoint, headers)| Destination::new(endpoint, headers, None))
+            .transpose()?
+            .map(|destination| Arc::new(destination.saved()));
+        let mut destinations = hub.destinations.0.write();
+        destinations.retain(|destination| {
+            let receiver = destination.receiver().is_some();
+            if !receiver && let Some(worker) = destination.close() {
+                let mut draining = hub.draining.lock();
+                draining.retain(|worker| !worker.is_finished());
+                draining.push(worker);
+            }
+            receiver
+        });
+        if let Some(destination) = replacement {
+            if let Some(started) = hub.started.get() {
+                destination.spawn(&started.resource);
+            }
+            destinations.insert(0, destination);
+        }
+        Ok(())
+    }
+
+    /// Sends one test record to `endpoint` with `headers`, without queueing.
+    ///
+    /// # Errors
+    /// [`TelemetryError::Rejected`] if a partial success rejects the record,
+    /// [`TelemetryError::Refused`] if the request fails, or an endpoint,
+    /// headers or TLS configuration error.
+    pub async fn test(
+        endpoint: &OtlpEndpoint,
+        headers: Option<&Credential>,
+    ) -> Result<(), TelemetryError> {
+        let destination = Destination::new(endpoint, headers, None)?;
+        destination.probe().await
+    }
+
     /// Collects metrics a last time, then gives each destination up to
     /// `deadline` to send what it holds.
     pub async fn shutdown(&self, deadline: Duration) {
@@ -416,6 +469,7 @@ impl Telemetry {
         let mut workers = Vec::new();
         hub.destinations
             .each(|destination| workers.extend(destination.close()));
+        workers.append(&mut hub.draining.lock());
         if tokio::time::timeout(deadline, futures_util::future::join_all(workers))
             .await
             .is_err()
@@ -453,7 +507,7 @@ impl Telemetry {
             .is_some_and(|hub| !hub.destinations.0.read().is_empty())
     }
 
-    /// Export state of every destination, the configured endpoint first,
+    /// Export state of every destination, the collector first,
     /// for the status API. Receivers' names are left unset.
     #[must_use]
     pub fn destinations(&self) -> Vec<TelemetryDestinationStatus> {
@@ -463,6 +517,18 @@ impl Telemetry {
                 .each(|destination| destinations.push(destination.status()));
         }
         destinations
+    }
+
+    /// The installation collector's export state, excluding environment receivers.
+    pub(crate) fn collector(&self) -> Option<TelemetryDestinationStatus> {
+        self.0
+            .as_ref()?
+            .destinations
+            .0
+            .read()
+            .first()
+            .filter(|destination| destination.receiver().is_none())
+            .map(|destination| destination.status())
     }
 
     /// Export state of environment `id`'s receiving service, while it

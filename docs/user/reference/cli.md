@@ -219,7 +219,14 @@ restarts the service; nothing is deployed, and `env telemetry` needs no revision
 and asks no confirmation. Previews are never granted. `env show` reports whether
 the environment is granted, which service receives it, and whether the daemon
 is connected; `status` lists the receivers of the environments you can read
-next to the `[telemetry]` endpoint.
+next to the active collector.
+
+`telemetry status` shows the [collector](../operations/telemetry.md) and
+whether it sends headers. `telemetry set --endpoint URL` tests the collector
+before saving. To change endpoints with saved headers, use `--headers-file PATH`
+to replace them or `--no-headers` to remove them. `telemetry test` sends one
+test log record. `telemetry remove` removes only the saved collector.
+
 `app show` reports the setting and the last check of the repository, with its
 error; `env show`, `preview show`, and `preview list` report whether each one
 follows pushes (`following`, `off`, `off (pinned)`, `off (not opted in)`,
@@ -783,7 +790,7 @@ installation (`GET /api/v1/system/checks`, which needs `system:read`):
 | GitHub App | A [GitHub App](../applications/github.md) is connected, and receives the pushes it reports, or gives repository access only; `pending` until the first delivery arrives, `degraded` while it reports pushes and no webhook hostname receives them, `unconfigured` without an app |
 | Webhook hostname | A [webhook hostname](../networking/webhooks.md) is set; the message says what serves it. `unconfigured` without one |
 | Build machine | BuildKit and the registry passed the latest check. Before the first check the state is `pending`. If a check fails or Buildx cannot register a saved machine, the state is `blocked` with `build.unavailable = "fail"` or `degraded` with `"local"`. If Buildx cannot register a machine pinned in the configuration file, the daemon fails to start and `doctor` cannot report a state. It is `unconfigured` when no machine is configured or saved |
-| Telemetry export | The `[telemetry]` collector accepted the last export; `pending` until it does, and while a later export has failed for less than a minute; `degraded` after a minute of failures; `unconfigured` without an endpoint. Environments that receive telemetry aren't checked |
+| Telemetry export | The active collector accepted the last export; `pending` until it does, and while a later export has failed for less than a minute; `degraded` after a minute of failures or if the saved collector cannot load; `unconfigured` without an endpoint. Environments that receive telemetry aren't checked |
 | Secret key | `secrets.key` is a private file matching the stored verifier, or not needed yet |
 | API socket | The runtime directory passes startup's checks, and the socket is `0660` with the daemon's group |
 | Backups | Always `unconfigured`, so skipped: piqueld only backs up its data directory, on the same disk, before an upgrade. The message names the latest such backup |
@@ -1421,7 +1428,8 @@ which would fail the next deploy until replaced.
 If the daemon's `secrets.key` is lost and no backup exists, recover by discarding
 every value it encrypted: the stored and generated values of ALL applications
 and environments, all saved notification destinations, SSH repositories and DNS
-provider accounts. Recovery disconnects the saved GitHub App and the stored Tailscale Services
+provider accounts. Recovery also deletes a saved telemetry collector if it has
+encrypted headers. Recovery disconnects the saved GitHub App and the stored Tailscale Services
 OAuth client. It removes stored Cloudflare Tunnel credentials and keeps the
 selected public route mode. The `disconnected_tunnel` field reports whether
 credentials were removed. Before deploying again, restore the DNS provider

@@ -790,7 +790,7 @@ fn telemetry_rows(telemetry: &TelemetryStatus) -> AnyView {
             "Telemetry export",
             Tone::Neutral,
             "Off",
-            "Set an endpoint under [telemetry] in the daemon configuration, or grant an environment with a receiving service telemetry, to export traces, metrics and logs over OTLP.",
+            "Set a telemetry collector in Settings, or grant an environment with a receiving service telemetry, to export traces, metrics and logs over OTLP.",
             None,
         );
     }
@@ -799,7 +799,7 @@ fn telemetry_rows(telemetry: &TelemetryStatus) -> AnyView {
         .iter()
         .map(|destination| {
             let receiver = destination.receiver.as_ref().map_or_else(
-                || "the configured collector".to_owned(),
+                || "the collector".to_owned(),
                 |receiver| match (&receiver.application, &receiver.environment) {
                     (Some(application), Some(environment)) => {
                         format!("{application} {environment}")

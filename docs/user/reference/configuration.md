@@ -467,7 +467,11 @@ Native clients without browser headers continue to work. The Unix socket skips
 the TCP hostname and Fetch Metadata checks; authentication and its origin checks
 still apply on every API transport.
 
-See [telemetry](../operations/telemetry.md) for telemetry export, and
+See [telemetry](../operations/telemetry.md) for telemetry export.
+`[telemetry] endpoint` pins the collector: while it is set, the collector
+can't be set from the dashboard or `piquelctl`, which refuse with 409
+`integration_pinned`. Leave it out to set the collector there instead;
+`containers` stays in this file either way. See
 [history and diagnostics](../operations/history.md#how-long-history-is-kept)
 for retention. [Notification destinations](../operations/notifications.md)
 are managed through the API, CLI and dashboard rather than this file; a
@@ -672,6 +676,8 @@ whose URLs are encrypted with the same key, are deleted, and so are the DNS prov
 accounts piqueld stores, whose credentials are; create them again. Those in the
 configuration file stay. Recovery deletes saved [GitHub App](../applications/github.md)
 credentials too. An app set in the configuration file stays active.
+Recovery deletes a saved [telemetry collector](../operations/telemetry.md)
+only if it has encrypted headers.
 Recovery deletes the [SSH repositories](../applications/git-builds.md#read-private-repositories-over-ssh)
 saved in the dashboard, whose keys are encrypted with it; save them again
 with new keys. Recovery also removes the stored Tailscale Services OAuth client. Reconnect it

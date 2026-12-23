@@ -279,6 +279,9 @@ pub struct SecretKeyRecovery {
     /// Saved SSH repositories deleted with their encrypted private keys.
     #[serde(default)]
     pub deleted_ssh_repositories: i64,
+    /// Saved telemetry collectors deleted with their encrypted headers (zero or one).
+    #[serde(default)]
+    pub deleted_telemetry_collectors: i64,
     /// Whether recovery deleted the saved GitHub App credentials. An app
     /// set in the configuration file stays active.
     #[serde(default)]

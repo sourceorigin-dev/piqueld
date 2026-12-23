@@ -2,7 +2,9 @@
 //! secrets per environment, and each application's store of manually set secrets.
 use super::access::Audited;
 use super::extract::{body_timeout, single_header};
-use super::{ApiError, ApiJson, ApiPath, ApiQuery, ApiState, QueryParams, ok, openapi::ApiErrors};
+use super::{
+    ApiError, ApiJson, ApiPath, ApiQuery, ApiState, QueryParams, detached, ok, openapi::ApiErrors,
+};
 use axum::{
     body::Bytes,
     extract::{FromRequest, FromRequestParts, Request, State},
@@ -312,22 +314,25 @@ pub(super) async fn delete_stored(
 ///
 /// Discards stored and generated secrets, stored notification destinations,
 /// saved SSH repositories and their private keys, stored DNS providers and Cloudflare
-/// Tunnel credentials. Keeps pending deliveries to configured destinations.
+/// Tunnel credentials. Deletes the saved telemetry collector if it has encrypted
+/// headers. Keeps pending deliveries to configured destinations.
 /// Disconnects the saved GitHub App and stored Tailscale Services OAuth client.
-/// While encrypted values exist, the key must be missing, the wrong length or
-/// unable to decrypt any value (409 otherwise). An unreadable key returns 503
-/// `secret_storage_unavailable` without changes. With no values, recovery moves
-/// aside a wrong-length key. The next write generates a key. Accounts require
-/// a passkey sign-in within 2 minutes. API tokens cannot recover the key.
+/// Returns 409 for a usable key or a missing key with nothing encrypted.
+/// Read errors return 503 `secret_storage_unavailable` without changes. Recovery
+/// moves aside even an unused wrong-length key. The next write creates a key.
+/// Requires a passkey sign-in within 2 minutes for accounts. API tokens cannot recover the key.
 #[utoipa::path(post,path="/api/v1/system/secrets/recover-key",operation_id="recoverSecretKey",
     responses((status=200,description="Values discarded; the next value write generates a new key",body=Envelope<piqueld_core::api::SecretKeyRecovery>),
-    (status=403,response=inline(super::openapi::ReauthenticationResponse)),ApiErrors<409, 503>))]
+    (status=403,response=inline(super::openapi::ReauthenticationResponse)),ApiErrors<409, 500, 503>))]
 pub(super) async fn recover_key(
     State(state): State<ApiState>,
     axum::Extension(identity): axum::Extension<crate::auth::Identity>,
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state
-        .recover_secret_key(audited.author(&identity))
-        .await?))
+    let change = async move { state.recover_secret_key(audited.author(&identity)).await };
+    Ok(ok(detached(
+        change,
+        crate::api::ApplicationError::SecretKeyRecovery,
+    )
+    .await?))
 }

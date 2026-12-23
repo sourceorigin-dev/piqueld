@@ -14,10 +14,41 @@ Collector or Grafana Alloy, either:
   [receives telemetry directly](#receive-telemetry-in-an-application). The
   [observability stack](observability-stack.md) is a ready-made one.
 
-You change the daemon's configuration on the host. Run `piquelctl` there, or on
-any machine where it's signed in.
+Setting the collector needs the `settings:manage` permission. You can set it
+from the dashboard or `piquelctl` without a restart, or in the daemon's
+configuration on the host, which then takes the place of the saved one.
 
-## Send telemetry to a collector
+## Set the collector from the dashboard
+
+1. Open **Settings**, then **Connections**, and find the **Telemetry
+   collector** card.
+2. Select **Set collector**, enter the collector's endpoint, and, if it needs
+   a token, its headers: gRPC metadata, one `name: value` per line, such as
+   `authorization: Bearer <token>`.
+3. Select **Save**. piqueld sends the collector a test log record first, and
+   saves nothing if it's refused. Export starts at once.
+
+piqueld encrypts the headers and never shows them again. Leave **Headers**
+empty to keep them for the same endpoint. Before changing endpoints, enter
+new headers or select **Remove the saved headers**. **Send test** sends
+another test record. **Remove** stops export to that collector.
+
+![The Telemetry collector card shows the saved endpoint, whether headers are set, and buttons to change, test or remove the collector](../../images/operations/telemetry-collector.png)
+
+With `piquelctl`, give the headers in a file:
+
+```console
+piquelctl telemetry set --endpoint https://otel.example.com:4317 --headers-file ./otlp-headers
+piquelctl telemetry test
+piquelctl telemetry remove
+```
+
+`--no-headers` removes the saved headers. While the configuration file sets
+`[telemetry] endpoint`, the collector can't be changed here. A collector
+saved earlier stays unused until you remove it from the file, or delete it
+with **Delete saved** or `piquelctl telemetry remove`.
+
+## Set the collector in the configuration file
 
 1. If the collector needs a token, save it as gRPC metadata, one `name: value`
    per line, in a file only root can read, such as `/etc/piqueld/otlp-headers`:
@@ -66,7 +97,9 @@ any machine where it's signed in.
    sudo systemctl restart piqueld
    ```
 
-piqueld also exports the output and resource usage of every container it runs.
+## Choose whether to export container telemetry
+
+By default, piqueld also exports the output and resource usage of every container it runs.
 To export only its own telemetry, turn off **Export containers' output and
 usage** under **Settings → General → Telemetry**, or run:
 
@@ -268,6 +301,14 @@ Each container's records say which container they're about:
 
 ## Troubleshooting
 
+- **The saved collector could not be loaded.** Check the daemon logs and
+  [secret key](../reference/configuration.md#secret-storage). If the key is
+  missing or wrong, restore it and restart piqueld. Saving new headers also
+  needs a working key. If the collector accepts exports without headers,
+  select **Remove the saved headers** or pass `--no-headers` to
+  `piquelctl telemetry set`. If you can't restore the key, read about
+  [lost-key recovery](../reference/configuration.md#recovering-from-a-lost-key)
+  before discarding encrypted values.
 - **Nothing arrives.** Check the `Telemetry` line of `piquelctl status`. If it
   says the collector is failing, check that the host can reach the endpoint,
   and the token in the headers file.
