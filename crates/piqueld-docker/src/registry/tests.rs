@@ -258,3 +258,34 @@ fn each_push_gets_a_new_tag_naming_the_installation() {
     assert_ne!(first, second);
     assert!(first.starts_with("instance-1.") && first.len() == "instance-1.".len() + 32);
 }
+
+#[tokio::test]
+async fn checks_the_registry_api_without_credentials_or_redirects() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("the listener binds");
+    let registry = registry(listener.local_addr().expect("the address").port(), "app");
+    for (status, headers, body, ready) in [
+        (
+            "200 OK",
+            "Docker-Distribution-Api-Version: registry/2.0\r\n",
+            "",
+            true,
+        ),
+        ("200 OK", "", "{}\n", true),
+        ("200 OK", "", "<html>Sign in</html>", false),
+        ("401 Unauthorized", "", "sign in", false),
+        ("302 Found", "Location: /login\r\n", "", false),
+    ] {
+        let (request, result) = tokio::join!(
+            answer(&listener, with_body(status, headers, body)),
+            registry.check()
+        );
+        assert_eq!(request, "GET /v2/ HTTP/1.1");
+        if status == "302 Found" {
+            assert!(matches!(result, Err(ProbeError::Status(StatusCode::FOUND))));
+        } else {
+            assert_eq!(result.is_ok(), ready, "{status} {body}: {result:?}");
+        }
+    }
+}

@@ -109,10 +109,9 @@ pub struct DaemonConfig {
     /// configuration file, and can't change it; one the file omits takes the
     /// value set through the API, else its default. TOML has no null, so a
     /// setting such as `auth.max_token_days` can only be pinned to a number.
-    /// Each value is checked as the API checks a change: an unknown section
-    /// or setting, a value it doesn't take, or one needing what the
-    /// installation lacks, such as `build.unavailable` without a build
-    /// machine, fails the file.
+    /// An unknown section or setting, or a value the setting doesn't take,
+    /// fails the file. You can pin `build.unavailable` before connecting a
+    /// build machine. It applies once you connect one.
     #[serde(default, deserialize_with = "DaemonConfig::pinned_settings")]
     #[schema(value_type = piqueld_core::settings::Settings)]
     pub settings: ConfiguredSettings,
@@ -301,8 +300,9 @@ impl DaemonConfig {
         Ok(pinned.into())
     }
 
-    /// What this installation offers the daemon settings that need it, such
-    /// as a build machine.
+    /// What the configuration file offers the daemon settings that need it,
+    /// such as a build machine. The daemon adds what it offers through the
+    /// API, such as a stored build machine.
     #[must_use]
     pub fn requirements(&self) -> BTreeSet<Requirement> {
         self.build
@@ -321,7 +321,7 @@ impl DaemonConfig {
         self.notifications.validate()?;
         self.checkouts.validate_ssh()?;
         self.settings
-            .check(&self.requirements())
+            .check(&Requirement::ALL.into())
             .map_err(|error| ConfigError::Invalid(format!("[settings]: {error}")))?;
         for (name, path) in [
             ("server.data_dir", &self.server.data_dir),

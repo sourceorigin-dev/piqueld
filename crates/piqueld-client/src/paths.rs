@@ -192,6 +192,12 @@ pub fn build_logs(id: i64) -> String {
     format!("/api/v1/builds/{id}/logs")
 }
 
+/// `GET /api/v1/system/build-machine`
+#[must_use]
+pub fn build_machine() -> String {
+    String::from("/api/v1/system/build-machine")
+}
+
 /// `POST /api/v1/system/tunnel`
 #[must_use]
 pub fn change_tunnel() -> String {
@@ -296,6 +302,12 @@ pub fn delete_application_secret(id: &str, name: &str) -> String {
         id = encode_path(id),
         name = encode_path(name)
     )
+}
+
+/// `DELETE /api/v1/system/build-machine`
+#[must_use]
+pub fn delete_build_machine() -> String {
+    String::from("/api/v1/system/build-machine")
 }
 
 /// `DELETE /api/v1/system/dns/providers/{name}`
@@ -681,6 +693,12 @@ pub fn put_application_secret(id: &str, name: &str) -> String {
         id = encode_path(id),
         name = encode_path(name)
     )
+}
+
+/// `PUT /api/v1/system/build-machine`
+#[must_use]
+pub fn put_build_machine() -> String {
+    String::from("/api/v1/system/build-machine")
 }
 
 /// `PUT /api/v1/system/dns/providers/{name}`

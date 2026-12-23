@@ -247,6 +247,8 @@ impl Carrier for ApplicationError {
             | Self::UpdateUnavailable(_)
             | Self::UpdateRunning
             | Self::IntegrationPinned(_)
+            | Self::BuildMachineCheck(_)
+            | Self::BuildMachineChange(_)
             | Self::DnsProviderCheck(_)
             | Self::DnsProviderChange(_)
             | Self::TunnelConflict(_)

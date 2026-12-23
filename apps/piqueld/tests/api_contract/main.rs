@@ -1278,6 +1278,7 @@ mod applications;
 mod audit;
 mod authentication;
 mod authorization;
+mod build_machine;
 mod dashboard;
 mod dns;
 mod environments;

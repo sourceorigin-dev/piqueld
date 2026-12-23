@@ -7,8 +7,8 @@ use piqueld_client::{
     TelemetryStatus,
     observability::{Bytes, DaemonStats, Elapsed, Timestamp, Uptime},
     system::{
-        AcmeAccount, Addresses, AddressesChange, BackendState, BuilderCheck, BuilderStatus,
-        DashboardMovePlan, DashboardMoveStarted, DnsProviderAccount, DnsProviders,
+        AcmeAccount, Addresses, AddressesChange, BackendState, BuildMachine, BuilderCheck,
+        BuilderStatus, DashboardMovePlan, DashboardMoveStarted, DnsProviderAccount, DnsProviders,
         HostConfiguration, HostKey, IngressStatus, PublicDns, PublicDnsPreview,
         PublicIngressStatus, PublicTraffic, RecordChange, SettingSource, SshRepositoryView,
         SystemCheck, TailnetServicesIntegration, TailnetStatus, TailscaleOverview,
@@ -344,6 +344,28 @@ report!(UpdateStatus, self, out, {
     Ok(())
 });
 
+report!(BuildMachine, self, out, {
+    match &self.status {
+        Some(status) => status.render_human(out)?,
+        None if self.source == SettingSource::Default => out.label(
+            "Build machine",
+            "none, images build on this host's Docker Engine (connect one with `piquelctl builder connect`)",
+        )?,
+        None => out.label(
+            "Build machine",
+            "Buildx registration failed. Check the daemon log and reconnect. Only build.unavailable=local allows local builds.",
+        )?,
+    }
+    out.label("Source", self.source.label())?;
+    if self.source == SettingSource::Configured && self.stored {
+        out.label(
+            "Stored build machine",
+            "unused while `[build]` sets builder and repository in the configuration file",
+        )?;
+    }
+    Ok(())
+});
+
 report!(BuilderCheck, self, out, {
     out.label("Build machine", checked(Some(self)))
 });
@@ -356,7 +378,7 @@ fn checked(check: Option<&BuilderCheck>) -> String {
             format!("reachable at {}", Timestamp(check.checked_at_ms))
         }
         Some(check) => format!(
-            "unreachable at {}: {}",
+            "check failed at {}: {}",
             Timestamp(check.checked_at_ms),
             check.message.as_deref().unwrap_or("no reason given")
         ),

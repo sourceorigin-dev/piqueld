@@ -184,7 +184,7 @@ Connect piqueld to Tailscale, and show what each capability needs.
 Let Git read private repositories over SSH with a key of piqueld\*(Aqs own, on hosts whose keys you trust.
 .TP
 \fBpiquelctl builder\fR
-Inspect the build machine images build on.
+Connect, check and disconnect the build machine images build on.
 .TP
 \fBpiquelctl update\fR
 Check for, install and roll back piqueld updates.
@@ -235,7 +235,7 @@ The daemon couldn\*(Aqt be reached or is overloaded, or the command ran out of t
 The operation the command waited for failed.
 .TP
 \fB6\fR
-\fBdoctor\fR found a failed check, or \fBbuilder check\fR an unreachable build machine.
+\fBdoctor\fR or \fBbuilder check\fR found a failed check.
 .TP
 \fB7\fR
 The daemon rejected the credential, or the credential lacks the access the command needs.

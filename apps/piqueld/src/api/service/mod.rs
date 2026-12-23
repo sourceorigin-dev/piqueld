@@ -3,6 +3,7 @@
 mod acme;
 mod addresses;
 mod admission;
+mod build_machine;
 mod checks;
 mod dashboard_move;
 mod dns;
@@ -123,6 +124,14 @@ pub enum ApplicationError {
     /// A Cloudflare Tunnel request, input check or secret generation failed.
     #[error(transparent)]
     Tunnel(#[from] piqueld_config::dns::provider::CloudflareTunnelError),
+    /// The build machine didn't connect: Buildx refused it, or its
+    /// `BuildKit` daemon or its build registry didn't answer.
+    #[error("the build machine could not be connected")]
+    BuildMachineCheck(#[source] piqueld_docker::ConnectError),
+    /// The task changing the build machine panicked, or the daemon stopped
+    /// it while shutting down.
+    #[error("the build machine change stopped before it finished")]
+    BuildMachineChange(#[source] tokio::task::JoinError),
     /// The task changing public routing stopped unexpectedly.
     #[error("the tunnel change stopped before it finished")]
     TunnelChange(#[source] tokio::task::JoinError),
@@ -258,8 +267,12 @@ pub struct ApplicationService {
     tailnet_services: integration::Integration<piqueld_store::TailnetServicesSettings>,
     /// The built images as of the last cleanup; `None` without a controller.
     images: Option<tokio::sync::watch::Receiver<piqueld_core::api::ImageStatus>>,
-    /// The build machine images build on, if the host has one.
-    builder: Option<Arc<piqueld_docker::RemoteBuilder>>,
+    /// The build machine images build on, if any, shared with the Docker
+    /// boundary, which builds on it.
+    build_machine: piqueld_docker::BuildMachine,
+    /// The build machine's integration, pinned by `[build] builder` and
+    /// `repository` while the configuration file sets them.
+    builds: integration::Integration<piqueld_core::build_machine::RemoteBuild>,
     /// Effective host settings; `None` unless attached at startup.
     configuration: Option<Arc<Configuration>>,
     /// Database holding the control plane's state.
@@ -379,7 +392,8 @@ impl ApplicationService {
             tailnet_applying: Arc::default(),
             tailnet_services: integration::Integration::new("Tailscale Services settings"),
             images: None,
-            builder: None,
+            build_machine: piqueld_docker::BuildMachine::default(),
+            builds: integration::Integration::new("the build machine's builder and repository"),
             telemetry: crate::telemetry::Telemetry::default(),
             audit_backlog: Arc::new(tokio::sync::Semaphore::new(AUDIT_BACKLOG)),
             anonymous_backlog: Arc::new(tokio::sync::Semaphore::new(AUDIT_BACKLOG / 2)),
@@ -558,10 +572,11 @@ impl ApplicationService {
         self
     }
 
-    /// Reports `builder`, the build machine images build on, if any.
+    /// Reports, and changes, `machine`, the build machine the Docker
+    /// boundary builds images on.
     #[must_use]
-    pub fn with_builder(mut self, builder: Option<Arc<piqueld_docker::RemoteBuilder>>) -> Self {
-        self.builder = builder;
+    pub fn with_build_machine(mut self, machine: piqueld_docker::BuildMachine) -> Self {
+        self.build_machine = machine;
         self
     }
 
@@ -583,6 +598,7 @@ impl ApplicationService {
             daemon: config.clone(),
         }));
         self.updates = Arc::new(self.updates.configured(config));
+        self.builds = self.builds.pinned_by(config.build.remote.clone());
         let services = config.ingress.private.services.api.as_ref();
         self.tailnet_services = self.tailnet_services.pinned_by(services.map(|api| {
             piqueld_store::TailnetServicesSettings {

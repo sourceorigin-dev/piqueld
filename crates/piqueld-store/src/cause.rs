@@ -66,6 +66,7 @@ causes! {
         SshHostKeyError(piqueld_core::names::SshHostKeyError),
         TailnetTagError(piqueld_core::names::TailnetTagError),
         InvalidBuilderEndpoint(piqueld_core::build_machine::InvalidBuilderEndpoint),
+        UnencryptedBuilder(piqueld_core::build_machine::UnencryptedBuilder),
         VolumeIdError(piqueld_core::VolumeIdError),
         VolumeNameError(piqueld_core::VolumeNameError),
         DockerVolumeNameError(piqueld_core::DockerVolumeNameError),

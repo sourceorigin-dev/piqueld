@@ -557,6 +557,8 @@ fn daemon_settings_are_checked_as_the_api_checks_them() {
         section("build", "unavailable", serde_json::json!("local")),
     ]));
     assert_eq!(config.settings, expected);
+    DaemonConfig::from_toml("[settings.build]\nunavailable = 'local'")
+        .expect("a build machine connected through the API may meet the setting's need");
     for (document, named) in [
         (
             "[settings.retention]\nkept_days = 30",
@@ -573,10 +575,6 @@ fn daemon_settings_are_checked_as_the_api_checks_them() {
         (
             "[settings.reconciliation]\nscan_interval_seconds = 0",
             "reconciliation.scan_interval_seconds",
-        ),
-        (
-            "[settings.build]\nunavailable = 'local'",
-            "build.unavailable",
         ),
         ("[settings.retentoin]", "retentoin"),
     ] {

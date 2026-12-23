@@ -87,7 +87,7 @@ Commands:
 - [`piquelctl addresses`](#piquelctl-addresses): Show where piqueld serves the dashboard, the MCP endpoint and GitHub webhooks, and set the public MCP and webhook hostnames.
 - [`piquelctl tailnet`](#piquelctl-tailnet): Connect piqueld to Tailscale, and show what each capability needs.
 - [`piquelctl ssh-repositories`](#piquelctl-ssh-repositories): Let Git read private repositories over SSH with a key of piqueld's own, on hosts whose keys you trust.
-- [`piquelctl builder`](#piquelctl-builder): Inspect the build machine images build on.
+- [`piquelctl builder`](#piquelctl-builder): Connect, check and disconnect the build machine images build on.
 - [`piquelctl update`](#piquelctl-update): Check for, install and roll back piqueld updates.
 - [`piquelctl app`](#piquelctl-app): Create, inspect, edit and deploy applications.
 - [`piquelctl env`](#piquelctl-env): Create, inspect, deploy and delete an application's environments.
@@ -1932,7 +1932,7 @@ Arguments:
 
 ## `piquelctl builder`
 
-Inspect the build machine images build on.
+Connect, check and disconnect the build machine images build on.
 
 ```text
 piquelctl builder [OPTIONS] <COMMAND>
@@ -1940,17 +1940,59 @@ piquelctl builder [OPTIONS] <COMMAND>
 
 Commands:
 
-- [`piquelctl builder check`](#piquelctl-builder-check): Check that the build machine and its registry answer now.
+- [`piquelctl builder status`](#piquelctl-builder-status): Show the build machine images build on, where it is set and its latest check.
+- [`piquelctl builder check`](#piquelctl-builder-check): Check the `BuildKit` node and the registry API without building an image.
+- [`piquelctl builder connect`](#piquelctl-builder-connect): Build images on a build machine, or change the one in use.
+- [`piquelctl builder disconnect`](#piquelctl-builder-disconnect): Go back to building images on this host's Docker Engine.
+
+## `piquelctl builder status`
+
+Show the build machine images build on, where it is set and its latest check.
+
+`source` is `configured` while the configuration file's `[build]` sets `builder` and `repository`, `changed` once connected with `piquelctl builder connect` or through the API, and `default` while images build on this host's Docker Engine. Needs `system:read` or `settings:manage`.
+
+```text
+piquelctl builder status [OPTIONS]
+```
 
 ## `piquelctl builder check`
 
-Check that the build machine and its registry answer now.
+Check the `BuildKit` node and the registry API without building an image.
 
 The daemon otherwise checks it before each build, and `piquelctl status` shows the latest check. Fails when the host has no build machine. Needs `system:operate`.
 
 ```text
 piquelctl builder check [OPTIONS]
 ```
+
+## `piquelctl builder connect`
+
+Build images on a build machine, or change the one in use.
+
+The daemon checks for a running `BuildKit` node through Buildx and anonymous access to the registry's `/v2/` API before saving the pair. Builds already running finish where they started. Refused while the configuration file's `[build]` sets `builder` and `repository`. Needs `settings:manage`.
+
+```text
+piquelctl builder connect [OPTIONS] --builder <URL> --repository <REPOSITORY>
+```
+
+Options:
+
+- `--builder <URL>`: The build machine's `BuildKit` daemon, as `tls://host:port`, with a certificate for that host from an authority this host trusts. `tcp://host:port`, without TLS, is only for a daemon on this host's loopback. Required.
+- `--repository <REPOSITORY>`: The image repository the build machine pushes to and this host pulls from, as `registry-host[:port]/path`, without a tag, over HTTPS and without credentials. Required.
+
+## `piquelctl builder disconnect`
+
+Go back to building images on this host's Docker Engine.
+
+Removes the build machine connected with `piquelctl builder connect` or through the API. Builds already running finish where they started, and images already pushed stay in its registry. While the configuration file's `[build]` sets one, this only removes the one stored. Needs `settings:manage`.
+
+```text
+piquelctl builder disconnect [OPTIONS]
+```
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
 
 ## `piquelctl update`
 

@@ -509,11 +509,11 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: crate::ssh_hosts::SshRepositoriesCommand,
     },
-    /// Inspect the build machine images build on.
+    /// Connect, check and disconnect the build machine images build on.
     Builder {
         /// The builder operation to run.
         #[command(subcommand)]
-        command: BuilderCommand,
+        command: crate::builder::BuilderCommand,
     },
     /// Check for, install and roll back piqueld updates.
     ///
@@ -635,17 +635,6 @@ pub(crate) enum UpdateCommand {
         #[arg(long, short)]
         yes: bool,
     },
-}
-
-/// `piquelctl builder` subcommands.
-#[derive(Debug, Subcommand)]
-pub(crate) enum BuilderCommand {
-    /// Check that the build machine and its registry answer now.
-    ///
-    /// The daemon otherwise checks it before each build, and `piquelctl
-    /// status` shows the latest check. Fails when the host has no build
-    /// machine. Needs `system:operate`.
-    Check,
 }
 
 /// `piquelctl app` subcommands.

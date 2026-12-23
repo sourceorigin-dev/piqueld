@@ -511,7 +511,7 @@ reports how many images this installation built that
 size of those it removed since the daemon started. With a
 [build machine](configuration.md#build-machine), it shows its address, its
 repository and its latest check, with `system:read`. `piquelctl builder check`
-checks it now, with `system:operate`, and exits 6 while it is unreachable.
+checks it now, with `system:operate`, and exits 6 if either check fails.
 
 Run `piquelctl overview` on your machine with `apps:read` for the
 [findings that need attention](../dashboard.md#what-needs-attention).
@@ -701,7 +701,7 @@ no `request_id`:
 | `conflict` | 3 | An ambiguous name or a blocked plan |
 | `deployment_superseded` | 3 | `wait`'s deployment was superseded; `details.deployment_id` and `superseded_by` |
 | `operation_failed` | 5 | An awaited operation failed; `details.operation` |
-| `checks_failed` | 6 | `doctor` found a failed installation check, or `builder check` an unreachable build machine |
+| `checks_failed` | 6 | An installation check in `doctor` or a BuildKit or registry check in `builder check` failed |
 | `interrupted` | 130 | Ctrl-C, SIGTERM, or SIGHUP when the terminal closes |
 | `failed` | 1 | Any other failure |
 
@@ -762,7 +762,7 @@ Branch on the exit code, then read the `error` event on stderr:
 | 3 | Conflict: `deployment_superseded`, `preview_limit_reached` (its `details` list the previews to delete), a revision precondition | Read the newer state; wait for `details.superseded_by`, or delete a preview |
 | 4 | Unavailable, timed out or rate limited (`connection_failed`, `timeout`, HTTP 408, 429 and 502–504) | Retry the read or `wait`; server-side work was not cancelled |
 | 5 | The deployment failed (`operation_failed`; `details.operation` names the phase and error) | Read `logs`, fix, deploy again |
-| 6 | `doctor` found a failed check, or `builder check` an unreachable build machine (`checks_failed`) | Follow each failed check's `next_step`, or start the build machine or registry the check names |
+| 6 | `doctor` or `builder check` found a failed check (`checks_failed`) | Follow the check's `next_step` or the [build machine troubleshooting guide](../applications/build-machine.md#troubleshooting) |
 | 7 | The daemon rejected the credential (HTTP 401, such as `authentication_required`) or it lacks the access (HTTP 403, such as `permission_denied`) | Sign in again with `piquelctl login`, or use a credential with more access |
 
 ## Installation checks
@@ -782,7 +782,7 @@ installation (`GET /api/v1/system/checks`, which needs `system:read`):
 | Certificates | The [ACME account](../networking/wildcards.md#choose-the-certificate-authority) has a contact email and none of its DNS-01 certificates failed its latest order or renewal; `degraded` while one has, `unconfigured` without an email, `disabled` while public and private traffic are off, while the configuration file pins no email, or without managed ingress |
 | GitHub App | A [GitHub App](../applications/github.md) is connected, and receives the pushes it reports, or gives repository access only; `pending` until the first delivery arrives, `degraded` while it reports pushes and no webhook hostname receives them, `unconfigured` without an app |
 | Webhook hostname | A [webhook hostname](../networking/webhooks.md) is set; the message says what serves it. `unconfigured` without one |
-| Build machine | Its `BuildKit` daemon and build registry answered the latest check; `pending` before the first, and when unreachable, `blocked` while `build.unavailable` is `fail` or `degraded` while it is `local`; `unconfigured` without `[build]` |
+| Build machine | BuildKit and the registry passed the latest check. Before the first check the state is `pending`. If a check fails or Buildx cannot register a saved machine, the state is `blocked` with `build.unavailable = "fail"` or `degraded` with `"local"`. If Buildx cannot register a machine pinned in the configuration file, the daemon fails to start and `doctor` cannot report a state. It is `unconfigured` when no machine is configured or saved |
 | Telemetry export | The `[telemetry]` collector accepted the last export; `pending` until it does, and while a later export has failed for less than a minute; `degraded` after a minute of failures; `unconfigured` without an endpoint. Environments that receive telemetry aren't checked |
 | Secret key | `secrets.key` is a private file matching the stored verifier, or not needed yet |
 | API socket | The runtime directory passes startup's checks, and the socket is `0660` with the daemon's group |

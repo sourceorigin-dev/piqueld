@@ -14,50 +14,70 @@
 //!     --output=type=image,name=registry.example.ts.net:5000/piqueld:<instance ID>.<UUIDv7>,push=true …
 //! registry.example.ts.net:5000/piqueld@sha256:<64 hex>
 //! ```
-use crate::command::CommandError;
-use piqueld_core::build_machine::{BuilderEndpoint, RemoteBuild};
+use crate::command::{CommandError, LoggedCommand};
+use piqueld_core::ErrorChain as _;
+use piqueld_core::build_machine::{BuildMachinePart, BuilderEndpoint, RemoteBuild};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::process::Command;
 
-/// A build machine whose `BuildKit` daemon, or the build registry it pushes
-/// to, did not accept a connection before a build.
+/// Why a build machine check failed, without endpoint addresses or command output.
 #[derive(Debug, thiserror::Error)]
-#[error("the build machine's {part} at {address} is unreachable")]
-pub struct BuilderUnavailable {
-    /// Which of the two did not answer.
-    pub(crate) part: BuildPart,
-    /// The `host:port` tried.
-    pub(crate) address: String,
-    /// Why connecting failed.
-    #[source]
-    pub(crate) source: std::io::Error,
+pub enum ProbeError {
+    /// A port could not be reached before registering the candidate.
+    #[error(transparent)]
+    Connect(#[from] std::io::Error),
+    /// The check ran out of time.
+    #[error("no answer within {0} seconds")]
+    Timeout(u64),
+    /// Buildx could not inspect the remote builder.
+    #[error("Buildx inspection failed. Check the Docker CLI and Buildx plugin")]
+    Inspect(#[source] Box<CommandError>),
+    /// The remote driver did not find a running node.
+    #[error("Buildx found no running node. Check the BuildKit endpoint and its TLS certificate")]
+    Inactive(#[source] Option<std::io::Error>),
+    /// The host could not read the registry's API response.
+    #[error("GET /v2/ failed. Check the registry address and its TLS certificate")]
+    Registry(#[from] reqwest::Error),
+    /// The registry requires credentials or refused access.
+    #[error("GET /v2/ returned {0}. The registry must allow access without credentials")]
+    Denied(reqwest::StatusCode),
+    /// The registry did not return a successful API response.
+    #[error("GET /v2/ returned {0}. Check the registry address and port")]
+    Status(reqwest::StatusCode),
+    /// The service answering on the registry port did not identify itself as a registry.
+    #[error("GET /v2/ did not return a registry response. Check the registry address and port")]
+    InvalidRegistry,
+}
+
+/// Why a build cannot use the selected build machine.
+#[derive(Debug, thiserror::Error)]
+pub enum BuilderUnavailable {
+    /// Buildx could not register the saved machine.
+    #[error("the saved build machine could not be registered with Buildx")]
+    Registration(#[source] Arc<RegisterError>),
+    /// The daemon or registry failed its check.
+    #[error("the build machine's {part} at {address} failed its check: {source}")]
+    Failed {
+        /// Which service failed its check.
+        part: BuildMachinePart,
+        /// The `host:port` tried.
+        address: String,
+        /// Why the check failed.
+        #[source]
+        source: ProbeError,
+    },
 }
 
 impl BuilderUnavailable {
-    /// What did not answer and why, without its address, which only
-    /// `system:read` may see: `build registry: no answer within 5 seconds`.
+    /// The reason for the build log, without host addresses or daemon paths.
     pub(crate) fn reason(&self) -> String {
-        format!("{}: {}", self.part, self.source)
-    }
-}
-
-/// A part of a build machine that a build needs to reach.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum BuildPart {
-    /// The `BuildKit` daemon that runs the build.
-    BuildKit,
-    /// The registry the build pushes its image to, `build.repository`'s.
-    Registry,
-}
-
-impl std::fmt::Display for BuildPart {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::BuildKit => "BuildKit daemon",
-            Self::Registry => "build registry",
-        })
+        match self {
+            Self::Registration(_) => self.to_string(),
+            Self::Failed { part, source, .. } => format!("{part}: {source}"),
+        }
     }
 }
 
@@ -73,7 +93,7 @@ pub enum RegisterError {
         "find the certificate authorities that verify the build machine's certificate: set SSL_CERT_FILE to a PEM file of them"
     )]
     CertificateAuthorities,
-    /// The earlier Buildx configuration could not be removed.
+    /// The Buildx configuration earlier starts left could not be removed.
     #[error("remove the earlier Buildx configuration")]
     Remove(#[source] std::io::Error),
     /// Buildx refused the registration.
@@ -81,15 +101,109 @@ pub enum RegisterError {
     Buildx(#[from] CommandError),
 }
 
+/// The build machine images build on, if any, which a change through the
+/// API replaces while the daemon runs. Clones share it. A build reads it
+/// once, as it starts, and keeps that build machine to its end.
+#[derive(Clone, Debug, Default)]
+pub struct BuildMachine(Arc<parking_lot::RwLock<Registration>>);
+
+#[derive(Clone, Debug, Default)]
+enum Registration {
+    #[default]
+    Local,
+    Remote(Arc<RemoteBuilder>),
+    Failed(Arc<RegisterError>),
+}
+
+impl BuildMachine {
+    /// The build machine for a new build, or `None` for local builds.
+    ///
+    /// # Errors
+    /// Returns the registration failure for a saved machine.
+    pub fn current(&self) -> Result<Option<Arc<RemoteBuilder>>, BuilderUnavailable> {
+        match self.0.read().clone() {
+            Registration::Local => Ok(None),
+            Registration::Remote(builder) => Ok(Some(builder)),
+            Registration::Failed(error) => Err(BuilderUnavailable::Registration(error)),
+        }
+    }
+
+    /// The registered builder, if any, for status and registry access.
+    #[must_use]
+    pub fn registered(&self) -> Option<Arc<RemoteBuilder>> {
+        match &*self.0.read() {
+            Registration::Remote(builder) => Some(Arc::clone(builder)),
+            Registration::Local | Registration::Failed(_) => None,
+        }
+    }
+
+    /// Checks the registered machine or reports its registration failure.
+    /// Returns `None` when no machine is configured.
+    pub async fn check(&self) -> Option<piqueld_core::api::BuilderCheck> {
+        match self.current() {
+            Ok(builder) => {
+                let (check, result) = builder?.check().await;
+                if let Err(error) = result {
+                    tracing::warn!(error = %error.chain_line(), "build machine check failed");
+                }
+                Some(check)
+            }
+            Err(error) => Some(Self::report(&Err(error))),
+        }
+    }
+
+    /// The outcome of a check, without host addresses or daemon paths.
+    fn report(result: &Result<(), BuilderUnavailable>) -> piqueld_core::api::BuilderCheck {
+        piqueld_core::api::BuilderCheck {
+            reachable: result.is_ok(),
+            checked_at_ms: crate::now_ns() / 1_000_000,
+            message: result.as_ref().err().map(BuilderUnavailable::reason),
+            failed: match result {
+                Err(BuilderUnavailable::Failed { part, .. }) => Some(*part),
+                _ => None,
+            },
+        }
+    }
+
+    /// Records a failed startup registration until reconnect or disconnect.
+    pub fn registration_failed(&self, error: RegisterError) {
+        *self.0.write() = Registration::Failed(Arc::new(error));
+    }
+
+    /// Runs new builds on `builder`, or on this host's Docker Engine when
+    /// `None`. Builds already running keep the build machine they started
+    /// on.
+    pub fn replace(&self, builder: Option<Arc<RemoteBuilder>>) {
+        let registration = builder.map_or(Registration::Local, Registration::Remote);
+        let previous = std::mem::replace(&mut *self.0.write(), registration);
+        drop(previous);
+    }
+}
+
+/// Why a build machine was not connected.
+#[derive(Debug, thiserror::Error)]
+pub enum ConnectError {
+    /// Buildx refused to register it.
+    #[error("Buildx could not register the build machine. Check the daemon log")]
+    Register(#[from] RegisterError),
+    /// Its `BuildKit` daemon or its build registry didn't answer.
+    #[error(transparent)]
+    Unavailable(#[from] BuilderUnavailable),
+}
+
 /// A build machine registered with Buildx, in a configuration directory of
 /// piqueld's own: nothing depends on the daemon user's Docker configuration,
-/// or changes it.
+/// or changes it. Each registration has its own directory, which is
+/// removed once nothing uses the registration, so replacing the build
+/// machine leaves builds running on the earlier one undisturbed.
 #[derive(Debug)]
 pub struct RemoteBuilder {
-    /// Buildx's configuration directory, `<data_dir>/buildx`.
+    /// Identifies this registration even when the same machine reconnects.
+    pub(super) registration: uuid::Uuid,
+    /// Buildx's configuration directory, `<data_dir>/buildx/<UUIDv7>`.
     config: PathBuf,
-    /// Where its `BuildKit` daemon listens.
-    pub(super) endpoint: BuilderEndpoint,
+    /// The build machine it registers.
+    remote: RemoteBuild,
     /// Where the build machine pushes images, and a client of that
     /// registry.
     pub(super) registry: crate::BuildRegistry,
@@ -110,42 +224,83 @@ impl RemoteBuilder {
     /// itself waits about 20 seconds.
     const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
-    /// Registers `remote`'s `BuildKit` daemon in `<data_dir>/buildx`, replacing
-    /// what an earlier start registered. Buildx only records the endpoint, so
-    /// the build machine need not be reachable. A daemon over TLS is verified
-    /// against the system's certificate authorities: the file `SSL_CERT_FILE`
-    /// names, else the system's own.
+    /// Removes `<data_dir>/buildx`, the registrations earlier starts left.
+    /// Call it once, at startup, before [`Self::register`].
     ///
     /// # Errors
-    /// Returns why the directory could not be replaced, that the system has
-    /// no certificate authorities, or why Buildx refused.
+    /// Returns why the directory could not be removed.
+    pub async fn remove_registrations(data_dir: &Path) -> Result<(), RegisterError> {
+        match tokio::fs::remove_dir_all(data_dir.join(Self::DIRECTORY)).await {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                Err(RegisterError::Remove(error))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Registers `remote`'s `BuildKit` daemon in a new directory under
+    /// `<data_dir>/buildx`. Buildx only records the endpoint, so the build
+    /// machine need not be reachable. A daemon over TLS is verified against
+    /// the system's certificate authorities: the file `SSL_CERT_FILE` names,
+    /// else the system's own.
+    ///
+    /// # Errors
+    /// Returns that the system has no certificate authorities, or why Buildx
+    /// refused.
     pub async fn register(remote: &RemoteBuild, data_dir: &Path) -> Result<Self, RegisterError> {
-        let builder = Self {
-            config: data_dir.join(Self::DIRECTORY),
-            endpoint: remote.builder.clone(),
+        let builder = Self::new(remote, data_dir)?;
+        builder.create().await?;
+        Ok(builder)
+    }
+
+    /// Checks both ports before registering `remote` in its own directory,
+    /// then verifies the registered builder and the registry API.
+    ///
+    /// # Errors
+    /// Returns which part did not answer, or why it could not be
+    /// registered.
+    pub async fn register_checked(
+        remote: &RemoteBuild,
+        data_dir: &Path,
+    ) -> Result<Self, ConnectError> {
+        let builder = Self::new(remote, data_dir)?;
+        builder.preflight().await?;
+        builder.create().await?;
+        builder.probe().await?;
+        Ok(builder)
+    }
+
+    /// `remote`, in a new directory under `<data_dir>/buildx` that Buildx
+    /// hasn't registered it in yet.
+    fn new(remote: &RemoteBuild, data_dir: &Path) -> Result<Self, RegisterError> {
+        let registration = uuid::Uuid::now_v7();
+        Ok(Self {
+            registration,
+            config: data_dir
+                .join(Self::DIRECTORY)
+                .join(registration.simple().to_string()),
+            remote: remote.clone(),
             registry: crate::BuildRegistry::new(remote.repository.clone())
                 .map_err(RegisterError::Registry)?,
             last_check: parking_lot::Mutex::default(),
-        };
-        match tokio::fs::remove_dir_all(&builder.config).await {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                return Err(RegisterError::Remove(error));
-            }
-            _ => {}
-        }
-        let authorities = remote
-            .builder
-            .is_tls()
+        })
+    }
+
+    /// Registers its `BuildKit` daemon with Buildx, in its directory.
+    async fn create(&self) -> Result<(), RegisterError> {
+        let authorities = (self.remote.builder.is_tls())
             .then(|| openssl_probe::probe().cert_file)
             .map(|file| file.ok_or(RegisterError::CertificateAuthorities))
             .transpose()?;
-        let mut create = builder.docker();
+        let mut create = self.docker();
         create
             .args(["buildx", "create", "--driver=remote", "--name", Self::NAME])
-            .args(Self::connection(&remote.builder, authorities.as_deref()));
-        crate::command::LoggedCommand::run_recorded(&mut create, "register the builder", None)
-            .await?;
-        Ok(builder)
+            .args(Self::connection(
+                &self.remote.builder,
+                authorities.as_deref(),
+            ));
+        LoggedCommand::run_recorded(&mut create, "register the builder", None).await?;
+        Ok(())
     }
 
     /// The `docker buildx create` arguments saying how to reach `endpoint`:
@@ -169,30 +324,28 @@ impl RemoteBuilder {
             .collect()
     }
 
-    /// Checks that the build machine's `BuildKit` daemon and its build
-    /// registry accept a connection, as before a build; see
-    /// [`Self::connect`].
+    /// Refuses unreachable addresses before creating a Buildx registration.
+    async fn preflight(&self) -> Result<(), BuilderUnavailable> {
+        let daemon = self.remote.builder.address();
+        let registry = self.registry.address();
+        tokio::try_join!(
+            biased;
+            Self::within(BuildMachinePart::Buildkit, daemon, Self::reach(daemon)),
+            Self::within(BuildMachinePart::Registry, &registry, Self::reach(&registry)),
+        )?;
+        Ok(())
+    }
+
+    /// Verifies the registered `BuildKit` node and the registry API.
     ///
     /// # Errors
-    /// Returns why it could not be reached.
+    /// Returns the first failed check.
     pub(crate) async fn probe(&self) -> Result<(), BuilderUnavailable> {
-        self.connect().await.1
+        self.check().await.1
     }
 
-    /// Checks the build machine's `BuildKit` daemon and its build registry
-    /// on request, returning this check; see [`Self::connect`].
-    pub async fn check(&self) -> piqueld_core::api::BuilderCheck {
-        self.connect().await.0
-    }
-
-    /// Connects to the build machine's `BuildKit` daemon and to its build
-    /// registry at once, waiting up to [`Self::PROBE_TIMEOUT`] for each, and
-    /// keeps the check as the latest for [`Self::status`]. A build needs
-    /// both: the registry is where it pushes its image, and where this host
-    /// then pulls it from. The first to fail is reported, without waiting for
-    /// the other, and the `BuildKit` daemon when both fail at once, as when
-    /// the build machine is off.
-    async fn connect(
+    /// Checks both services concurrently and records the result for status.
+    async fn check(
         &self,
     ) -> (
         piqueld_core::api::BuilderCheck,
@@ -201,32 +354,56 @@ impl RemoteBuilder {
         let registry = self.registry.address();
         let result = tokio::try_join!(
             biased;
-            Self::reach_within(BuildPart::BuildKit, self.endpoint.address()),
-            Self::reach_within(BuildPart::Registry, &registry),
+            Self::within(BuildMachinePart::Buildkit, self.remote.builder.address(), self.inspect()),
+            Self::within(BuildMachinePart::Registry, &registry, self.registry.check()),
         )
         .map(drop);
-        let check = piqueld_core::api::BuilderCheck {
-            reachable: result.is_ok(),
-            checked_at_ms: crate::now_ns() / 1_000_000,
-            message: result.as_ref().err().map(BuilderUnavailable::reason),
-        };
+        let check = BuildMachine::report(&result);
         *self.last_check.lock() = Some(check.clone());
         (check, result)
     }
 
-    /// Connects to `part` at `address`, waiting up to
-    /// [`Self::PROBE_TIMEOUT`]; see [`Self::reach`].
-    async fn reach_within(part: BuildPart, address: &str) -> Result<(), BuilderUnavailable> {
-        tokio::time::timeout(Self::PROBE_TIMEOUT, Self::reach(address))
+    /// Inspects this registration without booting a builder. Buildx also exits
+    /// successfully when the remote node is inactive or reports an error.
+    async fn inspect(&self) -> Result<(), ProbeError> {
+        let mut command = self.docker();
+        command.args(["buildx", "inspect", Self::NAME]);
+        let output = LoggedCommand::output(&mut command, "inspect the remote builder", 64 * 1024)
             .await
-            .map_err(|_| {
-                std::io::Error::new(
-                    std::io::ErrorKind::TimedOut,
-                    format!("no answer within {} seconds", Self::PROBE_TIMEOUT.as_secs()),
-                )
-            })
-            .flatten()
-            .map_err(|source| BuilderUnavailable {
+            .map_err(|error| ProbeError::Inspect(Box::new(error)))?;
+        Self::running(&String::from_utf8_lossy(&output))
+    }
+
+    /// Checks the single node's status in the output of `docker buildx inspect`.
+    fn running(output: &str) -> Result<(), ProbeError> {
+        let mut running = false;
+        for line in output.lines() {
+            if let Some((key, value)) = line.split_once(':') {
+                match (key.trim(), value.trim()) {
+                    ("Status", status) => running = status == "running",
+                    ("Error", detail) => {
+                        return Err(ProbeError::Inactive(Some(std::io::Error::other(
+                            detail.to_owned(),
+                        ))));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        running.then_some(()).ok_or(ProbeError::Inactive(None))
+    }
+
+    /// Bounds a check of `part` and names it on failure.
+    async fn within<E: Into<ProbeError>>(
+        part: BuildMachinePart,
+        address: &str,
+        check: impl Future<Output = Result<(), E>>,
+    ) -> Result<(), BuilderUnavailable> {
+        tokio::time::timeout(Self::PROBE_TIMEOUT, check)
+            .await
+            .map_err(|_| ProbeError::Timeout(Self::PROBE_TIMEOUT.as_secs()))
+            .and_then(|result| result.map_err(Into::into))
+            .map_err(|source| BuilderUnavailable::Failed {
                 part,
                 address: address.to_owned(),
                 source,
@@ -237,7 +414,7 @@ impl RemoteBuilder {
     #[must_use]
     pub fn status(&self) -> piqueld_core::api::BuilderStatus {
         piqueld_core::api::BuilderStatus {
-            endpoint: self.endpoint.to_string(),
+            endpoint: self.remote.builder.to_string(),
             repository: self.registry.repository.to_string(),
             last_check: self.last_check.lock().clone(),
         }
@@ -286,6 +463,24 @@ impl RemoteBuilder {
     pub(crate) fn registry(&self) -> &crate::BuildRegistry {
         &self.registry
     }
+
+    /// The build machine it registers.
+    #[must_use]
+    pub fn remote(&self) -> &RemoteBuild {
+        &self.remote
+    }
+}
+
+impl Drop for RemoteBuilder {
+    /// Removes the registration's directory once nothing uses it, logging a
+    /// failure: the next start removes what is left.
+    fn drop(&mut self) {
+        if let Err(error) = std::fs::remove_dir_all(&self.config)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::warn!(error = %error.chain_line(), path = %self.config.display(), "failed to remove a Buildx registration");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -294,41 +489,49 @@ mod tests {
     use piqueld_core::build_machine::BuildRepository;
     use std::net::SocketAddr;
 
-    /// A builder whose `BuildKit` daemon listens at `daemon`, pushing to a
-    /// registry at `registry`.
-    fn builder(daemon: SocketAddr, registry: SocketAddr) -> RemoteBuilder {
-        RemoteBuilder {
-            config: PathBuf::from("/var/lib/piqueld/buildx"),
-            endpoint: BuilderEndpoint::try_from(format!("tcp://{daemon}"))
+    /// Prepares a builder and registry on loopback under `data_dir`.
+    fn builder(data_dir: &Path, address: SocketAddr) -> RemoteBuilder {
+        let remote = RemoteBuild::new(
+            BuilderEndpoint::try_from(format!("tcp://{address}"))
                 .expect("the builder endpoint parses"),
-            registry: crate::BuildRegistry::new(
-                BuildRepository::try_from(format!("{registry}/piqueld"))
-                    .expect("the builder repository parses"),
-            )
-            .expect("the build registry builds"),
-            last_check: parking_lot::Mutex::default(),
-        }
+            BuildRepository::try_from(format!("{address}/piqueld"))
+                .expect("the builder repository parses"),
+        )
+        .expect("a builder on loopback needs no TLS");
+        RemoteBuilder::new(&remote, data_dir).expect("the builder is prepared")
     }
 
-    /// An address that accepts connections, while `listener` lives.
-    async fn listening() -> (tokio::net::TcpListener, SocketAddr) {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("the listener binds");
-        let address = listener.local_addr().expect("the listener has an address");
-        (listener, address)
-    }
-
-    /// An address that refuses connections.
-    async fn closed() -> SocketAddr {
-        listening().await.1
+    #[tokio::test]
+    async fn reconnecting_the_same_repository_invalidates_a_cleanup_pass() {
+        use crate::{BollardDocker, DockerApi, DockerError};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("loopback");
+        let address = listener.local_addr().expect("the listener address");
+        let dir = tempfile::tempdir().expect("the temporary directory");
+        let docker = BollardDocker::connect(&dir.path().join("docker.sock")).expect("client");
+        let reconnect = || {
+            docker
+                .build_machine()
+                .replace(Some(Arc::new(builder(dir.path(), address))));
+        };
+        reconnect();
+        let target = docker.registry_target().expect("a registered repository");
+        reconnect();
+        assert_ne!(docker.registry_target().as_ref(), Some(&target));
+        let digest = piqueld_core::Sha256Digest::parse(format!("sha256:{}", "a".repeat(64)))
+            .expect("digest");
+        let image = target.repository.image(&digest);
+        assert!(matches!(
+            docker.delete_pushed_image(&target, &image).await,
+            Err(DockerError::Validation(_))
+        ));
     }
 
     #[test]
     fn builds_run_on_the_builder_and_push_under_their_tag() {
+        let dir = tempfile::tempdir().expect("the temporary directory");
         let address = "127.0.0.1:1234".parse().expect("the address parses");
         assert_eq!(
-            builder(address, address).options("instance-1.0a"),
+            builder(dir.path(), address).options("instance-1.0a"),
             [
                 "--builder=piqueld",
                 "--output=type=image,name=127.0.0.1:1234/piqueld:instance-1.0a,push=true",
@@ -357,52 +560,23 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn a_build_machine_is_reachable_once_its_daemon_and_its_registry_accept_connections() {
-        let (_daemon, daemon) = listening().await;
-        let (_registry, registry) = listening().await;
-        let reachable = builder(daemon, registry);
-        assert_eq!(reachable.status().last_check, None);
-        reachable.probe().await.expect("the probe runs");
-        assert!(
-            reachable
-                .status()
-                .last_check
-                .expect("the probe recorded a check")
-                .reachable
-        );
-        let (closed_daemon, closed_registry) = (closed().await, closed().await);
-        for (part, unreachable, closed) in [
-            (
-                BuildPart::BuildKit,
-                builder(closed_daemon, registry),
-                closed_daemon,
-            ),
-            (
-                BuildPart::Registry,
-                builder(daemon, closed_registry),
-                closed_registry,
-            ),
-            (
-                BuildPart::BuildKit,
-                builder(closed_daemon, closed_registry),
-                closed_daemon,
-            ),
+    #[test]
+    fn inspect_must_report_a_running_node_even_on_successful_exit() {
+        RemoteBuilder::running("Nodes:\nName: piqueld0\nStatus:   running\n")
+            .expect("Buildx reached the node");
+        let error = RemoteBuilder::running("Status: running\nError: private node detail")
+            .expect_err("Buildx reported a node error");
+        assert!(error.chain_line().contains("private node detail"));
+        assert!(!error.to_string().contains("private node detail"));
+        for output in [
+            "",
+            "Status: inactive",
+            "Error: unavailable\nStatus: running",
         ] {
-            let error = unreachable
-                .probe()
-                .await
-                .expect_err("the unreachable part fails the probe");
-            assert_eq!(
-                error.to_string(),
-                format!("the build machine's {part} at {closed} is unreachable")
-            );
-            let check = unreachable
-                .status()
-                .last_check
-                .expect("the probe recorded a check");
-            assert!(!check.reachable);
-            assert_eq!(check.message, Some(format!("{part}: {}", error.source)));
+            assert!(matches!(
+                RemoteBuilder::running(output),
+                Err(ProbeError::Inactive(_))
+            ));
         }
     }
 }

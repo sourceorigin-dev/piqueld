@@ -44,7 +44,7 @@ How many images build at once, on this host or the build machine. Further builds
 
 Type: `"fail"` or `"local"`. Default: `"fail"`.
 
-What a deployment that has to build does while the build machine or its registry can't be reached: `fail`, the default, fails it with `builder_unavailable`, and `local` builds on this host's Docker Engine instead, where a build competes with the applications the host runs.
+What happens when Buildx cannot register the saved build machine or the `BuildKit` node or registry fails its check. The default, `fail`, fails deployments that need a build with `builder_unavailable`. With `local`, builds run on this host's Docker Engine and compete with the applications it runs.
 
 ## `build_history` section
 

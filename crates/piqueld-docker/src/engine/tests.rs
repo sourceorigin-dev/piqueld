@@ -357,3 +357,26 @@ fn service_health_check_uses_the_swarm_api_key() {
     );
     assert_eq!(serde_json::to_value(&spec).expect("encode spec"), value);
 }
+
+#[tokio::test]
+async fn failed_registration_requires_explicit_local_fallback_until_disconnected() {
+    use piqueld_core::build_machine::WhenUnavailable;
+    let (_directory, _listener, docker) = listen();
+    let machine = docker.build_machine();
+    machine.registration_failed(crate::RegisterError::CertificateAuthorities);
+    assert!(matches!(
+        docker.reachable_builder(WhenUnavailable::Fail, None).await,
+        Err(super::ReachError::Unavailable(
+            crate::BuilderUnavailable::Registration(_)
+        ))
+    ));
+    assert!(matches!(
+        docker.reachable_builder(WhenUnavailable::Local, None).await,
+        Ok(None)
+    ));
+    machine.replace(None);
+    assert!(matches!(
+        docker.reachable_builder(WhenUnavailable::Fail, None).await,
+        Ok(None)
+    ));
+}

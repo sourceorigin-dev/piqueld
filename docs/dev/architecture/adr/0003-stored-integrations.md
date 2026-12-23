@@ -1,7 +1,11 @@
 # ADR 0003: Integrations are stored, and the configuration file pins them
 
 Status: accepted, 2026-12-10. The shared rules (point 5) were adopted
-2026-12-13. Amended 2026-12-18 for DNS providers (PQD-308).
+2026-12-13. Amended 2026-12-18 for DNS providers (PQD-308). The build
+machine moved onto the shared rules 2026-12-21: it holds no credentials, so
+it uses the precedence, pinning, removal, auditing and applying rules, and
+checks a new pair by connecting to its BuildKit daemon and registry before
+storing it.
 
 DNS providers are an exception to the section-wide pin below. Each
 `[[dns.providers]]` entry is read-only and has no account name. The API

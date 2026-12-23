@@ -879,6 +879,8 @@
           "tailnet_services_check_failed",
           "ssh_host_invalid",
           "ssh_host_check_failed",
+          "build_machine_check_failed",
+          "build_machine_change_failed",
           "addresses_change_failed",
           "github_change_failed",
           "public_address_invalid",
@@ -2058,6 +2060,51 @@
         ],
         "type": "object"
       },
+      "BuildMachine": {
+        "description": "The build machine images build on, and where it is set: the\nconfiguration file's `[build]`, the one connected through the API, or\nnone, so images build on this host's Docker Engine.",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/SettingSource",
+            "description": "Where the build machine in use is set: `configured` while\n`[build] builder` and `repository` pin it, `changed` when one is\nconnected through the API, `default` while images build on this host."
+          },
+          "status": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/BuilderStatus"
+                  }
+                ],
+                "description": "The build machine in use and its latest check; absent while images\nbuild on this host, or while a stored one could not be registered at\nstartup: the daemon log says why."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
+          "stored": {
+            "description": "Whether one is connected through the API, in use or not: the\nconfiguration file's overrides it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source",
+          "stored"
+        ],
+        "type": "object"
+      },
+      "BuildMachinePart": {
+        "description": "The part of a build machine a build needs to reach.",
+        "enum": [
+          "buildkit",
+          "registry"
+        ],
+        "type": "string"
+      },
       "BuildProvenance": {
         "description": "How a build produced its image: the platform, the builder, and the base\nimages it started from.",
         "properties": {
@@ -2247,13 +2294,32 @@
             "format": "int64",
             "type": "integer"
           },
+          "failed": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/BuildMachinePart"
+                  }
+                ],
+                "description": "Which service failed its check, if any. Absent from older daemons."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
           "message": {
-            "description": "Which did not answer and why, such as\n`build registry: no answer within 5 seconds`.",
+            "description": "What failed and why, such as\n`build registry: no answer within 5 seconds`.",
             "nullable": true,
             "type": "string"
           },
           "reachable": {
-            "description": "Whether both accepted a connection.",
+            "description": "Whether Buildx found a running node and the registry API check passed.",
             "type": "boolean"
           }
         },
@@ -5337,6 +5403,52 @@
         ],
         "type": "object"
       },
+      "Envelope_BuildMachine": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "The build machine images build on, and where it is set: the\nconfiguration file's `[build]`, the one connected through the API, or\nnone, so images build on this host's Docker Engine.",
+            "properties": {
+              "source": {
+                "$ref": "#/components/schemas/SettingSource",
+                "description": "Where the build machine in use is set: `configured` while\n`[build] builder` and `repository` pin it, `changed` when one is\nconnected through the API, `default` while images build on this host."
+              },
+              "status": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/BuilderStatus"
+                      }
+                    ],
+                    "description": "The build machine in use and its latest check; absent while images\nbuild on this host, or while a stored one could not be registered at\nstartup: the daemon log says why."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
+              "stored": {
+                "description": "Whether one is connected through the API, in use or not: the\nconfiguration file's overrides it.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "source",
+              "stored"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "Envelope_BuilderCheck": {
         "description": "Successful API response envelope.",
         "properties": {
@@ -5348,13 +5460,32 @@
                 "format": "int64",
                 "type": "integer"
               },
+              "failed": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/BuildMachinePart"
+                      }
+                    ],
+                    "description": "Which service failed its check, if any. Absent from older daemons."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
               "message": {
-                "description": "Which did not answer and why, such as\n`build registry: no answer within 5 seconds`.",
+                "description": "What failed and why, such as\n`build registry: no answer within 5 seconds`.",
                 "nullable": true,
                 "type": "string"
               },
               "reachable": {
-                "description": "Whether both accepted a connection.",
+                "description": "Whether Buildx found a running node and the registry API check passed.",
                 "type": "boolean"
               }
             },
@@ -15433,6 +15564,26 @@
           "created_at_ms",
           "release",
           "fingerprint"
+        ],
+        "type": "object"
+      },
+      "RemoteBuild": {
+        "description": "A build machine: its `BuildKit` daemon, and where that pushes the images\nthis host then pulls. The two are set together, and the daemon must be\nreached over TLS unless it is on this host's loopback: build one with\n[`Self::new`], or deserialize `{\"builder\": …, \"repository\": …}`.",
+        "properties": {
+          "builder": {
+            "description": "The `BuildKit` daemon that runs the builds, as `tls://host:port`, or\n`tcp://host:port` on this host's loopback.",
+            "example": "tls://build.example.ts.net:1234",
+            "type": "string"
+          },
+          "repository": {
+            "description": "The image repository the builds are pushed to and this host pulls\nfrom, as `registry-host[:port]/path`, without a tag.",
+            "example": "registry.example.ts.net:5000/piqueld",
+            "type": "string"
+          }
+        },
+        "required": [
+          "builder",
+          "repository"
         ],
         "type": "object"
       },
@@ -42501,9 +42652,195 @@
         "x-piqueld-access": "settings:manage"
       }
     },
+    "/api/v1/system/build-machine": {
+      "delete": {
+        "description": "Builds that start afterwards run on this host's Docker Engine; builds\nalready running finish where they started. Works while `[build] builder`\nand `repository` pin a build machine in the configuration file, to remove\nthe one stored, leaving the file's in use. 404 when none is connected.",
+        "operationId": "deleteBuildMachine",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_BuildMachine"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Disconnect the build machine",
+        "x-piqueld-access": "settings:manage"
+      },
+      "get": {
+        "description": "Needs `system:read` or `settings:manage`. `source` is `configured` while\n`[build] builder` and `repository` pin it in the configuration file,\n`changed` when it was connected through the API, and `default` while\nimages build on this host's Docker Engine.",
+        "operationId": "buildMachine",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_BuildMachine"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Show the build machine",
+        "x-piqueld-access": "authenticated"
+      },
+      "put": {
+        "description": "Registers a candidate with Buildx, checks for a running `BuildKit` node\nand anonymous access to the registry's `/v2/` API, then saves the pair\nfor new builds. Running builds finish where they started. Returns 409\n`integration_pinned` while the configuration file pins the pair or 422\n`build_machine_check_failed` naming the failed check. Either refusal\nleaves the previous connection in use.",
+        "operationId": "putBuildMachine",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteBuild"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_BuildMachine"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Connect or change the build machine",
+        "x-piqueld-access": "settings:manage"
+      }
+    },
     "/api/v1/system/builder/check": {
       "post": {
-        "description": "Connects to its `BuildKit` daemon and its build registry, as before each\nbuild, and returns that check, which the system status then shows as its\nlatest. It names no address, so it needs no `system:read`. 404\n`builder_not_configured` when the host builds images itself.",
+        "description": "Checks for a running `BuildKit` node through Buildx and anonymous access\nto the registry's `/v2/` API, as before each build. Creates no images.\nReturns the latest check without addresses, so it needs no `system:read`.\nReturns 404 `builder_not_configured` without a build machine.",
         "operationId": "checkBuilder",
         "responses": {
           "200": {

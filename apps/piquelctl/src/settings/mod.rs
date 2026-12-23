@@ -116,7 +116,7 @@ fn parse_value(value: &str) -> serde_json::Value {
 /// ```text
 /// configuration file, overrides stored 4
 /// changed, applies after a restart
-/// default, applies only with a build machine, build.builder
+/// default, applies only with a build machine
 /// ```
 pub(crate) fn notes(setting: &Setting) -> Vec<String> {
     let mut notes = vec![setting.source.label().to_owned()];

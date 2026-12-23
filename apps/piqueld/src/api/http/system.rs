@@ -112,10 +112,10 @@ impl Identity {
 
 /// Checks the build machine now.
 ///
-/// Connects to its `BuildKit` daemon and its build registry, as before each
-/// build, and returns that check, which the system status then shows as its
-/// latest. It names no address, so it needs no `system:read`. 404
-/// `builder_not_configured` when the host builds images itself.
+/// Checks for a running `BuildKit` node through Buildx and anonymous access
+/// to the registry's `/v2/` API, as before each build. Creates no images.
+/// Returns the latest check without addresses, so it needs no `system:read`.
+/// Returns 404 `builder_not_configured` without a build machine.
 #[utoipa::path(
     post,
     path = "/api/v1/system/builder/check",

@@ -13568,12 +13568,184 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /*Show the build machine
+
+    Needs `system:read` or `settings:manage`. `source` is `configured` while
+    `[build] builder` and `repository` pin it in the configuration file,
+    `changed` when it was connected through the API, and `default` while
+    images build on this host's Docker Engine.
+
+    Sends a `GET` request to `/api/v1/system/build-machine`
+
+    */
+    pub async fn build_machine<'a>(
+        &'a self,
+    ) -> Result<
+        ResponseValue<piqueld_core::api::Envelope<piqueld_core::api::BuildMachine>>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
+        let url = format!("{}/api/v1/system/build-machine", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "build_machine",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            503u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /*Connect or change the build machine
+
+    Registers a candidate with Buildx, checks for a running `BuildKit` node
+    and anonymous access to the registry's `/v2/` API, then saves the pair
+    for new builds. Running builds finish where they started. Returns 409
+    `integration_pinned` while the configuration file pins the pair or 422
+    `build_machine_check_failed` naming the failed check. Either refusal
+    leaves the previous connection in use.
+
+    Sends a `PUT` request to `/api/v1/system/build-machine`
+
+    */
+    pub async fn put_build_machine<'a>(
+        &'a self,
+        body: &'a piqueld_core::build_machine::RemoteBuild,
+    ) -> Result<
+        ResponseValue<piqueld_core::api::Envelope<piqueld_core::api::BuildMachine>>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
+        let url = format!("{}/api/v1/system/build-machine", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .put(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "put_build_machine",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            400u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            408u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            409u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            415u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            422u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            503u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /*Disconnect the build machine
+
+    Builds that start afterwards run on this host's Docker Engine; builds
+    already running finish where they started. Works while `[build] builder`
+    and `repository` pin a build machine in the configuration file, to remove
+    the one stored, leaving the file's in use. 404 when none is connected.
+
+    Sends a `DELETE` request to `/api/v1/system/build-machine`
+
+    */
+    pub async fn delete_build_machine<'a>(
+        &'a self,
+    ) -> Result<
+        ResponseValue<piqueld_core::api::Envelope<piqueld_core::api::BuildMachine>>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
+        let url = format!("{}/api/v1/system/build-machine", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .delete(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "delete_build_machine",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            404u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            503u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     /*Check the build machine now
 
-    Connects to its `BuildKit` daemon and its build registry, as before each
-    build, and returns that check, which the system status then shows as its
-    latest. It names no address, so it needs no `system:read`. 404
-    `builder_not_configured` when the host builds images itself.
+    Checks for a running `BuildKit` node through Buildx and anonymous access
+    to the registry's `/v2/` API, as before each build. Creates no images.
+    Returns the latest check without addresses, so it needs no `system:read`.
+    Returns 404 `builder_not_configured` without a build machine.
 
     Sends a `POST` request to `/api/v1/system/builder/check`
 

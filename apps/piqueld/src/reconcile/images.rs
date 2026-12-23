@@ -9,7 +9,7 @@ use piqueld_core::{
     build_machine::BuildRepository,
     resource::ResolvedSource,
 };
-use piqueld_docker::{DockerError, LocalImage};
+use piqueld_docker::{DockerError, LocalImage, RegistryTarget};
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
 use tokio::sync::{Notify, OwnedRwLockReadGuard, RwLock, watch};
 use tokio_util::sync::CancellationToken;
@@ -144,18 +144,18 @@ impl<D: DockerApi> Controller<D> {
     /// Removes each image this installation built that no retention root
     /// keeps, by ID or repository digest, and no container uses, one by one,
     /// by ID, then health probe configs no service mounts, then cleans up
-    /// the build registry (see [`Self::clean_registry`]). Returns
-    /// `false` without changing anything while an operation runs or a
-    /// promotion may be recording images; the next request or period cleans
-    /// up instead.
+    /// the build registry (see [`Self::clean_registry`]), unless the build
+    /// machine changed since the pass listed it. Returns `false` without
+    /// changing anything while an operation runs or a promotion may be
+    /// recording images: the next request or period cleans up instead.
     ///
     /// # Errors
     /// Returns storage errors, or Docker errors listing images or pruning
     /// probe configs. A failed removal is journaled and the image kept.
     pub async fn clean_images(&self) -> Result<bool, OperationError> {
         let instance = self.store.instance_id();
-        let pushed = match self.docker.build_repository() {
-            Some(_) => Some(self.docker.pushed_images(instance).await),
+        let pushed = match self.docker.registry_target() {
+            Some(target) => Some((target, self.docker.pushed_images(instance).await)),
             None => None,
         };
         let Ok(_exclusive) = self.images.in_use.try_write() else {
@@ -182,9 +182,10 @@ impl<D: DockerApi> Controller<D> {
             }
         }
         self.docker.prune_health_probes(instance).await?;
-        let registry = match (self.docker.build_repository(), pushed) {
-            (Some(repository), Some(pushed)) => {
-                Some(self.clean_registry(repository, pushed, &on_host).await?)
+        let registry = match pushed {
+            Some((target, pushed)) if self.docker.registry_target().as_ref() == Some(&target) => {
+                let pass = self.clean_registry(&target, pushed, &on_host).await?;
+                (self.docker.registry_target().as_ref() == Some(&target)).then_some(pass)
             }
             _ => None,
         };
@@ -199,7 +200,7 @@ impl<D: DockerApi> Controller<D> {
     }
 
     /// Deletes from the build registry, one by digest, each image this host's
-    /// builds pushed to `repository` (`pushed`, listed beforehand) that no
+    /// builds pushed to `target` (`pushed`, listed beforehand) that no
     /// retention root keeps, counting `registry_keep_deployments` successful
     /// deployments, and that the engine no longer has (`on_host`). Skips the
     /// registry when it couldn't be listed, and stops at the first deletion
@@ -211,13 +212,13 @@ impl<D: DockerApi> Controller<D> {
     /// kept.
     async fn clean_registry(
         &self,
-        repository: &BuildRepository,
+        target: &RegistryTarget,
         pushed: Result<BTreeSet<RepositoryDigest>, DockerError>,
         on_host: &BTreeSet<RepositoryDigest>,
     ) -> Result<RegistryPass, OperationError> {
         const IMAGE_FAILURES: u32 = 3;
         let mut pass = RegistryPass {
-            repository: repository.clone(),
+            repository: target.repository.clone(),
             kept: None,
             deleted: 0,
             failure: None,
@@ -256,7 +257,10 @@ impl<D: DockerApi> Controller<D> {
         let mut kept = count(kept.len());
         let mut image_failures = 0;
         for (index, image) in unused.iter().enumerate() {
-            let Err(error) = self.delete_pushed_image(image).await? else {
+            if self.docker.registry_target().as_ref() != Some(target) {
+                break;
+            }
+            let Err(error) = self.delete_pushed_image(target, image).await? else {
                 pass.deleted += 1;
                 image_failures = 0;
                 continue;
@@ -333,10 +337,11 @@ impl<D: DockerApi> Controller<D> {
     /// A failed deletion is journaled, and the image kept.
     async fn delete_pushed_image(
         &self,
+        target: &RegistryTarget,
         image: &RepositoryDigest,
     ) -> Result<Result<(), OperationError>, piqueld_store::StoreError> {
         self.journal_image_action(Phase::DeleteRegistryImage, image.as_str(), async {
-            Ok(self.docker.delete_pushed_image(image).await?)
+            Ok(self.docker.delete_pushed_image(target, image).await?)
         })
         .await
     }

@@ -30,9 +30,9 @@ API until you remove it from the file and restart the daemon. TOML has no
 null, so a setting that allows no limit, such as `auth.max_token_days`, can
 only be pinned to a number. Loading the file checks each value as the API
 checks a change: an unknown section or setting, a value the setting doesn't
-take, or one needing what the installation lacks, such as `build.unavailable`
-without a build machine, fails `piqueld check-config` and startup, naming the
-setting.
+take, fails `piqueld check-config` and startup, naming the setting. A setting
+that only applies with something the API can also connect, such as
+`build.unavailable`, which needs a build machine, may be pinned without it.
 
 Check a file without starting the daemon:
 
@@ -295,7 +295,8 @@ each OpenSSH key without a passphrase at startup. See
 
 `[build]` can name a build machine: another machine that builds images instead
 of the host, which keeps builds from competing with the applications the host
-runs. Without it, images build on the host's Docker Engine. Either way,
+runs. `builder` and `repository` pin it: `piquelctl builder connect` can't
+change it then. Without them, the build machine connected with it applies, else images build on the host's Docker Engine. Either way,
 how many build at once is the
 [`build.parallel` daemon setting](daemon-settings.md#buildparallel), one by
 default. `parallel` under `[build]` still pins it, as `[settings.build]`
@@ -309,7 +310,8 @@ repository = "registry.example.ts.net:5000/piqueld"
 
 What a deployment that has to build does while the build machine can't be
 reached is the [`build.unavailable` daemon setting](daemon-settings.md#buildunavailable):
-`fail` by default, or `local`. It applies only with a build machine.
+`fail` by default, or `local`. It applies only with a build machine, from the
+file or connected through the API.
 
 Set `builder` and `repository` together, or neither. The host still checks repositories out, so Git
 credentials stay there, and sends each build's files to the build machine.
@@ -348,16 +350,21 @@ build machine's, which then needs
 for another architecture.
 
 The host's `docker` command still needs the Buildx plugin. The daemon keeps
-Buildx's configuration in `<data_dir>/buildx`, which it rewrites at startup,
-so nothing depends on the daemon user's Docker configuration.
+Buildx's configuration in `<data_dir>/buildx`, one directory for each build
+machine in use, which it removes at startup and once no build uses it, so
+nothing depends on the daemon user's Docker configuration.
 
 The build machine only has to be reachable while a deployment builds; see
 [what works while it is
 off](../applications/build-machine.md#while-the-build-machine-is-off).
 
-Before each build, the host checks that the BuildKit daemon and the
-registry in `repository` accept a connection, for up to 5 seconds each.
-`unavailable` says what happens when either doesn't:
+Before each build, the host allows up to 5 seconds each for Buildx to
+report a running BuildKit node and for the registry to answer `GET /v2/`
+without credentials or a redirect. The registry must return HTTP 200 with
+`Docker-Distribution-Api-Version: registry/2.0` or, without that header,
+an empty JSON object (`{}`).
+The same `build.unavailable` setting applies if either check fails or if
+Buildx could not register the saved build machine at startup.
 
 - `fail`, the default, fails the deployment with `builder_unavailable`.
   Nothing retries it: deploy again, or run `piquelctl env reconcile <app>
@@ -369,8 +376,8 @@ registry in `repository` accept a connection, for up to 5 seconds each.
   the applications the host runs.
 
 To see whether the build machine answers, run `piquelctl builder check`, which
-checks it now, or `piquelctl status`, which shows its latest check. The
-dashboard shows it at the top of the **Builds** page, with **Check now**. Each
+checks it now, or `piquelctl builder status`, which shows its latest check
+and where it is set. The dashboard shows it at the top of the **Builds** page, with **Check now**. Each
 build shows where it ran: `piquelctl build list` ends its line with `on the
 build machine` or `on the host`, and the dashboard lists it as **Built on**.
 
@@ -401,7 +408,10 @@ keeps every image, and each cleanup reports its refusal.
 
 Cleanup finds the images to delete by their tags: every push is tagged
 `<instance ID>.<unique ID>`, with the ID `piquelctl status` prints, and only
-images in `build.repository` with this installation's tags are deleted.
+images in the repository of the build machine in use with this
+installation's tags are deleted. After the build machine changes, cleanup
+leaves the previous registry alone, and a pass during the change skips the
+registry.
 Builds label each image with their installation, so another installation's
 images in the same repository are different images, and are left alone.
 Images pushed before piqueld tagged them aren't found, nor are those of an

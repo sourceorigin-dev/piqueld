@@ -30,6 +30,7 @@ mod applications;
 mod auth;
 pub use auth::Authenticator;
 mod browser;
+mod build_machine;
 mod builds;
 mod deployments;
 mod dns;
@@ -400,6 +401,8 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
         .routes(granted!(Global(SettingsManage) => ssh_hosts::scan_host))
         .routes(granted!(Global(SettingsManage) => ssh_hosts::check_host))
         .routes(granted!(Global(SystemOperate) => system::check_builder))
+        .routes(authenticated!(build_machine::status))
+        .routes(granted!(Global(SettingsManage) => build_machine::put, build_machine::delete))
         .routes(granted!(Global(SystemRead) => system::updates))
         .routes(granted!(Global(SystemOperate) => system::check_for_updates))
         .routes(granted!(Global(SystemOperate) => system::apply_update))
