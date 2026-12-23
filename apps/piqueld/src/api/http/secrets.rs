@@ -323,7 +323,7 @@ pub(super) async fn delete_stored(
 /// Requires a passkey sign-in within 2 minutes for accounts. API tokens cannot recover the key.
 #[utoipa::path(post,path="/api/v1/system/secrets/recover-key",operation_id="recoverSecretKey",
     responses((status=200,description="Values discarded; the next value write generates a new key",body=Envelope<piqueld_core::api::SecretKeyRecovery>),
-    (status=403,response=inline(super::openapi::ReauthenticationResponse)),ApiErrors<409, 503>))]
+    (status=403,response=inline(super::openapi::ReauthenticationResponse)),ApiErrors<409, 500, 503>))]
 pub(super) async fn recover_key(
     State(state): State<ApiState>,
     axum::Extension(identity): axum::Extension<crate::auth::Identity>,

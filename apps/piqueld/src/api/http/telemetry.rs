@@ -36,7 +36,7 @@ pub(super) async fn export(
 /// in the configuration file, 400 `telemetry_export_invalid` when the
 /// endpoint or headers don't parse, and 422 `telemetry_export_check_failed`
 /// when the collector refuses the test export or can't be reached.
-#[utoipa::path(put,path="/api/v1/system/telemetry/export",operation_id="putTelemetryExport",request_body=TelemetryExportRequest,responses((status=200,body=Envelope<TelemetryExport>),ApiErrors<400, 409, 415, 422, 503>))]
+#[utoipa::path(put,path="/api/v1/system/telemetry/export",operation_id="putTelemetryExport",request_body=TelemetryExportRequest,responses((status=200,body=Envelope<TelemetryExport>),ApiErrors<400, 409, 415, 422, 500, 503>))]
 pub(super) async fn put_export(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,
@@ -56,7 +56,7 @@ pub(super) async fn put_export(
 ///
 /// Works while `[telemetry] endpoint` is set in the configuration file, to
 /// delete a saved collector left behind. Fails with 404 when none is saved.
-#[utoipa::path(delete,path="/api/v1/system/telemetry/export",operation_id="deleteTelemetryExport",responses((status=200,body=Envelope<TelemetryExport>),ApiErrors<404, 503>))]
+#[utoipa::path(delete,path="/api/v1/system/telemetry/export",operation_id="deleteTelemetryExport",responses((status=200,body=Envelope<TelemetryExport>),ApiErrors<404, 500, 503>))]
 pub(super) async fn delete_export(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,
