@@ -185,6 +185,7 @@ impl ApplicationService {
             .resolved
             .iter()
             .flat_map(|target| &target.routes)
+            .filter(|route| route.target.serves_http())
             .map(|route| route.hostname.to_string())
             .collect();
         let origins = self.store.preview_origins(&preview.id).await?;

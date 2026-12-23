@@ -57,7 +57,7 @@ impl EnvironmentKind {
     ) -> Vec<PlanDiagnostic> {
         match self {
             Self::Environment => Vec::new(),
-            Self::Preview(_) => limits.bound(application),
+            Self::Preview(preview) => limits.bound(application, preview.slug.as_str()),
         }
     }
 }

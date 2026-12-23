@@ -1029,6 +1029,9 @@ string_enum! {
 #[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Route {
+    /// Private TCP listeners, each a port number or a forwarding rule.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub tcp_ports: std::collections::BTreeSet<crate::manifest::TcpEndpoint>,
     /// Hostname the route serves, such as `notes.example.com`, unique in the
     /// application. A wildcard such as `*.example.com` serves every name one
     /// label below `example.com` that no exact route claims. A private route
@@ -1046,7 +1049,7 @@ pub struct Route {
     #[serde(default)]
     #[schema(default = Visibility::default)]
     pub visibility: Visibility,
-    /// Service of this application that receives the requests. Needs `port`.
+    /// Service receiving traffic. Set `port` for HTTP, `tcp_ports` for TCP, or both.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub service: Option<String>,
     /// Port the service serves HTTP on, from 1 to 65535. Needs `service`.
@@ -1059,15 +1062,21 @@ pub struct Route {
 }
 
 impl Route {
-    /// An unnamed route proxying `hostname` to a service's internal HTTP port.
+    /// An unnamed service route. With no HTTP port, set `tcp_ports` before validation.
     #[must_use]
-    pub fn service(hostname: String, visibility: Visibility, service: String, port: u16) -> Self {
+    pub fn service(
+        hostname: String,
+        visibility: Visibility,
+        service: String,
+        port: impl Into<Option<u16>>,
+    ) -> Self {
         Self {
+            tcp_ports: std::collections::BTreeSet::new(),
             hostname: hostname.into(),
             name: None,
             visibility,
             service: Some(service),
-            port: Some(port),
+            port: port.into(),
             redirect: None,
         }
     }
@@ -1076,6 +1085,7 @@ impl Route {
     #[must_use]
     pub fn redirect(hostname: String, visibility: Visibility, redirect: Redirect) -> Self {
         Self {
+            tcp_ports: std::collections::BTreeSet::new(),
             hostname: hostname.into(),
             name: None,
             visibility,

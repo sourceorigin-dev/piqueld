@@ -652,6 +652,7 @@ fn route_list_shows_visibility_dns_records_and_unready_causes() {
     let route = |hostname: &str, visibility, dns, dns_state, state: &str| RouteRow {
         environment: "staging".into(),
         route: RouteStatus {
+            tcp_ports: std::collections::BTreeSet::new(),
             name: None,
             environment_id: piqueld_client::EnvironmentId::parse("env-00000001")
                 .expect("the environment id parses"),

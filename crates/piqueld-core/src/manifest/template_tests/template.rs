@@ -376,6 +376,7 @@ fn saved_hostnames_skip_missing_invalid_and_deployment_only_values() {
         "literal.example.com",
     ]
     .map(|hostname| Route {
+        tcp_ports: std::collections::BTreeSet::new(),
         hostname: hostname.into(),
         name: None,
         visibility: Visibility::Private,
@@ -401,6 +402,7 @@ fn renders_like_compares_names_read_with_deployment_values() {
         let mut manifest = base();
         manifest.spec.manifest = Some(repository());
         manifest.spec.routes = vec![Route {
+            tcp_ports: std::collections::BTreeSet::new(),
             hostname: hostname.into(),
             name: None,
             visibility: Visibility::Private,

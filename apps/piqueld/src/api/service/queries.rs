@@ -302,6 +302,7 @@ impl ApplicationService {
         Ok(target
             .routes
             .iter()
+            .filter(|route| route.target.serves_http())
             .map(|route| RouteUrl::derive(route, &applied, &ingress, services))
             .collect())
     }

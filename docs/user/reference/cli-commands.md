@@ -3386,7 +3386,7 @@ Arguments:
 Add an HTTPS route to a service.
 
 ```text
-piquelctl app route add [OPTIONS] <APP> <HOSTNAME> <SERVICE> <PORT>
+piquelctl app route add [OPTIONS] <APP> <HOSTNAME> <SERVICE> [PORT]
 ```
 
 Arguments:
@@ -3394,7 +3394,7 @@ Arguments:
 - `<APP>`: Application name or stable ID.
 - `<HOSTNAME>`: Hostname of the route: an exact name, or a wildcard such as `*.example.com`. It may reference variables, such as `${{ vars.domain }}`.
 - `<SERVICE>`: Service that serves the route.
-- `<PORT>`: HTTP port the service listens on inside its container.
+- `[PORT]`: HTTP port the service listens on inside its container.
 
 Options:
 
@@ -3403,6 +3403,7 @@ Options:
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
 - `-y, --yes`: Skip the confirmation prompt. You need it when not on a terminal.
+- `--tcp-port <TCP_PORTS>`: Forward a private TCP port. The target defaults to the same port. Use 993:1993+proxy for a backend that accepts PROXY v2 on port 1993. Repeat for more listeners.
 - `--visibility <VISIBILITY>`: `public` serves everyone, `private` only devices on the tailnet. The environment's visibility ceiling can make it stricter. Default: `private`. Values: `public`, `private`.
 - `--name <NAME>`: Stable route name, unique within the application. It selects the route in every environment and preview, such as with `env url --route`.
 

@@ -555,9 +555,14 @@ Each route's state (`Ingress::route_state`) is, in order:
    succeeds.
 3. `failed` when it needs a DNS-01 certificate that has a problem.
 4. `pending` until the gateway has acknowledged it (`applied_table`, read
-   once per pass), and,
-   for a private route, while the node is unhealthy.
-5. `ready` once its probe passes, else `pending`.
+   once per pass). Private routes also wait for a healthy node. TCP forwards
+   wait for the node to identify its tailnet and for the application network.
+5. TCP-only routes report `ready` once forwarding is configured. HTTP routes
+   report `ready` once their HTTPS probe passes, otherwise `pending`.
+
+The URL's ingress check compares the HTTP listener, route name and
+destination. Disabling private TCP on a preview leaves a verified HTTPS URL
+ready when those fields stay the same.
 
 While a route isn't ready, a DNS records problem replaces its message with
 `DNS records (<state>): <problem>`.
@@ -575,9 +580,11 @@ records. Resolving and probing share a 10-second deadline.
 
 A `ready` public route means an HTTPS request from the daemon, pinned to the
 resolved addresses, validated a certificate the host trusts and reached this
-gateway's probe endpoint. A `ready` private route means the resolved addresses
-are exactly the apps node's tailnet addresses, the node is logged in, and the
-private listener, reached over the edge network through a local relay sending
+gateway's probe endpoint. For a private HTTPS route to be `ready`, the apps
+node must be logged in and the resolved addresses must match the node's
+tailnet addresses exactly. For a custom domain that also forwards TCP,
+piqueld checks the dedicated Tailscale Service's addresses instead.
+The private listener, reached over the edge network through a local relay sending
 a PROXY header for `100.100.100.100` and the hostname as SNI, served a trusted
 certificate and the endpoint. The tailnet hop itself is not probed. A wildcard
 is probed on the first name in `a`–`z`, `0`–`9` below its parent that no exact

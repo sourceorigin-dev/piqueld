@@ -70,14 +70,14 @@ async fn the_apps_node_forwards_to_the_private_listener_without_privileges() {
         ["svc:notes"]
     );
     assert_eq!(
-        ingress.serve_configuration(&BTreeSet::new()),
+        ingress.serve_configuration(&BTreeSet::new(), &table),
         json!({"TCP":forward})
     );
     assert_eq!(
-        ingress.serve_configuration(&services),
+        ingress.serve_configuration(&services, &table),
         json!({"TCP":forward,"Services":{"svc:notes":{"TCP":forward}}})
     );
-    let spec = ingress.node_spec(&ingress.node);
+    let spec = ingress.node_spec(&ingress.node, &BTreeSet::new());
     assert_eq!(spec["HostConfig"]["NetworkMode"], json!(gateway));
     assert_eq!(spec["HostConfig"]["CapDrop"], json!(["ALL"]));
     assert_eq!(spec["HostConfig"]["ReadonlyRootfs"], true);
@@ -98,7 +98,7 @@ async fn the_apps_node_forwards_to_the_private_listener_without_privileges() {
             ..Default::default()
         };
         let node = node::Node::new(&config, &ingress.directory);
-        ingress.node_spec(&node)["Labels"][gateway::CONFIGURATION_LABEL].clone()
+        ingress.node_spec(&node, &BTreeSet::new())["Labels"][gateway::CONFIGURATION_LABEL].clone()
     };
     assert_ne!(hash("tskey-auth-old"), hash("tskey-auth-new"));
     assert_ne!(
@@ -110,7 +110,7 @@ async fn the_apps_node_forwards_to_the_private_listener_without_privileges() {
             piqueld_core::names::AppsHostname::parse("team-apps").expect("the name parses");
     });
     ingress.refresh_listeners();
-    let renamed = ingress.node_spec(&ingress.node);
+    let renamed = ingress.node_spec(&ingress.node, &BTreeSet::new());
     assert!(
         (renamed["Env"].as_array())
             .is_some_and(|environment| environment.contains(&json!("TS_HOSTNAME=team-apps")))

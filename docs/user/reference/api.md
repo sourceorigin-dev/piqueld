@@ -1046,8 +1046,9 @@ runtime target of an environment or preview renders: its `name`, `url`
 never probes the URL for a client. A URL is `ready` exactly when nothing in
 `pending` holds:
 
-1. `ingress`: the gateway acknowledged this exact route (hostname,
-   visibility and destination);
+1. `ingress`: the gateway acknowledged the same hostname, visibility,
+   route name and HTTP destination. TCP forwards can differ, for example
+   when private TCP is turned off for previews;
 2. `https` (with a `message`): the listener serving the route's visibility is
    on (public or private traffic, as the route's visibility needs) and healthy now
    (the gateway and, in tunnel mode, the tunnel for public routes;

@@ -417,7 +417,7 @@ async fn one_hostnames_routes_match_the_tables() {
         .await
         .expect("track dns records succeeds");
     let applied = HostnameRoutes {
-        applied: Some(routes[0].visibility),
+        applied: Some(routes[0].clone()),
         desired: true,
         tracked: true,
     };
@@ -731,6 +731,7 @@ async fn route_statuses_are_limited_to_readable_applications() {
         let application = saved.application_id;
         let route = &input.spec().routes[0];
         statuses.push(RouteStatus {
+            tcp_ports: route.tcp_ports.clone(),
             name: None,
             environment_id: store.production(&application).await,
             hostname: hostname.into(),
