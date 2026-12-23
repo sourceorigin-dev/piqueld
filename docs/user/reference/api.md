@@ -739,7 +739,8 @@ Clients sign in with a device login: `POST /api/v1/auth/device/start`, then
 approves or denies the `user_code` on the dashboard page
 `verification_uri_complete`. A poll answers `denied` once after a
 denial, and `POST /api/v1/auth/device/cancel` with the `device_code` withdraws
-a request, or fails with 400 once its login may have been issued. A start with
+a request, or fails with 400 once its login may have been issued or
+confirmed. A start with
 `"client": "mobile"` names the
 [mobile app](../accounts/cli-and-tokens.md#approve-the-mobile-app): the page
 then opens `piqueld-mobile://auth/return` once the request is decided. That
