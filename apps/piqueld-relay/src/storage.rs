@@ -70,6 +70,9 @@ pub(crate) enum SubscribeError {
         crate::MAX_SUBSCRIPTIONS
     )]
     Limit,
+    /// The installation was removed meanwhile.
+    #[error("the installation was removed")]
+    Removed,
     /// The database failed.
     #[error(transparent)]
     Storage(#[from] StorageError),
@@ -206,20 +209,26 @@ impl Relay {
 
     /// Replaces the secret of `installation` and returns the new one. `used`
     /// is the digest of the secret the request authenticated with, which keeps
-    /// working until the new one is first used.
+    /// working until the new one is first used. `None` when the installation
+    /// no longer has that secret.
     pub(crate) async fn rotate(
         &self,
         installation: &InstallationId,
         used: Vec<u8>,
-    ) -> Result<InstallationSecret, StorageError> {
+    ) -> Result<Option<InstallationSecret>, StorageError> {
         let secret: InstallationSecret = random_token(SECRET_BYTES, "secret")?;
-        sqlx::query("UPDATE installations SET secret_sha256=?2,previous_sha256=?3 WHERE id=?1")
-            .bind(installation.as_str())
-            .bind(digest(&secret))
-            .bind(used)
-            .execute(&self.pool)
-            .await?;
-        Ok(secret)
+        let rotated = sqlx::query(
+            "UPDATE installations SET secret_sha256=?2,previous_sha256=?3
+             WHERE id=?1 AND (secret_sha256=?3 OR previous_sha256=?3)",
+        )
+        .bind(installation.as_str())
+        .bind(digest(&secret))
+        .bind(used)
+        .execute(&self.pool)
+        .await?
+        .rows_affected()
+            > 0;
+        Ok(rotated.then_some(secret))
     }
 
     /// Removes `installation` and its subscriptions.
@@ -315,7 +324,12 @@ impl Relay {
             .bind(now)
             .execute(&mut *tx)
             .await
-            .map_err(StorageError::from)?;
+            .map_err(|error| match error {
+                sqlx::Error::Database(error) if error.is_foreign_key_violation() => {
+                    SubscribeError::Removed
+                }
+                error => StorageError::from(error).into(),
+            })?;
             id
         };
         tx.commit().await.map_err(StorageError::from)?;

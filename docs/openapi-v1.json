@@ -8450,6 +8450,11 @@
                 "format": "int64",
                 "type": "integer"
               },
+              "deleted_push_registrations": {
+                "description": "Push relay registrations deleted, the current one and those awaiting\nremoval by their relay, since their secrets were encrypted.",
+                "format": "int64",
+                "type": "integer"
+              },
               "deleted_ssh_repositories": {
                 "description": "Saved SSH repositories deleted with their encrypted private keys.",
                 "format": "int64",
@@ -16423,6 +16428,11 @@
           },
           "deleted_dns_providers": {
             "description": "DNS provider accounts stored in the database deleted, since their\ncredentials were encrypted.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "deleted_push_registrations": {
+            "description": "Push relay registrations deleted, the current one and those awaiting\nremoval by their relay, since their secrets were encrypted.",
             "format": "int64",
             "type": "integer"
           },
@@ -43178,7 +43188,7 @@
     },
     "/api/v1/system/secrets/recover-key": {
       "post": {
-        "description": "Discards stored and generated secrets, stored notification destinations,\nsaved SSH repositories and their private keys, stored DNS providers and Cloudflare\nTunnel credentials. Keeps pending deliveries to configured destinations.\nDisconnects the GitHub App and stored Tailscale Services OAuth client.\nWhile encrypted values exist, the key must be missing, the wrong length or\nunable to decrypt any value (409 otherwise). An unreadable key returns 503\n`secret_storage_unavailable` without changes. With no values, recovery moves\naside a wrong-length key. The next write generates a key. Accounts require\na passkey sign-in within 2 minutes. API tokens cannot recover the key.",
+        "description": "Discards stored and generated secrets, stored notification destinations,\nsaved SSH repositories and their private keys, stored DNS providers, Cloudflare\nTunnel credentials and the push relay registration. Keeps pending deliveries to\nconfigured destinations. Disconnects the GitHub App and Tailscale Services.\nWhile encrypted values exist, the key must be missing, the wrong length or\nunable to decrypt any value (409 otherwise). An unreadable key returns 503\n`secret_storage_unavailable` without changes. With no values, recovery moves\naside a wrong-length key. The next write generates a key. Accounts require\na passkey sign-in within 2 minutes. API tokens cannot recover the key.",
         "operationId": "recoverSecretKey",
         "responses": {
           "200": {

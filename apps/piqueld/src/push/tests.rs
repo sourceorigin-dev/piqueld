@@ -126,13 +126,8 @@ async fn disabling_and_enabling_again_revives_no_subscription() {
     push.step(&store).await.expect("a step");
     assert_eq!(push.state(), PushState::Off);
     assert_eq!(relay.installations().await, Vec::<String>::new());
-    assert_eq!(
-        store
-            .retired_push_installations()
-            .await
-            .expect("the store reads"),
-        []
-    );
+    let retired = store.retired_push_installations().await;
+    assert!(retired.expect("the store reads").is_empty());
 }
 
 #[tokio::test]

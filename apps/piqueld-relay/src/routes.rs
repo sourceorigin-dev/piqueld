@@ -57,7 +57,10 @@ async fn remove_installation(
 
 /// Replaces the caller's secret.
 async fn rotate(State(relay): State<Relay>, caller: Caller) -> Result<Json<Rotated>, Refusal> {
-    let secret = relay.rotate(&caller.installation, caller.used).await?;
+    let secret = relay
+        .rotate(&caller.installation, caller.used)
+        .await?
+        .ok_or_else(Refusal::unauthorized)?;
     Ok(Json(Rotated { secret }))
 }
 
@@ -84,6 +87,7 @@ async fn subscribe(
             RelayErrorCode::SubscriptionLimit,
             SubscribeError::Limit.to_string(),
         )),
+        Err(SubscribeError::Removed) => Err(Refusal::unauthorized()),
         Err(SubscribeError::Storage(error)) => Err(error.into()),
     }
 }

@@ -497,7 +497,7 @@ in
             push.relay_url = lib.mkOption {
               type = lib.types.strMatching "https?://.+";
               default = "https://push.piqueld.dev";
-              description = "Push relay piqueld registers with while the daemon setting `push.enabled` is on, over HTTPS (plain HTTP only to a loopback address). With it off, the default, piqueld never contacts the relay.";
+              description = "Push relay piqueld registers with while the daemon setting `push.enabled` is on, over HTTPS (plain HTTP only to a loopback address). With it off, the default, piqueld contacts it only to remove an earlier registration.";
             };
             telemetry.endpoint = lib.mkOption {
               type = lib.types.nullOr (lib.types.strMatching "(https?://|unix:///).+");

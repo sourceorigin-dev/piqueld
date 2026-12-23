@@ -663,8 +663,9 @@ Recovery deletes the [SSH repositories](../applications/git-builds.md#read-priva
 saved in the dashboard, whose keys are encrypted with it; save them again
 with new keys. Recovery also removes the stored Tailscale Services OAuth client. Reconnect it
 to resume Service management. Existing Services and file pins remain.
-The [push relay registration](../operations/push-relay.md) is removed too, and
-piqueld registers anew while `push.enabled` is on.
+The [push relay registration](../operations/push-relay.md) is deleted too, and
+expires at the relay after 30 days. piqueld registers anew while `push.enabled`
+is on.
 Recovery discards stored Cloudflare Tunnel credentials but keeps the selected
 public route mode. A disconnected tunnel never switches to ports 80 and 443
 on its own. Recovery leaves the tunnel in your Cloudflare account.

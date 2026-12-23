@@ -5,7 +5,7 @@
 //! asks the relay it registered with to remove the registration.
 
 use piqueld_core::ErrorChain as _;
-use piqueld_core::push::{Credential, IDLE_RETENTION, RelayError, RelayErrorCode, Rotated, paths};
+use piqueld_core::push::{Credential, RelayError, RelayErrorCode, Rotated, paths};
 use piqueld_store::{PushEnrollment, RetiredPushEnrollment, Store, StoreError};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
@@ -25,9 +25,10 @@ const RETRY_INTERVAL: Duration = Duration::from_mins(5);
 /// Where the registration stands, for `piquelctl doctor` and the dashboard.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum PushState {
-    /// `push.enabled` is off and nothing is left to remove from the relay.
+    /// `push.enabled` is off and nothing is left to remove from the relay, or
+    /// [`Push::run`] hasn't started.
     Off,
-    /// Registering, or not yet checked since the daemon started.
+    /// Registering, or removing a registration.
     Pending,
     /// Registered since `enrolled_at_ms`, in Unix milliseconds.
     Registered {
@@ -99,7 +100,7 @@ impl Push {
                 .user_agent("piqueld")
                 .redirect(reqwest::redirect::Policy::none())
                 .build()?,
-            state: parking_lot::Mutex::new(PushState::Pending),
+            state: parking_lot::Mutex::new(PushState::Off),
             changed: tokio::sync::Notify::new(),
         })
     }
@@ -109,7 +110,7 @@ impl Push {
         Self {
             relay_url: relay_url.trim_end_matches('/').to_owned(),
             client: self.client.clone(),
-            state: parking_lot::Mutex::new(PushState::Pending),
+            state: parking_lot::Mutex::new(PushState::Off),
             changed: tokio::sync::Notify::new(),
         }
     }
@@ -125,8 +126,9 @@ impl Push {
     }
 
     /// Has [`Self::run`] look at the registration again, after `push.enabled`
-    /// or something else changed the stored one.
+    /// or the stored registration changed. The state is pending until then.
     pub(crate) fn wake(&self) {
+        *self.state.lock() = PushState::Pending;
         self.changed.notify_one();
     }
 
@@ -156,21 +158,16 @@ impl Push {
     }
 
     /// Retires the registration unless `push.enabled` is on and it is with
-    /// this relay, and asks the relays of retired ones to remove them. While
-    /// `push.enabled` is on, also registers, or rotates the secret when due,
-    /// even when a removal fails.
+    /// this relay, forgets those retired too long ago, and asks the relays of
+    /// the other retired ones to remove them. While `push.enabled` is on, also
+    /// registers, or rotates the secret when due, even when a removal fails.
     ///
     /// # Errors
     /// A relay or the store failed.
     pub(crate) async fn step(&self, store: &Store) -> Result<(), PushError> {
-        if !store.settings().push.enabled
-            || store
-                .push_enrollment()
-                .await?
-                .is_some_and(|enrollment| enrollment.relay_url != self.relay_url)
-        {
-            store.retire_push_enrollment().await?;
-        }
+        let kept = store.settings().push.enabled.then_some(&*self.relay_url);
+        store.retire_push_enrollment(kept).await?;
+        store.forget_expired_push_installations().await?;
         let removed = self.remove_retired(store).await;
         if store.settings().push.enabled {
             self.keep(store).await?;
@@ -180,33 +177,19 @@ impl Push {
         removed
     }
 
-    /// Forgets the registrations retired for [`IDLE_RETENTION`], which their
-    /// relay has dropped by itself, and asks the relays of the others to
-    /// remove them, forgetting each once removed or unknown there.
+    /// Asks the relays of the retired registrations to remove them,
+    /// forgetting each once removed or unknown there.
     ///
     /// # Errors
     /// The store failed, or the first removal to fail, after trying them all.
     async fn remove_retired(&self, store: &Store) -> Result<(), PushError> {
         let mut result = Ok(());
         for retired in store.retired_push_installations().await? {
-            let installation = &retired.credential.installation;
-            let removed = if elapsed(retired.retired_at_ms, IDLE_RETENTION) {
-                Ok(())
-            } else {
-                self.remove(&retired).await
+            let removed = match retired {
+                Ok(retired) => self.remove(store, retired).await,
+                Err(error) => Err(error.into()),
             };
-            match removed {
-                Err(error) if !error.unauthorized() => {
-                    result = result.and(Err(PushError::Removal {
-                        relay_url: retired.relay_url,
-                        source: Box::new(error),
-                    }));
-                }
-                Ok(()) | Err(_) => {
-                    store.forget_push_installation(installation).await?;
-                    tracing::info!(%installation, "forgot a retired push relay registration");
-                }
-            }
+            result = result.and(removed);
         }
         result
     }
@@ -301,18 +284,43 @@ impl Push {
     }
 
     /// Removes the `retired` installation, its subscriptions with it, from
-    /// the relay it is with.
-    async fn remove(&self, retired: &RetiredPushEnrollment) -> Result<(), PushError> {
-        let response = self
-            .client
-            .delete(format!("{}{}", retired.relay_url, paths::INSTALLATION))
-            .header(
-                reqwest::header::AUTHORIZATION,
-                retired.credential.authorization(),
-            )
-            .send()
-            .await?;
-        Self::accepted(response).await.map(drop)
+    /// the relay it is with, then forgets it.
+    ///
+    /// # Errors
+    /// The relay failed or refused, other than by not knowing it, or the store
+    /// failed.
+    async fn remove(&self, store: &Store, retired: RetiredPushEnrollment) -> Result<(), PushError> {
+        {
+            let mut state = self.state.lock();
+            if *state == PushState::Off {
+                *state = PushState::Pending;
+            }
+        }
+        let RetiredPushEnrollment {
+            relay_url,
+            credential,
+        } = retired;
+        let removed = async {
+            let response = self
+                .client
+                .delete(format!("{relay_url}{}", paths::INSTALLATION))
+                .header(reqwest::header::AUTHORIZATION, credential.authorization())
+                .send()
+                .await?;
+            Self::accepted(response).await
+        };
+        match removed.await {
+            Err(error) if !error.unauthorized() => Err(PushError::Removal {
+                relay_url,
+                source: Box::new(error),
+            }),
+            Ok(_) | Err(_) => {
+                let installation = &credential.installation;
+                store.forget_push_installation(installation).await?;
+                tracing::info!(%installation, "forgot a retired push relay registration");
+                Ok(())
+            }
+        }
     }
 
     /// `response` if it succeeded, else the relay's refusal.

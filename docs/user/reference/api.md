@@ -1202,14 +1202,16 @@ and the SSH repositories and DNS provider accounts that recovery deletes. Entrie
 configuration file stay active. The [GitHub App](../applications/github.md) is
 disconnected. Recovery also removes the stored Tailscale Services OAuth client.
 Reconnect both as needed. Recovery removes stored Cloudflare Tunnel credentials
-and preserves the selected public route mode. A tunnel with `source: missing`
+and preserves the selected public route mode. It deletes the
+[push relay registration](../operations/push-relay.md); piqueld registers anew
+while `push.enabled` is on. A tunnel with `source: missing`
 accepts `import` or `create` while the gateway remains enabled. Supplying replacement stored values creates new versions, and an
 explicit new deployment is required to adopt them; that deployment also generates
 new values for discarded generated secrets it mounts. Deployments that need
 discarded stored values fail with `secret_unavailable` and the logical names. The response contains
 `affected_environments`, `affected_applications`, `affected_secrets`,
 `discarded_versions`, `deleted_destinations`, `deleted_dns_providers`, `deleted_ssh_repositories`,
-`disconnected_github_app`,
+`deleted_push_registrations`, `disconnected_github_app`,
 `disconnected_tailnet_services` and `disconnected_tunnel`. No key or
 secret value is returned. Repeating the request after a lost response returns
 `secret_key_usable`, because no stored value then needs the old key; it never

@@ -707,7 +707,7 @@ impl ApplicationService {
 
     /// Reports the push relay registration: unconfigured while
     /// `push.enabled` keeps its default, disabled once turned off, pending
-    /// until registered, degraded while the relay fails.
+    /// while registering or removing, degraded while the relay fails.
     fn push_check(&self) -> SystemCheck {
         use crate::push::PushState;
         let check =
@@ -716,7 +716,11 @@ impl ApplicationService {
         match (self.store.settings().push.enabled, self.push.state()) {
             (_, PushState::Failing(error)) => check(CheckState::Degraded, error)
                 .next_step("Check the network to the relay; piqueld retries every five minutes, and daemon logs have details."),
-            (false, _) => {
+            (false, PushState::Pending | PushState::Registered { .. }) => check(
+                CheckState::Pending,
+                "push.enabled is off; removing the registration from its relay".to_owned(),
+            ),
+            (false, PushState::Off) => {
                 let default = self.store.setting_views().into_iter().any(|setting| {
                     setting.key == piqueld_core::settings::PushSettings::ENABLED
                         && setting.source == SettingSource::Default

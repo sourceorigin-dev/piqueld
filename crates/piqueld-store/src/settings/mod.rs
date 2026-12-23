@@ -235,7 +235,7 @@ impl Store {
             Self::clear_container_cursors_on(&mut tx).await?;
         }
         if spec.key == PushSettings::ENABLED && value != Some(Value::Bool(true)) {
-            Self::retire_push_enrollment_on(&mut tx).await?;
+            Self::retire_push_enrollment_on(&mut tx, None).await?;
         }
         let appended = author
             .record_on(&mut tx, 200, Some(&change), (None, None))

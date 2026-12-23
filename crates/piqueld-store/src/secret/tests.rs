@@ -1131,7 +1131,7 @@ async fn requested_secret_deletions_and_recovery_record_each_committed_stage() {
                 "{route} secret key recovery discarded 1 values across 0 environments \
                 and 1 applications, 0 notification destinations, \
                 0 DNS provider accounts, 0 GitHub Apps, 0 Tailscale Services credentials, 0 SSH repositories, \
-                and 0 Cloudflare Tunnel credentials"
+                0 Cloudflare Tunnel credentials, and 0 push relay registrations"
             ),
         ]
     );
@@ -1190,6 +1190,15 @@ async fn key_recovery_records_the_dns_providers_and_github_app_it_discards() {
         )
         .await
         .expect("Tailscale Services credentials are stored");
+    let registration = piqueld_core::push::Credential {
+        installation: "a".repeat(22).parse().expect("an installation ID"),
+        secret: "b".repeat(43).parse().expect("a secret"),
+    };
+    store.assume_settings(|settings| settings.push.enabled = true);
+    store
+        .save_push_enrollment("https://push.example", &registration)
+        .await
+        .expect("the push relay registration is stored");
     std::fs::write(temp.path().join("secrets.key"), [42; 32]).expect("the lost key is written");
     let route = "POST /api/v1/system/secrets/recover-key";
     let request = crate::testing::audit_request(route);
@@ -1203,6 +1212,11 @@ async fn key_recovery_records_the_dns_providers_and_github_app_it_discards() {
         .expect("the lost key is recovered");
     assert!(recovery.disconnected_github_app);
     assert!(recovery.disconnected_tailnet_services);
+    assert_eq!(recovery.deleted_push_registrations, 1);
+    assert_eq!(
+        store.push_enrollment().await.expect("the store reads"),
+        None
+    );
     assert_eq!(store.github_app().await.expect("the store reads"), None);
     assert_eq!(
         store.tailnet_services_api().await.expect("the store reads"),
@@ -1214,7 +1228,7 @@ async fn key_recovery_records_the_dns_providers_and_github_app_it_discards() {
             "{route} secret key recovery discarded 0 values across 0 environments \
             and 0 applications, 0 notification destinations, \
             1 DNS provider accounts, 1 GitHub Apps, 1 Tailscale Services credentials, 0 SSH repositories, \
-            and 0 Cloudflare Tunnel credentials"
+            0 Cloudflare Tunnel credentials, and 1 push relay registrations"
         )]
     );
     assert_eq!(

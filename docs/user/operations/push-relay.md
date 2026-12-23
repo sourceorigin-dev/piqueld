@@ -20,7 +20,7 @@ phone, whether it receives any.
 ## What the relay receives
 
 Registering sends an empty request. The relay answers with a random
-installation ID and secret, which piqueld stores encrypted with its
+installation ID and secret, and piqueld encrypts the secret with its
 [secret key](../reference/configuration.md#secret-storage). The relay learns nothing else about the
 installation: no URL, hostname, version, account or application. It sees the
 address the request comes from, as any server does, and doesn't store it.
@@ -64,7 +64,7 @@ Run `piquelctl doctor`, or open **Daemon status** on the dashboard and find
 **Installation checks**. The **Push relay** check reads:
 
 - **ready** once registered, with when;
-- **pending** while piqueld registers;
+- **pending** while piqueld registers or removes a registration;
 - **degraded** while the relay can't be reached, with the error. piqueld
   retries every five minutes;
 - **unconfigured** or **disabled** while the registration is off.

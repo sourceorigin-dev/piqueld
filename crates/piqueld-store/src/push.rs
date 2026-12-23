@@ -1,9 +1,10 @@
 //! The installation's registration with the push relay, while the daemon
 //! setting `push.enabled` is on, and those retired by turning it off or
-//! naming another relay, until their relay removes them. Secrets are encrypted with the master key.
+//! naming another relay, until their relay removes them. Secrets are
+//! encrypted with the master key; retiring and expiring don't need it.
 use crate::secrets::{Envelope, SecretOwner};
 use crate::{Store, StoreError, WriteTransaction, now_ms};
-use piqueld_core::push::{Credential, InstallationId, InstallationSecret};
+use piqueld_core::push::{Credential, IDLE_RETENTION, InstallationId, InstallationSecret};
 
 /// Field bound into a secret's ciphertext.
 pub(crate) const FIELD: &str = "secret";
@@ -28,8 +29,6 @@ pub struct RetiredPushEnrollment {
     pub relay_url: String,
     /// Its ID and secret.
     pub credential: Credential,
-    /// When it was retired, in Unix milliseconds.
-    pub retired_at_ms: i64,
 }
 
 impl Store {
@@ -78,7 +77,7 @@ impl Store {
         let envelope = self.seal_push_secret(&mut tx, credential).await?;
         let now = now_ms();
         if self.settings().push.enabled {
-            Self::retire_push_enrollment_on(&mut tx).await?;
+            Self::retire_push_enrollment_on(&mut tx, None).await?;
             sqlx::query!(
                 "INSERT INTO push_installation(singleton,relay_url,installation_id,nonce,ciphertext,enrolled_at_ms,rotated_at_ms)
                  VALUES(1,?1,?2,?3,?4,?5,?5)",
@@ -143,49 +142,72 @@ impl Store {
         Ok(current)
     }
 
-    /// Retires the current registration, if any, for removal from the
-    /// relay, and returns whether there was one.
+    /// Retires the current registration, for removal from its relay, unless
+    /// it is with the relay at `kept`.
     ///
     /// # Errors
     /// Returns storage errors.
-    pub async fn retire_push_enrollment(&self) -> Result<bool, StoreError> {
+    pub async fn retire_push_enrollment(&self, kept: Option<&str>) -> Result<(), StoreError> {
         let mut tx = self.begin_immediate().await?;
-        let retired = Self::retire_push_enrollment_on(&mut tx).await?;
-        tx.commit().await.map_err(StoreError::database)?;
-        Ok(retired)
+        Self::retire_push_enrollment_on(&mut tx, kept).await?;
+        tx.commit().await.map_err(StoreError::database)
     }
 
     /// [`Self::retire_push_enrollment`] inside `tx`, such as the one turning
     /// `push.enabled` off.
     pub(crate) async fn retire_push_enrollment_on(
         tx: &mut WriteTransaction<'_>,
-    ) -> Result<bool, StoreError> {
+        kept: Option<&str>,
+    ) -> Result<(), StoreError> {
         let now = now_ms();
         sqlx::query!(
             "INSERT OR IGNORE INTO push_retired_installations(relay_url,installation_id,nonce,ciphertext,retired_at_ms)
-             SELECT relay_url,installation_id,nonce,ciphertext,?1 FROM push_installation",
-            now
+             SELECT relay_url,installation_id,nonce,ciphertext,?1 FROM push_installation
+             WHERE relay_url IS NOT ?2",
+            now,
+            kept
         )
         .execute(&mut **tx)
         .await
         .map_err(StoreError::database)?;
-        Ok(sqlx::query!("DELETE FROM push_installation")
-            .execute(&mut **tx)
-            .await
-            .map_err(StoreError::database)?
-            .rows_affected()
-            > 0)
+        sqlx::query!(
+            "DELETE FROM push_installation WHERE relay_url IS NOT ?1",
+            kept
+        )
+        .execute(&mut **tx)
+        .await
+        .map_err(StoreError::database)
+        .map(drop)
     }
 
-    /// The retired registrations, oldest first, for removal from the relay.
+    /// Forgets the registrations retired for [`IDLE_RETENTION`], which their
+    /// relay has dropped by itself.
     ///
     /// # Errors
-    /// Returns storage or decryption errors.
+    /// Returns storage errors.
+    pub async fn forget_expired_push_installations(&self) -> Result<(), StoreError> {
+        let expired = now_ms() - i64::try_from(IDLE_RETENTION.as_millis()).unwrap_or(i64::MAX);
+        let mut tx = self.begin_immediate().await?;
+        sqlx::query!(
+            "DELETE FROM push_retired_installations WHERE retired_at_ms<=?1",
+            expired
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
+        tx.commit().await.map_err(StoreError::database)
+    }
+
+    /// The retired registrations, oldest first, for removal from the relay,
+    /// each a decryption error when its secret is unreadable.
+    ///
+    /// # Errors
+    /// Returns storage errors.
     pub async fn retired_push_installations(
         &self,
-    ) -> Result<Vec<RetiredPushEnrollment>, StoreError> {
-        sqlx::query!(
-            "SELECT relay_url,installation_id,nonce,ciphertext,retired_at_ms FROM push_retired_installations
+    ) -> Result<Vec<Result<RetiredPushEnrollment, StoreError>>, StoreError> {
+        Ok(sqlx::query!(
+            "SELECT relay_url,installation_id,nonce,ciphertext FROM push_retired_installations
              ORDER BY retired_at_ms,installation_id"
         )
         .fetch_all(&self.pool)
@@ -202,10 +224,9 @@ impl Store {
                         ciphertext: row.ciphertext,
                     },
                 )?,
-                retired_at_ms: row.retired_at_ms,
             })
         })
-        .collect()
+        .collect())
     }
 
     /// Forgets `installation`, current or retired, once the relay removed it
