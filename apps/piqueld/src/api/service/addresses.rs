@@ -167,7 +167,10 @@ impl ApplicationService {
         self.check_hostname(&addresses.public_url, address, hostname.clone())?;
         let github_app = match address {
             PublicHostname::Mcp => GithubAppFollowUp::None,
-            PublicHostname::Webhooks => match self.store.github_app().await? {
+            PublicHostname::Webhooks => match self.github().await?.app {
+                Some(app) if self.github_app.is_pinned() && (app.webhook || hostname.is_some()) => {
+                    GithubAppFollowUp::ConfiguredWebhook
+                }
                 Some(app) if app.webhook => GithubAppFollowUp::UpdateWebhookUrl,
                 Some(_) if hostname.is_some() => GithubAppFollowUp::EnableWebhook,
                 _ => GithubAppFollowUp::None,

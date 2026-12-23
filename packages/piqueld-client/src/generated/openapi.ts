@@ -2556,13 +2556,14 @@ export interface paths {
          *     credentials, which are encrypted with the secret master key. Fails with
          *     400 `github_flow_unknown` for a flow this daemon didn't start in the last
          *     hour or already finished, and 502 `github_unavailable` when GitHub
-         *     refuses the code or can't be reached.
+         *     refuses the code or can't be reached. Returns 409 `integration_pinned`
+         *     while the configuration file sets the app.
          */
         post: operations["connectGithubApp"];
         /**
          * Disconnects the GitHub App, and returns it.
-         * @description Deletes its credentials. The app stays on GitHub, where its owner can
-         *     delete it.
+         * @description Deletes only the saved credentials. A configured app stays active.
+         *     The app stays on GitHub.
          */
         delete: operations["disconnectGithubApp"];
         options?: never;
@@ -2586,7 +2587,8 @@ export interface paths {
          *     `mode` while the daemon has a webhook hostname, the app also reports
          *     pushes there. GitHub then sends the browser back to the dashboard's
          *     settings page, with the code that finishes connecting it within an hour.
-         *     Fails with 409 `github_app_connected` while an app is connected, and 409
+         *     Fails with 409 `integration_pinned` while the configuration file sets
+         *     the app, 409 `github_app_connected` while a saved app is connected, and 409
          *     `github_webhook_hostname_missing` for `push` without a webhook hostname.
          */
         post: operations["startGithubApp"];
@@ -2611,7 +2613,8 @@ export interface paths {
          *     again after the hostname changes. `activate` says whether the webhook
          *     must still be made **Active** and subscribed to **Push** in the app's
          *     settings on GitHub, which GitHub's API can't do. Fails with 404 without
-         *     an app, 409 `github_webhook_hostname_missing` without a webhook hostname,
+         *     an app, 409 `integration_pinned` while the configuration file sets it,
+         *     409 `github_webhook_hostname_missing` without a webhook hostname,
          *     409 `setup_restarting` while a restart applies a changed hostname, and
          *     502 `github_unavailable` when GitHub refuses, which changes nothing.
          */
@@ -2621,7 +2624,8 @@ export interface paths {
          * Turns the GitHub App's push delivery off, and returns the app.
          * @description piqueld forgets the webhook's secret and refuses its deliveries. GitHub
          *     keeps delivering until the webhook is turned off in the app's settings
-         *     there. Fails with 404 without an app.
+         *     there. Fails with 404 without an app or 409 `integration_pinned` while
+         *     the configuration file sets the app.
          */
         delete: operations["disableGithubWebhook"];
         options?: never;
@@ -2641,7 +2645,8 @@ export interface paths {
          * @description Needs `system:read` or `settings:manage`. Reads, as the app, the accounts
          *     it is installed on, the URL its webhook delivers to, and GitHub's latest
          *     delivery attempt. Fails with 404 without an app, and 502
-         *     `github_unavailable` when GitHub can't be reached or refuses.
+         *     `github_unavailable` when GitHub can't be reached, refuses, or reports
+         *     a different app or owner from the configuration file.
          */
         get: operations["checkGithubApp"];
         put?: never;
@@ -3702,7 +3707,7 @@ export interface paths {
          * @description Discards stored and generated secrets, stored notification destinations,
          *     saved SSH repositories and their private keys, stored DNS providers and Cloudflare
          *     Tunnel credentials. Keeps pending deliveries to configured destinations.
-         *     Disconnects the GitHub App and stored Tailscale Services OAuth client.
+         *     Disconnects the saved GitHub App and stored Tailscale Services OAuth client.
          *     While encrypted values exist, the key must be missing, the wrong length or
          *     unable to decrypt any value (409 otherwise). An unreadable key returns 503
          *     `secret_storage_unavailable` without changes. With no values, recovery moves
@@ -6976,6 +6981,7 @@ export interface components {
              *     where it is installed, its webhook's URL, and its latest delivery.
              */
             data: {
+                configured_app?: components["schemas"]["GithubApp"] | (null);
                 /**
                  * @description The accounts the app is installed on, each choosing the repositories
                  *     it reads; empty until it is installed.
@@ -7001,7 +7007,18 @@ export interface components {
                  *     started or the webhook last changed.
                  */
                 last_delivery_ms?: number | null;
+                /**
+                 * @description Whether an app connected through the API is kept, unused, while the
+                 *     configuration file sets another. It is used again once the file no
+                 *     longer sets one, and disconnecting deletes it.
+                 */
+                overrides_stored?: boolean;
                 public_traffic?: components["schemas"]["PublicTraffic"] | (null);
+                /**
+                 * @description Where the app comes from: `configured` while the daemon's
+                 *     configuration file sets it, which only the file changes.
+                 */
+                source?: components["schemas"]["SettingSource"];
                 /**
                  * @description The URL GitHub delivers pushes to, on the webhook hostname; absent
                  *     while piqueld has none.
@@ -7825,8 +7842,8 @@ export interface components {
                  */
                 discarded_versions: number;
                 /**
-                 * @description Whether the GitHub App was disconnected, since its private key was
-                 *     encrypted.
+                 * @description Whether recovery deleted the saved GitHub App credentials. An app
+                 *     set in the configuration file stays active.
                  */
                 disconnected_github_app?: boolean;
                 /**
@@ -9167,7 +9184,7 @@ export interface components {
          *     delivery on or off, through the GitHub API, is a separate step.
          * @enum {string}
          */
-        GithubAppFollowUp: "none" | "update_webhook_url" | "enable_webhook";
+        GithubAppFollowUp: "none" | "update_webhook_url" | "enable_webhook" | "configured_webhook";
         /**
          * @description The form that creates the app on GitHub: a browser posts `manifest`, as
          *     the form field of that name, to `url`. GitHub then sends the browser back
@@ -9206,6 +9223,7 @@ export interface components {
          *     where it is installed, its webhook's URL, and its latest delivery.
          */
         GithubCheck: {
+            configured_app?: components["schemas"]["GithubApp"] | (null);
             /**
              * @description The accounts the app is installed on, each choosing the repositories
              *     it reads; empty until it is installed.
@@ -9265,7 +9283,18 @@ export interface components {
              *     started or the webhook last changed.
              */
             last_delivery_ms?: number | null;
+            /**
+             * @description Whether an app connected through the API is kept, unused, while the
+             *     configuration file sets another. It is used again once the file no
+             *     longer sets one, and disconnecting deletes it.
+             */
+            overrides_stored?: boolean;
             public_traffic?: components["schemas"]["PublicTraffic"] | (null);
+            /**
+             * @description Where the app comes from: `configured` while the daemon's
+             *     configuration file sets it, which only the file changes.
+             */
+            source?: components["schemas"]["SettingSource"];
             /**
              * @description The URL GitHub delivers pushes to, on the webhook hostname; absent
              *     while piqueld has none.
@@ -11394,8 +11423,8 @@ export interface components {
              */
             discarded_versions: number;
             /**
-             * @description Whether the GitHub App was disconnected, since its private key was
-             *     encrypted.
+             * @description Whether recovery deleted the saved GitHub App credentials. An app
+             *     set in the configuration file stays active.
              */
             disconnected_github_app?: boolean;
             /**
@@ -26832,6 +26861,15 @@ export interface operations {
             };
             /** @description Structured, sanitized error */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

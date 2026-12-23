@@ -279,8 +279,8 @@ pub struct SecretKeyRecovery {
     /// Saved SSH repositories deleted with their encrypted private keys.
     #[serde(default)]
     pub deleted_ssh_repositories: i64,
-    /// Whether the GitHub App was disconnected, since its private key was
-    /// encrypted.
+    /// Whether recovery deleted the saved GitHub App credentials. An app
+    /// set in the configuration file stays active.
     #[serde(default)]
     pub disconnected_github_app: bool,
     /// Whether the Tailscale Services OAuth integration was disconnected,

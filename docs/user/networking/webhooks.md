@@ -78,11 +78,11 @@ which it accepts the GitHub App's webhooks, and nothing else.
 
 4. [Connect the GitHub App](../applications/github.md#connect-the-github-app)
    with push delivery, and install it on the application's repository. The
-   application's repository must be its `https://github.com/` URL. If the app
-   is already connected, for repository access only or before the hostname
-   was set, keep it and
-   [turn its push delivery on](../applications/github.md#turn-push-delivery-on-or-off)
-   with `piquelctl github webhook enable`.
+   application's repository must be its `https://github.com/` URL.
+   For a [configured app](../applications/github.md#set-an-existing-app-in-the-configuration-file),
+   set the webhook URL and secret on GitHub, set `github.app.webhook_secret_file`
+   and restart piqueld. For a saved app, run `piquelctl github webhook enable`
+   only if push delivery is off or the URL has changed. It sets a new secret.
 
 5. Make the application deploy on push with the webhook:
 
@@ -153,6 +153,11 @@ pushes to its previous webhook URL until you point it at the new one.
 The answer says what the connected GitHub App needs, in its `github_app`
 field through the API:
 
+- **`configured_webhook`** means the [configuration file sets the app](../applications/github.md#set-an-existing-app-in-the-configuration-file).
+  Update the webhook URL on GitHub and match its secret to
+  `github.app.webhook_secret_file`. If you removed the hostname, clear
+  **Active** on GitHub and remove the secret setting. Restart piqueld
+  after changing the file.
 - **`update_webhook_url`**: the app reports pushes. After a change, once
   piqueld restarted, select **Update webhook** on the **GitHub** card, or run
   `piquelctl github webhook enable`, which points the
@@ -239,10 +244,10 @@ for each repository. Other events change nothing. piqueld reads only the
 repository's name from a delivery: it lists the branches itself, so a
 delivery can't choose what gets deployed.
 
-GitHub creates the secret with the app, and piqueld never shows it. Like other
-secrets, it is encrypted with the
-[secret master key](../reference/configuration.md#secret-storage), and lost-key
-recovery disconnects the app.
+For a saved app, piqueld encrypts the webhook secret with the
+[secret master key](../reference/configuration.md#secret-storage). Lost-key
+recovery deletes the saved credentials. A configured app reads its secret
+from `github.app.webhook_secret_file` and stays active after recovery.
 
 Refused deliveries aren't recorded in the audit trail. A wrong signature is
 logged as `webhook delivery refused: its signature does not verify`.
@@ -276,9 +281,10 @@ your proxy gets the certificate.
   [deploying on push](../applications/deploy-on-push.md#troubleshooting).
 - **GitHub reports `401`.** The app connected to piqueld isn't the one
   sending the delivery, such as an app you disconnected but didn't delete on
-  GitHub, or push delivery is off in piqueld. Delete the old app on GitHub,
-  or run `piquelctl github webhook enable`, which also gives the webhook a
-  new secret.
+  GitHub, or push delivery is off in piqueld. Check the sending app. For a
+  configured app, match the webhook secret to `github.app.webhook_secret_file`
+  and restart piqueld if the file changed. For a saved app,
+  `piquelctl github webhook enable` gives the webhook a new secret.
 - **GitHub reports `503`.** Check the daemon logs: piqueld can't decrypt the
   secret, for example after its secret key changed.
 - **A route for the webhook hostname, or a name below it, is refused with

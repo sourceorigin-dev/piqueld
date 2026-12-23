@@ -936,7 +936,7 @@ Commands:
 
 Recover from a lost secret key by discarding every value it encrypted.
 
-Use only if `secrets.key` is lost with no backup. Discards stored and generated secrets for ALL applications and environments, stored notification destinations, saved SSH repositories and their private keys, stored DNS providers and Cloudflare Tunnel credentials. Disconnects the GitHub App and stored Tailscale Services OAuth client. File settings and public route mode stay unchanged. Restore values and integrations before deploying again. Requires `system:operate` and asks for browser confirmation if your passkey sign-in is over 2 minutes old.
+Use only if `secrets.key` is lost with no backup. Discards stored and generated secrets for ALL applications and environments, stored notification destinations, saved SSH repositories and their private keys, stored DNS providers and Cloudflare Tunnel credentials. Disconnects the saved GitHub App and stored Tailscale Services OAuth client. File settings and public route mode stay unchanged. Restore values and integrations before deploying again. Requires `system:operate` and asks for browser confirmation if your passkey sign-in is over 2 minutes old.
 
 ```text
 piquelctl secrets recover-key [OPTIONS]
@@ -960,7 +960,7 @@ Commands:
 - [`piquelctl github check`](#piquelctl-github-check): Check the connected GitHub App on GitHub: the accounts it is installed on, the URL its webhook delivers to, and GitHub's latest delivery.
 - [`piquelctl github connect`](#piquelctl-github-connect): Create a GitHub App for piqueld on GitHub, and connect it.
 - [`piquelctl github webhook`](#piquelctl-github-webhook): Turn the GitHub App's push delivery on or off.
-- [`piquelctl github disconnect`](#piquelctl-github-disconnect): Disconnect the GitHub App, deleting its credentials.
+- [`piquelctl github disconnect`](#piquelctl-github-disconnect): Delete the saved GitHub App credentials.
 
 ## `piquelctl github show`
 
@@ -1040,9 +1040,9 @@ Options:
 
 ## `piquelctl github disconnect`
 
-Disconnect the GitHub App, deleting its credentials.
+Delete the saved GitHub App credentials.
 
-piqueld stops reading private repositories through it, and stops receiving its pushes. The app stays on GitHub: delete it on its settings page there. Needs `settings:manage`.
+A configured app stays in use. Otherwise piqueld stops receiving pushes and reading private repositories through the app. The app stays on GitHub. Needs `settings:manage`.
 
 ```text
 piquelctl github disconnect [OPTIONS]
@@ -1689,7 +1689,7 @@ Options:
 
 Receive GitHub webhook deliveries at `https://<hostname>/hooks/github`, for applications that deploy on push, and restart piqueld to apply it.
 
-The gateway serves it while public traffic is on; otherwise only your own reverse proxy does. A connected GitHub App keeps its webhook URL on GitHub until `piquelctl github webhook enable` points it here, as the output says. Refused while the configuration file sets `ingress.webhook_hostname` to another one, when the hostname is another of piqueld's, or when an application's route overlaps it. Needs `settings:manage`.
+The gateway serves it while public traffic is on; otherwise only your own reverse proxy does. A connected GitHub App keeps its webhook URL on GitHub. Follow the output to point it here. If the hostname is unchanged, run `piquelctl github check` for the next step. Refused while the configuration file sets `ingress.webhook_hostname` to another one, when the hostname is another of piqueld's, or when an application's route overlaps it. Needs `settings:manage`.
 
 ```text
 piquelctl addresses set-webhook [OPTIONS] <HOSTNAME>

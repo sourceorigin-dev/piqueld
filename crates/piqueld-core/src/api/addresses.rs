@@ -170,6 +170,12 @@ impl AddressesChange {
         };
         match (self.github_app, self.addresses.webhook_url()) {
             (GithubAppFollowUp::None, _) => None,
+            (GithubAppFollowUp::ConfiguredWebhook, Some(url)) => Some(format!(
+                "{then}, set the webhook URL to {url} in the app's settings on GitHub. To receive pushes, select Active and subscribe to Push on GitHub. Set `github.app.webhook_secret_file` to a file containing the same secret and restart piqueld if the configuration changed."
+            )),
+            (GithubAppFollowUp::ConfiguredWebhook, None) => Some(format!(
+                "{then}, clear Active under Webhook in the app's settings on GitHub. Remove `github.app.webhook_secret_file` from the configuration file and restart piqueld to stop accepting deliveries."
+            )),
             (GithubAppFollowUp::UpdateWebhookUrl, Some(url)) => Some(format!(
                 "{then}, point the connected GitHub App's webhook at {url}: select Update webhook on the GitHub card, or run `piquelctl github webhook enable`."
             )),
@@ -199,4 +205,7 @@ pub enum GithubAppFollowUp {
     /// The app gives repository access only: turn its push delivery on to
     /// receive its pushes on the new hostname.
     EnableWebhook,
+    /// Manage the webhook in the configured app's settings on GitHub and
+    /// its secret in the daemon's configuration file.
+    ConfiguredWebhook,
 }

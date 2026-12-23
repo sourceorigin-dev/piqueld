@@ -32,7 +32,7 @@ let
   # daemon resolves the credential name there. These are the set ones among
   # single settings, by credential name and setting path.
   settingCredentials = lib.filter (credential: credential.file != null) (
-    map (credential: credential // { file = lib.getAttrFromPath credential.setting cfg.settings; }) [
+    map (credential: credential // { file = lib.attrByPath credential.setting null cfg.settings; }) [
       {
         name = "ts-auth-key";
         setting = [
@@ -63,6 +63,22 @@ let
           "ingress"
           "tunnel"
           "credentials_file"
+        ];
+      }
+      {
+        name = "github-app-key";
+        setting = [
+          "github"
+          "app"
+          "private_key_file"
+        ];
+      }
+      {
+        name = "github-webhook-secret";
+        setting = [
+          "github"
+          "app"
+          "webhook_secret_file"
         ];
       }
       {
@@ -483,6 +499,38 @@ in
               );
               default = [ ];
               description = "Deploy keys pinned per repository. Removing a pin restores any saved deploy key.";
+            };
+            github.app = lib.mkOption {
+              type = lib.types.nullOr (
+                lib.types.submodule {
+                  options = {
+                    id = lib.mkOption {
+                      type = lib.types.ints.positive;
+                      description = "The app's ID, under About on its settings page on GitHub.";
+                    };
+                    slug = lib.mkOption {
+                      type = lib.types.strMatching "[a-z0-9-]+";
+                      description = "The app's name in its URLs, as in https://github.com/apps/<slug>.";
+                    };
+                    owner = lib.mkOption {
+                      type = lib.types.str;
+                      description = "The account or organization owning the app.";
+                    };
+                    organization = lib.mkOption {
+                      type = lib.types.bool;
+                      default = false;
+                      description = "Whether owner is an organization.";
+                    };
+                    private_key_file = lib.mkOption {
+                      type = absolutePath;
+                      description = "Host file with one of the app's unencrypted RSA private keys, in PEM, such as an agenix secret, passed to piqueld as the github-app-key systemd credential.";
+                    };
+                    webhook_secret_file = credentialFile "Host file with the app's webhook secret, to receive the pushes it reports" " Without it, piqueld refuses them and only reads repositories.";
+                  };
+                }
+              );
+              default = null;
+              description = "Use an existing GitHub App and keep its installations. The dashboard and piquelctl can delete the saved app credentials while this is set. Setting it back to null restores any saved app.";
             };
             checkouts.max_bytes = lib.mkOption {
               type = lib.types.nullOr lib.types.ints.positive;

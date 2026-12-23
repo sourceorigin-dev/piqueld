@@ -184,6 +184,15 @@ pub struct GithubStatus {
     /// started or the webhook last changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_delivery_ms: Option<i64>,
+    /// Where the app comes from: `configured` while the daemon's
+    /// configuration file sets it, which only the file changes.
+    #[serde(default)]
+    pub source: crate::api::SettingSource,
+    /// Whether an app connected through the API is kept, unused, while the
+    /// configuration file sets another. It is used again once the file no
+    /// longer sets one, and disconnecting deletes it.
+    #[serde(default)]
+    pub overrides_stored: bool,
 }
 
 impl GithubStatus {
@@ -253,6 +262,9 @@ impl GithubPush {
 /// where it is installed, its webhook's URL, and its latest delivery.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct GithubCheck {
+    /// The app verified against `[github.app]`. Absent for saved apps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub configured_app: Option<GithubApp>,
     /// The accounts the app is installed on, each choosing the repositories
     /// it reads; empty until it is installed.
     pub installations: Vec<GithubInstallation>,
@@ -267,6 +279,23 @@ pub struct GithubCheck {
 }
 
 impl GithubCheck {
+    /// Returns this check if it verified the configured app in `status`.
+    ///
+    /// # Errors
+    /// The app changed between reading its status and checking it.
+    pub fn for_status(self, status: &GithubStatus) -> Result<Self, &'static str> {
+        let configured = status
+            .app
+            .as_ref()
+            .filter(|_| status.source == crate::api::SettingSource::Configured);
+        if self.configured_app.as_ref() != configured {
+            return Err(
+                "The GitHub App changed during the check. Refresh its status and check again.",
+            );
+        }
+        Ok(self)
+    }
+
     /// Whether the app's webhook on GitHub delivers to `status`'s webhook
     /// URL; `false` while piqueld has none.
     #[must_use]
@@ -312,14 +341,17 @@ impl GithubDelivery {
         matches!(self.status_code, 200..=299)
     }
 
-    /// What to check after it failed, as a sentence without its final full
-    /// stop, for the CLI and the dashboard; `None` when it succeeded.
+    /// What to check after a failed delivery for an app from `source`,
+    /// without a final full stop. Returns `None` on success.
     #[must_use]
-    pub fn hint(&self) -> Option<&'static str> {
+    pub fn hint(&self, source: crate::api::SettingSource) -> Option<&'static str> {
         Some(match self.status_code {
             200..=299 => return None,
             _ if self.status_code == 0 || self.status.contains("failed to connect") => {
                 "GitHub got no answer: check the webhook hostname's DNS record and what serves it, with `piquelctl addresses status`"
+            }
+            401 if source == crate::api::SettingSource::Configured => {
+                "piqueld refused the signature. Check that the app's webhook secret matches github.app.webhook_secret_file and restart piqueld after changing the file"
             }
             401 => {
                 "piqueld refused its signature: push delivery is off in piqueld, GitHub holds another secret, or another app sent it. To give GitHub piqueld's secret, select Update webhook, or Turn on push delivery while it is off, on the GitHub card, or run `piquelctl github webhook enable`"

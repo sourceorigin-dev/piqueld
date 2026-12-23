@@ -573,7 +573,11 @@ impl ApplicationService {
         match push {
             GithubPush::Off | GithubPush::Receiving(_) => check(CheckState::Ready, found),
             GithubPush::NoHostname => check(CheckState::Degraded, found)
-                .next_step("Set a webhook hostname with `piquelctl addresses set-webhook`, or turn push delivery off with `piquelctl github webhook disable`.")
+                .next_step(if status.source == SettingSource::Configured {
+                    "Set a webhook hostname with `piquelctl addresses set-webhook`, or remove `github.app.webhook_secret_file` and restart piqueld."
+                } else {
+                    "Set a webhook hostname with `piquelctl addresses set-webhook`, or turn push delivery off with `piquelctl github webhook disable`."
+                })
                 .action(CheckAction::configure(PublicHostname::Webhooks.setting())),
             GithubPush::Waiting => check(CheckState::Pending, found)
                 .next_step("Run `piquelctl github check` to see what GitHub reports.")

@@ -1421,11 +1421,12 @@ which would fail the next deploy until replaced.
 If the daemon's `secrets.key` is lost and no backup exists, recover by discarding
 every value it encrypted: the stored and generated values of ALL applications
 and environments, all saved notification destinations, SSH repositories and DNS
-provider accounts. Recovery disconnects the GitHub App and the stored Tailscale Services
+provider accounts. Recovery disconnects the saved GitHub App and the stored Tailscale Services
 OAuth client. It removes stored Cloudflare Tunnel credentials and keeps the
 selected public route mode. The `disconnected_tunnel` field reports whether
-credentials were removed. Reconnect these integrations and restore the DNS provider
-accounts before deploying again. File pins stay in effect.
+credentials were removed. Before deploying again, restore the DNS provider
+accounts and reconnect only the integrations that lost access. Integrations
+set in the configuration file, including the GitHub App, stay active.
 
 ```sh
 piquelctl secrets recover-key --yes
@@ -1436,7 +1437,6 @@ current key still works, and reports affected environment, secret and version
 counts. Running Docker services are left alone. `app secret APP list` and
 `env secret list APP` mark discarded values as unavailable; set replacement
 stored values using the same names,
-[connect and install a GitHub App](../applications/github.md) again (before
-deploying, if any application reads a private GitHub repository), then Deploy
+[restore GitHub access](../applications/github.md) if needed, then Deploy
 explicitly, which also generates new values for discarded generated secrets.
 Then restore the saved notification destinations with `notification set`.

@@ -55,8 +55,7 @@ pub enum DashboardMoveDependency {
     /// No public MCP hostname is set, so agents connect at the dashboard's
     /// address: reconnect them at the new one.
     McpAtDashboard,
-    /// The connected GitHub App returns to the dashboard's address after
-    /// installation: change its URLs in the app's settings on GitHub.
+    /// The GitHub App may still point to the old dashboard address.
     GithubApp,
 }
 
@@ -72,7 +71,7 @@ impl DashboardMoveDependency {
                 "Agents reach the MCP endpoint at the dashboard's address: reconnect them at the new one."
             }
             Self::GithubApp => {
-                "The connected GitHub App returns to the dashboard after installation: change its homepage, callback and setup URLs in the app's settings on GitHub."
+                "In the GitHub App's settings, update any homepage, callback or setup URL that points to the old dashboard address."
             }
         }
     }
