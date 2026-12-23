@@ -579,8 +579,15 @@ fn run_with_format(server: &TestServer, arguments: &[&str], timeout: &str, json:
         .expect("piquelctl process")
 }
 
-/// Sends `child` the signal Ctrl-C does.
+/// Sends `child` the signal Ctrl-C does, once it had time to wait for one.
 fn interrupt(child: &Child) {
+    // wall-clock: nothing outside piquelctl shows that it blocks on a read or
+    // listens for the signal, so give it time to.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The tests are synchronous, so they cannot await `wait::pause`."
+    )]
+    thread::sleep(Duration::from_millis(200));
     Command::new("kill")
         .args(["-INT", &child.id().to_string()])
         .status()

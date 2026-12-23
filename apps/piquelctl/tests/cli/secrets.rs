@@ -28,13 +28,6 @@ fn ctrl_c_ends_a_pending_secret_read_from_stdin() {
     secrets_listed
         .recv_timeout(Duration::from_secs(10))
         .expect("secret metadata requested");
-    // wall-clock: nothing outside piquelctl shows its stdin read started, so
-    // give it time to block in that read before the Ctrl-C.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "The test is synchronous, so it cannot await `wait::pause`."
-    )]
-    thread::sleep(Duration::from_millis(200));
     interrupt(&child);
     let (exited, exit) = mpsc::channel();
     thread::spawn(move || exited.send(child.wait_with_output()));
@@ -246,13 +239,6 @@ fn ctrl_c_cancels_a_pending_confirmation_on_the_daemon() {
             "{printed}"
         );
     }
-    // wall-clock: the wait installs its signal handler just after this line,
-    // which nothing outside piquelctl shows.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "The test is synchronous, so it cannot await `wait::pause`."
-    )]
-    thread::sleep(Duration::from_millis(200));
     interrupt(&child);
     stderr.read_to_string(&mut printed).expect("child stderr");
     assert_eq!(

@@ -639,7 +639,7 @@ impl Approval {
             }
         };
         let expiry = Duration::from_secs(u64::from(start.expires_in).min(MAX_DEVICE_LOGIN_SECS));
-        crate::support::interruptible(async {
+        Box::pin(crate::support::interruptible(async {
             tokio::select! {
                 result = finish => result,
                 () = wait::pause(expiry) => Err(CliError::new(ErrorKind::Input, expired)),
@@ -655,7 +655,7 @@ impl Approval {
                     Err(error)
                 }
             }
-        })
+        }))
         .await
     }
 }
