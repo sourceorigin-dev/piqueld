@@ -639,16 +639,37 @@ impl Store {
     /// Publishes the prepared target after ownership and configuration checks pass.
     /// Copies the operation's target and generation onto the environment as its
     /// resolved state and marks the operation promoted, recording `target_promoted`
-    /// the first time.
+    /// the first time. New TCP destinations become eligible only when `ready`.
+    /// Returns whether the ready TCP destinations changed.
     /// # Errors
     /// Returns a store error or `IllegalTransition` for obsolete work.
-    pub async fn publish_prepared(&self, operation: &Operation) -> Result<(), StoreError> {
+    pub async fn publish_prepared(
+        &self,
+        operation: &Operation,
+        ready: bool,
+    ) -> Result<bool, StoreError> {
         let environment_id = operation.environment_id.as_str();
         let mut tx = self.begin_immediate().await?;
-        let changed=sqlx::query!("UPDATE environments SET resolved_json=(SELECT target_json FROM operations WHERE id=?1),resolved_generation=(SELECT generation FROM operations WHERE id=?1) WHERE id=?2 AND ?1=(SELECT latest.id FROM operations latest WHERE latest.environment_id=environments.id ORDER BY latest.created_at_ms DESC,latest.id DESC LIMIT 1) AND EXISTS(SELECT 1 FROM operations WHERE id=?1 AND state='running' AND target_json IS NOT NULL)",operation.id,environment_id).execute(&mut *tx).await.map_err(StoreError::database)?.rows_affected();
-        if changed != 1 {
-            return Err(StoreError::IllegalTransition);
-        }
+        let row = sqlx::query!(
+            r#"UPDATE environments
+               SET resolved_json=(SELECT target_json FROM operations WHERE id=?1),
+                   resolved_generation=(SELECT generation FROM operations WHERE id=?1)
+               WHERE id=?2 AND ?1=(SELECT latest.id FROM operations latest
+                   WHERE latest.environment_id=environments.id
+                   ORDER BY latest.created_at_ms DESC,latest.id DESC LIMIT 1)
+               AND EXISTS(SELECT 1 FROM operations WHERE id=?1 AND state='running'
+                   AND target_json IS NOT NULL)
+               RETURNING resolved_json AS "target!: String", ready_ports_json AS "ports!: String""#,
+            operation.id,
+            environment_id
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(StoreError::database)?
+        .ok_or(StoreError::IllegalTransition)?;
+        let target: ResolvedApplication = crate::decode_json(&row.target)?;
+        let changed =
+            Self::stage_ports_on(&mut tx, environment_id, &target, &row.ports, ready).await?;
         let promoted = sqlx::query!(
             "UPDATE operations SET promoted=1 WHERE id=?1 AND promoted=0",
             operation.id
@@ -667,7 +688,9 @@ impl Store {
             )
             .await?;
         }
-        self.commit_environment_changes(tx, [environment_id]).await
+        self.commit_environment_changes(tx, [environment_id])
+            .await?;
+        Ok(changed)
     }
 
     /// Reads a live environment with its application's configuration.

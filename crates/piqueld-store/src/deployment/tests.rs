@@ -299,7 +299,7 @@ async fn failure_survives_success_and_empty_target_has_no_resources() {
         .await
         .expect("save prepared succeeds");
     store
-        .publish_prepared(&op)
+        .publish_prepared(&op, true)
         .await
         .expect("publish prepared succeeds");
     store

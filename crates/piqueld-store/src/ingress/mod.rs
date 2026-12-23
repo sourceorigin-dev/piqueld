@@ -11,6 +11,120 @@ use piqueld_core::{
 use sqlx::SqliteConnection;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+/// A granted TCP listener and the deployed service receiving its traffic.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GatewayPort {
+    /// Environment that owns the port.
+    pub environment: EnvironmentId,
+    /// Service declaring the listener.
+    pub service: piqueld_core::ServiceName,
+    /// Host port.
+    pub published: std::num::NonZeroU16,
+    /// Container port.
+    pub target: std::num::NonZeroU16,
+    /// Whether the backend expects the client address in a PROXY v2 header.
+    pub proxy_protocol: bool,
+}
+
+type PortTargets = Vec<(
+    piqueld_core::ServiceName,
+    piqueld_core::manifest::ValidatedPublishedPort,
+)>;
+
+impl Store {
+    /// Stores the TCP destinations of `target` when `ready`. Otherwise keeps
+    /// the destinations in `previous` for ports still declared by `target`.
+    /// Returns whether the stored destinations changed.
+    ///
+    /// # Errors
+    /// Returns a storage or JSON encoding or decoding error.
+    pub(super) async fn stage_ports_on(
+        tx: &mut SqliteConnection,
+        id: &str,
+        target: &piqueld_core::ResolvedApplication,
+        previous: &str,
+        ready: bool,
+    ) -> Result<bool, StoreError> {
+        let ports: PortTargets = if ready {
+            target
+                .declared_ports()
+                .map(|(service, port)| (service.clone(), port))
+                .collect()
+        } else {
+            let mut ports: PortTargets = decode_json(previous)?;
+            ports.retain(|(_, old)| {
+                target
+                    .declared_ports()
+                    .any(|(_, new)| old.published == new.published)
+            });
+            ports
+        };
+        let json = serde_json::to_string(&ports).map_err(StoreError::corrupt)?;
+        if previous != json {
+            sqlx::query!(
+                "UPDATE environments SET ready_ports_json=?1 WHERE id=?2",
+                json,
+                id
+            )
+            .execute(tx)
+            .await
+            .map_err(StoreError::database)?;
+        }
+        Ok(previous != json)
+    }
+
+    /// Returns the services whose ingress attachments a TCP cutover must retain.
+    ///
+    /// # Errors
+    /// Returns a storage or decoding error.
+    pub async fn ready_tcp_services(
+        &self,
+        id: &EnvironmentId,
+    ) -> Result<Vec<piqueld_core::ServiceName>, StoreError> {
+        let id = id.as_str();
+        let json = sqlx::query_scalar!("SELECT ready_ports_json FROM environments WHERE id=?1", id)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(StoreError::database)?;
+        let ports: PortTargets = decode_json(&json)?;
+        Ok(ports.into_iter().map(|(service, _)| service).collect())
+    }
+
+    /// Returns public TCP listeners from deployed targets and their current grants.
+    ///
+    /// # Errors
+    /// Returns a storage or decoding error.
+    pub async fn gateway_ports(&self) -> Result<Vec<GatewayPort>, StoreError> {
+        let rows = sqlx::query!(
+            r#"SELECT e.id AS "id!", e.ready_ports_json AS "target!: String", json_group_array(p.port) AS "ports!: String"
+               FROM published_ports p JOIN environments e ON e.id=p.environment_id
+               JOIN applications a ON a.id=e.application_id
+               WHERE e.kind<>'preview' AND e.stopped=0 AND e.delete_intent=0 AND a.delete_intent=0
+               AND e.resolved_json IS NOT NULL GROUP BY e.id ORDER BY e.id"#
+        ).fetch_all(&self.pool).await.map_err(StoreError::database)?;
+        let mut listeners = Vec::new();
+        for row in rows {
+            let target: PortTargets = decode_json(&row.target)?;
+            let granted: BTreeSet<u16> = decode_json(&row.ports)?;
+            let environment = EnvironmentId::parse(row.id).map_err(StoreError::corrupt)?;
+            for (service, port) in target {
+                if granted.contains(&port.published.get())
+                    && !piqueld_core::api::RESERVED_PORTS.contains(&port.published.get())
+                {
+                    listeners.push(GatewayPort {
+                        environment: environment.clone(),
+                        service,
+                        published: port.published,
+                        target: port.target,
+                        proxy_protocol: port.proxy_protocol,
+                    });
+                }
+            }
+        }
+        Ok(listeners)
+    }
+}
+
 /// Why a public hostname could not be reserved.
 #[derive(Debug, thiserror::Error)]
 pub enum HostnameConflict {

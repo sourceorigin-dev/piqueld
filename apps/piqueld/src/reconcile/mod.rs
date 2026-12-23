@@ -107,12 +107,17 @@ impl<D> Controller<D> {
         observed: &piqueld_core::ObservedApplication,
         stopped: bool,
     ) -> Result<piqueld_core::ResolvedApplication, StoreError> {
+        let ready_tcp = if target.declared_ports().next().is_some() {
+            self.store.ready_tcp_services(&target.id).await?
+        } else {
+            Vec::new()
+        };
         let linked = self
             .store
             .with_links(
                 target
                     .clone()
-                    .with_ingress_routes(self.ingress_enabled(), accepted)
+                    .with_ingress_routes(self.ingress_enabled(), accepted, &ready_tcp)
                     .with_stopped(stopped),
                 observed,
             )
