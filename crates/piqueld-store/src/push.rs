@@ -109,7 +109,8 @@ impl Store {
     }
 
     /// Replaces the current registration's secret with `secret`, after the
-    /// relay rotated it; nothing when `installation` is no longer current.
+    /// relay rotated it. Changes nothing and returns `false` when
+    /// `installation` is no longer current.
     ///
     /// # Errors
     /// Returns storage or encryption errors.
@@ -117,7 +118,7 @@ impl Store {
         &self,
         installation: &InstallationId,
         secret: InstallationSecret,
-    ) -> Result<(), StoreError> {
+    ) -> Result<bool, StoreError> {
         let mut tx = self.begin_immediate().await?;
         let credential = Credential {
             installation: installation.clone(),
@@ -125,7 +126,7 @@ impl Store {
         };
         let envelope = self.seal_push_secret(&mut tx, &credential).await?;
         let (id, now) = (installation.as_str(), now_ms());
-        sqlx::query!(
+        let current = sqlx::query!(
             "UPDATE push_installation SET nonce=?2,ciphertext=?3,rotated_at_ms=?4
              WHERE installation_id=?1",
             id,
@@ -135,8 +136,11 @@ impl Store {
         )
         .execute(&mut *tx)
         .await
-        .map_err(StoreError::database)?;
-        tx.commit().await.map_err(StoreError::database)
+        .map_err(StoreError::database)?
+        .rows_affected()
+            > 0;
+        tx.commit().await.map_err(StoreError::database)?;
+        Ok(current)
     }
 
     /// Retires the current registration, if any, for removal from the

@@ -50,8 +50,8 @@ address.
   `Relay::prune` every hour).
 - A subscription is removed when its installation asks, with its
   installation, or when the provider reports its token unregistered.
-- The relay stores no alerts or delivery records. Request counts live in
-  memory for one minute.
+- The relay stores no alerts or delivery records. Request counts
+  cover one minute, live in memory, and are dropped every hour.
 - Logs, on standard output, name an installation or subscription only when it
   is added or removed, and give an alert's category and outcome without either.
   They never hold a token or profile key. Whoever runs the relay must delete

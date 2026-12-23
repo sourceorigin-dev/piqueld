@@ -166,11 +166,12 @@ impl Push {
     /// # Errors
     /// A relay or the store failed.
     pub(crate) async fn step(&self, store: &Store) -> Result<(), PushError> {
-        let moved = store
-            .push_enrollment()
-            .await?
-            .is_some_and(|enrollment| enrollment.relay_url != self.relay_url);
-        if moved || !store.settings().push.enabled {
+        if !store.settings().push.enabled
+            || store
+                .push_enrollment()
+                .await?
+                .is_some_and(|enrollment| enrollment.relay_url != self.relay_url)
+        {
             store.retire_push_enrollment().await?;
         }
         let removed = self.remove_retired(store).await;
@@ -234,14 +235,16 @@ impl Push {
             }
             None => false,
         };
-        if !registered && store.settings().push.enabled {
+        if !registered {
             *self.state.lock() = PushState::Pending;
             store.require_secret_key().await?;
-            let credential = self.enroll().await?;
-            store
-                .save_push_enrollment(&self.relay_url, &credential)
-                .await?;
-            tracing::info!(installation = %credential.installation, "registered with the push relay");
+            if store.settings().push.enabled {
+                let credential = self.enroll().await?;
+                store
+                    .save_push_enrollment(&self.relay_url, &credential)
+                    .await?;
+                tracing::info!(installation = %credential.installation, "registered with the push relay");
+            }
         }
         *self.state.lock() = match store.push_enrollment().await? {
             Some(enrollment) => PushState::Registered {
@@ -254,6 +257,8 @@ impl Push {
 
     /// Rotates the secret of `enrollment` when older than [`ROTATE_AFTER`],
     /// then uses the current one, which retires any previous one at the relay.
+    /// A registration retired meanwhile keeps its previous secret, to be
+    /// removed with.
     ///
     /// # Errors
     /// The relay or the store failed.
@@ -261,9 +266,12 @@ impl Push {
         let mut credential = enrollment.credential;
         if elapsed(enrollment.rotated_at_ms, ROTATE_AFTER) {
             credential.secret = self.rotate(&credential).await?.secret;
-            store
+            if !store
                 .rotate_push_secret(&credential.installation, credential.secret.clone())
-                .await?;
+                .await?
+            {
+                return Ok(());
+            }
         }
         let response = self
             .client

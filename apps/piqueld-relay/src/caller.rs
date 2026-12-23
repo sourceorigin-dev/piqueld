@@ -97,7 +97,10 @@ impl IntoResponse for Refusal {
         match self.retry_after {
             Some(RetryAfter(wait)) => (
                 status,
-                [(header::RETRY_AFTER, wait.as_secs().max(1).to_string())],
+                [(
+                    header::RETRY_AFTER,
+                    wait.as_millis().div_ceil(1000).max(1).to_string(),
+                )],
                 body,
             )
                 .into_response(),

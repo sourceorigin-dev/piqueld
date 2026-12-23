@@ -363,17 +363,18 @@ impl Relay {
         )
     }
 
-    /// Removes `subscription` if it still has `token`, which its provider no
-    /// longer knows; `false` when its token changed since.
+    /// Removes `subscription` if its alerts still go to `target`, which the
+    /// provider no longer knows; `false` when that changed since.
     pub(crate) async fn remove_unregistered(
         &self,
         subscription: &SubscriptionId,
-        token: &ProviderToken,
+        target: &Target,
     ) -> Result<bool, StorageError> {
         Ok(
-            sqlx::query("DELETE FROM subscriptions WHERE id=?1 AND token=?2")
+            sqlx::query("DELETE FROM subscriptions WHERE id=?1 AND platform=?2 AND token=?3")
                 .bind(subscription.as_str())
-                .bind(token.as_str())
+                .bind(target.platform.as_str())
+                .bind(target.token.as_str())
                 .execute(&self.pool)
                 .await?
                 .rows_affected()

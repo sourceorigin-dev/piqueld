@@ -135,7 +135,7 @@ async fn alert(
         .await?
         .ok_or_else(Refusal::not_found)?;
     let device = DeviceAlert {
-        profile: target.profile,
+        profile: target.profile.clone(),
         category: alert.category,
     };
     let delivered = relay
@@ -150,19 +150,17 @@ async fn alert(
     tracing::info!(category = %alert.category, %outcome, "handed an alert to its provider");
     match delivered {
         Ok(Delivered::Accepted) => Ok(StatusCode::ACCEPTED),
-        Ok(Delivered::Unregistered) => {
-            Err(if relay.remove_unregistered(&id, &target.token).await? {
-                Refusal::new(
-                    RelayErrorCode::Unregistered,
-                    "the provider no longer knows the token, so the subscription was removed",
-                )
-            } else {
-                Refusal::new(
-                    RelayErrorCode::ProviderUnavailable,
-                    "the token changed during delivery; send the alert again",
-                )
-            })
-        }
+        Ok(Delivered::Unregistered) => Err(if relay.remove_unregistered(&id, &target).await? {
+            Refusal::new(
+                RelayErrorCode::Unregistered,
+                "the provider no longer knows the token, so the subscription was removed",
+            )
+        } else {
+            Refusal::new(
+                RelayErrorCode::ProviderUnavailable,
+                "the token changed during delivery; send the alert again",
+            )
+        }),
         Err(_) => Err(Refusal::new(RelayErrorCode::ProviderUnavailable, outcome)),
     }
 }

@@ -18,9 +18,10 @@ pub enum ProviderError {
     /// The relay has no credentials for the platform.
     #[error("the relay has no credentials for {0}")]
     Unconfigured(Platform),
-    /// The provider failed or couldn't be reached.
+    /// The provider failed or couldn't be reached, for a fixed reason: the
+    /// relay logs and answers it, so it can't quote the request or its token.
     #[error("{0} failed: {1}")]
-    Failed(Platform, String),
+    Failed(Platform, &'static str),
 }
 
 /// Delivers alerts to phones.
