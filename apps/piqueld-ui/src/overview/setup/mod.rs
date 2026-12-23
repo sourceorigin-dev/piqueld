@@ -87,7 +87,7 @@ setup_goals! {
     Certificates => Certificates, "Certificates", "certificates", NETWORKING;
     GithubApp => GithubApp, "GitHub App", "github-app", CONNECTIONS;
     WebhookHostname => WebhookHostname, "Webhook hostname", "webhook-hostname", NETWORKING;
-    Builder => Builder, "Build machine", "builder", SetupPlace::Guide("applications/build-machine");
+    Builder => Builder, "Build machine", "builder", CONNECTIONS;
     Telemetry => Telemetry, "Telemetry export", "telemetry", SetupPlace::Guide("operations/telemetry");
 }
 
@@ -97,9 +97,8 @@ impl SetupGoal {
     #[must_use]
     pub const fn repair(self) -> &'static str {
         match self {
-            Self::Builder => "/dashboard/builds",
             Self::Traffic | Self::Certificates | Self::Telemetry => "/dashboard/system",
-            Self::Dns | Self::GithubApp => CONNECTIONS_TAB,
+            Self::Dns | Self::GithubApp | Self::Builder => CONNECTIONS_TAB,
             Self::WebhookHostname => NETWORKING_TAB,
         }
     }

@@ -91,8 +91,8 @@ fn SettingsTabs(tabs: &'static [Tab], daemon: Option<Daemon>) -> impl IntoView {
         ),
     );
     remember_tab(set.selected);
-    let shown = move |tab: Tab, cards: fn() -> AnyView| {
-        view! { <Show when={move || set.selected.get() == tab}>{cards()}</Show> }
+    let shown = move |tab: Tab, cards: fn(Option<Refresh>) -> AnyView| {
+        view! { <Show when={move || set.selected.get() == tab}>{cards(daemon.map(|settings| settings.refresh))}</Show> }
     };
     let cards = move |tab: Tab, description: &'static str| {
         daemon.map(|daemon| daemon.searchable(tab, description))
@@ -108,7 +108,7 @@ fn SettingsTabs(tabs: &'static [Tab], daemon: Option<Daemon>) -> impl IntoView {
                 {lead("How piqueld serves routes, and the addresses of its dashboard, MCP endpoint and webhooks.")}
                 <div class="stack">
                     {daemon.map(|daemon| daemon.cards(tab, RwSignal::new(String::new())))}
-                    {shown(tab, || view! {
+                    {shown(tab, |_| view! {
                         <div class="stack connections">
                             <super::addresses::Addresses />
                             <super::public_dns::PublicAddresses />
@@ -119,14 +119,15 @@ fn SettingsTabs(tabs: &'static [Tab], daemon: Option<Daemon>) -> impl IntoView {
             }
             .into_any(),
             Tab::Connections => view! {
-                {lead("The accounts piqueld uses at GitHub, DNS providers, Cloudflare and Tailscale.")}
-                {shown(tab, || view! {
+                {lead("The accounts piqueld uses at GitHub, DNS providers, Cloudflare and Tailscale, and the machine it builds images on.")}
+                {shown(tab, |settings| view! {
                     <div class="stack connections">
                         <GithubCard />
                         <super::ssh_hosts::SshHosts />
                         <super::dns::DnsProviders />
                         <super::tunnel::Tunnel />
                         <super::tailnet::Tailscale />
+                        <super::build_machine::BuildMachineCard settings={settings} />
                     </div>
                 }.into_any())}
             }

@@ -220,25 +220,26 @@ starts with `tls://` and gives the build machine's full tailnet name, which
 its certificate is for. `repository` is a repository on the registry, such as
 `piqueld`. Give each piqueld installation its own repository.
 
-Run on your machine:
+In the dashboard, open **Settings**, then **Connections**, and select
+**Connect** on the **Build machine** card. Or run on your machine:
 
 ```console
 piquelctl builder connect --builder tls://build.example.ts.net:1234 \
   --repository registry.example.ts.net:5000/piqueld
 ```
 
-It needs the `settings:manage`
-[permission](../accounts/permissions.md#grants). piqueld checks the BuildKit node and the registry API
-[before saving the pair](#check-that-it-works). If either check fails,
-`build_machine_check_failed` names the service and the previous connection
-stays in use. Builds that start afterwards run on the build machine, without
-a restart.
+Both need the `settings:manage`
+[permission](../accounts/permissions.md#grants). piqueld checks the BuildKit
+node and the registry API [before saving the pair](#check-that-it-works).
+If either check fails, `build_machine_check_failed` names the service and
+the previous connection stays in use. Builds that start after a successful
+change use the new machine without a restart.
 
 ### Pin it in the configuration file
 
 On a declarative host, such as NixOS, name them in the host's [daemon
 configuration](../reference/configuration.md#build-machine) instead. The file
-then decides, and `piquelctl` can't change it. On NixOS:
+then decides, and the dashboard and `piquelctl` can't change it. On NixOS:
 
 ```nix
 services.piqueld.settings.build = {
@@ -263,26 +264,29 @@ restart it:
 sudo systemctl restart piqueld
 ```
 
-Set both or neither. Without them, the build machine connected with
-`piquelctl` applies, else images build on the host.
+Set both or neither. Without them, the build machine connected in the
+dashboard or with `piquelctl` applies, else images build on the host.
 
 ## Change or disconnect it
 
-Connect again with the new BuildKit daemon or registry. Builds already running finish where they started,
+> **Before changing repositories or disconnecting**, keep the old repository
+> reachable. A restore or rollback can still need an image the host no longer
+> has. piqueld leaves images in the old repository and stops
+> [cleaning it up](../reference/configuration.md#cleaning-up-the-registry).
+> Delete it yourself only when no deployment needs its images.
+
+Connect again with the new BuildKit daemon or registry: the dashboard's
+**Change** does the same. Builds already running finish where they started,
 and a refused change keeps the build machine in use.
 
-To build on the host again, run:
+To build on the host again, select **Disconnect** on the card, or run:
 
 ```console
 piquelctl builder disconnect
 ```
 
-Images already pushed stay in the old registry, and deployments that use them
-keep running: the host still has them. [Image
-cleanup](../reference/configuration.md#cleaning-up-the-registry) only cleans
-the registry in use, so delete the old repository yourself once nothing needs
-it. While the configuration file pins a build machine, disconnecting only
-removes the one saved through `piquelctl`.
+While the configuration file pins a build machine, disconnecting only
+removes the one saved through the dashboard or `piquelctl`.
 
 `piquelctl builder status` shows the build machine in use, where it comes
 from (`configured` for the file, `changed` for one connected through the API,
@@ -297,8 +301,9 @@ $ piquelctl builder check
 Build machine: reachable at 2026-11-18 21:04:12Z
 ```
 
-In the dashboard, the top of the **Builds** page shows the build machine, and
-**Check now** checks it again.
+In the dashboard, the **Build machine** card on the **Connections** tab of
+**Settings**, and the top of the **Builds** page, show the build machine and
+its latest check, and **Check now** checks it again.
 
 When you connect, run a check or start a build, piqueld asks Buildx to
 inspect the remote node and sends `GET /v2/` to the registry. Buildx must
@@ -353,7 +358,7 @@ so it needs the registry to be reachable, wherever it runs.
   in use, if any, stays.
 - **`piquelctl builder connect` fails with `integration_pinned`.** The
   host's configuration file sets `[build] builder` and `repository`: change
-  them there, or remove both to manage the build machine with `piquelctl`.
+  them there, or remove both to manage the build machine from the dashboard.
 - **The Overview or `piquelctl doctor` says the build machine could not be
   registered with Buildx.** The daemon couldn't register the saved build
   machine when it started, such as when the host's `docker` lacks the Buildx

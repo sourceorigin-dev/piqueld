@@ -5,6 +5,7 @@ mod acme;
 mod addresses;
 mod agents;
 mod auth;
+mod build_machine;
 mod builds;
 mod dashboard;
 mod dashboard_move;
