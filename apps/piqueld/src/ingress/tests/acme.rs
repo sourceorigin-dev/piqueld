@@ -1,5 +1,5 @@
 //! HTTP-01 issuance and renewal through the gateway against a local Pebble CA.
-use super::super::haproxy::GatewayConfig;
+use super::super::{certificates::CHALLENGE_SOCKET, haproxy::GatewayConfig};
 use super::scenario::{Scenario, has_p384_key, peer_certificate};
 use piqueld_store::ingress::RoutingTable;
 use std::collections::BTreeSet;
@@ -57,9 +57,18 @@ impl Scenario {
         let initial = self.stored_leaf("public.example.test.pem").await;
         assert!(has_p384_key(&initial));
         load(&RoutingTable::new()).await;
+        Self::fresh_pebble_account(&ingress).await;
+        let challenge = ingress.directory.join("control").join(CHALLENGE_SOCKET);
+        tokio::fs::remove_file(&challenge)
+            .await
+            .expect("remove the issuance socket");
         issue(expires - 86_400_000).await;
         let renewed = self.stored_leaf("public.example.test.pem").await;
         assert_ne!(renewed, initial);
+        assert!(
+            challenge.exists(),
+            "renewal must answer a fresh HTTP-01 challenge"
+        );
         assert!(has_p384_key(&renewed));
         load(&table).await;
         drop(ingress);

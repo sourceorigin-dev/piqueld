@@ -122,7 +122,7 @@ impl Scenario {
                 json!([
                     "PEBBLE_VA_NOSLEEP=1",
                     "PEBBLE_WFE_NONCEREJECT=0",
-                    "PEBBLE_AUTHZREUSE=0"
+                    "PEBBLE_AUTHZREUSE=100"
                 ]),
             ),
         ] {
@@ -205,6 +205,19 @@ impl Scenario {
         ingress.certificates.acme_root = Some(root.to_owned());
         ingress.certificates.propagation_timeout = Duration::from_secs(3);
         ingress
+    }
+
+    /// Registers a new account for renewal using a distinct directory URL
+    /// on the same Pebble server. It has no authorizations to reuse.
+    pub(super) async fn fresh_pebble_account(ingress: &Ingress) {
+        let mut settings = ingress.acme();
+        settings.directory = Some(format!("{}?renewal", settings.directory()));
+        ingress
+            .prepare_acme(settings)
+            .await
+            .expect("register the renewal account")
+            .expect("a new directory changes the account")
+            .apply();
     }
 
     /// TXT values `challtestsrv` serves at `name`.
@@ -530,6 +543,7 @@ impl Scenario {
         self.applications_cannot_reach_private_routes(&admin).await;
         self.private_listener_requires_the_hybrid_key_exchange()
             .await;
+        Self::fresh_pebble_account(&ingress).await;
         self.dns01_renew(&ingress, &desired, expires).await;
         Self::dns01_account_change(&ingress).await;
         self.dns01_failure(&ingress, now).await;

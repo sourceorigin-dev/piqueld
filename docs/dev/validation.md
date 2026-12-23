@@ -301,9 +301,11 @@ from Docker Hub when the mirror lacks one. Its own image comes from the mirror
 alone. Images pinned by digest are still verified.
 
 - `ingress` is the daemon library's `ingress_gateway` tests, against HAProxy and
-  an ACME test server in the engine. Pebble validates HTTP-01 through
-  HAProxy's public HTTP frontend during issuance with the backend route
-  present and during renewal with the route removed.
+  an ACME test server in the engine. The HTTP-01 and DNS-01 tests renew
+  with a new Pebble account so each renewal needs a fresh challenge.
+  Pebble validates HTTP-01 through HAProxy's public HTTP frontend during
+  issuance with the backend route present and during renewal with the
+  route removed. The test checks that renewal opens a new challenge socket.
 
   The TCP scenario sends IPv4 and IPv6 connections from a routed bridge
   through HAProxy to a two-replica Swarm service. One backend accepts
