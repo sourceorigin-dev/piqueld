@@ -38,7 +38,7 @@ use opentelemetry_sdk::metrics::{
     exporter::PushMetricExporter,
 };
 use opentelemetry_sdk::trace::{SdkTracerProvider, Span, SpanData, SpanProcessor};
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use piqueld_config::{Credential, OtlpEndpoint, TelemetryConfig};
 use piqueld_core::api::TelemetryDestinationStatus;
 use piqueld_core::{EnvironmentId, ServiceName};
@@ -70,6 +70,8 @@ pub struct Telemetry(Option<Arc<Hub>>);
 struct Hub {
     /// Every destination to export to.
     destinations: Arc<Destinations>,
+    /// Previous collectors still sending their last batches.
+    draining: Mutex<Vec<tokio::task::JoinHandle<()>>>,
     /// Exports spans.
     tracer: SdkTracerProvider,
     /// Exports logs.
@@ -206,6 +208,7 @@ impl Telemetry {
         let fanout = Fanout(Arc::clone(&destinations));
         Ok(Self(Some(Arc::new(Hub {
             destinations,
+            draining: Mutex::default(),
             tracer: SdkTracerProvider::builder()
                 .with_span_processor(fanout.clone())
                 .build(),
@@ -419,8 +422,10 @@ impl Telemetry {
         let mut destinations = hub.destinations.0.write();
         destinations.retain(|destination| {
             let receiver = destination.receiver().is_some();
-            if !receiver {
-                drop(destination.close());
+            if !receiver && let Some(worker) = destination.close() {
+                let mut draining = hub.draining.lock();
+                draining.retain(|worker| !worker.is_finished());
+                draining.push(worker);
             }
             receiver
         });
@@ -464,6 +469,7 @@ impl Telemetry {
         let mut workers = Vec::new();
         hub.destinations
             .each(|destination| workers.extend(destination.close()));
+        workers.append(&mut hub.draining.lock());
         if tokio::time::timeout(deadline, futures_util::future::join_all(workers))
             .await
             .is_err()

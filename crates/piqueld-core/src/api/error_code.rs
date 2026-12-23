@@ -231,6 +231,8 @@ string_enum! {
         SecretMissing => "secret_missing",
         /// 409: the secret master key still works, so recovery is refused.
         SecretKeyUsable => "secret_key_usable",
+        /// 500: secret key recovery stopped before finishing.
+        SecretKeyRecoveryFailed => "secret_key_recovery_failed",
         /// 503: secret storage is unavailable.
         SecretStorageUnavailable => "secret_storage_unavailable",
         /// 409: the secret is being deleted.

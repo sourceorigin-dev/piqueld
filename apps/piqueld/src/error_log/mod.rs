@@ -264,6 +264,7 @@ impl Carrier for ApplicationError {
             | Self::TelemetryExportInvalid(_)
             | Self::TelemetryExportCheck(_)
             | Self::TelemetryExportChange(_)
+            | Self::SecretKeyRecovery(_)
             | Self::AddressesChange(_)
             | Self::GithubChange(_)
             | Self::PublicAddressLocal(_)

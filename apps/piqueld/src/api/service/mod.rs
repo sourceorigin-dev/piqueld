@@ -202,6 +202,9 @@ pub enum ApplicationError {
     /// stopped it while shutting down.
     #[error("the telemetry collector change stopped before it finished")]
     TelemetryExportChange(#[source] tokio::task::JoinError),
+    /// The task recovering the secret master key stopped before finishing.
+    #[error("secret key recovery stopped before it finished")]
+    SecretKeyRecovery(#[source] tokio::task::JoinError),
     /// A requested change would stop serving the dashboard's active origin.
     #[error("{0}")]
     DashboardInUse(&'static str),

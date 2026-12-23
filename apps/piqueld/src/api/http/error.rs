@@ -891,6 +891,9 @@ impl From<ApplicationError> for ApiError {
             error @ E::TelemetryExportChange(_) => {
                 Self::internal_kind(&error, InternalKind::Telemetry)
             }
+            error @ E::SecretKeyRecovery(_) => {
+                Self::internal_kind(&error, InternalKind::SecretKeyRecovery)
+            }
             E::ManifestSerialization(error) => Self::internal_kind(&error, InternalKind::Manifest),
             error @ E::DnsProviderChange(_) => Self::internal_kind(&error, InternalKind::Dns),
             error @ E::TailnetChange(_) => Self::internal_kind(&error, InternalKind::Tailnet),
@@ -935,6 +938,8 @@ enum InternalKind {
     Setup,
     /// Detached telemetry collector change stopped before finishing.
     Telemetry,
+    /// Detached secret key recovery stopped before finishing.
+    SecretKeyRecovery,
     /// Could not write the updater request file.
     Update,
 }
@@ -1005,6 +1010,11 @@ impl ApiError {
                 "telemetry collector change failed",
                 ApiErrorCode::TelemetryExportChangeFailed,
                 "the telemetry collector change stopped before it finished; see the daemon's log",
+            ),
+            InternalKind::SecretKeyRecovery => (
+                "secret key recovery failed",
+                ApiErrorCode::SecretKeyRecoveryFailed,
+                "secret key recovery stopped before it finished; see the daemon's log",
             ),
             InternalKind::Update => (
                 "couldn't ask the updater",

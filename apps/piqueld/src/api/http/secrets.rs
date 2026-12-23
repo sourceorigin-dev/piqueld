@@ -2,7 +2,9 @@
 //! secrets per environment, and each application's store of manually set secrets.
 use super::access::Audited;
 use super::extract::{body_timeout, single_header};
-use super::{ApiError, ApiJson, ApiPath, ApiQuery, ApiState, QueryParams, ok, openapi::ApiErrors};
+use super::{
+    ApiError, ApiJson, ApiPath, ApiQuery, ApiState, QueryParams, detached, ok, openapi::ApiErrors,
+};
 use axum::{
     body::Bytes,
     extract::{FromRequest, FromRequestParts, Request, State},
@@ -327,7 +329,10 @@ pub(super) async fn recover_key(
     axum::Extension(identity): axum::Extension<crate::auth::Identity>,
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state
-        .recover_secret_key(audited.author(&identity))
-        .await?))
+    let change = async move { state.recover_secret_key(audited.author(&identity)).await };
+    Ok(ok(detached(
+        change,
+        crate::api::ApplicationError::SecretKeyRecovery,
+    )
+    .await?))
 }

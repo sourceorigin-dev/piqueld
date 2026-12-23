@@ -854,6 +854,7 @@
           "secret_unavailable",
           "secret_missing",
           "secret_key_usable",
+          "secret_key_recovery_failed",
           "secret_storage_unavailable",
           "secret_deleting",
           "secret_access_conflict",

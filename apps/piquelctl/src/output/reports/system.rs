@@ -238,7 +238,7 @@ report!(TelemetryStatus, self, out, {
     if self.destinations.is_empty() {
         return out.label(
             "Telemetry",
-            "not exported (no collector is set and no environment receives it)",
+            "not exported (no active collector or environment receiver)",
         );
     }
     for destination in &self.destinations {
