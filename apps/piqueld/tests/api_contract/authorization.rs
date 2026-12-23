@@ -887,6 +887,36 @@ async fn showing_setup_items_ends_imports_but_not_hiding() {
 async fn host_ports_require_system_read_and_hide_other_environments() {
     let f = GrantFixture::new().await;
     let uri = "/api/v1/ports";
+    let mut table = BTreeMap::new();
+    for (name, id) in [("blog", &f.blog_production), ("shop", &f.shop_production)] {
+        let id = piqueld_core::EnvironmentId::parse(id.clone()).expect("environment");
+        let routes = piqueld_core::parse_toml(&format!(
+            "api_version='piqueld.dev/v1alpha1'
+kind='Application'
+[metadata]
+name='{name}'
+[[spec.services]]
+name='mail'
+[spec.services.source]
+type='image'
+image='nginx:alpine'
+[[spec.routes]]
+hostname='{name}.tail1234.ts.net'
+service='mail'
+tcp_ports=[{{port=993,target=1993,proxy_protocol=true}}]
+"
+        ))
+        .expect("manifest")
+        .spec()
+        .routes
+        .clone();
+        f.store
+            .stage_routes(&id, &routes, true, None)
+            .await
+            .expect("stage");
+        table.insert(id, routes);
+    }
+    f.store.acknowledge_routes(&table).await.expect("apply");
     assert_eq!(f.router.status(&f.deployer, "GET", uri).await, 403);
     let grants = [
         ("system:read", None),
@@ -908,6 +938,11 @@ async fn host_ports_require_system_read_and_hide_other_environments() {
         .await;
     assert_eq!(status, 200);
     let data = &body["data"];
+    let endpoints = data["private"].as_array().expect("private routes");
+    assert_eq!(endpoints.len(), 1);
+    assert_eq!(endpoints[0]["hostname"], "blog.tail1234.ts.net");
+    assert_eq!(endpoints[0]["target"], 1993);
+    assert_eq!(endpoints[0]["proxy_protocol"], true);
     assert_eq!(data["reserved"], serde_json::json!([80, 443, 2377, 7946]));
     let environments = data["environments"].as_array().expect("environments");
     assert_eq!(environments.len(), 1);
