@@ -1017,7 +1017,7 @@ impl From<crate::github::GithubError> for ApiError {
             GithubError::Unreachable(_)
             | GithubError::Refused { .. }
             | GithubError::Sign(_)
-            | GithubError::AppMismatch => {
+            | GithubError::AppMismatch(_) => {
                 log_error!(WARN, error, "GitHub request failed");
                 Self::new(
                     StatusCode::BAD_GATEWAY,

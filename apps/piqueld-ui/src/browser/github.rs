@@ -86,16 +86,18 @@ pub(super) fn GithubCard() -> impl IntoView {
         refresh.track();
         async move { Client::browser().github().await.user_error() }
     });
-    let check = LocalResource::new(move || {
-        let connected =
-            data.with(|status| matches!(status, Some(Ok(status)) if status.app.is_some()));
+    let app = move || data.get()?.ok()?.app;
+    let checked = LocalResource::new(move || {
+        let app = app();
         async move {
-            if connected {
-                Some(Client::browser().check_github_app().await.user_error())
-            } else {
-                None
-            }
+            let app = app?;
+            let result = Client::browser().check_github_app().await.user_error();
+            Some((app, result))
         }
+    });
+    let check = Signal::derive(move || {
+        let (checked_app, result) = checked.get().flatten()?;
+        (app()? == checked_app).then_some(result)
     });
     let opened = RwSignal::new(false);
     let in_organization = RwSignal::new(false);
@@ -207,14 +209,13 @@ fn CardHeader(
     /// The loaded GitHub connection status.
     data: LocalResource<Result<GithubStatus, String>>,
     /// The live check verifies the configured app before showing its links.
-    check: LocalResource<Option<Result<GithubCheck, String>>>,
+    check: Signal<Option<Result<GithubCheck, String>>>,
 ) -> impl IntoView {
     let app = Memo::new(move |_| {
         data.get()
             .and_then(Result::ok)
             .filter(|status| {
-                status.source != SettingSource::Configured
-                    || matches!(check.get(), Some(Some(Ok(_))))
+                status.source != SettingSource::Configured || matches!(check.get(), Some(Ok(_)))
             })
             .and_then(|status| status.app)
     });
@@ -277,7 +278,7 @@ fn Connected(
     /// The daemon's GitHub connection the app is part of.
     status: GithubStatus,
     /// What GitHub reports about the app; `None` until asked.
-    check: LocalResource<Option<Result<GithubCheck, String>>>,
+    check: Signal<Option<Result<GithubCheck, String>>>,
     /// Whether the account may change it.
     manage: Signal<bool>,
     /// Shows how a change went.
@@ -285,7 +286,7 @@ fn Connected(
     /// Reloads the card once it changed.
     refresh: Refresh,
 ) -> impl IntoView {
-    let check = move || check.get().flatten();
+    let check = move || check.get();
     let push = status.push().unwrap_or(GithubPush::Off);
     let (push_tone, push_state) = match push {
         GithubPush::Off => (Tone::Neutral, "Off"),
@@ -297,9 +298,8 @@ fn Connected(
     let saved = status.overrides_stored;
     let push_next = match (push, &status.webhook_url) {
         (GithubPush::Off, None) if configured => {
-            "To enable pushes, set a webhook hostname on the Networking tab, then set the URL and secret in App settings and github.app.webhook_secret_file in the configuration file. Restart piqueld."
+            "To enable pushes, set a webhook hostname on the Networking tab, then set the URL and secret in the app's settings on GitHub and github.app.webhook_secret_file in the configuration file. Restart piqueld."
         }
-        (GithubPush::Off, Some(_)) if configured => "",
         (GithubPush::Off, None) => {
             "To deploy pushes within seconds, set a webhook hostname on the Networking tab's Addresses card, then turn push delivery on."
         }
@@ -452,7 +452,7 @@ fn Connected(
                     {move || {
                         let expected = status.webhook_url.as_ref()?;
                         if configured && !webhook {
-                            return Some(format!(" To enable pushes, use {expected} in App settings, set the same secret there and in github.app.webhook_secret_file, then restart piqueld."));
+                            return Some(format!(" To enable pushes, use {expected} in the app's settings on GitHub, set the same secret there and in github.app.webhook_secret_file, then restart piqueld."));
                         }
                         let current = check()?.ok()?.webhook_url;
                         if configured && current.as_ref() != Some(expected) {
@@ -460,7 +460,7 @@ fn Connected(
                                 || "GitHub has no webhook URL.".to_owned(),
                                 |url| format!("GitHub delivers to {url}."),
                             );
-                            return Some(format!(" {actual} Use {expected} in App settings."));
+                            return Some(format!(" {actual} Use {expected} in the app's settings on GitHub."));
                         }
                         mismatch().then(|| current.map_or_else(
                             || " GitHub has no webhook URL for it: update the webhook.".to_owned(),

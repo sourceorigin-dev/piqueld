@@ -401,7 +401,7 @@ async fn the_webhook_is_pointed_then_checked_as_the_app() {
     });
     assert!(matches!(
         github.check(&key).await,
-        Err(GithubError::AppMismatch)
+        Err(GithubError::AppMismatch("slug"))
     ));
     github
         .configured

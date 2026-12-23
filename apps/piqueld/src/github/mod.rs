@@ -76,9 +76,9 @@ pub enum GithubError {
     },
     /// The authenticated app differs in ID, slug, owner or account type.
     #[error(
-        "the authenticated GitHub App doesn't match [github.app]. Check id, slug, owner and organization, then restart piqueld"
+        "github.app.{0} doesn't match the authenticated GitHub App. Correct it and restart piqueld"
     )]
-    AppMismatch,
+    AppMismatch(&'static str),
     /// The app's private key could not sign a request.
     #[error("sign a request with the GitHub App's private key")]
     Sign(#[source] openssl::error::ErrorStack),
@@ -194,8 +194,8 @@ struct AuthenticatedApp {
     id: i64,
     /// The app's name in its URLs.
     slug: String,
-    /// The account that owns it.
-    owner: Owner,
+    /// The account that owns it, if GitHub reports one.
+    owner: Option<Owner>,
 }
 
 /// The account owning an app.
@@ -604,16 +604,22 @@ impl Github {
             if let Some(configured) = self.configured.get() {
                 let app = &configured.app;
                 let actual = self.send::<AuthenticatedApp>(get("/app")).await?;
-                if actual.id != app.id
-                    || actual.slug != app.slug
-                    || !actual
-                        .owner
-                        .login
-                        .as_str()
-                        .eq_ignore_ascii_case(app.owner.as_str())
-                    || (actual.owner.kind == OwnerKind::Organization) != app.organization
+                let owner = actual.owner.ok_or(GithubError::AppMismatch("owner"))?;
+                if actual.id != app.id {
+                    return Err(GithubError::AppMismatch("id"));
+                }
+                if actual.slug != app.slug {
+                    return Err(GithubError::AppMismatch("slug"));
+                }
+                if !owner
+                    .login
+                    .as_str()
+                    .eq_ignore_ascii_case(app.owner.as_str())
                 {
-                    return Err(GithubError::AppMismatch);
+                    return Err(GithubError::AppMismatch("owner"));
+                }
+                if (owner.kind == OwnerKind::Organization) != app.organization {
+                    return Err(GithubError::AppMismatch("organization"));
                 }
             }
             Ok(())
