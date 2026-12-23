@@ -486,3 +486,5 @@ Then check that the gateway stopped, as [above](#turn-the-gateway-off).
   Turn off both public and private ingress, wait for the gateway
   to stop and its bridge to disappear, then restore the previous settings.
   Verify the address from an external IPv6 client before relying on it.
+  For [TCP ports](tcp-ports.md), enable PROXY v2 on a compatible backend
+  to receive the client address.
