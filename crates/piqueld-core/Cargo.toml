@@ -19,11 +19,13 @@ testing = ["dep:parking_lot", "dep:tracing", "dep:tracing-subscriber"]
 [dependencies]
 base64.workspace = true
 parking_lot = { workspace = true, optional = true }
+percent-encoding.workspace = true
 piqueld-probe.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_path_to_error.workspace = true
 sha2.workspace = true
+ssh-key.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 tracing = { workspace = true, optional = true }

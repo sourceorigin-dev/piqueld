@@ -1130,7 +1130,7 @@ async fn requested_secret_deletions_and_recovery_record_each_committed_stage() {
             format!(
                 "{route} secret key recovery discarded 1 values across 0 environments \
                 and 1 applications, 0 notification destinations, \
-                0 DNS provider accounts, 0 GitHub Apps, 0 Tailscale Services credentials, \
+                0 DNS provider accounts, 0 GitHub Apps, 0 Tailscale Services credentials, 0 SSH repositories, \
                 and 0 Cloudflare Tunnel credentials"
             ),
         ]
@@ -1213,7 +1213,7 @@ async fn key_recovery_records_the_dns_providers_and_github_app_it_discards() {
         [format!(
             "{route} secret key recovery discarded 0 values across 0 environments \
             and 0 applications, 0 notification destinations, \
-            1 DNS provider accounts, 1 GitHub Apps, 1 Tailscale Services credentials, \
+            1 DNS provider accounts, 1 GitHub Apps, 1 Tailscale Services credentials, 0 SSH repositories, \
             and 0 Cloudflare Tunnel credentials"
         )]
     );
@@ -1221,4 +1221,41 @@ async fn key_recovery_records_the_dns_providers_and_github_app_it_discards() {
         store.dns_providers().await.expect("the store lists them"),
         []
     );
+}
+
+/// A corrupt first host must not authorize deleting a later, readable key.
+#[tokio::test]
+async fn key_recovery_checks_all_saved_ssh_repositories() {
+    let (_temp, store) = Store::temporary().await;
+    for name in ["git@a.example:a", "git@a.example:b"] {
+        let host = piqueld_core::api::SshRepository::parse(name).expect("valid host");
+        let key = crate::SshKeyPair {
+            public: "public".to_owned(),
+            private: Zeroizing::new("synthetic".to_owned()),
+        };
+        store
+            .put_ssh_repository(Daemon, &host, None, crate::SshKeyChange::Create(key))
+            .await
+            .expect("save host");
+    }
+    sqlx::query("UPDATE secret_key_verification SET ciphertext=zeroblob(length(ciphertext))")
+        .execute(&store.pool)
+        .await
+        .expect("damage verifier");
+    sqlx::query(
+        "UPDATE ssh_repositories SET ciphertext=zeroblob(length(ciphertext)) WHERE repository='git@a.example:a'",
+    )
+    .execute(&store.pool)
+    .await
+    .expect("damage first host");
+    let Err(StoreError::Secret(SecretFailure::Source(error))) =
+        store.recover_secret_key(Daemon).await
+    else {
+        panic!("recovery must refuse");
+    };
+    assert!(matches!(
+        error.key_failure(),
+        Some(crate::secrets::KeyFailure::VerifierCorrupt)
+    ));
+    assert_eq!(store.ssh_repositories().await.expect("list hosts").len(), 2);
 }

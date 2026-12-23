@@ -225,7 +225,7 @@ environments can't be promoted from one to the other. See
 ## Build from a private repository
 
 piqueld reads a private repository on GitHub through its GitHub App, or any
-private repository over SSH, with a key belonging to the daemon's user.
+private repository over SSH, with a key of its own or the daemon user's.
 
 ### Read private GitHub repositories with the GitHub App
 
@@ -246,9 +246,102 @@ the SSH key below, or anonymously.
 
 ### Read private repositories over SSH
 
-piqueld also reaches private repositories over SSH, with a key belonging to
-the daemon's user, `piqueld`. Run these commands on the host. They use
-`/var/lib/piqueld`, the user's home directory when piqueld is
+Give each repository a read-only deploy key. Repositories on the same host
+and port share the server keys you trust. Anyone who can choose a source
+and deploy an application can use the configured repository. The deploy
+key does not restrict which applications can use it.
+
+#### In the dashboard
+
+1. Open **Settings → Connections → SSH repositories → Add repository**.
+2. Enter the SSH URL you use in the application, such as
+   `git@github.com:example/notes.git`.
+3. For the first repository on a host, select **Read from host** or paste
+   the server keys. Compare the fingerprints against a trusted source such
+   as [GitHub's published fingerprints](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints)
+   and confirm the match. For another repository on the same host and
+   port, leave **Trusted host keys** blank to reuse the verified keys.
+
+   ![Add SSH repository with verified server keys](../../images/applications/ssh-host-add.png)
+
+4. Leave **Private key** empty to generate an Ed25519 key or paste an
+   OpenSSH private key without a passphrase. Select **Save**.
+5. The saved row opens to show **Keys and access**. Copy the public
+   deploy key and grant it read access to that repository. On GitHub,
+   use **Settings → Deploy keys** in the repository.
+
+   ![SSH repository with its deploy key and server fingerprints](../../images/applications/ssh-hosts.png)
+
+6. Select **Check access**. piqueld confirms whether the deploy key can
+   read the repository. Use the same URL in the application dashboard,
+   CLI or manifest.
+
+Select a repository to see its keys and actions. **Pinned** means the
+configuration file sets the deploy key. **Host keys pinned** means you
+can still change the deploy key with **Edit**. Replacing server
+keys changes trust for every managed repository on that host and port.
+**Remove** deletes only the selected deploy key. Removing the last saved
+repository on a host also clears its saved trust.
+
+#### With piquelctl
+
+```console
+piquelctl --json ssh-repositories scan github.com > github-host.json
+jq -r '.[].fingerprint' github-host.json
+```
+
+Compare the fingerprints with the server's published values before using
+the same scan to connect both repositories.
+
+```console
+jq -r '.[].key' github-host.json > github-host-keys
+piquelctl ssh-repositories set git@github.com:example/notes.git --host-keys-file github-host-keys
+piquelctl ssh-repositories set git@github.com:example/website.git
+```
+
+Grant each public key read access to its repository. Run
+`piquelctl ssh-repositories check git@github.com:example/notes.git` to
+check the first one. Use `list` to see the keys or `remove <url>` to remove one.
+
+#### In the configuration file
+
+Declare the server once and give each repository its own key file.
+
+```toml
+[[checkouts.ssh_hosts]]
+host = "github.com"
+host_keys = ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"]
+
+[[checkouts.ssh_repositories]]
+repository = "git@github.com:example/notes.git"
+private_key_file = "/run/agenix/notes-deploy-key"
+
+[[checkouts.ssh_repositories]]
+repository = "git@github.com:example/website.git"
+private_key_file = "/run/agenix/website-deploy-key"
+```
+
+On NixOS the module passes each private key as a systemd credential.
+piqueld validates the files at startup. Fix missing or invalid keys on
+the host before restarting. A configured key overrides a saved key for
+the same repository. Removing the pin restores the saved key. If removing
+a server pin leaves no saved trust, verify the host before using it again.
+
+Before choosing credentials, piqueld resolves Git URL rewrites for the
+checkout or snapshot directory. A rewrite away from a managed repository
+fails. Matching includes the SSH login, host, port and path. Use the same
+spelling for the path, including any `.git` suffix. On self-hosted servers
+a relative path can differ from an absolute one. Git treats
+`ssh://git@server/~/repo` and `git@server:~/repo` as the same remote path.
+
+Managed repositories use only their deploy key and trusted host keys.
+Other repositories retain the daemon user's SSH settings.
+
+#### Use the daemon user's SSH key
+
+For an unmanaged repository, Git uses a key belonging to the daemon's user,
+`piqueld`. Run these commands on the host. They use `/var/lib/piqueld`, the
+user's home directory when piqueld is
 [installed](../getting-started/install.md) as described.
 
 1. Create a key without a passphrase:
@@ -416,7 +509,11 @@ prints the earlier part.
 - **The build output says `Permission denied (publickey)` or `Host key
   verification failed`.** The daemon's user has no key the server accepts, or
   doesn't know the server's host key yet. Follow
-  [building from a private repository](#build-from-a-private-repository).
+  [building from a private repository](#build-from-a-private-repository). For
+  a saved SSH repository, check that its public key can read the repository and
+  that the server's keys are among its trusted host keys. **Check access**
+  in **Settings** says whether Git could list the repository, and the
+  daemon's log has Git's output.
 - **Validation fails with `git_credentials_inline`.** The repository URL is an
   HTTP or HTTPS URL with a user name or token in it, or has a password. Use an
   SSH URL, such as `git@github.com:example/notes.git`, and a key instead.

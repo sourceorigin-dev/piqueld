@@ -502,6 +502,13 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: crate::tailnet::TailnetCommand,
     },
+    /// Let Git read private repositories over SSH with a key of piqueld's
+    /// own, on hosts whose keys you trust.
+    SshRepositories {
+        /// The SSH hosts operation to run.
+        #[command(subcommand)]
+        command: crate::ssh_hosts::SshRepositoriesCommand,
+    },
     /// Inspect the build machine images build on.
     Builder {
         /// The builder operation to run.

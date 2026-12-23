@@ -140,6 +140,50 @@ Type: integer of at least 1. Optional.
 
 Pins the daemon setting `checkouts.max_bytes`, the most bytes all checkouts may take at once, as `[settings.checkouts]` would. The daemon refuses a configuration that sets both. Omit it to change it from the dashboard or with `piquelctl settings`.
 
+### `checkouts.ssh_hosts`
+
+Type: array of tables. Optional.
+
+Trusted server keys shared by repositories on the same host and port.
+
+### `checkouts.ssh_repositories`
+
+Type: array of tables. Optional.
+
+Deploy keys pinned by SSH repository URL.
+
+## `[[checkouts.ssh_hosts]]` table
+
+Server keys shared by repositories on this SSH host and port.
+
+### `checkouts.ssh_hosts[].host`
+
+Type: string. Required.
+
+Host name, optionally followed by a nonstandard port.
+
+### `checkouts.ssh_hosts[].host_keys`
+
+Type: array of strings. Required.
+
+Verified host keys, each in OpenSSH public key format.
+
+## `[[checkouts.ssh_repositories]]` table
+
+A repository pinned to a host-provided deploy key.
+
+### `checkouts.ssh_repositories[].private_key_file`
+
+Type: [credential file](#credential-file). Required.
+
+File containing an OpenSSH private key without a passphrase.
+
+### `checkouts.ssh_repositories[].repository`
+
+Type: string. Required.
+
+SSH repository URL, such as `git@github.com:example/notes.git`.
+
 ## `[dns]` table
 
 DNS provider accounts. piqueld uses them to obtain DNS-01 certificates and, where `manage_records` is set, to maintain routes' DNS records. It discovers each account's zones through the provider's API at startup and hourly; a hostname belongs to the provider with the longest matching zone.

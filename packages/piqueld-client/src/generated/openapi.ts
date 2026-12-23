@@ -3659,11 +3659,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Recovers from a lost secret master key.
+         * Recovers from a lost secret master key. Running services and route mode stay unchanged.
          * @description Discards stored and generated secrets, stored notification destinations,
-         *     stored DNS providers and Cloudflare Tunnel credentials. File destinations
-         *     keep their pending deliveries. Disconnects the GitHub App and
-         *     stored Tailscale Services OAuth client. Keeps running services and route mode.
+         *     saved SSH repositories and their private keys, stored DNS providers and Cloudflare
+         *     Tunnel credentials. Keeps pending deliveries to configured destinations.
+         *     Disconnects the GitHub App and stored Tailscale Services OAuth client.
          *     While encrypted values exist, the key must be missing, the wrong length or
          *     unable to decrypt any value (409 otherwise). An unreadable key returns 503
          *     `secret_storage_unavailable` without changes. With no values, recovery moves
@@ -3703,6 +3703,88 @@ export interface paths {
          *     the configuration file sets.
          */
         delete: operations["resetSetting"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/ssh-hosts/{host}/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reads the keys a host presents now, with their fingerprints, without
+         *     trusting them: compare each with the fingerprints the host's owner
+         *     publishes before saving it. Fails with 422 `ssh_host_check_failed` when
+         *     the host can't be reached or presents none.
+         */
+        post: operations["scanSshHost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/ssh-repositories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lists SSH repositories with public deploy keys and trusted host keys.
+         *     Needs `system:read` or `settings:manage`.
+         */
+        get: operations["sshRepositories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/ssh-repositories/{repository}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Saves a deploy key for the percent-encoded SSH repository URL. Omit
+         *     the private key to keep it or generate one. Supplying host keys
+         *     updates trust for every repository on this host and port. Omit them
+         *     to reuse existing trust. Configuration pins take precedence.
+         */
+        put: operations["putSshRepository"];
+        post?: never;
+        /** Removes the saved deploy key. A configured key stays in use. */
+        delete: operations["deleteSshRepository"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/ssh-repositories/{repository}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Checks read access with the repository's deploy key and verified server keys. Returns true on success. */
+        post: operations["checkSshRepository"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4331,7 +4413,7 @@ export interface components {
          *     new ones are added, so a client should expect codes it doesn't know.
          * @enum {string}
          */
-        ApiErrorCode: "invalid_request" | "path_invalid" | "query_invalid" | "pagination_invalid" | "build_query_invalid" | "force_invalid" | "logs_query_invalid" | "traffic_query_invalid" | "header_invalid" | "generation_invalid" | "content_type_unsupported" | "json_malformed" | "toml_malformed" | "request_body_too_large" | "request_body_unreadable" | "request_body_timeout" | "endpoint_not_found" | "method_not_allowed" | "not_found" | "request_id_conflict" | "upgrade_required" | "exec_request_missing" | "exec_request_timeout" | "application_id_invalid" | "environment_id_invalid" | "volume_id_invalid" | "preview_slot_invalid" | "destination_name_invalid" | "revision_invalid" | "source_invalid" | "release_invalid" | "promotion_invalid" | "authentication_required" | "authentication_invalid" | "authentication_busy" | "authentication_failed" | "setup_completed" | "setup_pending" | "account_conflict" | "account_lockout" | "origin_mismatch" | "browser_access_denied" | "untrusted_client" | "tailnet_unavailable" | "tailnet_binding_mismatch" | "agent_paused" | "permission_denied" | "permission_exceeded" | "credential_scoped" | "agent_required" | "oauth_request_invalid" | "token_audience_mismatch" | "reauthentication_required" | "precondition_required" | "generation_conflict" | "identity_conflict" | "repository_managed" | "application_busy" | "update_unavailable" | "update_running" | "update_request_failed" | "application_name_collision" | "application_state_conflict" | "history_expired" | "environment_required" | "environment_confirmation_required" | "environment_promoted" | "environment_not_promoted" | "promotion_source_in_use" | "promotion_source_not_ready" | "promotion_source_changed" | "secrets_unavailable" | "deployment_not_restorable" | "restore_secrets_unavailable" | "volume_name_bound" | "volume_attached" | "volume_preview" | "volume_name_undeclared" | "hostname_conflict" | "field_resource_not_found" | "field_resource_exists" | "field_incompatible" | "manifest_validation_failed" | "manifest_serialization_failed" | "plan_blocked" | "repository_unavailable" | "service_not_running" | "snapshot_unavailable" | "secret_generation_conflict" | "secret_unavailable" | "secret_missing" | "secret_key_usable" | "secret_storage_unavailable" | "secret_deleting" | "secret_access_conflict" | "secret_quota_exceeded" | "secret_referenced" | "secret_access_denied" | "secret_generation_required" | "secret_content_type" | "secret_body_invalid" | "secret_value_invalid" | "destination_url_required" | "destination_url_invalid" | "destination_application_unknown" | "delivery_not_retryable" | "dns_provider_credentials_required" | "dns_provider_credential_empty" | "dns_provider_check_failed" | "tunnel_change_failed" | "dns_provider_change_failed" | "tailnet_change_failed" | "tailnet_services_credentials_required" | "tailnet_services_credential_empty" | "tailnet_services_check_failed" | "addresses_change_failed" | "github_change_failed" | "public_address_invalid" | "acme_settings_invalid" | "acme_check_failed" | "acme_change_failed" | "integration_pinned" | "tailscale_missing" | "setup_address_not_ready" | "setup_restarting" | "setup_change_failed" | "dashboard_move_unavailable" | "github_app_connected" | "github_flow_unknown" | "github_start_failed" | "github_unavailable" | "github_webhook_hostname_missing" | "configuration_unavailable" | "server_busy" | "builder_not_configured" | "docker_unavailable" | "runtime_request_failed" | "git_build_failed" | "application_compilation_failed" | "storage_unavailable" | "schema_mismatch" | "stored_state_corrupt" | "invalid_error_response" | "service_missing" | "service_not_converged" | "task_failed" | "task_rejected" | "application_status" | "manifest_connection_ignored" | "manifest_decode_failed" | "api_version_unsupported" | "kind_unsupported" | "name_invalid" | "service_required" | "service_name_duplicate" | "volume_name_duplicate" | "service_dependency_missing" | "service_dependency_duplicate" | "service_dependency_count_excessive" | "service_dependency_cycle" | "rollout_monitor_invalid" | "rollout_start_first_writable_volume" | "rollback_without_health_check" | "replicas_out_of_range" | "image_invalid" | "git_credentials_inline" | "git_repository_invalid" | "git_transport_not_allowed" | "git_branch_invalid" | "git_commit_invalid" | "repository_path_invalid" | "sync_interval_invalid" | "environment_name_invalid" | "environment_value_invalid" | "environment_count_excessive" | "environment_value_excessive" | "build_arg_name_invalid" | "build_arg_value_invalid" | "build_arg_count_excessive" | "build_arg_value_excessive" | "build_arg_total_excessive" | "build_target_invalid" | "mount_volume_missing" | "mount_target_unsafe" | "mount_target_duplicate" | "mount_count_excessive" | "resource_limits_empty" | "cpu_limit_invalid" | "cpu_limit_excessive" | "memory_limit_invalid" | "port_invalid" | "healthcheck_path_invalid" | "healthcheck_command_invalid" | "healthcheck_interval_invalid" | "healthcheck_interval_excessive" | "healthcheck_timeout_invalid" | "healthcheck_start_period_excessive" | "healthcheck_retries_invalid" | "process_command_invalid" | "process_command_excessive" | "process_arguments_excessive" | "process_argument_invalid" | "service_count_excessive" | "volume_count_excessive" | "job_count_excessive" | "runtime_unavailable" | "routes_limit" | "route_name_duplicate" | "route_hostname_invalid" | "route_hostname_duplicate" | "route_target_invalid" | "route_service_missing" | "route_port_invalid" | "route_redirect_invalid" | "route_redirect_status_invalid" | "route_redirect_loop" | "route_visibility_invalid" | "secrets_excessive" | "secret_target_invalid" | "secret_name_duplicate" | "secret_generator_invalid" | "job_name_duplicate" | "job_service_missing" | "job_dependency_order_invalid" | "job_timeout_invalid" | "job_volume_access_invalid" | "job_setting_conflict" | "job_stops_services" | "template_invalid" | "variable_reserved" | "variable_namespace_unknown" | "variable_unknown" | "variable_undeclared" | "variable_not_allowed" | "variable_unavailable" | "variable_value_missing" | "variable_type_invalid" | "variable_name_invalid" | "variable_count_excessive" | "variable_value_excessive" | "preview_requires_repository" | "preview_limit_reached" | "setting_unknown" | "setting_unavailable" | "setting_configured" | "setting_invalid" | "preview_limits_defaulted" | "preview_replicas_capped" | "snapshot_too_large" | "snapshot_invalid" | "snapshot_base_unavailable" | "snapshot_timed_out" | "manifest_repository_required" | "environment_source_conflict" | "environment_sync_pinned" | "promotion_source_invalid" | "promotion_cycle" | "environment_declared" | "environment_unknown" | "variable_unresolved" | "secret_name_conflict" | "file_target_invalid" | "file_requires_repository" | "file_empty" | "file_too_large" | "file_count_excessive" | "file_total_excessive" | "source_unresolved" | "secret_unresolved" | "source_resolution_mismatch" | "file_unresolved" | "link_count_excessive" | "export_service_missing" | "export_duplicate" | "export_applications_empty" | "import_duplicate" | "import_unconnected" | "telemetry_receiver_duplicate" | "telemetry_receiver_replicas" | "telemetry_receiver_user" | "read_only_root_tmp_mount" | "telemetry_not_granted" | "release_incompatible" | "unowned_name_collision" | "immutable_configuration_drift" | "foreign_resource_ignored" | "service_update_failed" | "cleanup_deferred" | "image_unavailable";
+        ApiErrorCode: "invalid_request" | "path_invalid" | "query_invalid" | "pagination_invalid" | "build_query_invalid" | "force_invalid" | "logs_query_invalid" | "traffic_query_invalid" | "header_invalid" | "generation_invalid" | "content_type_unsupported" | "json_malformed" | "toml_malformed" | "request_body_too_large" | "request_body_unreadable" | "request_body_timeout" | "endpoint_not_found" | "method_not_allowed" | "not_found" | "request_id_conflict" | "upgrade_required" | "exec_request_missing" | "exec_request_timeout" | "application_id_invalid" | "environment_id_invalid" | "volume_id_invalid" | "preview_slot_invalid" | "destination_name_invalid" | "revision_invalid" | "source_invalid" | "release_invalid" | "promotion_invalid" | "authentication_required" | "authentication_invalid" | "authentication_busy" | "authentication_failed" | "setup_completed" | "setup_pending" | "account_conflict" | "account_lockout" | "origin_mismatch" | "browser_access_denied" | "untrusted_client" | "tailnet_unavailable" | "tailnet_binding_mismatch" | "agent_paused" | "permission_denied" | "permission_exceeded" | "credential_scoped" | "agent_required" | "oauth_request_invalid" | "token_audience_mismatch" | "reauthentication_required" | "precondition_required" | "generation_conflict" | "identity_conflict" | "repository_managed" | "application_busy" | "update_unavailable" | "update_running" | "update_request_failed" | "application_name_collision" | "application_state_conflict" | "history_expired" | "environment_required" | "environment_confirmation_required" | "environment_promoted" | "environment_not_promoted" | "promotion_source_in_use" | "promotion_source_not_ready" | "promotion_source_changed" | "secrets_unavailable" | "deployment_not_restorable" | "restore_secrets_unavailable" | "volume_name_bound" | "volume_attached" | "volume_preview" | "volume_name_undeclared" | "hostname_conflict" | "field_resource_not_found" | "field_resource_exists" | "field_incompatible" | "manifest_validation_failed" | "manifest_serialization_failed" | "plan_blocked" | "repository_unavailable" | "service_not_running" | "snapshot_unavailable" | "secret_generation_conflict" | "secret_unavailable" | "secret_missing" | "secret_key_usable" | "secret_storage_unavailable" | "secret_deleting" | "secret_access_conflict" | "secret_quota_exceeded" | "secret_referenced" | "secret_access_denied" | "secret_generation_required" | "secret_content_type" | "secret_body_invalid" | "secret_value_invalid" | "destination_url_required" | "destination_url_invalid" | "destination_application_unknown" | "delivery_not_retryable" | "dns_provider_credentials_required" | "dns_provider_credential_empty" | "dns_provider_check_failed" | "tunnel_change_failed" | "dns_provider_change_failed" | "tailnet_change_failed" | "tailnet_services_credentials_required" | "tailnet_services_credential_empty" | "tailnet_services_check_failed" | "ssh_host_invalid" | "ssh_host_check_failed" | "addresses_change_failed" | "github_change_failed" | "public_address_invalid" | "acme_settings_invalid" | "acme_check_failed" | "acme_change_failed" | "integration_pinned" | "tailscale_missing" | "setup_address_not_ready" | "setup_restarting" | "setup_change_failed" | "dashboard_move_unavailable" | "github_app_connected" | "github_flow_unknown" | "github_start_failed" | "github_unavailable" | "github_webhook_hostname_missing" | "configuration_unavailable" | "server_busy" | "builder_not_configured" | "docker_unavailable" | "runtime_request_failed" | "git_build_failed" | "application_compilation_failed" | "storage_unavailable" | "schema_mismatch" | "stored_state_corrupt" | "invalid_error_response" | "service_missing" | "service_not_converged" | "task_failed" | "task_rejected" | "application_status" | "manifest_connection_ignored" | "manifest_decode_failed" | "api_version_unsupported" | "kind_unsupported" | "name_invalid" | "service_required" | "service_name_duplicate" | "volume_name_duplicate" | "service_dependency_missing" | "service_dependency_duplicate" | "service_dependency_count_excessive" | "service_dependency_cycle" | "rollout_monitor_invalid" | "rollout_start_first_writable_volume" | "rollback_without_health_check" | "replicas_out_of_range" | "image_invalid" | "git_credentials_inline" | "git_repository_invalid" | "git_transport_not_allowed" | "git_branch_invalid" | "git_commit_invalid" | "repository_path_invalid" | "sync_interval_invalid" | "environment_name_invalid" | "environment_value_invalid" | "environment_count_excessive" | "environment_value_excessive" | "build_arg_name_invalid" | "build_arg_value_invalid" | "build_arg_count_excessive" | "build_arg_value_excessive" | "build_arg_total_excessive" | "build_target_invalid" | "mount_volume_missing" | "mount_target_unsafe" | "mount_target_duplicate" | "mount_count_excessive" | "resource_limits_empty" | "cpu_limit_invalid" | "cpu_limit_excessive" | "memory_limit_invalid" | "port_invalid" | "healthcheck_path_invalid" | "healthcheck_command_invalid" | "healthcheck_interval_invalid" | "healthcheck_interval_excessive" | "healthcheck_timeout_invalid" | "healthcheck_start_period_excessive" | "healthcheck_retries_invalid" | "process_command_invalid" | "process_command_excessive" | "process_arguments_excessive" | "process_argument_invalid" | "service_count_excessive" | "volume_count_excessive" | "job_count_excessive" | "runtime_unavailable" | "routes_limit" | "route_name_duplicate" | "route_hostname_invalid" | "route_hostname_duplicate" | "route_target_invalid" | "route_service_missing" | "route_port_invalid" | "route_redirect_invalid" | "route_redirect_status_invalid" | "route_redirect_loop" | "route_visibility_invalid" | "secrets_excessive" | "secret_target_invalid" | "secret_name_duplicate" | "secret_generator_invalid" | "job_name_duplicate" | "job_service_missing" | "job_dependency_order_invalid" | "job_timeout_invalid" | "job_volume_access_invalid" | "job_setting_conflict" | "job_stops_services" | "template_invalid" | "variable_reserved" | "variable_namespace_unknown" | "variable_unknown" | "variable_undeclared" | "variable_not_allowed" | "variable_unavailable" | "variable_value_missing" | "variable_type_invalid" | "variable_name_invalid" | "variable_count_excessive" | "variable_value_excessive" | "preview_requires_repository" | "preview_limit_reached" | "setting_unknown" | "setting_unavailable" | "setting_configured" | "setting_invalid" | "preview_limits_defaulted" | "preview_replicas_capped" | "snapshot_too_large" | "snapshot_invalid" | "snapshot_base_unavailable" | "snapshot_timed_out" | "manifest_repository_required" | "environment_source_conflict" | "environment_sync_pinned" | "promotion_source_invalid" | "promotion_cycle" | "environment_declared" | "environment_unknown" | "variable_unresolved" | "secret_name_conflict" | "file_target_invalid" | "file_requires_repository" | "file_empty" | "file_too_large" | "file_count_excessive" | "file_total_excessive" | "source_unresolved" | "secret_unresolved" | "source_resolution_mismatch" | "file_unresolved" | "link_count_excessive" | "export_service_missing" | "export_duplicate" | "export_applications_empty" | "import_duplicate" | "import_unconnected" | "telemetry_receiver_duplicate" | "telemetry_receiver_replicas" | "telemetry_receiver_user" | "read_only_root_tmp_mount" | "telemetry_not_granted" | "release_incompatible" | "unowned_name_collision" | "immutable_configuration_drift" | "foreign_resource_ignored" | "service_update_failed" | "cleanup_deferred" | "image_unavailable";
         /**
          * @description Stable internal application identity. It is assigned by persistence and is not
          *     derived from editable application metadata. An application owns the shared
@@ -7646,6 +7728,11 @@ export interface components {
                 deleted_dns_providers?: number;
                 /**
                  * Format: int64
+                 * @description Saved SSH repositories deleted with their encrypted private keys.
+                 */
+                deleted_ssh_repositories?: number;
+                /**
+                 * Format: int64
                  * @description Stored and generated versions discarded; already unavailable versions
                  *     are excluded.
                  */
@@ -7812,6 +7899,36 @@ export interface components {
                 routes?: components["schemas"]["SetupRoutes"];
                 /** @description Status of piqueld's tailnet node, including its login URL while waiting. */
                 tailnet: components["schemas"]["TailnetStatus"];
+            };
+        };
+        /** @description Successful API response envelope. */
+        Envelope_SshRepositoryView: {
+            /**
+             * @description A repository Git reads over SSH, the public key piqueld signs in
+             *     with and the host keys it trusts there. Never holds the private key.
+             */
+            data: {
+                /** @description The host keys Git trusts on this host; any other is refused. */
+                host_keys: components["schemas"]["HostKey"][];
+                /**
+                 * @description Whether the configuration file's repository takes the place of one saved
+                 *     through the API.
+                 */
+                overrides_stored?: boolean;
+                /**
+                 * @description The public key to grant read access, such as a deploy key:
+                 *     `ssh-ed25519 AAAA… piqueld`.
+                 */
+                public_key: string;
+                /** @description The repository this key reads. */
+                repository: string;
+                /**
+                 * @description `configured` while the configuration file sets this repository, else
+                 *     `changed`.
+                 */
+                source: components["schemas"]["SettingSource"];
+                /** @description Whether the configuration file sets the shared server keys. */
+                trust_configured: boolean;
             };
         };
         /** @description Successful API response envelope. */
@@ -8133,6 +8250,15 @@ export interface components {
             }[];
         };
         /** @description Successful API response envelope. */
+        Envelope_Vec_HostKey: {
+            data: {
+                /** @description `SHA256:<base64>`. */
+                fingerprint: string;
+                /** @description The key, `<type> <base64>`. */
+                key: components["schemas"]["SshHostKey"];
+            }[];
+        };
+        /** @description Successful API response envelope. */
         Envelope_Vec_NotificationDestination: {
             data: {
                 /**
@@ -8213,6 +8339,32 @@ export interface components {
                  * @description Last update time in Unix milliseconds.
                  */
                 updated_at_ms: number;
+            }[];
+        };
+        /** @description Successful API response envelope. */
+        Envelope_Vec_SshRepositoryView: {
+            data: {
+                /** @description The host keys Git trusts on this host; any other is refused. */
+                host_keys: components["schemas"]["HostKey"][];
+                /**
+                 * @description Whether the configuration file's repository takes the place of one saved
+                 *     through the API.
+                 */
+                overrides_stored?: boolean;
+                /**
+                 * @description The public key to grant read access, such as a deploy key:
+                 *     `ssh-ed25519 AAAA… piqueld`.
+                 */
+                public_key: string;
+                /** @description The repository this key reads. */
+                repository: string;
+                /**
+                 * @description `configured` while the configuration file sets this repository, else
+                 *     `changed`.
+                 */
+                source: components["schemas"]["SettingSource"];
+                /** @description Whether the configuration file sets the shared server keys. */
+                trust_configured: boolean;
             }[];
         };
         /** @description Successful API response envelope. */
@@ -9114,6 +9266,16 @@ export interface components {
             };
             /** @description Every daemon setting, in sections, with its effective value. */
             settings?: components["schemas"]["Setting"][];
+        };
+        /**
+         * @description A host's public key and its SHA-256 fingerprint, as `ssh-keygen -l`
+         *     shows it, to compare with the one the server publishes.
+         */
+        HostKey: {
+            /** @description `SHA256:<base64>`. */
+            fingerprint: string;
+            /** @description The key, `<type> <base64>`. */
+            key: components["schemas"]["SshHostKey"];
         };
         /**
          * @description The host operator: root or the daemon's own Unix user, identified by the
@@ -11115,6 +11277,11 @@ export interface components {
             deleted_dns_providers?: number;
             /**
              * Format: int64
+             * @description Saved SSH repositories deleted with their encrypted private keys.
+             */
+            deleted_ssh_repositories?: number;
+            /**
+             * Format: int64
              * @description Stored and generated versions discarded; already unavailable versions
              *     are excluded.
              */
@@ -11717,6 +11884,55 @@ export interface components {
         SourceValue: {
             /** @description New value; null explicitly clears an optional setting. */
             value: components["schemas"]["Source"];
+        };
+        /**
+         * @description A public SSH host key as a `known_hosts` file holds it after the host
+         *     names, `<type> <base64>`, such as `ssh-ed25519 AAAAC3Nza…`, without a
+         *     comment.
+         */
+        SshHostKey: string;
+        /**
+         * @description What `PUT /api/v1/system/ssh-repositories/{repository}` takes: the host keys to trust
+         *     and, optionally, the private key to sign in with.
+         */
+        SshRepositoryRequest: {
+            /**
+             * @description The host keys to trust, `<type> <base64>`, shared by host. Check each
+             *     fingerprint with the server's published ones first. Omit to reuse shared trust.
+             */
+            host_keys?: components["schemas"]["SshHostKey"][] | null;
+            /**
+             * @description An OpenSSH private key without a passphrase. Omit it to keep the
+             *     saved key, or, for a new repository, to have piqueld generate one.
+             */
+            private_key?: string | null;
+        };
+        /**
+         * @description A repository Git reads over SSH, the public key piqueld signs in
+         *     with and the host keys it trusts there. Never holds the private key.
+         */
+        SshRepositoryView: {
+            /** @description The host keys Git trusts on this host; any other is refused. */
+            host_keys: components["schemas"]["HostKey"][];
+            /**
+             * @description Whether the configuration file's repository takes the place of one saved
+             *     through the API.
+             */
+            overrides_stored?: boolean;
+            /**
+             * @description The public key to grant read access, such as a deploy key:
+             *     `ssh-ed25519 AAAA… piqueld`.
+             */
+            public_key: string;
+            /** @description The repository this key reads. */
+            repository: string;
+            /**
+             * @description `configured` while the configuration file sets this repository, else
+             *     `changed`.
+             */
+            source: components["schemas"]["SettingSource"];
+            /** @description Whether the configuration file sets the shared server keys. */
+            trust_configured: boolean;
         };
         /** @description One step of an operation. */
         Step: components["schemas"]["StepKey"] & {
@@ -29956,6 +30172,311 @@ export interface operations {
             };
             /** @description Structured, sanitized error */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    scanSshHost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_Vec_HostKey"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sshRepositories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_Vec_SshRepositoryView"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    putSshRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repository: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SshRepositoryRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_SshRepositoryView"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request body stopped arriving */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    deleteSshRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repository: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_bool"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    checkSshRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repository: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_bool"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

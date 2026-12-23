@@ -76,6 +76,8 @@ export const routes = {
   checkGithubApp: { method: "get", path: "/api/v1/github/check" },
   /** `POST /api/v1/system/public-dns/addresses/check` */
   checkPublicAddresses: { method: "post", path: "/api/v1/system/public-dns/addresses/check" },
+  /** `POST /api/v1/system/ssh-repositories/{repository}/check` */
+  checkSshRepository: { method: "post", path: "/api/v1/system/ssh-repositories/{repository}/check" },
   /** `POST /api/v1/system/addresses/webhook/check` */
   checkWebhookHostname: { method: "post", path: "/api/v1/system/addresses/webhook/check" },
   /** `POST /api/v1/github/app` */
@@ -104,6 +106,8 @@ export const routes = {
   deleteNotificationDestination: { method: "delete", path: "/api/v1/notifications/destinations/{name}" },
   /** `DELETE /api/v1/previews/{id}` */
   deletePreview: { method: "delete", path: "/api/v1/previews/{id}" },
+  /** `DELETE /api/v1/system/ssh-repositories/{repository}` */
+  deleteSshRepository: { method: "delete", path: "/api/v1/system/ssh-repositories/{repository}" },
   /** `DELETE /api/v1/system/tailnet-services` */
   deleteTailnetServices: { method: "delete", path: "/api/v1/system/tailnet-services" },
   /** `DELETE /api/v1/volumes/{volume}` */
@@ -214,6 +218,8 @@ export const routes = {
   putNotificationDestination: { method: "put", path: "/api/v1/notifications/destinations/{name}" },
   /** `PUT /api/v1/system/settings/{key}` */
   putSetting: { method: "put", path: "/api/v1/system/settings/{key}" },
+  /** `PUT /api/v1/system/ssh-repositories/{repository}` */
+  putSshRepository: { method: "put", path: "/api/v1/system/ssh-repositories/{repository}" },
   /** `PUT /api/v1/system/tailnet-services` */
   putTailnetServices: { method: "put", path: "/api/v1/system/tailnet-services" },
   /** `POST /api/v1/environments/{id}/reconcile` */
@@ -256,6 +262,8 @@ export const routes = {
   retryNotificationDelivery: { method: "post", path: "/api/v1/notifications/deliveries/{id}/retry" },
   /** `POST /api/v1/system/updates/rollback` */
   rollbackUpdate: { method: "post", path: "/api/v1/system/updates/rollback" },
+  /** `POST /api/v1/system/ssh-hosts/{host}/scan` */
+  scanSshHost: { method: "post", path: "/api/v1/system/ssh-hosts/{host}/scan" },
   /** `PUT /api/v1/system/acme` */
   setAcmeAccount: { method: "put", path: "/api/v1/system/acme" },
   /** `PUT /api/v1/applications/{id}/exports` */
@@ -396,6 +404,8 @@ export const routes = {
   setupStatus: { method: "get", path: "/api/v1/setup" },
   /** `GET /api/v1/setup/tunnel/accounts/{provider}` */
   setupTunnelAccounts: { method: "get", path: "/api/v1/setup/tunnel/accounts/{provider}" },
+  /** `GET /api/v1/system/ssh-repositories` */
+  sshRepositories: { method: "get", path: "/api/v1/system/ssh-repositories" },
   /** `POST /api/v1/environments/{id}/start` */
   startEnvironment: { method: "post", path: "/api/v1/environments/{id}/start" },
   /** `POST /api/v1/github/app/form` */

@@ -167,6 +167,22 @@
             "integer",
             "null"
           ]
+        },
+        "ssh_hosts": {
+          "default": [],
+          "description": "Trusted server keys shared by repositories on the same host and port.",
+          "items": {
+            "$ref": "#/definitions/SshHostConfig"
+          },
+          "type": "array"
+        },
+        "ssh_repositories": {
+          "default": [],
+          "description": "Deploy keys pinned by SSH repository URL.",
+          "items": {
+            "$ref": "#/definitions/SshRepositoryConfig"
+          },
+          "type": "array"
         }
       },
       "type": "object"
@@ -827,6 +843,48 @@
           "type": "integer"
         }
       },
+      "type": "object"
+    },
+    "SshHostConfig": {
+      "additionalProperties": false,
+      "description": "Server keys shared by repositories on this SSH host and port.",
+      "properties": {
+        "host": {
+          "description": "Host name, optionally followed by a nonstandard port.",
+          "type": "string"
+        },
+        "host_keys": {
+          "description": "Verified host keys, each in OpenSSH public key format.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "host",
+        "host_keys"
+      ],
+      "type": "object"
+    },
+    "SshRepositoryConfig": {
+      "additionalProperties": false,
+      "description": "A repository pinned to a host-provided deploy key.",
+      "properties": {
+        "private_key_file": {
+          "$ref": "#/definitions/CredentialFile",
+          "description": "File containing an OpenSSH private key without a passphrase."
+        },
+        "repository": {
+          "description": "SSH repository URL, such as `git@github.com:example/notes.git`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repository",
+        "private_key_file"
+      ],
       "type": "object"
     },
     "TailnetServicesConfig": {

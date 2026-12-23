@@ -21,6 +21,10 @@ pub use piqueld_core::api::{
     TunnelStatus, UpdateAction, UpdateRun, UpdateRunPhase, UpdateRunState, UpdateStatus,
     WebhookHostnameRequest,
 };
+pub use piqueld_core::api::{
+    HostKey, SshHost, SshHostError, SshHostKey, SshHostKeyError, SshRepository,
+    SshRepositoryRequest, SshRepositoryView,
+};
 
 use crate::{
     Client, ClientError,
@@ -209,6 +213,73 @@ impl Client {
     /// Returns [`ClientError`] when transport, absence, decoding, or API response handling fails.
     pub async fn delete_tailnet_services(&self) -> Result<TailnetServicesIntegration, ClientError> {
         self.generated.delete_tailnet_services().data().await
+    }
+
+    /// Lists SSH repositories and their deploy keys, the
+    /// configuration file's first, with their public keys and trusted host
+    /// keys.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, decoding, or
+    /// API response handling fails.
+    pub async fn ssh_repositories(&self) -> Result<Vec<SshRepositoryView>, ClientError> {
+        self.generated.ssh_repositories().data().await
+    }
+
+    /// Saves the repository with optional shared server keys and the
+    /// private key it signs in with; without one, the saved key is kept or
+    /// a new one generated.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, validation, a configuration
+    /// file pin, decoding, or API response handling fails.
+    pub async fn put_ssh_repository(
+        &self,
+        host: &SshRepository,
+        request: &SshRepositoryRequest,
+    ) -> Result<SshRepositoryView, ClientError> {
+        self.generated
+            .put_ssh_repository(host.as_str(), request)
+            .data()
+            .await
+    }
+
+    /// Removes the saved repository key.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, absence, or API response
+    /// handling fails.
+    pub async fn delete_ssh_repository(&self, host: &SshRepository) -> Result<(), ClientError> {
+        self.generated
+            .delete_ssh_repository(host.as_str())
+            .payload()
+            .await
+            .map(|_| ())
+    }
+
+    /// The keys `host` presents now, with their fingerprints, without
+    /// trusting them.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, an unreachable host, or API
+    /// response handling fails.
+    pub async fn scan_ssh_host(&self, host: &SshHost) -> Result<Vec<HostKey>, ClientError> {
+        self.generated.scan_ssh_host(host.as_str()).data().await
+    }
+
+    /// Checks the repository with its own deploy key.
+    ///
+    /// # Errors
+    /// Returns the transport, authorization or Git failure.
+    pub async fn check_ssh_repository(
+        &self,
+        repository: &SshRepository,
+    ) -> Result<(), ClientError> {
+        self.generated
+            .check_ssh_repository(repository.as_str())
+            .payload()
+            .await
+            .map(|_| ())
     }
 
     /// Reports the addresses piqueld serves itself at: the dashboard's

@@ -221,6 +221,7 @@ credential, required while the tunnel is enabled), `ingress.webhook_hostname`,
 `ingress.mcp_hostname`,
 `dns.providers`, `notifications.destinations`,
 `checkouts.max_bytes`,
+`checkouts.ssh_hosts`, `checkouts.ssh_repositories` (each `private_key_file` a systemd credential),
 `telemetry.endpoint`, `telemetry.headers_file` (a systemd credential), and
 `telemetry.containers`, with the daemon's defaults. Unknown settings are
 rejected; [daemon settings](daemon-settings.md) go in `daemonSettings`, as
@@ -298,10 +299,28 @@ services.piqueld.settings = {
 };
 ```
 
+[SSH repositories](../applications/git-builds.md#read-private-repositories-over-ssh)
+share server trust. Each receives its own deploy key.
+
+```nix
+services.piqueld.settings.checkouts.ssh_hosts = [
+  {
+    host = "github.com";
+    host_keys = [ "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" ];
+  }
+];
+services.piqueld.settings.checkouts.ssh_repositories = [
+  {
+    repository = "git@github.com:example/notes.git";
+    private_key_file = config.age.secrets.notes-deploy-key.path;
+  }
+];
+```
+
 Settings enter the world-readable Nix store, so credentials are only accepted
 as `_file` settings taking a host path, such as an agenix or sops-nix secret:
-the Tailscale auth key as `auth_key_file`, and DNS provider credentials as
-their `_file` settings. The module passes every `_file` path to systemd
+the Tailscale auth key as `auth_key_file`, DNS provider credentials as
+their `_file` settings, and SSH deploy keys as `private_key_file`. The module passes every `_file` path to systemd
 `LoadCredential=`: systemd reads the file as root and hands the service a
 private copy, so the secret can stay root-only. Restart piqueld after a secret
 changes.

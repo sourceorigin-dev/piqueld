@@ -10,6 +10,7 @@ pub mod dns;
 mod listeners;
 mod notifications;
 pub mod runtime_dir;
+mod ssh_hosts;
 pub mod tailscale;
 mod telemetry;
 mod tunnel;
@@ -20,6 +21,7 @@ use credential::Resolution;
 pub use credential::{Credential, CredentialError, CredentialFile};
 pub use listeners::ListenError;
 pub use notifications::{DestinationConfig, NotificationsConfig};
+pub use ssh_hosts::{SshHostConfig, SshRepositoryConfig};
 pub use telemetry::{Headers, HeadersError, OtlpEndpoint, TelemetryConfig};
 pub use tunnel::{TunnelConfig, TunnelConfigError, TunnelCredentials};
 
@@ -317,6 +319,7 @@ impl DaemonConfig {
     fn validate(&self) -> Result<(), ConfigError> {
         self.telemetry.validate()?;
         self.notifications.validate()?;
+        self.checkouts.validate_ssh()?;
         self.settings
             .check(&self.requirements())
             .map_err(|error| ConfigError::Invalid(format!("[settings]: {error}")))?;
@@ -887,6 +890,12 @@ pub struct CheckoutsConfig {
     /// from the dashboard or with `piquelctl settings`.
     #[schema(value_type = Option<u64>, minimum = 1)]
     pub max_bytes: Option<std::num::NonZeroU64>,
+    /// Deploy keys pinned by SSH repository URL.
+    #[schema(default = json!([]))]
+    pub ssh_repositories: Vec<SshRepositoryConfig>,
+    /// Trusted server keys shared by repositories on the same host and port.
+    #[schema(default = json!([]))]
+    pub ssh_hosts: Vec<SshHostConfig>,
 }
 
 /// Rejects relative paths, naming the offending setting in the error.

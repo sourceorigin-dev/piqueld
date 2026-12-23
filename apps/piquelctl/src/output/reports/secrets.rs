@@ -99,6 +99,12 @@ report!(piqueld_client::SecretKeyRecovery, self, out, {
             self.deleted_dns_providers
         ))?;
     }
+    if self.deleted_ssh_repositories > 0 {
+        out.line(format_args!(
+            "Deleted {} saved SSH repositories with their private keys. Add those repositories again.",
+            self.deleted_ssh_repositories
+        ))?;
+    }
     if self.disconnected_github_app {
         out.line(
             "The GitHub App was disconnected with its private key; delete it on GitHub, then connect a new one.",

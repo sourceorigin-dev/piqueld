@@ -81,6 +81,9 @@ let
   dnsCredential = index: setting: "dns-${toString index}-${lib.removeSuffix "_file" setting}";
   destinations = cfg.settings.notifications.destinations;
   destinationCredential = destination: "notification-${destination.name}";
+  sshHosts = cfg.settings.checkouts.ssh_hosts;
+  sshRepositories = cfg.settings.checkouts.ssh_repositories;
+  sshHostCredential = index: "ssh-repo-${toString index}";
   generatedConfiguration = (pkgs.formats.toml { }).generate "piqueld.toml" (
     lib.foldl' lib.recursiveUpdate (withoutNulls (removeAttrs cfg.settings [ "notifications" ])) (
       [
@@ -99,6 +102,9 @@ let
               provider // lib.mapAttrs (setting: _: dnsCredential index setting) (dnsFiles provider)
             )
           ) providers;
+          checkouts.ssh_repositories = lib.imap0 (
+            index: host: host // { private_key_file = sshHostCredential index; }
+          ) sshRepositories;
         }
       ]
       ++ map (credential: lib.setAttrByPath credential.setting credential.name) settingCredentials
@@ -439,6 +445,45 @@ in
               default = [ ];
               description = "Notification destinations. Each pins the destination of its name: the dashboard and piquelctl can't change it, and one of that name saved through them is kept, unused, until this list no longer declares it.";
             };
+            checkouts.ssh_hosts = lib.mkOption {
+              type = lib.types.listOf (
+                lib.types.submodule {
+                  options = {
+                    host = lib.mkOption {
+                      type = lib.types.strMatching "[a-z0-9.-]+(:[1-9][0-9]*)?";
+                      example = "github.com";
+                      description = "Host Git reaches repositories on over SSH, with `:port` for another port than 22.";
+                    };
+                    host_keys = lib.mkOption {
+                      type = lib.types.nonEmptyListOf lib.types.str;
+                      example = [ "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" ];
+                      description = "Host keys Git trusts on the host, `<type> <base64>` as `ssh-keyscan` prints them after the host name. Compare their fingerprints with the ones the host publishes.";
+                    };
+                  };
+                }
+              );
+              default = [ ];
+              description = "Verified server keys shared by repositories on each SSH host and port.";
+            };
+            checkouts.ssh_repositories = lib.mkOption {
+              type = lib.types.listOf (
+                lib.types.submodule {
+                  options = {
+                    repository = lib.mkOption {
+                      type = lib.types.str;
+                      example = "git@github.com:example/notes.git";
+                      description = "SSH repository URL on a host listed in checkouts.ssh_hosts.";
+                    };
+                    private_key_file = lib.mkOption {
+                      type = absolutePath;
+                      description = "Host file with the repository's OpenSSH deploy key without a passphrase, passed as a systemd credential.";
+                    };
+                  };
+                }
+              );
+              default = [ ];
+              description = "Deploy keys pinned per repository. Removing a pin restores any saved deploy key.";
+            };
             checkouts.max_bytes = lib.mkOption {
               type = lib.types.nullOr lib.types.ints.positive;
               default = null;
@@ -487,6 +532,14 @@ in
   };
   config = lib.mkIf cfg.enable {
     assertions = [
+      {
+        assertion = lib.allUnique (map (entry: entry.repository) sshRepositories);
+        message = "services.piqueld.settings.checkouts.ssh_repositories: each repository may appear once";
+      }
+      {
+        assertion = lib.allUnique (map (entry: entry.host) sshHosts);
+        message = "services.piqueld.settings.checkouts.ssh_hosts: each host may appear once";
+      }
       {
         assertion = lib.allUnique (map (destination: destination.name) destinations);
         message = "services.piqueld.settings.notifications.destinations: each name may appear once";
@@ -617,7 +670,8 @@ in
               lib.mapAttrsToList (setting: path: "${dnsCredential index setting}:${path}") (dnsFiles provider)
             ) providers
           )
-          ++ map (destination: "${destinationCredential destination}:${destination.url_file}") destinations;
+          ++ map (destination: "${destinationCredential destination}:${destination.url_file}") destinations
+          ++ lib.imap0 (index: host: "${sshHostCredential index}:${host.private_key_file}") sshRepositories;
         User = "piqueld";
         Group = "piqueld";
         SupplementaryGroups = [ "docker" ];

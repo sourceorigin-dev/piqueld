@@ -3526,6 +3526,98 @@
         font-size: 12px;
     }
 
+    .ssh-repositories {
+        width: 100%;
+        min-width: 0;
+        grid-template-columns: minmax(0, 1fr);
+        border-top: 1px solid var(--line);
+    }
+
+    .ssh-summary {
+        flex-wrap: nowrap;
+        gap: 12px;
+        padding: 12px 8px;
+        overflow-wrap: anywhere;
+    }
+
+    .ssh-summary > .icon,
+    .ssh-summary[aria-expanded="true"] .chevron {
+        color: var(--accent);
+    }
+
+    .ssh-summary strong {
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    .ssh-url {
+        display: block;
+        margin-top: 2px;
+        font: 12px/1.5 var(--font-mono);
+        color: var(--muted);
+    }
+
+    .ssh-summary[aria-expanded="true"] {
+        background: var(--surface-muted);
+        border-radius: var(--radius) var(--radius) 0 0;
+    }
+
+    .ssh-details {
+        padding: 14px 16px 16px 36px;
+        background: var(--rail);
+        font-size: 13px;
+    }
+
+    .ssh-details h4 {
+        font-size: 13px;
+    }
+
+    .ssh-details code {
+        background: none;
+        padding: 0;
+        user-select: all;
+    }
+
+    .ssh-fingerprints li {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 12px;
+        color: var(--muted);
+    }
+
+    .ssh-fingerprints span {
+        min-width: 150px;
+    }
+
+    .ssh-details .btn-group,
+    .ssh-details code + h4 {
+        margin-top: 8px;
+    }
+
+    @media (max-width: 680px) {
+        .ssh-summary {
+            gap: 6px;
+            padding-inline: 4px;
+        }
+
+        .ssh-url {
+            text-wrap: balance;
+        }
+
+        .ssh-summary > .icon,
+        .ssh-summary .meta {
+            display: none;
+        }
+
+        .ssh-summary .chevron {
+            margin-left: auto;
+        }
+
+        .ssh-details {
+            padding: 12px;
+        }
+    }
+
     /* External integrations, such as the GitHub App card. */
     .card > header.integration-head {
         align-items: center;

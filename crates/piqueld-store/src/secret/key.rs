@@ -2,6 +2,7 @@
 use super::{Envelope, SecretCipher, SecretOwner, Store, StoreError};
 use crate::SecretFailure;
 use crate::secrets::{KeyFailure, SecretError};
+use futures_util::TryStreamExt;
 use piqueld_core::api::{CheckState, SecretKeyRecovery, SystemCheck, SystemCheckId};
 use piqueld_core::{ErrorChain as _, EventKind};
 use sqlx::SqliteConnection;
@@ -224,7 +225,6 @@ impl Store {
         tx: &mut SqliteConnection,
         cipher: Option<&SecretCipher>,
     ) -> Result<Ciphertext, StoreError> {
-        use futures_util::TryStreamExt;
         use piqueld_core::{ApplicationId, EnvironmentId};
         let mut rows = sqlx::query!(
             r#"SELECT 'environment' AS "kind!: String",environment_id AS "owner!",name AS "name!",generation AS "generation!",nonce AS "nonce!",ciphertext AS "ciphertext!" FROM secret_versions WHERE available=1
@@ -264,6 +264,7 @@ impl Store {
             Self::probe_dns_providers_on(tx, cipher).await?,
             Self::probe_github_app_on(tx, cipher).await?,
             Self::probe_tailnet_services_api_on(tx, cipher).await?,
+            Self::probe_ssh_hosts_on(tx, cipher).await?,
             Self::probe_tunnel_on(tx, cipher).await?,
         ] {
             match extra {
@@ -342,6 +343,40 @@ impl Store {
         }
     }
 
+    /// Probes a saved SSH repository's key when the table exists, so backups that
+    /// predate migration 0037 still verify their key.
+    async fn probe_ssh_hosts_on(
+        tx: &mut SqliteConnection,
+        cipher: Option<&SecretCipher>,
+    ) -> Result<Ciphertext, StoreError> {
+        let exists = sqlx::query_scalar!(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='ssh_repositories')"
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
+        if exists == 0 {
+            return Ok(Ciphertext::None);
+        }
+        let mut rows =
+            sqlx::query!("SELECT id,nonce,ciphertext FROM ssh_repositories").fetch(&mut *tx);
+        let mut probed = Ciphertext::None;
+        while let Some(row) = rows.try_next().await.map_err(StoreError::database)? {
+            let Some(cipher) = cipher else {
+                return Ok(Ciphertext::Undecryptable);
+            };
+            let envelope = Envelope {
+                nonce: row.nonce,
+                ciphertext: row.ciphertext,
+            };
+            if Store::ssh_host_opens(cipher, &row.id, &envelope) {
+                return Ok(Ciphertext::Decrypts);
+            }
+            probed = Ciphertext::Undecryptable;
+        }
+        Ok(probed)
+    }
+
     /// Probes `github_app` when the table exists, so pre-migration backups
     /// and older snapshots that predate migration 0016 still verify their key.
     async fn probe_github_app_on(
@@ -387,7 +422,6 @@ impl Store {
         tx: &mut SqliteConnection,
         cipher: Option<&SecretCipher>,
     ) -> Result<Ciphertext, StoreError> {
-        use futures_util::TryStreamExt;
         let exists = sqlx::query_scalar!(
             "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='dns_providers')"
         )
@@ -540,6 +574,15 @@ impl Store {
             .await
             .map_err(StoreError::database)?
             .rows_affected();
+        let ssh_hosts = sqlx::query!("DELETE FROM ssh_repositories")
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::database)?
+            .rows_affected();
+        sqlx::query!("DELETE FROM ssh_hosts")
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::database)?;
         let disconnected_tunnel = sqlx::query!(
             "UPDATE cloudflare_tunnel SET nonce=NULL,ciphertext=NULL WHERE nonce IS NOT NULL"
         )
@@ -554,7 +597,7 @@ impl Store {
             .map_err(StoreError::database)?;
         let discarded = usage.versions + stored.versions;
         let counts = format!(
-            "{discarded} values across {} environments and {} applications, {destinations} notification destinations, {dns_providers} DNS provider accounts, {github_apps} GitHub Apps, {tailnet_services_api} Tailscale Services credentials, and {} Cloudflare Tunnel credentials",
+            "{discarded} values across {} environments and {} applications, {destinations} notification destinations, {dns_providers} DNS provider accounts, {github_apps} GitHub Apps, {tailnet_services_api} Tailscale Services credentials, {ssh_hosts} SSH repositories, and {} Cloudflare Tunnel credentials",
             usage.environments,
             stored.applications,
             u8::from(disconnected_tunnel)
@@ -576,6 +619,7 @@ impl Store {
             affected_secrets: usage.secrets + stored.secrets,
             discarded_versions: discarded,
             deleted_destinations: destinations,
+            deleted_ssh_repositories: i64::try_from(ssh_hosts).map_err(StoreError::corrupt)?,
             deleted_dns_providers: i64::try_from(dns_providers).map_err(StoreError::corrupt)?,
             disconnected_github_app: github_apps > 0,
             disconnected_tailnet_services: tailnet_services_api > 0,

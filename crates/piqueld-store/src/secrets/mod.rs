@@ -92,6 +92,8 @@ pub(crate) enum SecretOwner<'a> {
     GithubApp,
     /// The Tailscale Services API OAuth client secret.
     TailnetServicesApi,
+    /// The SSH deploy key, by canonical repository identifier.
+    SshRepository(&'a str),
 }
 
 impl<'a> SecretOwner<'a> {
@@ -106,6 +108,7 @@ impl<'a> SecretOwner<'a> {
             Self::CloudflareTunnel(id) => ("piqueld-cloudflare-tunnel-v1", id),
             Self::GithubApp => ("piqueld-github-app-v1", "github"),
             Self::TailnetServicesApi => ("piqueld-tailnet-services-api-v1", "tailnet-services"),
+            Self::SshRepository(host) => ("piqueld-ssh-repository-v1", host),
         }
     }
 }

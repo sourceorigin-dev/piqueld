@@ -128,6 +128,11 @@ when the complete normalized manifest is needed.
 | DELETE | `/api/v1/system/tailnet` | Stop the node and keep its login (`settings:manage`). 404 when it isn't connected, 409 `integration_pinned` while `[tailscale]` is set |
 | GET | `/api/v1/system/tailnet-services` | The [Tailscale Services](../networking/private-routes.md#use-a-tailscale-service-instead-of-a-domain) OAuth integration (`system:read` or `settings:manage`): `configured`, `source` (`default`, `changed` or `configured`), `stored`, `oauth_client_id`, optional `tag`, live `status` and pending apps-node `login_url` (`settings:manage` only) |
 | PUT | `/api/v1/system/tailnet-services` | Store or update Tailscale Services OAuth credentials `{"oauth_client_id": "…", "oauth_client_secret": "…", "tag": "tag:piqueld"}`, verified against Tailscale and applied at once (`settings:manage`). Omitting `oauth_client_secret` keeps the stored secret on updates. 400 `tailnet_services_credentials_required` or `tailnet_services_credential_empty`, 409 `integration_pinned` while `[ingress.private.services]` is set, 422 `tailnet_services_check_failed` when Tailscale refuses them |
+| GET | `/api/v1/system/ssh-repositories` | [SSH repositories](../applications/git-builds.md#read-private-repositories-over-ssh), public deploy keys, shared host fingerprints and configuration pins (`system:read` or `settings:manage`) |
+| PUT | `/api/v1/system/ssh-repositories/{repository}` | Save a deploy key for the percent-encoded SSH URL (`settings:manage`). Omit `private_key` to keep or generate one. Supply `host_keys` to set trust for the entire server, or omit to reuse trust. Pinned changes return 409 |
+| DELETE | `/api/v1/system/ssh-repositories/{repository}` | Delete the saved deploy key. A configured key stays active (`settings:manage`) |
+| POST | `/api/v1/system/ssh-hosts/{host}/scan` | Read server keys and fingerprints without trusting them (`settings:manage`) |
+| POST | `/api/v1/system/ssh-repositories/{repository}/check` | Check read access with the repository's deploy key (`settings:manage`). Returns `{"data":true}` on success, 404 for an unmanaged repository or 422 if Git fails |
 | DELETE | `/api/v1/system/tailnet-services` | Remove the stored Tailscale Services OAuth credentials at once; existing Services stay in Tailscale (`settings:manage`). Works while `[ingress.private.services]` pins credentials. 404 when none are stored |
 | GET | `/api/v1/system/tunnel` | Public traffic switch and mode, and [Cloudflare Tunnel](../networking/cloudflare.md#serve-public-routes-through-a-cloudflare-tunnel) selection, connection state and owner, without credentials (`system:read` or `settings:manage`) |
 | GET | `/api/v1/system/tunnel/accounts/{provider}` | Cloudflare accounts owning zones visible to this stored DNS provider (`settings:manage`). Creating a tunnel also needs Cloudflare Tunnel Edit on the chosen account. |
@@ -1179,7 +1184,7 @@ discarding stored and generated values for **all applications and
 environments**. A key is lost, and recovered, only when something is
 encrypted (the database's key verifier, a stored or generated value, a
 notification destination's URL, a stored DNS provider account's credentials,
-the Tailscale Services OAuth secret or the GitHub App's private key) and `secrets.key` is missing, does not hold exactly 32 bytes,
+the Tailscale Services OAuth secret, a saved SSH repository's key or the GitHub App's private key) and `secrets.key` is missing, does not hold exactly 32 bytes,
 or decrypts none of it. It returns 409 `secret_key_usable` while the key
 decrypts the verifier, when there is no verifier but the key decrypts a
 stored value or the GitHub App's key, or when nothing is encrypted and the key file
@@ -1193,7 +1198,7 @@ error or a key file that is not private to the daemon user (fix the host and
 retry the request that failed). Discarded versions are
 marked unavailable; metadata, running Docker services and their secrets are
 preserved. Recreate the stored [notification destinations](../operations/notifications.md)
-and DNS provider accounts that recovery deletes. Entries declared in the
+and the SSH repositories and DNS provider accounts that recovery deletes. Entries declared in the
 configuration file stay active. The [GitHub App](../applications/github.md) is
 disconnected. Recovery also removes the stored Tailscale Services OAuth client.
 Reconnect both as needed. Recovery removes stored Cloudflare Tunnel credentials
@@ -1203,7 +1208,8 @@ explicit new deployment is required to adopt them; that deployment also generate
 new values for discarded generated secrets it mounts. Deployments that need
 discarded stored values fail with `secret_unavailable` and the logical names. The response contains
 `affected_environments`, `affected_applications`, `affected_secrets`,
-`discarded_versions`, `deleted_destinations`, `deleted_dns_providers`, `disconnected_github_app`,
+`discarded_versions`, `deleted_destinations`, `deleted_dns_providers`, `deleted_ssh_repositories`,
+`disconnected_github_app`,
 `disconnected_tailnet_services` and `disconnected_tunnel`. No key or
 secret value is returned. Repeating the request after a lost response returns
 `secret_key_usable`, because no stored value then needs the old key; it never

@@ -196,6 +196,26 @@
       "rustType": "piqueld_core::api::TailnetServicesRequest"
     },
     {
+      "schema": "Envelope_Vec_SshRepositoryView",
+      "name": "EnvelopeVecSshRepositoryView",
+      "rustType": "piqueld_core::api::Envelope<Vec<piqueld_core::api::SshRepositoryView>>"
+    },
+    {
+      "schema": "Envelope_SshRepositoryView",
+      "name": "EnvelopeSshRepositoryView",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::SshRepositoryView>"
+    },
+    {
+      "schema": "Envelope_Vec_HostKey",
+      "name": "EnvelopeVecHostKey",
+      "rustType": "piqueld_core::api::Envelope<Vec<piqueld_core::api::HostKey>>"
+    },
+    {
+      "schema": "SshRepositoryRequest",
+      "name": "SshRepositoryRequest",
+      "rustType": "piqueld_core::api::SshRepositoryRequest"
+    },
+    {
       "schema": "Envelope_TailscaleOverview",
       "name": "EnvelopeTailscaleOverview",
       "rustType": "piqueld_core::api::Envelope<piqueld_core::api::TailscaleOverview>"

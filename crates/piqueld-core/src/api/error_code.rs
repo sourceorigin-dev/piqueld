@@ -283,6 +283,12 @@ string_enum! {
         /// 422: Tailscale refused the OAuth credentials, or couldn't be
         /// reached to check them.
         TailnetServicesCheckFailed => "tailnet_services_check_failed",
+        /// 400: an SSH host's private key isn't an OpenSSH key without a
+        /// passphrase, or no host key is given.
+        SshHostInvalid => "ssh_host_invalid",
+        /// 422: the host's keys couldn't be read, or Git couldn't list a
+        /// repository on it with its key.
+        SshHostCheckFailed => "ssh_host_check_failed",
         /// 500: a webhook or MCP hostname change, or a public addresses
         /// change, stopped in the daemon before it finished.
         AddressesChangeFailed => "addresses_change_failed",

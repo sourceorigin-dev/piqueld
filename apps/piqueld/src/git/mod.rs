@@ -5,8 +5,8 @@
 mod budget;
 mod error;
 pub(crate) mod snapshot;
+pub(crate) mod ssh;
 
-use crate::github::GitAccess;
 pub(crate) use budget::DiskReservation;
 pub use error::{GitError, ModeError, SourcesError};
 use piqueld_core::api::BranchState;
@@ -19,6 +19,24 @@ use std::{collections::BTreeMap, time::Duration};
 use tokio::process::Command;
 use tokio::sync::Semaphore;
 
+/// The credentials for one Git command.
+pub(crate) enum GitAccess {
+    /// An installation token when available, otherwise Git's usual credentials.
+    Github(crate::github::GitAccess),
+    /// The managed key and trusted host keys.
+    Ssh(ssh::SshIdentity),
+}
+
+impl GitAccess {
+    /// Sets the authentication environment for this command.
+    fn apply(&self, command: &mut Command) {
+        match self {
+            Self::Github(access) => access.apply(command),
+            Self::Ssh(identity) => identity.apply(command),
+        }
+    }
+}
+
 /// Where deployments get their Git sources: the checkouts they read
 /// manifests from and build in, and the snapshots uploaded from local
 /// worktrees, in the daemon's data directory. One per daemon, shared by the
@@ -30,6 +48,8 @@ pub struct Sources {
     snapshots: snapshot::Snapshots,
     /// The GitHub App, which Git reads private repositories as.
     github: Arc<crate::github::Github>,
+    /// The SSH hosts Git signs in to with their own key.
+    ssh: Arc<ssh::SshHosts>,
 }
 
 impl Sources {
@@ -53,16 +73,38 @@ impl Sources {
         directory: &Path,
         store: Arc<piqueld_store::Store>,
     ) -> Result<Self, SourcesError> {
+        Self::open_with_ssh(
+            directory,
+            store,
+            &piqueld_config::CheckoutsConfig::default(),
+        )
+        .await
+    }
+
+    /// Opens the checkout and snapshot directories with the configured SSH hosts.
+    pub(crate) async fn open_with_ssh(
+        directory: &Path,
+        store: Arc<piqueld_store::Store>,
+        hosts: &piqueld_config::CheckoutsConfig,
+    ) -> Result<Self, SourcesError> {
         let max_bytes = store.settings().checkouts.max_bytes();
-        let github = Arc::new(crate::github::Github::new(store)?);
+        let github = Arc::new(crate::github::Github::new(Arc::clone(&store))?);
+        let ssh = Arc::new(ssh::SshHosts::new(store, hosts).await?);
         let checkouts = Checkouts::open(directory.join(Self::CHECKOUTS), max_bytes)
             .await?
-            .with_github(Arc::clone(&github));
+            .with_github(Arc::clone(&github))
+            .with_ssh(Arc::clone(&ssh));
         Ok(Self {
             checkouts: Arc::new(checkouts),
             snapshots: snapshot::Snapshots::open(directory.join(Self::SNAPSHOTS)).await?,
             github,
+            ssh,
         })
+    }
+
+    /// The SSH hosts Git signs in to with their own key.
+    pub(crate) const fn ssh(&self) -> &Arc<ssh::SshHosts> {
+        &self.ssh
     }
 
     /// The GitHub App.
@@ -322,6 +364,8 @@ pub(crate) struct Checkouts {
     /// The GitHub App Git reads github.com repositories as; without it,
     /// every repository is read anonymously.
     github: Option<Arc<crate::github::Github>>,
+    /// The SSH hosts Git signs in to with their own key.
+    ssh: Option<Arc<ssh::SshHosts>>,
 }
 
 /// A checkout, or a download, larger than [`Checkouts`] admits.
@@ -361,6 +405,7 @@ impl Checkouts {
             cloning: Semaphore::new(Self::CLONING),
             disk: budget::DiskBudget::new(max_bytes),
             github: None,
+            ssh: None,
         }
     }
 
@@ -389,14 +434,30 @@ impl Checkouts {
         }
     }
 
-    /// What Git commands reaching `url` authenticate with (see
-    /// [`Github::access`](crate::github::Github::access)).
-    pub(crate) async fn access(&self, url: &str) -> GitAccess {
-        let Some(github) = &self.github else {
-            return GitAccess::default();
+    /// The same checkouts, signing in to SSH hosts `ssh` sets with their key.
+    #[must_use]
+    pub(crate) fn with_ssh(self, ssh: Arc<ssh::SshHosts>) -> Self {
+        Self {
+            ssh: Some(ssh),
+            ..self
+        }
+    }
+
+    /// Chooses credentials for `url` using the same Git context as the transfer.
+    async fn access(&self, url: &str, context: Command) -> Result<GitAccess, GitError> {
+        if let Some(ssh) = &self.ssh
+            && let Some(identity) = ssh.identity(&self.root, url, context).await?
+        {
+            return Ok(GitAccess::Ssh(identity));
+        }
+        let github = match &self.github {
+            Some(github) => {
+                let access: futures_util::future::BoxFuture<'_, _> = Box::pin(github.access(url));
+                access.await
+            }
+            None => crate::github::GitAccess::default(),
         };
-        let access: futures_util::future::BoxFuture<'_, _> = Box::pin(github.access(url));
-        access.await
+        Ok(GitAccess::Github(github))
     }
 
     /// Lists every branch of `url` with its head commit, within
@@ -405,7 +466,20 @@ impl Checkouts {
     /// when the repository answered.
     pub(crate) async fn heads(&self, url: &str) -> Result<Heads, GitError> {
         tokio::time::timeout(Heads::TIMEOUT, async {
-            Heads::list(url, &self.access(url).await).await
+            Heads::list(url, &self.access(url, Checkout::command()).await?).await
+        })
+        .await
+        .map_err(GitError::ListTimedOut)?
+    }
+
+    /// Lists branches only for a managed SSH host, returning None otherwise.
+    pub(crate) async fn ssh_heads(&self, url: &str) -> Result<Option<Heads>, GitError> {
+        tokio::time::timeout(Heads::TIMEOUT, async {
+            let access = self.access(url, Checkout::command()).await?;
+            match access {
+                GitAccess::Ssh(_) => Heads::list(url, &access).await.map(Some),
+                GitAccess::Github(_) => Ok(None),
+            }
         })
         .await
         .map_err(GitError::ListTimedOut)?
@@ -541,8 +615,16 @@ impl Checkouts {
     ) -> Result<(), GitError> {
         use piqueld_docker::command::LoggedCommand;
 
-        let access = self.access(&repository.url).await;
         let Some(commit) = &repository.commit else {
+            tokio::fs::create_dir(root)
+                .await
+                .map_err(GitError::CreateDirectory)?;
+            let access = self
+                .access(
+                    &repository.url,
+                    Checkout::clone_context(root, &repository.url),
+                )
+                .await?;
             let mut clone = Checkout::command();
             access.apply(&mut clone);
             clone
@@ -569,12 +651,13 @@ impl Checkouts {
         let mut init = Checkout::command();
         init.args(["init", "--quiet", format, "--"]).arg(root);
         LoggedCommand::run_recorded(&mut init, "initialize Git repository", log).await?;
+        let access = self
+            .access(&repository.url, Checkout::with_git_dir(root))
+            .await?;
         let fetch = |options: &[&str], revision: &str| {
-            let mut fetch = Checkout::command();
+            let mut fetch = Checkout::with_git_dir(root);
             access.apply(&mut fetch);
             fetch
-                .arg("--git-dir")
-                .arg(root.join(".git"))
                 .arg("fetch")
                 .args(options)
                 .args(["--", &repository.url, revision]);
@@ -741,6 +824,22 @@ impl Checkout {
             .env("GIT_ALLOC_LIMIT", Self::ALLOC_LIMIT);
         command.args(["-c", "core.hooksPath=/dev/null"]);
         command.kill_on_drop(true);
+        command
+    }
+
+    /// Selects the checkout's Git directory for fetches and conditional
+    /// configuration, including before clone when only `root` exists.
+    fn with_git_dir(root: &Path) -> Command {
+        let mut command = Self::command();
+        command.arg("--git-dir").arg(root.join(".git"));
+        command
+    }
+
+    /// Includes the origin URL that clone writes before reading conditional
+    /// configuration for the transfer.
+    fn clone_context(root: &Path, url: &str) -> Command {
+        let mut command = Self::with_git_dir(root);
+        command.arg("-c").arg(format!("remote.origin.url={url}"));
         command
     }
 
