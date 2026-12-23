@@ -265,15 +265,12 @@ impl Store {
         Ok(app)
     }
 
-    /// Disconnects the GitHub App, deleting its credentials, records a
-    /// `github_app_changed` security event, and returns the app it
-    /// disconnected, which stays on GitHub. The
-    /// author's actor needs `settings:manage`, checked in the same
-    /// transaction, which also records the request's change.
+    /// Deletes the saved credentials and returns the GitHub App they
+    /// belonged to. The transaction checks `settings:manage` and records
+    /// the change and a `github_app_changed` security event.
     ///
     /// # Errors
-    /// [`StoreError::NotFound`] when no app is connected, or refusal or
-    /// database errors.
+    /// [`StoreError::NotFound`] when no app is saved, or refusal or database errors.
     pub async fn disconnect_github_app(
         &self,
         author: impl Into<Author<'_>>,
@@ -292,7 +289,10 @@ impl Store {
             .map_err(StoreError::database)?
             .ok_or(StoreError::NotFound)?,
         )?;
-        let message = format!("GitHub App {} of {} was disconnected", app.slug, app.owner);
+        let message = format!(
+            "Deleted saved credentials for GitHub App {} ({}) of {}",
+            app.slug, app.id, app.owner
+        );
         Self::security_event_on(
             &mut tx,
             SecurityEvent::GithubAppChanged,
@@ -301,12 +301,8 @@ impl Store {
             actor.attribution(),
         )
         .await?;
-        let change = format!(
-            "GitHub App {} ({}) of {} disconnected",
-            app.slug, app.id, app.owner
-        );
         author
-            .commit_recorded(tx, Some(&change), (None, None))
+            .commit_recorded(tx, Some(&message), (None, None))
             .await?;
         Ok(app)
     }

@@ -141,7 +141,7 @@ pub(super) fn GithubCard() -> impl IntoView {
 
     view! {
         <section class="card card-flush" id="github">
-            <CardHeader data={data} manage={manage} connect={Callback::new(move |()| {
+            <CardHeader data={data} check={check} manage={manage} connect={Callback::new(move |()| {
                 outcome.message.set(None);
                 opened.set(true);
             })} />
@@ -206,10 +206,16 @@ fn CardHeader(
     manage: Signal<bool>,
     /// The loaded GitHub connection status.
     data: LocalResource<Result<GithubStatus, String>>,
+    /// The live check verifies the configured app before showing its links.
+    check: LocalResource<Option<Result<GithubCheck, String>>>,
 ) -> impl IntoView {
     let app = Memo::new(move |_| {
         data.get()
             .and_then(Result::ok)
+            .filter(|status| {
+                status.source != SettingSource::Configured
+                    || matches!(check.get(), Some(Some(Ok(_))))
+            })
             .and_then(|status| status.app)
     });
     let status_badge = move || match data.get() {
@@ -291,11 +297,9 @@ fn Connected(
     let saved = status.overrides_stored;
     let push_next = match (push, &status.webhook_url) {
         (GithubPush::Off, None) if configured => {
-            "Set a webhook hostname on the Networking tab, then set the URL and secret in App settings and github.app.webhook_secret_file in the configuration file. Restart piqueld."
+            "To enable pushes, set a webhook hostname on the Networking tab, then set the URL and secret in App settings and github.app.webhook_secret_file in the configuration file. Restart piqueld."
         }
-        (GithubPush::Off, Some(_)) if configured => {
-            "Set the secret in App settings and github.app.webhook_secret_file in the configuration file. Restart piqueld."
-        }
+        (GithubPush::Off, Some(_)) if configured => "",
         (GithubPush::Off, None) => {
             "To deploy pushes within seconds, set a webhook hostname on the Networking tab's Addresses card, then turn push delivery on."
         }
@@ -310,6 +314,7 @@ fn Connected(
             status.webhook_readiness().unwrap_or_default()
         }
     };
+    let page_url = app.page_url();
     let owner = format!("@{}", app.owner);
     let owner_kind = if app.organization {
         "Organization"
@@ -408,15 +413,17 @@ fn Connected(
         <ul class="status-list">
             <li class="status-row">
                 <strong>"GitHub App"</strong>
-                <a
-                    class="integration-link"
-                    href={app.page_url()}
-                    target="_blank"
-                    rel="noreferrer"
-                >
-                    <code>{app.name.clone()}</code>
-                    {Icon::ExternalLink.view()}
-                </a>
+                {move || {
+                    let name = view! { <code>{app.name.clone()}</code> };
+                    if configured && !matches!(check(), Some(Ok(_))) {
+                        return name.into_any();
+                    }
+                    view! {
+                        <a class="integration-link" href={page_url.clone()} target="_blank" rel="noreferrer">
+                            {name} {Icon::ExternalLink.view()}
+                        </a>
+                    }.into_any()
+                }}
                 <span class="status-summary integration-owner">
                     <span>{owner}</span>
                     <span class="tag">{owner_kind}</span>
@@ -444,6 +451,9 @@ fn Connected(
                     {(!push_next.is_empty()).then(|| format!(" {push_next}"))}
                     {move || {
                         let expected = status.webhook_url.as_ref()?;
+                        if configured && !webhook {
+                            return Some(format!(" To enable pushes, use {expected} in App settings, set the same secret there and in github.app.webhook_secret_file, then restart piqueld."));
+                        }
                         let current = check()?.ok()?.webhook_url;
                         if configured && current.as_ref() != Some(expected) {
                             let actual = current.map_or_else(

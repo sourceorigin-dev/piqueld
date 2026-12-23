@@ -34,8 +34,7 @@ pub enum SecurityEvent {
     AcmeAccountChanged,
     /// Cloudflare Tunnel credentials or the public route mode changed.
     TunnelChanged,
-    /// The GitHub App was connected or disconnected, which changes the
-    /// repositories the daemon can read.
+    /// The saved GitHub App credentials or push settings changed.
     GithubAppChanged,
     /// piqueld's tailnet node was connected, renamed or disconnected,
     /// which changes who on the tailnet reaches the dashboard.

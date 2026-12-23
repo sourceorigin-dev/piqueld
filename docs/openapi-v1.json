@@ -39595,7 +39595,7 @@
     },
     "/api/v1/github/check": {
       "get": {
-        "description": "Needs `system:read` or `settings:manage`. Reads, as the app, the accounts\nit is installed on, the URL its webhook delivers to, and GitHub's latest\ndelivery attempt. Fails with 404 without an app, and 502\n`github_unavailable` when GitHub can't be reached or refuses.",
+        "description": "Needs `system:read` or `settings:manage`. Reads, as the app, the accounts\nit is installed on, the URL its webhook delivers to, and GitHub's latest\ndelivery attempt. Fails with 404 without an app, and 502\n`github_unavailable` when GitHub can't be reached, refuses, or reports\na different app or owner from the configuration file.",
         "operationId": "checkGithubApp",
         "responses": {
           "200": {

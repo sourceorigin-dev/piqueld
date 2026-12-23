@@ -244,10 +244,10 @@ for each repository. Other events change nothing. piqueld reads only the
 repository's name from a delivery: it lists the branches itself, so a
 delivery can't choose what gets deployed.
 
-GitHub creates the secret with the app, and piqueld never shows it. Like other
-secrets, it is encrypted with the
-[secret master key](../reference/configuration.md#secret-storage), and lost-key
-recovery disconnects the app.
+For a saved app, piqueld encrypts the webhook secret with the
+[secret master key](../reference/configuration.md#secret-storage). Lost-key
+recovery deletes the saved credentials. A configured app reads its secret
+from `github.app.webhook_secret_file` and stays active after recovery.
 
 Refused deliveries aren't recorded in the audit trail. A wrong signature is
 logged as `webhook delivery refused: its signature does not verify`.

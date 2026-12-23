@@ -376,9 +376,11 @@ fn GithubWebhookStatus(
                             <code>{app.slug.clone()}</code>
                         </div>
                         <div class="btn-group">
-                            <a class="btn btn-sm" href={app.install_url()} target="_blank" rel="noreferrer">
-                                "Choose repositories" {Icon::ExternalLink.view()}
-                            </a>
+                            {(github.source != SettingSource::Configured).then(|| view! {
+                                <a class="btn btn-sm" href={app.install_url()} target="_blank" rel="noreferrer">
+                                    "Choose repositories" {Icon::ExternalLink.view()}
+                                </a>
+                            })}
                             {settings_link("Settings")}
                         </div>
                     </div>
@@ -386,7 +388,8 @@ fn GithubWebhookStatus(
                 .into_any(),
                 (Some(_), push) => {
                     let (label, advice) = match push {
-                        Some(GithubPush::NoHostname) => ("No webhook hostname", "Set a webhook hostname in Settings and point the app's webhook at it."),
+                        Some(GithubPush::NoHostname) if github.source == SettingSource::Configured => ("No webhook hostname", "Set a webhook hostname in Settings and point the app's webhook at it."),
+                        Some(GithubPush::NoHostname) => ("No webhook hostname", "Set a webhook hostname in Settings, then update the webhook on the GitHub card."),
                         _ if github.source == SettingSource::Configured => ("Push delivery off", "Set github.app.webhook_secret_file and restart piqueld."),
                         _ => ("Push delivery off", "Turn on push delivery in Settings."),
                     };

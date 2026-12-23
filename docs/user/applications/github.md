@@ -218,7 +218,8 @@ is **GitHub App webhook** then deploy it within seconds. See
 ## Change the repositories it reads
 
 Select **Choose repositories** on the **GitHub** card, or open the `Install`
-address `piquelctl github show` prints. On GitHub, select the installation,
+address `piquelctl github show` prints (`piquelctl github check` for a configured app).
+On GitHub, select the installation,
 change the repositories, and select **Save**.
 
 ## Turn push delivery on or off
@@ -302,8 +303,10 @@ in its settings on GitHub, with the same secret. Select **Active**, use
 piqueld refuses deliveries and only reads repositories.
 
 Restart piqueld to apply the file. The **GitHub** card reads **Set in the
-configuration file** and still checks the app on GitHub. To stop using it,
-remove `[github.app]` and restart piqueld.
+configuration file**. The card and `piquelctl github check` compare the
+app ID, slug, owner and account type with GitHub before showing installation
+and settings links. If they differ, correct `[github.app]` and restart
+piqueld. To stop using the app, remove that section and restart piqueld.
 
 If the card says **over a saved app**, removing the section restores that
 app. **Delete saved app** or `piquelctl github disconnect` permanently

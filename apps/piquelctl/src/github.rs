@@ -445,8 +445,15 @@ report!(GithubStatus, self, out, {
         (true, false) => out.label("Source", "configuration file")?,
         (true, true) => out.label("Source", "configuration file, over a saved app")?,
     }
-    out.label("Install", app.install_url())?;
-    out.label("Settings", app.settings_url())?;
+    if configured {
+        out.label(
+            "Links",
+            "Run `piquelctl github check` to verify the app and see its links.",
+        )?;
+    } else {
+        out.label("Install", app.install_url())?;
+        out.label("Settings", app.settings_url())?;
+    }
     let Some(push) = self.push() else {
         return Ok(());
     };
@@ -496,7 +503,14 @@ struct CheckReport {
 report!(CheckReport, self, out, {
     let app = &self.app;
     let check = &self.check;
-    if check.installations.is_empty() {
+    let configured = self.status.source == SettingSource::Configured;
+    if configured {
+        out.label("Install", app.install_url())?;
+        out.label("Settings", app.settings_url())?;
+    }
+    if configured && check.installations.is_empty() {
+        out.label("Repository access", "not installed on any account")?;
+    } else if check.installations.is_empty() {
         out.label(
             "Repository access",
             format_args!(
@@ -524,7 +538,6 @@ report!(CheckReport, self, out, {
             ),
         )?;
     }
-    let configured = self.status.source == SettingSource::Configured;
     let enable = match (configured, &self.status.webhook_url) {
         (true, Some(_)) => "update the webhook URL in the app's settings on GitHub",
         (true, None) => "set a webhook hostname and update the webhook URL on GitHub",

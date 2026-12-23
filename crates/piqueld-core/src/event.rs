@@ -226,7 +226,7 @@ string_enum! {
         AcmeAccountChanged => "acme_account_changed",
         /// Cloudflare Tunnel credentials or the public route mode changed.
         TunnelChanged => "tunnel_changed",
-        /// The GitHub App was connected or disconnected.
+        /// The saved GitHub App credentials or push settings changed.
         GithubAppChanged => "github_app_changed",
         /// piqueld's tailnet node was connected, renamed or disconnected
         /// through the API.

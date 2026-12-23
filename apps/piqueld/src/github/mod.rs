@@ -74,6 +74,11 @@ pub enum GithubError {
         /// The message of its JSON error body.
         message: String,
     },
+    /// The authenticated app differs in ID, slug, owner or account type.
+    #[error(
+        "the authenticated GitHub App doesn't match [github.app]. Check id, slug, owner and organization, then restart piqueld"
+    )]
+    AppMismatch,
     /// The app's private key could not sign a request.
     #[error("sign a request with the GitHub App's private key")]
     Sign(#[source] openssl::error::ErrorStack),
@@ -180,6 +185,17 @@ struct Conversion {
     /// The secret its webhook deliveries are signed with.
     #[serde(default)]
     webhook_secret: Option<Zeroizing<String>>,
+}
+
+/// The app GitHub authenticated, for checking the configured links.
+#[derive(Deserialize)]
+struct AuthenticatedApp {
+    /// GitHub's ID of the app.
+    id: i64,
+    /// The app's name in its URLs.
+    slug: String,
+    /// The account that owns it.
+    owner: Owner,
 }
 
 /// The account owning an app.
@@ -558,8 +574,9 @@ impl Github {
     /// its webhook's URL, and its latest delivery, read at once.
     ///
     /// # Errors
-    /// [`GithubError::Sign`], or a request's failure. A webhook GitHub has
-    /// no configuration or deliveries for reads as none.
+    /// [`GithubError::AppMismatch`] if the configured identity differs from
+    /// GitHub's, [`GithubError::Sign`], or a request's failure. A webhook
+    /// GitHub has no configuration or deliveries for reads as none.
     pub async fn check(&self, key: &GithubAppKey) -> Result<GithubCheck, GithubError> {
         let jwt = Self::jwt(key)?;
         let get = |path: &str| {
@@ -583,11 +600,31 @@ impl Github {
             }
             Ok::<_, GithubError>(listed)
         };
-        let (installations, config, deliveries) = tokio::join!(
+        let identity = async {
+            if let Some(configured) = self.configured.get() {
+                let app = &configured.app;
+                let actual = self.send::<AuthenticatedApp>(get("/app")).await?;
+                if actual.id != app.id
+                    || actual.slug != app.slug
+                    || !actual
+                        .owner
+                        .login
+                        .as_str()
+                        .eq_ignore_ascii_case(app.owner.as_str())
+                    || (actual.owner.kind == OwnerKind::Organization) != app.organization
+                {
+                    return Err(GithubError::AppMismatch);
+                }
+            }
+            Ok(())
+        };
+        let (identity, installations, config, deliveries) = tokio::join!(
+            identity,
             installations,
             self.send::<HookConfig>(get("/app/hook/config")),
             self.send::<Vec<GithubDelivery>>(get("/app/hook/deliveries?per_page=1")),
         );
+        identity?;
         Ok(GithubCheck {
             installations: installations?
                 .into_iter()

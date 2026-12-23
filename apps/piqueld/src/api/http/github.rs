@@ -94,7 +94,8 @@ pub(super) async fn disconnect(
 /// Needs `system:read` or `settings:manage`. Reads, as the app, the accounts
 /// it is installed on, the URL its webhook delivers to, and GitHub's latest
 /// delivery attempt. Fails with 404 without an app, and 502
-/// `github_unavailable` when GitHub can't be reached or refuses.
+/// `github_unavailable` when GitHub can't be reached, refuses, or reports
+/// a different app or owner from the configuration file.
 #[utoipa::path(get,path="/api/v1/github/check",operation_id="checkGithubApp",
     responses((status=200,body=Envelope<GithubCheck>),ApiErrors<403, 404, 502, 503>))]
 pub(super) async fn check(

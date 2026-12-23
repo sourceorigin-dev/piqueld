@@ -26,6 +26,15 @@ async fn fake_github(
     let (patched, signer) = (Arc::clone(&hook), key.clone());
     let api = Router::new()
         .route(
+            "/app",
+            get(|| async {
+                Json(serde_json::json!({
+                    "id": 7, "slug": "piqueld-test",
+                    "owner": { "login": "Example", "type": "Organization" }
+                }))
+            }),
+        )
+        .route(
             "/app/hook/config",
             get(move || async move { Json(hook.lock().clone()) }).patch(
                 move |headers: HeaderMap, Json(config): Json<serde_json::Value>| async move {
@@ -347,7 +356,7 @@ async fn the_webhook_is_pointed_then_checked_as_the_app() {
     let directory = tempfile::tempdir().expect("the temp dir is created");
     let key = openssl::pkey::PKey::from_rsa(openssl::rsa::Rsa::generate(2048).expect("RSA"))
         .expect("the key wraps");
-    let (_store, github, _issued) = harness(directory.path(), &key).await;
+    let (_store, mut github, _issued) = harness(directory.path(), &key).await;
     let key = super::GithubAppKey {
         id: 7,
         private_key: key
@@ -381,4 +390,24 @@ async fn the_webhook_is_pointed_then_checked_as_the_app() {
         ("ping", 502)
     );
     assert!(!delivery.succeeded());
+
+    github.configure(piqueld_config::GithubAppConfig {
+        id: 7,
+        slug: "another-app".into(),
+        owner: GithubLogin::parse("example").expect("valid login"),
+        organization: true,
+        private_key: "unused".into(),
+        webhook_secret: None,
+    });
+    assert!(matches!(
+        github.check(&key).await,
+        Err(GithubError::AppMismatch)
+    ));
+    github
+        .configured
+        .get_mut()
+        .expect("configured app")
+        .app
+        .slug = "piqueld-test".into();
+    github.check(&key).await.expect("the app matches");
 }
