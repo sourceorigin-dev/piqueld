@@ -127,7 +127,9 @@ impl FromRequestParts<Relay> for Caller {
             .installations
             .admit(credential.installation.clone())
             .map_err(Refusal::rate_limited)?;
-        relay.record_use(&credential.installation, &used).await?;
+        if !relay.record_use(&credential.installation, &used).await? {
+            return Err(Refusal::unauthorized());
+        }
         Ok(Self {
             installation: credential.installation,
             used,

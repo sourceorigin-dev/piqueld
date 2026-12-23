@@ -53,7 +53,8 @@ address.
 - The relay stores no alerts or delivery records. Request counts
   cover one minute, live in memory, and are dropped every hour.
 - Logs, on standard output, name an installation or subscription only when it
-  is added or removed, and give an alert's category and outcome without either.
+  is added, given a new token or removed, and give an alert's category and
+  outcome without either.
   They never hold a token or profile key. Whoever runs the relay must delete
   them, and any reverse proxy's, within 30 days.
 

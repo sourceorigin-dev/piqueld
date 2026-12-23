@@ -124,19 +124,17 @@ impl Push {
         self.state.lock().clone()
     }
 
-    /// Has [`Self::run`] look at the registration again, after something else
-    /// changed the stored one.
+    /// Has [`Self::run`] look at the registration again, after `push.enabled`
+    /// or something else changed the stored one.
     pub(crate) fn wake(&self) {
         self.changed.notify_one();
     }
 
     /// Keeps the registration as `push.enabled` asks, at once, after every
-    /// settings change or [`Self::wake`], and every [`CHECK_INTERVAL`], or [`RETRY_INTERVAL`]
+    /// [`Self::wake`], and every [`CHECK_INTERVAL`], or [`RETRY_INTERVAL`]
     /// after a failure, until cancelled.
     pub(crate) async fn run(&self, store: &Store, cancellation: CancellationToken) {
-        let mut settings = store.settings_changes();
         loop {
-            settings.mark_unchanged();
             let Some(step) = cancellation.run_until_cancelled(self.step(store)).await else {
                 return;
             };
@@ -151,7 +149,6 @@ impl Push {
             };
             tokio::select! {
                 () = cancellation.cancelled() => return,
-                Ok(()) = settings.changed() => {}
                 () = self.changed.notified() => {}
                 () = piqueld_core::wait::pause(wait) => {}
             }

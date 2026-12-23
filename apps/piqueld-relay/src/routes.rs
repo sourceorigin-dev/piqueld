@@ -158,7 +158,7 @@ async fn alert(
         } else {
             Refusal::new(
                 RelayErrorCode::ProviderUnavailable,
-                "the token changed during delivery; send the alert again",
+                "the subscription changed during delivery; send the alert again",
             )
         }),
         Err(_) => Err(Refusal::new(RelayErrorCode::ProviderUnavailable, outcome)),

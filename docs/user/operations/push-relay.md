@@ -98,10 +98,10 @@ and registers a new installation with the new one.
 | Each subscription's profile key, provider and provider token | its removal, its installation's deletion, or the provider reports the token unregistered |
 | Alerts | never stored: the relay hands each to the provider and keeps no record |
 
-The relay's logs name an installation or subscription only when it is added
-or removed. For an alert they give its category and outcome, and nothing that
-says whose it was. They never hold a token or profile key, and are kept for at
-most 30 days.
+The relay's logs name an installation or subscription only when it is added,
+given a new token or removed. For an alert they give its category and outcome,
+and nothing that says whose it was. They never hold a token or profile key,
+and are kept for at most 30 days.
 
 While registered, piqueld checks in every hour, which keeps the installation
 from expiring, and replaces its secret every day. The relay limits each

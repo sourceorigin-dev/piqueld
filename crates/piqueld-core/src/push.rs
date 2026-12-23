@@ -289,7 +289,7 @@ string_enum! {
         /// subscription: 410.
         Unregistered => "unregistered",
         /// The relay can't reach the provider, has no credentials for it, or
-        /// the token changed during delivery: 503.
+        /// the subscription changed during delivery: 503.
         ProviderUnavailable => "provider_unavailable",
         /// The relay failed: 500.
         Internal => "internal",

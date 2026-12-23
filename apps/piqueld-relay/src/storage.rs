@@ -184,22 +184,24 @@ impl Relay {
 
     /// Records a request of `installation` that used the secret `used`
     /// digests: the first with a rotated secret retires the previous one.
+    /// `false` when the installation no longer has that secret.
     pub(crate) async fn record_use(
         &self,
         installation: &InstallationId,
         used: &[u8],
-    ) -> Result<(), StorageError> {
-        sqlx::query(
+    ) -> Result<bool, StorageError> {
+        Ok(sqlx::query(
             "UPDATE installations SET last_seen_at_ms=?3,
              previous_sha256=CASE secret_sha256 WHEN ?2 THEN NULL ELSE previous_sha256 END
-             WHERE id=?1",
+             WHERE id=?1 AND (secret_sha256=?2 OR previous_sha256=?2)",
         )
         .bind(installation.as_str())
         .bind(used)
         .bind(now_ms())
         .execute(&self.pool)
-        .await?;
-        Ok(())
+        .await?
+        .rows_affected()
+            > 0)
     }
 
     /// Replaces the secret of `installation` and returns the new one. `used`
