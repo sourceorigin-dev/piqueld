@@ -88,10 +88,15 @@ pub(super) fn GithubCard() -> impl IntoView {
     });
     let app = move || data.get()?.ok()?.app;
     let checked = LocalResource::new(move || {
-        let app = app();
+        let status = data.get().and_then(Result::ok);
         async move {
-            let app = app?;
-            let result = Client::browser().check_github_app().await.user_error();
+            let status = status?;
+            let app = status.app.clone()?;
+            let result = Client::browser()
+                .check_github_app()
+                .await
+                .user_error()
+                .and_then(|check| check.for_status(&status).map_err(str::to_owned));
             Some((app, result))
         }
     });

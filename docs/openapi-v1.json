@@ -6798,6 +6798,25 @@
           "data": {
             "description": "What GitHub says about the connected app, read live with its key:\nwhere it is installed, its webhook's URL, and its latest delivery.",
             "properties": {
+              "configured_app": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/GithubApp"
+                      }
+                    ],
+                    "description": "The app verified against `[github.app]`. Absent for saved apps."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
               "installations": {
                 "description": "The accounts the app is installed on, each choosing the repositories\nit reads; empty until it is installed.",
                 "items": {
@@ -11957,6 +11976,25 @@
       "GithubCheck": {
         "description": "What GitHub says about the connected app, read live with its key:\nwhere it is installed, its webhook's URL, and its latest delivery.",
         "properties": {
+          "configured_app": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/GithubApp"
+                  }
+                ],
+                "description": "The app verified against `[github.app]`. Absent for saved apps."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
           "installations": {
             "description": "The accounts the app is installed on, each choosing the repositories\nit reads; empty until it is installed.",
             "items": {

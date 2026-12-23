@@ -6981,6 +6981,7 @@ export interface components {
              *     where it is installed, its webhook's URL, and its latest delivery.
              */
             data: {
+                configured_app?: components["schemas"]["GithubApp"] | (null);
                 /**
                  * @description The accounts the app is installed on, each choosing the repositories
                  *     it reads; empty until it is installed.
@@ -9222,6 +9223,7 @@ export interface components {
          *     where it is installed, its webhook's URL, and its latest delivery.
          */
         GithubCheck: {
+            configured_app?: components["schemas"]["GithubApp"] | (null);
             /**
              * @description The accounts the app is installed on, each choosing the repositories
              *     it reads; empty until it is installed.

@@ -1424,8 +1424,9 @@ and environments, all saved notification destinations, SSH repositories and DNS
 provider accounts. Recovery disconnects the saved GitHub App and the stored Tailscale Services
 OAuth client. It removes stored Cloudflare Tunnel credentials and keeps the
 selected public route mode. The `disconnected_tunnel` field reports whether
-credentials were removed. Reconnect these integrations and restore the DNS provider
-accounts before deploying again. File pins stay in effect.
+credentials were removed. Before deploying again, restore the DNS provider
+accounts and reconnect only the integrations that lost access. Integrations
+set in the configuration file, including the GitHub App, stay active.
 
 ```sh
 piquelctl secrets recover-key --yes

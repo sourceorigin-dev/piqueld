@@ -409,5 +409,6 @@ async fn the_webhook_is_pointed_then_checked_as_the_app() {
         .expect("configured app")
         .app
         .slug = "piqueld-test".into();
-    github.check(&key).await.expect("the app matches");
+    let check = github.check(&key).await.expect("the app matches");
+    assert_eq!(check.configured_app, github.configured_app());
 }

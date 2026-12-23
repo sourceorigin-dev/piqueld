@@ -278,10 +278,10 @@ stops sending them.
 
 ## Set an existing app in the configuration file
 
-On a host you configure declaratively, such as with NixOS, set an app you
-already have in the daemon's configuration file instead. piqueld acts as that
-app, so its installations, and the repositories each may read, stay as they
-are on GitHub. Give the app read access to repository contents. piqueld
+Set an existing app in the daemon's configuration file. On NixOS, set
+[`services.piqueld.settings.github.app`](../reference/nixos.md#daemon-and-cli)
+and rebuild after changing the settings. GitHub keeps the app's installations
+and their repository access. Give the app read access to repository contents. piqueld
 requests read-only contents and metadata access for the repository it
 checks out. Its private key and webhook secret come from
 [credential files](../reference/configuration.md#credential-files):

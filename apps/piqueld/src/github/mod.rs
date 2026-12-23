@@ -638,6 +638,7 @@ impl Github {
         );
         identity?;
         Ok(GithubCheck {
+            configured_app: self.configured_app(),
             installations: installations?
                 .into_iter()
                 .map(|listed| GithubInstallation {

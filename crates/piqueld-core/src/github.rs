@@ -262,6 +262,9 @@ impl GithubPush {
 /// where it is installed, its webhook's URL, and its latest delivery.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct GithubCheck {
+    /// The app verified against `[github.app]`. Absent for saved apps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub configured_app: Option<GithubApp>,
     /// The accounts the app is installed on, each choosing the repositories
     /// it reads; empty until it is installed.
     pub installations: Vec<GithubInstallation>,
@@ -276,6 +279,23 @@ pub struct GithubCheck {
 }
 
 impl GithubCheck {
+    /// Returns this check if it verified the configured app in `status`.
+    ///
+    /// # Errors
+    /// The app changed between reading its status and checking it.
+    pub fn for_status(self, status: &GithubStatus) -> Result<Self, &'static str> {
+        let configured = status
+            .app
+            .as_ref()
+            .filter(|_| status.source == crate::api::SettingSource::Configured);
+        if self.configured_app.as_ref() != configured {
+            return Err(
+                "The GitHub App changed during the check. Refresh its status and check again.",
+            );
+        }
+        Ok(self)
+    }
+
     /// Whether the app's webhook on GitHub delivers to `status`'s webhook
     /// URL; `false` while piqueld has none.
     #[must_use]

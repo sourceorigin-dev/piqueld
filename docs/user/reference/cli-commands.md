@@ -1689,7 +1689,7 @@ Options:
 
 Receive GitHub webhook deliveries at `https://<hostname>/hooks/github`, for applications that deploy on push, and restart piqueld to apply it.
 
-The gateway serves it while public traffic is on; otherwise only your own reverse proxy does. A connected GitHub App keeps its webhook URL on GitHub. Follow the output to point it here. Refused while the configuration file sets `ingress.webhook_hostname` to another one, when the hostname is another of piqueld's, or when an application's route overlaps it. Needs `settings:manage`.
+The gateway serves it while public traffic is on; otherwise only your own reverse proxy does. A connected GitHub App keeps its webhook URL on GitHub. Follow the output to point it here. If the hostname is unchanged, run `piquelctl github check` for the next step. Refused while the configuration file sets `ingress.webhook_hostname` to another one, when the hostname is another of piqueld's, or when an application's route overlaps it. Needs `settings:manage`.
 
 ```text
 piquelctl addresses set-webhook [OPTIONS] <HOSTNAME>

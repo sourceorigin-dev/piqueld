@@ -140,7 +140,11 @@ impl GithubCommand {
                 let Some(app) = status.app.clone() else {
                     return console.emit(&status);
                 };
-                let check = client.check_github_app().await?;
+                let check = client
+                    .check_github_app()
+                    .await?
+                    .for_status(&status)
+                    .map_err(|message| CliError::new(ErrorKind::Unavailable, message))?;
                 console.emit(&CheckReport { app, status, check })
             }
             Self::Connect {
