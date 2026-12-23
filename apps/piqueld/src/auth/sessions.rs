@@ -261,6 +261,9 @@ pub(super) struct Device {
     pub(super) prepared: Option<Prepared>,
     /// Whether a poll is issuing the session (see [`Issuing`]).
     issuing: bool,
+    /// Whether any poll began to issue the session or confirm the login, so
+    /// that it may have, even if its answer was lost.
+    collected: bool,
     /// Set when the request confirms an existing CLI login with a passkey
     /// instead of signing in a new one.
     confirms: Option<Confirmation>,
@@ -634,6 +637,7 @@ impl Auth {
                 grants: grants.clone(),
                 prepared: None,
                 issuing: false,
+                collected: false,
                 confirms,
             },
         );
@@ -748,23 +752,23 @@ impl Auth {
     }
     /// Cancels the device request started with secret `code`: it can no longer
     /// be approved, and an approval not yet polled issues nothing. Refused once
-    /// a poll may have issued its session. Unknown or expired codes are
-    /// unauthorized. Returns the client the request was for.
+    /// a poll may have issued its session or confirmed its login. Unknown or
+    /// expired codes are unauthorized. Returns the client the request was for.
     pub(crate) fn device_cancel(&self, code: &str) -> Result<DeviceClient> {
         let mut devices = self.0.devices.lock();
         let Entry::Occupied(entry) = devices.entry(Self::hash(code)) else {
             return Err(AuthError::Unauthorized);
         };
-        let device = entry.get();
-        if device.expires > now_secs() && (device.issuing || device.prepared.is_some()) {
+        if entry.get().expires <= now_secs() {
+            entry.remove();
+            return Err(AuthError::Unauthorized);
+        }
+        if entry.get().collected {
             return Err(AuthError::Invalid(
-                "the approved login may already have been issued",
+                "the approved login may already have been issued or confirmed",
             ));
         }
         let device = entry.remove();
-        if device.expires <= now_secs() {
-            return Err(AuthError::Unauthorized);
-        }
         tracing::info!(
             client = %device.client,
             requester = %device.requester_label(),
@@ -834,6 +838,7 @@ impl Auth {
                 },
             };
             device.issuing = true;
+            device.collected = true;
             (approver, next)
         };
         let issuing = Issuing {

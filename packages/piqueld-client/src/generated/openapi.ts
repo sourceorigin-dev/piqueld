@@ -1281,8 +1281,8 @@ export interface paths {
         /**
          * Cancels a device sign-in its client stopped waiting for.
          * @description Public. The request can then no longer be approved, and an approval not
-         *     yet polled issues nothing. Fails with 400 once a poll may have issued the
-         *     login, and with 401 for expired or unknown codes.
+         *     yet polled issues nothing. Fails with 400 once a poll may have issued or
+         *     confirmed the login, and with 401 for expired or unknown codes.
          */
         post: operations["authDeviceCancel"];
         delete?: never;

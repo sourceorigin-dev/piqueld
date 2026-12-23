@@ -1344,6 +1344,10 @@ async fn cli_logins_confirm_with_a_passkey_through_the_device_flow() {
             .is_cancelled()
     );
     drop(writer);
+    assert!(matches!(
+        f.auth.device_cancel(&start.device_code),
+        Err(AuthError::Invalid(_))
+    ));
     let key = Auth::hash(&start.device_code);
     f.auth
         .0

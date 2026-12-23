@@ -645,10 +645,14 @@ impl Approval {
                         () = wait::pause(CANCEL_TIMEOUT) => false,
                         _ = CliError::on_interrupt(cancelled) => false,
                     };
-                    if !cancelled {
-                        console.info("The daemon did not confirm the cancellation; a request you already approved may still have completed")?;
-                    }
-                    Err(error)
+                    Err(if cancelled {
+                        error
+                    } else {
+                        CliError::new(
+                            ErrorKind::Interrupted,
+                            "stopped waiting, but the daemon did not confirm the cancellation; if you already approved the request, it may still complete",
+                        )
+                    })
                 }
             }
         }))

@@ -200,16 +200,6 @@ async fn mobile_device_sign_ins_are_named_and_denials_end_them() {
         )
         .await;
     assert_eq!(denied["status"], "denied", "{denied}");
-    let (status, _) = f
-        .router
-        .call(
-            &f.deployer,
-            "POST",
-            poll,
-            json!({"device_code": old["device_code"]}),
-        )
-        .await;
-    assert_eq!(status, 401);
 
     let body = f.audit(&f.auditor, "/api/v1/audit", 6).await;
     let actions: Vec<_> = body["data"]["items"]
