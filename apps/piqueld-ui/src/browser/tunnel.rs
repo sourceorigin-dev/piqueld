@@ -7,8 +7,8 @@ use piqueld_client::{
     Client,
     access::{GlobalPermission, Permission},
     system::{
-        CloudflareAccount, DnsProviderAccount, DnsProviderKind, DnsProviders, PublicTraffic,
-        TunnelChange, TunnelOwner, TunnelSource, TunnelState, TunnelStatus,
+        CloudflareAccount, DnsProviderName, DnsProviders, PublicTraffic, TunnelChange, TunnelOwner,
+        TunnelSource, TunnelState, TunnelStatus,
     },
 };
 
@@ -20,17 +20,13 @@ struct Setup {
 }
 
 impl Setup {
-    /// Offers a stored provider or an existing locally managed tunnel.
-    fn form(self, providers: DnsProviders) -> AnyView {
-        let accounts: Vec<_> = providers
-            .accounts
-            .into_iter()
-            .filter(|provider| provider.kind == DnsProviderKind::Cloudflare)
-            .collect();
+    /// Offers the named Cloudflare providers or an existing locally managed tunnel.
+    fn form(self, providers: &DnsProviders) -> AnyView {
+        let accounts = providers.cloudflare();
         let import = RwSignal::new(false);
         let create = if accounts.is_empty() {
             view! {
-                <p class="hint">"To create a tunnel, add a named Cloudflare DNS provider with Cloudflare Tunnel Edit on the account that owns your zones. If the configuration file already lists that provider, import an existing tunnel to avoid duplicate zones."</p>
+                <p class="hint">"To create a tunnel, add a Cloudflare DNS provider with Cloudflare Tunnel Edit on the account that owns your zones. To use one from the configuration file, set its "<code>"name"</code>" there and restart piqueld."</p>
             }.into_any()
         } else {
             self.providers(accounts)
@@ -50,19 +46,20 @@ impl Setup {
         }.into_any()
     }
 
-    /// Lists accounts when the selected DNS provider changes.
-    fn providers(self, providers: Vec<DnsProviderAccount>) -> AnyView {
+    /// Lists accounts when the selected DNS provider changes. Each provider
+    /// comes with whether piqueld manages its route records.
+    fn providers(self, providers: Vec<(DnsProviderName, bool)>) -> AnyView {
         let current = RwSignal::new(providers.first().cloned());
         let choices = providers
             .iter()
-            .map(|p| p.name.to_string())
+            .map(|(name, _)| name.to_string())
             .collect::<Vec<_>>();
         view! {
             <label class="field">
                 <span>"Cloudflare DNS provider"</span>
                 <select on:change={move |event| {
                     let name = event_target_value(&event);
-                    current.set(providers.iter().find(|p| p.name.as_str() == name).cloned());
+                    current.set(providers.iter().find(|(provider, _)| provider.as_str() == name).cloned());
                 }}>
                     {choices.into_iter().map(|name| {
                         view! { <option>{name}</option> }
@@ -70,13 +67,13 @@ impl Setup {
                 </select>
             </label>
             <p class="hint">"The token needs Account → Cloudflare Tunnel → Edit. Zone access alone is enough to list accounts."</p>
-            {move || current.get().map(|provider| self.lookup(provider))}
+            {move || current.get().map(|(provider, managed)| self.lookup(provider, managed))}
         }.into_any()
     }
 
     /// Loads the accounts for one provider and shows its creation form.
-    fn lookup(self, provider: DnsProviderAccount) -> impl IntoView {
-        let name = provider.name.clone();
+    fn lookup(self, provider: DnsProviderName, managed: bool) -> impl IntoView {
+        let name = provider.clone();
         let accounts = LocalResource::new(move || {
             let name = name.clone();
             async move {
@@ -90,12 +87,17 @@ impl Setup {
         loaded(
             accounts,
             "Looking up Cloudflare accounts…",
-            move |owners| self.accounts(&provider, owners),
+            move |owners| self.accounts(&provider, managed, owners),
         )
     }
 
     /// Preselects a single owner and asks before choosing among several.
-    fn accounts(self, provider: &DnsProviderAccount, accounts: Vec<CloudflareAccount>) -> AnyView {
+    fn accounts(
+        self,
+        provider: &DnsProviderName,
+        managed: bool,
+        accounts: Vec<CloudflareAccount>,
+    ) -> AnyView {
         let initial = match accounts.as_slice() {
             [] => {
                 return Tone::Warn
@@ -106,7 +108,7 @@ impl Setup {
         };
         let account = RwSignal::new(initial);
         let name = RwSignal::new("piqueld".to_owned());
-        let provider_name = provider.name.clone();
+        let provider_name = provider.clone();
         let submit = move |_| {
             self.submit.run(TunnelChange::Create {
                 owner: TunnelOwner {
@@ -125,7 +127,7 @@ impl Setup {
                 </select>
             </label>
             {text_field("Tunnel name", name)}
-            <p class="hint">{if provider.manage_records {
+            <p class="hint">{if managed {
                 "piqueld will create proxied CNAME records for public routes in this provider’s zones."
             } else {
                 "Route records are manual. Enable them in DNS providers or point each public hostname at the tunnel yourself."
@@ -252,7 +254,7 @@ impl Card {
             submit: Callback::new(move |change| self.change(change)),
         };
         loaded(providers, "Loading DNS providers…", move |providers| {
-            setup.form(providers)
+            setup.form(&providers)
         })
     }
 
@@ -316,7 +318,11 @@ impl Card {
         };
         let details = status(&tunnel);
         let actions = if tunnel.source == TunnelSource::Configured {
-            Tone::Neutral.notice("Tunnel credentials are set in the configuration file.")
+            view! {
+                {Tone::Neutral.notice("Tunnel credentials are set in the configuration file.")}
+                {state.overridden.map(|saved| self.overridden(saved.id, editable))}
+            }
+            .into_any()
         } else if editable {
             self.actions(
                 &tunnel,
@@ -328,6 +334,24 @@ impl Card {
             ().into_any()
         };
         view! { {details} {actions} }.into_any()
+    }
+
+    /// The saved tunnel `id` the configuration file overrides, which an
+    /// `editable` card can forget.
+    fn overridden(self, id: String, editable: bool) -> impl IntoView {
+        view! {
+            <p class="hint">
+                "Saved tunnel "<code>{id.clone()}</code>" is unused while the configuration file sets one."
+            </p>
+            {editable.then(|| view! {
+                <div class="btn-group">
+                    <button class="btn btn-sm" type="button" disabled={move || self.outcome.busy.get()} on:click={move |_| {
+                        let id = id.clone();
+                        confirm("Forget saved tunnel", format!("Remove credentials for {id} from piqueld? The configured tunnel keeps running, and {id} stays in Cloudflare. If the configuration file later stops setting a tunnel, public routes use ports 80 and 443."), move || self.change(TunnelChange::Forget { id }));
+                    }}>"Forget saved tunnel"</button>
+                </div>
+            })}
+        }
     }
 
     /// Shows the available actions for the displayed tunnel.

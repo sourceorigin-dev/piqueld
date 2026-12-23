@@ -310,7 +310,8 @@ secret with `config_src = "local"`, and uses the returned ID to assemble
 the connector JSON. Only the tunnel secret goes to the connector. The
 Cloudflare API token stays with the DNS provider.
 
-The setup and system tunnel endpoints share the same service. Changes
+The setup and system tunnel endpoints share the same service, and resolve
+the provider's name to a file entry first, then a stored account. Changes
 serialize with gateway and DNS changes. Creation saves the encrypted
 connector before enabling the gateway. A failed save attempts to delete
 the new remote tunnel. Changing mode takes the gateway writer lock, clears

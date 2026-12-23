@@ -1,17 +1,34 @@
 # ADR 0003: Integrations are stored, and the configuration file pins them
 
 Status: accepted, 2026-12-10. The shared rules (point 5) were adopted
-2026-12-13. Amended 2026-12-18 for DNS providers (PQD-308). The build
+2026-12-13. Amended 2026-12-18 for DNS providers (PQD-308), and 2026-12-24
+for named file providers and the tunnel beneath a pin (PQD-261). The build
 machine moved onto the shared rules 2026-12-21: it holds no credentials, so
 it uses the precedence, pinning, removal, auditing and applying rules, and
 checks a new pair by connecting to its BuildKit daemon and registry before
 storing it.
 
 DNS providers are an exception to the section-wide pin below. Each
-`[[dns.providers]]` entry is read-only and has no account name. The API
-lists these entries separately from named stored accounts. At startup and
-after each change, ingress uses both lists together, file entries first.
-Zone selection and conflict detection run across the combined list.
+`[[dns.providers]]` entry is read-only and may have a `name`. A named entry
+pins the account of that name, as notification destinations do: the stored
+account is kept, unused, and can only be deleted, until the file stops
+naming it. An unnamed entry pins nothing and can't be selected by name.
+Names are unique within the file. At startup and after each change, ingress
+uses the file's entries, then the stored accounts they don't pin. Zone
+selection and conflict detection run across this effective list, and
+changes to a pinned account skip the dashboard zone check, since it serves
+no zone.
+
+Requests that name a DNS provider, such as listing Cloudflare accounts and
+creating or deleting a tunnel, resolve it in the same effective list. File
+credentials are used in place: they are never copied into the database.
+
+The Cloudflare Tunnel keeps one exception to its own pin: the stored
+connector beneath it can be forgotten. That removes only the stored
+credentials, so the pinned connector keeps running and Cloudflare is
+unchanged. Deleting the tunnel at Cloudflare is refused until the pin is
+removed.
+
 If the credential read fails after a write, `Integration::try_apply` leaves
 ingress unchanged and the DNS endpoint reports that the change was saved
 but could not be applied.
@@ -98,8 +115,7 @@ first to use the shared rules. The Tailscale Services API credentials
 follow, as a single integration. The tailnet node, the gateway, the tunnel,
 the apps node, the webhook hostname, the build machine and telemetry follow
 the same pattern, and adopt the shared rules as they move onto them. Until
-then, an integration may differ: the Cloudflare Tunnel refuses every change
-while pinned, removal included.
+then, an integration may differ.
 
 Notification destinations were stored from the start, and the file pins
 them one at a time: each `[[notifications.destinations]]` pins the

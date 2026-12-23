@@ -391,7 +391,7 @@ fn dns_providers_accept_credentials_only_from_files() {
     let source = format!(
         "[ingress.acme]\nemail = 'admin@example.com'\n\
          [ingress]\npublic_addresses = ['203.0.113.10', '2001:db8::10']\n\
-         [[dns.providers]]\nkind = 'cloudflare'\napi_token_file = '{}'\nmanage_records = true\n\
+         [[dns.providers]]\nname = 'main'\nkind = 'cloudflare'\napi_token_file = '{}'\nmanage_records = true\n\
          [[dns.providers]]\nkind = 'ovh'\nendpoint = 'ovh-eu'\napplication_key_file = '{}'\n\
          application_secret_file = '{}'\nconsumer_key_file = '{}'",
         path("cf"),
@@ -405,14 +405,21 @@ fn dns_providers_accept_credentials_only_from_files() {
             .dns
             .providers
             .iter()
-            .map(|config| (config.provider.kind(), config.manage_records))
+            .map(|config| (
+                config
+                    .name
+                    .as_ref()
+                    .map(piqueld_core::api::DnsProviderName::as_str),
+                config.provider.kind(),
+                config.manage_records
+            ))
             .collect::<Vec<_>>(),
-        [("cloudflare", true), ("ovh", false)]
+        [(Some("main"), "cloudflare", true), (None, "ovh", false)]
     );
     let view = config.view();
     let dns = &view.groups["DNS providers"];
     assert_eq!(
-        dns["1. cloudflare"],
+        dns["1. cloudflare (main)"],
         format!("API token from {}; manages route records", path("cf"))
     );
     assert!(
@@ -489,6 +496,9 @@ fn checks_locate_credential_files_without_reading_them() {
     for invalid in [
         "[server]\nport = 0",
         "[ingress.tunnel]\nenabled = true",
+        "[[dns.providers]]\nname = 'Main'\nkind = 'cloudflare'\napi_token_file = 'a'",
+        "[[dns.providers]]\nname = 'main'\nkind = 'cloudflare'\napi_token_file = 'a'\n\
+         [[dns.providers]]\nname = 'main'\nkind = 'cloudflare'\napi_token_file = 'b'",
         "[telemetry]\nheaders_file = 'otlp-headers'",
     ] {
         assert!(check(invalid).is_err(), "accepted {invalid}");

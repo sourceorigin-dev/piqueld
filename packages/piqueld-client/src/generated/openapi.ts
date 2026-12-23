@@ -3501,8 +3501,9 @@ export interface paths {
         };
         /**
          * Lists read-only DNS providers and named accounts without credentials.
-         * @description Needs `system:read` or `settings:manage`. Only named accounts can be
-         *     changed or deleted through the API.
+         * @description Needs `system:read` or `settings:manage`. Only stored accounts can be
+         *     changed or deleted through the API. One whose name is also in `file` is
+         *     unused, and can only be deleted.
          */
         get: operations["dnsProviders"];
         put?: never;
@@ -3527,7 +3528,9 @@ export interface paths {
          *     its own. New credentials are checked by listing the zones they reach:
          *     422 `dns_provider_check_failed` when the provider refuses them. The
          *     change applies at once, without a restart. Fails with
-         *     409 `setting_unavailable` if the private dashboard would lose its DNS zone,
+         *     409 `integration_pinned` while the configuration file has a provider of
+         *     that name, 409 `setting_unavailable` if the private dashboard would lose
+         *     its DNS zone,
          *     and 400 `dns_provider_credentials_required` or
          *     `dns_provider_credential_empty` for missing or empty credentials.
          */
@@ -3536,6 +3539,8 @@ export interface paths {
         /**
          * Deletes a stored DNS provider account.
          * @description piqueld stops using it at once. Records it created stay in its zones.
+         *     Deleting one the configuration file overrides changes nothing in use.
+         *     Fails with 409 `integration_pinned` when only the file has that name.
          *     Returns 409 if the change would leave
          *     the private dashboard without a unique DNS provider for certificate renewal.
          */
@@ -4053,6 +4058,9 @@ export interface paths {
         /**
          * Creates, imports, selects or removes the public connector.
          *     Removing a connector requires a stopped gateway or an explicit switch to ports.
+         *     While the configuration file sets the tunnel, only `forget` is allowed, for
+         *     the stored connector it overrides; other changes fail with 409
+         *     `integration_pinned`.
          */
         post: operations["changeTunnel"];
         delete?: never;
@@ -4068,7 +4076,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lists Cloudflare accounts owning zones visible to this DNS provider. */
+        /**
+         * Lists Cloudflare accounts owning zones visible to this DNS provider.
+         * @description `provider` names a provider in the configuration file or a stored account;
+         *     the file's is used when both have the name.
+         */
         get: operations["tunnelAccounts"];
         put?: never;
         post?: never;
@@ -6141,7 +6153,10 @@ export interface components {
         };
         /** @description All DNS providers, without credentials. */
         DnsProviders: {
-            /** @description The stored accounts, by name. */
+            /**
+             * @description The stored accounts, by name. piqueld doesn't use one whose name is
+             *     also in `file`.
+             */
             accounts: components["schemas"]["DnsProviderAccount"][];
             /** @description Read-only providers in configuration file order. */
             file?: components["schemas"]["FileDnsProvider"][];
@@ -6781,7 +6796,10 @@ export interface components {
         Envelope_DnsProviders: {
             /** @description All DNS providers, without credentials. */
             data: {
-                /** @description The stored accounts, by name. */
+                /**
+                 * @description The stored accounts, by name. piqueld doesn't use one whose name is
+                 *     also in `file`.
+                 */
                 accounts: components["schemas"]["DnsProviderAccount"][];
                 /** @description Read-only providers in configuration file order. */
                 file?: components["schemas"]["FileDnsProvider"][];
@@ -8365,6 +8383,7 @@ export interface components {
             data: {
                 /** @description How public routes arrive now. */
                 mode: components["schemas"]["PublicTraffic"];
+                overridden?: components["schemas"]["TunnelStatus"] | (null);
                 /**
                  * @description Whether public traffic, `ingress.public`, is on, and whether the
                  *     configuration file pins it.
@@ -9177,6 +9196,7 @@ export interface components {
             kind: string;
             /** @description Whether piqueld manages routes' DNS records in its zones. */
             manage_records: boolean;
+            name?: components["schemas"]["DnsProviderName"] | (null);
         };
         /**
          * @description Octal file permissions from `0000` to `0777`, written as text such as
@@ -12859,7 +12879,7 @@ export interface components {
             /** @enum {string} */
             kind: "ports";
         } | {
-            /** @description The disconnected tunnel ID. */
+            /** @description The ID of the disconnected or overridden tunnel. */
             id: string;
             /** @enum {string} */
             kind: "forget";
@@ -12875,7 +12895,10 @@ export interface components {
             account_id: string;
             /** @description Tunnel name in Cloudflare. */
             name: string;
-            /** @description Stored Cloudflare DNS provider used to manage the tunnel. */
+            /**
+             * @description Name of the Cloudflare DNS provider used to manage the tunnel, from
+             *     the configuration file or stored.
+             */
             provider: components["schemas"]["DnsProviderName"];
         };
         /**
@@ -12887,6 +12910,7 @@ export interface components {
         TunnelState: {
             /** @description How public routes arrive now. */
             mode: components["schemas"]["PublicTraffic"];
+            overridden?: components["schemas"]["TunnelStatus"] | (null);
             /**
              * @description Whether public traffic, `ingress.public`, is on, and whether the
              *     configuration file pins it.

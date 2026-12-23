@@ -75,6 +75,11 @@ You can also define the provider in the configuration file. It appears as
 remove it, edit the file and restart piqueld. You can still add and manage
 other accounts in the dashboard or with `piquelctl`.
 
+Give it a `name` to also [create a tunnel](#create-the-tunnel) with its token.
+If you already stored an account of that name, piqueld uses the file's
+instead; see
+[named providers](../reference/configuration.md#name-a-provider).
+
 1. Save the token in a file that only root can read, such as an agenix or
    sops-nix secret.
 
@@ -83,6 +88,7 @@ other accounts in the dashboard or with `piquelctl`.
    ```nix
    services.piqueld.settings.dns.providers = [
      {
+       name = "cloudflare"; # optional: needed to manage a tunnel
        kind = "cloudflare";
        api_token_file = "/run/secrets/cloudflare-dns-token";
        # Only to let piqueld manage routes' DNS records.
@@ -98,6 +104,7 @@ other accounts in the dashboard or with `piquelctl`.
 
    ```toml
    [[dns.providers]]
+   name = "cloudflare" # optional: needed to manage a tunnel
    kind = "cloudflare"
    api_token_file = "cloudflare-dns-token"
    manage_records = true
@@ -123,7 +130,7 @@ On the host, with `piquelctl`:
 
 ```console
 $ sudo piquelctl dns refresh
-DNS provider: cloudflare (healthy, manages route records): example.com
+DNS provider: cloudflare: cloudflare (healthy, manages route records): example.com
 ```
 
 It lists every zone the token can read. piqueld also lists them when it
@@ -165,8 +172,9 @@ Consider the trade-offs first:
 
 ### Create the tunnel
 
-1. Save a named [Cloudflare DNS provider](#use-cloudflare-as-a-dns-provider)
-   with **Account › Cloudflare Tunnel › Edit** on the account that owns
+1. Set up a [Cloudflare DNS provider](#use-cloudflare-as-a-dns-provider),
+   stored in piqueld or with a `name` in the configuration file. Its token
+   needs **Account › Cloudflare Tunnel › Edit** on the account that owns
    your public routes' zones. Enable route records to automate the DNS step.
 2. Once you have created your account, open
    **Settings → Connections → Cloudflare Tunnel** and select
@@ -178,8 +186,7 @@ Consider the trade-offs first:
 
 Already have a locally managed tunnel? Select **Import an existing tunnel**,
 paste the credentials JSON and select **Import and connect**. Importing works
-without a stored DNS provider. If the configuration file already lists
-your provider, import the tunnel to avoid adding the same zones twice.
+without a DNS provider.
 
 To pause public routes, select **Turn off public traffic**. Private routes
 keep running. To keep public routes
@@ -191,9 +198,10 @@ either action.
 
 ### Create the tunnel with piquelctl
 
-Use a stored [Cloudflare DNS provider](#use-cloudflare-as-a-dns-provider).
-Its token also needs **Account › Cloudflare Tunnel › Edit** on the account
-that owns your public routes' zones. A successful zone check alone cannot
+Use the name of a [Cloudflare DNS provider](#use-cloudflare-as-a-dns-provider),
+stored or in the configuration file. Its token also needs
+**Account › Cloudflare Tunnel › Edit** on the account that owns your public
+routes' zones. A successful zone check alone cannot
 verify that permission. piqueld checks it when creating the tunnel.
 
 ```console
@@ -216,6 +224,15 @@ An enabled `[ingress.tunnel]` with a credentials file overrides any stored
 tunnel and prevents changes from the API. Use this method for a declarative
 installation. Removing the override and restarting restores the stored
 selection.
+
+The stored tunnel stays saved while the file overrides it. Settings and
+`piquelctl tunnel status` show it as unused. To remove its credentials, select
+**Forget saved tunnel**, or run `piquelctl tunnel forget <id>`. The configured
+tunnel keeps running, and the forgotten one stays in Cloudflare. If you later
+remove the override with no saved tunnel, public routes use ports 80 and 443
+unless you [turn public traffic off](#leave-the-tunnel) first. To delete the
+saved tunnel at Cloudflare too, remove the override first, or delete it in
+Cloudflare's dashboard.
 
 The tunnel is locally managed: piqueld configures it, and you never add
 hostnames to it in Cloudflare.
@@ -330,7 +347,8 @@ To serve public routes on ports 80 and 443 again:
 Once stopped or switched to ports, `piquelctl tunnel forget <id>` removes
 the connector locally. To delete a tunnel piqueld created, use
 `piquelctl tunnel delete <id>` **instead**. This also deletes it at
-Cloudflare and needs the original DNS provider with Tunnel Edit. Cloudflare
+Cloudflare and needs a DNS provider of the name it was created with, whose
+token has Tunnel Edit on the account. Cloudflare
 may take a moment to see the last connector disconnect. Imported tunnels
 can only be forgotten locally.
 
@@ -344,6 +362,9 @@ in Cloudflare. If the ID changes, update any manual CNAME records.
 
 ## Troubleshooting
 
+- **`Choose a named Cloudflare DNS provider`.** No Cloudflare provider has
+  that name. One from the configuration file needs a
+  [`name`](../reference/configuration.md#name-a-provider) and a restart.
 - **`dns refresh` reports `Zone discovery failed` with `HTTP 403`.** The token
   is wrong or expired, or may lack **Zone › Zone › Read**.
 - **`dns refresh` lists `no zones`.** The token's zone resources don't include

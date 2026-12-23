@@ -16,16 +16,18 @@ pub(crate) enum TunnelCommand {
     /// Show the public traffic mode, tunnel ID and connection state without
     /// credentials.
     Status,
-    /// List the Cloudflare accounts visible to a stored DNS provider.
+    /// List the Cloudflare accounts visible to a DNS provider.
     Accounts {
-        /// Stored Cloudflare DNS provider.
+        /// Name of a Cloudflare DNS provider, stored or in the configuration
+        /// file.
         provider: DnsProviderName,
     },
     /// Create a tunnel with the DNS provider's token, and serve public
     /// traffic through it.
     /// The token needs Cloudflare Tunnel Edit on the account.
     Create {
-        /// Stored Cloudflare DNS provider.
+        /// Name of a Cloudflare DNS provider, stored or in the configuration
+        /// file.
         provider: DnsProviderName,
         /// Account ID from `tunnel accounts`. Optional with just one account.
         #[arg(long)]
@@ -56,6 +58,9 @@ pub(crate) enum TunnelCommand {
         yes: bool,
     },
     /// Forget a stopped tunnel locally. It stays in Cloudflare.
+    ///
+    /// Also forgets a saved tunnel the configuration file overrides, leaving
+    /// the configured one running.
     Forget {
         /// Saved tunnel ID from `tunnel status`.
         id: String,

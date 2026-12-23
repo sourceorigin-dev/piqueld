@@ -78,7 +78,9 @@ same request is [`PUT /api/v1/system/dns/providers/{name}`](../reference/api.md)
 You can also define the provider in the configuration file. It appears as
 **Read-only** in **Settings → Connections → DNS providers**. To change or
 remove it, edit the file and restart piqueld. You can still add and manage
-other accounts in the dashboard or with `piquelctl`.
+other accounts in the dashboard or with `piquelctl`. An optional `name`
+replaces a stored account of that name; see
+[named providers](../reference/configuration.md#name-a-provider).
 
 1. Save each value in its own file that only root can read, such as agenix or
    sops-nix secrets.

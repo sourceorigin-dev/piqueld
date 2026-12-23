@@ -101,6 +101,7 @@ directory = "https://acme-v02.api.letsencrypt.org/directory"
 # A/AAAA/CNAME records. Credentials are only read from files; relative paths
 # resolve against $CREDENTIALS_DIRECTORY.
 # [[dns.providers]]
+# name = "cloudflare" # Optional: lets piqueld manage a Cloudflare Tunnel with it.
 # kind = "cloudflare"
 # api_token_file = "/tmp/piqueld-dev-cloudflare-token" # Zone:Read and DNS:Edit
 # manage_records = false

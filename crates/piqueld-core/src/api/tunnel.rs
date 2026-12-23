@@ -20,6 +20,10 @@ pub struct TunnelState {
     pub mode: super::PublicTraffic,
     /// The saved or configured connector, if any.
     pub tunnel: Option<TunnelStatus>,
+    /// The saved connector the configuration file's overrides, if any. It is
+    /// unused and can only be forgotten.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overridden: Option<TunnelStatus>,
 }
 
 /// Where the connector gets its credentials.
@@ -77,9 +81,11 @@ pub enum TunnelChange {
         /// The tunnel to stop using.
         id: String,
     },
-    /// Remove local credentials, leaving Cloudflare unchanged.
+    /// Remove the saved credentials from piqueld, leaving Cloudflare
+    /// unchanged. The only change allowed while the configuration file sets
+    /// the tunnel, whose connector keeps running.
     Forget {
-        /// The disconnected tunnel ID.
+        /// The ID of the disconnected or overridden tunnel.
         id: String,
     },
     /// Delete a disconnected tunnel piqueld created, including at Cloudflare.

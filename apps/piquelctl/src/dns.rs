@@ -158,7 +158,9 @@ pub(crate) enum AddressesCommand {
 /// `piquelctl dns provider` subcommands.
 #[derive(Debug, Subcommand)]
 pub(crate) enum ProviderCommand {
-    /// List read-only providers from the configuration file and named accounts.
+    /// List read-only providers from the configuration file and stored accounts.
+    ///
+    /// A stored account is unused while the file has a provider of its name.
     ///
     /// Credentials stay hidden. Needs `system:read` or `settings:manage`.
     List,
@@ -168,12 +170,13 @@ pub(crate) enum ProviderCommand {
     /// the files you name or asked for on a terminal. Without either, the
     /// account keeps its credentials. piqueld checks new credentials with the
     /// provider first, and uses the account at once, without a restart.
-    /// Needs `settings:manage`.
+    /// Refused for a name the configuration file sets. Needs `settings:manage`.
     Set(SetArgs),
     /// Delete a stored DNS provider account.
     ///
     /// piqueld stops using it at once. The DNS records it created stay in
-    /// its zones. Needs `settings:manage`.
+    /// its zones. Deleting an account the configuration file overrides leaves
+    /// the file's provider in use. Needs `settings:manage`.
     Delete {
         /// Account name.
         name: DnsProviderName,
@@ -382,6 +385,15 @@ impl ProviderCommand {
                         "DNS providers are set in the configuration file, so piqueld can't store one: change `[[dns.providers]]` there",
                     ));
                 }
+                if stored.pins(&args.name) {
+                    return Err(CliError::new(
+                        ErrorKind::Conflict,
+                        format!(
+                            "DNS provider {} is set in the configuration file: change it there, or choose another name",
+                            args.name
+                        ),
+                    ));
+                }
                 let exists = (stored.accounts.iter()).any(|account| account.name == args.name);
                 if !exists && !args.cloudflare && args.ovh.is_none() {
                     return Err(CliError::new(
@@ -400,12 +412,19 @@ impl ProviderCommand {
                 )
             }
             Self::Delete { name, yes } => {
-                console
-                    .confirm(
-                        *yes,
-                        &format!("Delete DNS provider {name:?}? piqueld stops using it at once."),
-                    )
-                    .await?;
+                if !yes {
+                    let effect = if client.dns_providers().await?.pins(name) {
+                        "The provider in the configuration file stays in use."
+                    } else {
+                        "piqueld stops using it at once."
+                    };
+                    console
+                        .confirm(
+                            false,
+                            &format!("Delete stored DNS provider {name:?}? {effect}"),
+                        )
+                        .await?;
+                }
                 client.delete_dns_provider(name.as_str()).await?;
                 console.emit(&NameDeletionReport {
                     deleted: name.as_str(),

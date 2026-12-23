@@ -195,10 +195,14 @@ test('saving a public hostname follows piqueld through its restart', async ({ pa
   await expect(page.getByRole('complementary').locator('.connection')).toHaveText('Reachable');
 });
 
-test('Connect tunnel hides the previous account while another provider loads or fails', async ({ page, account }) => {
+test('Connect tunnel offers file and stored providers, hiding the previous account while another loads or fails', async ({ page, account }) => {
   void account;
   await page.route('**/api/v1/system/dns/providers', route => route.fulfill({ json: { data: {
     pinned: false,
+    file: [
+      { kind: 'cloudflare', manage_records: false },
+      { name: 'alpha', kind: 'cloudflare', manage_records: true },
+    ],
     accounts: ['alpha', 'beta'].map(name => ({ name, kind: 'cloudflare', manage_records: true, created_at_ms: 0, updated_at_ms: 0 })),
   } } }));
   await page.route('**/api/v1/system/tunnel/accounts/alpha', route => route.fulfill({
@@ -218,7 +222,9 @@ test('Connect tunnel hides the previous account while another provider loads or 
   const dialog = page.getByRole('dialog', { name: 'Connect Cloudflare Tunnel' });
   const create = dialog.getByRole('button', { name: 'Create and connect tunnel' });
   await expect(create).toBeEnabled();
-  await dialog.getByRole('combobox', { name: 'Cloudflare DNS provider' }).selectOption('beta');
+  const provider = dialog.getByRole('combobox', { name: 'Cloudflare DNS provider' });
+  await expect(provider.getByRole('option')).toHaveText(['alpha', 'beta']);
+  await provider.selectOption('beta');
   await expect(create).toHaveCount(0);
   failLookup();
   await expect(dialog.getByText('Beta lookup failed')).toBeVisible();

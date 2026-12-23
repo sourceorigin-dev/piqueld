@@ -247,6 +247,12 @@ Type: boolean. Default: `false`.
 
 Create, update and delete routes' A, AAAA and CNAME records in this provider's zones. Off by default, so its zones stay manual.
 
+### `dns.providers[].name`
+
+Type: string. Optional.
+
+Its unique name: 1–63 lowercase letters, digits and dashes, starting with a letter and ending with a letter or digit. A name lets piqueld manage a Cloudflare Tunnel with a Cloudflare account, and pins the account of that name: one stored through the API is kept, unused, until the file no longer declares it. Without a name, the account serves DNS only.
+
 ## `[docker]` table
 
 The Docker Engine piqueld deploys to. The daemon serves its API while Docker is down, and starts deploying once Docker answers as a single-node Swarm manager.

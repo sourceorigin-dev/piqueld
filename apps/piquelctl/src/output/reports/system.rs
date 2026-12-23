@@ -572,6 +572,12 @@ report!(TunnelState, self, out, {
         }
         out.label("Status", &tunnel.message)?;
     }
+    if let Some(saved) = &self.overridden {
+        out.label(
+            "Saved tunnel",
+            format_args!("{} ({})", saved.id, saved.message),
+        )?;
+    }
     Ok(())
 });
 
@@ -814,8 +820,11 @@ report!(DnsProviders, self, out, {
         out.label(
             "DNS provider",
             format_args!(
-                "Configuration #{}: {}{} (read-only)",
-                index + 1,
+                "{}: {}{} (read-only)",
+                provider.name.as_ref().map_or_else(
+                    || format!("Configuration #{}", index + 1),
+                    |name| format!("{name}, in the configuration file"),
+                ),
                 provider.kind,
                 manages_records(provider.manage_records),
             ),
@@ -826,6 +835,12 @@ report!(DnsProviders, self, out, {
     }
     for account in &self.accounts {
         crate::output::Report::render_human(account, out)?;
+        if self.pins(&account.name) {
+            out.label(
+                "Unused",
+                "the configuration file sets a provider of this name",
+            )?;
+        }
     }
     Ok(())
 });

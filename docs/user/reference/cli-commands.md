@@ -1322,13 +1322,15 @@ piquelctl dns provider [OPTIONS] <COMMAND>
 
 Commands:
 
-- [`piquelctl dns provider list`](#piquelctl-dns-provider-list): List read-only providers from the configuration file and named accounts.
+- [`piquelctl dns provider list`](#piquelctl-dns-provider-list): List read-only providers from the configuration file and stored accounts.
 - [`piquelctl dns provider set`](#piquelctl-dns-provider-set): Store a DNS provider account, or change one.
 - [`piquelctl dns provider delete`](#piquelctl-dns-provider-delete): Delete a stored DNS provider account.
 
 ## `piquelctl dns provider list`
 
-List read-only providers from the configuration file and named accounts.
+List read-only providers from the configuration file and stored accounts.
+
+A stored account is unused while the file has a provider of its name.
 
 Credentials stay hidden. Needs `system:read` or `settings:manage`.
 
@@ -1340,7 +1342,7 @@ piquelctl dns provider list [OPTIONS]
 
 Store a DNS provider account, or change one.
 
-`--cloudflare` or `--ovh` sets the account's credentials, read from the files you name or asked for on a terminal. Without either, the account keeps its credentials. piqueld checks new credentials with the provider first, and uses the account at once, without a restart. Needs `settings:manage`.
+`--cloudflare` or `--ovh` sets the account's credentials, read from the files you name or asked for on a terminal. Without either, the account keeps its credentials. piqueld checks new credentials with the provider first, and uses the account at once, without a restart. Refused for a name the configuration file sets. Needs `settings:manage`.
 
 ```text
 piquelctl dns provider set [OPTIONS] <NAME>
@@ -1366,7 +1368,7 @@ Options:
 
 Delete a stored DNS provider account.
 
-piqueld stops using it at once. The DNS records it created stay in its zones. Needs `settings:manage`.
+piqueld stops using it at once. The DNS records it created stay in its zones. Deleting an account the configuration file overrides leaves the file's provider in use. Needs `settings:manage`.
 
 ```text
 piquelctl dns provider delete [OPTIONS] <NAME>
@@ -1518,7 +1520,7 @@ piquelctl tunnel [OPTIONS] <COMMAND>
 Commands:
 
 - [`piquelctl tunnel status`](#piquelctl-tunnel-status): Show the public traffic mode, tunnel ID and connection state without credentials.
-- [`piquelctl tunnel accounts`](#piquelctl-tunnel-accounts): List the Cloudflare accounts visible to a stored DNS provider.
+- [`piquelctl tunnel accounts`](#piquelctl-tunnel-accounts): List the Cloudflare accounts visible to a DNS provider.
 - [`piquelctl tunnel create`](#piquelctl-tunnel-create): Create a tunnel with the DNS provider's token, and serve public traffic through it. The token needs Cloudflare Tunnel Edit on the account.
 - [`piquelctl tunnel import`](#piquelctl-tunnel-import): Import a locally managed Cloudflare Tunnel, and serve public traffic through it.
 - [`piquelctl tunnel connect`](#piquelctl-tunnel-connect): Serve public traffic through the saved tunnel, turning it on.
@@ -1536,7 +1538,7 @@ piquelctl tunnel status [OPTIONS]
 
 ## `piquelctl tunnel accounts`
 
-List the Cloudflare accounts visible to a stored DNS provider.
+List the Cloudflare accounts visible to a DNS provider.
 
 ```text
 piquelctl tunnel accounts [OPTIONS] <PROVIDER>
@@ -1544,7 +1546,7 @@ piquelctl tunnel accounts [OPTIONS] <PROVIDER>
 
 Arguments:
 
-- `<PROVIDER>`: Stored Cloudflare DNS provider.
+- `<PROVIDER>`: Name of a Cloudflare DNS provider, stored or in the configuration file.
 
 ## `piquelctl tunnel create`
 
@@ -1556,7 +1558,7 @@ piquelctl tunnel create [OPTIONS] <PROVIDER>
 
 Arguments:
 
-- `<PROVIDER>`: Stored Cloudflare DNS provider.
+- `<PROVIDER>`: Name of a Cloudflare DNS provider, stored or in the configuration file.
 
 Options:
 
@@ -1606,6 +1608,8 @@ Options:
 ## `piquelctl tunnel forget`
 
 Forget a stopped tunnel locally. It stays in Cloudflare.
+
+Also forgets a saved tunnel the configuration file overrides, leaving the configured one running.
 
 ```text
 piquelctl tunnel forget [OPTIONS] <ID>

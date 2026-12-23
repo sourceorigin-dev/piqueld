@@ -9,12 +9,13 @@ The daemon's other settings describe its host, such as its listeners and its
 Docker socket. Those only change in its
 [configuration file](../reference/configuration.md), with a restart. The
 **Settings** page's **Connections** tab lists all DNS providers. Select
-**Add provider** to add an account. For named accounts, use **Edit** or
+**Add provider** to add an account. For stored accounts, use **Edit** or
 **Delete** to change or remove them without a restart. See
 [Cloudflare](../networking/cloudflare.md#set-it-up) and
 [OVH](../networking/ovh.md#set-it-up). Rows marked **Read-only** follow the
 order of [`[[dns.providers]]`](../reference/configuration.md#dns-providers)
 in the configuration file. Edit the file and restart piqueld to change them.
+A stored account is unused while the file has a provider of the same name.
 
 The **Connections** tab can create, import and disconnect a
 [Cloudflare Tunnel](../networking/cloudflare.md#create-the-tunnel) for all

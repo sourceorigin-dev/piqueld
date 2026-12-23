@@ -509,8 +509,10 @@ and each DNS-01 certificate with its hostnames, expiry and last error.
 `piquelctl dns refresh` checks the providers' credentials and zones now instead
 of at the next hourly discovery, then prints the same DNS lines.
 `piquelctl dns provider list` shows read-only providers in configuration
-file order, then stored accounts by name. Use `set` and `delete` to manage
-named accounts with `settings:manage`. The
+file order, then stored accounts by name, marking those a
+[provider of the same name](configuration.md#name-a-provider) in the file
+replaces. Use `set` and `delete` to manage stored accounts with
+`settings:manage`. The
 [Cloudflare](../networking/cloudflare.md#set-it-up) and
 [OVH](../networking/ovh.md#set-it-up) guides show `set`. `status` also
 reports how many images this installation built that
