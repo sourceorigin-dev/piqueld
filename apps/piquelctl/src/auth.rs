@@ -640,18 +640,17 @@ impl Approval {
                 result = finish => result,
                 () = wait::pause(expiry) => Err(CliError::new(ErrorKind::Input, expired)),
                 error = CliError::on_interrupt(cancelled) => {
-                    let cancelled = tokio::select! {
-                        result = client.auth_device_cancel(&start.device_code) => result.is_ok(),
-                        () = wait::pause(CANCEL_TIMEOUT) => false,
-                        _ = CliError::on_interrupt(cancelled) => false,
-                    };
-                    Err(if cancelled {
-                        error
-                    } else {
-                        CliError::new(
-                            ErrorKind::Interrupted,
-                            "stopped waiting, but the daemon did not confirm the cancellation; if you already approved the request, it may still complete",
-                        )
+                    let unconfirmed = |reason: &str| CliError::new(
+                        ErrorKind::Interrupted,
+                        format!("stopped waiting, but the daemon did not confirm the cancellation ({reason}); a request you already approved may have completed"),
+                    );
+                    Err(tokio::select! {
+                        result = client.auth_device_cancel(&start.device_code) => match result {
+                            Ok(_) => error,
+                            Err(failure) => unconfirmed(&failure.to_string()),
+                        },
+                        () = wait::pause(CANCEL_TIMEOUT) => unconfirmed("no answer in time"),
+                        _ = CliError::on_interrupt(cancelled) => unconfirmed("interrupted again"),
                     })
                 }
             }
