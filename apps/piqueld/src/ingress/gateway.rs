@@ -1,4 +1,4 @@
-//! Manages this installation's Caddy gateway container in Docker: creating and
+//! Manages this installation's `HAProxy` gateway container in Docker: creating and
 //! starting it, connecting application networks, and loading the routes built by
 //! `configuration`. Replacements keep the old container and configuration for
 //! recovery if startup fails. Disabling ingress removes the managed containers,
@@ -10,7 +10,8 @@
 //! history. Helpers taking a [`Journaled`] run inside their caller's action.
 
 use super::{
-    CADDY_IMAGE, Ingress, IngressError, Result,
+    Ingress, IngressError, Result,
+    haproxy::{self, GatewayConfig},
     node::{PRIVATE_HTTPS_PORT, Subnet, TailnetOverlap},
     wire::Journaled,
 };
@@ -57,10 +58,15 @@ pub(super) const STOP_SECONDS: u32 = 10;
 const LOG_LINES: u16 = 100;
 /// Longest a pinned image pull may take.
 const PULL_TIMEOUT: Duration = Duration::from_mins(3);
-/// Longest Caddy may take after container start to open its admin socket.
+/// Longest `HAProxy` may take after container start to open its admin socket.
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(10);
-/// Pause between attempts to reach Caddy's admin socket during startup.
+/// Pause between attempts to reach `HAProxy`'s admin socket during startup.
 const STARTUP_POLL: Duration = Duration::from_millis(100);
+
+enum GatewayUpdate {
+    Reload,
+    Replacement,
+}
 
 impl Ingress {
     /// Ownership labels applied to the gateway container, the apps node,
@@ -294,7 +300,7 @@ impl Ingress {
     }
 
     /// Whether an application's routes reach a backend through its ingress
-    /// network. Redirect-only applications are answered by Caddy and have none.
+    /// network. Redirect-only applications are answered by `HAProxy` and have none.
     fn proxies(routes: &[ValidatedRoute]) -> bool {
         routes.iter().any(|route| route.target.service().is_some())
     }
@@ -435,27 +441,25 @@ impl Ingress {
         spec
     }
 
-    /// Builds the hardened Caddy container spec (see [`Self::managed_spec`]),
+    /// Builds the hardened `HAProxy` container spec (see [`Self::managed_spec`]),
     /// adding only `NET_BIND_SERVICE`, host-bound ports 80/443 only while
     /// public traffic arrives on them, and data, config, and control directories
     /// bind-mounted from the ingress directory. The private and tunnel
     /// listeners' ports are never published. The spec's own hash is stored in
     /// `CONFIGURATION_LABEL` to detect drift, so switching modes replaces it.
     pub(super) fn container_spec(&self) -> Value {
-        let binds: Vec<_> = ["data", "config", "control"]
-            .into_iter()
-            .map(|name| format!("{}:/{name}", self.directory.join(name).display()))
-            .collect();
+        let binds = [
+            format!("{}:/config:ro", self.gateway_config().display()),
+            format!("{}:/control", self.directory.join("control").display()),
+        ];
         let mut spec = self.managed_spec(
-            CADDY_IMAGE,
+            haproxy::IMAGE,
             json!([
-                "caddy",
-                "run",
-                "--resume",
-                "--config",
-                "/config/caddy/autosave.json"
+                "sh",
+                "-ec",
+                "rm -f /control/current.cfg && cp /config/active.cfg /control/current.cfg && exec haproxy -W -db -S /control/master.sock,mode,600 -f /control/current.cfg"
             ]),
-            json!(["XDG_DATA_HOME=/data", "XDG_CONFIG_HOME=/config"]),
+            json!(["PIQUELD_INIT_ADDR=libc,none"]),
             self.labels(),
             json!(binds),
         );
@@ -535,12 +539,12 @@ impl Ingress {
             self.directory.join("data").as_path(),
             self.directory.join("config").as_path(),
             self.directory.join("control").as_path(),
-            self.caddy_config().as_path(),
+            self.gateway_config().as_path(),
         ] {
             piqueld_config::directories::prepare_data_dir(directory).await?;
         }
         self.ensure_edge_network().await?;
-        self.ensure_image(CADDY_IMAGE).await?;
+        self.ensure_image(haproxy::IMAGE).await?;
         if current
             .as_ref()
             .is_some_and(|container| !Self::built_from(container, &spec))
@@ -558,7 +562,9 @@ impl Ingress {
                 }
             }
             self.attach_networks(&journal, &self.name, networks).await?;
-            self.start_gateway(&journal, table).await
+            let desired = self.configuration(table).await?;
+            self.start_gateway(&journal, &desired).await?;
+            self.prune_gateway_bundles(&desired).await
         }
         .await;
         journal.finish(result).await
@@ -688,13 +694,6 @@ impl Ingress {
     }
 
     /// Performs a replacement inside the caller's action.
-    ///
-    /// 1. Validates the new Caddy configuration in a throwaway container.
-    /// 2. Creates `-next` and attaches networks while the old gateway still serves.
-    /// 3. Saves the live (or autosaved) configuration as `rollback.json`.
-    /// 4. Stops the old gateway, renames it to `-previous`, renames `-next` to the
-    ///    serving name, and starts it. On failure, restores the old gateway.
-    /// 5. Deletes `rollback.json`, which commits the replacement.
     async fn cut_over(
         &self,
         journal: &Journaled<'_>,
@@ -704,18 +703,13 @@ impl Ingress {
     ) -> Result<()> {
         let next = self.next_name();
         let previous = self.previous_name();
-        self.validate_replacement(journal, &next, spec, table)
+        let desired = self.configuration(table).await?;
+        self.validate_replacement(journal, &next, spec, &desired)
             .await?;
         self.create_container(journal, &next, spec).await?;
         self.attach_networks(journal, &next, networks).await?;
-        let configuration = if self.container().await?.as_ref().is_some_and(Self::running) {
-            self.caddy.get("/config/").await?
-        } else {
-            let bytes = tokio::fs::read(self.caddy_config().join("autosave.json")).await?;
-            serde_json::from_slice(&bytes)?
-        };
-        self.write_configuration("rollback.json", &configuration)
-            .await?;
+        let old = self.active_configuration().await?.unwrap_or_default();
+        PrivateFile::at(self.rollback_path()).write(old).await?;
         let result = async {
             journal
                 .change(|docker| docker.stop_container(&self.name, STOP_SECONDS))
@@ -723,7 +717,7 @@ impl Ingress {
             self.rename_container(journal, &self.name, &previous)
                 .await?;
             self.rename_container(journal, &next, &self.name).await?;
-            self.start_gateway(journal, table).await
+            self.start_gateway(journal, &desired).await
         }
         .await;
         if let Err(error) = result {
@@ -736,20 +730,21 @@ impl Ingress {
             return Err(IngressError::ReplacementFailed(Box::new(error)));
         }
         PrivateFile::at(self.rollback_path()).remove().await?;
-        Ok(())
+        self.prune_gateway_bundles(&desired).await
     }
 
-    /// Runs `caddy validate` on the candidate configuration in a temporary
-    /// container (see [`Self::validation_spec`]), failing with its last log
-    /// lines if validation exits non-zero. The container is removed afterwards.
+    /// Runs `haproxy -c` in a temporary container. Removes it on success and
+    /// returns its last log lines on validation failure.
     async fn validate_replacement(
         &self,
         journal: &Journaled<'_>,
         name: &str,
         spec: &Value,
-        table: &RoutingTable,
+        desired: &GatewayConfig,
     ) -> Result<()> {
-        self.write_configuration("candidate.json", &self.configuration(table).await?)
+        self.preserve_candidate(journal, GatewayUpdate::Replacement)
+            .await?;
+        self.write_configuration(&self.gateway_config().join("validation.cfg"), desired)
             .await?;
         self.remove_container(journal, name).await?;
         self.create_container(journal, name, &Self::validation_spec(spec))
@@ -769,18 +764,11 @@ impl Ingress {
         self.remove_container(journal, name).await
     }
 
-    /// The gateway `spec` turned into a one-shot `caddy validate` of the
-    /// candidate configuration: no network (validation makes no requests, so
-    /// it never joins the edge network every routed app is on), no published
-    /// ports and no restart.
+    /// Builds a one-shot `haproxy -c` container spec without networking, published ports or restarts.
     pub(super) fn validation_spec(spec: &Value) -> Value {
         let mut validation = spec.clone();
-        validation["Cmd"] = json!([
-            "caddy",
-            "validate",
-            "--config",
-            "/config/caddy/candidate.json"
-        ]);
+        validation["Env"] = json!(["PIQUELD_INIT_ADDR=none"]);
+        validation["Cmd"] = json!(["haproxy", "-c", "-f", "/config/validation.cfg"]);
         let host = &mut validation["HostConfig"];
         host["NetworkMode"] = json!("none");
         host["PortBindings"] = json!({});
@@ -826,18 +814,14 @@ impl Ingress {
     }
 
     /// Finishes or reverts a replacement interrupted by cancellation or a crash.
-    /// A `-previous` container without `rollback.json` means the cutover committed
-    /// and only cleanup remains; any other leftover triggers a restore.
     pub(super) async fn recover_gateway(&self) -> Result<()> {
         let previous = self.previous_name();
-        if self.named_container(&previous).await?.is_some()
-            && !tokio::fs::try_exists(self.rollback_path()).await?
-        {
-            return self.remove_stale_container(&previous).await;
-        }
-        if self.named_container(&previous).await?.is_none()
-            && self.named_container(&self.next_name()).await?.is_none()
-        {
+        let committed = self.replacement_committed().await?;
+        if self.named_container(&previous).await?.is_some() {
+            if committed {
+                return self.remove_stale_container(&previous).await;
+            }
+        } else if committed && self.named_container(&self.next_name()).await?.is_none() {
             return Ok(());
         }
         let journal = self
@@ -859,7 +843,7 @@ impl Ingress {
             self.start_container(journal).await?;
             self.remove_container(journal, &next).await?;
             tracing::warn!(gateway=%self.name, "restored gateway after interrupted replacement");
-        } else if self.named_container(&next).await?.is_some() {
+        } else {
             if let Some(container) = self.container().await?
                 && !Self::running(&container)
             {
@@ -867,45 +851,189 @@ impl Ingress {
             }
             self.remove_container(journal, &next).await?;
         }
+        PrivateFile::at(self.legacy_rollback_path())
+            .remove()
+            .await?;
+        PrivateFile::at(self.rollback_path()).remove().await?;
         Ok(())
     }
 
-    /// The host directory Caddy keeps its configuration in, `/config/caddy`
-    /// in the container.
-    fn caddy_config(&self) -> std::path::PathBuf {
-        self.directory.join("config/caddy")
+    /// Saves the configuration Docker uses on the next gateway start.
+    async fn save_active(&self, journal: &Journaled<'_>, config: &str) -> Result<()> {
+        journal.request().await?;
+        PrivateFile::at(self.active_path())
+            .write(config.as_bytes())
+            .await?;
+        Ok(())
     }
 
-    /// Configuration saved before cutover; its presence means the replacement
-    /// has not committed yet.
+    fn gateway_config(&self) -> std::path::PathBuf {
+        self.directory.join("config/haproxy")
+    }
+
     fn rollback_path(&self) -> std::path::PathBuf {
-        self.caddy_config().join("rollback.json")
+        self.gateway_config().join("rollback.cfg")
     }
 
-    /// Reinstates the rollback configuration as Caddy's autosave.
+    fn legacy_rollback_path(&self) -> std::path::PathBuf {
+        self.directory.join("config/caddy/rollback.json")
+    }
+
+    async fn replacement_committed(&self) -> Result<bool> {
+        Ok(!tokio::fs::try_exists(self.rollback_path()).await?
+            && !tokio::fs::try_exists(self.legacy_rollback_path()).await?)
+    }
+
     async fn restore_configuration(&self) -> Result<()> {
+        if !tokio::fs::try_exists(self.rollback_path()).await? {
+            let path = self.directory.join("config/caddy");
+            PrivateFile::at(path.join("autosave.json"))
+                .write(tokio::fs::read(self.legacy_rollback_path()).await?)
+                .await?;
+            return Ok(());
+        }
         let bytes = tokio::fs::read(self.rollback_path()).await?;
-        self.write_configuration("autosave.json", &serde_json::from_slice(&bytes)?)
-            .await
+        let active = PrivateFile::at(self.active_path());
+        if bytes.is_empty() {
+            active.remove().await?;
+        } else {
+            active.write(bytes).await?;
+        }
+        Ok(())
     }
 
-    /// Atomically writes a JSON file under `config/caddy`, readable only by the
-    /// daemon since it can hold DNS-01 private keys.
-    async fn write_configuration(&self, file: &str, configuration: &Value) -> Result<()> {
-        PrivateFile::at(self.caddy_config().join(file))
-            .write(serde_json::to_vec(configuration)?)
+    async fn write_configuration(
+        &self,
+        file: &std::path::Path,
+        configuration: &GatewayConfig,
+    ) -> Result<()> {
+        let directory = self.gateway_config();
+        for (name, pem) in &configuration.certificates {
+            let path = directory.join(name);
+            PrivateFile::at(path).write(pem.as_bytes()).await?;
+        }
+        PrivateFile::at(directory.join("restarting.html"))
+            .write(super::configuration::DASHBOARD_RESTARTING_HTML.as_bytes())
+            .await?;
+        PrivateFile::at(file)
+            .write(configuration.render().1.into_bytes())
             .await?;
         Ok(())
     }
 
-    /// Writes the configuration for `table` as the autosave and starts the gateway.
-    async fn start_gateway(&self, journal: &Journaled<'_>, table: &RoutingTable) -> Result<()> {
-        self.write_configuration("autosave.json", &self.configuration(table).await?)
-            .await?;
-        self.start_container(journal).await
+    /// Removes copies of certificate bundles no longer used by the active gateway.
+    async fn prune_gateway_bundles(&self, desired: &GatewayConfig) -> Result<()> {
+        let mut files = tokio::fs::read_dir(self.gateway_config()).await?;
+        while let Some(entry) = files.next_entry().await? {
+            let file = entry.file_name();
+            if let Some(name) = file.to_str()
+                && name
+                    .strip_suffix(".pem")
+                    .is_some_and(|id| id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+                && !desired.certificates.contains_key(name)
+            {
+                PrivateFile::at(entry.path()).remove().await?;
+            }
+        }
+        Ok(())
     }
 
-    /// Starts the serving container and waits up to 10s for Caddy's admin API.
+    fn active_path(&self) -> std::path::PathBuf {
+        self.gateway_config().join("active.cfg")
+    }
+
+    fn candidate_path(&self) -> std::path::PathBuf {
+        self.gateway_config().join("candidate.cfg")
+    }
+
+    fn matches_worker(config: &str, worker: &str) -> bool {
+        config
+            .lines()
+            .any(|line| line.strip_prefix("  description ") == Some(worker))
+    }
+
+    /// Saves the configuration the worker confirms before reusing the candidate file.
+    async fn preserve_candidate(
+        &self,
+        journal: &Journaled<'_>,
+        update: GatewayUpdate,
+    ) -> Result<()> {
+        if let Some(candidate) = self.candidate_configuration().await?
+            && let Some(active) = self.active_configuration().await?
+            && candidate != active
+        {
+            match self.active_gateway().await {
+                Ok(worker) if Self::matches_worker(&candidate, &worker) => {
+                    self.save_active(journal, &candidate).await?;
+                }
+                Err(error) if matches!(update, GatewayUpdate::Replacement) => {
+                    log_error!(
+                        DEBUG,
+                        error,
+                        "using saved startup configuration for rollback"
+                    );
+                }
+                Err(error) => return Err(error),
+                Ok(_) => {}
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) async fn candidate_configuration(&self) -> Result<Option<String>> {
+        Self::read_configuration(self.candidate_path()).await
+    }
+
+    pub(super) async fn active_configuration(&self) -> Result<Option<String>> {
+        Self::read_configuration(self.active_path()).await
+    }
+
+    async fn read_configuration(path: std::path::PathBuf) -> Result<Option<String>> {
+        match tokio::fs::read_to_string(path).await {
+            Ok(active) => Ok(Some(active)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    pub(super) async fn apply_gateway(
+        &self,
+        journal: &Journaled<'_>,
+        desired: &GatewayConfig,
+    ) -> Result<()> {
+        journal.request().await?;
+        let (expected, config) = desired.render();
+        self.preserve_candidate(journal, GatewayUpdate::Reload)
+            .await?;
+        self.write_configuration(&self.candidate_path(), desired)
+            .await?;
+        self.reload_configuration(journal, &expected, &config)
+            .await?;
+        self.save_active(journal, &config).await
+    }
+
+    /// Sends the rendered configuration to the master and verifies the worker ID.
+    async fn reload_configuration(
+        &self,
+        journal: &Journaled<'_>,
+        expected: &str,
+        config: &str,
+    ) -> Result<()> {
+        PrivateFile::at(self.directory.join("control/current.cfg"))
+            .write(config.as_bytes())
+            .await?;
+        self.reload_gateway(journal, expected).await
+    }
+
+    /// Writes the startup configuration for `desired` and starts the gateway.
+    async fn start_gateway(&self, journal: &Journaled<'_>, desired: &GatewayConfig) -> Result<()> {
+        self.write_configuration(&self.active_path(), desired)
+            .await?;
+        self.start_container(journal).await?;
+        Ok(())
+    }
+
+    /// Starts the serving container and waits up to 10s for `HAProxy`'s admin API.
     async fn start_container(&self, journal: &Journaled<'_>) -> Result<()> {
         self.start_named(journal, &self.name)
             .await
@@ -915,18 +1043,27 @@ impl Ingress {
                 }
                 error => error,
             })?;
+        if let Some(container) = self.container().await?
+            && container["Config"]["Cmd"][0] == "caddy"
+        {
+            return if Self::running(&container) {
+                Ok(())
+            } else {
+                Err(IngressError::GatewayStopped)
+            };
+        }
         wait::poll_until(STARTUP_TIMEOUT, STARTUP_POLL, || async {
-            match self.caddy.get("/config/").await {
+            match self.active_gateway().await {
                 Ok(_) => Some(()),
                 Err(error) => {
-                    log_error!(DEBUG, error, "waiting for Caddy administration");
+                    log_error!(DEBUG, error, "waiting for HAProxy administration");
                     None
                 }
             }
         })
         .await
-        .ok_or(IngressError::CaddyNotReady)?;
-        tracing::info!(gateway=%self.name,image=CADDY_IMAGE,"started managed ingress");
+        .ok_or(IngressError::GatewayNotReady)?;
+        tracing::info!(gateway=%self.name,image=haproxy::IMAGE,"started managed ingress");
         Ok(())
     }
 
@@ -1089,10 +1226,11 @@ impl Ingress {
             .await?
             .ok_or(IngressError::GatewayDisappeared)?;
         let desired = self.configuration(table).await?;
-        let current = self.caddy.get("/config/").await?;
-        let reload = current != desired;
-        let removing_private =
-            self.node().is_none() && !current["apps"]["http"]["servers"]["private"].is_null();
+        let current = self.active_gateway().await?;
+        let (expected, startup) = desired.render();
+        let reload = current != expected;
+        let repair = !reload && self.active_configuration().await?.as_deref() != Some(&startup);
+        let removing_private = self.node().is_none() && current.starts_with("private-");
         let exposing = self.exposing_networks(&container, networks).await?;
         let retained: BTreeSet<_> = table
             .iter()
@@ -1106,6 +1244,7 @@ impl Ingress {
             .cloned()
             .collect();
         if !reload
+            && !repair
             && stale.is_empty()
             && Self::missing_networks(&container, networks)
                 .next()
@@ -1125,13 +1264,17 @@ impl Ingress {
                 attach().await?;
             }
             if reload {
-                self.caddy
-                    .send(&journal, hyper::Method::POST, "/load", Some(&desired))
-                    .await?;
+                self.apply_gateway(&journal, &desired).await?;
                 tracing::info!(
                     applications = table.len(),
                     "applied ingress routing configuration"
                 );
+            }
+            if repair {
+                self.save_active(&journal, &startup).await?;
+            }
+            if reload || repair {
+                self.prune_gateway_bundles(&desired).await?;
             }
             if removing_private {
                 attach().await?;
@@ -1159,7 +1302,7 @@ impl Ingress {
         order
     }
 
-    /// Forwards Caddy's and `cloudflared`'s log lines emitted since the
+    /// Forwards `HAProxy`'s and `cloudflared`'s log lines emitted since the
     /// previous relay, or since the daemon started, into daemon logs, and the
     /// apps node's at debug level since `tailscaled` is verbose. At most
     /// [`LOG_LINES`] lines per container and pass are read; a warning says
@@ -1190,7 +1333,7 @@ impl Ingress {
                     continue;
                 }
                 if name == self.name {
-                    tracing::info!(gateway=%name,caddy=%line,"Caddy diagnostic");
+                    tracing::info!(gateway=%name,haproxy=%line,"HAProxy diagnostic");
                 } else if name == self.tunnel_name() {
                     tracing::info!(tunnel=%name,cloudflared=%line,"cloudflared diagnostic");
                 } else if let crate::tailnet::Diagnostic::Message(line) =

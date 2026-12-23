@@ -1,8 +1,7 @@
-//! Exercise real persistent TLS connections through Caddy while its config reloads.
+//! Exercise real persistent TLS connections through `HAProxy` while its config reloads.
 use super::Scenario;
 use axum::{body::Body, http::Request, response::Response};
 use futures_util::stream;
-use hyper::Method;
 use hyper_util::rt::TokioIo;
 use piqueld_core::wait;
 use std::{convert::Infallible, time::Duration};
@@ -34,27 +33,19 @@ impl Scenario {
 
     pub(super) async fn persistent_traffic_survives_reload(&self) {
         let _servers = self.traffic_backend();
+        let table = self.store.routing_table().await.expect("routes");
         let original = self
             .gateway
-            .caddy
-            .get("/config/")
+            .configuration(&table)
             .await
-            .expect("the entry exists");
-        let mut configuration = original.clone();
-        let handlers = configuration["apps"]["http"]["servers"]["public"]["routes"]
-            .as_array_mut()
-            .expect("the value is an array")
-            .iter_mut()
-            .filter_map(|route| route["handle"].as_array_mut())
-            .flatten();
-        for handler in handlers.filter(|handler| handler["handler"] == "reverse_proxy") {
-            handler["upstreams"][0]["dial"] = "unix//control/test-backend.sock".into();
+            .expect("configuration");
+        let mut config = original.clone();
+        for line in &mut config.lines {
+            if line.starts_with("  server app ") {
+                *line = "  server app /control/test-backend.sock".into();
+            }
         }
-        self.gateway
-            .caddy
-            .external(Method::POST, "/load", Some(&configuration))
-            .await
-            .expect("the Caddy admin call succeeds");
+        self.load_gateway(&config).await;
         let builder = || {
             Scenario::trusting(&self.root, &["one.example.test"]).timeout(Duration::from_secs(15))
         };
@@ -99,13 +90,8 @@ impl Scenario {
                     "persistent backend"
                 );
             }
-            configuration["apps"]["http"]["servers"]["public_http"]["routes"][0]["handle"][0]["headers"]
-                ["X-Reload"] = serde_json::json!([revision.to_string()]);
-            self.gateway
-                .caddy
-                .external(Method::POST, "/load", Some(&configuration))
-                .await
-                .expect("the Caddy admin call succeeds");
+            config.lines.push(format!("# test revision {revision}"));
+            self.load_gateway(&config).await;
             tokio::time::timeout(Duration::from_secs(3), async {
                 websocket
                     .write_all(&[0x81, 0x81, 0, 0, 0, 0, b'x'])
@@ -122,11 +108,7 @@ impl Scenario {
             .await
             .expect("the step finishes in time");
         }
-        self.gateway
-            .caddy
-            .external(Method::POST, "/load", Some(&original))
-            .await
-            .expect("the Caddy admin call succeeds");
+        self.load_gateway(&original).await;
     }
 }
 

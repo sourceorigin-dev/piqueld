@@ -1,5 +1,5 @@
 //! The containers, bridge networks and images piqueld runs itself, outside
-//! Swarm: ingress's Caddy gateway, apps tailnet node and `cloudflared`.
+//! Swarm: ingress's `HAProxy` gateway, apps tailnet node and `cloudflared`.
 //!
 //! Container specs and inspections stay Docker's JSON, which ingress builds
 //! and compares field by field. Requests go raw to the engine socket through

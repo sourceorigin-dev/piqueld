@@ -1,6 +1,6 @@
 //! The apps tailnet node: a Tailscale container on the gateway's edge network
 //! that carries private routes' traffic. Unlike the daemon's own node
-//! (`crate::tailnet`), it passes raw TLS through to Caddy.
+//! (`crate::tailnet`), it passes raw TLS through to `HAProxy`.
 //!
 //! Its serve configuration forwards tailnet TCP 443 and 80 to the gateway's
 //! private listener behind a PROXY v2 header carrying the client's address,

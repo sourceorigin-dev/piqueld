@@ -61,7 +61,7 @@ pub enum PrivateFileError {
 
 /// A file only the daemon may read, replaced atomically and durably. Its
 /// directory may be writable by a container running as the daemon's user (the
-/// gateway's Caddy), so no operation follows a symlink planted there.
+/// gateway), so no operation follows a symlink planted there.
 pub struct PrivateFile(PathBuf);
 
 impl PrivateFile {

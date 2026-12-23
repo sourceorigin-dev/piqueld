@@ -114,7 +114,7 @@ async fn failed_gateway_sync_reports_health_without_response_details() {
     assert!(!status.healthy);
     assert_eq!(
         status.message,
-        "Ingress unavailable: could not prepare the Caddy gateway. See daemon logs for details."
+        "Ingress unavailable: could not prepare the HAProxy gateway. See daemon logs for details."
     );
 }
 
@@ -132,7 +132,7 @@ async fn old_docker_engine_is_named_in_ingress_health() {
         .expect_err("synchronizing fails");
     assert_eq!(
         ingress.status().await.message,
-        "Ingress unavailable: could not prepare the Caddy gateway: Docker Engine 27.5.0 with \
+        "Ingress unavailable: could not prepare the HAProxy gateway: Docker Engine 27.5.0 with \
          API 1.47 is too old for ingress, which needs Engine 28+ with API 1.48+. See daemon \
          logs for details."
     );
