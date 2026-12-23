@@ -1043,16 +1043,14 @@ fn DeviceApproval(
     };
     let decided = move || returning.get().is_some();
     let heading = move || {
-        let mobile = request.with(|pending| {
-            pending
-                .as_ref()
-                .is_some_and(|pending| pending.client == DeviceClient::Mobile)
-        });
-        if mobile || decided() {
-            "Sign in to the mobile app"
-        } else {
-            "Connect piquelctl"
-        }
+        request.with(
+            |pending| match pending.as_ref().map(|pending| pending.client) {
+                Some(DeviceClient::Mobile) => "Sign in to the mobile app",
+                Some(DeviceClient::Cli) => "Connect piquelctl",
+                None if decided() => "Sign in to the mobile app",
+                None => "Approve a sign-in",
+            },
+        )
     };
     let warning = move || {
         let started =
@@ -2337,7 +2335,7 @@ fn Credentials(
                 <div>
                     <h3 id="credentials-heading">"Sessions and API tokens"</h3>
                     <p>
-                        "Everything acting as this account: browser sessions, piquelctl logins and API tokens."
+                        "Everything acting as this account: browser sessions, piquelctl and mobile app logins, and API tokens."
                     </p>
                 </div>
                 <span class="btn-group">

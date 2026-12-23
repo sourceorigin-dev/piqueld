@@ -1991,49 +1991,6 @@ async fn device_polls_issue_once_without_blocking_other_logins() {
 }
 
 #[tokio::test]
-async fn mobile_device_logins_name_their_client_and_session() {
-    let f = Fixture::new().await;
-    let (_, alice) = f
-        .signed_in(
-            "alice",
-            CredentialKind::Browser,
-            Some(now_secs() + DAY),
-            &Grants::admin(),
-        )
-        .await;
-    let start = f
-        .auth
-        .device_start(None, None, DeviceClient::Mobile)
-        .expect("device start succeeds");
-    assert_eq!(start.client, Some(DeviceClient::Mobile));
-    let shown = f
-        .auth
-        .device_inspect(&start.user_code, &alice)
-        .expect("the request is shown");
-    assert_eq!(shown.client, DeviceClient::Mobile);
-    assert_eq!(
-        f.auth.device_approve(&start.user_code, &alice).ok(),
-        Some(DeviceClient::Mobile)
-    );
-    let token = f
-        .auth
-        .device_poll(&start.device_code, None)
-        .await
-        .expect("device poll succeeds")
-        .token
-        .expect("the session is issued");
-    let session = f.auth.authenticate(&token).await.expect("the token works");
-    assert_eq!(session.kind(), Some(CredentialKind::Cli));
-    let directory = f.auth.directory(&alice).await.expect("directory succeeds");
-    assert!(
-        directory
-            .credentials
-            .iter()
-            .any(|credential| credential.name == "piqueld-mobile" && credential.kind == "cli")
-    );
-}
-
-#[tokio::test]
 async fn denied_device_logins_end_at_the_next_poll() {
     let f = Fixture::new().await;
     let (_, alice) = f

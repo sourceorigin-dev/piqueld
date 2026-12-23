@@ -42,10 +42,11 @@ terminal.
 
 Anyone who can reach the daemon can start a login, and approving it gives
 their terminal your account's access. Only approve a code from a terminal you
-started yourself, whose address matches **Requested from**, and whose
-**Client** is `piquelctl`. Behind your own
-reverse proxy, every login shows the proxy's address: check that the code is
-the one your terminal printed. Approving a login never creates an account: new
+started yourself, whose address matches **Requested from**. **Client** is what
+the request says it is, so `piquelctl` there proves nothing by itself, but
+anything else isn't your terminal. Behind your own reverse proxy, every login
+shows the proxy's address: check that the code is the one your terminal
+printed. Approving a login never creates an account: new
 people need an [invitation](accounts.md#invite-someone) first.
 
 If you didn't start the login, or the page doesn't match your terminal,
@@ -122,8 +123,8 @@ your account. Like a token, a limited login
 The piqueld mobile app signs in the same way: it opens the same approval
 page in your phone's browser, with its code filled in.
 
-1. Check that **Client** shows **piqueld mobile app**, and that the code is
-   the one the app shows.
+1. Check that the code is the one the app shows, and that **Client** shows
+   **piqueld mobile app**. Any request can claim that name, so go by the code.
 2. Select **Approve mobile app**, and use your passkey if the dashboard asks.
    To refuse it, select **Deny**.
 3. The page opens the app again. If it doesn't, select **Return to the app**.
