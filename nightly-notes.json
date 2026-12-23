@@ -1,6 +1,33 @@
 [
   {
     "version": {
+      "number": "0.2.0-nightly.20261223T011141",
+      "commit": "6bd6442ceed1e7507f6c4e1d9a4f6cadec9f529f",
+      "committed_at_ms": 1797988301000,
+      "channel": "nightly"
+    },
+    "sections": [
+      {
+        "heading": "Highlights",
+        "changes": [
+          "Live container telemetry settings: Turn container output and resource usage export on or off without restarting the daemon.",
+          "Private Git connections: Connect SSH repositories with per-repository deploy keys, shared host verification, and access checks."
+        ]
+      },
+      {
+        "heading": "Breaking changes and upgrading",
+        "changes": [
+          "Databases that ran the earlier preview of migration 0037 are incompatible with this release. No upgrade procedure is provided."
+        ]
+      }
+    ],
+    "changelog": [
+      "feat(observability): turn container telemetry export on or off while the daemon runs (#1121)",
+      "feat(git): manage SSH deploy keys per repository (#1116)"
+    ]
+  },
+  {
+    "version": {
       "number": "0.2.0-nightly.20261221T204650",
       "commit": "5873ad897cac696f4b662da5fc4986433f936bcf",
       "committed_at_ms": 1797886010000,
