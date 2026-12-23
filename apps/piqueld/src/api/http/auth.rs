@@ -1024,8 +1024,9 @@ pub(super) async fn device_poll(
 /// Cancels a device sign-in its client stopped waiting for.
 ///
 /// Public. The request can then no longer be approved, and an approval not
-/// yet polled issues nothing. Expired or unknown codes fail with 401.
-#[utoipa::path(post,path="/api/v1/auth/device/cancel",operation_id="authDeviceCancel",request_body=DevicePoll,responses((status=200,body=Managed)))]
+/// yet polled issues nothing. Fails with 400 once a poll may have issued the
+/// login, and with 401 for expired or unknown codes.
+#[utoipa::path(post,path="/api/v1/auth/device/cancel",operation_id="authDeviceCancel",request_body=DevicePoll,responses((status=200,body=Managed),ApiErrors<400, 401>))]
 pub(super) async fn device_cancel(
     Extension(auth): Extension<Auth>,
     ApiJson(input): ApiJson<DevicePoll>,
@@ -1069,7 +1070,7 @@ pub(super) async fn device_approve(
 /// The device's next poll answers `denied` and ends the request. Needs no
 /// recent passkey sign-in. Credentials limited to their own grants, such as
 /// API tokens and agents, are refused with 403.
-#[utoipa::path(post,path="/api/v1/auth/device/deny",operation_id="authDeviceDeny",request_body=DeviceApprove,responses((status=200,body=Managed)))]
+#[utoipa::path(post,path="/api/v1/auth/device/deny",operation_id="authDeviceDeny",request_body=DeviceApprove,responses((status=200,body=Managed),ApiErrors<400>))]
 pub(super) async fn device_deny(
     Extension(auth): Extension<Auth>,
     Extension(identity): Extension<Identity>,

@@ -24,6 +24,8 @@ use zeroize::Zeroizing;
 
 /// Upper bound for one device login, regardless of the daemon's `expires_in`.
 const MAX_DEVICE_LOGIN_SECS: u64 = 15 * 60;
+/// Longest wait for the daemon to cancel a device request after Ctrl-C.
+const CANCEL_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long the credentials lock waits between attempts to take it.
 const LOCK_POLL: Duration = Duration::from_millis(50);
 /// How long an update waits for another `piquelctl` to release the
@@ -586,9 +588,10 @@ impl Approval {
     ///    complete, returning the result. A denied request is an error.
     ///
     /// Bounded by the daemon's `expires_in` (capped at
-    /// `MAX_DEVICE_LOGIN_SECS`) and Ctrl-C, which cancels the request on the
-    /// daemon, rather than the whole-command `--timeout`. Each individual
-    /// request still uses `--timeout`.
+    /// `MAX_DEVICE_LOGIN_SECS`) and Ctrl-C, rather than the whole-command
+    /// `--timeout`. Each individual request still uses `--timeout`. Ctrl-C
+    /// cancels the request on the daemon, for at most `CANCEL_TIMEOUT` or until
+    /// a second Ctrl-C.
     async fn wait(
         self,
         client: &Client,
@@ -632,13 +635,18 @@ impl Approval {
             }
         };
         let expiry = Duration::from_secs(u64::from(start.expires_in).min(MAX_DEVICE_LOGIN_SECS));
-        crate::support::interactive(async {
+        crate::support::interruptible(async {
             tokio::select! {
                 result = finish => result,
                 () = wait::pause(expiry) => Err(CliError::new(ErrorKind::Input, expired)),
                 error = CliError::on_interrupt(cancelled) => {
-                    if client.auth_device_cancel(&start.device_code).await.is_err() {
-                        console.info("The daemon could not cancel the request; it expires on its own")?;
+                    let cancelled = tokio::select! {
+                        result = client.auth_device_cancel(&start.device_code) => result.is_ok(),
+                        () = wait::pause(CANCEL_TIMEOUT) => false,
+                        _ = CliError::on_interrupt(cancelled) => false,
+                    };
+                    if !cancelled {
+                        console.info("The daemon did not confirm the cancellation; a request you already approved may still have completed")?;
                     }
                     Err(error)
                 }

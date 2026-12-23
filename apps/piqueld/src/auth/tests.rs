@@ -2140,6 +2140,25 @@ async fn cancelled_device_logins_issue_nothing() {
             .iter()
             .all(|credential| credential.kind != "cli")
     );
+
+    let storing = f
+        .auth
+        .device_start(None, None, DeviceClient::Mobile)
+        .expect("device start succeeds");
+    f.auth
+        .device_approve(&storing.user_code, &alice)
+        .expect("device approve succeeds");
+    let writer = f.auth.0.store.hold_writer().await;
+    let poll = f.auth.device_poll(&storing.device_code, None);
+    let cancel = async {
+        f.auth.0.store.writer_waiting().await;
+        let cancelled = f.auth.device_cancel(&storing.device_code);
+        drop(writer);
+        cancelled
+    };
+    let (polled, cancelled) = tokio::join!(poll, cancel);
+    assert!(matches!(cancelled, Err(AuthError::Invalid(_))));
+    assert_eq!(polled.expect("the poll succeeds").status, "complete");
 }
 
 #[tokio::test]

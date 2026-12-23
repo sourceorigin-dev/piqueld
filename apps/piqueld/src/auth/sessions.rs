@@ -747,14 +747,24 @@ impl Auth {
         Ok(device.client)
     }
     /// Cancels the device request started with secret `code`: it can no longer
-    /// be approved, and an approval not yet polled issues nothing. Unknown or
-    /// expired codes are unauthorized. Returns the client the request was for.
+    /// be approved, and an approval not yet polled issues nothing. Refused once
+    /// a poll may have issued its session. Unknown or expired codes are
+    /// unauthorized. Returns the client the request was for.
     pub(crate) fn device_cancel(&self, code: &str) -> Result<DeviceClient> {
         let mut devices = self.0.devices.lock();
-        let device = devices
-            .remove(&Self::hash(code))
-            .filter(|device| device.expires > now_secs())
-            .ok_or(AuthError::Unauthorized)?;
+        let Entry::Occupied(entry) = devices.entry(Self::hash(code)) else {
+            return Err(AuthError::Unauthorized);
+        };
+        let device = entry.get();
+        if device.expires > now_secs() && (device.issuing || device.prepared.is_some()) {
+            return Err(AuthError::Invalid(
+                "the approved login may already have been issued",
+            ));
+        }
+        let device = entry.remove();
+        if device.expires <= now_secs() {
+            return Err(AuthError::Unauthorized);
+        }
         tracing::info!(
             client = %device.client,
             requester = %device.requester_label(),

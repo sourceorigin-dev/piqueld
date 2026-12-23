@@ -169,7 +169,8 @@ impl Cli {
     /// Bounds `command` by `--timeout` while excluding interactive prompts and
     /// sessions: operator time must not consume the network-phase budget. Waits
     /// for the daemon are excluded too, and each is bounded by `--wait-timeout`
-    /// instead. Ends it on Ctrl-C, SIGTERM or SIGHUP; dropping it restores a raw
+    /// instead. Ends it on Ctrl-C, SIGTERM or SIGHUP, unless it handles them
+    /// itself (`support::interruptible`); dropping it restores a raw
     /// terminal and closes its connections. The command future stays polled even
     /// while a prompt is open so its completion and signal handling keep making
     /// progress.
@@ -224,7 +225,7 @@ impl Cli {
                         result => result,
                     };
                 }
-                error = &mut interrupt => return Err(error),
+                error = &mut interrupt, if !support::handles_interrupts() => return Err(error),
                 () = support::interaction_changed() => {}
                 () = wait::pause(deadline), if suspended.is_none() => {
                     if !support::interaction_active() && Waiting::current().is_none() {

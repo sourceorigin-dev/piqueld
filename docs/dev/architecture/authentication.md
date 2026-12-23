@@ -245,7 +245,7 @@ every listener including the Unix socket:
 
 On TCP, including the tailnet node and the dashboard gateway, the browser
 policy in `api/http/browser.rs` runs first. It refuses, with 403
-`browser_denied`, requests with an untrusted Host, and unsafe-method
+`browser_access_denied`, requests with an untrusted Host, and unsafe-method
 requests whose `Sec-Fetch-Site` is anything but `same-origin` or `none`,
 `same-site` included. All API listeners require authentication regardless
 of socket group membership or Tailscale connectivity; only the host operator
@@ -378,7 +378,9 @@ comparison cannot tell callers apart.
   browser".
 - `POST /auth/device/cancel` is public: the device code proves the caller
   started the request, which it removes. Approval then finds nothing, and an
-  approval it already had issues nothing. `piquelctl` cancels on Ctrl-C.
+  approval no poll has collected issues nothing. Once a poll has started to
+  issue the session, or to confirm the login, cancelling fails with 400.
+  `piquelctl` cancels on Ctrl-C, for up to 5 seconds or until a second one.
 - After approving or denying a `mobile` request, the dashboard opens the
   fixed `DeviceClient::MOBILE_RETURN_URI`, `piqueld-mobile://auth/return`,
   and shows it as a **Return to the app** link in case the browser didn't

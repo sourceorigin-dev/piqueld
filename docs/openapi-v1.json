@@ -34281,7 +34281,7 @@
     },
     "/api/v1/auth/device/cancel": {
       "post": {
-        "description": "Public. The request can then no longer be approved, and an approval not\nyet polled issues nothing. Expired or unknown codes fail with 401.",
+        "description": "Public. The request can then no longer be approved, and an approval not\nyet polled issues nothing. Fails with 400 once a poll may have issued the\nlogin, and with 401 for expired or unknown codes.",
         "operationId": "authDeviceCancel",
         "requestBody": {
           "content": {
@@ -34303,6 +34303,26 @@
               }
             },
             "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
           },
           "403": {
             "content": {
@@ -34405,6 +34425,16 @@
               }
             },
             "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
           },
           "403": {
             "content": {
