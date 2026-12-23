@@ -53,7 +53,7 @@ redacted_debug!(OperatorLink { expires_at } secret { url });
 redacted_debug!(OperatorSignIn {} secret { secret });
 redacted_debug!(RegistrationStart { user_id, username, display_name, passkey_name } secret { invitation });
 redacted_debug!(Managed {} secret { token, invitation_url });
-redacted_debug!(DeviceStart { user_code, verification_uri, verification_uri_complete, expires_in, interval, requester, grants, confirms } secret { device_code });
+redacted_debug!(DeviceStart { user_code, verification_uri, verification_uri_complete, expires_in, interval, requester, grants, confirms, client } secret { device_code });
 redacted_debug!(DevicePoll {} secret { device_code });
 redacted_debug!(DeviceToken { status, user } secret { token });
 
@@ -581,19 +581,70 @@ pub struct Managed {
     pub invitation_url: Option<String>,
 }
 
-/// Optional limits for a CLI device login.
+string_enum! {
+    #[serde]
+    /// Which client a device request signs in or confirms, named on the
+    /// approval page and in the audit trail.
+    pub enum DeviceClient {
+        /// `piquelctl` in a terminal.
+        Cli => "cli",
+        /// The piqueld mobile app. Once approved or denied, the dashboard
+        /// opens [`DeviceClient::MOBILE_RETURN_URI`] to bring the app back.
+        Mobile => "mobile",
+    }
+}
+
+impl Default for DeviceClient {
+    /// `Cli`, for a request that names no client.
+    fn default() -> Self {
+        Self::Cli
+    }
+}
+
+impl DeviceClient {
+    /// The address the dashboard opens after approving or denying a mobile
+    /// request. It carries nothing: the app polls the daemon for the outcome.
+    pub const MOBILE_RETURN_URI: &str = "piqueld-mobile://auth/return";
+
+    /// Where the dashboard sends the browser once the request is approved
+    /// or denied; `None` to stay on the page.
+    #[must_use]
+    pub const fn return_uri(self) -> Option<&'static str> {
+        match self {
+            Self::Cli => None,
+            Self::Mobile => Some(Self::MOBILE_RETURN_URI),
+        }
+    }
+
+    /// Name of the session an approved request issues, as the session list
+    /// shows it: `piquelctl` or `piqueld-mobile`.
+    #[must_use]
+    pub const fn session_name(self) -> &'static str {
+        match self {
+            Self::Cli => "piquelctl",
+            Self::Mobile => "piqueld-mobile",
+        }
+    }
+}
+
+/// What a device login asks for: its client, and any limit on its grants.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, ToSchema)]
 pub struct DeviceStartRequest {
-    /// Grants the issued CLI session is limited to; absent for the approving
+    /// Grants the issued session is limited to; absent for the approving
     /// account's full access.
     #[serde(default)]
     pub grants: Option<Grants>,
+    /// The client signing in; absent for `cli`. A `mobile` request issues a
+    /// session named `piqueld-mobile`, and its approval page returns to the
+    /// app through `piqueld-mobile://auth/return` once approved or denied.
+    #[serde(default)]
+    pub client: DeviceClient,
 }
 
-/// Device login challenge for an interactive CLI.
+/// Device login challenge for an interactive client.
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
 pub struct DeviceStart {
-    /// Secret used only by the initiating CLI to poll.
+    /// Secret used only by the initiating client to poll or cancel.
     pub device_code: String,
     /// Human-readable code explicitly confirmed in the browser.
     pub user_code: String,
@@ -618,6 +669,10 @@ pub struct DeviceStart {
     /// action, as the approval page names them.
     #[serde(default)]
     pub confirms: Option<DeviceConfirmation>,
+    /// The client the request is for, as requested. Absent when the daemon
+    /// doesn't support mobile requests and treats every client as `piquelctl`.
+    #[serde(default)]
+    pub client: Option<DeviceClient>,
 }
 
 /// An action that needs a recent passkey sign-in, which a CLI login
@@ -667,6 +722,9 @@ impl SensitiveAction {
 pub struct DeviceConfirmRequest {
     /// The action the CLI retries once the login is confirmed.
     pub action: SensitiveAction,
+    /// The client confirming its login; absent for `cli`.
+    #[serde(default)]
+    pub client: DeviceClient,
 }
 
 /// What a device request confirms, instead of signing in a new CLI.
@@ -678,14 +736,14 @@ pub struct DeviceConfirmation {
     pub login: String,
 }
 
-/// CLI polling request.
+/// The secret device code of a request, to poll or cancel it.
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
 pub struct DevicePoll {
     /// Secret from device initiation.
     pub device_code: String,
 }
 
-/// Browser confirmation of the code shown by the initiating CLI.
+/// The user code of a device request, to inspect, approve or deny it.
 #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 pub struct DeviceApprove {
     /// Code entered by the user.
@@ -710,6 +768,9 @@ pub struct DeviceRequest {
     /// account for an action, rather than signing in a new one.
     #[serde(default)]
     pub confirms: Option<DeviceConfirmation>,
+    /// The client that started the request.
+    #[serde(default)]
+    pub client: DeviceClient,
 }
 
 string_enum! {
@@ -726,6 +787,9 @@ string_enum! {
         /// Approved: the response carries the issued token, exactly once,
         /// unless the login confirmed an existing one.
         Complete => "complete",
+        /// Denied on the approval page: start again. Answered once, then the
+        /// code is unknown (401).
+        Denied => "denied",
     }
 }
 
@@ -734,7 +798,7 @@ compared_as_string!(DeviceLoginStatus);
 /// Poll result; the token is returned exactly once after explicit approval.
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
 pub struct DeviceToken {
-    /// `authorization_pending`, `slow_down`, or `complete`.
+    /// `authorization_pending`, `slow_down`, `complete` or `denied`.
     pub status: String,
     /// Issued CLI credential; absent when the request confirmed an existing
     /// login instead.

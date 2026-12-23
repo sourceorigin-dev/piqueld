@@ -397,6 +397,13 @@ pub(super) struct AuditDetail(pub(super) String);
 impl AuditDetail {
     /// Characters of a detail the audit trail keeps.
     const LIMIT: usize = 1024;
+
+    /// `response`, its audit record adding this detail.
+    pub(super) fn on(self, response: impl IntoResponse) -> Response {
+        let mut response = response.into_response();
+        response.extensions_mut().insert(self);
+        response
+    }
 }
 
 /// The API request a handler's changes are made through, so each change

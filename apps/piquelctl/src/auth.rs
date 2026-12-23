@@ -7,7 +7,10 @@ use crate::{
 };
 use piqueld_client::{
     Client, ClientError,
-    auth::{DeviceLoginStatus, DeviceStart, DeviceToken, OperatorLink, SensitiveAction, User},
+    auth::{
+        DeviceClient, DeviceLoginStatus, DeviceStart, DeviceToken, OperatorLink, SensitiveAction,
+        User,
+    },
 };
 use piqueld_core::wait;
 use serde::{Deserialize, Serialize};
@@ -21,6 +24,8 @@ use zeroize::Zeroizing;
 
 /// Upper bound for one device login, regardless of the daemon's `expires_in`.
 const MAX_DEVICE_LOGIN_SECS: u64 = 15 * 60;
+/// Longest wait for the daemon to cancel a device request after Ctrl-C.
+const CANCEL_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long the credentials lock waits between attempts to take it.
 const LOCK_POLL: Duration = Duration::from_millis(50);
 /// How long an update waits for another `piquelctl` to release the
@@ -421,7 +426,9 @@ impl Cli {
         } else {
             Some(limit.grants_by_id()?)
         };
-        let start = client.auth_device_start(limit.clone()).await?;
+        let start = client
+            .auth_device_start(limit.clone(), DeviceClient::Cli)
+            .await?;
         if start.grants != limit {
             return Err(CliError::new(
                 ErrorKind::General,
@@ -512,7 +519,9 @@ where
 {
     match request().await {
         Err(error) if error.step_up() && console.interactive() => {
-            let start = client.auth_device_confirm(action).await?;
+            let start = client
+                .auth_device_confirm(action, DeviceClient::Cli)
+                .await?;
             Approval::Confirm(action)
                 .wait(client, console, &start)
                 .await?;
@@ -556,16 +565,18 @@ impl Approval {
         }
     }
 
-    /// Why the wait ended without approval: `(expired, cancelled)`.
-    const fn failures(self) -> (&'static str, &'static str) {
+    /// Why the wait ended without approval: `(expired, cancelled, denied)`.
+    const fn failures(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::Login => (
                 "login expired; run piquelctl login again",
                 "login cancelled",
+                "login denied in the browser",
             ),
             Self::Confirm(_) => (
                 "passkey confirmation expired; run the command again",
                 "passkey confirmation cancelled; nothing was changed",
+                "passkey confirmation denied in the browser; nothing was changed",
             ),
         }
     }
@@ -574,12 +585,13 @@ impl Approval {
     /// 1. Prints the verification URL (with the code filled in when the
     ///    daemon supports it), the code, and the requester address.
     /// 2. Polls at the daemon's interval (backing off on `slow_down`) until
-    ///    complete, returning the result.
+    ///    complete, returning the result. A denied request is an error.
     ///
     /// Bounded by the daemon's `expires_in` (capped at
-    /// `MAX_DEVICE_LOGIN_SECS`) and Ctrl-C rather than the whole-command
-    /// `--timeout`, since approval waits on the operator. Each individual
-    /// request still uses `--timeout`.
+    /// `MAX_DEVICE_LOGIN_SECS`) and Ctrl-C, rather than the whole-command
+    /// `--timeout`. Each individual request still uses `--timeout`. Ctrl-C
+    /// cancels the request on the daemon, for at most `CANCEL_TIMEOUT` or until
+    /// a second Ctrl-C.
     async fn wait(
         self,
         client: &Client,
@@ -600,6 +612,7 @@ impl Approval {
         ];
         lines.extend(self.instructions(start, requester));
         console.prompt_lines(&lines)?;
+        let (expired, cancelled, denied) = self.failures();
         let finish = async {
             let mut interval = u64::from(start.interval).max(1);
             loop {
@@ -609,6 +622,9 @@ impl Approval {
                     Some(DeviceLoginStatus::AuthorizationPending) => {}
                     Some(DeviceLoginStatus::SlowDown) => interval += 5,
                     Some(DeviceLoginStatus::Complete) => return Ok(result),
+                    Some(DeviceLoginStatus::Denied) => {
+                        return Err(CliError::new(ErrorKind::Input, denied));
+                    }
                     None => {
                         return Err(CliError::new(
                             ErrorKind::General,
@@ -619,14 +635,26 @@ impl Approval {
             }
         };
         let expiry = Duration::from_secs(u64::from(start.expires_in).min(MAX_DEVICE_LOGIN_SECS));
-        let (expired, cancelled) = self.failures();
-        crate::support::interactive(async {
+        Box::pin(crate::support::interruptible(async {
             tokio::select! {
                 result = finish => result,
                 () = wait::pause(expiry) => Err(CliError::new(ErrorKind::Input, expired)),
-                error = CliError::on_interrupt(cancelled) => Err(error),
+                error = CliError::on_interrupt(cancelled) => {
+                    let unconfirmed = |reason: &str| CliError::new(
+                        ErrorKind::Interrupted,
+                        format!("stopped waiting, but the daemon did not confirm the cancellation ({reason}); a request you already approved may have completed"),
+                    );
+                    Err(tokio::select! {
+                        result = client.auth_device_cancel(&start.device_code) => match result {
+                            Ok(_) => error,
+                            Err(failure) => unconfirmed(&failure.to_string()),
+                        },
+                        () = wait::pause(CANCEL_TIMEOUT) => unconfirmed("no answer in time"),
+                        _ = CliError::on_interrupt(cancelled) => unconfirmed("interrupted again"),
+                    })
+                }
             }
-        })
+        }))
         .await
     }
 }

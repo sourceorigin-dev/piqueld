@@ -123,15 +123,17 @@ impl Client {
     pub async fn auth_manage(&self, input: &Manage) -> Result<Managed, ClientError> {
         self.generated.auth_manage(input).payload().await
     }
-    /// Starts a browser-assisted CLI login, limited to `grants` when set.
+    /// Starts a browser-assisted login for `client`, limited to `grants`
+    /// when set.
     /// # Errors
     /// Returns transport, decoding, or API failures.
     pub async fn auth_device_start(
         &self,
         grants: Option<piqueld_core::access::Grants>,
+        client: DeviceClient,
     ) -> Result<DeviceStart, ClientError> {
         self.generated
-            .auth_device_start(&DeviceStartRequest { grants })
+            .auth_device_start(&DeviceStartRequest { grants, client })
             .payload()
             .await
     }
@@ -143,9 +145,10 @@ impl Client {
     pub async fn auth_device_confirm(
         &self,
         action: SensitiveAction,
+        client: DeviceClient,
     ) -> Result<DeviceStart, ClientError> {
         self.generated
-            .auth_device_confirm(&DeviceConfirmRequest { action })
+            .auth_device_confirm(&DeviceConfirmRequest { action, client })
             .payload()
             .await
     }
@@ -155,6 +158,18 @@ impl Client {
     pub async fn auth_device_poll(&self, device_code: &str) -> Result<DeviceToken, ClientError> {
         self.generated
             .auth_device_poll(&DevicePoll {
+                device_code: device_code.into(),
+            })
+            .payload()
+            .await
+    }
+    /// Cancels the device login started with `device_code`, which can then
+    /// no longer be approved.
+    /// # Errors
+    /// Returns expiry, transport, decoding, or API failures.
+    pub async fn auth_device_cancel(&self, device_code: &str) -> Result<Managed, ClientError> {
+        self.generated
+            .auth_device_cancel(&DevicePoll {
                 device_code: device_code.into(),
             })
             .payload()
@@ -199,6 +214,18 @@ impl Client {
     pub async fn auth_device_approve(&self, user_code: &str) -> Result<Managed, ClientError> {
         self.generated
             .auth_device_approve(&DeviceApprove {
+                user_code: user_code.into(),
+            })
+            .payload()
+            .await
+    }
+    /// Denies the device code entered in the browser: its client's next poll
+    /// answers `denied`.
+    /// # Errors
+    /// Returns invalid-code, authentication, transport, decoding, or API failures.
+    pub async fn auth_device_deny(&self, user_code: &str) -> Result<Managed, ClientError> {
+        self.generated
+            .auth_device_deny(&DeviceApprove {
                 user_code: user_code.into(),
             })
             .payload()

@@ -18,6 +18,7 @@ async fn every_documented_operation_requires_authentication() {
         "/api/v1/auth/login/finish",
         "/api/v1/auth/device/start",
         "/api/v1/auth/device/poll",
+        "/api/v1/auth/device/cancel",
         "/api/v1/setup/session",
     ];
     let temp = TempDir::new().expect("the temporary directory is created");
@@ -133,6 +134,100 @@ async fn device_sign_ins_are_audited() {
         .map(|event| (event["outcome"].clone(), event["user_id"].clone()))
         .collect();
     assert_eq!(polls, [(json!("allowed"), json!("deployer"))]);
+}
+
+#[tokio::test]
+async fn mobile_device_sign_ins_are_named_and_denials_end_them() {
+    use serde_json::json;
+    let f = GrantFixture::new().await;
+    let start = "/api/v1/auth/device/start";
+    let poll = "/api/v1/auth/device/poll";
+    let (_, old) = f.router.call(&f.deployer, "POST", start, json!({})).await;
+    assert_eq!(old["client"], "cli", "{old}");
+    let (_, mobile) = f
+        .router
+        .call(&f.deployer, "POST", start, json!({"client": "mobile"}))
+        .await;
+    assert_eq!(mobile["client"], "mobile", "{mobile}");
+    sign_in_with_passkey(&database(&f.temp), "deployer").await;
+    let (_, shown) = f
+        .router
+        .call(
+            &f.deployer,
+            "POST",
+            "/api/v1/auth/device/inspect",
+            json!({"user_code": mobile["user_code"]}),
+        )
+        .await;
+    assert_eq!(shown["client"], "mobile", "{shown}");
+    let (status, _) = f
+        .router
+        .call(
+            &f.deployer,
+            "POST",
+            "/api/v1/auth/device/approve",
+            json!({"user_code": mobile["user_code"]}),
+        )
+        .await;
+    assert_eq!(status, 200);
+    let (_, issued) = f
+        .router
+        .call(
+            &f.deployer,
+            "POST",
+            poll,
+            json!({"device_code": mobile["device_code"]}),
+        )
+        .await;
+    assert_eq!(issued["status"], "complete", "{issued}");
+    let (status, _) = f
+        .router
+        .call(
+            &f.deployer,
+            "POST",
+            "/api/v1/auth/device/deny",
+            json!({"user_code": old["user_code"]}),
+        )
+        .await;
+    assert_eq!(status, 200);
+    let (_, denied) = f
+        .router
+        .call(
+            &f.deployer,
+            "POST",
+            poll,
+            json!({"device_code": old["device_code"]}),
+        )
+        .await;
+    assert_eq!(denied["status"], "denied", "{denied}");
+
+    let body = f.audit(&f.auditor, "/api/v1/audit", 6).await;
+    let actions: Vec<_> = body["data"]["items"]
+        .as_array()
+        .expect("the trail lists records")
+        .iter()
+        .filter_map(|event| event["action"].as_str())
+        .collect();
+    let user_code = mobile["user_code"].as_str().expect("the code is a string");
+    let old_code = old["user_code"].as_str().expect("the code is a string");
+    for expected in [
+        format!("POST {start} mobile"),
+        format!("POST {start} cli"),
+        format!("POST /api/v1/auth/device/approve approve mobile \"{user_code}\""),
+        format!("POST /api/v1/auth/device/deny deny cli \"{old_code}\""),
+    ] {
+        assert!(
+            actions.contains(&expected.as_str()),
+            "{expected} in {actions:?}"
+        );
+    }
+    assert!(
+        actions
+            .iter()
+            .any(|action| action.starts_with(&format!("POST {poll} cli "))
+                && action.contains("\"piqueld-mobile\"")),
+        "{actions:?}"
+    );
 }
 
 /// Before the first account exists, only the Unix socket reveals the setup

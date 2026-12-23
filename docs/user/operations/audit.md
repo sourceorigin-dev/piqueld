@@ -33,7 +33,10 @@ A request an agent made through piqueld's MCP endpoint also names the tool it
 called, such as `deploy_environment`, under the request on the **Audit** page
 and after it in `piquelctl audit`. Request bodies are never recorded, but an account change that was refused,
 failed or changed nothing names what it attempted, such as the grants it
-would have set. Records
+would have set. A sign-in through the approval page names its client, such
+as `POST /api/v1/auth/device/approve approve mobile "KQ7M-3XHT"` for the
+[mobile app](../accounts/cli-and-tokens.md#approve-the-mobile-app), and the
+login it issues is named `piquelctl` or `piqueld-mobile`. Records
 outlive the accounts, credentials and applications they name.
 
 Routine reads, such as the dashboard refreshing a page, aren't recorded.

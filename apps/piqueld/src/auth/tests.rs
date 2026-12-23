@@ -5,7 +5,7 @@ use piqueld_core::access::{
     Reauthenticate, Scope,
 };
 use piqueld_core::auth::{
-    HostOperator, Manage, OperatorLink, RegistrationStart, SensitiveAction, User,
+    DeviceClient, HostOperator, Manage, OperatorLink, RegistrationStart, SensitiveAction, User,
 };
 use piqueld_store::{Invitation, Lockout, NewPasskey, PasskeyOwner, StoreError};
 
@@ -331,7 +331,7 @@ fn denied(result: Result<piqueld_core::auth::Managed>) -> Denied {
 }
 
 /// Why an authentication action was refused.
-fn denied_auth(result: Result<()>) -> Denied {
+fn denied_auth<T: std::fmt::Debug>(result: Result<T>) -> Denied {
     match result {
         Err(AuthError::Denied(denied) | AuthError::Store(StoreError::Denied(denied))) => denied,
         other => panic!("expected a refusal: {other:?}"),
@@ -797,7 +797,7 @@ async fn tokens_act_within_their_grants_and_cannot_create_credentials() {
     ));
     let start = f
         .auth
-        .device_start(None, None)
+        .device_start(None, None, DeviceClient::Cli)
         .expect("device start succeeds");
     assert!(matches!(
         f.auth.device_approve(&start.user_code, &ci),
@@ -1167,7 +1167,7 @@ async fn minting_and_privileged_grants_need_a_recent_sign_in() {
     }
     let start = f
         .auth
-        .device_start(None, None)
+        .device_start(None, None, DeviceClient::Cli)
         .expect("a device login starts");
     assert_eq!(
         denied_auth(f.auth.device_approve(&start.user_code, &stale)),
@@ -1225,7 +1225,7 @@ async fn device_logins_inherit_their_approvals_passkey_proof() {
     let lapsing = approver(now_secs() - 100).await;
     let start = f
         .auth
-        .device_start(None, None)
+        .device_start(None, None, DeviceClient::Cli)
         .expect("a device login starts");
     let refused = Denied::Reauthenticate(Reauthenticate::Stale);
     assert_eq!(
@@ -1254,21 +1254,21 @@ async fn device_logins_inherit_their_approvals_passkey_proof() {
 
     let start = f
         .auth
-        .device_start(None, None)
+        .device_start(None, None, DeviceClient::Cli)
         .expect("a device login starts");
     f.auth
         .device_approve(&start.user_code, &alice)
         .expect("the approver may approve the request");
     let key = Auth::hash(&start.device_code);
     let old = now_secs() - Reauthenticate::WINDOW_SECS - 1;
-    if let Some(approval) = &mut f
+    if let Some(sessions::Decision::Approved(approval)) = &mut f
         .auth
         .0
         .devices
         .lock()
         .get_mut(&key)
         .expect("the request was approved")
-        .approved_by
+        .decision
     {
         approval.authenticated_at = old;
     }
@@ -1298,14 +1298,16 @@ async fn cli_logins_confirm_with_a_passkey_through_the_device_flow() {
     let action = SensitiveAction::CreateToken;
     let start = f
         .auth
-        .device_confirm(&login, None, action)
+        .device_confirm(&login, None, action, DeviceClient::Cli)
         .expect("a CLI login may start a confirmation");
     let code = &start.user_code;
     assert!(matches!(
         f.auth.device_inspect(code, &bob),
         Err(AuthError::Invalid(_))
     ));
-    assert!(f.auth.device_approve(code, &bob).is_err());
+    f.auth
+        .device_approve(code, &bob)
+        .expect_err("the request is refused");
     let refused = Denied::Reauthenticate(Reauthenticate::Stale);
     assert_eq!(denied_auth(f.auth.device_approve(code, &browser)), refused);
     let request = f
@@ -1342,6 +1344,10 @@ async fn cli_logins_confirm_with_a_passkey_through_the_device_flow() {
             .is_cancelled()
     );
     drop(writer);
+    assert!(matches!(
+        f.auth.device_cancel(&start.device_code),
+        Err(AuthError::Invalid(_))
+    ));
     let key = Auth::hash(&start.device_code);
     f.auth
         .0
@@ -1371,7 +1377,7 @@ async fn device_confirmations_revive_nothing_and_only_serve_cli_logins() {
     let (_, revoked) = f.stale_login(&alice).await;
     let start = f
         .auth
-        .device_confirm(&revoked, None, action)
+        .device_confirm(&revoked, None, action, DeviceClient::Cli)
         .expect("a CLI login may start a confirmation");
     f.auth
         .device_approve(&start.user_code, &alice)
@@ -1393,7 +1399,8 @@ async fn device_confirmations_revive_nothing_and_only_serve_cli_logins() {
         .await
         .expect("the stored credential authenticates");
     assert!(matches!(
-        f.auth.device_confirm(&token, None, action),
+        f.auth
+            .device_confirm(&token, None, action, DeviceClient::Cli),
         Err(AuthError::Denied(Denied::Reauthenticate(
             Reauthenticate::Token
         )))
@@ -1408,7 +1415,7 @@ async fn device_confirmations_revive_nothing_and_only_serve_cli_logins() {
         (&operator, "the host operator needs no passkey confirmation"),
     ] {
         assert!(matches!(
-            f.auth.device_confirm(identity, None, action),
+            f.auth.device_confirm(identity, None, action, DeviceClient::Cli),
             Err(AuthError::Invalid(refused)) if refused == message
         ));
     }
@@ -1618,7 +1625,7 @@ async fn device_logins_can_request_limited_sessions() {
     let alice = f.identity("alice", &developer()).await;
     let start = f
         .auth
-        .device_start(None, Some(Grants::admin()))
+        .device_start(None, Some(Grants::admin()), DeviceClient::Cli)
         .expect("device start succeeds");
     assert!(matches!(
         f.auth.device_approve(&start.user_code, &alice),
@@ -1627,7 +1634,7 @@ async fn device_logins_can_request_limited_sessions() {
     let read_only = Preset::ReadOnly.grants(&Scope::All);
     let start = f
         .auth
-        .device_start(None, Some(read_only.clone()))
+        .device_start(None, Some(read_only.clone()), DeviceClient::Cli)
         .expect("device start succeeds");
     let request = f
         .auth
@@ -1653,7 +1660,7 @@ async fn device_logins_can_request_limited_sessions() {
     f.passkey(&root).await;
     let start = f
         .auth
-        .device_start(None, Some(read_only.clone()))
+        .device_start(None, Some(read_only.clone()), DeviceClient::Cli)
         .expect("device start succeeds");
     f.auth
         .device_approve(&start.user_code, &alice)
@@ -1891,7 +1898,7 @@ async fn device_polls_issue_once_without_blocking_other_logins() {
     ) -> (String, NewCredential<'static>, String) {
         let start = f
             .auth
-            .device_start(None, None)
+            .device_start(None, None, DeviceClient::Cli)
             .expect("device start succeeds");
         f.auth
             .device_approve(&start.user_code, alice)
@@ -1905,7 +1912,7 @@ async fn device_polls_issue_once_without_blocking_other_logins() {
         });
         f.auth.0.store.writer_waiting().await;
         f.auth
-            .device_start(None, None)
+            .device_start(None, None, DeviceClient::Cli)
             .expect("device start succeeds");
         f.allow_poll(&start.device_code);
         let concurrent = f
@@ -1924,7 +1931,11 @@ async fn device_polls_issue_once_without_blocking_other_logins() {
         drop(writer);
         let (prepared, approval) = {
             let device = &f.auth.0.devices.lock()[&key];
-            (device.prepared.clone(), device.approved_by.clone())
+            let approval = match &device.decision {
+                Some(sessions::Decision::Approved(approval)) => Some(approval.clone()),
+                Some(sessions::Decision::Denied) | None => None,
+            };
+            (device.prepared.clone(), approval)
         };
         let prepared = prepared.expect("the first poll prepared the session");
         let credential = prepared.credential(None, &approval.expect("the request was approved"));
@@ -1984,6 +1995,134 @@ async fn device_polls_issue_once_without_blocking_other_logins() {
 }
 
 #[tokio::test]
+async fn denied_device_logins_end_at_the_next_poll() {
+    let f = Fixture::new().await;
+    let (_, alice) = f
+        .signed_in(
+            "alice",
+            CredentialKind::Browser,
+            Some(now_secs() + DAY),
+            &Grants::admin(),
+        )
+        .await;
+    f.passkey(&alice).await;
+    let deploy = Preset::Deploy.grants(&Scope::All);
+    let (_, ci) = f.token(&alice, create_token(deploy, "ci", Some(30))).await;
+    let start = f
+        .auth
+        .device_start(None, None, DeviceClient::Mobile)
+        .expect("device start succeeds");
+    assert!(matches!(
+        f.auth.device_deny(&start.user_code, &ci),
+        Err(AuthError::Denied(Denied::Scoped))
+    ));
+    assert_eq!(
+        f.auth.device_deny(&start.user_code, &alice).ok(),
+        Some(DeviceClient::Mobile)
+    );
+    f.auth
+        .device_approve(&start.user_code, &alice)
+        .expect_err("the request is refused");
+    f.auth
+        .device_deny(&start.user_code, &alice)
+        .expect_err("the request is refused");
+    let denied = f
+        .auth
+        .device_poll(&start.device_code, None)
+        .await
+        .expect("device poll succeeds");
+    assert_eq!(denied.status, "denied");
+    assert!(denied.token.is_none());
+    assert!(matches!(
+        f.auth.device_poll(&start.device_code, None).await,
+        Err(AuthError::Unauthorized)
+    ));
+
+    let approved = f
+        .auth
+        .device_start(None, None, DeviceClient::Cli)
+        .expect("device start succeeds");
+    f.auth
+        .device_approve(&approved.user_code, &alice)
+        .expect("device approve succeeds");
+    f.auth
+        .device_deny(&approved.user_code, &alice)
+        .expect_err("the request is refused");
+}
+
+#[tokio::test]
+async fn cancelled_device_logins_issue_nothing() {
+    let f = Fixture::new().await;
+    let (_, alice) = f
+        .signed_in(
+            "alice",
+            CredentialKind::Browser,
+            Some(now_secs() + DAY),
+            &Grants::admin(),
+        )
+        .await;
+    let pending = f
+        .auth
+        .device_start(None, None, DeviceClient::Mobile)
+        .expect("device start succeeds");
+    assert_eq!(
+        f.auth.device_cancel(&pending.device_code).ok(),
+        Some(DeviceClient::Mobile)
+    );
+    f.auth
+        .device_inspect(&pending.user_code, &alice)
+        .expect_err("the request is refused");
+    f.auth
+        .device_approve(&pending.user_code, &alice)
+        .expect_err("the request is refused");
+    assert!(matches!(
+        f.auth.device_cancel(&pending.device_code),
+        Err(AuthError::Unauthorized)
+    ));
+
+    let approved = f
+        .auth
+        .device_start(None, None, DeviceClient::Cli)
+        .expect("device start succeeds");
+    f.auth
+        .device_approve(&approved.user_code, &alice)
+        .expect("device approve succeeds");
+    f.auth
+        .device_cancel(&approved.device_code)
+        .expect("an approved request cancels");
+    assert!(matches!(
+        f.auth.device_poll(&approved.device_code, None).await,
+        Err(AuthError::Unauthorized)
+    ));
+    let directory = f.auth.directory(&alice).await.expect("directory succeeds");
+    assert!(
+        directory
+            .credentials
+            .iter()
+            .all(|credential| credential.kind != "cli")
+    );
+
+    let storing = f
+        .auth
+        .device_start(None, None, DeviceClient::Mobile)
+        .expect("device start succeeds");
+    f.auth
+        .device_approve(&storing.user_code, &alice)
+        .expect("device approve succeeds");
+    let writer = f.auth.0.store.hold_writer().await;
+    let poll = f.auth.device_poll(&storing.device_code, None);
+    let cancel = async {
+        f.auth.0.store.writer_waiting().await;
+        let cancelled = f.auth.device_cancel(&storing.device_code);
+        drop(writer);
+        cancelled
+    };
+    let (polled, cancelled) = tokio::join!(poll, cancel);
+    assert!(matches!(cancelled, Err(AuthError::Invalid(_))));
+    assert_eq!(polled.expect("the poll succeeds").status, "complete");
+}
+
+#[tokio::test]
 async fn device_approval_is_explicit_single_use_and_bound_to_a_live_session() {
     let f = Fixture::new().await;
     let (_, identity) = f
@@ -1996,7 +2135,7 @@ async fn device_approval_is_explicit_single_use_and_bound_to_a_live_session() {
         .await;
     let start = f
         .auth
-        .device_start(None, None)
+        .device_start(None, None, DeviceClient::Cli)
         .expect("device start succeeds");
     assert_eq!(
         f.auth
@@ -2017,7 +2156,9 @@ async fn device_approval_is_explicit_single_use_and_bound_to_a_live_session() {
     f.auth
         .device_approve(&start.user_code, &identity)
         .expect("device approve succeeds");
-    assert!(f.auth.device_approve(&start.user_code, &identity).is_err());
+    f.auth
+        .device_approve(&start.user_code, &identity)
+        .expect_err("the request is refused");
     f.allow_poll(&start.device_code);
     let result = f
         .auth
@@ -2034,7 +2175,7 @@ async fn device_approval_is_explicit_single_use_and_bound_to_a_live_session() {
         .expect_err("`device_poll` should be rejected");
     let start = f
         .auth
-        .device_start(None, None)
+        .device_start(None, None, DeviceClient::Cli)
         .expect("device start succeeds");
     f.auth
         .device_approve(&start.user_code, &identity)
@@ -2578,7 +2719,7 @@ async fn device_inspection_reports_the_requester_until_approval() {
     let peer = "192.0.2.7".parse().expect("the value parses");
     let start = f
         .auth
-        .device_start(Some(peer), None)
+        .device_start(Some(peer), None, DeviceClient::Cli)
         .expect("device start succeeds");
     assert_eq!(start.requester.as_deref(), Some("192.0.2.7"));
     let request = f
@@ -2607,7 +2748,7 @@ async fn device_inspection_reports_the_requester_until_approval() {
         .expect_err("`device_inspect` should be rejected");
     let local = f
         .auth
-        .device_start(None, None)
+        .device_start(None, None, DeviceClient::Cli)
         .expect("device start succeeds");
     assert!(local.requester.is_none());
     assert!(

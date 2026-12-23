@@ -403,10 +403,7 @@ fn timeout_and_ctrl_c_end_only_the_local_wait() {
     request_read
         .recv_timeout(Duration::from_secs(10))
         .expect("timeline requested");
-    Command::new("kill")
-        .args(["-INT", &child.id().to_string()])
-        .status()
-        .expect("send SIGINT");
+    interrupt(&child);
     let output = child.wait_with_output().expect("interrupted child");
     #[expect(
         clippy::let_underscore_must_use,

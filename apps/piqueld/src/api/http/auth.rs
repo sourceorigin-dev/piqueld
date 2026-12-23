@@ -1,5 +1,5 @@
 //! Authentication HTTP boundary shared by both daemon transports.
-use super::access::Audited;
+use super::access::{AuditDetail, Audited};
 use super::{ApiError, ApiJson, ApiState, openapi::ApiErrors};
 use crate::auth::{Auth, AuthCookie, AuthError, Identity, Secret};
 use crate::tailnet::{LookupTimedOut, TailnetLookup};
@@ -12,9 +12,10 @@ use axum::{
 };
 use piqueld_core::ApiErrorCode;
 use piqueld_core::auth::{
-    AuthStatus, Ceremony, CeremonyFinish, DeviceApprove, DeviceConfirmRequest, DevicePoll,
-    DeviceRequest, DeviceStart, DeviceStartRequest, DeviceToken, Directory, HostOperator, Manage,
-    Managed, OperatorLink, OperatorSignIn, Principal, RegistrationStart, Session, SetupLink, User,
+    AuthStatus, Ceremony, CeremonyFinish, DeviceApprove, DeviceClient, DeviceConfirmRequest,
+    DevicePoll, DeviceRequest, DeviceStart, DeviceStartRequest, DeviceToken, Directory,
+    HostOperator, Manage, Managed, OperatorLink, OperatorSignIn, Principal, RegistrationStart,
+    Session, SetupLink, User,
 };
 use piqueld_core::tailnet::TailnetPeer;
 use piqueld_store::StoreError;
@@ -104,8 +105,10 @@ pub(super) fn router() -> OpenApiRouter<ApiState> {
             [Throttled],
             sign_in_route(authenticated!(device_confirm)),
         ))
+        .routes(sign_in_route(public!(device_cancel)))
         .routes(authenticated!(device_inspect))
         .routes(authenticated!(device_approve))
+        .routes(authenticated!(device_deny))
 }
 
 /// What [`Auth::authorize`] does to a sign-in route beyond authenticating it,
@@ -899,27 +902,28 @@ pub(super) async fn manage(
     audited: Audited,
     ApiJson(input): ApiJson<Manage>,
 ) -> Response {
-    let detail = super::access::AuditDetail(input.describe());
-    let mut response = match auth.manage(&identity, audited.request(), input).await {
+    let detail = AuditDetail(input.describe());
+    let response = match auth.manage(&identity, audited.request(), input).await {
         Ok(managed) => Json(managed).into_response(),
         Err(error) => ApiError::from(error).into_response(),
     };
-    response.extensions_mut().insert(detail);
-    response
+    detail.on(response)
 }
-/// Starts a device sign-in for a command-line client.
+/// Starts a device sign-in for `piquelctl` or the mobile app.
 ///
 /// Public. Returns a device code to poll with and a user code to approve in a
-/// signed-in browser. A JSON body, which may be omitted, limits the issued session to
-/// `grants`, which the approver must hold, and is echoed back so clients can
-/// tell the limit applies. Pending logins are kept in memory, so bodies over
-/// 16 KiB answer 413. Rate limited per client address (429 with `Retry-After`).
+/// signed-in browser. The optional JSON body's `grants` limit the session,
+/// and its `client`, `mobile` or `cli` by default, names it; both are echoed
+/// back. Once a `mobile` request is decided, the dashboard opens
+/// `piqueld-mobile://auth/return`, without the outcome: poll for it. Bodies
+/// over 16 KiB answer 413. Rate limited per client address (429 with
+/// `Retry-After`).
 #[utoipa::path(post,path="/api/v1/auth/device/start",operation_id="authDeviceStart",request_body=DeviceStartRequest,responses((status=200,body=DeviceStart),ApiErrors<413>))]
 pub(super) async fn device_start(
     Extension(auth): Extension<Auth>,
     peer: Option<Extension<ConnectInfo<SocketAddr>>>,
     body: Result<axum::body::Bytes, axum::extract::rejection::BytesRejection>,
-) -> Result<Json<DeviceStart>, ApiError> {
+) -> Result<Response, ApiError> {
     let body = super::extract::request_body(body)?;
     let requester = peer.map(|Extension(ConnectInfo(peer))| peer.ip());
     let request = if body.is_empty() {
@@ -927,7 +931,8 @@ pub(super) async fn device_start(
     } else {
         super::extract::decode_json::<DeviceStartRequest>(&body)?
     };
-    Ok(Json(auth.device_start(requester, request.grants)?))
+    let start = auth.device_start(requester, request.grants, request.client)?;
+    Ok(AuditDetail(request.client.to_string()).on(Json(start)))
 }
 /// Starts confirming the calling CLI login with a passkey.
 ///
@@ -937,21 +942,19 @@ pub(super) async fn device_start(
 /// dashboard page `verification_uri_complete`, by its own account. Once
 /// approved, polling answers `complete` without a token: the CLI keeps its
 /// login, now confirmed, and retries the action. Only CLI logins confirm this
-/// way; API tokens are refused with 403 `reauthentication_required`. Rate
-/// limited per client address (429 with `Retry-After`).
+/// way; API tokens are refused with 403 `reauthentication_required`. With a
+/// `client` of `mobile`, the dashboard returns to the app once the request is
+/// decided. Rate limited per client address (429 with `Retry-After`).
 #[utoipa::path(post,path="/api/v1/auth/device/confirm",operation_id="authDeviceConfirm",request_body=DeviceConfirmRequest,responses((status=200,body=DeviceStart),(status=403,response=inline(super::openapi::ReauthenticationResponse))))]
 pub(super) async fn device_confirm(
     Extension(auth): Extension<Auth>,
     Extension(identity): Extension<Identity>,
     peer: Option<Extension<ConnectInfo<SocketAddr>>>,
     ApiJson(input): ApiJson<DeviceConfirmRequest>,
-) -> Result<Json<DeviceStart>, ApiError> {
+) -> Result<Response, ApiError> {
     let requester = peer.map(|Extension(ConnectInfo(peer))| peer.ip());
-    Ok(Json(auth.device_confirm(
-        &identity,
-        requester,
-        input.action,
-    )?))
+    let start = auth.device_confirm(&identity, requester, input.action, input.client)?;
+    Ok(AuditDetail(input.client.to_string()).on(Json(start)))
 }
 /// Bodies [`device_start`] accepts: pending logins are kept in memory.
 const DEVICE_START_LIMIT_BYTES: usize = 16 * 1024;
@@ -994,10 +997,11 @@ fn device_start_route<S: Clone + Send + Sync + 'static>(
 /// Polls a device sign-in.
 ///
 /// Public. Poll at most every five seconds: the status is
-/// `authorization_pending` until approval, `slow_down` when polled too fast, and
-/// `complete` with a 30-day token exactly once after approval. Expired or unknown
-/// codes fail with 401. An approval whose passkey sign-in is over 2 minutes
-/// old by then fails with 403 `reauthentication_required`; sign in again.
+/// `authorization_pending` until approval, `slow_down` when polled too fast,
+/// `complete` with a 30-day token exactly once after approval, and `denied`
+/// once after denial. Expired, cancelled and unknown codes fail with 401, as
+/// does polling again after `complete` or `denied`. An approval whose passkey
+/// sign-in is over 2 minutes old by then fails with 403 `reauthentication_required`; sign in again.
 #[utoipa::path(post,path="/api/v1/auth/device/poll",operation_id="authDevicePoll",request_body=DevicePoll,responses((status=200,body=DeviceToken),(status=403,response=inline(super::openapi::ReauthenticationResponse))))]
 pub(super) async fn device_poll(
     Extension(auth): Extension<Auth>,
@@ -1017,10 +1021,23 @@ pub(super) async fn device_poll(
     }
     Ok(response)
 }
+/// Cancels a device sign-in its client stopped waiting for.
+///
+/// Public. The request can then no longer be approved, and an approval not
+/// yet polled issues nothing. Fails with 400 once a poll may have issued or
+/// confirmed the login, and with 401 for expired or unknown codes.
+#[utoipa::path(post,path="/api/v1/auth/device/cancel",operation_id="authDeviceCancel",request_body=DevicePoll,responses((status=200,body=Managed),ApiErrors<400, 401>))]
+pub(super) async fn device_cancel(
+    Extension(auth): Extension<Auth>,
+    ApiJson(input): ApiJson<DevicePoll>,
+) -> Result<Response, ApiError> {
+    let client = auth.device_cancel(&input.device_code)?;
+    Ok(AuditDetail(client.to_string()).on(Json(Managed::default())))
+}
 /// Inspects a pending device sign-in.
 ///
-/// Shows the requesting address and remaining lifetime so the user can confirm
-/// the request before approving it. A request confirming an existing CLI
+/// Shows the requesting client and address and the remaining lifetime so
+/// the user can confirm the request before approving it. A request confirming an existing CLI
 /// login names its action and login, and only that login's account sees it.
 #[utoipa::path(post,path="/api/v1/auth/device/inspect",operation_id="authDeviceInspect",request_body=DeviceApprove,responses((status=200,body=DeviceRequest)))]
 pub(super) async fn device_inspect(
@@ -1041,9 +1058,42 @@ pub(super) async fn device_approve(
     Extension(auth): Extension<Auth>,
     Extension(identity): Extension<Identity>,
     ApiJson(input): ApiJson<DeviceApprove>,
-) -> Result<Json<Managed>, ApiError> {
-    auth.device_approve(&input.user_code, &identity)?;
-    Ok(Json(Managed::default()))
+) -> Response {
+    decided(
+        "approve",
+        &input.user_code,
+        auth.device_approve(&input.user_code, &identity),
+    )
+}
+/// Denies a pending device sign-in.
+///
+/// The device's next poll answers `denied` and ends the request. Needs no
+/// recent passkey sign-in. Credentials limited to their own grants, such as
+/// API tokens and agents, are refused with 403.
+#[utoipa::path(post,path="/api/v1/auth/device/deny",operation_id="authDeviceDeny",request_body=DeviceApprove,responses((status=200,body=Managed),ApiErrors<400>))]
+pub(super) async fn device_deny(
+    Extension(auth): Extension<Auth>,
+    Extension(identity): Extension<Identity>,
+    ApiJson(input): ApiJson<DeviceApprove>,
+) -> Response {
+    decided(
+        "deny",
+        &input.user_code,
+        auth.device_deny(&input.user_code, &identity),
+    )
+}
+/// Answers a `verb` decision on the device request with user code `code`,
+/// its audit record naming the decision, the client when it was found, and
+/// the code, e.g. `approve mobile "ABCD-EF23"`.
+fn decided(verb: &str, code: &str, decided: Result<DeviceClient, AuthError>) -> Response {
+    let (client, response) = match decided {
+        Ok(client) => (
+            format!(" {client}"),
+            Json(Managed::default()).into_response(),
+        ),
+        Err(error) => (String::new(), ApiError::from(error).into_response()),
+    };
+    AuditDetail(format!("{verb}{client} {code:?}")).on(response)
 }
 
 #[cfg(test)]

@@ -42,10 +42,19 @@ terminal.
 
 Anyone who can reach the daemon can start a login, and approving it gives
 their terminal your account's access. Only approve a code from a terminal you
-started yourself, whose address matches **Requested from**. Behind your own
-reverse proxy, every login shows the proxy's address: check that the code is
-the one your terminal printed. Approving a login never creates an account: new
+started yourself, whose address matches **Requested from**. **Client** is what
+the request says it is, so `piquelctl` there proves nothing by itself, but
+anything else isn't your terminal. Behind your own reverse proxy, every login
+shows the proxy's address: check that the code is the one your terminal
+printed. Approving a login never creates an account: new
 people need an [invitation](accounts.md#invite-someone) first.
+
+If you didn't start the login, or the page doesn't match your terminal,
+select **Deny**. `piquelctl` then stops with "login denied in the browser".
+Pressing Ctrl-C in the terminal cancels the login instead: the page can no
+longer approve it. If `piquelctl` says the daemon didn't confirm the
+cancellation, a login you had already approved may still have been issued:
+revoke it under [**Sessions and API tokens**](accounts.md#revoke-sessions-and-tokens).
 
 On the daemon's host, root and the daemon's user need no login: they act as
 the [host operator](recovery.md#the-host-operator).
@@ -110,6 +119,28 @@ The approval page shows the access asked for under **Access**, and you can
 only approve access you hold. `whoami` then shows `limited credential` next to
 your account. Like a token, a limited login
 [can't create credentials](#what-tokens-cant-do).
+
+### Approve the mobile app
+
+The piqueld mobile app isn't released yet. The daemon is ready for it: the app
+signs in the same way, opening the same approval page in your phone's browser,
+with its code filled in.
+
+1. Check that the code is the one the app shows, and that **Client** shows
+   **piqueld mobile app**. Any request can claim that name, so go by the code.
+2. Select **Approve mobile app**, and use your passkey if the dashboard asks.
+   To refuse it, select **Deny**.
+3. The page opens the app again. If it doesn't, select **Return to the app**.
+
+The app then collects its login from the daemon itself: going back to the app
+carries neither the login, the code nor your decision. Approving signs in
+whoever started the request, so deny one you didn't start, even if someone sent
+you its link. Your passkey stays with the dashboard's address, in the browser:
+passkeys only work there.
+
+The app's login shows as a **Cli** login named `piqueld-mobile` under
+[**Sessions and API tokens**](accounts.md#revoke-sessions-and-tokens) and in
+`piquelctl token list`. It lasts 30 days, and you revoke it like any other.
 
 ### Sign in over plain HTTP
 
@@ -321,7 +352,7 @@ deletion finish.
 | Credential | Lasts |
 | --- | --- |
 | Browser session | 7 days, or until it goes 24 hours unused |
-| `piquelctl` login | 30 days |
+| `piquelctl` or mobile app login | 30 days |
 | API token | 90 days by default; any number of days, or no expiry, within `auth.max_token_days` |
 | [Agent](agents.md) | 30 days by default; any number of days within `auth.max_agent_days` |
 | Host operator browser session | 12 hours |
@@ -340,6 +371,13 @@ a new token.
   for access your account doesn't hold. Start it again with less access.
 - **"login expired; run piquelctl login again".** The code is valid for 10
   minutes. Run `piquelctl login` again.
+- **"login denied in the browser".** Someone selected **Deny** on the
+  approval page. Run `piquelctl login` again if it was a mistake.
+- **"unexpected device login response".** A `piquelctl` older than the
+  daemon reads a denied login this way. Run `piquelctl login` again, or
+  upgrade `piquelctl`.
+- **The approval page says "device code has already been denied".** The
+  code was denied. Start the sign-in again for a new code.
 - **A command fails with `reauthentication_required`.** It needs a
   [recent passkey sign-in](#confirm-a-sensitive-action). Run it again without
   `--noninteractive` and confirm in a browser, or, with an API token, use a

@@ -607,6 +607,36 @@ test('account deletion can be cancelled, cascades by default, and the last admin
   expect((await api(page, 'manage', { action: 'delete_user', user_id: bob.id })).status).toBe(409);
 });
 
+test('a mobile sign-in is named on the device page and returns to the app, which still polls the daemon', async ({ page, account }) => {
+  // What the mobile app sends: it starts at the daemon, then opens the link.
+  await page.goto('/dashboard/');
+  const start = await auth<Schemas['DeviceStart']>(page, 'device/start', { client: 'mobile' });
+  expect(start.client).toBe('mobile');
+  await page.goto(start.verification_uri_complete!);
+  const request = page.locator('.device-request');
+  await expect(request).toContainText('piqueld mobile app');
+  await expect(page.getByRole('heading', { name: 'Sign in to the mobile app', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Approve mobile app', exact: true }).click();
+  await expect(page.getByText('Mobile app approved. Returning you to the app.', { exact: true })).toBeVisible();
+  // The return address is fixed and carries nothing: the app polls for its session.
+  await expect(page.getByRole('link', { name: 'Return to the app', exact: true })).toHaveAttribute('href', 'piqueld-mobile://auth/return');
+  expect(await auth(page, 'device/poll', { device_code: start.device_code })).toMatchObject({ status: 'complete', user: { id: account.id } });
+  const { credentials } = await auth<Directory>(page, 'directory');
+  expect(credentials.filter(credential => credential.name === 'piqueld-mobile').map(credential => credential.kind)).toEqual(['cli']);
+});
+
+test('a CLI login denied on the device page stops waiting', async ({ page, account, cli }) => {
+  void account;
+  const login = cli.start(['login']);
+  try {
+    await page.goto(await login.waitForOutput(/Open (\S+)/, 'stderr'));
+    await page.getByRole('button', { name: 'Deny', exact: true }).click();
+    await expect(page.getByText('CLI login denied. piquelctl stops waiting.', { exact: true })).toBeVisible();
+    await expect.poll(() => login.child.exitCode).toBeGreaterThan(0);
+    expect(login.stderr).toContain('login denied in the browser');
+  } finally { await login.stop(); }
+});
+
 test('CLI approval survives signing in first, and a typed code is reviewed before approval', async ({ page, account, cli }) => {
   void account;
   const login = cli.start(['login']);
@@ -619,9 +649,9 @@ test('CLI approval survives signing in first, and a typed code is reviewed befor
     await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
     const request = page.locator('.device-request');
     await expect(request).toContainText(code);
-    // Cancelling returns to the code entry, which refuses an unknown code.
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-    const input = page.getByLabel('CLI code', { exact: true });
+    // Entering another code returns to the code entry, which refuses an unknown code.
+    await page.getByRole('button', { name: 'Enter another code', exact: true }).click();
+    const input = page.getByLabel('Code', { exact: true });
     await expect(input).toHaveValue(code);
     const review = page.getByRole('button', { name: 'Review request', exact: true });
     await input.fill('ZZZZ-ZZZZ');
@@ -691,8 +721,8 @@ test.describe('as the host operator', () => {
       await operator.getByRole('button', { name: 'Sign in as host operator', exact: true }).click();
       await expect(operator).toHaveURL(`${daemon.origin}/dashboard/`);
       await operator.goto(`${daemon.origin}/dashboard/auth#device`);
-      await expect(operator.getByText(/^The host operator cannot approve CLI logins/)).toBeVisible();
-      await expect(operator.getByLabel('CLI code', { exact: true })).toHaveCount(0);
+      await expect(operator.getByText(/^The host operator cannot approve device sign-ins/)).toBeVisible();
+      await expect(operator.getByLabel('Code', { exact: true })).toHaveCount(0);
 
       // Not being an account, it manages accounts but issues no links or tokens.
       await operator.goto(`${daemon.origin}/dashboard/accounts`);

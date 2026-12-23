@@ -28,17 +28,7 @@ fn ctrl_c_ends_a_pending_secret_read_from_stdin() {
     secrets_listed
         .recv_timeout(Duration::from_secs(10))
         .expect("secret metadata requested");
-    // wall-clock: nothing outside piquelctl shows its stdin read started, so
-    // give it time to block in that read before the Ctrl-C.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "The test is synchronous, so it cannot await `wait::pause`."
-    )]
-    thread::sleep(Duration::from_millis(200));
-    Command::new("kill")
-        .args(["-INT", &child.id().to_string()])
-        .status()
-        .expect("send SIGINT");
+    interrupt(&child);
     let (exited, exit) = mpsc::channel();
     thread::spawn(move || exited.send(child.wait_with_output()));
     let output = exit
@@ -208,6 +198,65 @@ fn secret_access_changes_send_the_listed_access_as_expected() {
     );
 }
 
+#[test]
+fn ctrl_c_cancels_a_pending_confirmation_on_the_daemon() {
+    let server = start_server(false, 3, |request| match request.path.as_str() {
+        "/api/v1/system/secrets/recover-key" => {
+            let refusal = json!({
+                "code": "reauthentication_required",
+                "message": "This action needs a passkey sign-in within the last 2 minutes",
+                "details": {"step_up": true}
+            });
+            Reply::status("403 Forbidden", &refusal)
+        }
+        "/api/v1/auth/device/confirm" => Reply::bare(&json!({
+            "device_code": "device",
+            "user_code": "ABCD-EFGH",
+            "verification_uri": "http://localhost:7845/dashboard/auth#device",
+            "expires_in": 600,
+            "interval": 600,
+            "requester": null
+        })),
+        "/api/v1/auth/device/cancel" => {
+            Reply::bare(&json!({"token": null, "invitation_url": null}))
+        }
+        path => panic!("unexpected path {path}"),
+    });
+    let mut child = server
+        .command()
+        .args(["secrets", "recover-key", "--yes"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("piquelctl child");
+    let mut stderr = BufReader::new(child.stderr.take().expect("child stderr"));
+    let mut printed = String::new();
+    while !printed.contains("Waiting for you") {
+        assert_ne!(
+            stderr.read_line(&mut printed).expect("child stderr"),
+            0,
+            "{printed}"
+        );
+    }
+    interrupt(&child);
+    stderr.read_to_string(&mut printed).expect("child stderr");
+    assert_eq!(
+        child.wait().expect("interrupted child").code(),
+        Some(130),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("passkey confirmation cancelled; nothing was changed"),
+        "{printed}"
+    );
+    let requests = server.finish();
+    assert_eq!(
+        requests.last().map(|request| request.path.as_str()),
+        Some("/api/v1/auth/device/cancel")
+    );
+}
+
 /// A CLI login asked for a recent passkey sign-in confirms itself through
 /// the browser, waiting beyond `--timeout`, then sends the refused request
 /// once more; with `--noninteractive` it reports the refusal instead.
@@ -236,7 +285,10 @@ fn refused_sensitive_actions_confirm_the_login_then_retry_once() {
             ("POST", "/api/v1/auth/device/confirm") => {
                 let body: Value =
                     serde_json::from_slice(&request.body).expect("the CLI sends a JSON body");
-                assert_eq!(body, json!({"action": "recover_secret_key"}));
+                assert_eq!(
+                    body,
+                    json!({"action": "recover_secret_key", "client": "cli"})
+                );
                 Reply::bare(&json!({
                     "device_code": "device",
                     "user_code": "ABCD-EFGH",
