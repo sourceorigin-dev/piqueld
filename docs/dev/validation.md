@@ -305,7 +305,9 @@ alone. Images pinned by digest are still verified.
   connections from a routed bridge through HAProxy to a two-replica Swarm
   service. One backend accepts ordinary HTTP and the other decodes PROXY
   v2. The test compares the decoded client address and port with the
-  client's socket.
+  client's socket. After revocation it forces a replacement failure,
+  checks that the restored gateway denies both ports, and verifies that
+  the next pass releases both Docker bindings.
 - `engine` is `apps/piqueld/tests/docker_integration.rs`, against the engine's
   Swarm.
 
