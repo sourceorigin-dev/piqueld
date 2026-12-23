@@ -588,6 +588,9 @@ pub enum SystemCheckId {
     GithubApp,
     /// A webhook hostname receives GitHub's push deliveries.
     WebhookHostname,
+    /// The installation is registered with the push relay while
+    /// `push.enabled` is on.
+    PushRelay,
     /// A check a newer daemon added, which this client can't name.
     #[serde(other)]
     Other,
@@ -612,6 +615,7 @@ impl SystemCheckId {
             Self::Certificates => "Certificates",
             Self::GithubApp => "GitHub App",
             Self::WebhookHostname => "Webhook hostname",
+            Self::PushRelay => "Push relay",
             Self::Other => "Other check",
         }
     }

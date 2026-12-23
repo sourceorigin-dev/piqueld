@@ -266,6 +266,7 @@ impl Store {
             Self::probe_tailnet_services_api_on(tx, cipher).await?,
             Self::probe_ssh_hosts_on(tx, cipher).await?,
             Self::probe_tunnel_on(tx, cipher).await?,
+            Self::probe_push_on(tx, cipher).await?,
         ] {
             match extra {
                 Ciphertext::Decrypts => return Ok(Ciphertext::Decrypts),
@@ -304,6 +305,43 @@ impl Store {
                 Ciphertext::Undecryptable
             },
         )
+    }
+
+    /// Checks the secrets of the push relay registrations, current and
+    /// retired, when the backup has the tables.
+    async fn probe_push_on(
+        tx: &mut SqliteConnection,
+        cipher: Option<&SecretCipher>,
+    ) -> Result<Ciphertext, StoreError> {
+        let exists = sqlx::query_scalar!("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='push_installation')")
+            .fetch_one(&mut *tx).await.map_err(StoreError::database)?;
+        if exists == 0 {
+            return Ok(Ciphertext::None);
+        }
+        let mut rows = sqlx::query!(
+            r#"SELECT installation_id AS "installation_id!",nonce AS "nonce!",ciphertext AS "ciphertext!" FROM push_installation
+             UNION ALL SELECT installation_id,nonce,ciphertext FROM push_retired_installations"#
+        )
+        .fetch(&mut *tx);
+        let mut probed = Ciphertext::None;
+        while let Some(row) = rows.try_next().await.map_err(StoreError::database)? {
+            let Some(cipher) = cipher else {
+                return Ok(Ciphertext::Undecryptable);
+            };
+            let envelope = Envelope {
+                nonce: row.nonce,
+                ciphertext: row.ciphertext,
+            };
+            let owner = SecretOwner::PushInstallation(&row.installation_id);
+            if cipher
+                .decrypt(owner, crate::push::FIELD, 1, &envelope)
+                .is_ok()
+            {
+                return Ok(Ciphertext::Decrypts);
+            }
+            probed = Ciphertext::Undecryptable;
+        }
+        Ok(probed)
     }
 
     /// Probes `tailnet_services_api` when the table exists, so pre-migration
@@ -451,9 +489,10 @@ impl Store {
     }
 
     /// Recovers from a lost master key: discards stored secrets, notification
-    /// destinations (cancelling pending deliveries), stored DNS providers and
-    /// the GitHub App, moving the old key aside. Needs `system:operate` and a
-    /// recent passkey sign-in ([`crate::Actor::require_fresh`]).
+    /// destinations (cancelling pending deliveries), stored DNS providers, the
+    /// GitHub App and push relay registrations, moving the old key aside.
+    /// Needs `system:operate` and a recent passkey sign-in
+    /// ([`crate::Actor::require_fresh`]).
     ///
     /// # Errors
     /// [`SecretFailure::KeyUsable`] for a usable key, [`KeyFailure::VerifierCorrupt`]
@@ -583,6 +622,12 @@ impl Store {
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
+        Self::retire_push_enrollment_on(&mut tx, None).await?;
+        let push_registrations = sqlx::query!("DELETE FROM push_retired_installations")
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::database)?
+            .rows_affected();
         let disconnected_tunnel = sqlx::query!(
             "UPDATE cloudflare_tunnel SET nonce=NULL,ciphertext=NULL WHERE nonce IS NOT NULL"
         )
@@ -597,7 +642,7 @@ impl Store {
             .map_err(StoreError::database)?;
         let discarded = usage.versions + stored.versions;
         let counts = format!(
-            "{discarded} values across {} environments and {} applications, {destinations} notification destinations, {dns_providers} DNS provider accounts, {github_apps} GitHub Apps, {tailnet_services_api} Tailscale Services credentials, {ssh_hosts} SSH repositories, and {} Cloudflare Tunnel credentials",
+            "{discarded} values across {} environments and {} applications, {destinations} notification destinations, {dns_providers} DNS provider accounts, {github_apps} GitHub Apps, {tailnet_services_api} Tailscale Services credentials, {ssh_hosts} SSH repositories, {} Cloudflare Tunnel credentials, and {push_registrations} push relay registrations",
             usage.environments,
             stored.applications,
             u8::from(disconnected_tunnel)
@@ -621,6 +666,8 @@ impl Store {
             deleted_destinations: destinations,
             deleted_ssh_repositories: i64::try_from(ssh_hosts).map_err(StoreError::corrupt)?,
             deleted_dns_providers: i64::try_from(dns_providers).map_err(StoreError::corrupt)?,
+            deleted_push_registrations: i64::try_from(push_registrations)
+                .map_err(StoreError::corrupt)?,
             disconnected_github_app: github_apps > 0,
             disconnected_tailnet_services: tailnet_services_api > 0,
             disconnected_tunnel,

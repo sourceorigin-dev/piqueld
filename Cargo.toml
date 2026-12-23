@@ -4,6 +4,7 @@ members = [
   "apps/piqueld",
   "apps/piquelctl",
   "apps/piqueld-ui",
+  "apps/piqueld-relay",
   "crates/piqueld-build",
   "crates/piqueld-client",
   "crates/piqueld-config",
@@ -42,6 +43,7 @@ piqueld-core      = { version = "0.1.0", path = "crates/piqueld-core"   }
 piqueld-docker    = { version = "0.1.0", path = "crates/piqueld-docker" }
 piqueld-generated = { path = "crates/piqueld-generated" }
 piqueld-probe     = { version = "0.1.0", path = "crates/piqueld-probe"  }
+piqueld-relay     = { path = "apps/piqueld-relay" }
 piqueld-store     = { version = "0.1.0", path = "crates/piqueld-store"  }
 
 # External

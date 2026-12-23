@@ -76,6 +76,15 @@ forbidden = [
 ]
 reason = "builds alongside the daemon's configuration and store crates, without a server, database, or browser framework"
 
+[[crate-boundaries]]
+crate = "piqueld-relay"
+forbidden = [
+  "bollard", "leptos", "leptos_router", "piquelctl", "piqueld", "piqueld-client",
+  "piqueld-config", "piqueld-docker", "piqueld-store", "piqueld-ui",
+]
+dev-dependencies = true
+reason = "runs apart from every installation, on the shared push contract alone"
+
 [deviations]
 
 [deviations.generated-lints]

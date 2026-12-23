@@ -128,9 +128,12 @@ impl ApplicationService {
                 );
                 result
             };
-            let (result, (), (), (), (), (), (), (), ()) = tokio::join!(
+            let (result, (), (), (), (), (), (), (), (), ()) = tokio::join!(
                 runtime,
                 background.watch_updates(cancellation.child_token()),
+                background
+                    .push
+                    .run(&background.store, cancellation.child_token()),
                 background.watch_update_runs(cancellation.child_token()),
                 background.observe_notifications(cancellation.child_token()),
                 background.deliver_notifications(cancellation.child_token()),

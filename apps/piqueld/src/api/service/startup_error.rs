@@ -48,4 +48,7 @@ pub enum StartupError {
     /// The update check client could not be built.
     #[error("initialize the update check client")]
     UpdateClient(#[source] reqwest::Error),
+    /// The push relay client could not be built.
+    #[error("initialize the push relay client")]
+    PushClient(#[source] reqwest::Error),
 }

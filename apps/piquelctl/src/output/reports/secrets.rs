@@ -105,6 +105,12 @@ report!(piqueld_client::SecretKeyRecovery, self, out, {
             self.deleted_ssh_repositories
         ))?;
     }
+    if self.deleted_push_registrations > 0 {
+        out.line(format_args!(
+            "{} push relay registrations were deleted with their secrets. Their phone subscriptions stop working, and expire at the relay after 30 days. piqueld registers again while `push.enabled` is on.",
+            self.deleted_push_registrations
+        ))?;
+    }
     if self.disconnected_github_app {
         out.line(
             "The GitHub App was disconnected with its private key; delete it on GitHub, then connect a new one.",

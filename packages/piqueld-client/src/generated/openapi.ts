@@ -3661,9 +3661,9 @@ export interface paths {
         /**
          * Recovers from a lost secret master key. Running services and route mode stay unchanged.
          * @description Discards stored and generated secrets, stored notification destinations,
-         *     saved SSH repositories and their private keys, stored DNS providers and Cloudflare
-         *     Tunnel credentials. Keeps pending deliveries to configured destinations.
-         *     Disconnects the GitHub App and stored Tailscale Services OAuth client.
+         *     saved SSH repositories and their private keys, stored DNS providers, Cloudflare
+         *     Tunnel credentials and the push relay registration. Keeps pending deliveries to
+         *     configured destinations. Disconnects the GitHub App and stored Tailscale OAuth client.
          *     While encrypted values exist, the key must be missing, the wrong length or
          *     unable to decrypt any value (409 otherwise). An unreadable key returns 503
          *     `secret_storage_unavailable` without changes. With no values, recovery moves
@@ -7728,6 +7728,12 @@ export interface components {
                 deleted_dns_providers?: number;
                 /**
                  * Format: int64
+                 * @description Push relay registrations deleted, the current one and those awaiting
+                 *     removal by their relay, since their secrets were encrypted.
+                 */
+                deleted_push_registrations?: number;
+                /**
+                 * Format: int64
                  * @description Saved SSH repositories deleted with their encrypted private keys.
                  */
                 deleted_ssh_repositories?: number;
@@ -11277,6 +11283,12 @@ export interface components {
             deleted_dns_providers?: number;
             /**
              * Format: int64
+             * @description Push relay registrations deleted, the current one and those awaiting
+             *     removal by their relay, since their secrets were encrypted.
+             */
+            deleted_push_registrations?: number;
+            /**
+             * Format: int64
              * @description Saved SSH repositories deleted with their encrypted private keys.
              */
             deleted_ssh_repositories?: number;
@@ -12089,7 +12101,7 @@ export interface components {
          *     lack.
          * @enum {string}
          */
-        SystemCheckId: "public_url" | "docker" | "ingress_ports" | "ingress" | "dns" | "builder" | "telemetry" | "secret_key" | "runtime_directory" | "tailnet" | "backups" | "certificates" | "github_app" | "webhook_hostname" | "other";
+        SystemCheckId: "public_url" | "docker" | "ingress_ports" | "ingress" | "dns" | "builder" | "telemetry" | "secret_key" | "runtime_directory" | "tailnet" | "backups" | "certificates" | "github_app" | "webhook_hostname" | "push_relay" | "other";
         /**
          * @description Installation health from `GET /api/v1/system/checks`, rendered by
          *     `piquelctl doctor` and the dashboard. Each check runs against the live

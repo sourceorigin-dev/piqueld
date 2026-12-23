@@ -1184,7 +1184,8 @@ discarding stored and generated values for **all applications and
 environments**. A key is lost, and recovered, only when something is
 encrypted (the database's key verifier, a stored or generated value, a
 notification destination's URL, a stored DNS provider account's credentials,
-the Tailscale Services OAuth secret, a saved SSH repository's key or the GitHub App's private key) and `secrets.key` is missing, does not hold exactly 32 bytes,
+the Tailscale Services OAuth secret, the Cloudflare Tunnel's credentials, a push relay
+registration's secret, a saved SSH repository's key or the GitHub App's private key) and `secrets.key` is missing, does not hold exactly 32 bytes,
 or decrypts none of it. It returns 409 `secret_key_usable` while the key
 decrypts the verifier, when there is no verifier but the key decrypts a
 stored value or the GitHub App's key, or when nothing is encrypted and the key file
@@ -1202,14 +1203,16 @@ and the SSH repositories and DNS provider accounts that recovery deletes. Entrie
 configuration file stay active. The [GitHub App](../applications/github.md) is
 disconnected. Recovery also removes the stored Tailscale Services OAuth client.
 Reconnect both as needed. Recovery removes stored Cloudflare Tunnel credentials
-and preserves the selected public route mode. A tunnel with `source: missing`
+and preserves the selected public route mode. It deletes the
+[push relay registration](../operations/push-relay.md); piqueld registers anew
+while `push.enabled` is on. A tunnel with `source: missing`
 accepts `import` or `create` while the gateway remains enabled. Supplying replacement stored values creates new versions, and an
 explicit new deployment is required to adopt them; that deployment also generates
 new values for discarded generated secrets it mounts. Deployments that need
 discarded stored values fail with `secret_unavailable` and the logical names. The response contains
 `affected_environments`, `affected_applications`, `affected_secrets`,
 `discarded_versions`, `deleted_destinations`, `deleted_dns_providers`, `deleted_ssh_repositories`,
-`disconnected_github_app`,
+`deleted_push_registrations`, `disconnected_github_app`,
 `disconnected_tailnet_services` and `disconnected_tunnel`. No key or
 secret value is returned. Repeating the request after a lost response returns
 `secret_key_usable`, because no stored value then needs the old key; it never

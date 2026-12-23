@@ -6,7 +6,7 @@ use piqueld_core::ErrorChain as _;
 use piqueld_core::access::{GlobalPermission, Permission};
 use piqueld_core::api::Setting;
 use piqueld_core::settings::{
-    ConfiguredSettings, Requirement, SettingLayers, SettingSpec, Settings,
+    ConfiguredSettings, PushSettings, Requirement, SettingLayers, SettingSpec, Settings,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -186,7 +186,8 @@ impl Store {
     /// Sets the setting `key` to `value`, or resets it to its default when
     /// `None`, which the author's actor needs `settings:manage` for, checked
     /// in the same transaction, which also records the change in the audit
-    /// trail. It applies once committed, while the writer is still held, so
+    /// trail and, when `push.enabled` goes off, retires the push relay
+    /// registration. It applies once committed, while the writer is still held, so
     /// concurrent changes apply in the order they commit.
     ///
     /// # Errors
@@ -232,6 +233,9 @@ impl Store {
         };
         if spec.key == "telemetry.containers" && value == Some(Value::Bool(false)) {
             Self::clear_container_cursors_on(&mut tx).await?;
+        }
+        if spec.key == PushSettings::ENABLED && value != Some(Value::Bool(true)) {
+            Self::retire_push_enrollment_on(&mut tx, None).await?;
         }
         let appended = author
             .record_on(&mut tx, 200, Some(&change), (None, None))

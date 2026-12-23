@@ -316,6 +316,8 @@ pub struct ApplicationService {
     addresses_applying: Arc<tokio::sync::Mutex<()>>,
     /// Checks for newer builds on the release channel.
     updates: Arc<updates::Updates>,
+    /// The registration with the push relay.
+    push: Arc<crate::push::Push>,
 }
 
 /// Effective host settings, as attached by
@@ -402,6 +404,10 @@ impl ApplicationService {
             auth_initialized: Arc::default(),
             addresses_applying: Arc::default(),
             updates: Arc::new(updates::Updates::new().map_err(StartupError::UpdateClient)?),
+            push: Arc::new(
+                crate::push::Push::new(piqueld_core::push::DEFAULT_RELAY_URL)
+                    .map_err(StartupError::PushClient)?,
+            ),
         })
     }
 
@@ -583,6 +589,7 @@ impl ApplicationService {
             daemon: config.clone(),
         }));
         self.updates = Arc::new(self.updates.configured(config));
+        self.push = Arc::new(self.push.configured(&config.push.relay_url));
         let services = config.ingress.private.services.api.as_ref();
         self.tailnet_services = self.tailnet_services.pinned_by(services.map(|api| {
             piqueld_store::TailnetServicesSettings {
@@ -612,6 +619,7 @@ impl ApplicationService {
         }
         self.restore_dns_providers().await;
         self.apply_tailnet_services().await;
+        self.push.wake();
         Ok(recovery)
     }
 

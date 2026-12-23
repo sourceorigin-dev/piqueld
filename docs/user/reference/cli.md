@@ -784,6 +784,7 @@ installation (`GET /api/v1/system/checks`, which needs `system:read`):
 | Webhook hostname | A [webhook hostname](../networking/webhooks.md) is set; the message says what serves it. `unconfigured` without one |
 | Build machine | Its `BuildKit` daemon and build registry answered the latest check; `pending` before the first, and when unreachable, `blocked` while `build.unavailable` is `fail` or `degraded` while it is `local`; `unconfigured` without `[build]` |
 | Telemetry export | The `[telemetry]` collector accepted the last export; `pending` until it does, and while a later export has failed for less than a minute; `degraded` after a minute of failures; `unconfigured` without an endpoint. Environments that receive telemetry aren't checked |
+| Push relay | piqueld is registered with the [push relay](../operations/push-relay.md); `pending` while it registers or removes a registration, `degraded` while the relay fails, `disabled` once `push.enabled` is turned off, and `unconfigured` while it keeps its default, off |
 | Secret key | `secrets.key` is a private file matching the stored verifier, or not needed yet |
 | API socket | The runtime directory passes startup's checks, and the socket is `0660` with the daemon's group |
 | Backups | Always `unconfigured`, so skipped: piqueld only backs up its data directory, on the same disk, before an upgrade. The message names the latest such backup |
@@ -811,7 +812,7 @@ then prints the status. `doctor` exits 6 when any check fails; warnings keep
 exit 0. Checks never change the installation.
 
 The API lists the host's checks under `checks` and the optional features'
-checks (Ingress, DNS providers, Build machine and Telemetry export) under
+checks (Ingress, DNS providers, Build machine, Telemetry export and Push relay) under
 `features`, which older `piquelctl` releases ignore; `doctor` prints and
 returns them as one `checks` list. `doctor` makes a single request bounded by
 `--timeout`; when it fails, the connection is still reported, with `checks`
@@ -1424,7 +1425,9 @@ and environments, all saved notification destinations, SSH repositories and DNS
 provider accounts. Recovery disconnects the GitHub App and the stored Tailscale Services
 OAuth client. It removes stored Cloudflare Tunnel credentials and keeps the
 selected public route mode. The `disconnected_tunnel` field reports whether
-credentials were removed. Reconnect these integrations and restore the DNS provider
+credentials were removed. The [push relay registration](../operations/push-relay.md)
+is deleted too, counted in `deleted_push_registrations`, and piqueld
+registers anew while `push.enabled` is on. Reconnect these integrations and restore the DNS provider
 accounts before deploying again. File pins stay in effect.
 
 ```sh

@@ -23,6 +23,11 @@ HTTP health checks. `piqueld-generated` writes and checks the files
 `just generate` produces, for the daemon's `generate_openapi` example and
 `piquelctl`'s `cli_reference` example.
 
+`piqueld-relay` is the optional [push relay](push-relay.md), a separate
+service the daemon registers with. Both depend on `piqueld-core`'s `push`
+contract; the relay depends on no other workspace crate, and the daemon uses
+it only in its tests.
+
 Endpoint bindings are generated from the daemon's OpenAPI document by
 Progenitor and checked into `piqueld-client`. They reuse the core wire contracts
 and share bounded TCP/Unix/browser response handling. The generator requires
@@ -110,6 +115,7 @@ Inside the daemon:
 | `ingress` | The installation-owned Caddy gateway, certificates, and tunnel and tailnet listeners |
 | `tailnet` | The daemon's own tailnet node serving the website |
 | `telemetry` | Export of the daemon's own traces, metrics and logs over OTLP, to the configured endpoint and to granted environments |
+| `push` | The installation's registration with the push relay while `push.enabled` is on |
 
 The API service validates commands. One store transaction compares current
 intent and revision, accepts a change or no-op, and writes its request receipt.

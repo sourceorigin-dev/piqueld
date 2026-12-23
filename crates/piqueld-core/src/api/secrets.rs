@@ -279,6 +279,10 @@ pub struct SecretKeyRecovery {
     /// Saved SSH repositories deleted with their encrypted private keys.
     #[serde(default)]
     pub deleted_ssh_repositories: i64,
+    /// Push relay registrations deleted, the current one and those awaiting
+    /// removal by their relay, since their secrets were encrypted.
+    #[serde(default)]
+    pub deleted_push_registrations: i64,
     /// Whether the GitHub App was disconnected, since its private key was
     /// encrypted.
     #[serde(default)]

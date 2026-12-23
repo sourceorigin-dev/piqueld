@@ -287,6 +287,7 @@ impl ApplicationService {
                 self.webhook_check(),
                 self.builder_check(),
                 self.telemetry_check(),
+                self.push_check(),
             ],
         })
     }
@@ -701,6 +702,51 @@ impl ApplicationService {
             check.next_step("Check the collector and the network to it; daemon logs have details.")
         } else {
             check
+        }
+    }
+
+    /// Reports the push relay registration: unconfigured while
+    /// `push.enabled` keeps its default, disabled once turned off, pending
+    /// while registering or removing, degraded while the relay fails.
+    fn push_check(&self) -> SystemCheck {
+        use crate::push::PushState;
+        let check =
+            |state, message: String| SystemCheck::new(SystemCheckId::PushRelay, state, message);
+        let relay = self.push.relay_url();
+        match (self.store.settings().push.enabled, self.push.state()) {
+            (_, PushState::Failing(error)) => check(CheckState::Degraded, error)
+                .next_step("Check the network to the relay; piqueld retries every five minutes, and daemon logs have details."),
+            (false, PushState::Pending | PushState::Registered { .. }) => check(
+                CheckState::Pending,
+                "push.enabled is off; removing the registration from its relay".to_owned(),
+            ),
+            (false, PushState::Off) => {
+                let default = self.store.setting_views().into_iter().any(|setting| {
+                    setting.key == piqueld_core::settings::PushSettings::ENABLED
+                        && setting.source == SettingSource::Default
+                });
+                if default {
+                    check(
+                        CheckState::Unconfigured,
+                        format!("push.enabled is off, as it is by default, so piqueld sends {relay} nothing"),
+                    )
+                } else {
+                    check(
+                        CheckState::Disabled,
+                        format!("push.enabled is turned off, so piqueld sends {relay} nothing"),
+                    )
+                }
+            }
+            (true, PushState::Registered { enrolled_at_ms }) => check(
+                CheckState::Ready,
+                format!(
+                    "registered with {relay} since {}",
+                    piqueld_core::observability::UtcTime(enrolled_at_ms).rfc3339()
+                ),
+            ),
+            (true, PushState::Off | PushState::Pending) => {
+                check(CheckState::Pending, format!("registering with {relay}"))
+            }
         }
     }
 

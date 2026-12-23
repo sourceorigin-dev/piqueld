@@ -119,6 +119,9 @@ pub struct DaemonConfig {
     /// Where piqueld reads its release channels' feeds.
     #[serde(default)]
     pub updates: UpdatesConfig,
+    /// The push relay piqueld registers with while `push.enabled` is on.
+    #[serde(default)]
+    pub push: PushConfig,
 }
 
 impl DaemonConfig {
@@ -349,6 +352,7 @@ impl DaemonConfig {
             }),
             "updates.feed_url must be an HTTP or HTTPS URL without credentials",
         )?;
+        self.push.validate()?;
         if let Some(public_url) = &self.auth.public_url {
             AuthConfig::validate_origin(public_url)
                 .map_err(|error| ConfigError::Invalid(error.to_string()))?;
@@ -1067,6 +1071,49 @@ impl Default for UpdatesConfig {
         Self {
             feed_url: piqueld_core::version::FEEDS_URL.to_owned(),
         }
+    }
+}
+
+/// The push relay piqueld registers with while the daemon setting
+/// `push.enabled` is on. Once it is turned off, piqueld contacts the relay
+/// only to remove the registration.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, ToSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct PushConfig {
+    /// The relay's HTTPS URL, without a user name, password, query or
+    /// fragment. Plain HTTP is accepted only to a loopback address, for a
+    /// relay under test.
+    pub relay_url: String,
+}
+
+impl Default for PushConfig {
+    fn default() -> Self {
+        Self {
+            relay_url: piqueld_core::push::DEFAULT_RELAY_URL.to_owned(),
+        }
+    }
+}
+
+impl PushConfig {
+    /// Checks that `relay_url` is a base URL the relay's paths can follow:
+    /// HTTPS, or HTTP on loopback, without credentials, query or fragment.
+    fn validate(&self) -> Result<(), ConfigError> {
+        ConfigError::require(
+            url::Url::parse(&self.relay_url).is_ok_and(|url| {
+                let loopback = match url.host() {
+                    Some(url::Host::Ipv4(address)) => address.is_loopback(),
+                    Some(url::Host::Ipv6(address)) => address.is_loopback(),
+                    Some(url::Host::Domain(name)) => name == "localhost",
+                    None => false,
+                };
+                (url.scheme() == "https" || (url.scheme() == "http" && loopback))
+                    && url.username().is_empty()
+                    && url.password().is_none()
+                    && url.query().is_none()
+                    && url.fragment().is_none()
+            }),
+            "push.relay_url must be an HTTPS URL, or HTTP to a loopback address, without credentials, a query or a fragment",
+        )
     }
 }
 

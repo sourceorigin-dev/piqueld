@@ -152,6 +152,16 @@ Type: integer. Default: `30`.
 
 Previews the whole installation may have; creating more fails with `preview_limit_reached`. `0` refuses every new preview.
 
+## `push` section
+
+Registration with the push relay, `[push] relay_url` in the configuration file, which alerts phones. It is off by default.
+
+### `push.enabled`
+
+Type: boolean. Default: `false`.
+
+Register this installation with the push relay, so its users can let their phones receive alerts. Registering sends nothing about the installation; the relay assigns it a random ID and secret. Turning this off removes the registration and every phone's subscription with it; turning it on again registers a new installation.
+
 ## `reconciliation` section
 
 How often piqueld checks that Docker matches what is deployed, and how long a deployment may take.

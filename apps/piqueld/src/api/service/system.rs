@@ -118,6 +118,9 @@ impl ApplicationService {
             ));
         }
         let setting = self.store.set_setting(author, key, value).await?;
+        if setting.key == piqueld_core::settings::PushSettings::ENABLED {
+            self.push.wake();
+        }
         let limit = self.store.settings().checkouts.max_bytes();
         let checkouts = self.sources.checkouts();
         if checkouts.max_bytes() != limit.get() {

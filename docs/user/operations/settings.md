@@ -42,8 +42,9 @@ configuration file can also pin a daemon setting; see
 In the dashboard, open **Settings** under System. Its tabs group the daemon
 settings with what they affect:
 
-- **General**: **Updates**, **Authentication**, **Reconciliation** and
-  **Telemetry**, with links to the Notifications and Agents pages.
+- **General**: **Updates**, **Push relay**, **Authentication**,
+  **Reconciliation** and **Telemetry**, with links to the Notifications and
+  Agents pages.
 - **Networking**: **Ingress**, with the dashboard, MCP and webhook addresses,
   the public addresses and the certificate authority.
 - **Connections**: GitHub, DNS providers, Cloudflare Tunnel and Tailscale.

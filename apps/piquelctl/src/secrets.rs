@@ -352,8 +352,9 @@ pub(crate) enum KeyAction {
     /// Use only if `secrets.key` is lost with no backup. Discards stored and
     /// generated secrets for ALL applications and environments, stored notification
     /// destinations, saved SSH repositories and their private keys, stored DNS providers
-    /// and Cloudflare Tunnel credentials.
-    /// Disconnects the GitHub App and stored Tailscale Services OAuth client.
+    /// and Cloudflare Tunnel credentials. Disconnects the GitHub App and stored
+    /// Tailscale Services OAuth client, and deletes the push relay registration, so its
+    /// phone subscriptions stop working.
     /// File settings and public route mode stay unchanged. Restore values and
     /// integrations before deploying again. Requires `system:operate` and asks
     /// for browser confirmation if your passkey sign-in is over 2 minutes old.
@@ -368,7 +369,7 @@ impl KeyAction {
     /// Discards every stored secret value after printing the scope and confirming.
     pub(crate) async fn run(&self, client: &Client, console: &mut Console) -> Result<()> {
         let Self::RecoverKey { yes } = self;
-        let message = "Discard stored and generated secret values for ALL applications and environments, delete stored notification destinations, saved SSH repositories and their private keys, stored DNS providers and stored Cloudflare Tunnel credentials, and disconnect the GitHub App and stored Tailscale Services OAuth client? Public route mode stays unchanged. Running services keep their Docker secrets. Restore values and integrations before deploying again.";
+        let message = "Discard stored and generated secret values for ALL applications and environments, delete stored notification destinations, saved SSH repositories and their private keys, stored DNS providers and stored Cloudflare Tunnel credentials, disconnect the GitHub App and stored Tailscale Services OAuth client, and delete the push relay registration, so its phone subscriptions stop working? Public route mode stays unchanged. Running services keep their Docker secrets. Restore values and integrations before deploying again.";
         console.warning(message)?;
         console.confirm(*yes, message).await?;
         let action = SensitiveAction::RecoverSecretKey;
