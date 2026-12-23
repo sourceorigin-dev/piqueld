@@ -52,7 +52,9 @@ people need an [invitation](accounts.md#invite-someone) first.
 If you didn't start the login, or the page doesn't match your terminal,
 select **Deny**. `piquelctl` then stops with "login denied in the browser".
 Pressing Ctrl-C in the terminal cancels the login instead: the page can no
-longer approve it.
+longer approve it. If `piquelctl` says the daemon didn't confirm the
+cancellation, a login you had already approved may still have been issued:
+revoke it under [**Sessions and API tokens**](accounts.md#revoke-sessions-and-tokens).
 
 On the daemon's host, root and the daemon's user need no login: they act as
 the [host operator](recovery.md#the-host-operator).
