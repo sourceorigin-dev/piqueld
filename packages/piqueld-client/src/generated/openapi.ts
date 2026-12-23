@@ -10910,7 +10910,7 @@ export interface components {
         PortState: "serving" | "down" | "pending" | "not_granted" | "unused";
         /** @description The host ports of an environment, by port. */
         PortsReport: {
-            /** @description Every port granted or declared by the current runtime target. */
+            /** @description Granted and declared ports, plus the last applied mapping for each gateway listener. */
             bindings: components["schemas"]["PortBinding"][];
             /** @description The ports it is granted. */
             granted: number[];

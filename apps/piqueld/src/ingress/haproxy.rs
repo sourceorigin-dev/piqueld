@@ -302,6 +302,9 @@ impl GatewayConfig {
         if let Some(edge) = proxies {
             config.listener(ingress, table, exact, public, Visibility::Private, edge);
         }
+        if ingress.publishes() {
+            ingress.tcp.read().configure(&mut config);
+        }
         #[cfg(test)]
         if ingress.invalid_configuration {
             config.lines.push("invalid".into());

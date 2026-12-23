@@ -240,7 +240,7 @@ pub enum IngressError {
     },
     /// The gateway cannot switch modes while its retained networks are unverified.
     #[error(
-        "cannot open or close the host's ports 80 and 443: retained routes for application {id} lack a verified network; repair it or withdraw its routes"
+        "cannot open or close the host's ports: retained routes for application {id} lack a verified network; repair it or withdraw its routes"
     )]
     SwitchBlocked {
         /// The application.

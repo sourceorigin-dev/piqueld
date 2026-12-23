@@ -13,6 +13,7 @@ mod master;
 mod node;
 mod records;
 mod tailnet_services;
+mod tcp;
 mod traffic;
 mod tunnel;
 mod wire;
@@ -120,6 +121,7 @@ pub struct McpSocket {
 
 /// Serializes gateway configuration, lifecycle, and durable route projection.
 pub struct Ingress {
+    tcp: parking_lot::RwLock<tcp::Tcp>,
     /// Listener switches for the current gateway pass, updated under the writer lock.
     listeners: parking_lot::RwLock<piqueld_core::settings::IngressSettings>,
     /// Store instance identity, served by the probe endpoint to verify DNS.
@@ -230,6 +232,7 @@ impl Ingress {
             PublicIngressStatus::Off
         };
         Ok(Self {
+            tcp: parking_lot::RwLock::default(),
             listeners: parking_lot::RwLock::new(listeners),
             node: node::Node::new(private, &directory),
             instance_id: store.instance_id().to_string(),
@@ -644,8 +647,23 @@ impl Ingress {
             .store
             .stage_routes(id, routes, ready, Some(&operation.id))
             .await?;
-        if !ready && previous.iter().all(|route| staged.contains(route)) {
-            return Ok(());
+        if !ready
+            && previous.iter().all(|route| staged.contains(route))
+            && !self.needs_tcp_recovery().await?
+        {
+            if !self.has_applied_tcp(id) {
+                return Ok(());
+            }
+            let desired = self.desired_tcp().await?;
+            if self
+                .tcp
+                .read()
+                .applied
+                .iter()
+                .all(|port| &port.environment != id || desired.contains(port))
+            {
+                return Ok(());
+            }
         }
         self.refresh_listeners();
         self.synchronize_for(Some(id)).await
@@ -847,8 +865,9 @@ impl Ingress {
         let mut stage = "read deployed routing configuration";
         let mut gateway = false;
         let mut accepted = None;
+        let mut withdrawal = gateway::Withdrawal::BeforeVerification;
         let result: Result<()> = async {
-            let table = self.store.served_table().await?;
+            let table = accepted.insert(self.store.served_table().await?);
             if self.enabled() {
                 let connects = (self.tunnel()).is_some_and(|t| t.credentials().is_some());
                 let removed = match self.public_traffic() {
@@ -859,15 +878,17 @@ impl Ingress {
                     _ => self.remove_tunnel().await,
                 };
                 stage = "verify application ingress networks";
-                let (routes, networks, rejected) = self.prepare_routes(&table).await?;
-                let accepted = accepted.insert(routes);
+                let (routes, mut networks, rejected) = self.prepare_routes(table).await?;
+                withdrawal = gateway::Withdrawal::AfterVerification;
+                *table = routes;
                 failures = rejected;
                 stage = "prepare the HAProxy gateway";
-                self.ensure_gateway(accepted, &networks).await?;
+                self.tcp.write().confirmed = false;
+                self.ensure_gateway(table, &mut networks).await?;
                 stage = "apply HAProxy routes and network attachments";
-                self.configure_gateway(accepted, &networks).await?;
+                self.configure_gateway(table, &networks).await?;
                 stage = "record applied routes";
-                self.store.acknowledge_routes(accepted).await?;
+                self.store.acknowledge_routes(table).await?;
                 gateway = true;
                 self.gateway_converged
                     .store(true, std::sync::atomic::Ordering::SeqCst);
@@ -882,10 +903,14 @@ impl Ingress {
                 let shutdown = self.stop_gateway().await;
                 let removed = self.remove_tunnel_credentials().await;
                 shutdown?;
+                *self.tcp.write() = tcp::Tcp {
+                    confirmed: true,
+                    ..Default::default()
+                };
                 stage = "remove the Cloudflare Tunnel credentials";
                 removed?;
                 stage = "record withdrawn routes";
-                self.store.acknowledge_routes(&table).await?;
+                self.store.acknowledge_routes(table).await?;
                 gateway = true;
                 self.gateway_converged
                     .store(true, std::sync::atomic::Ordering::SeqCst);
@@ -897,6 +922,9 @@ impl Ingress {
             stage,
             source: Box::new(source),
         });
+        if !gateway && let Err(error) = self.withdraw_retired_listeners(withdrawal).await {
+            log_error!(ERROR, error, "could not withdraw public TCP listeners");
+        }
         let private = self
             .private_status(gateway, accepted.as_ref().unwrap_or(&RoutingTable::new()))
             .await;

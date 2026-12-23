@@ -447,15 +447,27 @@ impl<D: DockerApi> Controller<D> {
     /// when present (which skips the gateway while backends are not ready and no
     /// hostname is withdrawn), or acknowledges the routing table directly.
     /// `ready` tells staging whether the backing services exist yet. No-op when
-    /// there are neither desired nor stored routes.
+    /// `routes` is empty and the environment has no stored routes, TCP grants
+    /// or applied TCP listeners.
     async fn sync_routes(
         &self,
         operation: &Operation,
         routes: &[piqueld_core::manifest::ValidatedRoute],
         ready: bool,
     ) -> Result<(), OperationError> {
-        if routes.is_empty() && !self.store.has_routes(&operation.environment_id).await? {
-            return Ok(());
+        let id = &operation.environment_id;
+        if routes.is_empty() && !self.store.has_routes(id).await? {
+            let Some(ingress) = &self.ingress else {
+                return Ok(());
+            };
+            if !ingress.has_applied_tcp(id)
+                && !ingress
+                    .needs_tcp_recovery()
+                    .await
+                    .map_err(OperationError::Ingress)?
+            {
+                return Ok(());
+            }
         }
         let staging = async {
             if let Some(ingress) = &self.ingress {

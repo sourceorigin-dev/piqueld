@@ -86,15 +86,25 @@ By default HAProxy forwards the byte stream unchanged. With
 socket. Public listeners never accept client-supplied headers as identity.
 The application handles TLS in either mode. Listener changes replace the
 gateway container. Backend changes use the same reload as HTTP.
+Before updating the gateway, piqueld marks the active TCP mappings
+unconfirmed. It confirms them once the worker and startup file
+match the expected configuration or the gateway stops. After a
+restart, failure or cancellation, a rollout checks both the startup file
+(`active.cfg`) and the staged configuration (`candidate.cfg`) for listeners
+missing from memory before skipping a gateway update. A worker can load
+a new listener before piqueld receives the reload response.
 Before replacement, piqueld withdraws revoked listeners and any listener
 whose destination or PROXY mode changed. A rollback can keep an unchanged
 mapping open, but cannot send traffic to a superseded backend.
 Before restarting the old gateway, recovery checks the saved listeners
-against the current grants and destinations again. Both recovery and local
-withdrawal exclude listeners rejected by the current network check. The
-ports report drops the withdrawn mappings after the configuration changes.
+against the current grants and destinations again. A restored gateway can
+start with its previous worker ID or, during an upgrade, with Caddy.
+The ports report keeps
+only mappings present in the restored configuration, even when recovery
+leaves the file unchanged. Both recovery and local withdrawal exclude
+listeners rejected by the current network check.
 If Docker fails first, piqueld can still withdraw listeners through the local
-HAProxy sockets when the worker matches the saved configuration.
+HAProxy sockets when the worker matches the startup or staged configuration.
 If it cannot confirm the worker or reach the sockets, it reports the error
 and retries on the next pass.
 
@@ -235,12 +245,27 @@ trusted only from the edge network; tunnel routes set `X-Forwarded-For` to it,
 ## Configuration changes and replacement
 
 The gateway copies `ingress/config/haproxy/active.cfg` and starts from
-`control/current.cfg` without contacting piqueld. The daemon stages new
-configuration in `control/current.cfg` and asks the master to reload over
+`control/current.cfg` without contacting piqueld. The daemon saves the
+candidate in the read-only mount as `candidate.cfg`, writes the same
+configuration to `control/current.cfg` and asks the master to reload over
 `control/master.sock`. It checks the configuration identifier through the
 worker's read-only `control/worker.sock` before updating `active.cfg`.
 If a reload succeeds and the write is interrupted, the next pass repairs
-the startup file without reloading the worker again.
+the startup file without reloading the worker again. Before reusing
+`candidate.cfg` for another update, piqueld saves it as `active.cfg`
+if the worker confirms it is serving that candidate.
+
+When withdrawing TCP listeners, piqueld instead keeps a copy of the
+worker's configuration in `candidate.cfg` and writes the reduced set
+to `active.cfg` before asking for a reload. A restart can then use the
+reduced set even if the reload response is lost. If the worker still
+serves a retired mapping, piqueld retries the withdrawal before reusing
+`candidate.cfg` for another update. Before retrying, piqueld checks the
+worker's configuration and updates the inventory for each port. A failed
+retry leaves already withdrawn mappings out of the inventory and keeps
+the destinations the worker still serves. A successful retry removes the
+remaining retired mappings.
+
 The gateway mounts the startup configuration and certificate bundles read-only.
 Ordinary configuration changes preserve listener availability. HTTP clients
 must handle idle connections closing during a reload; active HTTP/2 streams and
@@ -250,8 +275,8 @@ A spec change replaces the container:
 
 1. Pull the pinned image if it is missing, in its own `ingress_pull_image`
    action, within 3 minutes.
-2. Validate the HAProxy configuration with that image (`haproxy -c`, in a
-   throwaway container).
+2. Validate `validation.cfg` with that image (`haproxy -c` in a throwaway
+   container). Validation leaves the last reload candidate intact.
 3. Create `<gateway>-next` and attach its networks while the old gateway still
    serves.
 4. Save `rollback.cfg`, stop the old gateway and rename it
@@ -594,8 +619,10 @@ ready when those fields stay the same.
 While a route isn't ready, a DNS records problem replaces its message with
 `DNS records (<state>): <problem>`.
 
-Both probes resolve the hostname first (`Ingress::resolve`). While the route's
-DNS state is `managed` or `pending`, `Dns::resolve_authoritatively` asks the
+Named Tailscale Services skip DNS resolution and probe the private listener
+directly. Other HTTPS probes resolve the hostname first (`Ingress::resolve`).
+When the route's DNS state is `managed` or `pending`,
+`Dns::resolve_authoritatively` asks the
 zone's authoritative nameservers over TCP, without recursion, a cache or the
 hosts file. An answer the host's resolver cached before piqueld wrote the
 records, such as NXDOMAIN, then can't hold a working route `pending`. In any
@@ -608,9 +635,9 @@ records. Resolving and probing share a 10-second deadline.
 A `ready` public route means an HTTPS request from the daemon, pinned to the
 resolved addresses, validated a certificate the host trusts and reached this
 gateway's probe endpoint. For a private HTTPS route to be `ready`, the apps
-node must be logged in and the resolved addresses must match the node's
-tailnet addresses exactly. For a custom domain that also forwards TCP,
-piqueld checks the dedicated Tailscale Service's addresses instead.
+node must be logged in. For custom domains, the resolved addresses must
+match the node's tailnet addresses exactly, or the dedicated Tailscale
+Service's addresses if the domain also forwards TCP.
 The private listener, reached over the edge network through a local relay sending
 a PROXY header for `100.100.100.100` and the hostname as SNI, served a trusted
 certificate and the endpoint. The tailnet hop itself is not probed. A wildcard
@@ -853,7 +880,7 @@ The data directory holds, below `ingress/`:
 
 ```text
 data/            Previous gateway certificates, read for upgrades
-config/haproxy/  active.cfg, candidate.cfg, rollback.cfg and certificate bundles (0600)
+config/haproxy/  active.cfg, candidate.cfg, validation.cfg, rollback.cfg and certificate bundles (0600)
 control/         master.sock, worker.sock, acme.sock, webhooks.sock, mcp.sock, dashboard.sock, traffic.sock
 acme/            the ACME account key
 certificates/    HTTP-01, DNS-01 and Tailscale Service certificates

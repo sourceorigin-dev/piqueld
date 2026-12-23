@@ -144,10 +144,15 @@ Port: 465 to stalwart:465: not granted; `env ports` grants it
 | `not_granted` | A service declares it, but the environment isn't granted it |
 | `unused` | Granted, but no deployed service declares it |
 
-The dashboard shows the same states on the **Host ports** card. A healthy
-replica alone doesn't prove the application is listening on the right port.
-Test from outside the host's network. For SMTP, try both address families
-if you serve both.
+The dashboard shows the same states on the **Host ports** card. If the
+gateway fails to apply a change, piqueld keeps showing the last mapping
+it applied until it replaces or removes that mapping or the daemon
+restarts. A port marked `down` after a failed revocation may still accept
+connections. Check from another host before assuming access has stopped.
+
+A healthy replica alone doesn't prove the application is listening on
+the right port. Test from outside the host's network. For SMTP, try both
+address families if you serve both.
 
 ```console
 nc -4 -v mail.example.com 25
