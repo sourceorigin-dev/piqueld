@@ -10,6 +10,7 @@ mod replacement;
 mod routing;
 mod scenario;
 mod tailnet;
+mod tcp;
 mod traffic;
 mod tunnel;
 use super::*;
