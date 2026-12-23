@@ -300,6 +300,85 @@ Service it creates with the `piqueld.dev/installation` annotation and tracks
 it in its database, so every create, update and delete appears in the daemon's
 [events](../operations/history.md).
 
+### Forward TCP ports on a Service
+
+To serve TCP with or without HTTPS, add `tcp_ports` to a private
+Tailscale Service route. A number forwards to the same backend port. For example, to serve a web interface on 8080 and IMAP over TLS on
+993, declare this route for your `mail` service:
+
+```toml
+[[spec.routes]]
+hostname = "mail.tail1234.ts.net"
+visibility = "private"
+service = "mail"
+port = 8080
+tcp_ports = [993]
+```
+
+In the route editor, choose a Tailscale Service and enter **Additional TCP
+ports** separated by spaces. With the CLI, repeat `--tcp-port` for each port:
+
+```console
+piquelctl app route add mail mail.tail1234.ts.net mail 8080 --tcp-port 993 --deploy
+```
+
+For TCP only, omit `port` from the route, leave **HTTP port** blank in
+the dashboard, or omit `8080` from the command. The Service then advertises
+only its TCP ports. piqueld skips HTTPS certificates, probes and URLs for it.
+The application handles TLS, including its certificates.
+
+Allow the clients that need it to reach `svc:mail` on TCP 993 in your tailnet
+policy. If you manage the Service yourself, add `tcp:993` to its definition
+too. Check `piquelctl app route list mail` and connect from an allowed device.
+The route's HTTPS status checks only the web endpoint.
+
+The apps node forwards the byte stream. The application handles TLS. By
+default it sees the forwarder's address. To receive the connecting device's
+tailnet IP on a PROXY v2 listener, set
+`tcp_ports = [{ port = 993, target = 1993, proxy_protocol = true }]` or enter
+`993:1993+proxy` in the dashboard or CLI. Omit `target` to keep the same port.
+Only enable this for a backend that expects PROXY v2 and restricts who can
+connect to that listener. A client with direct access could forge an address. No host port or grant is needed. Ports 80 and 443
+belong to the gateway. To withdraw a port, remove it from the route and
+deploy. Changing which environments have extra ports restarts the apps
+node and can interrupt other private connections.
+
+### Use TCP on a private custom domain
+
+Set `tcp_ports` on an exact private hostname, such as `mail.example.com`.
+Enable automatic Tailscale Service management. piqueld creates a dedicated
+Service named `svc:pqd-vip-…` for the domain. Grant clients access to that
+Service in your tailnet policy. Wildcards cannot select a TCP backend.
+
+The `pqd-vip-` prefix is reserved. Existing deployments with a Tailscale
+Service name starting with that prefix remain readable. Choose another
+name before submitting the manifest again.
+
+With managed records, piqueld points the domain at the Service's virtual
+addresses. Otherwise copy the A and AAAA values from the route status.
+HTTPS on the same name still uses DNS-01 and the gateway. The application
+supplies any certificate its TCP clients require. Removing the last TCP
+listener returns a web route to the shared apps node.
+
+**Settings → Ports** and `piquelctl ports` list the applied private TCP
+routes you can read, including previews. Check the client address, backend
+port and PROXY setting here. Test access from a device with the intended
+tailnet permissions.
+
+### Test TCP ports in previews
+
+An operator can enable `previews.private_tcp` in the daemon settings. It is
+off by default. Give the preview its own first DNS label, for example
+`hostname = "${{ env.slug }}.tail1234.ts.net"`. Each Service has its own IP
+addresses, so previews can all use port 993. Restrict access with tailnet
+policy and use test credentials and data.
+
+Without both the setting and the preview's slug, deployments warn with
+`preview_tcp_disabled` and omit TCP forwarding. An HTTP backend still
+serves HTTPS. Turning the setting off withdraws existing preview listeners.
+Delete a preview to withdraw its Service. Host port grants never apply to
+previews.
+
 ### Rotate credentials or stop managing Services
 
 1. To rotate the client secret, select **Edit** on **Tailscale**, then

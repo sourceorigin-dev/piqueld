@@ -670,6 +670,7 @@ pub(super) fn ServiceGroup(
             Section::Rollout => ServiceEdit::Rollout(service.rollout.clone()),
             Section::Telemetry => ServiceEdit::ReceivesTelemetry(service.receives_telemetry),
             Section::Security => ServiceEdit::Security(service.security),
+            Section::Ports => ServiceEdit::Ports(service.ports.clone()),
             Section::Resources => ServiceEdit::Resources(service.resources.clone()),
         };
         context.save(ApplicationEdit::Service { name, edit }, move |_| {
@@ -743,6 +744,19 @@ impl Section {
                 "Image defaults".into()
             }
             Self::Security => "Custom container settings".into(),
+            Self::Ports if form.ports.is_empty() => "None".into(),
+            Self::Ports => form
+                .ports
+                .iter()
+                .map(|(published, target)| {
+                    if target.trim().is_empty() {
+                        published.clone()
+                    } else {
+                        format!("{published} to {target}")
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(", "),
             Self::Resources => format!(
                 "CPU: {} · Memory: {}",
                 if form.cpu.is_empty() {
@@ -780,13 +794,16 @@ impl Section {
                 "Deploy rolls this service out only after the selected services are healthy, or running when they have no health check."
             }
             Section::Rollout => {
-                "Stop-first never runs two replicas on the same data but is briefly unavailable; start-first avoids downtime. Derived stops first only when a volume is mounted writable."
+                "Stop-first never runs two replicas on the same data but is briefly unavailable; start-first avoids downtime. Derived stops first when a volume is mounted writable or the service receives telemetry."
             }
             Section::Telemetry => {
                 "In environments granted telemetry, the service gets the daemon's traces, metrics and logs from every application, over an OTLP socket it listens on at /run/piqueld/telemetry/otlp.sock, and runs as the daemon's user. At most one service per application."
             }
             Section::Security => {
                 "Harden the service's containers and its jobs'. Images that run as root, write outside their volumes and /tmp, or need a capability may fail to start with these on."
+            }
+            Section::Ports => {
+                "HAProxy forwards TCP connections to this service when public ingress uses host ports and the environment has a grant. The service sees the gateway address by default. Leave the container port blank to use the host port."
             }
             Section::Resources => "Leave a limit blank to use the runtime default.",
         }
@@ -798,6 +815,7 @@ impl Section {
             Section::General => general_fields(form),
             Section::Environment => pair_rows(
                 "Add variable",
+                ("Key", "Value"),
                 form,
                 |v| &v.environment,
                 |v| &mut v.environment,
@@ -854,6 +872,17 @@ impl Section {
                         |v, on| v.security.settings.no_new_privileges = on,
                     )}
                 </div>
+            }
+            .into_any(),
+            Section::Ports => view! {
+                <p class="muted">"Append "<code>"+proxy"</code>" to the container port only if the service expects a PROXY v2 header, for example "<code>"2525+proxy"</code>"."</p>
+                {pair_rows(
+                    "Add port",
+                    ("Host port", "Container port"),
+                    form,
+                    |v| &v.ports,
+                    |v| &mut v.ports,
+                )}
             }
             .into_any(),
             Section::Resources => view! {
@@ -934,6 +963,7 @@ fn general_fields(form: RwSignal<ServiceForm>) -> AnyView {
                             </h4>
                             {pair_rows(
                                 "Add build argument",
+                                ("Key", "Value"),
                                 form,
                                 |v| &v.build_args,
                                 |v| &mut v.build_args,
@@ -1038,10 +1068,12 @@ fn dependency_fields(service: String, form: RwSignal<ServiceForm>) -> AnyView {
     .into_any()
 }
 
-/// Editable key/value rows, such as environment variables or build arguments,
-/// selected from the form by the `read`/`write` accessors.
+/// Editable pairs of text, such as environment variables, build arguments or
+/// published ports, labelled `first` and `second` and selected from the form
+/// by the `read`/`write` accessors.
 fn pair_rows(
     add_label: &'static str,
+    (first, second): (&'static str, &'static str),
     form: RwSignal<ServiceForm>,
     read: fn(&ServiceForm) -> &Vec<(String, String)>,
     write: fn(&mut ServiceForm) -> &mut Vec<(String, String)>,
@@ -1055,7 +1087,7 @@ fn pair_rows(
                     view! {
                         <div class="form-row">
                             {text_input(
-                                "Key",
+                                first,
                                 form,
                                 move |v| read(v).get(i).map_or_else(String::new, |v| v.0.clone()),
                                 move |v, s| {
@@ -1065,7 +1097,7 @@ fn pair_rows(
                                 },
                             )}
                             {text_input(
-                                "Value",
+                                second,
                                 form,
                                 move |v| read(v).get(i).map_or_else(String::new, |v| v.1.clone()),
                                 move |v, s| {
@@ -1368,7 +1400,7 @@ fn rollout_fields(form: RwSignal<ServiceForm>) -> AnyView {
                     }}
                 />
                 <datalist id="rollout-orders">
-                    <option value="derived">"Derived from mounts"</option>
+                    <option value="derived">"Derived"</option>
                     <option value="stop-first">"Stop first"</option>
                     <option value="start-first">"Start first"</option>
                 </datalist>

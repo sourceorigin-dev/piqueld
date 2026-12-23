@@ -17,6 +17,7 @@ mod management;
 mod notifications;
 mod observability;
 mod onboarding;
+mod ports;
 mod public_dns;
 mod runtime;
 mod settings;
@@ -122,6 +123,9 @@ struct DashboardSignals {
     detail_loading: RwSignal<bool>,
     /// Counts detail loads, so a load that finished after a newer one began is dropped.
     detail_request: RwSignal<u64>,
+    /// How many port grant changes are in flight; while any is, the detail
+    /// has no port report (see `DashboardContext::change_ports`).
+    ports_changing: RwSignal<u32>,
     /// Why the selected application's detail failed to load; `None` otherwise.
     detail_error: RwSignal<Option<String>>,
     /// The release channel and its newest build, once loaded (see
@@ -156,6 +160,7 @@ impl DashboardSignals {
             detail: RwSignal::new(None),
             detail_loading: RwSignal::new(false),
             detail_request: RwSignal::new(0),
+            ports_changing: RwSignal::new(0),
             detail_error: RwSignal::new(None),
             updates: RwSignal::new(None),
             updates_open: RwSignal::new(false),
@@ -166,7 +171,9 @@ impl DashboardSignals {
 
     /// Starts one dashboard refresh if `PollController` grants the single in-flight slot.
     /// `manual` refreshes are queued even while hidden or busy and rerun once the current
-    /// request finishes. On success all dashboard signals are replaced and the selected
+    /// request finishes; one also discards any detail response still in flight, and stops
+    /// showing it as loading, so the next detail shown is loaded after the change that
+    /// asked for it. On success all dashboard signals are replaced and the selected
     /// application's detail is reloaded, or cleared if it disappeared from a complete
     /// listing. On failure application data and readiness are kept (marked stale unless
     /// still loading), since the stale notice and connection state say they are old.
@@ -176,6 +183,9 @@ impl DashboardSignals {
         }
         if manual {
             controller.update_value(PollController::request_manual_refresh);
+            self.detail_request
+                .update(|request| *request = request.wrapping_add(1));
+            self.detail_loading.set(false);
         }
         if !controller
             .try_update_value(PollController::begin_request)
@@ -290,7 +300,14 @@ impl DashboardSignals {
                 return;
             }
             match result {
-                Ok(detail) => self.detail.set(detail),
+                Ok(mut detail) => {
+                    if self.ports_changing.get_untracked() > 0
+                        && let Some(detail) = &mut detail
+                    {
+                        detail.ports = None;
+                    }
+                    self.detail.set(detail);
+                }
                 Err(error) => self.detail_error.set(Some(error)),
             }
             self.detail_loading.set(false);
@@ -432,6 +449,34 @@ struct DashboardContext {
     client: Client,
     /// Requests an immediate (manual) dashboard refresh.
     refresh: Callback<()>,
+}
+
+impl DashboardContext {
+    /// Wraps `request`, a change to an environment's port grants. Until it
+    /// settles, however it ends and even if the page that sent it is gone,
+    /// the detail has no port report; then the dashboard refreshes, so the
+    /// next report shown is loaded after the change.
+    fn change_ports<F: Future>(&self, request: F) -> impl Future<Output = F::Output> + use<F> {
+        let (signals, refresh) = (self.signals, self.refresh);
+        async move {
+            signals.ports_changing.update(|changing| *changing += 1);
+            signals.detail.maybe_update(|detail| {
+                detail
+                    .as_mut()
+                    .and_then(|detail| detail.ports.take())
+                    .is_some()
+            });
+            let result = request.await;
+            if signals
+                .ports_changing
+                .try_update(|changing| *changing -= 1)
+                .is_some()
+            {
+                refresh.run(());
+            }
+            result
+        }
+    }
 }
 
 /// Mounts the CSR application into the document body.

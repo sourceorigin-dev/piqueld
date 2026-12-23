@@ -150,3 +150,21 @@ test('tailnet connections', async ({ page, account }) => {
   await tailscale.getByRole('link', { name: 'Log in the apps node' }).waitFor();
   await shoot(page, 'networking/tailnet-login', tailscale, tailscale);
 });
+
+test('host ports', async ({ page, cli, account }) => {
+  void account;
+  const piquelctl = await Piquelctl.signIn(page, cli);
+  const mail = (await manifest('user/getting-started/first-app.md')).replace('name = "hello"', 'name = "mail"');
+  await piquelctl.apply(mail, false);
+  await piquelctl.run(['env', 'ports', 'mail', 'production', '587', '993']);
+  await rewrite(page, '/api/v1/ports', data => {
+    data.ipv4 = ['0.0.0.0:80', '0.0.0.0:443'];
+    data.ipv6 = ['[::]:443'];
+    data.private = [{
+      application: 'mail', environment: 'mail-inbox', hostname: 'mail-inbox.tail1234.ts.net',
+      port: 993, service: 'web', target: 1993, proxy_protocol: true,
+    }];
+  });
+  await page.goto('/dashboard/settings?tab=ports');
+  await shoot(page, 'networking/host-ports', card(page, 'TCP listeners'));
+});

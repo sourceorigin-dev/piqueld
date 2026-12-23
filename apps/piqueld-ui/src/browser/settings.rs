@@ -1,5 +1,5 @@
 //! The `/dashboard/settings` page: the installation's settings in General,
-//! Networking, Connections, Resources, Retention and Host tabs.
+//! Networking, Connections, Resources, Retention, Ports and Host tabs.
 use super::auth::Feedback;
 use super::github::{self, GithubCard};
 use super::management::remember_tab;
@@ -24,15 +24,16 @@ use serde_json::Value;
 use std::time::Duration;
 
 /// How often the page reads the settings again, for changes made elsewhere.
-const REFRESH: Duration = Duration::from_secs(30);
+pub(super) const REFRESH: Duration = Duration::from_secs(30);
 
-/// Tabs of the `/settings` page. The last, Host, needs `system:read`.
-const SETTINGS_TABS: [Tab; 6] = [
+/// Tabs of the `/settings` page. The last two, Ports and Host, need `system:read`.
+const SETTINGS_TABS: [Tab; 7] = [
     Tab::General,
     Tab::Networking,
     Tab::Connections,
     Tab::Resources,
     Tab::Retention,
+    Tab::Ports,
     Tab::Host,
 ];
 
@@ -43,7 +44,7 @@ pub(super) const NETWORKING: &str = "/dashboard/settings?tab=networking";
 /// The `?tab=` that also opens the Connections tab.
 const FORMER_CONNECTIONS: &str = "integrations";
 
-/// Shows every tab with `system:read`, and every one but Host with only
+/// Shows every tab with `system:read`, and every one but Ports and Host with only
 /// `settings:manage`.
 #[component]
 pub(super) fn SettingsPage() -> impl IntoView {
@@ -61,8 +62,8 @@ pub(super) fn SettingsPage() -> impl IntoView {
         {setup.error_view()}
         <Show when={move || readable.get() || manage.get()}>
             {move || {
-                let tabs = match SETTINGS_TABS.split_last() {
-                    Some((_, tabs)) if !readable.get() => tabs,
+                let tabs = match SETTINGS_TABS.split_last_chunk::<2>() {
+                    Some((tabs, _)) if !readable.get() => tabs,
                     _ => &SETTINGS_TABS,
                 };
                 view! { <SettingsTabs tabs={tabs} /> }
@@ -117,6 +118,7 @@ fn SettingsTabs(tabs: &'static [Tab]) -> impl IntoView {
                 </div>
             }
             .into_any(),
+            Tab::Ports => shown(tab, |_| super::ports::inventory().into_any()).into_any(),
             Tab::Connections => view! {
                 {lead("Manage Git access, DNS providers, Cloudflare, Tailscale, the build machine and telemetry export.")}
                 {shown(tab, |settings| view! {

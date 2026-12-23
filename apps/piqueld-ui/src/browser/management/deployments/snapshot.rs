@@ -204,7 +204,7 @@ fn SnapshotService(
                             .rollout
                             .order
                             .as_ref()
-                            .map_or_else(|| "derived from mounts".into(), ToString::to_string),
+                            .map_or_else(|| "derived".into(), ToString::to_string),
                         service
                             .rollout
                             .monitor_seconds
