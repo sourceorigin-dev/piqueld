@@ -23,7 +23,7 @@ use std::{
     },
     panic::{self, AssertUnwindSafe},
     path::PathBuf,
-    process::{Command, Output, Stdio},
+    process::{Child, Command, Output, Stdio},
     sync::{Arc, mpsc},
     thread,
     time::Duration,
@@ -577,6 +577,14 @@ fn run_with_format(server: &TestServer, arguments: &[&str], timeout: &str, json:
         .args(arguments)
         .output()
         .expect("piquelctl process")
+}
+
+/// Sends `child` the signal Ctrl-C does.
+fn interrupt(child: &Child) {
+    Command::new("kill")
+        .args(["-INT", &child.id().to_string()])
+        .status()
+        .expect("send SIGINT");
 }
 
 fn write_manifest(directory: &TempDir) -> PathBuf {

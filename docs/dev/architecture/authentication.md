@@ -108,7 +108,9 @@ for that before it is approved as `piquelctl`.
 
 Denying a request grants nothing, so it needs no recent passkey. The
 next poll answers `denied` once and removes the request. A client
-cancels its own request with its device code.
+cancels its own request with its device code. Once a poll has started to
+issue the session or confirm the login, cancelling fails with 400, since
+the client may already hold the credential.
 
 When testing delayed polling, check proof freshness at approval and
 ensure polling can't recreate a revoked session.

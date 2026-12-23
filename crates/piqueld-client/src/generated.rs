@@ -7560,7 +7560,8 @@ impl Client {
     /*Cancels a device sign-in its client stopped waiting for
 
     Public. The request can then no longer be approved, and an approval not
-    yet polled issues nothing. Expired or unknown codes fail with 401.
+    yet polled issues nothing. Fails with 400 once a poll may have issued the
+    login, and with 401 for expired or unknown codes.
 
     Sends a `POST` request to `/api/v1/auth/device/cancel`
 
@@ -7596,6 +7597,12 @@ impl Client {
         let response = result?;
         match response.status().as_u16() {
             200u16 => crate::client::decode_response(response).await,
+            400u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            401u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
             403u16 => Err(Error::ErrorResponse(
                 crate::client::decode_response(response).await?,
             )),
@@ -7700,6 +7707,9 @@ impl Client {
         let response = result?;
         match response.status().as_u16() {
             200u16 => crate::client::decode_response(response).await,
+            400u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
             403u16 => Err(Error::ErrorResponse(
                 crate::client::decode_response(response).await?,
             )),

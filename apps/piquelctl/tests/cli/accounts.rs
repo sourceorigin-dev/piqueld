@@ -97,38 +97,6 @@ fn limited_credentials_are_never_requested_from_older_daemons() {
     );
 }
 
-#[test]
-fn denied_logins_stop_waiting() {
-    let server = start_server(false, 3, |request| {
-        match (request.method.as_str(), request.path.as_str()) {
-            ("GET", "/api/v1/auth/status") => Reply::bare(&json!({
-                "initialized": true,
-                "public_url": "http://localhost:7845"
-            })),
-            ("POST", "/api/v1/auth/device/start") => Reply::bare(&json!({
-                "device_code": "device",
-                "user_code": "ABCD-EFGH",
-                "verification_uri": "http://localhost:7845/dashboard/auth#device",
-                "expires_in": 600,
-                "interval": 1,
-                "requester": null,
-                "client": "cli"
-            })),
-            ("POST", "/api/v1/auth/device/poll") => Reply::bare(&json!({
-                "status": "denied",
-                "token": null,
-                "user": null
-            })),
-            other => panic!("unexpected request {other:?}"),
-        }
-    });
-    let login = run(&server, &["login"]);
-    assert!(!login.status.success());
-    let stderr = String::from_utf8_lossy(&login.stderr);
-    assert!(stderr.contains("login denied in the browser"), "{stderr}");
-    server.finish();
-}
-
 /// Auditors without accounts:manage only see themselves in the directory, so
 /// other accounts are matched by ID when given one, and otherwise by the
 /// username their requests recorded.

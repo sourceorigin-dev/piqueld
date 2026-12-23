@@ -1339,7 +1339,8 @@ export interface paths {
         /**
          * Cancels a device sign-in its client stopped waiting for.
          * @description Public. The request can then no longer be approved, and an approval not
-         *     yet polled issues nothing. Expired or unknown codes fail with 401.
+         *     yet polled issues nothing. Fails with 400 once a poll may have issued the
+         *     login, and with 401 for expired or unknown codes.
          */
         post: operations["authDeviceCancel"];
         delete?: never;
@@ -23555,6 +23556,24 @@ export interface operations {
                     "application/json": components["schemas"]["Managed"];
                 };
             };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description TCP authority or browser origin is not trusted */
             403: {
                 headers: {
@@ -23635,6 +23654,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Managed"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             /** @description TCP authority or browser origin is not trusted */
