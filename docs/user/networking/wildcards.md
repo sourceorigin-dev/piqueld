@@ -93,18 +93,19 @@ tenant, with a certificate of its own. See
 
 ## DNS-01 certificates
 
-The gateway gets most certificates the usual way: the certificate authority
-connects to it on port 80 or 443 to check that it serves the hostname. That
-can't work for:
+For an exact public hostname served directly by the gateway, piqueld uses
+HTTP-01. The certificate authority must reach the gateway on TCP port 80.
+Opening only port 443 won't work.
 
-- private routes and the [dashboard hostname](private-routes.md#serve-the-dashboard-on-your-own-domain),
-  which the certificate authority can't reach;
-- public wildcard routes, since only DNS can prove control of every name
-  below a domain.
+The authority can't reach private routes or the
+[dashboard hostname](private-routes.md#serve-the-dashboard-on-your-own-domain).
+For those names, piqueld uses DNS-01. It also uses DNS-01 for public
+wildcard routes because only DNS can prove control of every name below
+a domain.
 
-For those, piqueld gets the certificate itself, from Let's Encrypt unless you
-[choose another authority](#choose-the-certificate-authority), through your
-DNS provider:
+To get a certificate from Let's Encrypt or
+[another authority](#choose-the-certificate-authority), piqueld uses your
+DNS provider.
 
 1. It creates an `_acme-challenge` TXT record in the zone.
 2. It waits until every nameserver of the zone serves the record, for up to

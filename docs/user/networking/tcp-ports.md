@@ -198,6 +198,11 @@ IPv6 at your provider's firewall or in the host's forwarding rules.
 Omitting an `AAAA` record still lets clients connect to an IPv6 address
 directly.
 
+The gateway also listens on its attached ingress networks. Services on
+those networks can connect directly to the gateway without going through
+your provider's firewall. Enforce any client restrictions at the service
+too.
+
 ## DNS and your provider
 
 - Point the name clients use at the host's public IPv4 address with an

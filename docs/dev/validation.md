@@ -301,11 +301,15 @@ from Docker Hub when the mirror lacks one. Its own image comes from the mirror
 alone. Images pinned by digest are still verified.
 
 - `ingress` is the daemon library's `ingress_gateway` tests, against HAProxy and
-  an ACME test server in the engine. The TCP scenario sends IPv4 and IPv6
-  connections from a routed bridge through HAProxy to a two-replica Swarm
-  service. One backend accepts ordinary HTTP and the other decodes PROXY
-  v2. The test compares the decoded client address and port with the
-  client's socket. After revocation it forces a replacement failure,
+  an ACME test server in the engine. Pebble validates HTTP-01 through
+  HAProxy's public HTTP frontend during issuance with the backend route
+  present and during renewal with the route removed.
+
+  The TCP scenario sends IPv4 and IPv6 connections from a routed bridge
+  through HAProxy to a two-replica Swarm service. One backend accepts
+  ordinary HTTP and the other decodes PROXY v2. The test compares the
+  decoded client address and port with the client's socket.
+  After revocation it forces a replacement failure,
   checks that the restored gateway denies both ports, and verifies that
   the next pass releases both Docker bindings.
 - `engine` is `apps/piqueld/tests/docker_integration.rs`, against the engine's
