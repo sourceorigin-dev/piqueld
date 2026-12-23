@@ -280,7 +280,7 @@ pub struct ApplicationService {
     github_app: integration::Integration,
     /// The collector the daemon exports its telemetry to, pinned by
     /// `[telemetry] endpoint`.
-    telemetry_export: integration::Integration<piqueld_config::TelemetryConfig>,
+    telemetry_export: integration::Integration<Arc<piqueld_config::TelemetryConfig>>,
     /// The built images as of the last cleanup; `None` without a controller.
     images: Option<tokio::sync::watch::Receiver<piqueld_core::api::ImageStatus>>,
     /// The build machine images build on, if any, shared with the Docker
@@ -629,8 +629,12 @@ impl ApplicationService {
             }
         }));
         let telemetry = &config.telemetry;
-        self.telemetry_export = (self.telemetry_export)
-            .pinned_by(telemetry.endpoint.is_some().then(|| telemetry.clone()));
+        self.telemetry_export = (self.telemetry_export).pinned_by(
+            telemetry
+                .endpoint
+                .is_some()
+                .then(|| Arc::new(telemetry.clone())),
+        );
         self
     }
 
