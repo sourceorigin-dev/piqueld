@@ -75,8 +75,9 @@ Run `piquelctl doctor`, or open **Daemon status** on the dashboard and find
 piquelctl settings set push.enabled false
 ```
 
-Or turn off **Register with the push relay** on the dashboard. piqueld
-then:
+Or turn off **Register with the push relay** on the dashboard. If the
+configuration file or NixOS turns it on, set it to `false` there and restart
+the daemon. piqueld then:
 
 1. Retires the registration at once, in the same change as the setting, and
    keeps its encrypted secret only to ask for its deletion.
@@ -94,7 +95,7 @@ and registers a new installation with the new one.
 
 | Data | Kept until |
 | --- | --- |
-| Installation ID, and a SHA-256 digest of its secret | piqueld asks for its deletion, or 30 days after its last request |
+| Installation ID, and a SHA-256 digest of its secret | piqueld asks for its deletion, or 30 days after its last request for anything else |
 | Each subscription's profile key, provider and provider token | its removal, its installation's deletion, or the provider reports the token unregistered |
 | Alerts | never stored: the relay hands each to the provider and keeps no record |
 

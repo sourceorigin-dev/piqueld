@@ -13,7 +13,7 @@ use std::fmt;
 pub const DEFAULT_RELAY_URL: &str = "https://push.piqueld.dev";
 
 /// How long the relay keeps an installation after its last authenticated
-/// request.
+/// request, other than one to remove it.
 pub const IDLE_RETENTION: std::time::Duration = std::time::Duration::from_hours(30 * 24);
 
 /// The relay's paths, relative to its base URL.
