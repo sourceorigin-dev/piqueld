@@ -122,8 +122,9 @@ your account. Like a token, a limited login
 
 ### Approve the mobile app
 
-The piqueld mobile app signs in the same way: it opens the same approval
-page in your phone's browser, with its code filled in.
+The piqueld mobile app isn't released yet. The daemon is ready for it: the app
+signs in the same way, opening the same approval page in your phone's browser,
+with its code filled in.
 
 1. Check that the code is the one the app shows, and that **Client** shows
    **piqueld mobile app**. Any request can claim that name, so go by the code.
