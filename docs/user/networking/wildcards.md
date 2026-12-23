@@ -103,9 +103,9 @@ For those names, piqueld uses DNS-01. It also uses DNS-01 for public
 wildcard routes because only DNS can prove control of every name below
 a domain.
 
-To get a certificate from Let's Encrypt or
-[another authority](#choose-the-certificate-authority), piqueld uses your
-DNS provider.
+For DNS-01, piqueld proves control of the domain to Let's Encrypt or
+[another authority](#choose-the-certificate-authority) through your DNS
+provider.
 
 1. It creates an `_acme-challenge` TXT record in the zone.
 2. It waits until every nameserver of the zone serves the record, for up to

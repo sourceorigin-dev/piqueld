@@ -119,7 +119,11 @@ impl Scenario {
                     "challtestsrv:8053"
                 ]),
                 json!({"14000/tcp":[{"HostPort":"14000"}]}),
-                json!(["PEBBLE_VA_NOSLEEP=1", "PEBBLE_WFE_NONCEREJECT=0"]),
+                json!([
+                    "PEBBLE_VA_NOSLEEP=1",
+                    "PEBBLE_WFE_NONCEREJECT=0",
+                    "PEBBLE_AUTHZREUSE=0"
+                ]),
             ),
         ] {
             self.pull(image).await;
