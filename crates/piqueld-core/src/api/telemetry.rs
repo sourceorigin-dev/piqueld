@@ -103,10 +103,14 @@ impl TelemetryReceiver {
 /// `[telemetry]` endpoint, or one saved through the API.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct TelemetryExport {
-    /// The OTLP/gRPC endpoint in use; absent while nothing is set.
+    /// The selected OTLP/gRPC endpoint. Absent while nothing is set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub endpoint: Option<String>,
-    /// Whether headers are sent with each export; never their values.
+    /// Whether the daemon could not load the saved collector, for example
+    /// because its headers cannot be decrypted.
+    #[serde(default)]
+    pub unavailable: bool,
+    /// Whether the collector has headers. Never includes their values.
     #[serde(default)]
     pub headers: bool,
     /// Where the endpoint in use comes from: none (`default`), saved through

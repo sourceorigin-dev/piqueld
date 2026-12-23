@@ -315,11 +315,10 @@ pub(super) async fn delete_stored(
 /// Tunnel credentials. Deletes the saved telemetry collector if it has encrypted
 /// headers. Keeps pending deliveries to configured destinations.
 /// Disconnects the saved GitHub App and stored Tailscale Services OAuth client.
-/// While encrypted values exist, the key must be missing, the wrong length or
-/// unable to decrypt any value (409 otherwise). An unreadable key returns 503
-/// `secret_storage_unavailable` without changes. With no values, recovery moves
-/// aside a wrong-length key. The next write generates a key. Accounts require
-/// a passkey sign-in within 2 minutes. API tokens cannot recover the key.
+/// A usable key returns 409. An unreadable key returns 503
+/// `secret_storage_unavailable` without changes. Recovery moves aside a
+/// wrong-length key even without encrypted values. The next write creates a key.
+/// Requires a passkey sign-in within 2 minutes for accounts. API tokens cannot recover the key.
 #[utoipa::path(post,path="/api/v1/system/secrets/recover-key",operation_id="recoverSecretKey",
     responses((status=200,description="Values discarded; the next value write generates a new key",body=Envelope<piqueld_core::api::SecretKeyRecovery>),
     (status=403,response=inline(super::openapi::ReauthenticationResponse)),ApiErrors<409, 503>))]

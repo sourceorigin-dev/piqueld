@@ -513,6 +513,18 @@ impl Telemetry {
         destinations
     }
 
+    /// The installation collector's export state, excluding environment receivers.
+    pub(crate) fn collector(&self) -> Option<TelemetryDestinationStatus> {
+        self.0
+            .as_ref()?
+            .destinations
+            .0
+            .read()
+            .first()
+            .filter(|destination| destination.receiver().is_none())
+            .map(|destination| destination.status())
+    }
+
     /// Export state of environment `id`'s receiving service, while it
     /// receives telemetry.
     #[must_use]

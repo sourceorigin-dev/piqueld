@@ -3709,11 +3709,10 @@ export interface paths {
          *     Tunnel credentials. Deletes the saved telemetry collector if it has encrypted
          *     headers. Keeps pending deliveries to configured destinations.
          *     Disconnects the saved GitHub App and stored Tailscale Services OAuth client.
-         *     While encrypted values exist, the key must be missing, the wrong length or
-         *     unable to decrypt any value (409 otherwise). An unreadable key returns 503
-         *     `secret_storage_unavailable` without changes. With no values, recovery moves
-         *     aside a wrong-length key. The next write generates a key. Accounts require
-         *     a passkey sign-in within 2 minutes. API tokens cannot recover the key.
+         *     A usable key returns 409. An unreadable key returns 503
+         *     `secret_storage_unavailable` without changes. Recovery moves aside a
+         *     wrong-length key even without encrypted values. The next write creates a key.
+         *     Requires a passkey sign-in within 2 minutes for accounts. API tokens cannot recover the key.
          */
         post: operations["recoverSecretKey"];
         delete?: never;
@@ -8244,9 +8243,9 @@ export interface components {
              *     `[telemetry]` endpoint, or one saved through the API.
              */
             data: {
-                /** @description The OTLP/gRPC endpoint in use; absent while nothing is set. */
+                /** @description The selected OTLP/gRPC endpoint. Absent while nothing is set. */
                 endpoint?: string | null;
-                /** @description Whether headers are sent with each export; never their values. */
+                /** @description Whether the collector has headers. Never includes their values. */
                 headers?: boolean;
                 /**
                  * @description Where the endpoint in use comes from: none (`default`), saved through
@@ -8259,6 +8258,11 @@ export interface components {
                  *     while the configuration file sets the endpoint.
                  */
                 stored?: boolean;
+                /**
+                 * @description Whether the daemon could not load the saved collector, for example
+                 *     because its headers cannot be decrypted.
+                 */
+                unavailable?: boolean;
             };
         };
         /** @description Successful API response envelope. */
@@ -12560,9 +12564,9 @@ export interface components {
          *     `[telemetry]` endpoint, or one saved through the API.
          */
         TelemetryExport: {
-            /** @description The OTLP/gRPC endpoint in use; absent while nothing is set. */
+            /** @description The selected OTLP/gRPC endpoint. Absent while nothing is set. */
             endpoint?: string | null;
-            /** @description Whether headers are sent with each export; never their values. */
+            /** @description Whether the collector has headers. Never includes their values. */
             headers?: boolean;
             /**
              * @description Where the endpoint in use comes from: none (`default`), saved through
@@ -12575,6 +12579,11 @@ export interface components {
              *     while the configuration file sets the endpoint.
              */
             stored?: boolean;
+            /**
+             * @description Whether the daemon could not load the saved collector, for example
+             *     because its headers cannot be decrypted.
+             */
+            unavailable?: boolean;
         };
         /**
          * @description What `PUT /api/v1/system/telemetry/export` takes: the collector and the
@@ -12582,8 +12591,8 @@ export interface components {
          */
         TelemetryExportRequest: {
             /**
-             * @description OTLP/gRPC collector: `https://host[:port]`, `http://host[:port]` or
-             *     `unix:///path`, without credentials or a path.
+             * @description OTLP/gRPC collector. Use `https://host[:port]` or `http://host[:port]`
+             *     without credentials or a path, or `unix:///absolute/path` for a Unix socket.
              */
             endpoint: string;
             /**

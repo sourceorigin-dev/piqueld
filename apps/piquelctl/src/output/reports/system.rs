@@ -218,7 +218,13 @@ report!(TelemetryExport, self, out, {
     };
     out.label("Telemetry collector", endpoint)?;
     out.label("Source", self.source.label())?;
-    out.label("Headers", if self.headers { "sent" } else { "none" })?;
+    if self.unavailable {
+        out.label(
+            "Export",
+            "unavailable, check the secret key and daemon logs",
+        )?;
+    }
+    out.label("Headers", if self.headers { "set" } else { "none" })?;
     if self.source == SettingSource::Configured && self.stored {
         out.label(
             "Saved collector",

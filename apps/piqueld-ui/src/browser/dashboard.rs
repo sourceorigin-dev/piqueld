@@ -799,7 +799,7 @@ fn telemetry_rows(telemetry: &TelemetryStatus) -> AnyView {
         .iter()
         .map(|destination| {
             let receiver = destination.receiver.as_ref().map_or_else(
-                || "the configured collector".to_owned(),
+                || "the collector".to_owned(),
                 |receiver| match (&receiver.application, &receiver.environment) {
                     (Some(application), Some(environment)) => {
                         format!("{application} {environment}")

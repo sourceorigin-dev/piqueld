@@ -301,6 +301,9 @@ Each container's records say which container they're about:
 
 ## Troubleshooting
 
+- **The saved collector could not be loaded.** Check the daemon logs and
+  [secret key](../reference/configuration.md#secret-storage). Restore the key
+  and restart piqueld, or replace the saved collector and headers.
 - **Nothing arrives.** Check the `Telemetry` line of `piquelctl status`. If it
   says the collector is failing, check that the host can reach the endpoint,
   and the token in the headers file.

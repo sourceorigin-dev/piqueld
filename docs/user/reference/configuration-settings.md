@@ -916,7 +916,7 @@ Pins the daemon setting `telemetry.containers`, whether the output and resource 
 
 Type: string. Optional.
 
-The OTLP/gRPC collector receiving every signal: `https://host[:port]`, `http://host[:port]` or `unix:///path` for a Unix socket, without credentials or a path. Setting it pins the collector; leave it out to set one from the dashboard or `piquelctl`.
+The OTLP/gRPC collector receiving every signal. Use `https://host[:port]` or `http://host[:port]` without credentials or a path, or `unix:///absolute/path` for a Unix socket. Setting it pins the collector. Leave it out to set one from the dashboard or `piquelctl`.
 
 ### `telemetry.headers_file`
 

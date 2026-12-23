@@ -9493,12 +9493,12 @@
             "description": "The collector the daemon exports its own telemetry to: the\n`[telemetry]` endpoint, or one saved through the API.",
             "properties": {
               "endpoint": {
-                "description": "The OTLP/gRPC endpoint in use; absent while nothing is set.",
+                "description": "The selected OTLP/gRPC endpoint. Absent while nothing is set.",
                 "nullable": true,
                 "type": "string"
               },
               "headers": {
-                "description": "Whether headers are sent with each export; never their values.",
+                "description": "Whether the collector has headers. Never includes their values.",
                 "type": "boolean"
               },
               "source": {
@@ -9507,6 +9507,10 @@
               },
               "stored": {
                 "description": "Whether one is saved in the database, including one left unused\nwhile the configuration file sets the endpoint.",
+                "type": "boolean"
+              },
+              "unavailable": {
+                "description": "Whether the daemon could not load the saved collector, for example\nbecause its headers cannot be decrypted.",
                 "type": "boolean"
               }
             },
@@ -19229,12 +19233,12 @@
         "description": "The collector the daemon exports its own telemetry to: the\n`[telemetry]` endpoint, or one saved through the API.",
         "properties": {
           "endpoint": {
-            "description": "The OTLP/gRPC endpoint in use; absent while nothing is set.",
+            "description": "The selected OTLP/gRPC endpoint. Absent while nothing is set.",
             "nullable": true,
             "type": "string"
           },
           "headers": {
-            "description": "Whether headers are sent with each export; never their values.",
+            "description": "Whether the collector has headers. Never includes their values.",
             "type": "boolean"
           },
           "source": {
@@ -19243,6 +19247,10 @@
           },
           "stored": {
             "description": "Whether one is saved in the database, including one left unused\nwhile the configuration file sets the endpoint.",
+            "type": "boolean"
+          },
+          "unavailable": {
+            "description": "Whether the daemon could not load the saved collector, for example\nbecause its headers cannot be decrypted.",
             "type": "boolean"
           }
         },
@@ -19253,7 +19261,7 @@
         "description": "What `PUT /api/v1/system/telemetry/export` takes: the collector and the\nheaders sent to it.",
         "properties": {
           "endpoint": {
-            "description": "OTLP/gRPC collector: `https://host[:port]`, `http://host[:port]` or\n`unix:///path`, without credentials or a path.",
+            "description": "OTLP/gRPC collector. Use `https://host[:port]` or `http://host[:port]`\nwithout credentials or a path, or `unix:///absolute/path` for a Unix socket.",
             "type": "string"
           },
           "headers": {
@@ -43664,7 +43672,7 @@
     },
     "/api/v1/system/secrets/recover-key": {
       "post": {
-        "description": "Discards stored and generated secrets, stored notification destinations,\nsaved SSH repositories and their private keys, stored DNS providers and Cloudflare\nTunnel credentials. Deletes the saved telemetry collector if it has encrypted\nheaders. Keeps pending deliveries to configured destinations.\nDisconnects the saved GitHub App and stored Tailscale Services OAuth client.\nWhile encrypted values exist, the key must be missing, the wrong length or\nunable to decrypt any value (409 otherwise). An unreadable key returns 503\n`secret_storage_unavailable` without changes. With no values, recovery moves\naside a wrong-length key. The next write generates a key. Accounts require\na passkey sign-in within 2 minutes. API tokens cannot recover the key.",
+        "description": "Discards stored and generated secrets, stored notification destinations,\nsaved SSH repositories and their private keys, stored DNS providers and Cloudflare\nTunnel credentials. Deletes the saved telemetry collector if it has encrypted\nheaders. Keeps pending deliveries to configured destinations.\nDisconnects the saved GitHub App and stored Tailscale Services OAuth client.\nA usable key returns 409. An unreadable key returns 503\n`secret_storage_unavailable` without changes. Recovery moves aside a\nwrong-length key even without encrypted values. The next write creates a key.\nRequires a passkey sign-in within 2 minutes for accounts. API tokens cannot recover the key.",
         "operationId": "recoverSecretKey",
         "responses": {
           "200": {

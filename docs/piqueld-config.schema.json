@@ -1045,7 +1045,7 @@
         },
         "endpoint": {
           "default": null,
-          "description": "The OTLP/gRPC collector receiving every signal:\n`https://host[:port]`, `http://host[:port]` or `unix:///path` for a\nUnix socket, without credentials or a path. Setting it pins the\ncollector; leave it out to set one from the dashboard or `piquelctl`.",
+          "description": "The OTLP/gRPC collector receiving every signal. Use `https://host[:port]`\nor `http://host[:port]` without credentials or a path, or\n`unix:///absolute/path` for a Unix socket. Setting it pins the\ncollector. Leave it out to set one from the dashboard or `piquelctl`.",
           "type": [
             "string",
             "null"

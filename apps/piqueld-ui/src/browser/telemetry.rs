@@ -144,7 +144,11 @@ impl Card {
         let headers = export.endpoint.is_some().then(|| {
             view! {
                 <dt>"Headers"</dt>
-                <dd>{if export.headers { "Sent with every export" } else { "None" }}</dd>
+                <dd>{match (export.headers, export.unavailable) {
+                    (false, _) => "None",
+                    (true, true) => "Saved",
+                    (true, false) => "Sent with every export",
+                }}</dd>
             }
         });
         let unused = (pinned && export.stored).then(|| {
@@ -162,6 +166,9 @@ impl Card {
             "Set collector"
         };
         view! {
+            {export.unavailable.then(|| super::ui::Tone::Warn.notice(
+                "The saved collector could not be loaded. Check the secret key and daemon logs.".to_owned()
+            ))}
             <dl class="kv">
                 <dt>"Collector"</dt>
                 <dd>{endpoint} {source}</dd>
@@ -227,7 +234,11 @@ impl Card {
             }
         };
         view! {
-            <Modal title="Telemetry collector" opened={self.opened} busy={self.outcome.busy}>
+            <Modal title="Telemetry collector" opened={self.opened} busy={self.outcome.busy}
+                on_close={move |()| {
+                    self.outcome.message.set(None);
+                    self.headers.set(String::new());
+                }}>
                 <fieldset class="stack-sm" disabled={busy}>
                     {text_field("Endpoint", self.endpoint)}
                     <p class="hint">

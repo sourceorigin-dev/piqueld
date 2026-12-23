@@ -7,7 +7,7 @@ use piqueld_core::api::{TelemetryExport, TelemetryExportRequest};
 use piqueld_store::{StoreError, StoredTelemetryExport};
 
 impl ApplicationService {
-    /// The collector in use, where it comes from, and whether one is saved.
+    /// The selected collector, where it comes from and whether it loaded.
     ///
     /// # Errors
     /// Returns storage failures.
@@ -19,6 +19,9 @@ impl ApplicationService {
             None => stored.clone(),
         };
         Ok(TelemetryExport {
+            unavailable: !self.telemetry_export.is_pinned()
+                && stored.is_some()
+                && self.telemetry.collector().is_none(),
             headers: in_use.as_ref().is_some_and(|(_, headers)| *headers),
             endpoint: in_use.map(|(endpoint, _)| endpoint),
             source: self.telemetry_export.source(stored.is_some()),
@@ -81,7 +84,23 @@ impl ApplicationService {
             .put_telemetry_export(author, &request, saved.as_ref())
             .await?;
         self.apply_telemetry_export().await;
-        self.telemetry_export().await
+        Ok(self.tested_collector(&endpoint, headers.is_some(), true))
+    }
+
+    /// The collector that accepted a test record.
+    fn tested_collector(
+        &self,
+        endpoint: &OtlpEndpoint,
+        headers: bool,
+        stored: bool,
+    ) -> TelemetryExport {
+        TelemetryExport {
+            endpoint: Some(endpoint.to_string()),
+            headers,
+            source: self.telemetry_export.source(stored),
+            stored,
+            unavailable: false,
+        }
     }
 
     /// Removes the saved collector and stops exporting to it. Works while
@@ -107,17 +126,17 @@ impl ApplicationService {
     pub async fn test_telemetry_export(&self) -> Result<TelemetryExport, ApplicationError> {
         let pinned = (self.telemetry_export.pin())
             .and_then(|config| Some((config.endpoint.clone()?, config.headers.clone())));
-        let (endpoint, headers) = if let Some(collector) = pinned {
-            collector
+        let ((endpoint, headers), stored) = if let Some(collector) = pinned {
+            (collector, self.store.telemetry_export().await?.is_some())
         } else {
             let stored =
                 (self.store.telemetry_export_credentials().await?).ok_or(StoreError::NotFound)?;
-            Self::collector(stored)?
+            (Self::collector(stored)?, true)
         };
         Telemetry::test(&endpoint, headers.as_ref())
             .await
             .map_err(ApplicationError::TelemetryExportCheck)?;
-        self.telemetry_export().await
+        Ok(self.tested_collector(&endpoint, headers.is_some(), stored))
     }
 
     /// Unless the file pins the collector, holds the integration lock

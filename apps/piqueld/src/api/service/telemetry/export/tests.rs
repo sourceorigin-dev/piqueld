@@ -98,11 +98,32 @@ async fn a_saved_collector_is_exported_to_until_removed() {
     let export = service.telemetry_export().await.expect("the export reads");
     assert_eq!(
         (export.endpoint, export.headers, export.source),
-        (Some(endpoint), true, SettingSource::Changed)
+        (Some(endpoint.clone()), true, SettingSource::Changed)
     );
 
     (service.delete_telemetry_export(Daemon).await).expect("the collector is removed");
     assert_eq!(collector(&service), Vec::<(String, Option<String>)>::new());
+    save(Some("authorization: Bearer token")).await;
+    std::fs::write(directory.path().join("secrets.key"), [42; 32]).expect("replace test key");
+    let service = service.with_telemetry(
+        Telemetry::new(
+            &piqueld_config::TelemetryConfig::default(),
+            Sockets::new(directory.path()),
+        )
+        .expect("restart telemetry"),
+    );
+    service.apply_telemetry_export().await;
+    assert!(
+        service
+            .telemetry_export()
+            .await
+            .expect("read saved endpoint")
+            .unavailable
+    );
+    assert_eq!(
+        service.telemetry_check().await.state,
+        Some(piqueld_core::api::CheckState::Degraded)
+    );
 }
 
 #[tokio::test]

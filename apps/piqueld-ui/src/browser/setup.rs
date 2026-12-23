@@ -1,9 +1,9 @@
 //! The Overview's setup checklist, built from the installation checks
 //! `piquelctl doctor` runs, and the Settings action that shows the goals it
 //! hides again.
-use super::ui::{Icon, Tone, guide_url, row_detail, sentence_case};
+use super::ui::{Icon, Tone, row_detail, sentence_case};
 use super::{UserError, access::can, auth::signed_in, store, stored};
-use crate::overview::{SetupChecklist, SetupGoal, SetupItem, SetupPlace};
+use crate::overview::{SetupChecklist, SetupGoal, SetupItem};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::components::A;
@@ -203,30 +203,12 @@ fn sentence(message: &str) -> String {
 /// A goal not set up, with where to set it up and a button hiding it.
 fn set_up_row(item: &SetupItem, dismissed: Dismissed) -> impl IntoView + use<> {
     let goal = item.goal;
-    let link = match goal.place() {
-        SetupPlace::Dashboard(href) => view! {
-            <A href={href} attr:class="btn btn-sm">"Set up"</A>
-        }
-        .into_any(),
-        SetupPlace::Guide(page) => view! {
-            <a
-                class="btn btn-sm"
-                href={guide_url(page)}
-                target="_blank"
-                rel="noreferrer"
-            >
-                {Icon::Book.view()}
-                "How to set up"
-            </a>
-        }
-        .into_any(),
-    };
     view! {
         <li class="list-row setup-item">
             <span class="setup-mark" aria-hidden="true"></span>
             {title(item)}
             <span class="btn-group">
-                {link}
+                <A href={goal.place()} attr:class="btn btn-sm">"Set up"</A>
                 <button
                     type="button"
                     class="btn btn-sm btn-ghost"

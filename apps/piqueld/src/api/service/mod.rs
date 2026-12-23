@@ -645,11 +645,14 @@ impl ApplicationService {
     ) -> Result<piqueld_core::api::SecretKeyRecovery, ApplicationError> {
         let _applying = self.addresses_applying.lock().await;
         let recovery = self.store.recover_secret_key(author).await;
-        if recovery
-            .as_ref()
-            .is_ok_and(|report| report.deleted_telemetry_export)
-            || recovery.is_err()
-        {
+        let removed = match &recovery {
+            Ok(report) => report.deleted_telemetry_export,
+            Err(StoreError::Secret(piqueld_store::SecretFailure::Source(_))) => {
+                matches!(self.store.telemetry_export().await, Ok(None))
+            }
+            Err(_) => false,
+        };
+        if removed {
             self.apply_telemetry_export().await;
         }
         let recovery = recovery?;

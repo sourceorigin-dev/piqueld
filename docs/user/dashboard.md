@@ -609,8 +609,7 @@ configuration file and NixOS included. On its way means, for example, a GitHub A
 push since piqueld started.
 
 - **Not set up** lists the features nobody has set up yet. **Set up** opens
-  the Settings tab that sets it up. For a feature only the configuration
-  file sets, **How to set up** opens its guide. **Not needed** hides it from
+  the corresponding Settings tab. **Not needed** hides the feature from
   your checklist.
 - **Set up, not working** lists the features whose connection is degraded
   or blocked, with what the check found and its next step. **Repair** opens
