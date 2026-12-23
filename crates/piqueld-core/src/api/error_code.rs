@@ -480,7 +480,7 @@ string_enum! {
         CpuLimitExcessive => "cpu_limit_excessive",
         /// Memory limit is zero or does not fit the runtime value.
         MemoryLimitInvalid => "memory_limit_invalid",
-        /// Health-check port is outside 1-65535.
+        /// A health-check or published port is outside 1-65535.
         PortInvalid => "port_invalid",
         /// HTTP health-check path is unsafe.
         HealthcheckPathInvalid => "healthcheck_path_invalid",
@@ -682,6 +682,20 @@ string_enum! {
         /// A service receiving telemetry sets its user, though it runs as the
         /// daemon's.
         TelemetryReceiverUser => "telemetry_receiver_user",
+        /// A service publishes more than 16 ports.
+        PortCountExcessive => "port_count_excessive",
+        /// Two services, or one service twice, publish the same host port, or
+        /// two host ports of a service reach the same container port.
+        PortDuplicate => "port_duplicate",
+        /// A service publishes a host port its environment is not granted, so
+        /// it runs without that port.
+        PortNotGranted => "port_not_granted",
+        /// 409: a host port is reserved for piqueld, its gateway or Docker
+        /// Swarm, so no environment may be granted it.
+        PortReserved => "port_reserved",
+        /// 409: a host port is already granted to another environment;
+        /// `details.environment_id` names it when the caller may read it.
+        PortTaken => "port_taken",
         /// A service with a read-only root mounts a volume or file at `/tmp`,
         /// where its writable in-memory directory goes.
         ReadOnlyRootTmpMount => "read_only_root_tmp_mount",

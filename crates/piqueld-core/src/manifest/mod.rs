@@ -14,6 +14,7 @@ macro_rules! sort_unordered {
             service.secrets.sort();
             service.files.sort();
             service.depends_on.sort();
+            service.ports.sort();
         }
         for job in &mut spec.jobs {
             job.secrets.sort();
@@ -33,6 +34,7 @@ pub(crate) mod files;
 mod input;
 mod limits;
 pub(crate) mod links;
+mod ports;
 mod rollout;
 mod routes;
 mod security;
@@ -61,6 +63,7 @@ pub use input::{
 };
 pub use limits::PreviewLimits;
 pub use links::{Export, Import, ValidatedExport, ValidatedImport};
+pub use ports::{PublishedPort, TcpEndpoint, ValidatedPublishedPort};
 pub use rollout::{
     Rollback, Rollout, RolloutOrder, RolloutOrderSource, RolloutPolicy, ValidatedRollout,
 };

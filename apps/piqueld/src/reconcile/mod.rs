@@ -97,11 +97,9 @@ impl<D> Controller<D> {
             .is_some_and(|ingress| ingress.enabled())
     }
 
-    /// `target` as reconciliation plans it against `observed`: with the
-    /// ingress networks its routes and the `accepted` ones need, the links
-    /// it takes part in, its telemetry socket while its environment is
-    /// granted telemetry, whose directory the service update creates, and
-    /// no replicas while `stopped`. Prepared targets never carry any of them.
+    /// Returns `target` with ingress networks for TCP ports and desired or
+    /// `accepted` routes, current links and granted telemetry sockets.
+    /// Sets all replica counts to zero when `stopped`.
     async fn runtime_target(
         &self,
         target: &piqueld_core::ResolvedApplication,

@@ -1412,6 +1412,7 @@ pub(super) fn NewService() -> impl IntoView {
             rollout: Rollout::default(),
             security: ServiceSecurity::default(),
             receives_telemetry: false,
+            ports: Vec::new(),
         };
         context.save(ApplicationEdit::AddService(Box::new(service)), move |_| {
             draft.discard();

@@ -181,6 +181,31 @@ pub struct CurrentDeployment {
 }
 
 impl Store {
+    /// Adds `warning` to operation `operation_id`'s deployment, unless it
+    /// already carries one with the same code and message.
+    ///
+    /// # Errors
+    /// Returns [`StoreError`] when the deployment can't be written.
+    pub(crate) async fn warn_deployment(
+        &self,
+        operation_id: &str,
+        warning: piqueld_core::PlanDiagnostic,
+    ) -> Result<(), StoreError> {
+        let warning = DiagnosticView::from(warning);
+        let json = serde_json::to_string(&warning).map_err(StoreError::corrupt)?;
+        let (code, message) = (warning.code.as_str(), warning.message.as_str());
+        self.write(sqlx::query!(
+            "UPDATE deployments SET warnings_json=json_insert(warnings_json,'$[#]',json(?1)) WHERE id=?2 AND NOT EXISTS (SELECT 1 FROM json_each(warnings_json) WHERE json_extract(value,'$.code')=?3 AND json_extract(value,'$.message')=?4)",
+            json,
+            operation_id,
+            code,
+            message
+        ))
+        .await
+        .map_err(StoreError::database)?;
+        Ok(())
+    }
+
     /// Reads `environment`'s current deployment, if any: its newest published
     /// one by creation time, the order the deployment list pages in. IDs
     /// only break ties, because they are monotonic only within one daemon

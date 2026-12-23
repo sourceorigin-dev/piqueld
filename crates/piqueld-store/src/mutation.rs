@@ -126,6 +126,15 @@ pub enum Mutation {
         /// Whether its receiving service gets telemetry.
         granted: bool,
     },
+    /// Grant an environment exactly these host TCP ports for its deployed
+    /// services. Needs `ports:publish` (see
+    /// [`Self::required_installation`]) and no application revision.
+    SetPorts {
+        /// Stable environment ID.
+        id: EnvironmentId,
+        /// The host ports it is granted.
+        ports: std::collections::BTreeSet<std::num::NonZeroU16>,
+    },
     /// Change a preview.
     Preview(PreviewMutation),
 }
@@ -428,7 +437,7 @@ impl Mutation {
                 | PreviewMutation::Local { .. },
             ) => &[PreviewsDeploy],
             Self::DeleteApplication { .. } | Self::Delete { .. } => &[Delete],
-            Self::SetTelemetry { .. } => &[Read],
+            Self::SetTelemetry { .. } | Self::SetPorts { .. } => &[Read],
             Self::Preview(PreviewMutation::Delete { .. } | PreviewMutation::Prune { .. }) => {
                 &[PreviewsDelete]
             }
@@ -436,7 +445,8 @@ impl Mutation {
     }
 
     /// The installation-wide permission this mutation needs besides
-    /// [`Self::required`]: granting telemetry reaches every application's.
+    /// [`Self::required`]: `telemetry:grant` to grant telemetry,
+    /// `ports:publish` to grant ports.
     #[must_use]
     pub(crate) const fn required_installation(
         &self,
@@ -445,6 +455,7 @@ impl Mutation {
             Self::SetTelemetry { .. } => {
                 Some(piqueld_core::access::GlobalPermission::TelemetryGrant)
             }
+            Self::SetPorts { .. } => Some(piqueld_core::access::GlobalPermission::PortsPublish),
             Self::Save { .. }
             | Self::Edit { .. }
             | Self::DeleteApplication { .. }
@@ -487,6 +498,7 @@ impl Mutation {
             | Self::Restore(_)
             | Self::SetSync { .. }
             | Self::Sync(_)
+            | Self::SetPorts { .. }
             | Self::Preview(_) => false,
         }
     }
@@ -521,14 +533,16 @@ impl Mutation {
             | Self::Restore(_)
             | Self::Sync(_)
             | Self::SetTelemetry { .. }
+            | Self::SetPorts { .. }
             | Self::Preview(_) => false,
         }
     }
 
     /// Whether submitting this change without `force` lacks the revision
-    /// precondition it needs: every change but reconcile, stopping, restores, sync,
-    /// telemetry grants and previews needs the inspected revision, and saves over a nonzero one also the
-    /// inspected identity.
+    /// precondition it needs. Every change needs the inspected revision
+    /// except reconcile, stopping, restores, sync, telemetry and port grants,
+    /// and previews. Saves over a nonzero revision also need the inspected
+    /// identity.
     #[must_use]
     pub const fn lacks_precondition(&self, expected_generation: Option<u64>) -> bool {
         match self {
@@ -553,6 +567,7 @@ impl Mutation {
             | Self::Restore(_)
             | Self::SetSync { .. }
             | Self::SetTelemetry { .. }
+            | Self::SetPorts { .. }
             | Self::Sync(_)
             | Self::Preview(_) => false,
         }

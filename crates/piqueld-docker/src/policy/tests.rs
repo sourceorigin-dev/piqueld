@@ -59,6 +59,7 @@ fn desired(mounts: Vec<DesiredMount>) -> DesiredService {
         security: ServiceSecurity::default(),
         receives_telemetry: false,
         telemetry: None,
+        ports: Vec::new(),
     }
 }
 
