@@ -333,9 +333,11 @@ impl Ingress {
         self.ensure_image(TAILSCALE_IMAGE).await
     }
 
-    /// The current apps-node login link for a settings manager.
+    /// The current apps-node login link for a settings manager; `None` once
+    /// the node has failed.
     pub(crate) fn apps_login_url(&self) -> Option<String> {
-        self.node()?.login_url.lock().clone()
+        let node = self.node().filter(|node| !node.failed())?;
+        node.login_url.lock().clone()
     }
 
     /// The node's login state and tailnet addresses from its `LocalAPI`.

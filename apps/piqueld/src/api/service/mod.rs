@@ -683,6 +683,9 @@ impl ApplicationService {
             self.apply_telemetry_export().await;
         }
         let recovery = recovery?;
+        if recovery.disconnected_github_app && !self.github_app.is_pinned() {
+            self.note_github_change();
+        }
         if recovery.disconnected_tunnel
             && self.pinned_tunnel().is_none()
             && let Some(ingress) = &self.ingress

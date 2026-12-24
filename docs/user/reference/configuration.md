@@ -755,8 +755,10 @@ auth_key_file = "ts-apps-auth-key"   # $CREDENTIALS_DIRECTORY/ts-apps-auth-key
 both nodes run. The apps node uses a key only for its first login. While
 `auth_key_file` is set, piqueld reads it on every start. Without one, use
 a tagged OAuth client or open **Log in the apps node** under **Settings**
-→ **Connections** → **Tailscale**. While private traffic,
-`ingress.private`, is off, private routes report `disabled`.
+→ **Connections** → **Tailscale**. With a tagged client, that link shows only
+when piqueld can't mint a key, or the key hasn't logged the node in after a
+minute. While private traffic, `ingress.private`, is off, private routes report
+`disabled`.
 See [private routes](../networking/private-routes.md).
 
 `ingress.private.dashboard_hostname` serves the website (dashboard and API) to the

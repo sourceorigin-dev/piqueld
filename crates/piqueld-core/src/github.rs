@@ -469,7 +469,8 @@ pub struct GithubDelivery {
 }
 
 impl GithubDelivery {
-    /// Whether piqueld accepted it: GitHub reported a success status.
+    /// Whether it was answered with a success status, by piqueld or another
+    /// server.
     #[must_use]
     pub const fn succeeded(&self) -> bool {
         matches!(self.status_code, 200..=299)

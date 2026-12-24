@@ -10,7 +10,7 @@ use crate::{backup::Backups, ingress::Ingress};
 use piqueld_core::ErrorChain as _;
 use piqueld_core::api::{
     CheckAction, CheckState, PublicIngressStatus, PublicTraffic, SettingSource, SystemCheck,
-    SystemCheckId, SystemChecks, TailnetStatus,
+    SystemCheckId, SystemChecks, TailnetStatus, TailscaleCapability,
 };
 use piqueld_core::build_machine::{BuildMachinePart, WhenUnavailable};
 use piqueld_core::github::{GithubDelivery, GithubStatus};
@@ -485,12 +485,18 @@ impl ApplicationService {
         }
         let private = &ingress.private;
         if !private.healthy {
-            let message = format!("private routes: {}", private.message);
+            let message = |cause: &str| format!("private routes: {cause}");
             return match self.apps_node(private).await {
                 Ok(node) if node.state == CheckState::Pending => {
-                    check(CheckState::Pending, &message)
+                    check(CheckState::Pending, &message(&node.message))
                 }
-                Ok(_) => check(CheckState::Degraded, &message).next_step(GATEWAY_DETAILS),
+                Ok(TailscaleCapability {
+                    message: cause,
+                    next_step: Some(next),
+                    ..
+                }) => check(CheckState::Degraded, &message(&cause)).next_step(next),
+                Ok(_) => check(CheckState::Degraded, &message(&private.message))
+                    .next_step(GATEWAY_DETAILS),
                 Err(error) => check(CheckState::Degraded, &error.chain()),
             };
         }
@@ -709,7 +715,8 @@ impl ApplicationService {
     /// Reports whether GitHub's deliveries reach piqueld on the webhook
     /// hostname: unconfigured without one, degraded while the gateway that
     /// should serve it fails or GitHub's latest delivery in `answer` got
-    /// lost, ready once piqueld accepted a delivery, and pending until then.
+    /// lost, ready once piqueld accepted a delivery, and pending until then,
+    /// with the next step of [`Self::github_check`] while that is degraded.
     async fn webhook_check(
         &self,
         status: &GithubStatus,
@@ -804,16 +811,17 @@ impl ApplicationService {
             ),
             Some(_) => (
                 "none arrived since piqueld started or the webhook changed",
-                (app.next_step.as_deref())
-                    .filter(|_| app.state == Some(CheckState::Degraded))
-                    .unwrap_or("Push to a repository the app is installed on, then check again."),
+                "Push to a repository the app is installed on, then check again.",
             ),
         };
         verdict(
             CheckState::Pending,
             format!("no delivery confirmed {url}: {missing}. {served}"),
         )
-        .next_step(next)
+        .next_step(match app.next_step {
+            Some(repair) if app.state == Some(CheckState::Degraded) => repair,
+            _ => next.to_owned(),
+        })
     }
 
     /// Reports the build machine's latest check: pending before the first,

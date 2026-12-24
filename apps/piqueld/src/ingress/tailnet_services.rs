@@ -297,7 +297,8 @@ impl Ingress {
 
     /// When the apps node is waiting for login without a static `auth_key_file`
     /// and a tag is configured, mints a single-use preauthorized auth key and
-    /// logs the apps node in through its `LocalAPI`.
+    /// logs the apps node in through its `LocalAPI`. Records a login error when
+    /// that fails, or when the node still waits at the next try.
     async fn auto_login_apps_node(&self, manager: &TailnetServices, now: Instant) {
         let Some(node) = self.node().filter(|node| !node.has_static_auth_key()) else {
             *manager.login_error.write() = None;
@@ -314,7 +315,9 @@ impl Ingress {
         if next.is_some_and(|due| now < due) {
             return;
         }
-        *next = Some(now + CREDENTIAL_RETRY_PERIOD);
+        let again = next
+            .replace(now + CREDENTIAL_RETRY_PERIOD)
+            .is_some_and(|due| now < due + CREDENTIAL_RETRY_PERIOD);
         let key = match manager.api.create_auth_key(tag, "piqueld apps node").await {
             Ok(key) => key,
             Err(error) => {
@@ -340,7 +343,9 @@ impl Ingress {
             );
             return;
         }
-        *manager.login_error.write() = None;
+        *manager.login_error.write() = again.then(|| {
+            "Tailscale hasn't accepted the key the OAuth client minted for the apps node. Log the node in with its login link.".into()
+        });
         tracing::info!(tag=%tag, "started apps node login with a minted auth key");
     }
 

@@ -467,6 +467,8 @@ async fn tailnet_services_api_failure_reports_unhealthy_status() {
     );
 }
 
+/// A waiting apps node gets a minted key, and one that still waits a minute
+/// later makes the client unhealthy, which brings its login link back.
 #[tokio::test]
 async fn tailnet_services_mints_auth_key_for_waiting_apps_node() {
     let (base_url, state) = FakeServicesApi::start().await;
@@ -500,9 +502,8 @@ async fn tailnet_services_mints_auth_key_for_waiting_apps_node() {
     assert!(!waiting.message.contains("login.example.com"));
     ingress.health.write().await.private = waiting;
 
-    ingress
-        .maintain_tailnet_services(std::time::Instant::now(), now_ms())
-        .await;
+    let now = std::time::Instant::now();
+    ingress.maintain_tailnet_services(now, now_ms()).await;
 
     assert_eq!(
         *state.auth_keys.lock().await,
@@ -512,4 +513,16 @@ async fn tailnet_services_mints_auth_key_for_waiting_apps_node() {
         "/localapi/v0/start".to_owned(),
         "/localapi/v0/login-interactive".to_owned(),
     ]));
+
+    let healthy = || {
+        ingress
+            .tailnet_services_status()
+            .expect("configured")
+            .healthy
+    };
+    assert!(healthy());
+    ingress
+        .maintain_tailnet_services(now + Duration::from_mins(1), now_ms())
+        .await;
+    assert!(!healthy(), "a key that doesn't log the node in fails");
 }
