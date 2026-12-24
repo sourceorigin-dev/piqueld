@@ -39,7 +39,7 @@ const BACKGROUND: [(&str, &str); 27] = [
 /// their record in the transaction committing them: acceptance, secrets,
 /// notifications, daemon settings, DNS providers, the tailnet node, the
 /// GitHub App, volumes, accounts and sign-ins.
-const COMMITTED: [(&str, &str); 82] = [
+const COMMITTED: [(&str, &str); 84] = [
     ("POST", "/api/v1/applications"),
     ("POST", "/api/v1/applications/apply"),
     ("DELETE", "/api/v1/applications/{id}"),
@@ -97,6 +97,8 @@ const COMMITTED: [(&str, &str); 82] = [
     ("DELETE", "/api/v1/system/settings/{key}"),
     ("DELETE", "/api/v1/volumes/{volume}"),
     ("POST", "/api/v1/auth/manage"),
+    ("PUT", "/api/v1/auth/me/hidden-setup-items/{item}"),
+    ("DELETE", "/api/v1/auth/me/hidden-setup-items"),
     ("POST", "/api/v1/auth/logout"),
     ("POST", "/api/v1/auth/login/finish"),
     ("POST", "/api/v1/auth/login/operator"),
@@ -222,6 +224,12 @@ async fn each_family_records_its_committed_changes_once() {
         (&root, "POST", "/api/v1/auth/manage", token),
         (
             &leaver,
+            "PUT",
+            "/api/v1/auth/me/hidden-setup-items/dns",
+            serde_json::Value::Null,
+        ),
+        (
+            &leaver,
             "POST",
             "/api/v1/auth/logout",
             serde_json::Value::Null,
@@ -231,7 +239,7 @@ async fn each_family_records_its_committed_changes_once() {
         assert_eq!(status, 200, "{method} {uri}: {body}");
     }
     f.state.drain_audit(Duration::from_secs(5)).await;
-    let body = f.audit(&f.auditor, "/api/v1/audit", 6).await;
+    let body = f.audit(&f.auditor, "/api/v1/audit", 7).await;
     let actions: Vec<_> = body["data"]["items"]
         .as_array()
         .expect("the trail lists records")
@@ -245,6 +253,7 @@ async fn each_family_records_its_committed_changes_once() {
         "DELETE /api/v1/applications/{id}/secrets/{name} secret \"stripe\" deletion ",
         "PUT /api/v1/notifications/destinations/{name} destination \"ops\" ",
         "POST /api/v1/auth/manage token ",
+        "PUT /api/v1/auth/me/hidden-setup-items/{item} account \"leaver\" hid setup item \"dns\"",
         "POST /api/v1/auth/logout credential \"leaver\" of account \"leaver\" revoked alone",
     ];
     assert_eq!(actions.len(), starts.len(), "{actions:#?}");
