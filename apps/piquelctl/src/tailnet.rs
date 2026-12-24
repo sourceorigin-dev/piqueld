@@ -45,7 +45,8 @@ pub(crate) enum TailnetCommand {
         #[command(flatten)]
         oauth: OAuthArgs,
     },
-    /// Disconnect the node and stop it.
+    /// Disconnect the node and stop it, or forget a saved one the
+    /// configuration file turns off.
     ///
     /// Its login stays in the daemon's data directory, so connecting it
     /// again needs no new login. Refused while the configuration file's
@@ -155,7 +156,7 @@ impl TailnetCommand {
                 console
                     .confirm(
                         *yes,
-                        "Disconnect Tailscale? The dashboard node stops answering and the stored OAuth client is removed.",
+                        "Disconnect Tailscale? This forgets the dashboard node, stops it if it runs, and removes the stored OAuth client.",
                     )
                     .await?;
                 console.emit(&client.disconnect_tailscale().await?)
@@ -164,7 +165,7 @@ impl TailnetCommand {
                 console
                     .confirm(
                         *yes,
-                        "Disconnect piqueld from the tailnet? Its tailnet address stops answering.",
+                        "Disconnect piqueld from the tailnet? This forgets its node, and stops it if it runs.",
                     )
                     .await?;
                 console.emit(&client.disconnect_tailnet().await?)

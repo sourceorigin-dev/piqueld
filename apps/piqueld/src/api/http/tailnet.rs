@@ -55,9 +55,9 @@ pub(super) async fn connect_all(
     Ok(ok(state.tailscale_overview().await?))
 }
 
-/// Disconnects Tailscale: stops the dashboard node the API connected and
-/// removes the stored OAuth client. Existing Tailscale Services stay in
-/// Tailscale.
+/// Disconnects Tailscale: stops the dashboard node the API connected, or
+/// forgets a saved one the configuration file turns off, and removes the
+/// stored OAuth client. Existing Tailscale Services stay in Tailscale.
 ///
 /// Fails, changing nothing, with 409 `setting_unavailable` while the
 /// dashboard is in use at the node's address, and 404 when nothing is
@@ -81,8 +81,9 @@ pub(super) async fn disconnect_all(
 /// address once it runs.
 ///
 /// Needs `system:read` or `settings:manage`. `source` is `configured` while
-/// the configuration file's `[tailscale]` sets the node, which then can't be
-/// connected or disconnected here.
+/// the configuration file's `[tailscale]` sets the node or turns it off. It
+/// then can't be connected here, and only a saved node that is off can be
+/// disconnected.
 #[utoipa::path(get,path="/api/v1/system/tailnet",operation_id="tailnet",responses((status=200,body=Envelope<TailnetStatus>),ApiErrors<403, 503>))]
 pub(super) async fn status(
     State(state): State<ApiState>,
@@ -101,7 +102,7 @@ pub(super) async fn status(
 /// The node starts in the background: poll `GET /api/v1/system/tailnet`
 /// for the URL that logs it in, then for its address. Connecting again
 /// retries a node that failed. Fails with 409 `integration_pinned` while
-/// the configuration file sets `[tailscale]`, or 409 `tailscale_missing`
+/// the configuration file sets the node or turns it off, or 409 `tailscale_missing`
 /// if piqueld can't run `tailscale` or `tailscaled` from its `PATH`.
 #[utoipa::path(put,path="/api/v1/system/tailnet",operation_id="connectTailnet",request_body=TailnetNodeRequest,responses((status=200,body=Envelope<TailnetStatus>),ApiErrors<400, 409, 415, 503>))]
 pub(super) async fn connect(
@@ -114,11 +115,12 @@ pub(super) async fn connect(
     Ok(ok(detached(change, ApplicationError::TailnetChange).await?))
 }
 
-/// Disconnects piqueld's tailnet node and stops it.
+/// Disconnects piqueld's tailnet node and stops it, or forgets a saved node
+/// the configuration file turns off.
 ///
 /// Its login stays in the data directory, so connecting it again needs no
 /// new login. Fails with 404 when it isn't connected, and 409
-/// `integration_pinned` while the configuration file sets `[tailscale]`.
+/// `integration_pinned` while the configuration file sets the node.
 #[utoipa::path(delete,path="/api/v1/system/tailnet",operation_id="disconnectTailnet",responses((status=200,body=Envelope<TailnetStatus>),ApiErrors<404, 409, 503>))]
 pub(super) async fn disconnect(
     State(state): State<ApiState>,

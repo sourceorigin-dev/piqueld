@@ -22,14 +22,19 @@ fn credentials_are_read_once_enabled() {
         r#"{{"AccountTag":"account","TunnelSecret":"c2VjcmV0","TunnelID":"{ID}"}}"#
     ))
     .expect("the tunnel credentials load");
-    let credentials = tunnel.credentials.expect("the tunnel has credentials");
+    let credentials = tunnel.credentials().expect("the tunnel has credentials");
     assert_eq!(credentials.id.to_string(), ID);
     assert_eq!(credentials.hostname(), format!("{ID}.cfargotunnel.com"));
-    let disabled = DaemonConfig::from_toml(
-        "[ingress.tunnel]\nenabled = false\ncredentials_file = '/missing/credentials.json'",
-    )
-    .expect("the disabled tunnel parses");
-    assert_eq!(disabled.ingress.tunnel, TunnelConfig::default());
+    for (enabled, expected) in [
+        ("", TunnelConfig::Saved),
+        ("enabled = false", TunnelConfig::Off),
+    ] {
+        let config = DaemonConfig::from_toml(&format!(
+            "[ingress.tunnel]\n{enabled}\ncredentials_file = '/missing/credentials.json'",
+        ))
+        .expect("a tunnel that isn't enabled leaves its credentials unread");
+        assert_eq!(config.ingress.tunnel, expected, "{enabled}");
+    }
 }
 
 #[test]

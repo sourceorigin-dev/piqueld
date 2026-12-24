@@ -340,12 +340,13 @@ pub struct TailnetStatus {
     /// The node is connected, or connecting.
     pub enabled: bool,
     /// Who sets the node: nobody, the API, or the configuration file's
-    /// `[tailscale]`, which the API can't change.
+    /// `[tailscale]`, which the API can't change. A node the file sets that
+    /// isn't enabled is turned off by its `enabled = false`.
     #[serde(default)]
     pub source: super::SettingSource,
     /// The name the API connected the node as, which a rename or a retry
-    /// starts from; `None` without one, or when the configuration file sets
-    /// the node.
+    /// starts from. It stays while the configuration file turns the node
+    /// off. `None` without one, or when the file sets the node.
     #[serde(default)]
     pub hostname: Option<TailnetHostname>,
     /// The URL that logs the node in, while it waits for a login.
@@ -373,6 +374,15 @@ pub struct TailnetStatus {
     /// `tailscaled`, which runs it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missing_program: Option<TailscaleProgram>,
+}
+
+impl TailnetStatus {
+    /// Whether the configuration file's `[tailscale] enabled = false` turns
+    /// the node off.
+    #[must_use]
+    pub const fn turned_off(&self) -> bool {
+        !self.enabled && matches!(self.source, super::SettingSource::Configured)
+    }
 }
 
 /// Connect a dedicated node by name.

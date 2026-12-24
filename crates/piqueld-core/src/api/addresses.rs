@@ -82,8 +82,9 @@ impl Addresses {
 }
 
 impl PublicTraffic {
-    /// What delivers webhooks on the webhook hostname in this mode, and
-    /// what it needs, as a sentence for the CLI and the dashboard.
+    /// How webhooks arrive on the webhook hostname in this mode, and what
+    /// that needs, as a sentence for the CLI and the dashboard. It doesn't
+    /// say whether the tunnel is connected.
     #[must_use]
     pub const fn webhook_delivery(self) -> &'static str {
         match self {
@@ -91,7 +92,7 @@ impl PublicTraffic {
                 "The gateway serves it on ports 80 and 443: its DNS record must point at this server."
             }
             Self::Tunnel => {
-                "The Cloudflare Tunnel serves it: its DNS record must be a proxied CNAME record to the tunnel."
+                "It goes through the Cloudflare Tunnel: its DNS record must be a proxied CNAME record to the tunnel."
             }
             Self::Off => {
                 "Public traffic is off, so the gateway doesn't serve it: only a reverse proxy of your own, forwarding /hooks/github to piqueld's webhook socket, delivers pushes."

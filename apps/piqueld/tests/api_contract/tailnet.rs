@@ -6,7 +6,11 @@ use piqueld_client::system::{
     CheckState, SettingSource, TailnetNodeRequest, TailnetServicesRequest, TailnetStatus,
     TailnetTag, TailscaleCapabilityId, TailscaleProgram, TailscaleRequest,
 };
-use piqueld_core::{names::TailnetHostname, tailnet::BackendState};
+use piqueld_core::{
+    api::{SetupGoal, SetupStepId},
+    names::TailnetHostname,
+    tailnet::BackendState,
+};
 use std::{fs, os::unix::fs::PermissionsExt as _, path::Path};
 
 /// A request connecting the node as `name`.
@@ -247,6 +251,61 @@ async fn a_configured_node_is_pinned() {
             (409, "integration_pinned")
         );
     }
+}
+
+/// While `[tailscale] enabled = false`, a saved node stays saved but every
+/// surface reports it off, and neither the API nor setup connects one. The
+/// API can still forget it.
+#[tokio::test]
+async fn a_node_the_file_turns_off_stays_saved_and_stopped() {
+    let temp = tempfile::tempdir().expect("the temporary directory is created");
+    let store = open_store(&temp).await;
+    (store.put_tailnet_node(Daemon, &node("piqueld")).await).expect("save node");
+    let runtime = Arc::new(FakeRuntime::new(&store));
+    let state = api_state(&temp, Arc::clone(&store), runtime)
+        .await
+        .with_tailnet(TailnetControl::off());
+    state.apply_tailnet_node().await;
+    assert!(!state.tailnet_status().enabled);
+    let goal = SetupGoal::Tailscale { hostname: None };
+    let plan = state.setup_plan(Some(goal)).await.expect("the plan reads");
+    let step = plan.next().expect("a step remains");
+    assert_eq!((step.id, step.automatic), (SetupStepId::TailnetNode, false));
+    assert_eq!(step.state, CheckState::Blocked);
+
+    seed_account(&database(&temp), "contract-admin", &[("admin", None)]).await;
+    let server = Server::tcp(state.router(FakeAuth)).await;
+    let client = server.client();
+    let overview = client.tailscale().await.expect("the overview reads");
+    assert!(overview.dashboard.turned_off());
+    assert_eq!(overview.dashboard.hostname, Some(node("piqueld").hostname));
+    let capability = |id| {
+        let mut capabilities = overview.capabilities.iter();
+        capabilities
+            .find(|capability| capability.id == id)
+            .map(|capability| capability.state)
+    };
+    assert_eq!(
+        capability(TailscaleCapabilityId::DashboardNode),
+        Some(CheckState::Disabled)
+    );
+    assert_eq!(
+        capability(TailscaleCapabilityId::TokenBindings),
+        Some(CheckState::Unconfigured)
+    );
+    let refused = client.connect_tailnet(&node("home")).await;
+    let error = api_error(refused.expect_err("the file decides"));
+    assert_eq!(
+        (error.status, error.code.as_str()),
+        (409, "integration_pinned")
+    );
+    assert_eq!(
+        store.tailnet_node().await.expect("read"),
+        Some(node("piqueld"))
+    );
+    let status = client.disconnect_tailnet().await.expect("it is forgotten");
+    assert!(status.turned_off() && status.hostname.is_none());
+    assert_eq!(store.tailnet_node().await.expect("read"), None);
 }
 
 /// Tailscale Services OAuth credentials are stored encrypted, updated

@@ -223,7 +223,8 @@ in Cloudflare.
 An enabled `[ingress.tunnel]` with a credentials file overrides any stored
 tunnel. While it does, the API can only forget the stored one. Use this method
 for a declarative installation. Removing the override and restarting restores the stored
-selection.
+selection. `enabled = false` is an override too: it
+[keeps every tunnel off](#keep-tunnels-off-from-the-configuration-file).
 
 The stored tunnel stays saved while the file overrides it. Settings and
 `piquelctl tunnel status` show it as unused. To remove its credentials, select
@@ -341,9 +342,10 @@ also stop private routes.
 
 To serve public routes on ports 80 and 443 again:
 
-1. Run `piquelctl tunnel ports <id>`. For a file-pinned tunnel, disable the
-   file override and restart first. Check the restored selection before
-   opening ports.
+1. Run `piquelctl tunnel ports <id>`. For a file-pinned tunnel, remove
+   `[ingress.tunnel]` from the file and restart first. With no saved tunnel
+   selected, the restart itself opens ports 80 and 443 while public traffic
+   is on. To keep them closed, turn off public traffic before you restart.
 2. Make sure nothing in front of the server, such as a cloud provider's
    firewall, blocks TCP ports 80 and 443; see
    [Enable the gateway](routes.md#enable-the-gateway).
@@ -360,11 +362,45 @@ token has Tunnel Edit on the account. Cloudflare
 may take a moment to see the last connector disconnect. Imported tunnels
 can only be forgotten locally.
 
+### Keep tunnels off from the configuration file
+
+Setting `enabled = false` turns every tunnel off, including one saved in
+Settings. Leave the setting out to manage the tunnel in Settings or with
+`piquelctl`.
+
+1. To keep ports 80 and 443 closed while no saved tunnel is selected, turn off
+   [public traffic](../reference/daemon-settings.md#ingresspublic). Otherwise
+   the restart serves public routes on them.
+2. Set the following in the daemon configuration. On NixOS, set
+   `services.piqueld.settings.ingress.tunnel.enabled = false;`.
+
+   ```toml
+   [ingress.tunnel]
+   enabled = false
+   ```
+
+3. Restart piqueld, or rebuild the system on NixOS. `piquelctl tunnel status`
+   and the **Cloudflare Tunnel** card say that the configuration file turns the
+   tunnel off, and creating, importing or connecting one is refused.
+
+A running tunnel stops only once piqueld starts. If piqueld refuses to start,
+the tunnel keeps running until you fix what the error names. That happens when
+the file also
+[turns off the tailnet node](tailscale.md#keep-the-node-off-from-the-configuration-file)
+that serves the dashboard.
+
+A saved tunnel stays saved. If it is the selected one, its public routes stop,
+and ports 80 and 443 stay closed. To serve public routes on the ports instead,
+run `piquelctl tunnel ports <id>`. To use the tunnel again, remove the setting
+and restart or rebuild.
+
 ### Replace credentials after key recovery
 
 If secret key recovery removed your connector, select **Replace tunnel** in
 Settings. Import the original credentials or create a tunnel with an unused
 name. The CLI accepts `tunnel import` and `tunnel create` in this state too.
+If the configuration file [turns tunnels off](#keep-tunnels-off-from-the-configuration-file),
+remove that setting and restart piqueld first.
 The gateway can keep serving private routes throughout. The old tunnel stays
 in Cloudflare. If the ID changes, update any manual CNAME records.
 

@@ -54,19 +54,18 @@ pub(super) fn Tailscale() -> impl IntoView {
         tag: RwSignal::new(String::new()),
         opened: RwSignal::new(false),
     };
-    let changeable = move || {
-        manage.get()
-            && overview.with(|overview| {
-                overview.as_ref().is_some_and(|overview| {
-                    overview.dashboard.source != SettingSource::Configured
-                        || overview.services.source != SettingSource::Configured
-                })
+    let editable = move || {
+        overview.with(|overview| {
+            overview.as_ref().is_some_and(|overview| {
+                overview.dashboard.source != SettingSource::Configured
+                    || overview.services.source != SettingSource::Configured
             })
+        })
     };
     let connected = move || {
         overview.with(|overview| {
             overview.as_ref().is_some_and(|overview| {
-                overview.dashboard.source == SettingSource::Changed || overview.services.stored
+                overview.dashboard.hostname.is_some() || overview.services.stored
             })
         })
     };
@@ -78,16 +77,18 @@ pub(super) fn Tailscale() -> impl IntoView {
                     <p>"Reach the dashboard, private apps and tailnet-bound tokens on your tailnet."</p>
                     {super::ui::guide("networking/tailscale", "Tailscale guide")}
                 </div>
-                <Show when={changeable}>
+                <Show when={move || manage.get() && (editable() || connected())}>
                     <span class="btn-group btn-group-end">
-                        <button
-                            type="button"
-                            class="btn btn-sm"
-                            disabled={move || card.outcome.busy.get()}
-                            on:click={move |_| card.edit(overview.get())}
-                        >
-                            {move || if connected() { "Edit" } else { "Connect" }}
-                        </button>
+                        <Show when={editable}>
+                            <button
+                                type="button"
+                                class="btn btn-sm"
+                                disabled={move || card.outcome.busy.get()}
+                                on:click={move |_| card.edit(overview.get())}
+                            >
+                                {move || if overview.with(|o| o.as_ref().is_some_and(Card::edits)) { "Edit" } else { "Connect" }}
+                            </button>
+                        </Show>
                         <Show when={connected}>
                             <button
                                 type="button"
@@ -143,6 +144,12 @@ struct Card {
 }
 
 impl Card {
+    /// Whether the dialog edits what `overview` has connected, rather than
+    /// connecting something new.
+    fn edits(overview: &TailscaleOverview) -> bool {
+        overview.dashboard.source == SettingSource::Changed || overview.services.stored
+    }
+
     /// Opens the dialog on what is connected, or the suggested defaults
     /// when nothing is.
     fn edit(self, overview: Option<TailscaleOverview>) {
@@ -268,12 +275,22 @@ impl Card {
         );
     }
 
-    /// Asks, then stops the dashboard node the API connected and removes
-    /// the stored OAuth client, as `overview` has them.
+    /// Asks, then stops the dashboard node the API connected, or forgets a
+    /// saved one the configuration file turns off, and removes the stored
+    /// OAuth client, as `overview` has them.
     fn disconnect(self, overview: &TailscaleOverview) {
-        let node = overview.dashboard.source == SettingSource::Changed;
+        let node = overview.dashboard.hostname.is_some();
+        let off = overview.dashboard.turned_off();
         let stored = overview.services.stored;
         let (question, done) = match (node, stored) {
+            (true, true) if off => (
+                "Forget the saved dashboard node and remove the stored OAuth client? The node keeps its login.",
+                "Forgot the dashboard node and removed the stored OAuth client.",
+            ),
+            (true, false) if off => (
+                "Forget the saved dashboard node? It keeps its login.",
+                "Forgot the dashboard node.",
+            ),
             (true, true) => (
                 "Stop the dashboard node and remove the stored OAuth client? The node keeps its login.",
                 "Stopped the dashboard node and removed the stored OAuth client.",
@@ -300,8 +317,15 @@ impl Card {
         confirm("Disconnect", question, move || {
             let context = dashboard_context();
             self.outcome.run(
-                async move { Client::browser().disconnect_tailscale().await },
-                move |_| {
+                async move {
+                    let client = Client::browser();
+                    if node {
+                        client.disconnect_tailscale().await.map(drop)
+                    } else {
+                        client.delete_tailnet_services().await.map(drop)
+                    }
+                },
+                move |()| {
                     context.refresh.run(());
                     done.into()
                 },
@@ -319,8 +343,15 @@ impl Card {
             services,
         } = overview;
         let pinned = [
-            (dashboard.source == SettingSource::Configured)
-                .then_some("The configuration file's [tailscale] sets the dashboard node."),
+            match dashboard.source {
+                SettingSource::Configured if dashboard.turned_off() => Some(
+                    "The configuration file's [tailscale] turns the dashboard node off. A saved node connects again once the file no longer sets enabled = false.",
+                ),
+                SettingSource::Configured => {
+                    Some("The configuration file's [tailscale] sets the dashboard node.")
+                }
+                SettingSource::Changed | SettingSource::Default => None,
+            },
             (services.source == SettingSource::Configured).then_some(
                 "The configuration file's [ingress.private.services] sets the OAuth client.",
             ),
@@ -428,8 +459,7 @@ impl Card {
         let node_pinned = move || read(|o| o.dashboard.source == SettingSource::Configured);
         let client_pinned = move || read(|o| o.services.source == SettingSource::Configured);
         let stored = move || read(|o| o.services.stored);
-        let connected =
-            move || read(|o| o.dashboard.source == SettingSource::Changed || o.services.stored);
+        let edits = move || read(Card::edits);
         let unavailable = move || {
             let missing = self
                 .overview
@@ -438,7 +468,7 @@ impl Card {
         };
         view! {
             <Modal
-                title={Signal::derive(move || if connected() { "Edit Tailscale" } else { "Connect Tailscale" })}
+                title={Signal::derive(move || if edits() { "Edit Tailscale" } else { "Connect Tailscale" })}
                 opened={self.opened}
                 busy={self.outcome.busy}
                 on_close={Callback::new(move |()| self.close())}
@@ -506,7 +536,7 @@ impl Card {
                         disabled={move || self.outcome.busy.get() || unavailable().is_some()}
                         on:click={move |_| self.save()}
                     >
-                        {move || match (self.outcome.busy.get(), connected()) {
+                        {move || match (self.outcome.busy.get(), edits()) {
                             (true, _) => "Connecting…",
                             (false, true) => "Save",
                             (false, false) => "Connect",

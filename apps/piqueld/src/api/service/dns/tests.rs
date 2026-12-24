@@ -163,16 +163,14 @@ async fn an_overridden_tunnel_is_forgotten_beneath_the_pin() {
         id: uuid::Uuid::now_v7(),
         file: "{}".to_owned().into(),
     };
-    ingress
-        .select_tunnel(Some((pinned.id, Some(pinned.clone()))))
-        .await;
+    ingress.select_tunnel(Some(pinned.clone().into())).await;
     let selected = service.ingress_status().await.public;
     assert!(matches!(
         &selected,
         PublicIngressStatus::Tunnel { id, .. } if *id == pinned.id.to_string()
     ));
     let mut config = piqueld_config::DaemonConfig::default();
-    config.ingress.tunnel.credentials = Some(pinned.clone());
+    config.ingress.tunnel = piqueld_config::TunnelConfig::Configured(pinned.clone());
     let service = service.with_configuration(&config);
     let id = uuid::Uuid::now_v7();
     let owner = TunnelOwner {

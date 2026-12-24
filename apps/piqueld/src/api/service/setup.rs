@@ -106,8 +106,9 @@ impl ApplicationService {
         })
     }
 
-    /// Whether piqueld's running tailnet node, or its private gateway with a
-    /// dashboard hostname, serves the dashboard's address.
+    /// Whether piqueld's running tailnet node, its private gateway with a
+    /// dashboard hostname or, while the configuration file turns the node off,
+    /// the reverse proxy startup requires serves the dashboard's address.
     async fn serves_chosen_address(&self) -> Result<bool, ApplicationError> {
         let tailnet = self.tailnet_status();
         if tailnet.enabled
@@ -121,7 +122,10 @@ impl ApplicationService {
             .configuration
             .as_ref()
             .is_some_and(|config| config.daemon.ingress.private.dashboard_hostname.is_some());
-        Ok(dashboard && self.setup_routes().await?.private_ready)
+        if !dashboard {
+            return Ok(self.tailnet_off());
+        }
+        Ok(self.setup_routes().await?.private_ready)
     }
 
     /// Effective switches and the apps node's progress joining the tailnet.
@@ -169,6 +173,9 @@ impl ApplicationService {
         }
         let (key, enabled) = match change {
             SetupRouteChange::Off => (PUBLIC, false),
+            SetupRouteChange::Tunnel if self.tunnel_off() => {
+                return Err(Self::TUNNEL_OFF);
+            }
             SetupRouteChange::Ports | SetupRouteChange::Tunnel => {
                 let tunnel = self.setup_routes().await?.cloudflare;
                 if tunnel.is_some_and(|tunnel| tunnel.selected)

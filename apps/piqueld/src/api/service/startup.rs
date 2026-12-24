@@ -58,9 +58,7 @@ impl ApplicationService {
             config,
             Arc::clone(&store),
         )?);
-        if config.ingress.tunnel.credentials.is_none() {
-            Self::restore_tunnel(&ingress, &store).await?;
-        }
+        Self::restore_tunnel(&ingress, &store, &config.ingress.tunnel).await?;
         let pinned = config.ingress.public_addresses.is_some();
         Self::restore_public_addresses(&ingress, &store, pinned).await?;
         Self::restore_acme(&ingress, &store, &config.ingress.acme.pinned()).await?;
@@ -322,17 +320,17 @@ pub struct AddressSources {
 impl AddressSources {
     /// Applies the stored addresses to `config` where its configuration file
     /// set none, and returns where each comes from. A pending dashboard move
-    /// is rolled back when `config` won't serve its destination, because the
-    /// file sets another address or nothing can serve it. A
-    /// stored MCP or webhook hostname that collides with
-    /// another of the installation's hostnames is logged and left unused.
+    /// `config` doesn't serve is rolled back if the previous address applies.
+    /// Any other stored address that can't apply is logged, and before the
+    /// first account exists, a stored dashboard address is forgotten.
     ///
     /// # Errors
-    /// When the store can't be read, the configuration file's own addresses
-    /// collide, or, once the first account exists, the stored dashboard address
-    /// isn't served.
+    /// When the store can't be read, the file's own addresses collide, the
+    /// file turns off the only thing serving the address it sets, or, once
+    /// an account exists, the dashboard would no longer be served.
     async fn resolve(store: &Store, config: &mut DaemonConfig) -> Result<Self, StartupError> {
-        let mut served = Self::serve_dashboard(store, config).await;
+        let stored = store.addresses().await?;
+        let mut served = Self::serve_dashboard(store, config, stored).await;
         if let Some(moved) = store.dashboard_move().await? {
             let origin = match &served {
                 Ok((served, _)) => served.served_origin().map_err(|error| error.chain_line()),
@@ -346,11 +344,15 @@ impl AddressSources {
                 Err(problem) => Some(problem),
             };
             if let Some(problem) = problem {
-                tracing::error!(%problem, destination = %moved.destination, "rolling back the pending dashboard move");
-                store
-                    .roll_back_dashboard_move(piqueld_store::Actor::Daemon, &problem)
-                    .await?;
-                served = Self::serve_dashboard(store, config).await;
+                served = Self::serve_dashboard(store, config, moved.previous).await;
+                if served.is_ok() {
+                    tracing::error!(%problem, destination = %moved.destination, "rolling back the pending dashboard move");
+                    store
+                        .roll_back_dashboard_move(piqueld_store::Actor::Daemon, &problem)
+                        .await?;
+                } else {
+                    tracing::error!(%problem, destination = %moved.destination, "the pending dashboard move can't be served");
+                }
             }
         }
         let public_url;
@@ -366,32 +368,39 @@ impl AddressSources {
         })
     }
 
-    /// `config` with the stored dashboard address where its configuration
+    /// `config` with the dashboard address of `stored` where its configuration
     /// file sets none, and where the address comes from. Before the first
     /// account exists, a stored dashboard address private traffic can't
     /// serve is logged and forgotten, so the default origin applies.
     ///
     /// # Errors
     /// When the store can't be read, the dashboard's address and the
-    /// configuration file's MCP hostname collide, or, once the first account
-    /// exists, the stored dashboard address isn't served.
-    async fn serve_dashboard(
+    /// configuration file's MCP hostname collide, the file turns off the only
+    /// thing serving the address it sets, or, once the first account exists,
+    /// the dashboard would no longer be served.
+    pub(super) async fn serve_dashboard(
         store: &Store,
         config: &DaemonConfig,
+        stored: piqueld_store::Addresses,
     ) -> Result<(DaemonConfig, SettingSource), StartupError> {
-        let stored = store.addresses().await?;
         let mut config = config.clone();
+        let node_off = Self::turns_node_off(store, &config).await?;
         let public_url = match (&config.auth.public_url, stored.origin()) {
-            (Some(_), _) => SettingSource::Configured,
+            (Some(url), _) => {
+                Self::check_node(node_off, &config, url)?;
+                SettingSource::Configured
+            }
             (None, Some(url)) => {
                 let mut candidate = config.clone();
                 let switches = store.settings().ingress;
                 candidate.ingress.private.dashboard_hostname = stored.dashboard_hostname.clone();
-                let applied = candidate
-                    .ingress
-                    .check_dashboard(switches.private)
+                let applied = (candidate.ingress.check_dashboard(switches.private))
                     .map_err(StartupError::from)
-                    .and_then(|()| Ok(piqueld_config::AuthConfig::canonical_origin(&url)?));
+                    .and_then(|()| Ok(piqueld_config::AuthConfig::canonical_origin(&url)?))
+                    .and_then(|origin| {
+                        Self::check_node(node_off, &candidate, &origin)?;
+                        Ok(origin)
+                    });
                 match applied {
                     Ok(origin) => {
                         candidate.auth.public_url = Some(origin);
@@ -413,10 +422,76 @@ impl AddressSources {
                     }
                 }
             }
-            (None, None) => SettingSource::Default,
+            (None, None) => {
+                if store.auth_initialized().await? {
+                    Self::check_node(node_off, &config, &config.public_url())?;
+                }
+                SettingSource::Default
+            }
         };
         config.check_mcp_hostname()?;
         Ok((config, public_url))
+    }
+
+    /// Checks that a start with `config` would serve the dashboard at
+    /// `previous`, the address a rollback of the pending move restores.
+    ///
+    /// # Errors
+    /// When the store can't be read, or `config` doesn't allow the address or
+    /// turns off the node that alone serves it.
+    pub(super) async fn check_rollback(
+        store: &Store,
+        config: &DaemonConfig,
+        previous: piqueld_store::Addresses,
+    ) -> Result<(), StartupError> {
+        let mut config = config.clone();
+        config.auth.public_url = previous.origin();
+        config.ingress.private.dashboard_hostname = previous.dashboard_hostname;
+        (config.ingress).check_dashboard(store.settings().ingress.private)?;
+        config.check_mcp_hostname()?;
+        let origin = config.served_origin()?;
+        Self::check_node(
+            Self::turns_node_off(store, &config).await?,
+            &config,
+            &origin,
+        )
+    }
+
+    /// Checks that something still serves the dashboard at `url` when
+    /// `node_off` says `config` turns its node off.
+    fn check_node(node_off: bool, config: &DaemonConfig, url: &str) -> Result<(), StartupError> {
+        let origin = piqueld_config::AuthConfig::validate_origin(url)?;
+        if node_off && Self::needs_node(config, &origin) {
+            return Err(StartupError::DashboardNodeOff(url.into()));
+        }
+        Ok(())
+    }
+
+    /// Whether `config` turns off a node this installation has: one saved in
+    /// `store`, or one that has run with this data directory.
+    async fn turns_node_off(store: &Store, config: &DaemonConfig) -> Result<bool, StartupError> {
+        if !config.tailscale.is_off() {
+            return Ok(false);
+        }
+        let state = config.server.tailscale_dir().join("tailscaled.state");
+        Ok(store.tailnet_node().await?.is_some()
+            || (tokio::fs::try_exists(state).await).map_err(StartupError::NodeState)?)
+    }
+
+    /// Whether `config` serves the dashboard at `origin` only through a
+    /// tailnet node: a `ts.net` address or localhost, which neither the
+    /// private gateway nor the localhost listener serves. The gateway serves
+    /// its hostname on port 443 only, and the listener serves localhost and
+    /// the names a reverse proxy forwards to it.
+    fn needs_node(config: &DaemonConfig, origin: &url::Url) -> bool {
+        origin.host_str().is_some_and(|host| {
+            let gateway = config.ingress.private.dashboard_hostname.as_ref();
+            let mut proxied = config.server.allowed_hosts.iter();
+            let served = gateway.is_some_and(|name| origin.as_str() == format!("https://{name}/"))
+                || config.server.listener_port().is_some()
+                    && (host == "localhost" || proxied.any(|name| name.eq_ignore_ascii_case(host)));
+            !served && (host == "localhost" || host.ends_with(".ts.net"))
+        })
     }
 
     /// Applies the stored `address` to `config` where its configuration file

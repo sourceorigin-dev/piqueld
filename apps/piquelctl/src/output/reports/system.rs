@@ -53,7 +53,7 @@ report!(StatusReport<'_> as SystemStatus = status, self, out, {
         builder.render_human(out)?;
     }
     s.images.render_human(out)?;
-    if s.tailscale.enabled {
+    if s.tailscale.enabled || s.tailscale.turned_off() {
         s.tailscale.render_human(out)?;
     }
     if let Some(ingress) = self.ingress.filter(|ingress| ingress.enabled) {
@@ -559,6 +559,9 @@ report!(TunnelState, self, out, {
         ""
     };
     out.label("Public traffic", format_args!("{mode}{pinned}"))?;
+    if self.off {
+        out.label("Cloudflare Tunnel", "off (set by the configuration file)")?;
+    }
     if let Some(tunnel) = &self.tunnel {
         out.label("Tunnel ID", &tunnel.id)?;
         if let Some(owner) = &tunnel.owner {
@@ -697,6 +700,9 @@ report!(TailnetStatus, self, out, {
         if self.state == BackendState::Failed {
             return Ok(());
         }
+    }
+    if self.turned_off() {
+        return out.label("Tailnet node", &self.message);
     }
     if !self.enabled {
         return out.line("No tailnet node is connected.");

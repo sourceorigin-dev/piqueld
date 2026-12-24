@@ -203,6 +203,12 @@ Older builds that only read [container telemetry](telemetry.md) from
 container export off, set `containers = false` under `[telemetry]` in the
 older build's configuration. Otherwise it defaults to on.
 
+Older builds read `enabled = false` under `[tailscale]` and
+`[ingress.tunnel]` as unset, so they start a node or tunnel saved in
+Settings. To keep one off, forget it before rolling back:
+`piquelctl tailnet disconnect` for the node, or
+`piquelctl tunnel forget <id>` for the tunnel, once public traffic is off.
+
 Rollback is refused when the version you run took the newest backup before updating
 the database, which older versions can't read, and `piquelctl` names that
 backup. Then go forward instead with `piqueld update --version`, or restore

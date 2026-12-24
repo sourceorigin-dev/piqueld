@@ -207,7 +207,7 @@ pub(super) fn Tunnel() -> impl IntoView {
             </div></header>
             <div class="stack-sm">
                 {move || (!card.opened.get()).then(|| card.notice())}
-                {loaded(data, "Loading Cloudflare Tunnel…", move |state| card.body(state))}
+                {loaded(data, "Loading Cloudflare Tunnel…", move |state| card.body(&state))}
             </div>
             <Modal title="Connect Cloudflare Tunnel" opened={card.opened} busy={card.outcome.busy}
                 on_close={move |()| card.outcome.message.set(None)}>
@@ -296,12 +296,18 @@ impl Card {
     }
 
     /// Displays the connector or offers setup if public traffic can start.
-    fn body(self, state: TunnelState) -> AnyView {
+    fn body(self, state: &TunnelState) -> AnyView {
         let editable = self.manage.get();
         let blocked = state.public.pinned && !state.public.enabled;
-        let Some(tunnel) = state.tunnel else {
+        let off =
+            || Tone::Neutral.notice("The configuration file turns the Cloudflare Tunnel off.");
+        let Some(tunnel) = &state.tunnel else {
             if blocked {
-                return Tone::Neutral.notice("Public traffic is off in the configuration file.");
+                return Tone::Neutral.notice(if state.off {
+                    "Public traffic and the Cloudflare Tunnel are off in the configuration file."
+                } else {
+                    "Public traffic is off in the configuration file."
+                });
             }
             return view! {
                 <p class="hint">{if state.public.enabled {
@@ -309,31 +315,31 @@ impl Card {
                 } else {
                     "Public traffic is off."
                 }}</p>
-                {editable.then(|| view! {
-                    <div class="btn-group">
-                        <button class="btn btn-primary btn-sm" type="button" on:click={move |_| self.open()}>"Connect tunnel"</button>
-                    </div>
-                })}
+                {if state.off {
+                    Some(off())
+                } else {
+                    editable.then(|| view! {
+                        <div class="btn-group">
+                            <button class="btn btn-primary btn-sm" type="button" on:click={move |_| self.open()}>"Connect tunnel"</button>
+                        </div>
+                    }.into_any())
+                }}
             }.into_any();
         };
-        let details = status(&tunnel);
+        let details = status(tunnel);
         let actions = if tunnel.source == TunnelSource::Configured {
             view! {
                 {Tone::Neutral.notice("Tunnel credentials are set in the configuration file.")}
-                {state.overridden.map(|saved| self.overridden(saved.id, editable))}
+                {state.overridden.as_ref().map(|saved| self.overridden(saved.id.clone(), editable))}
             }
             .into_any()
         } else if editable {
-            self.actions(
-                &tunnel,
-                state.mode == PublicTraffic::Tunnel,
-                state.public.pinned,
-                blocked,
-            )
+            self.actions(state, tunnel, blocked)
         } else {
             ().into_any()
         };
-        view! { {details} {actions} }.into_any()
+        let explained = tunnel.selected || tunnel.source == TunnelSource::Missing;
+        view! { {details} {(state.off && !explained).then(off)} {actions} }.into_any()
     }
 
     /// The saved tunnel `id` the configuration file overrides, which an
@@ -354,8 +360,12 @@ impl Card {
         }
     }
 
-    /// Shows the available actions for the displayed tunnel.
-    fn actions(self, tunnel: &TunnelStatus, active: bool, pinned: bool, blocked: bool) -> AnyView {
+    /// Shows the available actions for `tunnel`, the one `state` displays:
+    /// none that connects one while `state` is off, or public traffic is
+    /// `blocked`.
+    fn actions(self, state: &TunnelState, tunnel: &TunnelStatus, blocked: bool) -> AnyView {
+        let active = state.mode == PublicTraffic::Tunnel;
+        let connectable = !blocked && !state.off;
         let id = tunnel.id.clone();
         let ports = id.clone();
         let forget = id.clone();
@@ -363,17 +373,17 @@ impl Card {
         let busy = move || self.outcome.busy.get();
         view! {
             <div class="btn-group">
-                {(!blocked && tunnel.source == TunnelSource::Missing).then(|| view! {
+                {(connectable && tunnel.source == TunnelSource::Missing).then(|| view! {
                     <button class="btn btn-sm btn-primary" type="button" disabled={busy}
                         on:click={move |_| self.open()}>"Replace tunnel"</button>
                 })}
-                {(!blocked && tunnel.source == TunnelSource::Stored && !tunnel.connected).then(|| view! {
+                {(connectable && tunnel.source == TunnelSource::Stored && !tunnel.connected).then(|| view! {
                     <button class="btn btn-sm" type="button" disabled={busy}
                         on:click={move |_| self.change(TunnelChange::Connect { id: id.clone() })}>
                         {if active { "Retry connection" } else { "Connect tunnel" }}
                     </button>
                 })}
-                {(active && !pinned).then(|| view! {
+                {(active && !state.public.pinned).then(|| view! {
                     <button class="btn btn-sm" type="button" disabled={busy} on:click={move |_| self.stop()}>"Turn off public traffic"</button>
                 })}
                 {(tunnel.selected && !blocked).then(|| view! {

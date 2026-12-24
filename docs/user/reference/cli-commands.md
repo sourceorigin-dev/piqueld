@@ -1767,7 +1767,7 @@ Commands:
 
 - [`piquelctl tailnet status`](#piquelctl-tailnet-status): Show how ready each Tailscale capability is and what to do next: the dashboard node, the apps node, Tailscale Services and tailnet-bound tokens. Needs `system:read` or `settings:manage`.
 - [`piquelctl tailnet connect`](#piquelctl-tailnet-connect): Connect piqueld to your tailnet, or rename its node, without a restart.
-- [`piquelctl tailnet disconnect`](#piquelctl-tailnet-disconnect): Disconnect the node and stop it.
+- [`piquelctl tailnet disconnect`](#piquelctl-tailnet-disconnect): Disconnect the node and stop it, or forget a saved one the configuration file turns off.
 - [`piquelctl tailnet services`](#piquelctl-tailnet-services): Configure the Tailscale OAuth client piqueld uses to create, approve and delete Tailscale Services for private `ts.net` routes.
 
 ## `piquelctl tailnet status`
@@ -1802,7 +1802,7 @@ Options:
 
 ## `piquelctl tailnet disconnect`
 
-Disconnect the node and stop it.
+Disconnect the node and stop it, or forget a saved one the configuration file turns off.
 
 Its login stays in the daemon's data directory, so connecting it again needs no new login. Refused while the configuration file's `[tailscale]` sets the node, or while the dashboard is in use at its address. Needs `settings:manage`.
 

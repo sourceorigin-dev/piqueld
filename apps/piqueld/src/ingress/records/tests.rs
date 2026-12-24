@@ -72,9 +72,7 @@ impl Harness {
             )
             .expect("the ingress builds with DNS")
             .with_private(&private_config())
-            .with_tunnel(&piqueld_config::TunnelConfig {
-                credentials: tunnel,
-            })
+            .with_tunnel(&tunnel.map_or_default(piqueld_config::TunnelConfig::Configured))
             .with_public_addresses(&[PUBLIC.parse().expect("the value parses")])
     }
 

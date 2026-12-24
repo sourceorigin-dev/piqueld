@@ -118,6 +118,17 @@ pub enum ApplicationError {
     /// change it.
     #[error("{0} are set in the configuration file, so the API can't change them")]
     IntegrationPinned(&'static str),
+    /// The configuration file turns this integration off, so the API can't
+    /// connect it.
+    #[error(
+        "The configuration file turns {integration} off. Remove {setting} = false from it and restart piqueld first."
+    )]
+    IntegrationOff {
+        /// The integration, such as `the tailnet node`.
+        integration: &'static str,
+        /// The setting that turns it off.
+        setting: &'static str,
+    },
     /// The tunnel change conflicts with the current public route mode.
     #[error("{0}")]
     TunnelConflict(&'static str),
@@ -217,12 +228,12 @@ pub enum ApplicationError {
     /// The dashboard can't move to the requested address.
     #[error("{0}")]
     DashboardMove(&'static str),
-    /// piqueld's settings no longer allow the address a rollback of the
-    /// pending dashboard move restores.
+    /// The next start would refuse the address a rollback of the pending
+    /// dashboard move restores.
     #[error(
-        "the dashboard move wasn't rolled back, because piqueld's settings don't allow the previous address"
+        "the dashboard move wasn't rolled back, because piqueld wouldn't start at the previous address"
     )]
-    RollbackAddress(#[source] piqueld_config::ConfigError),
+    RollbackAddress(#[source] Box<StartupError>),
     /// The chosen onboarding dashboard address is not ready yet.
     #[error("{0}")]
     SetupAddressNotReady(&'static str),
@@ -689,10 +700,9 @@ impl ApplicationService {
         }
         let recovery = recovery?;
         if recovery.disconnected_tunnel
-            && self.pinned_tunnel().is_none()
             && let Some(ingress) = &self.ingress
         {
-            Self::restore_tunnel(ingress, &self.store).await?;
+            Self::restore_tunnel(ingress, &self.store, self.tunnel_config()).await?;
         }
         self.restore_dns_providers().await;
         self.apply_tailnet_services().await;

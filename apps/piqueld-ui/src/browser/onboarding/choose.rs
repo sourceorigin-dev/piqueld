@@ -30,9 +30,11 @@ impl Wizard {
         );
         let tailnet = &status.tailnet;
         let connected = tailnet.enabled;
+        let turned_off = tailnet.turned_off();
         let tailscale = match &tailnet.url {
             Some(url) => format!("piqueld's tailnet node serves {url}."),
             None if connected => "Uses piqueld's tailnet node, which is connecting.".to_owned(),
+            None if turned_off => "The configuration file turns piqueld's tailnet node off. Remove tailscale.enabled = false from it and restart piqueld first.".to_owned(),
             None => "piqueld joins your tailnet as its own device and serves HTTPS. You approve it in Tailscale.".to_owned(),
         };
         let submit = move |_| {
@@ -96,7 +98,7 @@ impl Wizard {
                     )}
                 </div>
                 {move || match choice.get() {
-                    Some(Choice::Tailscale) if !connected => Some(view! {
+                    Some(Choice::Tailscale) if !connected && !turned_off => Some(view! {
                         <div class="onboarding-subsection">
                             {text_field("Node name", node)}
                             <p class="hint">

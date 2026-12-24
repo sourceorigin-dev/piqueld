@@ -56,7 +56,7 @@ impl Ingress {
             PublicTraffic::Tunnel => {
                 return check(
                     CheckState::Disabled,
-                    "public routes arrive through the Cloudflare Tunnel, which needs no host ports",
+                    "the Cloudflare Tunnel is selected for public routes, so the gateway opens no host ports",
                 );
             }
             PublicTraffic::Direct => {}

@@ -24,6 +24,15 @@ pub enum StartupError {
     /// The effective addresses conflict.
     #[error("{0}")]
     Addresses(#[from] piqueld_config::ConfigError),
+    /// The configuration file turns off the tailnet node, and nothing else
+    /// serves the dashboard at this address.
+    #[error(
+        "tailscale.enabled = false turns off the tailnet node, and piqueld can't confirm that anything else serves the dashboard at {0}: remove it from the configuration file until the dashboard has moved to another address, or set server.listen_mode = \"localhost\", with the address's hostname in server.allowed_hosts if your own reverse proxy serves it, even one that changes the Host header"
+    )]
+    DashboardNodeOff(String),
+    /// Whether a tailnet node has run here is unknown.
+    #[error("failed to look for the tailnet node's state")]
+    NodeState(#[source] std::io::Error),
     /// Ingress could not be configured.
     #[error("{0}")]
     Ingress(#[from] IngressError),

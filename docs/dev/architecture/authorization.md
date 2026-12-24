@@ -292,7 +292,7 @@ only the receivers of readable applications.
 
 A token may carry a `TailnetBinding`: a login name (containing `@`, up to 256
 bytes) or `tag:` followed by letters, digits and dashes. Creating one needs
-the daemon's tailnet node (`tailscale.enabled`) or a dashboard hostname
+the daemon's tailnet node, pinned or connected, or a dashboard hostname
 (`TokenPolicy::tailnet`), since it could never be used otherwise. For a bound
 token, `FreshTailnet::check` looks the connection's peer up afresh through the
 node's `tailscaled` (the apps node's, for the dashboard hostname) on every

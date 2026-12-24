@@ -127,7 +127,7 @@ impl CheckSettings {
     /// liveness probe with a trusted certificate. Reaching it from the
     /// daemon's host does not prove browsers elsewhere can, nor the reverse.
     /// `to_tailnet` is the next step toward signing in at the tailnet node's
-    /// address; `None` while the configuration file sets the address.
+    /// address, as [`ApplicationService::move_to_tailnet`] gives it.
     async fn public_url_check(&self, to_tailnet: Option<MoveToTailnet>) -> SystemCheck {
         let check =
             |status, message: String| SystemCheck::new(SystemCheckId::PublicUrl, status, message);
@@ -371,9 +371,10 @@ impl ApplicationService {
     }
 
     /// Reports the tailnet node's login and certificate from its latest
-    /// status. A node still starting is pending. A node that serves is ready
-    /// wherever people sign in: when that is another address, the message
-    /// names it, and the command of `to_tailnet`, if any.
+    /// status. A node still starting is pending, and one the configuration
+    /// file turns off disabled. A node that serves is ready wherever people
+    /// sign in: when that is another address, the message names it, and the
+    /// command of `to_tailnet`, if any.
     pub(super) fn tailnet_check(&self, to_tailnet: Option<MoveToTailnet>) -> SystemCheck {
         let status = self.tailnet_status();
         let check = |state, message: &str| SystemCheck::new(SystemCheckId::Tailnet, state, message);
@@ -384,6 +385,7 @@ impl ApplicationService {
             ..
         } = status;
         match (enabled, healthy, public_url_matches) {
+            _ if self.tailnet_off() => check(CheckState::Disabled, &status.message),
             (false, ..) => check(CheckState::Unconfigured, "no tailnet node is connected"),
             (true, false, _)
                 if status.state == BackendState::Failed && status.missing_program.is_some() =>
@@ -653,15 +655,18 @@ impl ApplicationService {
     }
 
     /// The next step toward signing in at the tailnet node's address; `None`
-    /// while the configuration file sets the dashboard's address.
+    /// while the configuration file sets the dashboard's address or, unless
+    /// a move is pending, turns the node off.
     pub(super) async fn move_to_tailnet(&self) -> Option<MoveToTailnet> {
         let node = self.tailnet_status();
         if self.addresses().public_url_pinned() {
             None
-        } else if matches!(self.auth_initialized().await, Ok(false)) {
-            Some(MoveToTailnet::Setup)
         } else if matches!(self.store.dashboard_move().await, Ok(Some(_))) {
             Some(MoveToTailnet::Pending)
+        } else if self.tailnet_off() {
+            None
+        } else if matches!(self.auth_initialized().await, Ok(false)) {
+            Some(MoveToTailnet::Setup)
         } else if node.healthy {
             Some(MoveToTailnet::Move)
         } else if node.enabled {
@@ -1150,7 +1155,8 @@ mod tests {
     }
 
     /// A node that serves is ready though people sign in elsewhere, and its
-    /// message names the move command unless the file sets the address.
+    /// message names the move command unless the file sets the address. A
+    /// node the file turns off has no command to connect it.
     #[tokio::test]
     async fn a_serving_node_is_ready_wherever_people_sign_in() {
         let directory = tempfile::tempdir().expect("the temp dir is created");
@@ -1175,6 +1181,8 @@ mod tests {
             assert_eq!(check.state, Some(CheckState::Ready), "{check:?}");
             assert!(check.message.contains(message), "{}", check.message);
         }
+        let off = service.with_tailnet(crate::tailnet::TailnetControl::off());
+        assert_eq!(off.move_to_tailnet().await, None);
     }
 
     /// Connects a GitHub App whose key GitHub would refuse, receiving pushes
