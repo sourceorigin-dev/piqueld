@@ -16,6 +16,7 @@ pub mod tailscale;
 mod telemetry;
 mod tunnel;
 pub mod unix_http;
+pub mod unix_socket;
 mod view;
 pub use build::BuildConfig;
 use credential::Resolution;

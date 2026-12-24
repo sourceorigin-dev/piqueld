@@ -2,6 +2,7 @@
 //! tailscaled's `LocalAPI`. Each request has a timeout and an
 //! 8 MiB response limit, so an unresponsive API cannot leave its caller
 //! waiting indefinitely.
+use crate::unix_socket::UnixSocket;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{Method, Request, StatusCode, body::Bytes};
 use hyper_util::rt::TokioIo;
@@ -11,7 +12,6 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-use tokio::net::UnixStream;
 
 /// The largest response body read.
 const RESPONSE_LIMIT: usize = 8 * 1024 * 1024;
@@ -151,12 +151,12 @@ impl UnixHttp {
         value: Option<&Value>,
     ) -> Result<(StatusCode, Vec<u8>), UnixHttpError> {
         tokio::time::timeout(self.timeout, async {
-            let stream = UnixStream::connect(&self.socket).await.map_err(|source| {
-                UnixHttpError::Connect {
+            let stream = async { UnixSocket::at(&self.socket)?.connect().await }
+                .await
+                .map_err(|source| UnixHttpError::Connect {
                     socket: self.socket.clone(),
                     source,
-                }
-            })?;
+                })?;
             let (mut sender, connection) =
                 hyper::client::conn::http1::handshake(TokioIo::new(stream)).await?;
             let mut drivers = tokio::task::JoinSet::new();

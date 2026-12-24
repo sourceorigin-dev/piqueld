@@ -12,11 +12,10 @@ use opentelemetry_proto::transform::{
 };
 use opentelemetry_sdk::{Resource, logs::SdkLogRecord, trace::SpanData};
 use parking_lot::Mutex;
-use piqueld_config::{Credential, Headers, OtlpEndpoint};
+use piqueld_config::{Credential, Headers, OtlpEndpoint, unix_socket::UnixSocket};
 use piqueld_core::EnvironmentId;
 use piqueld_core::wait;
 use piqueld_store::now_ms;
-use rustix::fs::{Mode, OFlags};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::time::Duration;
@@ -460,39 +459,17 @@ impl Destination {
     }
 }
 
-/// Connects to the Unix socket at `path`. A path longer than a socket
-/// address holds (108 bytes), as a deep `data_dir` makes receivers' sockets,
-/// is reached through a descriptor of its directory instead, as
-/// `/proc/self/fd/<descriptor>/<socket>`.
-///
-/// With `stale`, refused connections may remove the socket; see
-/// [`StaleSocket`]. Only receivers', in piqueld's own directories, are.
+/// Connects to the Unix socket at `path`. With `stale`, removes the socket
+/// once it is stale.
 async fn connect_unix(
     path: &std::path::Path,
     stale: Option<&StaleSocket>,
 ) -> std::io::Result<tokio::net::UnixStream> {
-    /// Bytes of `sun_path`, its terminating NUL included.
-    const SUN_PATH: usize = 108;
-    let (Some(directory), Some(socket)) = (path.parent(), path.file_name()) else {
-        return tokio::net::UnixStream::connect(path).await;
-    };
-    let directory = rustix::fs::open(
-        directory,
-        OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
-        Mode::empty(),
-    )?;
-    let short = std::path::Path::new("/proc/self/fd")
-        .join(std::os::fd::AsRawFd::as_raw_fd(&directory).to_string())
-        .join(socket);
-    let reachable = if path.as_os_str().len() < SUN_PATH {
-        path
-    } else {
-        &short
-    };
-    let connected = tokio::net::UnixStream::connect(reachable).await;
+    let socket = UnixSocket::at(path)?;
+    let connected = socket.connect().await;
     if let Some(stale) = stale {
         let refused = matches!(&connected, Err(error) if error.kind() == std::io::ErrorKind::ConnectionRefused);
-        stale.observe(&directory, socket, refused);
+        stale.observe(&socket, refused);
     }
     connected
 }
@@ -509,9 +486,10 @@ impl StaleSocket {
     /// How long a socket refuses connections before it counts as stale.
     const AFTER: Duration = Duration::from_secs(1);
 
-    /// Records whether a connection to `socket` in `directory` was
-    /// `refused`, removing the socket once it is stale.
-    fn observe(&self, directory: &impl std::os::fd::AsFd, socket: &std::ffi::OsStr, refused: bool) {
+    /// Records whether a connection to `socket` was `refused`, removing the
+    /// socket once it is stale.
+    fn observe(&self, socket: &UnixSocket, refused: bool) {
+        let (directory, socket) = (socket.directory(), socket.name());
         let mut since = self.0.lock();
         let inode = rustix::fs::statat(directory, socket, rustix::fs::AtFlags::SYMLINK_NOFOLLOW)
             .ok()
@@ -699,28 +677,6 @@ mod tests {
         stopped
             .expect("the worker stops")
             .expect("the worker joins");
-    }
-
-    /// A socket whose path exceeds `sun_path`, as deep data directories
-    /// make receivers', is still reached.
-    #[tokio::test]
-    async fn sockets_with_paths_too_long_for_an_address_connect() {
-        let root = tempfile::tempdir().expect("the temp dir is created");
-        let directory = root.path().join("d".repeat(120));
-        std::fs::create_dir(&directory).expect("create dir succeeds");
-        let socket = directory.join("otlp.sock");
-        tokio::net::UnixStream::connect(&socket)
-            .await
-            .expect_err("`tokio::net::UnixStream::connect` should be rejected");
-        let held = std::fs::File::open(&directory).expect("the directory opens");
-        let short = format!(
-            "/proc/self/fd/{}/otlp.sock",
-            std::os::fd::AsRawFd::as_raw_fd(&held)
-        );
-        let _listener = std::os::unix::net::UnixListener::bind(short).expect("the listener binds");
-        connect_unix(&socket, None)
-            .await
-            .expect("connect unix succeeds");
     }
 
     /// A receiver's socket that keeps refusing connections is removed, so

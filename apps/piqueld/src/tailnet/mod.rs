@@ -23,9 +23,14 @@ pub use programs::{MissingProgram, ProgramPath};
 pub use proxy::ProxyListener;
 pub use whois::{LookupTimedOut, TailnetLookup, Whois};
 
-use piqueld_config::tailscale::LocalApi;
+use piqueld_config::{tailscale::LocalApi, unix_socket::UnixSocket};
 use piqueld_core::api::TailnetStatus;
-use std::{convert::Infallible, path::PathBuf, process::Stdio, time::Duration};
+use std::{
+    convert::Infallible,
+    path::{Path, PathBuf},
+    process::Stdio,
+    time::Duration,
+};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, BufReader},
     process::Command,
@@ -79,6 +84,23 @@ impl Tailscaled {
         }
     }
 
+    /// A command that runs `program`, `tailscaled` or `tailscale`, on this
+    /// socket. When the socket's path is too long for a socket address, it
+    /// runs in the socket's directory, where relative paths then resolve.
+    fn command(&self, program: &str) -> Command {
+        let mut command = Command::new(program);
+        let path = self.api.socket();
+        let socket = match (path.parent(), path.file_name()) {
+            (Some(directory), Some(name)) if !UnixSocket::fits(path) => {
+                command.current_dir(directory);
+                Path::new(name)
+            }
+            _ => path,
+        };
+        command.arg(format!("--socket={}", socket.display()));
+        command
+    }
+
     /// Publishes the node's state on `status` every [`LOGIN_POLL`], with the
     /// URL that logs it in once `tailscaled` has one, until dropped.
     async fn report_login(&self, status: &watch::Sender<TailnetStatus>) -> Infallible {
@@ -121,13 +143,7 @@ impl Tailscaled {
     /// `up` may wait indefinitely for interactive approval.
     async fn run(&self, args: &[&str]) -> Result<Vec<u8>, CommandError> {
         let operation = args.first().copied().unwrap_or_default();
-        Self::run_command(
-            Command::new("tailscale")
-                .arg(format!("--socket={}", self.api.socket().display()))
-                .args(args),
-            operation,
-        )
-        .await
+        Self::run_command(self.command("tailscale").args(args), operation).await
     }
 
     /// Runs `command` to completion and returns its standard output; fails with `operation` in the

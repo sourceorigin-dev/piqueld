@@ -19,7 +19,7 @@ use std::{
 use tokio::{
     io::{AsyncBufReadExt, BufReader},
     net::{TcpListener, TcpStream},
-    process::{Child, Command},
+    process::Child,
     sync::watch,
     task::JoinHandle,
 };
@@ -296,8 +296,7 @@ impl Node {
                 source,
             })?;
         let tailscaled = Tailscaled::dedicated(config);
-        let Some(mut daemon) = Self::spawn(&dir, tailscaled.api.socket(), cancellation).await?
-        else {
+        let Some(mut daemon) = Self::spawn(&dir, &tailscaled, cancellation).await? else {
             return Ok(None);
         };
 
@@ -352,18 +351,19 @@ impl Node {
     /// Returns `Ok(None)` when `cancellation` fires before the socket opens.
     async fn spawn(
         dir: &Path,
-        socket: &Path,
+        tailscaled: &Tailscaled,
         cancellation: Option<&CancellationToken>,
     ) -> Result<Option<Child>, TailnetError> {
+        let socket = tailscaled.api.socket();
         piqueld_config::directories::remove_file(socket)
             .await
             .map_err(TailnetError::RemoveStaleSocket)?;
-        let mut daemon = Command::new("tailscaled")
+        let mut daemon = tailscaled
+            .command("tailscaled")
             .arg("--tun=userspace-networking")
             .arg("--port=0")
             .arg("--no-logs-no-support")
             .arg(format!("--statedir={}", dir.display()))
-            .arg(format!("--socket={}", socket.display()))
             .env("TS_LOGS_DIR", dir)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -610,6 +610,7 @@ impl Observation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::process::Command;
 
     #[tokio::test]
     async fn stalled_refresh_does_not_block_shutdown_or_child_exit() {
