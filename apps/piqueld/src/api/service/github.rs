@@ -82,23 +82,19 @@ impl ApplicationService {
     pub(super) fn note_github_delivery(&self, at_ms: i64, host: Option<&str>) {
         self.github_delivery_ms.fetch_max(at_ms, Ordering::Relaxed);
         if let (Some(host), Some(hostname)) = (host, &self.webhook_hostname)
-            && host.eq_ignore_ascii_case(hostname.as_str())
+            && (host.strip_suffix(":443").unwrap_or(host)).eq_ignore_ascii_case(hostname.as_str())
         {
-            self.note_github_target(true, at_ms);
+            self.note_github_target(true, at_ms - 1);
         }
     }
 
-    /// Notes whether the app delivers to the webhook hostname (`here`), as
-    /// seen at `at_ms`, in Unix milliseconds, unless it changed since. When it
-    /// does again after delivering to another URL, earlier deliveries and
-    /// answers no longer count.
-    fn note_github_target(&self, here: bool, at_ms: i64) {
-        if at_ms <= self.github_changed_ms.load(Ordering::Relaxed) {
-            return;
-        }
+    /// Notes whether the app delivers to the webhook hostname (`here`). When
+    /// it does again after delivering to another URL, deliveries and answers
+    /// up to `until_ms`, in Unix milliseconds, no longer count.
+    fn note_github_target(&self, here: bool, until_ms: i64) {
         if self.github_elsewhere.swap(!here, Ordering::Relaxed) && here {
             self.github_changed_ms
-                .fetch_max(at_ms - 1, Ordering::Relaxed);
+                .fetch_max(until_ms, Ordering::Relaxed);
         }
     }
 
@@ -166,7 +162,7 @@ impl ApplicationService {
     /// storage errors.
     pub async fn check_github_app(&self) -> Result<GithubCheck, ApplicationError> {
         let at_ms = piqueld_store::now_ms();
-        let result = self.ask_github(at_ms).await;
+        let result = self.ask_github().await;
         let mut observed = self.github_observed.lock().await;
         if observed.as_ref().is_none_or(|last| last.at_ms <= at_ms) {
             *observed = Some(GithubObservation {
@@ -202,7 +198,7 @@ impl ApplicationService {
             }
             return Some(last.answer.clone());
         }
-        let answer = tokio::time::timeout_at(deadline, self.ask_github(at_ms))
+        let answer = tokio::time::timeout_at(deadline, self.ask_github())
             .await
             .map_or_else(|_| late(), |result| GithubAnswer::from(&result));
         *observed = Some(GithubObservation {
@@ -212,13 +208,20 @@ impl ApplicationService {
         Some(answer)
     }
 
-    /// Asks GitHub about the connected app at `at_ms`, in Unix milliseconds,
-    /// leaving out a delivery it made before the app or its webhook last
-    /// changed, or in the same second when GitHub gives no finer time.
-    async fn ask_github(&self, at_ms: i64) -> Result<GithubCheck, ApplicationError> {
+    /// Asks GitHub about the connected app, leaving out a delivery it made
+    /// before the app or its webhook last changed, or in the same second
+    /// when GitHub gives no finer time. Notes where the app delivers, unless
+    /// that changed meanwhile.
+    async fn ask_github(&self) -> Result<GithubCheck, ApplicationError> {
+        let changed_ms = self.github_changed_ms.load(Ordering::Relaxed);
         let key = self.github_app_key().await?;
         let mut check = self.sources.github().check(&key).await?;
-        self.note_github_target(check.webhook_url == self.addresses().webhook_url(), at_ms);
+        if self.github_changed_ms.load(Ordering::Relaxed) == changed_ms {
+            self.note_github_target(
+                check.webhook_url == self.addresses().webhook_url(),
+                piqueld_store::now_ms(),
+            );
+        }
         let changed = UtcTime(self.github_changed_ms.load(Ordering::Relaxed)).rfc3339();
         check.latest_delivery = check
             .latest_delivery
