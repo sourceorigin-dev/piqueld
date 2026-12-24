@@ -7,7 +7,7 @@ use super::ui::{
     Icon, Modal, PageHeader, TabSet, Tone, confirm_if, empty, focus, guide, help, key_values,
     loaded, loading, prose,
 };
-use super::{ClientErrorExt, UserError, access::can, live_row};
+use super::{ClientErrorExt, UserError, access::can, dashboard_context, live_row};
 use crate::application::{Tab, named_tab};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -299,11 +299,14 @@ impl Daemon {
 }
 
 /// A card for each group of the settings only the configuration file
-/// changes, read once each time it is shown.
+/// changes, read each time it is shown and when an update or restart starts
+/// or ends.
 #[component]
 fn HostSettings() -> impl IntoView {
-    let data = LocalResource::new(|| async {
-        Client::browser().system_configuration().await.user_error()
+    let updating = dashboard_context().signals.updating;
+    let data = LocalResource::new(move || {
+        updating.track();
+        async { Client::browser().system_configuration().await.user_error() }
     });
     loaded(data, "Loading the host's settings…", |host| {
         let groups = host.groups.into_iter();
