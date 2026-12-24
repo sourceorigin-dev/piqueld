@@ -28,20 +28,23 @@ pub enum Delivery {
 }
 
 impl ApplicationService {
-    /// Verifies a delivery from the GitHub App, signed by `signature`, and,
-    /// when it is a `push`, as its `X-GitHub-Event` says, hints sync to list
-    /// the repository it names for every application reading it. Only the
-    /// repository's name is read from the body.
+    /// Verifies a delivery from the GitHub App to `host`, the request's `Host`
+    /// header, signed by `signature`, and, when it is a `push`, as its
+    /// `X-GitHub-Event` says, hints sync to list the repository it names for
+    /// every application reading it. Only the repository's name is read from
+    /// the body.
     ///
     /// # Errors
     /// Returns `Unauthorized` unless the signature verifies with the app's
     /// webhook secret, or `Unavailable` when it cannot be read.
     pub async fn receive_webhook(
         &self,
+        host: Option<&str>,
         signature: Option<&str>,
         push: bool,
         body: &[u8],
     ) -> Result<Delivery, WebhookError> {
+        let received_ms = piqueld_store::now_ms();
         let signature = signature
             .and_then(Signature::parse)
             .ok_or(WebhookError::Unauthorized)?;
@@ -57,7 +60,7 @@ impl ApplicationService {
             Some(event) if self.hint_sync(&event).await? => Delivery::Push,
             _ => Delivery::Ignored,
         };
-        self.note_github_delivery();
+        self.note_github_delivery(received_ms, host);
         Ok(delivery)
     }
 

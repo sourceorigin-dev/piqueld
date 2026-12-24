@@ -121,12 +121,13 @@ client. A node with a saved login keeps it.
 ### Choose where passkeys work
 
 Connecting a node while piqueld runs leaves the existing sign-in address
-unchanged. A working HTTPS address can therefore show a passkey warning.
-If you want to move sign-in, keep a signed-in CLI or host access, set
-[`auth.public_url`](../reference/configuration.md#authentication-origin)
-to the new origin and restart. Follow the
-[account recovery instructions](../accounts/recovery.md) to enroll a
-passkey for the new origin. Test it before giving up the old access path.
+unchanged. The node is ready, and the **Tailscale** card says that passkeys
+don't work at its address. To sign in there instead,
+[move the dashboard](moving-the-dashboard.md):
+
+```console
+piquelctl addresses move-dashboard --tailscale
+```
 
 ### Start the daemon with a dedicated node
 

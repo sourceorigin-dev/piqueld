@@ -193,7 +193,11 @@ Webhook delivery: The gateway serves it on ports 80 and 443: its DNS record must
 
 **Webhook delivery** says how deliveries reach piqueld now: through the
 gateway on ports 80 and 443, through the Cloudflare Tunnel, or, while public
-traffic is off, only through your own reverse proxy.
+traffic is off, only through your own reverse proxy. It doesn't prove that
+they arrive: the **Webhook hostname**
+[installation check](../reference/cli.md#installation-checks) is `ready`
+only once piqueld accepted one, `degraded` when GitHub's latest delivery
+didn't reach piqueld, and `pending` until then.
 
 `piquelctl github show` says whether piqueld accepted a delivery since it
 started, and `piquelctl github check` says where the app's webhook delivers
@@ -264,6 +268,9 @@ gateway, another reverse proxy can forward to it:
 - It runs as the daemon's user, `piqueld`, the only one that can open the
   socket.
 - It refuses request bodies over 1 MiB, like the gateway.
+- It passes on the request's `Host` header. Without it, after you correct the
+  app's webhook URL on GitHub, the **Webhook hostname** check may stay
+  `pending` until one more push.
 
 Without the gateway, piqueld doesn't
 manage the hostname's DNS records or certificate: you create the records, and

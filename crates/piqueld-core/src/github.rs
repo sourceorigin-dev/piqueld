@@ -1,8 +1,11 @@
 //! The GitHub App piqueld reads private repositories and receives pushes
 //! through: starting and finishing GitHub's app manifest flow, which creates
 //! it, the app once connected, and how ready its push delivery is.
-use crate::api::PublicTraffic;
+use crate::api::{
+    CheckAction, CheckState, PublicTraffic, SettingSource, SystemCheck, SystemCheckId,
+};
 use crate::names::validated_string;
+use crate::observability::UtcTime;
 use serde::{Deserialize, Serialize};
 use std::num::NonZeroU16;
 use utoipa::ToSchema;
@@ -187,7 +190,7 @@ pub struct GithubStatus {
     /// Where the app comes from: `configured` while the daemon's
     /// configuration file sets it, which only the file changes.
     #[serde(default)]
-    pub source: crate::api::SettingSource,
+    pub source: SettingSource,
     /// Whether an app connected through the API is kept, unused, while the
     /// configuration file sets another. It is used again once the file no
     /// longer sets one, and disconnecting deletes it.
@@ -217,6 +220,128 @@ impl GithubStatus {
                 (true, Some(_), None) => GithubPush::Waiting,
                 (true, Some(_), Some(at_ms)) => GithubPush::Receiving(at_ms),
             },
+        )
+    }
+
+    /// The installation check of the GitHub App, from piqueld's side and,
+    /// once asked, GitHub's `check`: unconfigured without an app, degraded
+    /// by a failure either side knows, pending until a delivery confirms
+    /// push delivery, and ready when it did or the app gives repository
+    /// access only.
+    #[must_use]
+    pub fn readiness(&self, check: Option<&GithubCheck>) -> SystemCheck {
+        let verdict =
+            |state, message: String| SystemCheck::new(SystemCheckId::GithubApp, state, message);
+        let Some(app) = &self.app else {
+            return verdict(
+                CheckState::Unconfigured,
+                "no GitHub App is connected, so piqueld reads private GitHub repositories only over SSH".to_owned(),
+            )
+            .next_step(
+                "Connect one with `piquelctl github connect`, or on the GitHub card in Settings.",
+            );
+        };
+        if let Some(problem) = check.and_then(|check| self.problem(app, check)) {
+            return problem;
+        }
+        let push = self.push().unwrap_or(GithubPush::Off);
+        let found = format!("{}: {}", app.name, push.summary());
+        match push {
+            GithubPush::Off | GithubPush::Receiving(_) => verdict(CheckState::Ready, found),
+            GithubPush::NoHostname => verdict(CheckState::Degraded, found)
+                .next_step(if self.source == SettingSource::Configured {
+                    "Set a webhook hostname with `piquelctl addresses set-webhook`, or remove `github.app.webhook_secret_file` and restart piqueld."
+                } else {
+                    "Set a webhook hostname with `piquelctl addresses set-webhook`, or turn push delivery off with `piquelctl github webhook disable`."
+                })
+                .action(CheckAction::configure("ingress.webhook_hostname")),
+            GithubPush::Waiting
+                if check
+                    .and_then(|check| check.delivery_to(self))
+                    .is_some_and(GithubDelivery::accepted) =>
+            {
+                verdict(
+                    CheckState::Ready,
+                    format!("{}: piqueld accepted GitHub's latest delivery.", app.name),
+                )
+            }
+            GithubPush::Waiting => verdict(CheckState::Pending, found)
+                .next_step("Run `piquelctl github check` to see what GitHub reports.")
+                .action(CheckAction::command("piquelctl github check")),
+        }
+    }
+
+    /// What `check` says keeps `app` from reading repositories, or from
+    /// delivering its pushes to the webhook hostname; `None` when nothing.
+    fn problem(&self, app: &GithubApp, check: &GithubCheck) -> Option<SystemCheck> {
+        let degraded = |message: String, next: String| {
+            Some(
+                SystemCheck::new(
+                    SystemCheckId::GithubApp,
+                    CheckState::Degraded,
+                    format!("{}: {message}", app.name),
+                )
+                .next_step(next),
+            )
+        };
+        if check.installations.is_empty() {
+            return degraded(
+                "it isn't installed on any account, so it reads no private repository".to_owned(),
+                format!("Choose its repositories at {}.", app.install_url()),
+            );
+        }
+        if check.installations.iter().all(|on| on.suspended) {
+            return degraded(
+                "every account it is installed on suspended it, so it reads no private repository"
+                    .to_owned(),
+                "Unsuspend it under GitHub Apps in the account's settings on GitHub.".to_owned(),
+            );
+        }
+        let expected = self.webhook_url.as_ref().filter(|_| app.webhook)?;
+        if !check.webhook_matches(self) {
+            let found = if check.webhook_url.is_some() {
+                format!("GitHub delivers its pushes to another URL than {expected}")
+            } else {
+                "GitHub has no webhook URL for it".to_owned()
+            };
+            return if self.source == SettingSource::Configured {
+                degraded(
+                    found,
+                    format!(
+                        "Set the webhook URL to {expected} at {}.",
+                        app.settings_url()
+                    ),
+                )
+            } else {
+                degraded(
+                    found,
+                    "Select Update webhook on the GitHub card, or run `piquelctl github webhook enable`.".to_owned(),
+                )
+                .map(|check| {
+                    check.action(CheckAction::command("piquelctl github webhook enable"))
+                })
+            };
+        }
+        if let Some(delivery) = &check.latest_delivery
+            && let Some(hint) = delivery.hint(self.source)
+        {
+            return degraded(delivery.failure(), format!("{hint}."));
+        }
+        let unsubscribed: Vec<_> = check
+            .installations
+            .iter()
+            .filter(|on| !on.push && !on.suspended)
+            .map(|on| on.account.as_str())
+            .collect();
+        if unsubscribed.is_empty() {
+            return None;
+        }
+        degraded(
+            format!("GitHub sends no push events to {}", unsubscribed.join(", ")),
+            format!(
+                "Select Active under Webhook and Push under Subscribe to events at {}.",
+                app.settings_url()
+            ),
         )
     }
 }
@@ -273,7 +398,7 @@ pub struct GithubCheck {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub webhook_url: Option<String>,
     /// GitHub's latest attempt at delivering to the webhook; absent when it
-    /// made none it still lists.
+    /// lists none since piqueld last changed the webhook.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub latest_delivery: Option<GithubDelivery>,
 }
@@ -287,7 +412,7 @@ impl GithubCheck {
         let configured = status
             .app
             .as_ref()
-            .filter(|_| status.source == crate::api::SettingSource::Configured);
+            .filter(|_| status.source == SettingSource::Configured);
         if self.configured_app.as_ref() != configured {
             return Err(
                 "The GitHub App changed during the check. Refresh its status and check again.",
@@ -301,6 +426,25 @@ impl GithubCheck {
     #[must_use]
     pub fn webhook_matches(&self, status: &GithubStatus) -> bool {
         status.webhook_url.is_some() && self.webhook_url == status.webhook_url
+    }
+
+    /// Leaves out the latest delivery when GitHub made it up to `until_ms`,
+    /// in Unix milliseconds, or in the same second when GitHub gives no finer
+    /// time.
+    pub fn forget_delivery_until(&mut self, until_ms: i64) {
+        let until = UtcTime(until_ms).rfc3339();
+        self.latest_delivery
+            .take_if(|delivery| delivery.delivered_at.trim_end_matches('Z') <= until.as_str());
+    }
+
+    /// GitHub's latest delivery, when `status`'s app receives pushes and its
+    /// webhook delivers to `status`'s webhook URL.
+    #[must_use]
+    pub fn delivery_to(&self, status: &GithubStatus) -> Option<&GithubDelivery> {
+        self.latest_delivery
+            .as_ref()
+            .filter(|_| status.app.as_ref().is_some_and(|app| app.webhook))
+            .filter(|_| self.webhook_matches(status))
     }
 }
 
@@ -335,22 +479,45 @@ pub struct GithubDelivery {
 }
 
 impl GithubDelivery {
-    /// Whether piqueld accepted it: GitHub reported a success status.
+    /// Whether it was answered with a success status, by piqueld or another
+    /// server.
     #[must_use]
     pub const fn succeeded(&self) -> bool {
         matches!(self.status_code, 200..=299)
     }
 
+    /// Whether piqueld's receiver took it, which it answers with `204`.
+    #[must_use]
+    pub const fn accepted(&self) -> bool {
+        self.status_code == 204
+    }
+
+    /// Whether it failed before piqueld's receiver answered: GitHub got no
+    /// answer, or one piqueld never sends.
+    #[must_use]
+    pub const fn lost(&self) -> bool {
+        !self.succeeded() && !matches!(self.status_code, 401 | 408 | 413 | 503)
+    }
+
+    /// The failed delivery as a clause, without a final full stop.
+    #[must_use]
+    pub fn failure(&self) -> String {
+        format!(
+            "GitHub couldn't deliver {} at {}: {} {}",
+            self.event, self.delivered_at, self.status_code, self.status
+        )
+    }
+
     /// What to check after a failed delivery for an app from `source`,
     /// without a final full stop. Returns `None` on success.
     #[must_use]
-    pub fn hint(&self, source: crate::api::SettingSource) -> Option<&'static str> {
+    pub fn hint(&self, source: SettingSource) -> Option<&'static str> {
         Some(match self.status_code {
             200..=299 => return None,
             _ if self.status_code == 0 || self.status.contains("failed to connect") => {
                 "GitHub got no answer: check the webhook hostname's DNS record and what serves it, with `piquelctl addresses status`"
             }
-            401 if source == crate::api::SettingSource::Configured => {
+            401 if source == SettingSource::Configured => {
                 "piqueld refused the signature. Check that the app's webhook secret matches github.app.webhook_secret_file and restart piqueld after changing the file"
             }
             401 => {
@@ -407,5 +574,63 @@ impl<'a> GithubRepository<'a> {
     #[must_use]
     pub fn key(&self) -> String {
         format!("{}/{}", self.owner, self.name).to_ascii_lowercase()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// GitHub's answer turns a locally ready app into a failure it can see,
+    /// and confirms push delivery only with piqueld's own 204 at piqueld's
+    /// webhook URL. An app for repository access alone ignores the webhook.
+    #[test]
+    fn readiness_follows_what_github_reports() {
+        let url = "https://hooks.example.com/hooks/github";
+        let check = |webhook_url: &str, status_code| GithubCheck {
+            installations: vec![GithubInstallation {
+                account: "example".into(),
+                all_repositories: true,
+                push: true,
+                suspended: false,
+            }],
+            webhook_url: Some(webhook_url.into()),
+            latest_delivery: Some(GithubDelivery {
+                delivered_at: "2026-12-15T10:00:00Z".into(),
+                event: "push".into(),
+                status_code,
+                status: "answered".into(),
+            }),
+            ..GithubCheck::default()
+        };
+        let uninstalled = GithubCheck::default();
+        let elsewhere = check("https://old.example.com/hooks/github", 204);
+        for (webhook, check, state) in [
+            (false, None, CheckState::Ready),
+            (false, Some(&check(url, 502)), CheckState::Ready),
+            (false, Some(&uninstalled), CheckState::Degraded),
+            (true, None, CheckState::Pending),
+            (true, Some(&check(url, 204)), CheckState::Ready),
+            (true, Some(&check(url, 200)), CheckState::Pending),
+            (true, Some(&check(url, 401)), CheckState::Degraded),
+            (true, Some(&elsewhere), CheckState::Degraded),
+        ] {
+            let status = GithubStatus {
+                app: Some(GithubApp {
+                    id: 7,
+                    slug: "piqueld-test".into(),
+                    name: "piqueld-test".into(),
+                    owner: GithubLogin::parse("example").expect("the login parses"),
+                    organization: false,
+                    webhook,
+                    connected_at_ms: 0,
+                }),
+                webhook_url: Some(url.into()),
+                public_traffic: Some(PublicTraffic::Direct),
+                ..GithubStatus::default()
+            };
+            let found = status.readiness(check);
+            assert_eq!(found.state, Some(state), "{webhook} {check:?}: {found:?}");
+        }
     }
 }

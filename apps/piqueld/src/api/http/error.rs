@@ -1060,7 +1060,11 @@ impl From<crate::github::GithubError> for ApiError {
                 log_error!(WARN, error, "GitHub request failed");
                 Self::new(
                     StatusCode::BAD_GATEWAY,
-                    ApiErrorCode::GithubUnavailable,
+                    if error.refused() {
+                        ApiErrorCode::GithubRefused
+                    } else {
+                        ApiErrorCode::GithubUnavailable
+                    },
                     piqueld_core::ErrorChain::chain(&error),
                 )
             }

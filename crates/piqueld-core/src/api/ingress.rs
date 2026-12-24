@@ -105,7 +105,9 @@ pub struct PrivateIngressStatus {
     pub enabled: bool,
     /// The node is logged in and the gateway serves the private listener.
     pub healthy: bool,
-    /// Tailscale backend state of the node, such as `Running` or `NeedsLogin`.
+    /// Tailscale backend state of the node, such as `Running` or `NeedsLogin`,
+    /// or `Failed` once the gateway or the node has been down for a minute
+    /// without waiting for a person.
     pub state: String,
     /// The node's fully qualified `MagicDNS` name.
     pub dns_name: Option<String>,
@@ -224,6 +226,12 @@ impl PublicIngressStatus {
 }
 
 impl PrivateIngressStatus {
+    /// Whether the listener has been down too long to still be starting.
+    #[must_use]
+    pub fn failed(&self) -> bool {
+        BackendState::from(self.state.clone()) == BackendState::Failed
+    }
+
     /// The node's tailnet domain, such as `tail1234.ts.net`, the parent of
     /// its `MagicDNS` name, once it has one.
     #[must_use]

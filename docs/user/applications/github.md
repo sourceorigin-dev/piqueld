@@ -131,15 +131,23 @@ The link opens the **Connect GitHub** dialog with the organization and
 piqueld reports three things separately: which repositories the app reads,
 whether its webhook points at piqueld, and whether deliveries arrive.
 
-The **GitHub** card shows the app and its owner, then a row for each:
+The badge on the **GitHub** card sums them up, as the
+[installation checks](../reference/cli.md#installation-checks) do:
+**Connected**, **Waiting for a push** until a delivery arrives, **Needs
+attention** when something below failed, or **Unconfirmed** while GitHub
+can't be asked. The card then shows the app and its owner, and a row for
+each:
 
 - **Repository access**: the accounts GitHub says the app is installed on,
   and whether it reads all of their repositories or selected ones.
 - **Push delivery**: how far it got from piqueld's side, as below, and what
   to do next. It also says when GitHub delivers to another URL than
   piqueld's, or sends an installation no push events.
-- **Latest delivery**: GitHub's latest attempt and how piqueld answered it,
-  and when piqueld last accepted one.
+- **Latest delivery**: GitHub's latest attempt since the webhook changed, how it
+  was answered, and when piqueld last accepted one.
+  After you correct the webhook URL on GitHub yourself, it leaves out attempts
+  from before piqueld sees the new URL, even one that failed: check again, then
+  push once more.
 
 With `piquelctl`, `github show` says how far push delivery got from
 piqueld's side, and the next step:
@@ -345,8 +353,8 @@ If you no longer use the app anywhere, open its settings on GitHub at the addres
   account's or organization's **Developer settings**, then connect again.
 - **Connecting fails with `github_app_connected`.** An app is already
   connected. Disconnect it first.
-- **Connecting fails with `github_unavailable`.** piqueld couldn't reach
-  GitHub, or GitHub refused the code, which works once. The error says which.
+- **Connecting fails with `github_unavailable` or `github_refused`.** piqueld
+  couldn't reach GitHub, or GitHub refused the code, which works once.
   Delete the app GitHub created, then connect again.
 - **`piquelctl github connect` waits, and the browser can't open
   `127.0.0.1`.** The browser runs on another machine than `piquelctl`.

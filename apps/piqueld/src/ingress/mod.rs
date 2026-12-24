@@ -600,10 +600,14 @@ impl Ingress {
         Ok(self)
     }
 
-    /// Latest bounded background health snapshot; this never waits for Docker.
+    /// Latest bounded background health snapshot, with the private listener
+    /// `Failed` once it has been down too long; this never waits for Docker.
     pub async fn status(&self) -> IngressStatus {
         let mut status = self.health.read().await.clone();
         status.private.services_api = self.tailnet_services_status();
+        if status.private.enabled && self.node.failed() {
+            status.private.state = piqueld_core::tailnet::BackendState::Failed.to_string();
+        }
         status
     }
 
@@ -862,6 +866,7 @@ impl Ingress {
             source: Box::new(source),
         });
         let private = self.private_status(gateway, &accepted).await;
+        self.node.observe(&private);
         let public = self.public_status().await;
         let disconnected = matches!(
             public,

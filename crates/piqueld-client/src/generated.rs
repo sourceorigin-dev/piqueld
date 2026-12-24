@@ -10928,9 +10928,10 @@ impl Client {
     Exchanges the code GitHub returned to the dashboard for the app's
     credentials, which are encrypted with the secret master key. Fails with
     400 `github_flow_unknown` for a flow this daemon didn't start in the last
-    hour or already finished, and 502 `github_unavailable` when GitHub
-    refuses the code or can't be reached. Returns 409 `integration_pinned`
-    while the configuration file sets the app.
+    hour or already finished, 502 `github_refused` when GitHub refuses the
+    code, and 502 `github_unavailable` when it can't be reached or turns the
+    request away for now. Returns 409 `integration_pinned` while the
+    configuration file sets the app.
 
     Sends a `POST` request to `/api/v1/github/app`
 
@@ -11118,13 +11119,12 @@ impl Client {
 
     Points the app's webhook on GitHub at the webhook hostname, with a new
     secret piqueld stores, keeping the app and its installations; run it
-    again after the hostname changes. `activate` says whether the webhook
-    must still be made **Active** and subscribed to **Push** in the app's
-    settings on GitHub, which GitHub's API can't do. Fails with 404 without
-    an app, 409 `integration_pinned` while the configuration file sets it,
-    409 `github_webhook_hostname_missing` without a webhook hostname,
-    409 `setup_restarting` while a restart applies a changed hostname, and
-    502 `github_unavailable` when GitHub refuses, which changes nothing.
+    again after the hostname changes, or after 502 `github_unavailable`, when
+    GitHub may have changed already. `activate` says whether the webhook must
+    still be made **Active** and subscribed to **Push** on GitHub, which its
+    API can't do. Fails with 404 without an app, 502 `github_refused`, which
+    changes nothing, or 409: `integration_pinned` while the file sets the app,
+    `github_webhook_hostname_missing`, or `setup_restarting` while restarting.
 
     Sends a `PUT` request to `/api/v1/github/app/webhook`
 
@@ -11239,7 +11239,8 @@ impl Client {
     Needs `system:read` or `settings:manage`. Reads, as the app, the accounts
     it is installed on, the URL its webhook delivers to, and GitHub's latest
     delivery attempt. Fails with 404 without an app, and 502
-    `github_unavailable` when GitHub can't be reached, refuses, or reports
+    `github_unavailable` when GitHub can't be reached or turns the request
+    away for now, or `github_refused` when it refuses the app's key or reports
     a different app or owner from the configuration file.
 
     Sends a `GET` request to `/api/v1/github/check`

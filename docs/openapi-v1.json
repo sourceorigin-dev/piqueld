@@ -920,6 +920,7 @@
           "github_flow_unknown",
           "github_start_failed",
           "github_unavailable",
+          "github_refused",
           "github_webhook_hostname_missing",
           "configuration_unavailable",
           "server_busy",
@@ -6929,7 +6930,7 @@
                         "$ref": "#/components/schemas/GithubDelivery"
                       }
                     ],
-                    "description": "GitHub's latest attempt at delivering to the webhook; absent when it\nmade none it still lists."
+                    "description": "GitHub's latest attempt at delivering to the webhook; absent when it\nlists none since piqueld last changed the webhook."
                   },
                   {
                     "enum": [
@@ -12298,7 +12299,7 @@
                     "$ref": "#/components/schemas/GithubDelivery"
                   }
                 ],
-                "description": "GitHub's latest attempt at delivering to the webhook; absent when it\nmade none it still lists."
+                "description": "GitHub's latest attempt at delivering to the webhook; absent when it\nlists none since piqueld last changed the webhook."
               },
               {
                 "enum": [
@@ -15178,7 +15179,7 @@
             ]
           },
           "state": {
-            "description": "Tailscale backend state of the node, such as `Running` or `NeedsLogin`.",
+            "description": "Tailscale backend state of the node, such as `Running` or `NeedsLogin`,\nor `Failed` once the gateway or the node has been down for a minute\nwithout waiting for a person.",
             "type": "string"
           }
         },
@@ -39687,7 +39688,7 @@
         "x-piqueld-access": "settings:manage"
       },
       "post": {
-        "description": "Exchanges the code GitHub returned to the dashboard for the app's\ncredentials, which are encrypted with the secret master key. Fails with\n400 `github_flow_unknown` for a flow this daemon didn't start in the last\nhour or already finished, and 502 `github_unavailable` when GitHub\nrefuses the code or can't be reached. Returns 409 `integration_pinned`\nwhile the configuration file sets the app.",
+        "description": "Exchanges the code GitHub returned to the dashboard for the app's\ncredentials, which are encrypted with the secret master key. Fails with\n400 `github_flow_unknown` for a flow this daemon didn't start in the last\nhour or already finished, 502 `github_refused` when GitHub refuses the\ncode, and 502 `github_unavailable` when it can't be reached or turns the\nrequest away for now. Returns 409 `integration_pinned` while the\nconfiguration file sets the app.",
         "operationId": "connectGithubApp",
         "requestBody": {
           "content": {
@@ -39945,7 +39946,7 @@
         "x-piqueld-access": "settings:manage"
       },
       "put": {
-        "description": "Points the app's webhook on GitHub at the webhook hostname, with a new\nsecret piqueld stores, keeping the app and its installations; run it\nagain after the hostname changes. `activate` says whether the webhook\nmust still be made **Active** and subscribed to **Push** in the app's\nsettings on GitHub, which GitHub's API can't do. Fails with 404 without\nan app, 409 `integration_pinned` while the configuration file sets it,\n409 `github_webhook_hostname_missing` without a webhook hostname,\n409 `setup_restarting` while a restart applies a changed hostname, and\n502 `github_unavailable` when GitHub refuses, which changes nothing.",
+        "description": "Points the app's webhook on GitHub at the webhook hostname, with a new\nsecret piqueld stores, keeping the app and its installations; run it\nagain after the hostname changes, or after 502 `github_unavailable`, when\nGitHub may have changed already. `activate` says whether the webhook must\nstill be made **Active** and subscribed to **Push** on GitHub, which its\nAPI can't do. Fails with 404 without an app, 502 `github_refused`, which\nchanges nothing, or 409: `integration_pinned` while the file sets the app,\n`github_webhook_hostname_missing`, or `setup_restarting` while restarting.",
         "operationId": "enableGithubWebhook",
         "responses": {
           "200": {
@@ -40015,7 +40016,7 @@
     },
     "/api/v1/github/check": {
       "get": {
-        "description": "Needs `system:read` or `settings:manage`. Reads, as the app, the accounts\nit is installed on, the URL its webhook delivers to, and GitHub's latest\ndelivery attempt. Fails with 404 without an app, and 502\n`github_unavailable` when GitHub can't be reached, refuses, or reports\na different app or owner from the configuration file.",
+        "description": "Needs `system:read` or `settings:manage`. Reads, as the app, the accounts\nit is installed on, the URL its webhook delivers to, and GitHub's latest\ndelivery attempt. Fails with 404 without an app, and 502\n`github_unavailable` when GitHub can't be reached or turns the request\naway for now, or `github_refused` when it refuses the app's key or reports\na different app or owner from the configuration file.",
         "operationId": "checkGithubApp",
         "responses": {
           "200": {

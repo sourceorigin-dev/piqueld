@@ -587,24 +587,20 @@ impl Observation {
         if self.certificate_error {
             problems.push("certificate refresh failed; see daemon logs".into());
         }
-        let healthy = problems.is_empty();
-        if !public_url_matches {
-            problems.push(format!(
-                "auth.public_url is not {url}, so passkeys do not work on this origin"
-            ));
-        }
         TailnetStatus {
             enabled: true,
-            healthy,
+            healthy: problems.is_empty(),
             state,
             dns_name: Some(dns_name.to_owned()),
             url: Some(url.to_owned()),
             certificate_expires_at_ms: Some(self.expires_at_ms),
             public_url_matches,
-            message: if problems.is_empty() {
-                format!("Serving HTTPS at {url}")
-            } else {
-                problems.join("; ")
+            message: match (problems.is_empty(), public_url_matches) {
+                (true, true) => format!("Serving HTTPS at {url}"),
+                (true, false) => format!(
+                    "Serving HTTPS at {url}. The dashboard's address is another one, so passkeys don't work here"
+                ),
+                (false, _) => problems.join("; "),
             },
             ..TailnetStatus::default()
         }

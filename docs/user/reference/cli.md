@@ -787,14 +787,14 @@ installation (`GET /api/v1/system/checks`, which needs `system:read`):
 | Check | Ready when |
 | --- | --- |
 | Public URL | `auth.public_url` is HTTPS and its `/health` answers piqueld's liveness response from the daemon's host with a trusted certificate |
-| Tailnet node | The daemon's node is logged in, holds a valid certificate, and serves `auth.public_url` |
+| Tailnet node | The daemon's node is logged in and holds a valid certificate. People may sign in at another address: the message names it, and the command that moves sign-in to the node, or how to finish a pending move, unless the configuration file sets the address |
 | Docker Engine | Docker answers; with public or private traffic on, it is Engine 28+ with API 1.48+ |
 | Ports 80/443 | With public traffic on ports 80 and 443, they are held by the running managed Caddy gateway, or nothing on the host listens on them |
-| Ingress | The managed gateway serves routes, in tunnel mode the tunnel is connected, and the private listener is as Settings has it. `unconfigured` while `ingress.public` and `ingress.private` are unset, `disabled` once either is set off and neither is on, `pending` while a change to a listener or the tunnel applies, `degraded` when the gateway, the tunnel (including one still connecting) or the private listener fails, including a gateway that did not stop |
+| Ingress | The managed gateway serves routes, in tunnel mode the tunnel is connected, and the private listener is as Settings has it. `unconfigured` while `ingress.public` and `ingress.private` are unset, `disabled` once either is set off and neither is on, `pending` while the gateway or the apps node starts, or a change to a listener or the tunnel applies, `degraded` when the gateway or the tunnel (including one still connecting) fails, a gateway did not stop, or the private listener waits for someone to log its node in or approve it, has been down for a minute, or did not stop |
 | DNS providers | Every DNS provider answered its latest zone discovery with its zones; `pending` while saved providers wait for Docker Swarm or one has no zone yet, `degraded` when saved providers can't be read at startup, `unconfigured` without a provider. A failed certificate shows on its route instead |
 | Certificates | The [ACME account](../networking/wildcards.md#choose-the-certificate-authority) has a contact email and none of its DNS-01 certificates failed its latest order or renewal; `degraded` while one has, `unconfigured` without an email, `disabled` while public and private traffic are off, while the configuration file pins no email, or without managed ingress |
-| GitHub App | A [GitHub App](../applications/github.md) is connected, and receives the pushes it reports, or gives repository access only; `pending` until the first delivery arrives, `degraded` while it reports pushes and no webhook hostname receives them, `unconfigured` without an app |
-| Webhook hostname | A [webhook hostname](../networking/webhooks.md) is set; the message says what serves it. `unconfigured` without one |
+| GitHub App | GitHub confirms the [GitHub App](../applications/github.md) is installed, and its pushes arrive, or it gives repository access only; `pending` until a delivery arrives or while GitHub can't be asked, `degraded` when GitHub refuses the app, no account has it installed and active, its webhook points elsewhere, its latest delivery failed, or no webhook hostname receives its pushes, `unconfigured` without an app |
+| Webhook hostname | piqueld accepted a delivery on the [webhook hostname](../networking/webhooks.md); `pending` until one arrives, such as behind your own reverse proxy, with an app that gives repository access only, or while the app delivers to another URL, `degraded` while the gateway or tunnel that serves it fails or GitHub's latest delivery didn't reach piqueld, `unconfigured` without one |
 | Build machine | BuildKit and the registry passed the latest check. Before the first check the state is `pending`. If a check fails or Buildx cannot register a saved machine, the state is `blocked` with `build.unavailable = "fail"` or `degraded` with `"local"`. If Buildx cannot register a machine pinned in the configuration file, the daemon fails to start and `doctor` cannot report a state. It is `unconfigured` when no machine is configured or saved |
 | Telemetry export | The active collector accepted the last export; `pending` until it does, and while a later export has failed for less than a minute; `degraded` after a minute of failures or if the saved collector cannot load; `unconfigured` without an endpoint. Environments that receive telemetry aren't checked |
 | Secret key | `secrets.key` is a private file matching the stored verifier, or not needed yet |
@@ -823,10 +823,13 @@ in Docker. An older daemon sends neither `state` nor `action`, and `doctor`
 then prints the status. `doctor` exits 6 when any check fails; warnings keep
 exit 0. Checks never change the installation.
 
+The two GitHub checks reuse GitHub's last answer for a minute. To ask again at
+once, run `piquelctl github check` or open the **GitHub** card in Settings.
+
 The API lists the host's checks under `checks` and the optional features'
-checks (Ingress, DNS providers, Build machine and Telemetry export) under
-`features`, which older `piquelctl` releases ignore; `doctor` prints and
-returns them as one `checks` list. `doctor` makes a single request bounded by
+checks (Ingress, DNS providers, Certificates, GitHub App, Webhook hostname,
+Build machine and Telemetry export) under `features`, which older `piquelctl`
+releases ignore; `doctor` prints and returns them as one `checks` list. `doctor` makes a single request bounded by
 `--timeout`; when it fails, the connection is still reported, with `checks`
 null in JSON, before the error.
 

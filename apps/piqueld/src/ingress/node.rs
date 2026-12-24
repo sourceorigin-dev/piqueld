@@ -65,7 +65,14 @@ pub(super) struct Node {
     login_url: parking_lot::Mutex<Option<String>>,
     /// Stable Tailscale device ID reported by `LocalAPI` status once logged in.
     device_id: parking_lot::RwLock<Option<String>>,
+    /// When the private listener was first seen down without waiting for a
+    /// person (see [`Self::observe`]); `None` while it isn't.
+    down_since: parking_lot::Mutex<Option<tokio::time::Instant>>,
 }
+
+/// How long the gateway and the node may take to come up, over several
+/// gateway passes, before the private listener has failed.
+const START_GRACE: std::time::Duration = std::time::Duration::from_mins(1);
 
 impl Node {
     /// The node for `[ingress.private]`.
@@ -80,6 +87,7 @@ impl Node {
             ),
             login_url: parking_lot::Mutex::new(None),
             device_id: parking_lot::RwLock::new(None),
+            down_since: parking_lot::Mutex::new(None),
         }
     }
 
@@ -93,8 +101,32 @@ impl Node {
         self.api.socket()
     }
 
-    /// Drops the login and device identity when the listener changes.
+    /// Notes the private listener's `status` after a gateway pass. A login
+    /// waits for a person once it has a link.
+    pub(super) fn observe(&self, status: &PrivateIngressStatus) {
+        let mut down_since = self.down_since.lock();
+        let awaits_person = match BackendState::from(status.state.clone()) {
+            BackendState::NeedsLogin => self.login_url.lock().is_some(),
+            state => state == BackendState::NeedsMachineAuth,
+        };
+        if !status.enabled || status.healthy || awaits_person {
+            *down_since = None;
+        } else {
+            down_since.get_or_insert_with(tokio::time::Instant::now);
+        }
+    }
+
+    /// Whether the private listener has been down for [`START_GRACE`] without
+    /// waiting for a person.
+    pub(super) fn failed(&self) -> bool {
+        self.down_since
+            .lock()
+            .is_some_and(|since| since.elapsed() >= START_GRACE)
+    }
+
+    /// Drops the login, device identity and failure when the listener changes.
     pub(super) fn clear_status(&self) {
+        *self.down_since.lock() = None;
         *self.device_id.write() = None;
         *self.login_url.lock() = None;
     }
@@ -301,9 +333,11 @@ impl Ingress {
         self.ensure_image(TAILSCALE_IMAGE).await
     }
 
-    /// The current apps-node login link for a settings manager.
+    /// The current apps-node login link for a settings manager; `None` once
+    /// the node has failed, or when a static auth key logs it in.
     pub(crate) fn apps_login_url(&self) -> Option<String> {
-        self.node()?.login_url.lock().clone()
+        let node = self.node().filter(|node| !node.failed())?;
+        node.login_url.lock().clone()
     }
 
     /// The node's login state and tailnet addresses from its `LocalAPI`.
@@ -311,6 +345,7 @@ impl Ingress {
         let status = node.api.status().await.map_err(IngressError::NodeStatus)?;
         *node.device_id.write() = status.node_id().map(str::to_owned);
         *node.login_url.lock() = (status.backend_state == BackendState::NeedsLogin
+            && !node.has_static_auth_key()
             && !status.auth_url.is_empty())
         .then(|| status.auth_url.clone());
         let running = status.running();
@@ -319,6 +354,13 @@ impl Ingress {
             healthy: running,
             message: if running {
                 "The apps node is on the tailnet and forwards to the private listener".into()
+            } else if status.backend_state == BackendState::NeedsLogin && node.has_static_auth_key()
+            {
+                "Tailscale hasn't accepted the apps node's key in `[ingress.private] auth_key_file`"
+                    .into()
+            } else if status.backend_state == BackendState::NeedsLogin && status.auth_url.is_empty()
+            {
+                "The apps node waits for a login link from Tailscale".into()
             } else if status.backend_state == BackendState::NeedsLogin {
                 "The apps node needs login: open Settings → Connections → Tailscale".into()
             } else if status.backend_state == BackendState::NeedsMachineAuth {

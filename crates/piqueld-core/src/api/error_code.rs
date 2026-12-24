@@ -345,8 +345,11 @@ string_enum! {
         GithubFlowUnknown => "github_flow_unknown",
         /// 500: the daemon couldn't start connecting the GitHub App.
         GithubStartFailed => "github_start_failed",
-        /// 502: GitHub couldn't be reached, or refused the request.
+        /// 502: GitHub couldn't be reached, or refused the request for now.
         GithubUnavailable => "github_unavailable",
+        /// 502: GitHub refused the GitHub App's credentials or code, or
+        /// describes another app than the configuration file.
+        GithubRefused => "github_refused",
         /// 409: the GitHub App's push delivery needs a webhook hostname,
         /// which piqueld doesn't have; set one first.
         GithubWebhookHostnameMissing => "github_webhook_hostname_missing",

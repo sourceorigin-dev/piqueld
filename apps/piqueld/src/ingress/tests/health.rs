@@ -204,6 +204,30 @@ async fn an_unhealthy_apps_node_alone_makes_ingress_unavailable() {
     assert_eq!(health.error_code.as_deref(), Some("ingress_unavailable"));
 }
 
+/// The private listener fails once it has been down for a minute, also while
+/// it needs a login nobody has a link for; one that waits for a person's
+/// approval starts over.
+#[tokio::test(start_paused = true)]
+async fn the_private_listener_fails_only_after_the_start_grace() {
+    let node = node::Node::new(&private_config(), Path::new("/nonexistent"));
+    let status = |state: &str| PrivateIngressStatus {
+        enabled: true,
+        state: state.into(),
+        ..PrivateIngressStatus::default()
+    };
+    node.observe(&status(""));
+    tokio::time::advance(Duration::from_secs(59)).await;
+    node.observe(&status("Starting"));
+    assert!(!node.failed());
+    tokio::time::advance(Duration::from_secs(1)).await;
+    assert!(node.failed());
+    node.observe(&status("NeedsMachineAuth"));
+    assert!(!node.failed());
+    node.observe(&status("NeedsLogin"));
+    tokio::time::advance(Duration::from_mins(1)).await;
+    assert!(node.failed());
+}
+
 /// A failure seen when one gateway pass ended keeps being observed while the
 /// next pass hangs on Docker, so a sustained outage notifies even though no
 /// pass ends within the observation gap.

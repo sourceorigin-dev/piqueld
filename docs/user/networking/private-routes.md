@@ -516,9 +516,10 @@ If no CLI login works any more,
 
 If you run piqueld's own tailnet node (`[tailscale]`), it keeps serving the
 API at its address, for `piquelctl`. `piquelctl status` then reports
-`Passkeys: auth.public_url is not https://piqueld.<tailnet>.ts.net, so passkeys do not work on this origin`,
-and the **Tailnet node** [installation check](../reference/cli.md#installation-checks)
-warns the same. Both are expected. Otherwise, run `sudo piquelctl` on the host, over the
+`Passkeys: Serving HTTPS at https://piqueld.<tailnet>.ts.net. The dashboard's address is another one, so passkeys don't work here`,
+which is expected. The **Tailnet node**
+[installation check](../reference/cli.md#installation-checks) stays `ready`
+and names both addresses. Otherwise, run `sudo piquelctl` on the host, over the
 daemon's Unix socket.
 
 The [audit trail](../operations/audit.md) records the tailnet
