@@ -8,7 +8,7 @@ use piqueld_core::{
     api::RouteStatus,
     manifest::{Hostname, RouteHostname, TailnetService, ValidatedRoute},
 };
-use sqlx::{SqliteConnection, SqliteExecutor};
+use sqlx::SqliteConnection;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// Why a public hostname could not be reserved.
@@ -315,19 +315,25 @@ impl Store {
     /// # Errors
     /// Returns a storage error.
     pub async fn reserved_hostnames(&self) -> Result<Vec<Hostname>, StoreError> {
-        Ok(Self::installation_hostnames(&self.pool).await?.0)
+        let mut db = self.pool.acquire().await.map_err(StoreError::database)?;
+        Ok(Self::installation_hostnames(&mut db).await?.0)
     }
 
-    /// Loads the hostnames reserved for the installation itself.
-    async fn installation_hostnames<'e>(
-        executor: impl SqliteExecutor<'e>,
+    /// Loads the hostnames reserved for the installation itself, and the one
+    /// a rollback of the pending dashboard move restores.
+    async fn installation_hostnames(
+        db: &mut SqliteConnection,
     ) -> Result<InstallationHostnames, StoreError> {
+        let previous = Self::load_dashboard_move(&mut *db)
+            .await?
+            .and_then(|moved| moved.previous.website());
         sqlx::query_scalar!("SELECT hostname FROM installation_hostnames")
-            .fetch_all(executor)
+            .fetch_all(&mut *db)
             .await
             .map_err(StoreError::database)?
             .into_iter()
             .map(|hostname| Hostname::parse(hostname).map_err(StoreError::corrupt))
+            .chain(previous.map(Ok))
             .collect::<Result<_, _>>()
             .map(InstallationHostnames)
     }
@@ -591,12 +597,13 @@ impl Store {
 
     /// [`Self::served_table`] when `served`, else [`Self::routing_table`].
     async fn table(&self, served: bool) -> Result<RoutingTable, StoreError> {
-        let installation = Self::installation_hostnames(&self.pool).await?;
+        let mut db = self.pool.acquire().await.map_err(StoreError::database)?;
+        let installation = Self::installation_hostnames(&mut db).await?;
         sqlx::query!(
             r#"SELECT r.environment_id,CASE WHEN ?1 AND e.stopped=1 THEN '[]' ELSE r.desired_json END AS "desired_json!: String" FROM environment_routes r LEFT JOIN environments e ON e.id=r.environment_id ORDER BY r.environment_id"#,
             served
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *db)
         .await
         .map_err(StoreError::database)?
         .into_iter()
@@ -748,8 +755,9 @@ impl Store {
         .fetch_one(&self.pool)
         .await
         .map_err(StoreError::database)?;
+        let mut db = self.pool.acquire().await.map_err(StoreError::database)?;
         let desired = desired > 0
-            && !Self::installation_hostnames(&self.pool)
+            && !Self::installation_hostnames(&mut db)
                 .await?
                 .reserves(hostname);
         Ok(HostnameRoutes {

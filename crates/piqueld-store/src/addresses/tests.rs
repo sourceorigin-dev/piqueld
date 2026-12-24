@@ -119,6 +119,12 @@ const NEW: &str = "https://new.example.com";
 #[tokio::test]
 async fn only_an_administrators_passkey_at_the_new_address_finishes_a_move() {
     let (_dir, store) = moved().await;
+    let [old, new] = [OLD, NEW]
+        .map(|origin| Hostname::parse(origin.trim_start_matches("https://")).expect("hostname"));
+    store
+        .reserve_installation_hostnames(&[new])
+        .await
+        .expect("piqueld restarts at the new address");
     let sign_in = async |session: &str, origin: &str, user: &str| {
         let stored = |stored: &str| Ok::<_, StoreError>(stored.to_owned());
         let session = credential(session, CredentialKind::Browser);
@@ -128,7 +134,14 @@ async fn only_an_administrators_passkey_at_the_new_address_finishes_a_move() {
             .await
             .expect("the sign-in is stored")
             .expect("the passkey is the account's");
-        store.dashboard_move().await.expect("read").is_some()
+        let pending = store.dashboard_move().await.expect("read").is_some();
+        let reserved = store.reserved_hostnames().await.expect("read");
+        assert_eq!(
+            reserved.contains(&old),
+            pending,
+            "routes can't take the previous address while a rollback can restore it"
+        );
+        pending
     };
     assert!(sign_in("1", OLD, "alice").await, "the old address");
     assert!(sign_in("2", NEW, "bob").await, "no administrator");

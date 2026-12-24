@@ -59,12 +59,12 @@ internet.
    restarts at the new address, and this page stops answering.
 
 5. Open the enrollment link, and register the new passkey. The dashboard
-   opens at the new address, with the notice **Finish moving the dashboard**.
+   opens at the new address.
 
-6. Select **Confirm with passkey**, and use the new passkey. This finishes
-   the move, when your account holds `admin` on every application. Signing
-   in with the new passkey does too. Otherwise, an administrator has to sign
-   in there.
+6. If your account holds `admin` on every application, select **Confirm with
+   passkey** in the notice **Finish moving the dashboard**, and use the new
+   passkey. This finishes the move. Signing in with the new passkey does too.
+   Other accounts don't see the notice: an administrator has to sign in there.
 
 7. Give everyone else a new passkey: on the **Accounts** page, an account
    manager selects **Create enrollment link** on each account's passkeys,
@@ -102,8 +102,9 @@ hostnames uses it.
 2. Open the enrollment link, and save the new passkey. The link works once,
    for a day.
 
-3. Select **Confirm with passkey** in the dashboard, and use the new passkey.
-   This finishes the move, when your account is an administrator's.
+3. If your account is an administrator's, select **Confirm with passkey** in
+   the dashboard, and use the new passkey. This finishes the move. Otherwise,
+   an administrator has to sign in there.
 
 4. Point `piquelctl` at the new address, and sign it in there with the new
    passkey, as [Signing in from the CLI](../accounts/cli-and-tokens.md#sign-piquelctl-in)
@@ -129,6 +130,10 @@ hostnames uses it.
 kinds are `localhost` and `tailnet`. While a move is pending,
 `GET /api/v1/system/addresses` reports it as `dashboard_move`, with the
 addresses it goes `from` and `to`.
+
+`POST /api/v1/system/addresses/dashboard/rollback` rolls it back. Only the
+host operator can call it, over piqueld's Unix socket and without a
+credential. Anyone else gets a 404. It answers 409 when no move is pending.
 
 ## Check that it works
 

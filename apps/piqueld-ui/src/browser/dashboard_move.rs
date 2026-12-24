@@ -215,7 +215,7 @@ impl Mover {
             let client = Client::browser();
             let started = confirmed(|| client.move_dashboard(&request)).await?;
             let message = format!(
-                "piqueld is restarting at {}. Copy this link now, open it there to add a passkey, and confirm with it to finish the move.",
+                "piqueld is restarting at {}. Copy this link now, and open it there to add a passkey. The move finishes once an administrator confirms with a passkey there.",
                 started.plan.to,
             );
             Ok((message, Some(started.enrollment_url)))

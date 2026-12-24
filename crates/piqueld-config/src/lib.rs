@@ -513,6 +513,15 @@ impl AuthConfig {
         }
         Ok(url)
     }
+
+    /// The origin `value` names as browsers write it, without a trailing
+    /// slash or the scheme's default port.
+    ///
+    /// # Errors
+    /// As [`Self::validate_origin`].
+    pub fn canonical_origin(value: &str) -> Result<String, InvalidOrigin> {
+        Ok(Self::validate_origin(value)?.origin().ascii_serialization())
+    }
 }
 
 /// Why a `public_url` can't be the website's origin.
@@ -1010,7 +1019,10 @@ impl ServerConfig {
     /// `listen_mode` is `off`.
     #[must_use]
     pub fn localhost_url(&self) -> String {
-        format!("http://localhost:{}", self.port)
+        match self.port {
+            80 => "http://localhost".to_owned(),
+            port => format!("http://localhost:{port}"),
+        }
     }
 
     /// The loopback HTTP listener's port, or `None` while `listen_mode` is

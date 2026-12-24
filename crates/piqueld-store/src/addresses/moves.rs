@@ -169,7 +169,7 @@ impl Store {
     }
 
     /// Reads the pending dashboard move through `db`.
-    async fn load_dashboard_move<'e>(
+    pub(crate) async fn load_dashboard_move<'e>(
         db: impl sqlx::SqliteExecutor<'e>,
     ) -> Result<Option<DashboardMove>, StoreError> {
         let Some(row) = sqlx::query!(

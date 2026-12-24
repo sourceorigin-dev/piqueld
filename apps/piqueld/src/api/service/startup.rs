@@ -46,11 +46,7 @@ impl ApplicationService {
         let address_sources = AddressSources::resolve(&store, config).await?;
         let tokens = crate::auth::TokenPolicy::new(config, Some(tailnet.clone()));
         let auth = crate::auth::Auth::initialize(&store, config, tokens).await?;
-        let previous = store
-            .dashboard_move()
-            .await?
-            .and_then(|moved| moved.previous.website());
-        let reserved = Self::installation_hostnames(config, previous)?;
+        let reserved = Self::installation_hostnames(config)?;
         for hostname in store.reserve_installation_hostnames(&reserved).await? {
             tracing::error!(%hostname, "route hostname is reserved for the piqueld website, its webhooks or its MCP endpoint; the gateway will not publish it");
         }
@@ -103,6 +99,7 @@ impl ApplicationService {
         let traffic = ingress.bind_traffic().await?;
         Box::pin(service.apply_build_machine(None)).await?;
         service.apply_telemetry_export().await;
+        service.restore_dns_providers().await;
         service.record_start(config).await?;
         let auto_initialize_swarm = config.docker.auto_initialize_swarm;
         let background = service.clone();
@@ -127,7 +124,6 @@ impl ApplicationService {
                     reconciler.run_image_cleanup(cancellation.child_token()),
                     reconciler.run_volume_survey(cancellation.child_token()),
                     async {
-                        background.restore_dns_providers().await;
                         background.apply_tailnet_services().await;
                         Box::pin(ingress.run(cancellation.child_token())).await;
                     },
@@ -291,12 +287,8 @@ impl ApplicationService {
     /// The hostnames the installation serves itself, which application routes
     /// may not claim, nor their subdomains: the website's, which could
     /// otherwise act on its passkeys or cookies, the dashboard's, the
-    /// webhooks', the MCP endpoint's, and `previous`, the one a rollback of
-    /// the pending dashboard move restores.
-    fn installation_hostnames(
-        config: &DaemonConfig,
-        previous: Option<Hostname>,
-    ) -> Result<Vec<Hostname>, StartupError> {
+    /// webhooks' and the MCP endpoint's.
+    fn installation_hostnames(config: &DaemonConfig) -> Result<Vec<Hostname>, StartupError> {
         let website = piqueld_config::AuthConfig::validate_origin(&config.public_url())?
             .domain()
             .and_then(|host| Hostname::parse_canonical(host).ok());
@@ -308,7 +300,6 @@ impl ApplicationService {
             .chain(dashboard)
             .chain(webhooks)
             .chain(mcp)
-            .chain(previous)
             .collect();
         Ok(hostnames.into_iter().collect())
     }
@@ -344,6 +335,9 @@ impl AddressSources {
         let mut served = Self::serve_dashboard(store, config).await;
         if let Some(moved) = store.dashboard_move().await? {
             let problem = match &served {
+                Ok((served, SettingSource::Default)) if served.server.listener_port().is_none() => {
+                    Some("server.listen_mode is off, so nothing serves localhost".to_owned())
+                }
                 Ok((served, _)) if served.public_url() == moved.destination => None,
                 Ok((served, _)) => Some(format!(
                     "piqueld's configuration serves the dashboard at {} instead",
@@ -388,7 +382,10 @@ impl AddressSources {
         let stored = store.addresses().await?;
         let mut config = config.clone();
         let public_url = match (&config.auth.public_url, stored.origin()) {
-            (Some(_), _) => SettingSource::Configured,
+            (Some(url), _) => {
+                config.auth.public_url = Some(piqueld_config::AuthConfig::canonical_origin(url)?);
+                SettingSource::Configured
+            }
             (None, Some(url)) => {
                 let mut candidate = config.clone();
                 let switches = store.settings().ingress;
@@ -397,10 +394,10 @@ impl AddressSources {
                     .ingress
                     .check_dashboard(switches.private)
                     .map_err(StartupError::from)
-                    .and_then(|()| Ok(piqueld_config::AuthConfig::validate_origin(&url)?));
+                    .and_then(|()| Ok(piqueld_config::AuthConfig::canonical_origin(&url)?));
                 match applied {
                     Ok(origin) => {
-                        candidate.auth.public_url = Some(origin.origin().ascii_serialization());
+                        candidate.auth.public_url = Some(origin);
                         config = candidate;
                         SettingSource::Changed
                     }
