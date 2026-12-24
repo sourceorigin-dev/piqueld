@@ -90,8 +90,8 @@ pub(super) fn ServiceList() -> impl IntoView {
                                 </span>
                                 <span class="meta">
                                     {runtime
-                                        .map_or_else(
-                                            || replicas,
+                                        .map_or(
+                                            replicas,
                                             |(_, healthy, desired)| {
                                                 format!("{healthy} / {desired} healthy")
                                             },

@@ -82,7 +82,7 @@ async fn reservations_wait_in_order_until_admitted_or_cancelled() {
 async fn a_request_can_be_refused_before_its_turn() {
     let budget = DiskBudget::new(limit(10));
     let _held = budget.reserve(6).await.expect("6 bytes fit in 10");
-    let mut first = Box::pin(budget.reserve(5));
+    let mut first = std::pin::pin!(budget.reserve(5));
     let mut second = Box::pin(budget.reserve(8));
     assert!(first.as_mut().now_or_never().is_none());
     assert!(second.as_mut().now_or_never().is_none());

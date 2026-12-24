@@ -7,7 +7,7 @@ fn client_ids_are_canonical_https_urls_with_a_dns_host_and_a_path_or_registratio
         "https://client.example.com/metadata.json",
         "dcr.eyJjbGllbnRfbmFtZSI6IlQzIENvZGUiLCJyZWRpcmVjdF91cmlzIjpbImh0dHA6Ly9sb2NhbGhvc3QvY2FsbGJhY2siXX0",
     ] {
-        assert!(ClientId::try_from(valid).is_ok(), "refused {valid}");
+        assert!(valid.parse::<ClientId>().is_ok(), "refused {valid}");
     }
     for invalid in [
         "http://claude.ai/oauth/metadata",
@@ -24,7 +24,7 @@ fn client_ids_are_canonical_https_urls_with_a_dns_host_and_a_path_or_registratio
     ] {
         assert!(
             matches!(
-                ClientId::try_from(invalid),
+                invalid.parse::<ClientId>(),
                 Err(ClientError::InvalidId { .. })
             ),
             "accepted {invalid}"
@@ -65,7 +65,7 @@ fn documents_must_name_their_own_url_and_list_the_redirect_uri() {
         "http://localhost:53123/callback",
         "http://localhost/callback",
     ] {
-        let uri = RedirectUri::try_from(listed).expect("the URI parses");
+        let uri = listed.parse::<RedirectUri>().expect("the URI parses");
         assert!(client.redirects_to(&uri).is_ok(), "refused {listed}");
     }
     for unlisted in [
@@ -75,7 +75,7 @@ fn documents_must_name_their_own_url_and_list_the_redirect_uri() {
         "http://127.0.0.1:53123/callback",
         "https://localhost/callback",
     ] {
-        let uri = RedirectUri::try_from(unlisted).expect("the URI parses");
+        let uri = unlisted.parse::<RedirectUri>().expect("the URI parses");
         assert!(
             matches!(
                 client.redirects_to(&uri),
@@ -93,7 +93,7 @@ fn documents_must_name_their_own_url_and_list_the_redirect_uri() {
     ] {
         assert!(
             matches!(
-                RedirectUri::try_from(invalid),
+                invalid.parse::<RedirectUri>(),
                 Err(ClientError::InvalidRedirect { .. })
             ),
             "parsed {invalid}"
@@ -142,7 +142,9 @@ fn only_public_addresses_are_fetched_from() {
 #[tokio::test]
 async fn a_client_on_a_private_address_is_never_fetched() {
     let clients = Clients::new().expect("the registry builds");
-    let id = ClientId::try_from("https://localhost/metadata").expect("the ID is valid");
+    let id = "https://localhost/metadata"
+        .parse::<ClientId>()
+        .expect("the ID is valid");
     let refused = clients.get(&id).await.expect_err("localhost is private");
     assert!(
         matches!(refused, ClientError::PrivateAddress { .. }),

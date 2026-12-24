@@ -97,7 +97,7 @@ impl From<HourCounts> for TrafficCounts {
             server_errors: counts.server_errors,
             bytes_sent: counts.bytes_sent,
             mean_duration_ms: (counts.requests > 0)
-                .then(|| counts.duration_us as f64 / counts.requests as f64 / 1000.0),
+                .then_some(counts.duration_us as f64 / counts.requests as f64 / 1000.0),
         }
     }
 }

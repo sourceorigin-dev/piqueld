@@ -53,47 +53,6 @@ impl TrafficReport {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{TrafficCounts, TrafficPoint, TrafficReport};
-
-    const HOUR_MS: i64 = 3_600_000;
-
-    /// A report from 0 until `hours`, with `visitors` in all, whose first
-    /// requests came `from` hours in.
-    fn report(hours: i64, visitors: i64, from: i64) -> TrafficReport {
-        let counts = |requests| TrafficCounts {
-            requests,
-            ..TrafficCounts::default()
-        };
-        TrafficReport {
-            until_ms: hours * HOUR_MS,
-            totals: TrafficCounts {
-                visitors,
-                ..TrafficCounts::default()
-            },
-            series: (0..hours)
-                .map(|hour| TrafficPoint {
-                    start_ms: hour * HOUR_MS,
-                    counts: counts(i64::from(hour >= from)),
-                })
-                .collect(),
-            ..TrafficReport::default()
-        }
-    }
-
-    #[test]
-    fn daily_visitors_average_over_the_counted_part_of_the_window() {
-        assert_eq!(report(24, 300, 0).daily_visitors(), 300);
-        assert_eq!(report(25, 300, 0).daily_visitors(), 288);
-        assert_eq!(report(30 * 24, 9_000, 0).daily_visitors(), 300);
-        assert_eq!(report(30 * 24, 20, 0).daily_visitors(), 1);
-        assert_eq!(report(30 * 24, 1_500, 25 * 24).daily_visitors(), 300);
-        assert_eq!(report(1, 40, 0).daily_visitors(), 40);
-        assert_eq!(report(30 * 24, 0, 30 * 24).daily_visitors(), 0);
-    }
-}
-
 /// Request totals.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize, ToSchema)]
 pub struct TrafficCounts {
@@ -143,4 +102,45 @@ pub struct TrafficRank {
     pub value: String,
     /// Page views over the window.
     pub page_views: i64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TrafficCounts, TrafficPoint, TrafficReport};
+
+    const HOUR_MS: i64 = 3_600_000;
+
+    /// A report from 0 until `hours`, with `visitors` in all, whose first
+    /// requests came `from` hours in.
+    fn report(hours: i64, visitors: i64, from: i64) -> TrafficReport {
+        let counts = |requests| TrafficCounts {
+            requests,
+            ..TrafficCounts::default()
+        };
+        TrafficReport {
+            until_ms: hours * HOUR_MS,
+            totals: TrafficCounts {
+                visitors,
+                ..TrafficCounts::default()
+            },
+            series: (0..hours)
+                .map(|hour| TrafficPoint {
+                    start_ms: hour * HOUR_MS,
+                    counts: counts(i64::from(hour >= from)),
+                })
+                .collect(),
+            ..TrafficReport::default()
+        }
+    }
+
+    #[test]
+    fn daily_visitors_average_over_the_counted_part_of_the_window() {
+        assert_eq!(report(24, 300, 0).daily_visitors(), 300);
+        assert_eq!(report(25, 300, 0).daily_visitors(), 288);
+        assert_eq!(report(30 * 24, 9_000, 0).daily_visitors(), 300);
+        assert_eq!(report(30 * 24, 20, 0).daily_visitors(), 1);
+        assert_eq!(report(30 * 24, 1_500, 25 * 24).daily_visitors(), 300);
+        assert_eq!(report(1, 40, 0).daily_visitors(), 40);
+        assert_eq!(report(30 * 24, 0, 30 * 24).daily_visitors(), 0);
+    }
 }
