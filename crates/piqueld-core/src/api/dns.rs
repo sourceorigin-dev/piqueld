@@ -182,6 +182,9 @@ pub struct FileDnsProvider {
     pub name: Option<DnsProviderName>,
     /// Provider kind, such as `cloudflare` or `ovh`.
     pub kind: String,
+    /// The API region of an OVH account; absent for others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub endpoint: Option<OvhEndpoint>,
     /// Whether piqueld manages routes' DNS records in its zones.
     pub manage_records: bool,
 }

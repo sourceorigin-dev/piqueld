@@ -27,7 +27,8 @@ fn setting(value: u64, source: &str) -> Value {
 
 #[test]
 fn resources_and_settings_show_the_daemon_measurements_and_settings() {
-    let server = start_server(false, 4, |request| match request.path.as_str() {
+    let server = start_server(false, 6, |request| match request.path.as_str() {
+        "/api/v1/auth/me" => session("system:read"),
         "/api/v1/system/settings/retention.event_days" => {
             assert_eq!(request.method, "PUT");
             assert_eq!(
@@ -91,7 +92,47 @@ fn resources_and_settings_show_the_daemon_measurements_and_settings() {
         ),
         "{stdout}"
     );
-    assert_eq!(server.finish().len(), 4);
+    assert_eq!(server.finish().len(), 6);
+}
+
+/// What `/api/v1/auth/me` answers a credential holding only `permission`.
+fn session(permission: &str) -> Reply {
+    Reply::bare(&json!({
+        "operator": {"uid": 1000}, "scoped": true,
+        "grants": [{"permission": permission}]
+    }))
+}
+
+#[test]
+fn settings_are_read_with_settings_manage_alone_and_from_older_daemons() {
+    let server = start_server(false, 3, |request| match request.path.as_str() {
+        "/api/v1/auth/me" => session("settings:manage"),
+        "/api/v1/system/settings" => Reply::json(json!([setting(30, "changed")])),
+        path => panic!("unexpected request to {path}"),
+    });
+    let output = run_human(&server, &["settings"]);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "History:\n  retention.event_days: 30 (changed)\n"
+    );
+    let shown = assert_json_success(&run(&server, &["settings", "get", "retention.event_days"]));
+    assert_eq!(shown["value"], 30);
+    assert_eq!(server.finish().len(), 3);
+
+    let older = start_server(false, 2, |request| match request.path.as_str() {
+        "/api/v1/system/settings" => Reply::status(
+            "404 Not Found",
+            &json!({"code": "not_found", "message": "no such route"}),
+        ),
+        "/api/v1/system/configuration" => {
+            Reply::json(json!({"groups": {}, "settings": [setting(90, "default")]}))
+        }
+        path => panic!("unexpected request to {path}"),
+    });
+    let shown = assert_json_success(&run(&older, &["settings", "get", "retention.event_days"]));
+    assert_eq!(shown["value"], 90);
+    assert_eq!(older.finish().len(), 2);
 }
 
 #[test]

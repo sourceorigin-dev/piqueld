@@ -1211,7 +1211,7 @@ piquelctl resources [OPTIONS]
 
 Show and change the daemon's settings.
 
-Daemon settings, such as how long history is kept or how many previews may exist, change at once with `settings set`. The host's settings, such as its listeners, only change in the daemon's configuration file, with a restart. `settings` alone lists them all.
+Daemon settings, such as how long history is kept or how many previews may exist, change at once with `settings set`. The host's settings, such as its listeners, only change in the daemon's configuration file, with a restart. `settings` alone lists them all, or with `settings:manage` but not `system:read`, only the daemon settings.
 
 ```text
 piquelctl settings [OPTIONS] [COMMAND]
@@ -1228,7 +1228,7 @@ Commands:
 
 List the host's settings, read-only, and every daemon setting with its value and where it comes from: its default, set with `settings set`, or pinned in the daemon's configuration file.
 
-Needs `system:read`. It is what `settings` alone shows.
+Needs `system:read`, or `settings:manage`, which alone leaves the host's settings out. It is what `settings` alone shows.
 
 ```text
 piquelctl settings list [OPTIONS]
@@ -1238,7 +1238,7 @@ piquelctl settings list [OPTIONS]
 
 Show one daemon setting: its value, default, range and what it does.
 
-Needs `system:read`.
+Needs `system:read` or `settings:manage`.
 
 ```text
 piquelctl settings get [OPTIONS] <KEY>

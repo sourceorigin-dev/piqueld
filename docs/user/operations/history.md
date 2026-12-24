@@ -161,12 +161,14 @@ With `piquelctl`:
 - `piquelctl resources` shows the daemon's resource usage and counters.
 
 The **Settings** page shows the daemon's settings as it runs, and
-`piquelctl settings` prints them. Credentials appear only as the file they're
-read from. [Changing daemon settings](settings.md) explains which change at
+`piquelctl settings` prints them.
+[Changing daemon settings](settings.md) explains which change at
 once and which need the configuration file and a restart.
 
-These pages, `doctor`, `resources` and `settings` need the `system:read`
-permission. `status` works for anyone signed in.
+The **Daemon status** page, `doctor` and `resources` need the `system:read`
+permission. The **Settings** page and `settings` need it too, or
+`settings:manage` for the daemon settings without the host's.
+`status` works for anyone signed in.
 
 The **Analytics** page sums up deployments over the last 24 hours, 7, 30 or 365
 days: how many succeeded or failed, how long attempts took, how often they were

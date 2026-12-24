@@ -102,9 +102,6 @@ test('audit', async ({ page, daemon, cli, passkeys }) => {
 
 test('settings', async ({ page, account }) => {
   void account;
-  // The Host tab stays in the page while hidden, and its settings name this
-  // run's directories and port, never the same: leave them out.
-  await rewrite(page, '/api/v1/system/configuration', data => { data.groups = {}; });
   await page.goto('/dashboard/settings?tab=retention');
   await page.getByRole('button', { name: 'Edit Application events (days)' }).click();
   const days = page.getByRole('textbox', { name: 'Application events (days)', exact: true });
@@ -154,7 +151,6 @@ test('updates', async ({ page, account }) => {
 
 test('telemetry collector', async ({ page, account }) => {
   void account;
-  await rewrite(page, '/api/v1/system/configuration', data => { data.groups = {}; });
   await rewrite(page, '/api/v1/system/telemetry/export', data => {
     Object.assign(data, { endpoint: 'https://otel.example.com:4317', source: 'changed', stored: true, headers: true });
   });

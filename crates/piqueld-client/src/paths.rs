@@ -1422,6 +1422,12 @@ pub fn set_webhook_hostname() -> String {
     String::from("/api/v1/system/addresses/webhook")
 }
 
+/// `GET /api/v1/system/settings`
+#[must_use]
+pub fn settings() -> String {
+    String::from("/api/v1/system/settings")
+}
+
 /// `POST /api/v1/setup/advance`
 #[must_use]
 pub fn setup_advance() -> String {

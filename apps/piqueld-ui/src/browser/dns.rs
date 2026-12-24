@@ -221,7 +221,7 @@ impl Card {
                 <td>
                     <strong>{name.clone()}</strong>
                 </td>
-                <td>{account.kind.label()}</td>
+                <td>{provider_kind(account.kind.label(), account.endpoint)}</td>
                 <td>
                     {move || {
                         if overridden {
@@ -320,6 +320,7 @@ fn file_row(index: usize, provider: FileDnsProvider) -> impl IntoView {
     };
     let kind = DnsProviderKind::parse(&provider.kind)
         .map_or(provider.kind, |kind| kind.label().to_owned());
+    let kind = provider_kind(&kind, provider.endpoint);
     let label = provider.name.map_or_else(
         || format!("Configuration #{}", index + 1),
         |name| name.to_string(),
@@ -332,6 +333,14 @@ fn file_row(index: usize, provider: FileDnsProvider) -> impl IntoView {
             <td>{records(provider.manage_records)}</td>
             <td class="actions">{Tone::Neutral.badge("Read-only")}</td>
         </tr>
+    }
+}
+
+/// A provider's kind, with the region of an OVH account: `OVH (Canada)`.
+fn provider_kind(kind: &str, endpoint: Option<OvhEndpoint>) -> String {
+    match endpoint {
+        Some(endpoint) => format!("{kind} ({})", endpoint.label()),
+        None => kind.to_owned(),
     }
 }
 

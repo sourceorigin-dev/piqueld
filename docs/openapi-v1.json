@@ -6976,11 +6976,11 @@
                   },
                   "type": "object"
                 },
-                "description": "The host's settings, read-only, grouped by section, such as `Server`\nor `Tailscale`, as display strings.",
+                "description": "The settings only the configuration file changes, grouped by section,\nsuch as `Server` or `Docker`, as display strings. Integrations, such\nas DNS providers or the build machine, have their own endpoints.",
                 "type": "object"
               },
               "settings": {
-                "description": "Every daemon setting, in sections, with its effective value.",
+                "description": "Every daemon setting, in sections, with its effective value, as\n`GET /api/v1/system/settings` lists them.",
                 "items": {
                   "$ref": "#/components/schemas/Setting"
                 },
@@ -10099,6 +10099,99 @@
         ],
         "type": "object"
       },
+      "Envelope_Vec_Setting": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "A daemon setting: installation policy, such as how long history is kept,\nwhich `PUT /api/v1/system/settings/{key}` changes and `DELETE` resets.",
+              "properties": {
+                "applies": {
+                  "$ref": "#/components/schemas/SettingApplies",
+                  "description": "When a change applies."
+                },
+                "default": {
+                  "description": "Its value until it is changed."
+                },
+                "description": {
+                  "description": "What it does, a paragraph per line.",
+                  "type": "string"
+                },
+                "editable": {
+                  "description": "Whether the API takes a new value: the configuration file doesn't\nset it, and the installation has what it needs. A setting the file\ndoesn't set can be reset even without what it needs, to clear a value\nstored while it had it.",
+                  "type": "boolean"
+                },
+                "key": {
+                  "description": "Its key, `section.field`, such as `retention.event_days`.",
+                  "type": "string"
+                },
+                "kind": {
+                  "$ref": "#/components/schemas/SettingKind",
+                  "description": "The values it takes."
+                },
+                "label": {
+                  "description": "A short name, such as `Application events (days)`.",
+                  "type": "string"
+                },
+                "needs": {
+                  "description": "What the installation lacks for the setting to apply, such as a\nbuild machine; while set, the setting can't be changed.",
+                  "nullable": true,
+                  "type": "string"
+                },
+                "overridden": {
+                  "description": "The value set through the API that the configuration file overrides,\nwhich applies again once the file no longer sets the setting. `null`\nis a value here: no limit. Absent unless the file overrides a value\nset through the API."
+                },
+                "prunes": {
+                  "oneOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Pruning"
+                        }
+                      ],
+                      "description": "What it keeps, when a lower value deletes what only a higher one\nkept, for good."
+                    },
+                    {
+                      "enum": [
+                        null
+                      ],
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  ]
+                },
+                "section": {
+                  "description": "The title of its section, such as `History`.",
+                  "type": "string"
+                },
+                "source": {
+                  "$ref": "#/components/schemas/SettingSource",
+                  "description": "Where `value` comes from."
+                },
+                "value": {
+                  "description": "Its effective value."
+                }
+              },
+              "required": [
+                "key",
+                "section",
+                "label",
+                "description",
+                "value",
+                "default",
+                "source",
+                "kind"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "Envelope_Vec_SshRepositoryView": {
         "description": "Successful API response envelope.",
         "properties": {
@@ -11769,6 +11862,25 @@
       "FileDnsProvider": {
         "description": "A read-only entry from `[[dns.providers]]`, without credentials.",
         "properties": {
+          "endpoint": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/OvhEndpoint"
+                  }
+                ],
+                "description": "The API region of an OVH account; absent for others."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
           "kind": {
             "description": "Provider kind, such as `cloudflare` or `ovh`.",
             "type": "string"
@@ -12453,11 +12565,11 @@
               },
               "type": "object"
             },
-            "description": "The host's settings, read-only, grouped by section, such as `Server`\nor `Tailscale`, as display strings.",
+            "description": "The settings only the configuration file changes, grouped by section,\nsuch as `Server` or `Docker`, as display strings. Integrations, such\nas DNS providers or the build machine, have their own endpoints.",
             "type": "object"
           },
           "settings": {
-            "description": "Every daemon setting, in sections, with its effective value.",
+            "description": "Every daemon setting, in sections, with its effective value, as\n`GET /api/v1/system/settings` lists them.",
             "items": {
               "$ref": "#/components/schemas/Setting"
             },
@@ -43138,7 +43250,7 @@
     },
     "/api/v1/system/configuration": {
       "get": {
-        "description": "Lists the host's settings, which only the configuration file changes, and\nevery daemon setting with its effective value and where it comes from.\nReturns 503 when the daemon has no effective configuration to report.",
+        "description": "Lists the host's settings, which only the configuration file changes, and\nevery daemon setting as `GET /api/v1/system/settings` does, which callers\nwith only `settings:manage` can read. Each read is audited.\nReturns 503 when the daemon has no effective configuration to report.",
         "operationId": "systemConfiguration",
         "responses": {
           "200": {
@@ -43172,7 +43284,7 @@
             "description": "Structured, sanitized error"
           }
         },
-        "summary": "Gets the daemon's settings.",
+        "summary": "Gets the host's settings and the daemon settings.",
         "x-piqueld-access": "system:read"
       }
     },
@@ -43788,6 +43900,36 @@
         },
         "summary": "Recovers from a lost secret master key. Running services and route mode stay unchanged.",
         "x-piqueld-access": "system:operate"
+      }
+    },
+    "/api/v1/system/settings": {
+      "get": {
+        "description": "Needs `system:read` or `settings:manage`. The host's settings, such as\nits directories and listeners, are left out: `GET\n/api/v1/system/configuration` lists them with `system:read`.",
+        "operationId": "settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Vec_Setting"
+                }
+              }
+            },
+            "description": "Every daemon setting"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          }
+        },
+        "summary": "List the daemon settings",
+        "x-piqueld-access": "authenticated"
       }
     },
     "/api/v1/system/settings/{key}": {

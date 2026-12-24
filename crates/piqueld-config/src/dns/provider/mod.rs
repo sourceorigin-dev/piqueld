@@ -426,6 +426,15 @@ impl DnsProvider {
         dispatch!(self, provider => provider.kind())
     }
 
+    /// The API region of an OVH account, or `None` for others.
+    #[must_use]
+    pub fn ovh_endpoint(&self) -> Option<OvhEndpoint> {
+        let Self::Ovh(ovh) = self else {
+            return None;
+        };
+        Some(ovh.endpoint)
+    }
+
     /// Wraps an API failure with this provider, the operation and the zone.
     fn error(
         &self,

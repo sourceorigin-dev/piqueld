@@ -5,53 +5,29 @@ audit trail are kept, how many previews may exist, how often piqueld checks
 for drift. Change them from the dashboard or `piquelctl`, and they apply at
 once, without restarting the daemon.
 
-The daemon's other settings describe its host, such as its listeners and its
-Docker socket. Those only change in its
-[configuration file](../reference/configuration.md), with a restart. The
-**Settings** page's **Connections** tab lists all DNS providers. Select
-**Add provider** to add an account. For stored accounts, use **Edit** or
-**Delete** to change or remove them without a restart. See
-[Cloudflare](../networking/cloudflare.md#set-it-up) and
-[OVH](../networking/ovh.md#set-it-up). Rows marked **Read-only** follow the
-order of [`[[dns.providers]]`](../reference/configuration.md#dns-providers)
-in the configuration file. Edit the file and restart piqueld to change them.
-A stored account is unused while the file has a provider of the same name.
-
-The **Connections** tab can create, import and disconnect a
-[Cloudflare Tunnel](../networking/cloudflare.md#create-the-tunnel) for all
-public routes. It can also connect, rename and disconnect piqueld's
-[tailnet node](../reference/configuration.md#tailnet-node) and connect a
-[Tailscale Services](../networking/private-routes.md#use-a-tailscale-service-instead-of-a-domain)
-OAuth client without a restart. It saves the
-[SSH repositories](../applications/git-builds.md#read-private-repositories-over-ssh)
-and their deploy keys. The **Networking** tab sets the
-[public MCP hostname](../networking/mcp.md#set-it-up), which restarts piqueld. The
-configuration file can also pin a daemon setting; see
-[pin a setting in the configuration file](#pin-a-setting-in-the-configuration-file).
+The **Settings** page also connects the services piqueld uses, such as a
+DNS provider or a build machine; see
+[where each setting lives](#where-each-setting-lives). A few settings
+describe the host itself, such as its listeners and its Docker socket. Those
+only change in the [configuration file](../reference/configuration.md), with
+a restart.
 
 ## Before you start
 
-- Reading the daemon settings and host configuration needs `system:read`.
-  With only `settings:manage`, **Settings** shows only its **Networking** and
-  **Connections** tabs, where you manage the addresses and connections.
-- Changing them needs `settings:manage`. It can shorten how long the audit
-  trail is kept, so granting it needs a recent passkey sign-in, like
-  `accounts:manage`; see [permissions](../accounts/permissions.md).
+- Reading the daemon settings needs `system:read` or `settings:manage`.
+- Changing and resetting them needs `settings:manage`. It can shorten how
+  long the audit trail is kept, so granting it needs a recent passkey
+  sign-in, like `accounts:manage`; see
+  [permissions](../accounts/permissions.md).
+- Reading the host's settings needs `system:read`. With only
+  `settings:manage`, **Settings** has no **Host** tab, and `piquelctl
+  settings` lists only the daemon settings.
 
 ## See the settings
 
-In the dashboard, open **Settings** under System. Its tabs group the daemon
-settings with what they affect:
-
-- **General**: **Updates**, **Authentication**, **Reconciliation** and
-  **Telemetry**, with links to the Notifications and Agents pages.
-- **Networking**: **Ingress**, with the dashboard, MCP and webhook addresses,
-  the public addresses and the certificate authority.
-- **Connections**: GitHub, DNS providers, Cloudflare Tunnel and Tailscale.
-- **Resources**: **Builds**, **Previews** and **Local snapshots**.
-- **Retention**: the settings that keep history and images, which keeping
-  less deletes: **History**, **Build output** and **Images**.
-- **Host**: the host's settings, read-only.
+In the dashboard, open **Settings** under System. Its tabs group the
+settings by what they affect; see
+[where each setting lives](#where-each-setting-lives).
 
 On **General**, **Resources** and **Retention**, select **Find settings** to
 filter the tab by name, section or key. Escape clears the search.
@@ -63,8 +39,8 @@ default and a reset button.
 
 ![Retention settings after saving Application events (days) at 30, with its default of 90 and a reset button](../../images/operations/settings.png)
 
-On your machine, `piquelctl settings` lists the same, with where each value
-comes from:
+On your machine, `piquelctl settings` lists the daemon settings, after the
+host's if you have `system:read`, with where each value comes from:
 
 - **default**: nobody changed it.
 - **changed**: someone changed it from the dashboard, `piquelctl` or the API.
@@ -91,6 +67,42 @@ Show one setting with its range, default and what it does:
 ```console
 piquelctl settings get retention.event_days
 ```
+
+### Where each setting lives
+
+| Tab | What it holds |
+| --- | --- |
+| **General** | **Updates**, **Authentication**, **Reconciliation** and **Telemetry**, with links to the Agents page and, with `system:read`, the Notifications page |
+| **Networking** | The **Ingress** switches, the dashboard, [MCP](../networking/mcp.md) and [webhook](../networking/webhooks.md) addresses, the [public addresses](../networking/dns-records.md#set-the-public-addresses) and the [certificate authority](../networking/wildcards.md#choose-the-certificate-authority) |
+| **Connections** | The services piqueld uses, listed below |
+| **Resources** | **Builds**, **Previews**, **Git checkouts** and **Local snapshots** |
+| **Retention** | The settings that keep history and images, which keeping less deletes: **History**, **Build output** and **Images** |
+| **Host** | What only the configuration file sets, read-only: the state directory, API socket, HTTP listener and allowed hosts, the Docker socket, the dashboard node's HTTPS port, the apps node's name, and where update feeds come from |
+
+**Connections** has a card for each service. The card shows the one in use,
+whether you connected it here or the configuration file sets it:
+
+- **[GitHub](../applications/github.md)**: the GitHub App for private
+  repositories and deploying on push.
+- **[SSH repositories](../applications/git-builds.md#read-private-repositories-over-ssh)**:
+  repositories read over SSH, with their deploy keys and trusted server keys.
+- **DNS providers**: [Cloudflare](../networking/cloudflare.md#set-it-up) and
+  [OVH](../networking/ovh.md#set-it-up) accounts. Those marked **Read-only**
+  come from the
+  [configuration file](../reference/configuration.md#dns-providers). A saved
+  account is unused while the file has a provider of the same name.
+- **[Cloudflare Tunnel](../networking/cloudflare.md#create-the-tunnel)**: the
+  tunnel that carries public routes without opening ports 80 and 443.
+- **[Tailscale](../networking/tailscale.md)**: the dashboard's tailnet node
+  and the OAuth client for
+  [Tailscale Services](../networking/private-routes.md#use-a-tailscale-service-instead-of-a-domain).
+- **[Build machine](../applications/build-machine.md)**: another machine that
+  builds images instead of this host.
+- **[Telemetry collector](telemetry.md#set-the-collector-from-the-dashboard)**:
+  where piqueld exports its traces, metrics and logs.
+
+Connections change without a restart. Changing the dashboard's, MCP or webhook
+address restarts piqueld.
 
 ## Change a setting
 
@@ -295,4 +307,6 @@ piquelctl audit
   setting. Change it in the file, then restart the daemon.
 - **`setting_unknown`.** No setting has this key. `piquelctl settings` lists
   them.
-- **`permission_denied`.** Changing a setting needs `settings:manage`.
+- **`permission_denied`.** Changing a setting needs `settings:manage`, and
+  reading them `system:read` or `settings:manage`.
+- **The Host tab is missing.** It needs `system:read`.

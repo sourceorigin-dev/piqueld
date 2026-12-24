@@ -13853,10 +13853,11 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
-    /*Gets the daemon's settings
+    /*Gets the host's settings and the daemon settings
 
     Lists the host's settings, which only the configuration file changes, and
-    every daemon setting with its effective value and where it comes from.
+    every daemon setting as `GET /api/v1/system/settings` does, which callers
+    with only `settings:manage` can read. Each read is audited.
     Returns 503 when the daemon has no effective configuration to report.
 
     Sends a `GET` request to `/api/v1/system/configuration`
@@ -14508,6 +14509,52 @@ impl Client {
                 crate::client::decode_response(response).await?,
             )),
             503u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /*List the daemon settings
+
+    Needs `system:read` or `settings:manage`. The host's settings, such as
+    its directories and listeners, are left out: `GET
+    /api/v1/system/configuration` lists them with `system:read`.
+
+    Sends a `GET` request to `/api/v1/system/settings`
+
+    */
+    pub async fn settings<'a>(
+        &'a self,
+    ) -> Result<
+        ResponseValue<piqueld_core::api::Envelope<Vec<piqueld_core::api::Setting>>>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
+        let url = format!("{}/api/v1/system/settings", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "settings",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            403u16 => Err(Error::ErrorResponse(
                 crate::client::decode_response(response).await?,
             )),
             _ => Err(Error::UnexpectedResponse(response)),

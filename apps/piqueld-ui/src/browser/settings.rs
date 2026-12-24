@@ -5,9 +5,9 @@ use super::management::remember_tab;
 use super::observability::Refresh;
 use super::ui::{
     Icon, Modal, PageHeader, TabSet, Tone, confirm_if, empty, focus, guide, help, key_values,
-    loading, prose,
+    loaded, loading, prose,
 };
-use super::{ClientErrorExt, UserError, access::can, live_row};
+use super::{ClientErrorExt, UserError, access::can, dashboard_context, live_row};
 use crate::application::{Tab, named_tab};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -17,16 +17,15 @@ use piqueld_client::{
     Client, ClientError,
     access::{GlobalPermission, Permission},
     observability::Bytes,
-    system::{HostConfiguration, Pruning, Setting, SettingApplies, SettingKind, SettingSource},
+    system::{Pruning, Setting, SettingApplies, SettingKind, SettingSource},
 };
 use serde_json::Value;
-use std::collections::BTreeMap;
 use std::time::Duration;
 
 /// How often the page reads the settings again, for changes made elsewhere.
 const REFRESH: Duration = Duration::from_secs(30);
 
-/// Tabs of the `/settings` page, for an account with `system:read`.
+/// Tabs of the `/settings` page. The last, Host, needs `system:read`.
 const SETTINGS_TABS: [Tab; 6] = [
     Tab::General,
     Tab::Networking,
@@ -36,9 +35,6 @@ const SETTINGS_TABS: [Tab; 6] = [
     Tab::Host,
 ];
 
-/// Tabs of the `/settings` page for a manager without `system:read`.
-const MANAGER_TABS: [Tab; 2] = [Tab::Networking, Tab::Connections];
-
 /// The settings tab holding the ingress switches and the dashboard, MCP and
 /// webhook addresses.
 pub(super) const NETWORKING: &str = "/dashboard/settings?tab=networking";
@@ -46,11 +42,12 @@ pub(super) const NETWORKING: &str = "/dashboard/settings?tab=networking";
 /// The `?tab=` that also opens the Connections tab.
 const FORMER_CONNECTIONS: &str = "integrations";
 
-/// Shows every tab with `system:read`, else Networking and Connections to
-/// managers.
+/// Shows every tab with `system:read`, and every one but Host with only
+/// `settings:manage`.
 #[component]
 pub(super) fn SettingsPage() -> impl IntoView {
-    let readable = can(Permission::Global(GlobalPermission::SystemRead));
+    let system = can(Permission::Global(GlobalPermission::SystemRead));
+    let readable = Memo::new(move |_| system.get());
     let manage = can(Permission::Global(GlobalPermission::SettingsManage));
     view! {
         <PageHeader
@@ -59,23 +56,25 @@ pub(super) fn SettingsPage() -> impl IntoView {
             <super::setup::ShowHiddenSetup />
             {guide("operations/settings", "Settings guide")}
         </PageHeader>
-        <Show when={move || readable.get()} fallback={move || view! {
-            <Show when={move || manage.get()}>
-                <SettingsTabs tabs={&MANAGER_TABS} daemon={None} />
-            </Show>
-        }}>
-            <SettingsTabs tabs={&SETTINGS_TABS} daemon={Some(Daemon::new())} />
+        <Show when={move || readable.get() || manage.get()}>
+            {move || {
+                let tabs = match SETTINGS_TABS.split_last() {
+                    Some((_, tabs)) if !readable.get() => tabs,
+                    _ => &SETTINGS_TABS,
+                };
+                view! { <SettingsTabs tabs={tabs} /> }
+            }}
         </Show>
     }
 }
 
 /// The `tabs` of the `/settings` page, opening the one `?tab=` names, or
 /// Connections for `?tab=integrations` and when GitHub sends the browser
-/// back. The `daemon` settings, `None` without `system:read`, stay on the
-/// page while another tab is shown; the cards that poll are there only
-/// while their tab is.
+/// back. The daemon settings stay on the page while another tab is shown;
+/// the cards that read something else are there only while their tab is.
 #[component]
-fn SettingsTabs(tabs: &'static [Tab], daemon: Option<Daemon>) -> impl IntoView {
+fn SettingsTabs(tabs: &'static [Tab]) -> impl IntoView {
+    let daemon = Daemon::new();
     let query = use_query_map().get_untracked();
     let requested = query.get("tab");
     let set = TabSet::new(
@@ -91,23 +90,20 @@ fn SettingsTabs(tabs: &'static [Tab], daemon: Option<Daemon>) -> impl IntoView {
         ),
     );
     remember_tab(set.selected);
-    let shown = move |tab: Tab, cards: fn(Option<Refresh>) -> AnyView| {
-        view! { <Show when={move || set.selected.get() == tab}>{cards(daemon.map(|settings| settings.refresh))}</Show> }
-    };
-    let cards = move |tab: Tab, description: &'static str| {
-        daemon.map(|daemon| daemon.searchable(tab, description))
+    let shown = move |tab: Tab, cards: fn(Refresh) -> AnyView| {
+        view! { <Show when={move || set.selected.get() == tab}>{cards(daemon.refresh)}</Show> }
     };
     let panel = move |tab: Tab| -> AnyView {
         match tab {
             Tab::General => view! {
-                {cards(tab, "Daemon settings apply as soon as they are saved.")}
+                {daemon.searchable(tab, "Daemon settings apply as soon as they are saved.")}
                 {elsewhere()}
             }
             .into_any(),
             Tab::Networking => view! {
                 {lead("How piqueld serves routes, and the addresses of its dashboard, MCP endpoint and webhooks.")}
                 <div class="stack">
-                    {daemon.map(|daemon| daemon.cards(tab, RwSignal::new(String::new())))}
+                    {daemon.cards(tab, RwSignal::new(String::new()))}
                     {shown(tab, |_| view! {
                         <div class="stack connections">
                             <super::addresses::Addresses />
@@ -133,27 +129,23 @@ fn SettingsTabs(tabs: &'static [Tab], daemon: Option<Daemon>) -> impl IntoView {
                 }.into_any())}
             }
             .into_any(),
-            Tab::Resources => cards(
+            Tab::Resources => daemon.searchable(
                 tab,
                 "How many builds run at once, how many previews exist and what they use, and the disk Git checkouts and uploads may take.",
             )
             .into_any(),
-            Tab::Retention => cards(
+            Tab::Retention => daemon.searchable(
                 tab,
                 "Shorter retention deletes older history, build output and images after confirmation.",
             )
             .into_any(),
-            Tab::Host => daemon
-                .map(|daemon| {
-                    view! {
-                        {lead(
-                            "Set in the daemon's configuration file, read-only here. A change needs a restart.",
-                        )}
-                        {daemon.status()}
-                        {move || daemon.host()}
-                    }
-                })
-                .into_any(),
+            Tab::Host => view! {
+                {lead(
+                    "Set only in the daemon's configuration file. A change needs a restart. Connections and Networking show the services piqueld uses.",
+                )}
+                {shown(tab, |_| view! { <HostSettings /> }.into_any())}
+            }
+            .into_any(),
             _ => ().into_any(),
         }
     };
@@ -163,13 +155,20 @@ fn SettingsTabs(tabs: &'static [Tab], daemon: Option<Daemon>) -> impl IntoView {
     }
 }
 
-/// Links to the Notifications and Agents pages.
+/// Links to the Agents page and, with `system:read`, the Notifications
+/// page.
 fn elsewhere() -> impl IntoView {
+    let readable = can(Permission::Global(GlobalPermission::SystemRead));
     view! {
         <p class="settings-elsewhere">
-            "Notification destinations and agents have their own pages: "
-            <A href="/dashboard/notifications">"Notifications"</A>
-            " and "
+            <Show
+                when={move || readable.get()}
+                fallback={|| view! { "Agents have their own page: " }}
+            >
+                "Notification destinations and agents have their own pages: "
+                <A href="/dashboard/notifications">"Notifications"</A>
+                " and "
+            </Show>
             <A href="/dashboard/agents">"Agents"</A>
             "."
         </p>
@@ -181,7 +180,7 @@ fn lead(text: &'static str) -> impl IntoView {
     view! { <p class="tab-lead">{text}</p> }
 }
 
-/// The daemon's configuration as the page last read it. Each setting keeps
+/// The daemon settings as the page last read them. Each setting keeps
 /// its row across reloads, so a reload never takes the focus or what is
 /// being typed, and one that fails shows nothing over settings already on
 /// the page: the sidebar says when the daemon can't be reached, and each
@@ -189,33 +188,27 @@ fn lead(text: &'static str) -> impl IntoView {
 #[derive(Clone, Copy)]
 struct Daemon {
     /// The last read, while it runs or once done.
-    data: LocalResource<Result<HostConfiguration, String>>,
-    /// Reads the configuration again.
+    data: LocalResource<Result<Vec<Setting>, String>>,
+    /// Reads the settings again.
     refresh: Refresh,
     /// Whether the account may change settings.
     manage: Signal<bool>,
     /// The daemon settings, in the order the daemon lists them.
     settings: RwSignal<Vec<Setting>>,
-    /// The host's settings by group, `None` until first read.
-    groups: RwSignal<Option<BTreeMap<String, BTreeMap<String, String>>>>,
 }
 
 impl Daemon {
-    /// Reads the configuration now and every [`REFRESH`].
+    /// Reads the settings now and every [`REFRESH`].
     fn new() -> Self {
         let refresh = Refresh::every(REFRESH);
         let data = LocalResource::new(move || {
             refresh.track();
-            async move { Client::browser().system_configuration().await.user_error() }
+            async move { Client::browser().settings().await.user_error() }
         });
         let settings = RwSignal::new(Vec::<Setting>::new());
-        let groups = RwSignal::new(None);
         Effect::new(move |_| {
-            if let Some(Ok(configuration)) = data.get() {
-                settings.set(configuration.settings);
-                if groups.with_untracked(|groups| groups.as_ref() != Some(&configuration.groups)) {
-                    groups.set(Some(configuration.groups));
-                }
+            if let Some(Ok(read)) = data.get() {
+                settings.set(read);
             }
         });
         Self {
@@ -223,7 +216,6 @@ impl Daemon {
             refresh,
             manage: can(Permission::Global(GlobalPermission::SettingsManage)),
             settings,
-            groups,
         }
     }
 
@@ -304,34 +296,38 @@ impl Daemon {
             </div>
         }
     }
+}
 
-    /// A card for each group of the host's settings, once read.
-    fn host(self) -> Option<AnyView> {
-        let groups = self.groups.get()?;
-        if groups.is_empty() {
-            return Some(empty("The daemon reports no host settings."));
+/// A card for each group of the settings only the configuration file
+/// changes, read each time it is shown and when an update or restart starts
+/// or ends.
+#[component]
+fn HostSettings() -> impl IntoView {
+    let updating = dashboard_context().signals.updating;
+    let data = LocalResource::new(move || {
+        updating.track();
+        async { Client::browser().system_configuration().await.user_error() }
+    });
+    loaded(data, "Loading the host's settings…", |host| {
+        let groups = host.groups.into_iter();
+        view! {
+            <div class="stack">
+                {groups
+                    .map(|(group, values)| {
+                        view! {
+                            <section class="card">
+                                <header>
+                                    <h3>{group}</h3>
+                                </header>
+                                {key_values(values)}
+                            </section>
+                        }
+                    })
+                    .collect_view()}
+            </div>
         }
-        Some(
-            view! {
-                <div class="stack">
-                    {groups
-                        .into_iter()
-                        .map(|(group, values)| {
-                            view! {
-                                <section class="card">
-                                    <header>
-                                        <h3>{group}</h3>
-                                    </header>
-                                    {key_values(values)}
-                                </section>
-                            }
-                        })
-                        .collect_view()}
-                </div>
-            }
-            .into_any(),
-        )
-    }
+        .into_any()
+    })
 }
 
 /// The daemon settings on `tab` by section, in the order the daemon lists

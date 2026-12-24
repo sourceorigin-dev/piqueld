@@ -185,10 +185,12 @@ pub struct RegistryImageStatus {
 /// changes, and the daemon settings, which the API changes.
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 pub struct HostConfiguration {
-    /// The host's settings, read-only, grouped by section, such as `Server`
-    /// or `Tailscale`, as display strings.
+    /// The settings only the configuration file changes, grouped by section,
+    /// such as `Server` or `Docker`, as display strings. Integrations, such
+    /// as DNS providers or the build machine, have their own endpoints.
     pub groups: BTreeMap<String, BTreeMap<String, String>>,
-    /// Every daemon setting, in sections, with its effective value.
+    /// Every daemon setting, in sections, with its effective value, as
+    /// `GET /api/v1/system/settings` lists them.
     #[serde(default)]
     pub settings: Vec<Setting>,
 }

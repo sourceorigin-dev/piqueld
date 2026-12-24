@@ -639,8 +639,8 @@ piqueld reads `telemetry.headers_file` at
 startup and sends its `name: value` lines as gRPC headers with every
 [telemetry export](../operations/telemetry.md).
 
-Errors and the read-only settings view name the file a value came from, never
-the value. Restart the daemon after changing a credential file.
+Errors name the file a value came from, never the value. Restart the daemon
+after changing a credential file.
 
 ## Secret storage
 

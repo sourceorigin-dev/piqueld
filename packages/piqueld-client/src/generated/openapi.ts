@@ -3478,9 +3478,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Gets the daemon's settings.
+         * Gets the host's settings and the daemon settings.
          * @description Lists the host's settings, which only the configuration file changes, and
-         *     every daemon setting with its effective value and where it comes from.
+         *     every daemon setting as `GET /api/v1/system/settings` does, which callers
+         *     with only `settings:manage` can read. Each read is audited.
          *     Returns 503 when the daemon has no effective configuration to report.
          */
         get: operations["systemConfiguration"];
@@ -3720,6 +3721,28 @@ export interface paths {
          *     Requires a passkey sign-in within 2 minutes for accounts. API tokens cannot recover the key.
          */
         post: operations["recoverSecretKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the daemon settings
+         * @description Needs `system:read` or `settings:manage`. The host's settings, such as
+         *     its directories and listeners, are left out: `GET
+         *     /api/v1/system/configuration` lists them with `system:read`.
+         */
+        get: operations["settings"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7129,15 +7152,19 @@ export interface components {
              */
             data: {
                 /**
-                 * @description The host's settings, read-only, grouped by section, such as `Server`
-                 *     or `Tailscale`, as display strings.
+                 * @description The settings only the configuration file changes, grouped by section,
+                 *     such as `Server` or `Docker`, as display strings. Integrations, such
+                 *     as DNS providers or the build machine, have their own endpoints.
                  */
                 groups: {
                     [key: string]: {
                         [key: string]: string;
                     };
                 };
-                /** @description Every daemon setting, in sections, with its effective value. */
+                /**
+                 * @description Every daemon setting, in sections, with its effective value, as
+                 *     `GET /api/v1/system/settings` lists them.
+                 */
                 settings?: components["schemas"]["Setting"][];
             };
         };
@@ -8560,6 +8587,49 @@ export interface components {
             }[];
         };
         /** @description Successful API response envelope. */
+        Envelope_Vec_Setting: {
+            data: {
+                /** @description When a change applies. */
+                applies?: components["schemas"]["SettingApplies"];
+                /** @description Its value until it is changed. */
+                default: unknown;
+                /** @description What it does, a paragraph per line. */
+                description: string;
+                /**
+                 * @description Whether the API takes a new value: the configuration file doesn't
+                 *     set it, and the installation has what it needs. A setting the file
+                 *     doesn't set can be reset even without what it needs, to clear a value
+                 *     stored while it had it.
+                 */
+                editable?: boolean;
+                /** @description Its key, `section.field`, such as `retention.event_days`. */
+                key: string;
+                /** @description The values it takes. */
+                kind: components["schemas"]["SettingKind"];
+                /** @description A short name, such as `Application events (days)`. */
+                label: string;
+                /**
+                 * @description What the installation lacks for the setting to apply, such as a
+                 *     build machine; while set, the setting can't be changed.
+                 */
+                needs?: string | null;
+                /**
+                 * @description The value set through the API that the configuration file overrides,
+                 *     which applies again once the file no longer sets the setting. `null`
+                 *     is a value here: no limit. Absent unless the file overrides a value
+                 *     set through the API.
+                 */
+                overridden?: unknown;
+                prunes?: components["schemas"]["Pruning"] | (null);
+                /** @description The title of its section, such as `History`. */
+                section: string;
+                /** @description Where `value` comes from. */
+                source: components["schemas"]["SettingSource"];
+                /** @description Its effective value. */
+                value: unknown;
+            }[];
+        };
+        /** @description Successful API response envelope. */
         Envelope_Vec_SshRepositoryView: {
             data: {
                 /** @description The host keys Git trusts on this host; any other is refused. */
@@ -9192,6 +9262,7 @@ export interface components {
         };
         /** @description A read-only entry from `[[dns.providers]]`, without credentials. */
         FileDnsProvider: {
+            endpoint?: components["schemas"]["OvhEndpoint"] | (null);
             /** @description Provider kind, such as `cloudflare` or `ovh`. */
             kind: string;
             /** @description Whether piqueld manages routes' DNS records in its zones. */
@@ -9487,15 +9558,19 @@ export interface components {
          */
         HostConfiguration: {
             /**
-             * @description The host's settings, read-only, grouped by section, such as `Server`
-             *     or `Tailscale`, as display strings.
+             * @description The settings only the configuration file changes, grouped by section,
+             *     such as `Server` or `Docker`, as display strings. Integrations, such
+             *     as DNS providers or the build machine, have their own endpoints.
              */
             groups: {
                 [key: string]: {
                     [key: string]: string;
                 };
             };
-            /** @description Every daemon setting, in sections, with its effective value. */
+            /**
+             * @description Every daemon setting, in sections, with its effective value, as
+             *     `GET /api/v1/system/settings` lists them.
+             */
             settings?: components["schemas"]["Setting"][];
         };
         /**
@@ -30509,6 +30584,35 @@ export interface operations {
             };
             /** @description Structured, sanitized error */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every daemon setting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_Vec_Setting"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

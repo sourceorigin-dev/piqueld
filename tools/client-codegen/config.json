@@ -51,6 +51,11 @@
       "rustType": "piqueld_core::api::Envelope<piqueld_core::api::Setting>"
     },
     {
+      "schema": "Envelope_Vec_Setting",
+      "name": "EnvelopeVecSetting",
+      "rustType": "piqueld_core::api::Envelope<Vec<piqueld_core::api::Setting>>"
+    },
+    {
       "schema": "SettingChange",
       "name": "SettingChange",
       "rustType": "piqueld_core::api::SettingChange"

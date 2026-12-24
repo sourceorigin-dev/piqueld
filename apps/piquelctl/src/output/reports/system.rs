@@ -9,7 +9,7 @@ use piqueld_client::{
     system::{
         AcmeAccount, Addresses, AddressesChange, BackendState, BuildMachine, BuilderCheck,
         BuilderStatus, DashboardMovePlan, DashboardMoveStarted, DnsProviderAccount, DnsProviders,
-        HostConfiguration, HostKey, IngressStatus, PublicDns, PublicDnsPreview,
+        HostConfiguration, HostKey, IngressStatus, OvhEndpoint, PublicDns, PublicDnsPreview,
         PublicIngressStatus, PublicTraffic, RecordChange, SettingSource, SshRepositoryView,
         SystemCheck, TailnetServicesIntegration, TailnetStatus, TailscaleOverview,
         TailscaleProgram, TelemetryExport, TunnelAccounts, TunnelSource, TunnelState, UpdateStatus,
@@ -487,6 +487,11 @@ report!(PreviewUsage, self, out, {
     Ok(())
 });
 
+/// ` (ovh-ca)` for an OVH account in that region, or nothing.
+fn region(endpoint: Option<OvhEndpoint>) -> String {
+    endpoint.map_or_else(String::new, |endpoint| format!(" ({endpoint})"))
+}
+
 /// `, manages route records` for a provider that manages them, or nothing.
 const fn manages_records(manage_records: bool) -> &'static str {
     if manage_records {
@@ -820,12 +825,13 @@ report!(DnsProviders, self, out, {
         out.label(
             "DNS provider",
             format_args!(
-                "{}: {}{} (read-only)",
+                "{}: {}{}{} (read-only)",
                 provider.name.as_ref().map_or_else(
                     || format!("Configuration #{}", index + 1),
                     |name| format!("{name}, in the configuration file"),
                 ),
                 provider.kind,
+                region(provider.endpoint),
                 manages_records(provider.manage_records),
             ),
         )?;
@@ -849,9 +855,10 @@ report!(DnsProviderAccount, self, out, {
     out.label(
         "DNS provider",
         format_args!(
-            "{}: {}{} (changed at {})",
+            "{}: {}{}{} (changed at {})",
             self.name,
             self.kind,
+            region(self.endpoint),
             manages_records(self.manage_records),
             Timestamp(self.updated_at_ms),
         ),
@@ -944,7 +951,9 @@ report!(HostConfiguration, self, out, {
     let mut section = None;
     for setting in &self.settings {
         if section != Some(&setting.section) {
-            out.blank()?;
+            if section.is_some() || !self.groups.is_empty() {
+                out.blank()?;
+            }
             out.heading(&format!("{}:", setting.section))?;
             section = Some(&setting.section);
         }

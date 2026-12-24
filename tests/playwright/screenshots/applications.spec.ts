@@ -265,9 +265,6 @@ test('restoring a deployment', async ({ page, daemon, cli, passkeys }) => {
 // about it.
 test('connecting GitHub', async ({ page, account }) => {
   void account;
-  // The Host tab stays in the page while hidden, and its settings name this
-  // run's directories and port, never the same: leave them out.
-  await rewrite(page, '/api/v1/system/configuration', data => { data.groups = {}; });
   const webhookUrl = 'https://hooks.example.com/hooks/github';
   await rewrite(page, '/api/v1/github', data => { data.webhook_url = webhookUrl; });
   await page.goto('/dashboard/settings?tab=connections');
@@ -303,7 +300,6 @@ test('connecting GitHub', async ({ page, account }) => {
 // its keys alongside a pinned repository. The test daemon contacts no server.
 test('SSH repositories', async ({ page, account }) => {
   void account;
-  await rewrite(page, '/api/v1/system/configuration', data => { data.groups = {}; });
   const keys = [
     { key: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl', fingerprint: 'SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU' },
     { key: 'ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=', fingerprint: 'SHA256:p2QAMXNIC1TJYWeIOttrVc98/R1BUFWu3/LiyKgUfQM' },

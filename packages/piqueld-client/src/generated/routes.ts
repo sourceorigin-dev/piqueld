@@ -390,6 +390,8 @@ export const routes = {
   setServiceSource: { method: "put", path: "/api/v1/applications/{id}/services/{service}/source" },
   /** `PUT /api/v1/system/addresses/webhook` */
   setWebhookHostname: { method: "put", path: "/api/v1/system/addresses/webhook" },
+  /** `GET /api/v1/system/settings` */
+  settings: { method: "get", path: "/api/v1/system/settings" },
   /** `POST /api/v1/setup/advance` */
   setupAdvance: { method: "post", path: "/api/v1/setup/advance" },
   /** `POST /api/v1/setup/tunnel` */

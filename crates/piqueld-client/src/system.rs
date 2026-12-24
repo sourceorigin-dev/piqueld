@@ -607,6 +607,19 @@ impl Client {
         self.generated.system_configuration().data().await
     }
 
+    /// Lists every daemon setting with its effective value, which needs
+    /// `system:read` or `settings:manage`. Reads them from
+    /// [`Self::system_configuration`], which needs `system:read`, on a
+    /// daemon too old to list them alone.
+    /// # Errors
+    /// Returns transport, API or decoding errors.
+    pub async fn settings(&self) -> Result<Vec<Setting>, ClientError> {
+        match self.generated.settings().data().await {
+            Err(error) if error.is_not_found() => Ok(self.system_configuration().await?.settings),
+            listed => listed,
+        }
+    }
+
     /// Sets the daemon setting `key` to `value`, which applies at once.
     /// # Errors
     /// Returns transport, decoding or API errors, including

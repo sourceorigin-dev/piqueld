@@ -529,7 +529,7 @@ Use `piquelctl --json overview` for the full snapshot, including active
 changes and replica counts.
 
 `status` answers whether the daemon and its subsystems are up. Two more
-commands, both requiring `system:read`, show what the dashboard's Daemon
+commands, for callers with `system:read`, show what the dashboard's Daemon
 status and Settings pages do:
 
 - `piquelctl resources` shows the daemon's
@@ -543,10 +543,13 @@ status and Settings pages do:
   its previous measurement, so its first measurement has none. What the host
   cannot measure is unavailable, never zero.
 - `piquelctl settings` shows the daemon's settings, grouped as on the
-  Settings page: the host's, from its [configuration](configuration.md), and
-  the [daemon settings](../operations/settings.md) with their source.
-  Credentials appear only as the file they are read from. Each read is
-  recorded in the [audit trail](../operations/audit.md).
+  Settings page: those only the host's [configuration file](configuration.md)
+  sets, and the [daemon settings](../operations/settings.md) with their
+  source. Each read of the host's settings is recorded in the
+  [audit trail](../operations/audit.md). With only `settings:manage`, it shows
+  the daemon settings, and `groups` is empty in its JSON. What piqueld connects
+  to has its own commands, such as `dns provider list`, `tunnel status`,
+  `tailnet status` and `builder status`.
   `piquelctl settings set` and `reset` change a daemon setting at once, with
   `settings:manage`.
 
