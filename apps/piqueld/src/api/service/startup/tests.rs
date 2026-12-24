@@ -186,7 +186,7 @@ async fn a_pending_move_survives_restarts_until_the_file_sets_another_address() 
     );
     assert_eq!(
         started(&format!("[auth]\npublic_url = '{new}:443/'")).await,
-        (new.into(), SettingSource::Configured, true)
+        (format!("{new}:443/"), SettingSource::Configured, true)
     );
     let pinned = "http://localhost:7845";
     assert_eq!(

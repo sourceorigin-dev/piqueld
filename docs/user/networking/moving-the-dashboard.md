@@ -177,9 +177,10 @@ other accounts can't.
 piqueld rolls a pending move back by itself when it can't serve the new
 address:
 
-- piqueld fails to start while the move is pending, such as when private
-  routes are off. This holds for any failed start, even after the new address
-  worked: an administrator signing in there is what makes it permanent.
+- Starting piqueld's services fails while the move is pending, such as when
+  private routes are off. This holds even after the new address worked: an
+  administrator signing in there is what makes it permanent. A start that
+  fails earlier, such as on a port already in use, leaves the move pending.
 - The configuration file sets another address for the dashboard. The file's
   address applies, and the previous one is saved again, so it returns once you
   remove the setting.
@@ -225,7 +226,8 @@ once the saved address works again, or keep it.
   address, or another move is pending. Finish that one, or
   [roll it back](#roll-back-a-move). `piquelctl addresses rollback` answers it
   when no move is pending, or when the configuration file no longer allows the
-  previous address, such as by turning private routes off. The message names
+  previous address, such as by turning private routes or the localhost
+  listener off. The message names
   the setting: change it, restart piqueld, and roll back again.
 - **`setting_unavailable`** when you change private routes, the tailnet node
   or a DNS provider: a pending move could still return to an address that

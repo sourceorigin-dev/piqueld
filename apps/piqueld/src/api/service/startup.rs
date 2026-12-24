@@ -334,16 +334,16 @@ impl AddressSources {
     async fn resolve(store: &Store, config: &mut DaemonConfig) -> Result<Self, StartupError> {
         let mut served = Self::serve_dashboard(store, config).await;
         if let Some(moved) = store.dashboard_move().await? {
-            let problem = match &served {
-                Ok((served, SettingSource::Default)) if served.server.listener_port().is_none() => {
-                    Some("server.listen_mode is off, so nothing serves localhost".to_owned())
-                }
-                Ok((served, _)) if served.public_url() == moved.destination => None,
-                Ok((served, _)) => Some(format!(
-                    "piqueld's configuration serves the dashboard at {} instead",
-                    served.public_url()
+            let origin = match &served {
+                Ok((served, _)) => served.served_origin().map_err(|error| error.chain_line()),
+                Err(error) => Err(error.chain_line()),
+            };
+            let problem = match origin {
+                Ok(origin) if origin == moved.destination => None,
+                Ok(origin) => Some(format!(
+                    "piqueld's configuration serves the dashboard at {origin} instead"
                 )),
-                Err(error) => Some(error.chain_line()),
+                Err(problem) => Some(problem),
             };
             if let Some(problem) = problem {
                 tracing::error!(%problem, destination = %moved.destination, "rolling back the pending dashboard move");
@@ -382,10 +382,7 @@ impl AddressSources {
         let stored = store.addresses().await?;
         let mut config = config.clone();
         let public_url = match (&config.auth.public_url, stored.origin()) {
-            (Some(url), _) => {
-                config.auth.public_url = Some(piqueld_config::AuthConfig::canonical_origin(url)?);
-                SettingSource::Configured
-            }
+            (Some(_), _) => SettingSource::Configured,
             (None, Some(url)) => {
                 let mut candidate = config.clone();
                 let switches = store.settings().ingress;

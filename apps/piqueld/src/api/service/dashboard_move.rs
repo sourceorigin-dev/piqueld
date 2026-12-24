@@ -2,7 +2,7 @@
 //! back a move no administrator finished.
 use super::{ApplicationError, ApplicationService, Author, PublicHostname};
 use crate::auth::{Auth, AuthError, Identity};
-use piqueld_config::DaemonConfig;
+use piqueld_config::{AuthConfig, DaemonConfig};
 use piqueld_core::api::{
     DashboardAddress, DashboardMoveDependency, DashboardMovePlan, DashboardMoveStarted,
     DashboardRollback, PendingDashboardMove,
@@ -99,6 +99,7 @@ impl ApplicationService {
             (config.ingress)
                 .check_dashboard(self.store.settings().ingress.private)
                 .and_then(|()| config.check_mcp_hostname())
+                .and_then(|()| config.served_origin())
                 .map_err(ApplicationError::RollbackAddress)?;
         }
         let moved = self
@@ -179,8 +180,9 @@ impl ApplicationService {
         }
         let mut stored = self.store.addresses().await?;
         self.choose_dashboard(address, &mut stored).await?;
-        let to = self.origin_of(&stored);
-        if to == current.public_url {
+        let origin = |url: &str| AuthConfig::canonical_origin(url).map_err(AuthError::from);
+        let to = origin(&self.origin_of(&stored))?;
+        if to == origin(&current.public_url)? {
             return Err(ApplicationError::DashboardMove(
                 "The dashboard is already at this address.",
             ));

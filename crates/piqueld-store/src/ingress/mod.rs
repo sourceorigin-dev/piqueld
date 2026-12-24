@@ -269,15 +269,25 @@ impl Store {
                 }
                 .into());
             }
-            let name = hostname.as_str();
-            sqlx::query!(
-                "INSERT OR IGNORE INTO installation_hostnames(hostname) VALUES(?1)",
-                name
-            )
-            .execute(&mut *connection)
-            .await
-            .map_err(StoreError::database)?;
+            Self::reserve_installation_hostname_on(&mut *connection, &hostname).await?;
         }
+        Ok(())
+    }
+
+    /// Reserves `hostname` for the installation until the next start, even
+    /// when an application route overlaps it.
+    pub(crate) async fn reserve_installation_hostname_on(
+        connection: &mut SqliteConnection,
+        hostname: &Hostname,
+    ) -> Result<(), StoreError> {
+        let hostname = hostname.as_str();
+        sqlx::query!(
+            "INSERT OR IGNORE INTO installation_hostnames(hostname) VALUES(?1)",
+            hostname
+        )
+        .execute(connection)
+        .await
+        .map_err(StoreError::database)?;
         Ok(())
     }
 
