@@ -82,7 +82,7 @@ impl Wizard {
                 </p>
             })}
             <fieldset disabled={move || self.busy.get()}>
-                {next.map(|step| self.step_action(step, plan.goal.clone()))}
+                {next.map(|step| self.step_action(step))}
             </fieldset>
         }
         .into_any()
@@ -118,9 +118,8 @@ impl Wizard {
         })
     }
 
-    /// The control for the plan's next step, which moves the dashboard to
-    /// the plan's `goal` when it is the address step.
-    fn step_action(self, step: SetupStep, goal: Option<SetupGoal>) -> AnyView {
+    /// The control for the plan's next step.
+    fn step_action(self, step: SetupStep) -> AnyView {
         if step.id == SetupStepId::Account {
             return view! { <AccountForm wizard={self} /> }.into_any();
         }
@@ -137,7 +136,7 @@ impl Wizard {
                 <div class="onboarding-subsection">
                     <div class="hint">{next}</div>
                     <div class="form-actions">
-                        <button type="button" class="btn btn-primary" on:click={move |_| match (step.id, &goal) { (SetupStepId::Address, Some(goal)) => self.move_dashboard(goal), _ => self.advance(step.id) }}>
+                        <button type="button" class="btn btn-primary" on:click={move |_| self.advance()}>
                             {label}
                         </button>
                     </div>

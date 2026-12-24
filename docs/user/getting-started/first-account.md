@@ -104,8 +104,9 @@ leak.
 
 4. Once the steps before it are ready, select **Move the dashboard**. piqueld
    saves the address, rotates the setup link and restarts. Your browser
-   waits, then opens the new address with the fresh link, which goes on to
-   the account. Stay connected to your tailnet for a tailnet address or
+   waits until this piqueld answers at the new address, then opens it with
+   the fresh link, which goes on to the account. The same happens when
+   another step's button finds the dashboard ready to move. Stay connected to your tailnet for a tailnet address or
    your own domain.
 
    ![Onboarding waiting for piqueld to restart at its tailnet address](../../images/getting-started/onboarding-restarting.png)
@@ -208,8 +209,9 @@ wait for you to log the node in or approve it. Once they have been down for a
 minute for any other reason, the step is `blocked` with the cause. piqueld
 keeps retrying: fix the cause, then run `setup resume` again.
 
-To stop instead of waiting, add `--no-wait`. Continue later with the same
-address:
+To stop instead of waiting, add `--no-wait`. If the command moved the
+dashboard, it prints the new setup link, which replaces the earlier one: open
+it once piqueld has restarted. Continue later with the same address:
 
 ```console
 sudo piquelctl setup resume --tailscale
@@ -309,6 +311,12 @@ Next, [deploy your first application](first-app.md).
   address yet, its tailnet node or private gateway isn't running: wait for
   it, or move back. If private traffic can't serve the chosen custom domain
   at all, piqueld forgets it, starts at its default address, and logs why.
+- **Onboarding says the piqueld answering isn't this one restarted.** The
+  new address reaches another piqueld installation, or this one hasn't
+  stopped yet, so the page keeps your setup link to itself. Wait a little
+  longer, and check which machine the address points at. The page goes on
+  once the right one answers. You can also move the dashboard back, as
+  above.
 - **Your setup session expired, or piqueld restarted.** Run `piquelctl setup`
   again and open the link it prints. The link keeps working until the
   first account exists or the dashboard's address changes.

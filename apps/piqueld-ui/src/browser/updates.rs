@@ -347,7 +347,7 @@ impl DashboardSignals {
         spawn_local(async move {
             while !restart.finished() {
                 TimeoutFuture::new(RUN_POLL_MS).await;
-                let answered = super::reachable("/health").await;
+                let answered = super::probe("/health").await.is_some();
                 restart = restart.read(now_ms(), answered);
                 if !self.still_restarting(UpdateView::Restarting(restart)) {
                     return;

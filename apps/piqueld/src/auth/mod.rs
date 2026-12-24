@@ -24,7 +24,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, OnceLock},
     time::Duration,
 };
 use tokio::sync::Mutex;
@@ -177,6 +177,9 @@ struct Inner {
     setup_link: Mutex<Option<String>>,
     /// Path of the `setup-link` file written by [`Auth::prepare_setup`].
     setup_link_path: Mutex<Option<PathBuf>>,
+    /// Identifies the link [`Auth::prepare_setup`] wrote (see
+    /// [`Auth::setup_id`]).
+    setup_id: OnceLock<String>,
     /// What new API tokens may be.
     tokens: TokenPolicy,
     /// OAuth clients' metadata documents.
@@ -285,6 +288,7 @@ impl Auth {
             touched: parking_lot::Mutex::default(),
             setup_link: Mutex::new(None),
             setup_link_path: Mutex::new(None),
+            setup_id: OnceLock::new(),
             tokens,
             clients: oauth::Clients::new().map_err(AuthError::OAuthClients)?,
         })))
@@ -327,6 +331,9 @@ impl Auth {
             .await
             .map_err(AuthError::WriteSetupLink)?;
         self.0.store.set_setup_secret(&Self::hash(&secret)).await?;
+        self.0
+            .setup_id
+            .get_or_init(|| RotatedSetupLink::setup_id(&secret));
         *self.0.setup_link.lock().await = Some(link);
         *self.0.setup_link_path.lock().await = Some(path.to_path_buf());
         Ok(())
@@ -386,18 +393,13 @@ impl Auth {
         self.0.setup_sessions.lock().clear();
     }
 
-    /// Generates a fresh setup secret and onboarding link targeting `origin`,
-    /// returning `(secret_hash, onboarding_url)` without modifying state yet.
-    ///
-    /// # Errors
-    /// Returns origin validation or entropy errors.
-    pub(crate) fn prepare_rotated_setup_link(origin: &str) -> Result<(String, String)> {
-        let parsed = piqueld_config::AuthConfig::validate_origin(origin)?;
-        let secret = Secret::generate()?;
-        let hash = Self::hash(secret.as_str());
-        let origin = parsed.origin().ascii_serialization();
-        let link = Self::link_at(&origin, "invite", secret.as_str());
-        Ok((hash, link))
+    /// Identifies this installation while first-account setup is open,
+    /// without revealing the setup secret: the [`RotatedSetupLink::setup_id`]
+    /// of the link this process started with. It changes only when piqueld
+    /// restarts after the link rotated. `None` before
+    /// [`Self::prepare_setup`], or when setup was already done.
+    pub(crate) fn setup_id(&self) -> Option<String> {
+        self.0.setup_id.get().cloned()
     }
 
     /// Writes a rotated setup `link` to `setup-link` on disk (when
@@ -567,6 +569,40 @@ impl Auth {
     /// Describes the live, unused setup secret or invitation matching `secret`.
     async fn invitation(&self, secret: &str) -> Result<Option<piqueld_store::Invitation>> {
         Ok(self.0.store.invitation(&Self::hash(secret)).await?)
+    }
+}
+
+/// A fresh setup secret's onboarding link, before anything stores it.
+pub(crate) struct RotatedSetupLink {
+    /// The secret's hash, which the database stores.
+    pub(crate) secret_hash: String,
+    /// The onboarding link carrying the secret.
+    pub(crate) url: String,
+    /// What [`Auth::setup_id`] is once piqueld restarts with this link.
+    pub(crate) setup_id: String,
+}
+
+impl RotatedSetupLink {
+    /// Generates a secret and its onboarding link at `origin`, changing no
+    /// state.
+    ///
+    /// # Errors
+    /// Returns origin validation or entropy errors.
+    pub(crate) fn generate(origin: &str) -> Result<Self> {
+        let parsed = piqueld_config::AuthConfig::validate_origin(origin)?;
+        let secret = Secret::generate()?;
+        let origin = parsed.origin().ascii_serialization();
+        Ok(Self {
+            secret_hash: Auth::hash(secret.as_str()),
+            url: Auth::link_at(&origin, "invite", secret.as_str()),
+            setup_id: Self::setup_id(secret.as_str()),
+        })
+    }
+
+    /// The public identifier of the link carrying `secret`: a hash that
+    /// neither reveals it nor equals the stored one.
+    fn setup_id(secret: &str) -> String {
+        Auth::hash(&format!("setup_id:{secret}"))
     }
 }
 

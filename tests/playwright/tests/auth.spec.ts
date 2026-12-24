@@ -125,10 +125,22 @@ test('onboarding names the setting that blocks a step instead of asking for cred
   await expect(page.getByRole('button', { name: 'Turn on private routes', exact: true })).toHaveCount(0);
 });
 
-test('onboarding moves the dashboard to the tailnet address, probes cross-origin health, and follows the rotated link', async ({ page, daemon }) => {
+test('onboarding follows a move it did not ask for to the rotated link, once this piqueld answers there', async ({ page, daemon }) => {
   const targetOrigin = 'https://piqueld.tail1234.ts.net';
   let targetHealthHits = 0;
   let redirectedTo: string | null = null;
+  let plans = 0;
+  const goal = { goal: { kind: 'tailscale' } };
+  const plan = (moving: boolean) => ({
+    ...goal,
+    url: daemon.origin,
+    restarting: moving,
+    steps: [
+      { id: 'tailnet_node', state: moving ? 'ready' : 'blocked', message: 'The tailnet node.', automatic: !moving },
+      { id: 'address', state: 'pending', message: `The dashboard is at ${daemon.origin}.`, automatic: false },
+      { id: 'account', state: 'pending', message: 'Open the setup link.', automatic: false },
+    ],
+  });
   await page.route(/\/api\/v1\/setup(\/session)?$/, async route => {
     const response = await route.fetch();
     const json = await response.json();
@@ -146,38 +158,35 @@ test('onboarding moves the dashboard to the tailnet address, probes cross-origin
     await route.fulfill({ response, json });
   });
   await page.route('**/api/v1/setup/plan', async route => {
-    expect(route.request().postDataJSON()).toEqual({ goal: { kind: 'tailscale' } });
+    expect(route.request().postDataJSON()).toEqual(goal);
+    plans += 1;
+    await route.fulfill({ json: { data: plan(false) } });
+  });
+  // The node came up after the page read its plan, so piqueld takes the
+  // address step instead of the one the button names.
+  await page.route('**/api/v1/setup/advance', async route => {
+    expect(route.request().postDataJSON()).toEqual(goal);
     await route.fulfill({ json: { data: {
-      goal: { kind: 'tailscale' },
-      url: daemon.origin,
-      restarting: false,
-      steps: [
-        { id: 'tailnet_node', state: 'ready', message: `piqueld.tail1234.ts.net is logged in and serves ${targetOrigin}.`, automatic: false },
-        { id: 'address', state: 'pending', message: `The dashboard is at ${daemon.origin}.`, next_step: 'Setup moves it to the tailnet node\'s address, rotates the setup link and restarts piqueld.', automatic: true },
-        { id: 'access', state: 'pending', message: 'Waits for the dashboard\'s new address.', automatic: false },
-        { id: 'account', state: 'pending', message: 'Open the setup link at the dashboard\'s address.', automatic: false },
-      ],
+      applied: 'address',
+      address: {
+        url: targetOrigin,
+        restart: true,
+        onboarding_url: `${targetOrigin}/dashboard/auth#invite=rotated`,
+        setup_id: 'this-one',
+      },
+      plan: plan(true),
     } } });
   });
-  await page.route('**/api/v1/setup/address', async route => {
-    expect(route.request().postDataJSON()).toEqual({ address: { kind: 'tailnet' } });
-    await route.fulfill({ json: { data: {
-      url: targetOrigin,
-      restart: true,
-      onboarding_url: `${targetOrigin}/dashboard/auth#invite=rotated`,
-    } } });
-  });
-  await page.route(`${daemon.origin}/health`, route => route.abort('connectionrefused'));
   await page.route(`${targetOrigin}/health`, async route => {
     targetHealthHits += 1;
-    // The first probe confirms the old listener is down, the second answers
-    // 503 while starting, which must not redirect, and the third succeeds.
-    const ready = targetHealthHits > 2;
+    // Neither a proxy's 503 nor another piqueld opens the link.
+    const ready = targetHealthHits > 1;
+    const setup_id = targetHealthHits > 2 ? 'this-one' : 'another';
     await route.fulfill({
       status: ready ? 200 : 503,
       headers: { 'access-control-allow-origin': '*' },
       contentType: ready ? 'application/json' : 'text/plain',
-      body: ready ? '{"status":"ok"}' : 'starting',
+      body: ready ? JSON.stringify({ status: 'ok', setup_id }) : 'starting',
     });
   });
   await page.route(`${targetOrigin}/dashboard/auth**`, async route => {
@@ -191,11 +200,12 @@ test('onboarding moves the dashboard to the tailnet address, probes cross-origin
   await expect(page.getByLabel('Node name', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByRole('heading', { name: `Open piqueld at ${targetOrigin}`, exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Move the dashboard', exact: true }).click();
+  await page.getByRole('button', { name: 'Connect again', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Restarting…', exact: true })).toBeVisible();
+  expect(plans).toBe(1);
   await expect.poll(() => redirectedTo).toBe(`${targetOrigin}/dashboard/auth?moved`);
   expect(new URL(page.url()).hash).toBe('#invite=rotated');
-  expect(targetHealthHits).toBeGreaterThanOrEqual(3);
+  expect(targetHealthHits).toBe(3);
 });
 
 test('rejects assertion replay, substituted user handles, and downgraded user verification', async ({ page, account, passkeys }) => {

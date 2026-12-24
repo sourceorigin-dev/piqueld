@@ -8899,6 +8899,11 @@
                 "description": "Whether piqueld is restarting to apply the new addresses.",
                 "type": "boolean"
               },
+              "setup_id": {
+                "description": "The `setup_id` that `/health` at `url` answers once this piqueld has\nrestarted there, when `restart` is `true`. Check it before opening\n`onboarding_url`. It isn't secret.",
+                "nullable": true,
+                "type": "string"
+              },
               "url": {
                 "description": "The chosen dashboard origin.",
                 "type": "string"
@@ -8922,6 +8927,25 @@
           "data": {
             "description": "The result of taking the next setup step.",
             "properties": {
+              "address": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/SetupAddressResult"
+                      }
+                    ],
+                    "description": "The dashboard's new address and rotated onboarding link, as\n`POST /api/v1/setup/address` returns them, when `applied` is\n`address`."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
               "applied": {
                 "oneOf": [
                   {
@@ -17823,6 +17847,11 @@
             "description": "Whether piqueld is restarting to apply the new addresses.",
             "type": "boolean"
           },
+          "setup_id": {
+            "description": "The `setup_id` that `/health` at `url` answers once this piqueld has\nrestarted there, when `restart` is `true`. Check it before opening\n`onboarding_url`. It isn't secret.",
+            "nullable": true,
+            "type": "string"
+          },
           "url": {
             "description": "The chosen dashboard origin.",
             "type": "string"
@@ -17837,6 +17866,25 @@
       "SetupAdvance": {
         "description": "The result of taking the next setup step.",
         "properties": {
+          "address": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SetupAddressResult"
+                  }
+                ],
+                "description": "The dashboard's new address and rotated onboarding link, as\n`POST /api/v1/setup/address` returns them, when `applied` is\n`address`."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
           "applied": {
             "oneOf": [
               {
@@ -41721,7 +41769,7 @@
     },
     "/api/v1/setup/advance": {
       "post": {
-        "description": "Returns the step taken, if any, and the steps afterwards. Calling it again\nretries a tailnet node that failed.",
+        "description": "Returns the step taken, if any, and the steps afterwards. When it moved\nthe dashboard, whatever step the caller expected, `address` carries the\nrotated onboarding link, which replaces the caller's setup session.\nCalling it again retries a tailnet node that failed.",
         "operationId": "setupAdvance",
         "requestBody": {
           "content": {

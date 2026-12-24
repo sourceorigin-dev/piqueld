@@ -209,7 +209,8 @@ impl CheckSettings {
         CheckAction::configure("auth.public_url")
     }
 
-    /// Whether `response` carries piqueld's liveness body, `{"status":"ok"}`.
+    /// Whether `response` carries piqueld's liveness body, `{"status":"ok"}`,
+    /// with a `setup_id` or without.
     /// At most 1 KiB is read, so another site's page cannot stall the check.
     async fn is_liveness(mut response: reqwest::Response) -> bool {
         let mut body = Vec::new();
@@ -222,8 +223,7 @@ impl CheckSettings {
                 Ok(Some(_)) | Err(_) => return false,
             }
         }
-        serde_json::from_slice::<serde_json::Value>(&body)
-            .is_ok_and(|body| body == serde_json::json!({"status": "ok"}))
+        serde_json::from_slice::<serde_json::Value>(&body).is_ok_and(|body| body["status"] == "ok")
     }
 
     /// Whether a request failed because rustls rejected the server's
@@ -1040,6 +1040,7 @@ mod tests {
     async fn only_piqueld_liveness_responses_pass() {
         for (body, expected) in [
             (r#"{"status":"ok"}"#.to_owned(), true),
+            (r#"{"status":"ok","setup_id":"id"}"#.into(), true),
             ("<!doctype html><title>Welcome</title>".into(), false),
             (
                 format!(r#"{{"status":"ok","padding":"{}"}}"#, "x".repeat(2048)),

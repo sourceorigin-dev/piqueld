@@ -58,7 +58,8 @@ impl ApplicationService {
     /// Takes the plan's next step toward `goal` when setup can take it
     /// itself, through the operation onboarding uses for it: connecting the
     /// tailnet node, turning private routes on, or moving the dashboard,
-    /// which restarts piqueld. Takes nothing otherwise.
+    /// which restarts piqueld and returns the new address with its rotated
+    /// onboarding link. Takes nothing otherwise.
     ///
     /// # Errors
     /// The plan's errors, or the refusal of the step's operation.
@@ -73,6 +74,7 @@ impl ApplicationService {
             .next()
             .filter(|step| step.automatic)
             .map(|step| step.id);
+        let mut address = None;
         let id = match (&plan.goal, next) {
             (Some(SetupGoal::Tailscale { hostname }), Some(id @ Id::TailnetNode)) => {
                 let status = self.tailnet_status();
@@ -92,19 +94,23 @@ impl ApplicationService {
             }
             (Some(goal), Some(id @ Id::Address)) => {
                 let mcp_hostname = self.addresses().mcp_hostname;
-                self.apply_setup_address(author, auth, goal.address(), mcp_hostname)
-                    .await?;
+                address = Some(
+                    self.apply_setup_address(author, auth, goal.address(), mcp_hostname)
+                        .await?,
+                );
                 id
             }
             _ => {
                 return Ok(SetupAdvance {
                     applied: None,
+                    address: None,
                     plan,
                 });
             }
         };
         Ok(SetupAdvance {
             applied: Some(id),
+            address,
             plan: self.setup_plan(plan.goal).await?,
         })
     }

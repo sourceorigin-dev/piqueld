@@ -10,7 +10,7 @@ use axum::{Extension, extract::State, response::IntoResponse};
 use piqueld_core::api::{
     DnsProviderAccount, DnsProviderName, DnsProviderRequest, Envelope, SetupAddressRequest,
     SetupAddressResult, SetupAdvance, SetupPlan, SetupPlanRequest, SetupRouteChange, SetupRoutes,
-    SetupSessionRequest, SetupStatus, SetupStepId, TailnetNodeRequest, TailnetStatus,
+    SetupSessionRequest, SetupStatus, TailnetNodeRequest, TailnetStatus,
 };
 use piqueld_store::Author;
 use utoipa_axum::router::OpenApiRouter;
@@ -203,8 +203,10 @@ pub(super) async fn plan(
 /// or moving the dashboard, which rotates the setup link and restarts
 /// piqueld. Never turns public traffic on.
 ///
-/// Returns the step taken, if any, and the steps afterwards. Calling it again
-/// retries a tailnet node that failed.
+/// Returns the step taken, if any, and the steps afterwards. When it moved
+/// the dashboard, whatever step the caller expected, `address` carries the
+/// rotated onboarding link, which replaces the caller's setup session.
+/// Calling it again retries a tailnet node that failed.
 #[utoipa::path(post,path="/api/v1/setup/advance",operation_id="setupAdvance",request_body=SetupPlanRequest,responses((status=200,body=Envelope<SetupAdvance>),ApiErrors<400, 401, 409, 415, 503>))]
 pub(super) async fn advance(
     State(state): State<ApiState>,
@@ -221,9 +223,12 @@ pub(super) async fn advance(
             .await
     };
     let result = detached(change, ApplicationError::SetupChange).await?;
-    let restarting = result.applied == Some(SetupStepId::Address) && result.plan.restarting;
+    let restart = result
+        .address
+        .as_ref()
+        .is_some_and(|address| address.restart);
     let mut response = ok(result);
-    if restarting {
+    if restart {
         set_cookie(&mut response, &auth, AuthCookie::Setup, None, 0);
     }
     Ok(response)

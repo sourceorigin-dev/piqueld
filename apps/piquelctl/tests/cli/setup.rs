@@ -99,6 +99,36 @@ fn setup_retries_a_failed_node_and_waits_through_the_restart() {
     let _ = server.finish();
 }
 
+/// `setup --no-wait` follows the move piqueld made, though the plan it read
+/// named another step, and hands over the setup link that replaces the
+/// earlier one, even with `--quiet`.
+#[test]
+fn setup_without_waiting_hands_over_the_link_of_a_move() {
+    let address = json!({
+        "url": "https://home.tail.ts.net",
+        "restart": true,
+        "onboarding_url": "https://home.tail.ts.net/dashboard/auth#invite=rotated",
+        "setup_id": "id",
+    });
+    let restarting = plan(&[step("address", "pending", false)], true);
+    let moved = json!({ "applied": "address", "address": address, "plan": restarting });
+    let server = start_server(true, 4, move |request| match request.path.as_str() {
+        "/api/v1/setup/plan" => {
+            Reply::json(plan(&[step("private_routes", "pending", true)], false))
+        }
+        "/api/v1/setup/advance" => Reply::json(moved.clone()),
+        path => panic!("unexpected request to {path}"),
+    });
+    let setup = ["setup", "--tailscale", "home", "--no-wait"];
+    assert_eq!(
+        assert_json_success(&run(&server, &setup)),
+        json!({ "state": "waiting", "plan": restarting, "address": address })
+    );
+    let quiet = run(&server, &[&["--quiet"][..], &setup].concat());
+    assert_eq!(assert_json_success(&quiet)["address"], address);
+    let _ = server.finish();
+}
+
 /// `setup resume --no-wait` shows the plan at a step a person approves,
 /// with the page to approve it at; a blocked step fails with the plan;
 /// `setup status` shows the plan, and says setup is done once it is.

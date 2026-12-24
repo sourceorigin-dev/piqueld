@@ -2,7 +2,7 @@
 //! choosing the dashboard's and the MCP endpoint's addresses (saving them and
 //! restarting when they change).
 use super::{ApplicationError, ApplicationService, Author};
-use crate::auth::{Auth, AuthError};
+use crate::auth::{Auth, AuthError, RotatedSetupLink};
 use piqueld_core::api::{
     BackendState, DashboardAddress, PublicTraffic, SettingSource, SetupAddress, SetupAddressResult,
     SetupRouteChange, SetupRouteSwitch, SetupRoutes, SetupStatus,
@@ -247,6 +247,7 @@ impl ApplicationService {
                 url,
                 restart: false,
                 onboarding_url: None,
+                setup_id: None,
             });
         }
         self.check_mcp_hostname(&url, mcp_hostname.clone())?;
@@ -336,11 +337,11 @@ impl ApplicationService {
         addresses: &piqueld_store::Addresses,
         url: String,
     ) -> Result<SetupAddressResult, ApplicationError> {
-        let (secret_hash, onboarding_url) = Auth::prepare_rotated_setup_link(&url)?;
-        let staged = auth.stage_setup_link(onboarding_url.clone()).await?;
+        let rotated = RotatedSetupLink::generate(&url)?;
+        let staged = auth.stage_setup_link(rotated.url.clone()).await?;
         let committed = self
             .store
-            .set_addresses(author, addresses, Some(&secret_hash))
+            .set_addresses(author, addresses, Some(&rotated.secret_hash))
             .await;
         match committed {
             Ok(true) => {
@@ -350,7 +351,8 @@ impl ApplicationService {
                 Ok(SetupAddressResult {
                     url,
                     restart: true,
-                    onboarding_url: Some(onboarding_url),
+                    onboarding_url: Some(rotated.url),
+                    setup_id: Some(rotated.setup_id),
                 })
             }
             Ok(false) => {

@@ -1,7 +1,7 @@
 //! System endpoints: status, configuration, checks, DNS refresh, health and
 //! readiness.
 use crate::api::ApplicationError;
-use crate::auth::Identity;
+use crate::auth::{Auth, Identity};
 use axum::{
     Extension,
     extract::State,
@@ -266,25 +266,37 @@ pub(super) async fn restore_backup(
     Ok(ok(state.request_update(UpdateAction::Restore, Some(&request.backup))?).into_response())
 }
 
-/// Static liveness body: `{"status":"ok"}`.
+/// Liveness body: `{"status":"ok"}`, with `setup_id` while first-run setup is
+/// open.
 #[derive(serde::Serialize)]
 struct HealthResponse {
     /// Always `"ok"`.
     status: &'static str,
+    /// Identifies this installation's setup link; see [`Auth::setup_id`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    setup_id: Option<String>,
 }
 
 /// Liveness probe. Always succeeds once the listener is serving; while
-/// first-run setup is still open, allows cross-origin reads so onboarding can
-/// probe the newly chosen origin after restarting. See `readiness` for
-/// dependency checks.
-pub(super) async fn health(State(state): State<ApiState>) -> Response {
-    let mut response =
-        (StatusCode::OK, axum::Json(HealthResponse { status: "ok" })).into_response();
-    if state
+/// first-run setup is still open, identifies this installation and allows
+/// cross-origin reads, so onboarding can recognize it at the newly chosen
+/// origin after restarting. See `readiness` for dependency checks.
+pub(super) async fn health(
+    State(state): State<ApiState>,
+    auth: Option<Extension<Auth>>,
+) -> Response {
+    let open = state
         .auth_initialized()
         .await
-        .is_ok_and(|initialized| !initialized)
-    {
+        .is_ok_and(|initialized| !initialized);
+    let body = HealthResponse {
+        status: "ok",
+        setup_id: auth
+            .filter(|_| open)
+            .and_then(|Extension(auth)| auth.setup_id()),
+    };
+    let mut response = (StatusCode::OK, axum::Json(body)).into_response();
+    if open {
         response.headers_mut().insert(
             http::header::ACCESS_CONTROL_ALLOW_ORIGIN,
             http::header::HeaderValue::from_static("*"),

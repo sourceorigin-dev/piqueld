@@ -48,6 +48,8 @@ macro_rules! redacted_debug {
     };
 }
 
+pub(crate) use redacted_debug;
+
 redacted_debug!(SetupLink { access } secret { url });
 redacted_debug!(OperatorLink { expires_at } secret { url });
 redacted_debug!(OperatorSignIn {} secret { secret });

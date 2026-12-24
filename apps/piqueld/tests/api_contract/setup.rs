@@ -1042,6 +1042,104 @@ async fn setup_moves_the_dashboard_to_a_pinned_running_node_then_closes() {
     }
 }
 
+/// A browser reads a plan whose next step is the tailnet node, which then
+/// comes up: advancing takes the address step instead, and answers with the
+/// rotated link that replaces the browser's session. `/health` names that
+/// link only once piqueld restarts with it, so a browser can tell this
+/// installation at the new address from another, or from the stopping one.
+#[tokio::test]
+async fn advancing_a_plan_that_changed_hands_over_the_rotated_link() {
+    const TAILNET: &str = "https://piqueld.tail.ts.net";
+    let temp = tempfile::tempdir().expect("tempdir");
+    let waiting = TailnetStatus {
+        enabled: true,
+        source: SettingSource::Changed,
+        state: BackendState::NeedsLogin,
+        ..TailnetStatus::default()
+    };
+    let (tailnet, rx) = tokio::sync::watch::channel(waiting);
+    let (router, state, secret, link_path) =
+        onboarding_fixture(&temp, TailnetControl::pinned(rx), AddressSources::default()).await;
+    let (_, cookie) = start_setup_cookie(&router, &secret).await;
+    let step = async |path| {
+        let goal = json!({ "goal": { "kind": "tailscale" } });
+        let origin = Some(SETUP_ORIGIN);
+        send_json(&router, Method::POST, path, Some(&cookie), origin, goal).await
+    };
+    let read = step("/api/v1/setup/plan").await.json();
+    assert_eq!(
+        step_states(&read["data"])[0],
+        json!(["tailnet_node", "pending", false])
+    );
+
+    tailnet.send_modify(|status| {
+        status.healthy = true;
+        status.state = BackendState::Running;
+        status.url = Some(TAILNET.into());
+    });
+    let advanced = step("/api/v1/setup/advance").await;
+    assert_eq!(advanced.status, StatusCode::OK, "{}", advanced.text());
+    assert_eq!(
+        cookie_pair(&advanced, "piqueld_setup_7845=").as_deref(),
+        Some("piqueld_setup_7845=")
+    );
+    let data = &advanced.json()["data"];
+    assert_eq!(data["applied"], "address");
+    let address = &data["address"];
+    assert_eq!(
+        (&address["url"], &address["restart"]),
+        (&json!(TAILNET), &json!(true))
+    );
+    let link = address["onboarding_url"].as_str().expect("rotated link");
+    let rotated = link
+        .strip_prefix(&format!("{TAILNET}/dashboard/auth#invite="))
+        .expect("the link opens onboarding at the new address");
+    assert!(!data["plan"].to_string().contains(rotated));
+    assert_eq!(
+        std::fs::read_to_string(&link_path)
+            .expect("setup-link")
+            .trim(),
+        link
+    );
+    assert_eq!(
+        get_setup(&router, Some(&cookie)).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+
+    let setup_id = async |router: &axum::Router| {
+        let health = send_json(router, Method::GET, "/health", None, None, json!(null)).await;
+        health.json()["setup_id"].clone()
+    };
+    let expected = &address["setup_id"];
+    assert!(expected.is_string());
+    assert_ne!(&setup_id(&router).await, expected);
+
+    let store = open_store(&temp).await;
+    let auth = Auth::new(&store, TAILNET).expect("auth builds");
+    auth.prepare_setup(&link_path).await.expect("setup resumes");
+    let restarted = state
+        .with_public_url(TAILNET)
+        .web_router(UiAssets::Embedded(TEST_BUNDLE), auth);
+    assert_eq!(&setup_id(&restarted).await, expected);
+    let started = send_json(
+        &restarted,
+        Method::POST,
+        "/api/v1/setup/session",
+        None,
+        Some(TAILNET),
+        json!({ "secret": rotated }),
+    )
+    .await;
+    assert_eq!(started.status, StatusCode::OK, "{}", started.text());
+
+    execute(
+        &database(&temp),
+        "UPDATE auth_setup SET initialized=1 WHERE singleton=1",
+    )
+    .await;
+    assert!(setup_id(&router).await.is_null());
+}
+
 /// Settings setup can't change block their steps with the setting to
 /// change, and advancing takes nothing: a localhost listener that is off,
 /// a configured address, even on another localhost port, and, for a custom

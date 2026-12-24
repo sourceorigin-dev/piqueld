@@ -3,6 +3,7 @@
 //! endpoint's addresses, and the steps that remain to reach a dashboard
 //! address.
 use super::{Addresses, CheckAction, CheckState, DnsProviders, TailnetHostname, TailnetStatus};
+use crate::auth::redacted_debug;
 use crate::manifest::Hostname;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -120,7 +121,7 @@ pub struct SetupAddressRequest {
 }
 
 /// Result of choosing the addresses during onboarding.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct SetupAddressResult {
     /// The chosen dashboard origin.
     pub url: String,
@@ -129,7 +130,14 @@ pub struct SetupAddressResult {
     /// Fresh onboarding link on the new origin when `restart` is `true`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub onboarding_url: Option<String>,
+    /// The `setup_id` that `/health` at `url` answers once this piqueld has
+    /// restarted there, when `restart` is `true`. Check it before opening
+    /// `onboarding_url`. It isn't secret.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup_id: Option<String>,
 }
+
+redacted_debug!(SetupAddressResult { url, restart, setup_id } secret { onboarding_url });
 
 /// The dashboard address first-run setup works toward.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -332,6 +340,11 @@ pub struct SetupAdvance {
     /// The step piqueld took; none when the next one isn't automatic.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub applied: Option<SetupStepId>,
+    /// The dashboard's new address and rotated onboarding link, as
+    /// `POST /api/v1/setup/address` returns them, when `applied` is
+    /// `address`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<SetupAddressResult>,
     /// The steps afterwards.
     pub plan: SetupPlan,
 }

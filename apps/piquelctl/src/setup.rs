@@ -3,14 +3,14 @@
 use crate::{
     cli::Cli,
     error::{CliError, ErrorKind, Result},
-    output::{Console, HumanWriter, reports::report},
+    output::{Console, HumanWriter, Report as _, reports::report},
     support::{MAX_POLL_INTERVAL, Waiting},
 };
 use clap::{Args, Subcommand};
 use piqueld_client::{
     Client, ClientError, Hostname,
     auth::{SetupLink, SetupLinkAccess},
-    setup::{SetupGoal, SetupPlan, SetupStep, SetupStepId},
+    setup::{SetupAddressResult, SetupGoal, SetupPlan, SetupStep, SetupStepId},
     system::TailnetHostname,
 };
 use piqueld_core::api::{ApiErrorCode, CheckState};
@@ -159,6 +159,16 @@ struct SetupWaiting {
     goal: Option<SetupGoal>,
 }
 
+/// [`SetupWaiting`] on the restart that moves the dashboard.
+#[derive(Serialize)]
+struct SetupMoving {
+    /// The steps, waiting on the restart.
+    #[serde(flatten)]
+    waiting: SetupWaiting,
+    /// The new address, with the setup link that replaces the earlier one.
+    address: SetupAddressResult,
+}
+
 report!(once SetupOpen, self, out, { out.line(&self.url) });
 report!(SetupDone, self, out, {
     out.line(
@@ -166,6 +176,14 @@ report!(SetupDone, self, out, {
     )
 });
 report!(SetupPlan, self, out, { render_plan(self, out) });
+report!(once SetupMoving, self, out, {
+    self.waiting.render_human(out)?;
+    if let Some(link) = &self.address.onboarding_url {
+        out.line("Once piqueld restarts, open its new setup link:")?;
+        out.line(link)?;
+    }
+    Ok(())
+});
 report!(SetupWaiting, self, out, {
     render_plan(&self.plan, out)?;
     out.line(format_args!(
@@ -282,7 +300,8 @@ impl Cli {
     /// daemon: each automatic step once, waiting while a step is pending,
     /// such as a person approving a node or piqueld restarting. Prints the
     /// setup link once only the first account remains, or, with
-    /// `--no-wait`, the plan at the first pending step.
+    /// `--no-wait`, the plan at the first pending step, and the rotated link
+    /// when it moved the dashboard.
     ///
     /// # Errors
     /// The daemon's errors, or a conflict at a blocked step, carrying the
@@ -294,6 +313,7 @@ impl Cli {
             .await
             .map_err(operator_error)?;
         let mut taken = Vec::new();
+        let mut address = None;
         let mut shown: Option<SetupStep> = None;
         while let Some(next) = plan.next().cloned() {
             if shown.as_ref() != Some(&next) {
@@ -307,6 +327,10 @@ impl Cli {
                 if next.automatic && !taken.contains(&next.id) {
                     let advance = client.setup_advance(goal.clone()).await?;
                     taken.extend(advance.applied);
+                    if let Some(moved) = advance.address.filter(|address| address.restart) {
+                        console.info(format_args!("piqueld is restarting at {}", moved.url))?;
+                        address = Some(moved);
+                    }
                     plan = advance.plan;
                     continue;
                 }
@@ -315,7 +339,11 @@ impl Cli {
                 }
             }
             if args.no_wait {
-                return console.emit(&SetupWaiting { plan, goal });
+                let waiting = SetupWaiting { plan, goal };
+                return match address {
+                    Some(address) => console.emit(&SetupMoving { waiting, address }),
+                    None => console.emit(&waiting),
+                };
             }
             plan = Self::changed(client, goal.as_ref(), &plan).await?;
         }

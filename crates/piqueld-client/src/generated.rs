@@ -12537,8 +12537,10 @@ impl Client {
     or moving the dashboard, which rotates the setup link and restarts
     piqueld. Never turns public traffic on
 
-    Returns the step taken, if any, and the steps afterwards. Calling it again
-    retries a tailnet node that failed.
+    Returns the step taken, if any, and the steps afterwards. When it moved
+    the dashboard, whatever step the caller expected, `address` carries the
+    rotated onboarding link, which replaces the caller's setup session.
+    Calling it again retries a tailnet node that failed.
 
     Sends a `POST` request to `/api/v1/setup/advance`
 
