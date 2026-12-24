@@ -50,6 +50,8 @@ impl From<&piqueld_config::DaemonConfig> for CheckSettings {
 pub(super) enum MoveToTailnet {
     /// Setup does it all, before the first account exists.
     Setup,
+    /// Another move of the dashboard is pending: finish it or roll it back.
+    Pending,
     /// The node serves: move the dashboard to it.
     Move,
     /// The node is connected but doesn't serve yet.
@@ -63,6 +65,7 @@ impl MoveToTailnet {
     const fn command(self) -> &'static str {
         match self {
             Self::Setup => "piquelctl setup --tailscale",
+            Self::Pending => "piquelctl addresses status",
             Self::Move => "piquelctl addresses move-dashboard --tailscale",
             Self::Finish => "piquelctl tailnet status",
             Self::Connect => "piquelctl tailnet connect",
@@ -77,6 +80,9 @@ impl MoveToTailnet {
             Self::Setup | Self::Move => format!(
                 "move the dashboard to your tailnet with `{command}`, or to a hostname of your own with `--domain` instead"
             ),
+            Self::Pending => {
+                format!("finish the pending dashboard move or roll it back, as `{command}` says")
+            }
             Self::Finish => format!(
                 "finish connecting the tailnet node, as `{command}` says, then run `{}`",
                 Self::Move.command()
@@ -644,6 +650,8 @@ impl ApplicationService {
             None
         } else if matches!(self.auth_initialized().await, Ok(false)) {
             Some(MoveToTailnet::Setup)
+        } else if matches!(self.store.dashboard_move().await, Ok(Some(_))) {
+            Some(MoveToTailnet::Pending)
         } else if node.healthy {
             Some(MoveToTailnet::Move)
         } else if node.enabled {
@@ -715,8 +723,9 @@ impl ApplicationService {
     /// Reports whether GitHub's deliveries reach piqueld on the webhook
     /// hostname: unconfigured without one, degraded while the gateway that
     /// should serve it fails or GitHub's latest delivery in `answer` got
-    /// lost, ready once piqueld accepted a delivery, and pending until then,
-    /// with the next step of [`Self::github_check`] while that is degraded.
+    /// lost, ready once piqueld accepted a delivery, unless `answer` says the
+    /// app delivers to another URL, and pending until then, with the next step
+    /// of [`Self::github_check`] while that is degraded.
     async fn webhook_check(
         &self,
         status: &GithubStatus,
@@ -767,12 +776,14 @@ impl ApplicationService {
                 };
             }
         }
-        let delivery = match answer {
-            Some(GithubAnswer::Checked(check)) => check.delivery_to(status),
+        let checked = match answer {
+            Some(GithubAnswer::Checked(check)) => Some(check),
             _ => None,
         };
-        let arrived =
-            status.last_delivery_ms.is_some() || delivery.is_some_and(GithubDelivery::accepted);
+        let elsewhere = checked.is_some_and(|check| !check.webhook_matches(status));
+        let delivery = checked.and_then(|check| check.delivery_to(status));
+        let arrived = !elsewhere && status.last_delivery_ms.is_some()
+            || delivery.is_some_and(GithubDelivery::accepted);
         if let Some(delivery) =
             delivery.filter(|delivery| !delivery.succeeded() && (delivery.lost() || !arrived))
         {
@@ -810,7 +821,11 @@ impl ApplicationService {
                 "To receive pushes, turn push delivery on with `piquelctl github webhook enable`, or on the GitHub card in Settings.",
             ),
             Some(_) => (
-                "none arrived since piqueld started or the webhook changed",
+                if elsewhere {
+                    "GitHub doesn't deliver the app's pushes there"
+                } else {
+                    "none arrived since piqueld started or the webhook changed"
+                },
                 "Push to a repository the app is installed on, then check again.",
             ),
         };
@@ -1171,8 +1186,8 @@ mod tests {
 
     /// With public traffic off, only a delivery proves that a reverse proxy
     /// forwards the webhook hostname; one GitHub lost on the way is a
-    /// failure, and one piqueld refused still reached it. None counts once
-    /// push delivery is off.
+    /// failure, and one piqueld refused still reached it. None counts
+    /// while GitHub delivers to another URL, or once push delivery is off.
     #[tokio::test]
     async fn a_webhook_hostname_is_ready_only_once_a_delivery_arrives() {
         let directory = tempfile::tempdir().expect("the temp dir is created");
@@ -1208,6 +1223,13 @@ mod tests {
         service.note_github_delivery(piqueld_store::now_ms());
         let [_, webhook] = service.github_checks().await;
         assert_eq!(webhook.state, Some(CheckState::Ready), "{webhook:?}");
+        let elsewhere = GithubAnswer::Checked(GithubCheck {
+            webhook_url: Some("https://old.example.com/hooks/github".into()),
+            ..GithubCheck::default()
+        });
+        let status = service.github().await.expect("the status loads");
+        let found = service.webhook_check(&status, Some(&elsewhere)).await;
+        assert_eq!(found.state, Some(CheckState::Pending), "{found:?}");
         (service.disable_github_webhook(piqueld_store::Actor::Daemon))
             .await
             .expect("push delivery turns off");

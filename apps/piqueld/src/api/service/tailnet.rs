@@ -255,7 +255,12 @@ impl ApplicationService {
             capability(
                 CheckState::Blocked,
                 &apps.message,
-                Some("piqueld keeps retrying. Its logs say why it fails."),
+                Some(match login {
+                    AppsLogin::StaticKey => {
+                        "piqueld keeps retrying, and its logs say why it fails. If Tailscale refuses the key in `[ingress.private] auth_key_file`, replace it, or remove it so a tagged OAuth client logs the node in."
+                    }
+                    _ => "piqueld keeps retrying. Its logs say why it fails.",
+                }),
             )
         } else {
             capability(CheckState::Pending, &apps.message, None)
