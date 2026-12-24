@@ -145,6 +145,9 @@ each:
   piqueld's, or sends an installation no push events.
 - **Latest delivery**: GitHub's latest attempt since the webhook changed, how it
   was answered, and when piqueld last accepted one.
+  After you correct the webhook URL on GitHub yourself, it leaves out attempts
+  from before piqueld sees the new URL, even one that failed: check again, then
+  push once more.
 
 With `piquelctl`, `github show` says how far push delivery got from
 piqueld's side, and the next step:
