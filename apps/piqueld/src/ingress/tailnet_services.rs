@@ -60,6 +60,14 @@ enum Action {
     Delete,
 }
 
+/// An automatic login of the apps node.
+struct NodeLogin {
+    /// When the next one may start.
+    retry: Instant,
+    /// Whether the node got a key and has waited for login since.
+    keyed: bool,
+}
+
 /// Configured Tailscale Services API manager and its live status.
 pub(super) struct TailnetServices {
     /// Stops the pass between actions when credentials are removed or replaced.
@@ -72,8 +80,8 @@ pub(super) struct TailnetServices {
     status: parking_lot::RwLock<TailnetServicesApiStatus>,
     /// When the credentials should next be checked via `list_services`.
     next_check: Mutex<Option<Instant>>,
-    /// When an automatic apps-node login may next be attempted.
-    next_node_login: Mutex<Option<Instant>>,
+    /// The latest automatic apps-node login.
+    node_login: Mutex<Option<NodeLogin>>,
     /// Latest automatic enrollment failure while the node waits for login.
     login_error: parking_lot::RwLock<Option<String>>,
     /// Per-service reconciliation schedule.
@@ -109,7 +117,7 @@ impl TailnetServices {
                 message: "Waiting for Tailscale API credential check".into(),
             }),
             next_check: Mutex::new(None),
-            next_node_login: Mutex::new(None),
+            node_login: Mutex::new(None),
             login_error: parking_lot::RwLock::default(),
             schedule: Mutex::new(Schedule::new(REPAIR, RETRY)),
             errors: parking_lot::RwLock::new(BTreeMap::new()),
@@ -298,7 +306,8 @@ impl Ingress {
     /// When the apps node is waiting for login without a static `auth_key_file`
     /// and a tag is configured, mints a single-use preauthorized auth key and
     /// logs the apps node in through its `LocalAPI`. Records a login error when
-    /// that fails, or when the node still waits at the next try.
+    /// that fails, or when the node still waits a minute after it got a key;
+    /// it then tries again only while the node has no login link.
     async fn auto_login_apps_node(&self, manager: &TailnetServices, now: Instant) {
         let Some(node) = self.node().filter(|node| !node.has_static_auth_key()) else {
             *manager.login_error.write() = None;
@@ -307,17 +316,28 @@ impl Ingress {
         let Some(tag) = &manager.tag else {
             return;
         };
+        let mut login = manager.node_login.lock().await;
         if self.health.read().await.private.state != BackendState::NeedsLogin.to_string() {
             *manager.login_error.write() = None;
+            if let Some(login) = login.as_mut() {
+                login.keyed = false;
+            }
             return;
         }
-        let mut next = manager.next_node_login.lock().await;
-        if next.is_some_and(|due| now < due) {
+        if login.as_ref().is_some_and(|login| now < login.retry) {
             return;
         }
-        let again = next
-            .replace(now + CREDENTIAL_RETRY_PERIOD)
-            .is_some_and(|due| now < due + CREDENTIAL_RETRY_PERIOD);
+        let refused = login.as_ref().is_some_and(|login| login.keyed);
+        if refused {
+            *manager.login_error.write() = Some("Tailscale hasn't accepted the key the OAuth client minted for the apps node. Check Auth Keys write access and tag ownership.".into());
+            if self.apps_login_url().is_some() {
+                return;
+            }
+        }
+        let login = login.insert(NodeLogin {
+            retry: now + CREDENTIAL_RETRY_PERIOD,
+            keyed: refused,
+        });
         let key = match manager.api.create_auth_key(tag, "piqueld apps node").await {
             Ok(key) => key,
             Err(error) => {
@@ -343,9 +363,10 @@ impl Ingress {
             );
             return;
         }
-        *manager.login_error.write() = again.then(|| {
-            "Tailscale hasn't accepted the key the OAuth client minted for the apps node. Log the node in with its login link.".into()
-        });
+        login.keyed = true;
+        if !refused {
+            *manager.login_error.write() = None;
+        }
         tracing::info!(tag=%tag, "started apps node login with a minted auth key");
     }
 

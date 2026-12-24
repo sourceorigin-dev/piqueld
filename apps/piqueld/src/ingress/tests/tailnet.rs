@@ -467,8 +467,9 @@ async fn tailnet_services_api_failure_reports_unhealthy_status() {
     );
 }
 
-/// A waiting apps node gets a minted key, and one that still waits a minute
-/// later makes the client unhealthy, which brings its login link back.
+/// A waiting apps node gets one minted key. When it still waits a minute
+/// later, the client is unhealthy, and the login its link belongs to is left
+/// alone.
 #[tokio::test]
 async fn tailnet_services_mints_auth_key_for_waiting_apps_node() {
     let (base_url, state) = FakeServicesApi::start().await;
@@ -504,11 +505,6 @@ async fn tailnet_services_mints_auth_key_for_waiting_apps_node() {
 
     let now = std::time::Instant::now();
     ingress.maintain_tailnet_services(now, now_ms()).await;
-
-    assert_eq!(
-        *state.auth_keys.lock().await,
-        vec![vec!["tag:piqueld".to_owned()]]
-    );
     assert!(fake_node.requests().ends_with(&[
         "/localapi/v0/start".to_owned(),
         "/localapi/v0/login-interactive".to_owned(),
@@ -521,8 +517,14 @@ async fn tailnet_services_mints_auth_key_for_waiting_apps_node() {
             .healthy
     };
     assert!(healthy());
-    ingress
-        .maintain_tailnet_services(now + Duration::from_mins(1), now_ms())
-        .await;
-    assert!(!healthy(), "a key that doesn't log the node in fails");
+    for minutes in [1, 2] {
+        ingress
+            .maintain_tailnet_services(now + Duration::from_mins(minutes), now_ms())
+            .await;
+        assert!(!healthy(), "a key that doesn't log the node in fails");
+    }
+    assert_eq!(
+        *state.auth_keys.lock().await,
+        vec![vec!["tag:piqueld".to_owned()]]
+    );
 }
