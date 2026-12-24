@@ -143,9 +143,9 @@ services.piqueld.daemonSettings = {
 ```
 
 The dashboard, `piquelctl` and the API then show the setting as set in the
-configuration file, and refuse to change it. TOML has no null, so a setting
-that allows no limit, such as `auth.max_token_days`, can only be pinned to a
-number. `piqueld check-config` checks each value while the system builds, so
+configuration file, and refuse to change it. To pin a setting that
+allows no limit, such as `auth.max_token_days`, to none, set it to `"none"`;
+`null` isn't accepted. `piqueld check-config` checks each value while the system builds, so
 an unknown setting or a value it doesn't take fails the build.
 
 `dataDir` defaults to `/var/lib/piqueld`, with mode `0700`, holding `piqueld.db`.

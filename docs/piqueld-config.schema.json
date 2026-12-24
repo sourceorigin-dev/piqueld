@@ -55,11 +55,15 @@
         "max_token_days": {
           "default": null,
           "description": "The longest lifetime, in days, of new API tokens. When unset, tokens\nmay have any lifetime, including none. Existing tokens keep theirs.",
-          "format": "int32",
-          "minimum": 1,
-          "type": [
-            "integer",
-            "null"
+          "oneOf": [
+            {
+              "format": "int32",
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "const": "none"
+            }
           ]
         }
       },
@@ -1192,7 +1196,7 @@
     },
     "settings": {
       "$ref": "#/definitions/Settings",
-      "description": "Daemon settings this file pins, by section: `retention.event_days`\nis `event_days` under `[settings.retention]`. The API, `piquelctl\nsettings` and the dashboard show a pinned setting as set in the\nconfiguration file, and can't change it; one the file omits takes the\nvalue set through the API, else its default. TOML has no null, so a\nsetting such as `auth.max_token_days` can only be pinned to a number.\nAn unknown section or setting, or a value the setting doesn't take,\nfails the file. You can pin `build.unavailable` before connecting a\nbuild machine. It applies once you connect one."
+      "description": "Daemon settings this file pins, by section: `retention.event_days`\nis `event_days` under `[settings.retention]`. The API, `piquelctl\nsettings` and the dashboard show a pinned setting as set in the\nconfiguration file, and can't change it; one the file omits takes the\nvalue set through the API, else its default. TOML has no null, so\n`\"none\"` pins a setting such as `auth.max_token_days` to no limit.\nAn unknown section or setting, or a value the setting doesn't take,\nfails the file. You can pin `build.unavailable` before connecting a\nbuild machine. It applies once you connect one."
     },
     "tailscale": {
       "$ref": "#/definitions/TailscaleConfig",

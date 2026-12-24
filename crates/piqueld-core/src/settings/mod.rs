@@ -10,7 +10,7 @@ use crate::api::{Pruning, Setting, SettingApplies, SettingKind, SettingSource};
 use crate::build_machine::WhenUnavailable;
 use crate::version::Channel;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use utoipa::ToSchema;
 
@@ -52,21 +52,6 @@ impl Values {
                 nullable,
             },
             other @ (Values::Boolean | Values::Choice(_)) => other,
-        }
-    }
-
-    /// These values without `null`, which the configuration file can't
-    /// write.
-    const fn without_null(self) -> Self {
-        match self {
-            Self::Integer {
-                minimum, maximum, ..
-            } => Self::Integer {
-                minimum,
-                maximum,
-                nullable: false,
-            },
-            other => other,
         }
     }
 
@@ -682,13 +667,58 @@ impl SettingSpec {
 pub struct ConfiguredSettings(BTreeMap<String, BTreeMap<String, Value>>);
 
 impl From<BTreeMap<String, BTreeMap<String, Value>>> for ConfiguredSettings {
-    /// The values by section, then by field.
-    fn from(sections: BTreeMap<String, BTreeMap<String, Value>>) -> Self {
+    /// The values by section, then by field, as the file writes them:
+    /// [`Self::NONE`] is `null` for a setting that takes it.
+    fn from(mut sections: BTreeMap<String, BTreeMap<String, Value>>) -> Self {
+        for (section, field) in Self::nullable() {
+            if let Some(value) = sections
+                .get_mut(section)
+                .and_then(|fields| fields.get_mut(field))
+                .filter(|value| **value == Self::NONE)
+            {
+                *value = Value::Null;
+            }
+        }
         Self(sections)
     }
 }
 
 impl ConfiguredSettings {
+    /// How the configuration file, which has no `null`, writes no limit.
+    const NONE: &str = "none";
+
+    /// The section and field of each setting that takes `null`.
+    fn nullable() -> impl Iterator<Item = (&'static str, &'static str)> {
+        SETTINGS
+            .iter()
+            .filter(|spec| spec.values.contain(&Value::Null))
+            .filter_map(|spec| spec.key.split_once('.'))
+    }
+
+    /// Makes `schema`, a standalone JSON Schema with a definition of
+    /// [`Settings`], accept what the configuration file writes for no limit,
+    /// `"none"`, in place of `null`.
+    pub fn write_null_as_none(schema: &mut Value) {
+        let definitions = &mut schema["definitions"];
+        for (section, field) in Self::nullable() {
+            let section = definitions["Settings"]["properties"][section]["$ref"]
+                .as_str()
+                .and_then(|reference| reference.strip_prefix("#/definitions/"))
+                .map(str::to_owned);
+            let Some(Value::Object(property)) =
+                section.map(|section| &mut definitions[section]["properties"][field])
+            else {
+                continue;
+            };
+            let mut number = serde_json::Map::from_iter([("type".to_owned(), "integer".into())]);
+            for keyword in ["format", "minimum", "maximum"] {
+                number.extend(property.remove_entry(keyword));
+            }
+            property.remove("type");
+            property.insert("oneOf".into(), json!([number, { "const": Self::NONE }]));
+        }
+    }
+
     /// Pins `key`, `section.field`, to `value` when it is set at `legacy`,
     /// the setting's place in the configuration file outside `[settings]`,
     /// such as `[ingress.private] enabled` for `ingress.private`.
@@ -747,8 +777,7 @@ impl ConfiguredSettings {
     }
 
     /// Checks each section and value as the API checks a change, on an
-    /// installation that meets `met`. The file can't write `null`, so a
-    /// refused value is said to take a number only.
+    /// installation that meets `met`.
     ///
     /// # Errors
     /// The first [`SettingError`]: no section or setting has its name, the
@@ -769,15 +798,7 @@ impl ConfiguredSettings {
             }
             for (field, value) in fields {
                 let spec = SettingSpec::find(&format!("{section}.{field}"))?;
-                layers
-                    .check(spec, Some(value))
-                    .map_err(|error| match error {
-                        SettingError::Invalid { key, .. } => SettingError::Invalid {
-                            key,
-                            expected: spec.values.without_null().kind().to_string(),
-                        },
-                        error => error,
-                    })?;
+                layers.check(spec, Some(value))?;
             }
         }
         Ok(())

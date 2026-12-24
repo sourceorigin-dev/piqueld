@@ -82,7 +82,7 @@ API listeners and state directories.
 
 Type: table. Optional.
 
-Daemon settings this file pins, by section: `retention.event_days` is `event_days` under `[settings.retention]`. The API, `piquelctl settings` and the dashboard show a pinned setting as set in the configuration file, and can't change it; one the file omits takes the value set through the API, else its default. TOML has no null, so a setting such as `auth.max_token_days` can only be pinned to a number. An unknown section or setting, or a value the setting doesn't take, fails the file. You can pin `build.unavailable` before connecting a build machine. It applies once you connect one.
+Daemon settings this file pins, by section: `retention.event_days` is `event_days` under `[settings.retention]`. The API, `piquelctl settings` and the dashboard show a pinned setting as set in the configuration file, and can't change it; one the file omits takes the value set through the API, else its default. TOML has no null, so `"none"` pins a setting such as `auth.max_token_days` to no limit. An unknown section or setting, or a value the setting doesn't take, fails the file. You can pin `build.unavailable` before connecting a build machine. It applies once you connect one.
 
 ### `tailscale`
 
@@ -638,7 +638,7 @@ The longest lifetime, in days, of new agents. Agents always expire. Existing age
 
 ### `settings.auth.max_token_days`
 
-Type: integer of at least 1. Optional.
+Type: integer of at least 1 or `"none"`. Optional.
 
 The longest lifetime, in days, of new API tokens. When unset, tokens may have any lifetime, including none. Existing tokens keep theirs.
 

@@ -587,8 +587,7 @@ fn daemon_settings_are_checked_as_the_api_checks_them() {
 }
 
 /// A number that isn't finite, which JSON would read as `null`, no limit,
-/// is refused with its key rather than pinning the setting to no limit;
-/// refusals don't offer a value the file can't write.
+/// is refused with its key rather than pinning the setting to no limit.
 #[test]
 fn pinned_settings_refuse_numbers_that_arent_finite() {
     for literal in ["nan", "inf", "-inf"] {
@@ -604,12 +603,36 @@ fn pinned_settings_refuse_numbers_that_arent_finite() {
             "{document}: {diagnostic}"
         );
     }
-    let error = DaemonConfig::from_toml("[settings.auth]\nmax_token_days = 0")
-        .expect_err("0 is out of range");
-    assert!(
-        matches!(&error, ConfigError::Invalid(message) if !message.contains("none")),
-        "{error:?}"
-    );
+}
+
+/// `"none"` pins no limit, over a limit stored through the API, as `null` is
+/// there. Numbers still pin a limit, and a setting that always has one
+/// refuses it.
+#[test]
+fn none_pins_no_limit_only_where_a_setting_takes_it() {
+    let effective = |document: &str| {
+        let config = DaemonConfig::from_toml(document).expect(document);
+        let layers = piqueld_core::settings::SettingLayers {
+            configured: config.settings,
+            stored: BTreeMap::from([("auth.max_token_days".to_owned(), 30.into())]),
+            ..Default::default()
+        };
+        layers.effective().auth.max_token_days
+    };
+    assert_eq!(effective(""), Some(30));
+    assert_eq!(effective("[settings.auth]\nmax_token_days = 'none'"), None);
+    assert_eq!(effective("[settings.auth]\nmax_token_days = 7"), Some(7));
+    for field in [
+        "max_token_days = 0",
+        "max_token_days = 'None'",
+        "max_agent_days = 'none'",
+    ] {
+        let error = DaemonConfig::from_toml(&format!("[settings.auth]\n{field}")).expect_err(field);
+        assert!(
+            matches!(&error, ConfigError::Invalid(_)),
+            "{field}: {error:?}"
+        );
+    }
 }
 
 #[test]

@@ -112,8 +112,8 @@ pub struct DaemonConfig {
     /// is `event_days` under `[settings.retention]`. The API, `piquelctl
     /// settings` and the dashboard show a pinned setting as set in the
     /// configuration file, and can't change it; one the file omits takes the
-    /// value set through the API, else its default. TOML has no null, so a
-    /// setting such as `auth.max_token_days` can only be pinned to a number.
+    /// value set through the API, else its default. TOML has no null, so
+    /// `"none"` pins a setting such as `auth.max_token_days` to no limit.
     /// An unknown section or setting, or a value the setting doesn't take,
     /// fails the file. You can pin `build.unavailable` before connecting a
     /// build machine. It applies once you connect one.
@@ -132,7 +132,10 @@ impl DaemonConfig {
     /// checked when the configuration loads.
     #[must_use]
     pub fn json_schema() -> Value {
-        piqueld_core::json_schema::standalone::<Self>("piqueld daemon configuration")
+        let mut schema =
+            piqueld_core::json_schema::standalone::<Self>("piqueld daemon configuration");
+        ConfiguredSettings::write_null_as_none(&mut schema);
+        schema
     }
 
     /// Returns the built-in configuration after applying the same validation
