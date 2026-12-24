@@ -46,7 +46,7 @@ pub struct SetupChecklist {
     /// Items never set up, which the account may hide.
     pub to_set_up: Vec<SetupTask>,
     /// Items set up and on their way, such as a GitHub App waiting for its
-    /// first push since the daemon started, which the account may hide.
+    /// first push, which the account may hide.
     pub in_progress: Vec<SetupTask>,
     /// Items set up but degraded or blocked, which can't be hidden.
     pub to_repair: Vec<SetupTask>,

@@ -615,8 +615,8 @@ were set, the configuration file and NixOS included.
   your checklist.
 - **In progress** lists the features that are set up but not confirmed to
   work yet, with what each waits for and its next step. An example is a
-  GitHub App waiting for its first push since piqueld started. **View** opens
-  the page to follow it on, and **Hide** hides it from your checklist.
+  GitHub App waiting for its first push. **View** opens the page to follow it
+  on, and **Hide** hides it from your checklist.
 - **Set up, not working** lists the features whose connection is degraded
   or blocked, with what the check found and its next step. **Repair** opens
   the page that shows what failed, or where to fix it. You can't hide these,
