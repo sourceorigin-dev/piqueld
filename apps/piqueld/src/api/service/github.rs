@@ -89,10 +89,13 @@ impl ApplicationService {
     }
 
     /// Notes whether the app delivers to the webhook hostname (`here`), as
-    /// seen at `at_ms`, in Unix milliseconds. When it does again after
-    /// delivering to another URL, earlier deliveries and answers no longer
-    /// count.
+    /// seen at `at_ms`, in Unix milliseconds, unless it changed since. When it
+    /// does again after delivering to another URL, earlier deliveries and
+    /// answers no longer count.
     fn note_github_target(&self, here: bool, at_ms: i64) {
+        if at_ms <= self.github_changed_ms.load(Ordering::Relaxed) {
+            return;
+        }
         if self.github_elsewhere.swap(!here, Ordering::Relaxed) && here {
             self.github_changed_ms
                 .fetch_max(at_ms - 1, Ordering::Relaxed);
