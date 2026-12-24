@@ -220,7 +220,8 @@ pub(super) async fn move_dashboard(
 /// revokes the move's enrollment link and leaves the other addresses alone.
 /// While the configuration file sets the dashboard's address, it only restores
 /// the saved one. Fails with 409 `dashboard_move_unavailable` when no move is
-/// pending, such as once an administrator signed in at the new address.
+/// pending, such as once an administrator signed in at the new address, or
+/// when the configuration file no longer allows the previous address.
 #[utoipa::path(post,path="/api/v1/system/addresses/dashboard/rollback",operation_id="rollBackDashboardMove",responses((status=200,body=Envelope<DashboardRollback>),ApiErrors<404, 409, 503>))]
 pub(super) async fn roll_back_dashboard_move(
     State(state): State<ApiState>,

@@ -13283,7 +13283,8 @@ impl Client {
     revokes the move's enrollment link and leaves the other addresses alone.
     While the configuration file sets the dashboard's address, it only restores
     the saved one. Fails with 409 `dashboard_move_unavailable` when no move is
-    pending, such as once an administrator signed in at the new address.
+    pending, such as once an administrator signed in at the new address, or
+    when the configuration file no longer allows the previous address.
 
     Sends a `POST` request to `/api/v1/system/addresses/dashboard/rollback`
 

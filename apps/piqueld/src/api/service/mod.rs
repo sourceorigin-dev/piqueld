@@ -217,6 +217,12 @@ pub enum ApplicationError {
     /// The dashboard can't move to the requested address.
     #[error("{0}")]
     DashboardMove(&'static str),
+    /// The configuration file no longer allows the address a rollback of the
+    /// pending dashboard move restores.
+    #[error(
+        "piqueld couldn't start at the previous dashboard address, so the move wasn't rolled back; change the configuration file and restart piqueld first"
+    )]
+    RollbackAddress(#[source] piqueld_config::ConfigError),
     /// The chosen onboarding dashboard address is not ready yet.
     #[error("{0}")]
     SetupAddressNotReady(&'static str),

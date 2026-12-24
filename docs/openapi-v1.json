@@ -42735,7 +42735,7 @@
     },
     "/api/v1/system/addresses/dashboard/rollback": {
       "post": {
-        "description": "Public, but only over the Unix socket and only to the host operator\nsending no credential, like `authRecoverAdmin`; anyone else gets 404. It\nrevokes the move's enrollment link and leaves the other addresses alone.\nWhile the configuration file sets the dashboard's address, it only restores\nthe saved one. Fails with 409 `dashboard_move_unavailable` when no move is\npending, such as once an administrator signed in at the new address.",
+        "description": "Public, but only over the Unix socket and only to the host operator\nsending no credential, like `authRecoverAdmin`; anyone else gets 404. It\nrevokes the move's enrollment link and leaves the other addresses alone.\nWhile the configuration file sets the dashboard's address, it only restores\nthe saved one. Fails with 409 `dashboard_move_unavailable` when no move is\npending, such as once an administrator signed in at the new address, or\nwhen the configuration file no longer allows the previous address.",
         "operationId": "rollBackDashboardMove",
         "responses": {
           "200": {

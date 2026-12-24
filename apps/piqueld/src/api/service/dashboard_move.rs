@@ -85,13 +85,22 @@ impl ApplicationService {
     /// file sets the address.
     ///
     /// # Errors
-    /// Returns a conflict when no move is pending, the store's refusal, or
-    /// storage errors.
+    /// Returns a conflict when no move is pending or the next start would
+    /// refuse the previous address, the store's refusal, or storage errors.
     pub async fn roll_back_dashboard_move(
         &self,
         author: impl Into<Author<'_>>,
     ) -> Result<DashboardRollback, ApplicationError> {
         let _applying = self.addresses_applying.lock().await;
+        if let Some(previous) = self.rollback_address().await? {
+            let mut config = self.configuration()?.daemon.clone();
+            config.auth.public_url = previous.origin();
+            config.ingress.private.dashboard_hostname = previous.dashboard_hostname;
+            (config.ingress)
+                .check_dashboard(self.store.settings().ingress.private)
+                .and_then(|()| config.check_mcp_hostname())
+                .map_err(ApplicationError::RollbackAddress)?;
+        }
         let moved = self
             .store
             .roll_back_dashboard_move(author, "requested by the host operator")
