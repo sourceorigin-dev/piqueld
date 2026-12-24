@@ -3,7 +3,7 @@
 use crate::{
     cli::Cli,
     error::{CliError, ErrorKind, Result},
-    output::{Console, HumanWriter, Report as _, reports::report},
+    output::{Console, HumanWriter, reports::report},
     support::{MAX_POLL_INTERVAL, Waiting},
 };
 use clap::{Args, Subcommand};
