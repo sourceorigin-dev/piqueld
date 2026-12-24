@@ -42,6 +42,7 @@ impl ApplicationService {
         push: bool,
         body: &[u8],
     ) -> Result<Delivery, WebhookError> {
+        let received_ms = piqueld_store::now_ms();
         let signature = signature
             .and_then(Signature::parse)
             .ok_or(WebhookError::Unauthorized)?;
@@ -57,7 +58,7 @@ impl ApplicationService {
             Some(event) if self.hint_sync(&event).await? => Delivery::Push,
             _ => Delivery::Ignored,
         };
-        self.note_github_delivery();
+        self.note_github_delivery(received_ms);
         Ok(delivery)
     }
 

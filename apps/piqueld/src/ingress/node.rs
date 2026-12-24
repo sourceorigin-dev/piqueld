@@ -105,9 +105,11 @@ impl Node {
     /// waits for a person unless the node has a static auth key.
     pub(super) fn observe(&self, status: &PrivateIngressStatus) {
         let mut down_since = self.down_since.lock();
-        let logs_itself_in = self.has_static_auth_key()
-            && BackendState::from(status.state.clone()) == BackendState::NeedsLogin;
-        if !status.enabled || status.healthy || (status.awaits_person() && !logs_itself_in) {
+        let awaits_person = match BackendState::from(status.state.clone()) {
+            BackendState::NeedsLogin => !self.has_static_auth_key(),
+            state => state == BackendState::NeedsMachineAuth,
+        };
+        if !status.enabled || status.healthy || awaits_person {
             *down_since = None;
         } else {
             down_since.get_or_insert_with(tokio::time::Instant::now);

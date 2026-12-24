@@ -196,7 +196,8 @@ gateway on ports 80 and 443, through the Cloudflare Tunnel, or, while public
 traffic is off, only through your own reverse proxy. It doesn't prove that
 they arrive: the **Webhook hostname**
 [installation check](../reference/cli.md#installation-checks) is `ready`
-only once piqueld accepted one, and `pending` until then.
+only once piqueld accepted one, `degraded` when GitHub's latest delivery
+didn't reach piqueld, and `pending` until then.
 
 `piquelctl github show` says whether piqueld accepted a delivery since it
 started, and `piquelctl github check` says where the app's webhook delivers

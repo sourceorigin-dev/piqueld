@@ -114,8 +114,8 @@ impl CheckSettings {
     /// Checks that the website origin is HTTPS and answers piqueld's
     /// liveness probe with a trusted certificate. Reaching it from the
     /// daemon's host does not prove browsers elsewhere can, nor the reverse.
-    /// `to_tailnet` moves the dashboard, unless the configuration file sets
-    /// its address.
+    /// `to_tailnet` is the next step toward signing in at the tailnet node's
+    /// address; `None` while the configuration file sets the address.
     async fn public_url_check(&self, to_tailnet: Option<MoveToTailnet>) -> SystemCheck {
         let check =
             |status, message: String| SystemCheck::new(SystemCheckId::PublicUrl, status, message);
@@ -484,10 +484,12 @@ impl ApplicationService {
         let private = &ingress.private;
         if !private.healthy {
             let message = format!("private routes: {}", private.message);
-            return if !private.enabled || private.failed() || private.awaits_person() {
-                check(CheckState::Degraded, &message).next_step(details)
-            } else {
-                check(CheckState::Pending, &message)
+            return match self.apps_node(private).await {
+                Ok(node) if node.state == CheckState::Pending => {
+                    check(CheckState::Pending, &message)
+                }
+                Ok(_) => check(CheckState::Degraded, &message).next_step(details),
+                Err(error) => check(CheckState::Degraded, &error.chain()),
             };
         }
         check(CheckState::Ready, "the managed gateway serves routes")
@@ -726,21 +728,25 @@ impl ApplicationService {
         {
             let ingress = gateway.status().await;
             let failure = match &ingress.public {
-                _ if !ingress.gateway => Some(&ingress.message),
+                _ if !ingress.gateway => Some((gateway.reconciled(), ingress.message.as_str())),
+                _ if !gateway.is_converged() => Some((
+                    false,
+                    "the gateway is applying a change to how routes arrive",
+                )),
                 PublicIngressStatus::Tunnel {
                     connected: false,
                     message,
                     ..
-                } => Some(message),
+                } => Some((true, message.as_str())),
                 _ => None,
             };
-            if let Some(failure) = failure {
-                let state = if gateway.reconciled() && gateway.is_converged() {
+            if let Some((failed, reason)) = failure {
+                let state = if failed {
                     CheckState::Degraded
                 } else {
                     CheckState::Pending
                 };
-                return verdict(state, format!("piqueld doesn't serve {url} yet: {failure}"));
+                return verdict(state, format!("piqueld doesn't serve {url} yet: {reason}"));
             }
         }
         let delivery = check.and_then(|check| check.delivery_to(status));
@@ -954,6 +960,22 @@ mod tests {
         assert_eq!(check.state, Some(CheckState::Degraded), "{check:?}");
     }
 
+    /// A gateway that never came up fails the webhook hostname it serves.
+    #[tokio::test]
+    async fn a_failed_gateway_degrades_the_webhook_hostname() {
+        let directory = tempfile::tempdir().expect("the temp dir is created");
+        let (service, ingress) = super::super::dns::tests::service(directory.path(), true).await;
+        let service = service.with_webhook_hostname(Some(
+            piqueld_core::manifest::Hostname::parse("hooks.example.com")
+                .expect("the hostname parses"),
+        ));
+        for state in [CheckState::Pending, CheckState::Degraded] {
+            let [_, webhook] = service.github_checks().await;
+            assert_eq!(webhook.state, Some(state), "{webhook:?}");
+            drop(ingress.refresh().await);
+        }
+    }
+
     #[tokio::test]
     async fn only_piqueld_liveness_responses_pass() {
         for (body, expected) in [
@@ -1155,7 +1177,7 @@ mod tests {
             let found = service.webhook_check(&status, check.as_ref()).await;
             assert_eq!(found.state, Some(state), "{check:?}: {found:?}");
         }
-        service.note_github_delivery();
+        service.note_github_delivery(piqueld_store::now_ms());
         let [_, webhook] = service.github_checks().await;
         assert_eq!(webhook.state, Some(CheckState::Ready), "{webhook:?}");
         (service.disable_github_webhook(piqueld_store::Actor::Daemon))
@@ -1179,7 +1201,7 @@ mod tests {
         let [check, _] = service.github_checks().await;
         assert_eq!(check.state, Some(CheckState::Degraded), "{check:?}");
 
-        for (age_ms, state) in [(0, CheckState::Ready), (60_000, CheckState::Degraded)] {
+        for (age_ms, state) in [(60_000, CheckState::Degraded), (0, CheckState::Ready)] {
             let mut observed = service.github_observed.lock().await;
             let last = observed.as_mut().expect("the first check was kept");
             last.at_ms = piqueld_store::now_ms() - age_ms;
@@ -1195,11 +1217,9 @@ mod tests {
             drop(observed);
             let [check, _] = service.github_checks().await;
             assert_eq!(check.state, Some(state), "{age_ms}: {check:?}");
-            if state == CheckState::Ready {
-                service.note_github_change();
-                let [check, _] = service.github_checks().await;
-                assert_eq!(check.state, Some(CheckState::Degraded), "{check:?}");
-            }
         }
+        service.note_github_change();
+        let [check, _] = service.github_checks().await;
+        assert_eq!(check.state, Some(CheckState::Degraded), "{check:?}");
     }
 }

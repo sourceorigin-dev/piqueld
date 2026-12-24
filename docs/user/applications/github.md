@@ -350,8 +350,8 @@ If you no longer use the app anywhere, open its settings on GitHub at the addres
   account's or organization's **Developer settings**, then connect again.
 - **Connecting fails with `github_app_connected`.** An app is already
   connected. Disconnect it first.
-- **Connecting fails with `github_unavailable`.** piqueld couldn't reach
-  GitHub, or GitHub refused the code, which works once. The error says which.
+- **Connecting fails with `github_unavailable` or `github_refused`.** piqueld
+  couldn't reach GitHub, or GitHub refused the code, which works once.
   Delete the app GitHub created, then connect again.
 - **`piquelctl github connect` waits, and the browser can't open
   `127.0.0.1`.** The browser runs on another machine than `piquelctl`.

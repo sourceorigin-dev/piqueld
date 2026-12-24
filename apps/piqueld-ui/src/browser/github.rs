@@ -14,7 +14,7 @@ use leptos_router::NavigateOptions;
 use leptos_router::hooks::{use_navigate, use_query_map};
 use leptos_router::params::ParamsMap;
 use piqueld_client::{
-    Client,
+    ApiErrorCode, Client, ClientError,
     access::{GlobalPermission, Permission},
     github::{
         GithubApp, GithubAppCode, GithubAppForm, GithubAppMode, GithubAppStart, GithubCheck,
@@ -92,18 +92,20 @@ pub(super) fn GithubCard() -> impl IntoView {
         async move {
             let status = status?;
             let app = status.app.clone()?;
-            let result = Client::browser()
-                .check_github_app()
-                .await
+            let answer = Client::browser().check_github_app().await;
+            let refused = matches!(&answer, Err(ClientError::Api { error, .. })
+                if error.code == ApiErrorCode::GithubRefused);
+            let result = answer
                 .user_error()
                 .and_then(|check| check.for_status(&status).map_err(str::to_owned));
-            Some((app, result))
+            Some((app, result, refused))
         }
     });
     let check = Signal::derive(move || {
-        let (checked_app, result) = checked.get().flatten()?;
+        let (checked_app, result, _) = checked.get().flatten()?;
         (app()? == checked_app).then_some(result)
     });
+    let refused = Signal::derive(move || matches!(checked.get().flatten(), Some((.., true))));
     let opened = RwSignal::new(false);
     let in_organization = RwSignal::new(false);
     let organization = RwSignal::new(String::new());
@@ -148,7 +150,7 @@ pub(super) fn GithubCard() -> impl IntoView {
 
     view! {
         <section class="card card-flush" id="github">
-            <CardHeader data={data} check={check} manage={manage} connect={Callback::new(move |()| {
+            <CardHeader data={data} check={check} refused={refused} manage={manage} connect={Callback::new(move |()| {
                 outcome.message.set(None);
                 opened.set(true);
             })} />
@@ -215,6 +217,8 @@ fn CardHeader(
     data: LocalResource<Result<GithubStatus, String>>,
     /// The live check verifies the configured app before showing its links.
     check: Signal<Option<Result<GithubCheck, String>>>,
+    /// Whether the live check failed because GitHub refuses the app.
+    refused: Signal<bool>,
 ) -> impl IntoView {
     let app = Memo::new(move |_| {
         data.get()
@@ -227,6 +231,7 @@ fn CardHeader(
     let status_badge = move || match data.get() {
         Some(Ok(status)) if status.app.is_some() => Some(match check.get() {
             None => Tone::Pending.badge("Checking"),
+            Some(Err(_)) if refused.get() => Tone::Warn.badge("Needs attention"),
             Some(Err(_)) => Tone::Warn.badge("Unconfirmed"),
             Some(Ok(check)) => match status.readiness(Some(&check)).state {
                 Some(CheckState::Ready) => Tone::Ok.badge("Connected"),

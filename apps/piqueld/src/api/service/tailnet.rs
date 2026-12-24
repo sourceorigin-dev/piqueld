@@ -34,7 +34,7 @@ impl ApplicationService {
                 &dashboard,
                 self.tailnet_check(self.move_to_tailnet().await),
             ),
-            Self::apps_capability(&ingress.private, AppsLogin::new(config, &services)),
+            Self::apps_capability(&ingress.private, self.apps_login(&services)),
             Self::services_capability(&services),
             Self::bindings_capability(&dashboard, bindings),
         ];
@@ -169,6 +169,35 @@ impl ApplicationService {
         }
     }
 
+    /// The readiness of the apps node in `apps`, as
+    /// [`Self::tailscale_overview`] reports it.
+    ///
+    /// # Errors
+    /// Returns storage failures.
+    pub(super) async fn apps_node(
+        &self,
+        apps: &PrivateIngressStatus,
+    ) -> Result<TailscaleCapability, ApplicationError> {
+        let services = self.tailnet_services_integration().await?;
+        Ok(Self::apps_capability(apps, self.apps_login(&services)))
+    }
+
+    /// How piqueld logs the apps node in, with the OAuth client in
+    /// `services`.
+    fn apps_login(&self, services: &TailnetServicesIntegration) -> AppsLogin {
+        if (self.configuration.as_ref())
+            .is_some_and(|config| config.daemon.ingress.private.auth_key.is_some())
+        {
+            AppsLogin::StaticKey
+        } else if services.tag.is_some()
+            && (services.status.as_ref()).is_some_and(|status| status.healthy)
+        {
+            AppsLogin::Minted
+        } else {
+            AppsLogin::Interactive
+        }
+    }
+
     /// The apps node's readiness `apps`: off while private routes are,
     /// ready once it serves them, else waiting for its `login`, its approval
     /// or start.
@@ -201,11 +230,9 @@ impl ApplicationService {
                     None,
                 ),
                 AppsLogin::StaticKey => capability(
-                    CheckState::Blocked,
-                    "The apps node waits for a Tailscale login",
-                    Some(
-                        "Check the key in `[ingress.private] auth_key_file`, or remove it so a tagged OAuth client logs the node in.",
-                    ),
+                    CheckState::Pending,
+                    "piqueld logs the apps node in with the key in `[ingress.private] auth_key_file`",
+                    None,
                 ),
                 AppsLogin::Interactive => capability(
                     CheckState::Blocked,
@@ -227,8 +254,6 @@ impl ApplicationService {
                 &apps.message,
                 Some("piqueld keeps retrying. Its logs say why it fails."),
             )
-        } else if state == BackendState::Running {
-            capability(CheckState::Blocked, &apps.message, None)
         } else {
             capability(CheckState::Pending, &apps.message, None)
         }
@@ -539,19 +564,4 @@ enum AppsLogin {
     StaticKey,
     /// Through its login link.
     Interactive,
-}
-
-impl AppsLogin {
-    /// How `config` and the OAuth client in `services` log the apps node in.
-    fn new(config: &piqueld_config::DaemonConfig, services: &TailnetServicesIntegration) -> Self {
-        if config.ingress.private.auth_key.is_some() {
-            Self::StaticKey
-        } else if services.tag.is_some()
-            && (services.status.as_ref()).is_some_and(|status| status.healthy)
-        {
-            Self::Minted
-        } else {
-            Self::Interactive
-        }
-    }
 }

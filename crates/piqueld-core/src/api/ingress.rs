@@ -226,15 +226,6 @@ impl PublicIngressStatus {
 }
 
 impl PrivateIngressStatus {
-    /// Whether a person must log the node in or approve it.
-    #[must_use]
-    pub fn awaits_person(&self) -> bool {
-        matches!(
-            BackendState::from(self.state.clone()),
-            BackendState::NeedsLogin | BackendState::NeedsMachineAuth
-        )
-    }
-
     /// Whether the listener has been down too long to still be starting.
     #[must_use]
     pub fn failed(&self) -> bool {
