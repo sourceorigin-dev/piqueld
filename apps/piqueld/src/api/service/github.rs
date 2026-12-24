@@ -50,7 +50,8 @@ impl From<&Result<GithubCheck, ApplicationError>> for GithubAnswer {
 
 impl ApplicationService {
     /// The daemon's GitHub connection: the app, where GitHub delivers its
-    /// pushes, and when piqueld last accepted one for it.
+    /// pushes, and when piqueld last accepted one for it, unless GitHub last
+    /// said the app delivers to another URL.
     ///
     /// # Errors
     /// Returns a storage error.
@@ -61,7 +62,8 @@ impl ApplicationService {
         let saved = self.store.github_app().await?;
         let stored = saved.is_some();
         let app = self.sources.github().configured_app().or(saved);
-        let receives = app.as_ref().is_some_and(|app| app.webhook);
+        let receives = app.as_ref().is_some_and(|app| app.webhook)
+            && !self.github_elsewhere.load(Ordering::Relaxed);
         Ok(GithubStatus {
             app,
             webhook_url: addresses.webhook_url(),
@@ -143,7 +145,7 @@ impl ApplicationService {
     /// storage errors.
     pub async fn check_github_app(&self) -> Result<GithubCheck, ApplicationError> {
         let at_ms = piqueld_store::now_ms();
-        let result = self.ask_github().await;
+        let result = self.ask_github(at_ms).await;
         let mut observed = self.github_observed.lock().await;
         if observed.as_ref().is_none_or(|last| last.at_ms <= at_ms) {
             *observed = Some(GithubObservation {
@@ -172,15 +174,14 @@ impl ApplicationService {
             && (last.at_ms..last.at_ms + ANSWER_LIFETIME_MS).contains(&at_ms)
             && last.at_ms > self.github_changed_ms.load(Ordering::Relaxed)
         {
-            if let GithubAnswer::Checked(check) = &mut last.answer {
-                self.forget_other_deliveries(check);
-                if self.github_delivery_ms.load(Ordering::Relaxed) >= last.at_ms {
-                    check.latest_delivery = None;
-                }
+            if let GithubAnswer::Checked(check) = &mut last.answer
+                && self.github_delivery_ms.load(Ordering::Relaxed) >= last.at_ms
+            {
+                check.latest_delivery = None;
             }
             return Some(last.answer.clone());
         }
-        let answer = tokio::time::timeout_at(deadline, self.ask_github())
+        let answer = tokio::time::timeout_at(deadline, self.ask_github(at_ms))
             .await
             .map_or_else(|_| late(), |result| GithubAnswer::from(&result));
         *observed = Some(GithubObservation {
@@ -190,14 +191,19 @@ impl ApplicationService {
         Some(answer)
     }
 
-    /// Asks GitHub about the connected app, leaving out a delivery it made
-    /// before the app or its webhook last changed, or in the same second
-    /// when GitHub gives no finer time, and forgetting those piqueld accepted
-    /// at another URL.
-    async fn ask_github(&self) -> Result<GithubCheck, ApplicationError> {
+    /// Asks GitHub about the connected app at `at_ms`, in Unix milliseconds,
+    /// leaving out a delivery it made before the app or its webhook last
+    /// changed, or in the same second when GitHub gives no finer time. Once
+    /// the app delivers to the webhook hostname again, earlier deliveries no
+    /// longer count.
+    async fn ask_github(&self, at_ms: i64) -> Result<GithubCheck, ApplicationError> {
         let key = self.github_app_key().await?;
         let mut check = self.sources.github().check(&key).await?;
-        self.forget_other_deliveries(&check);
+        let elsewhere = check.webhook_url != self.addresses().webhook_url();
+        if self.github_elsewhere.swap(elsewhere, Ordering::Relaxed) && !elsewhere {
+            self.github_changed_ms
+                .fetch_max(at_ms - 1, Ordering::Relaxed);
+        }
         let changed = UtcTime(self.github_changed_ms.load(Ordering::Relaxed)).rfc3339();
         check.latest_delivery = check
             .latest_delivery
@@ -205,19 +211,12 @@ impl ApplicationService {
         Ok(check)
     }
 
-    /// Forgets the deliveries piqueld accepted while `check` says the app
-    /// delivers to another URL than the webhook hostname's.
-    fn forget_other_deliveries(&self, check: &GithubCheck) {
-        if check.webhook_url != self.addresses().webhook_url() {
-            self.github_delivery_ms.store(0, Ordering::Relaxed);
-        }
-    }
-
     /// Notes that the app or its webhook changed now, which outdates the
     /// last delivery and GitHub's last answer.
     pub(super) fn note_github_change(&self) {
         self.github_changed_ms
             .store(piqueld_store::now_ms(), Ordering::Relaxed);
+        self.github_elsewhere.store(false, Ordering::Relaxed);
     }
 
     /// Turns the connected app's push delivery on, or follows a changed

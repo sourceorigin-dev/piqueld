@@ -328,9 +328,13 @@ pub struct ApplicationService {
     /// When piqueld received the last signed GitHub delivery it accepted, in
     /// Unix milliseconds; `0` for none since it started.
     github_delivery_ms: Arc<std::sync::atomic::AtomicI64>,
-    /// When the GitHub App or its webhook last changed, in Unix
+    /// When the GitHub App or its webhook last changed, or GitHub was asked
+    /// and first said again that it delivers to the webhook hostname, in Unix
     /// milliseconds; `0` for not since piqueld started.
     github_changed_ms: Arc<std::sync::atomic::AtomicI64>,
+    /// Whether GitHub last said that the app delivers to another URL than the
+    /// webhook hostname's.
+    github_elsewhere: Arc<std::sync::atomic::AtomicBool>,
     /// What GitHub last answered about the app; held while the installation
     /// checks ask again.
     github_observed: Arc<tokio::sync::Mutex<Option<github::GithubObservation>>>,
@@ -441,6 +445,7 @@ impl ApplicationService {
             hints: Arc::default(),
             github_delivery_ms: Arc::default(),
             github_changed_ms: Arc::default(),
+            github_elsewhere: Arc::default(),
             github_observed: Arc::default(),
             github_changing: Arc::default(),
             webhook_hostname: None,
