@@ -462,7 +462,9 @@ pub(crate) enum Command {
     /// Daemon settings, such as how long history is kept or how many
     /// previews may exist, change at once with `settings set`. The host's
     /// settings, such as its listeners, only change in the daemon's
-    /// configuration file, with a restart. `settings` alone lists them all.
+    /// configuration file, with a restart. `settings` alone lists them all,
+    /// or with `settings:manage` but not `system:read`, only the daemon
+    /// settings.
     Settings {
         /// The settings operation to run; none lists them.
         #[command(subcommand)]

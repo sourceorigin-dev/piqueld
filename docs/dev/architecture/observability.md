@@ -281,8 +281,8 @@ the journal in bounded pages, so slow clients never block writers.
 The dashboard adds Events, Errors, Analytics, Notifications and Daemon status.
 Application pages include scoped history; diagnostics link to related operation
 history. Error feedback links to the specific diagnostic where available. Views
-refresh while visible. The Settings page shows the host's settings
-read-only, with credentials only as the file they were read from, and edits
+refresh while visible. The Settings page shows the settings
+only the configuration file changes read-only, and edits
 the daemon settings; see [persistence](persistence.md#daemon-settings).
 
 Resource snapshots are cached for five seconds. They include process uptime,
@@ -554,9 +554,9 @@ endpoint, the file its headers came from, the last successful export, how many
 records were dropped since the daemon started, and whether it is connected or
 failing, and whether container telemetry is exported. They list the
 [receiving services](#receiving-telemetry-in-an-application) of the
-environments you can read too. The configuration view shows the endpoint
-and headers file. **Settings → General → Telemetry** shows the container
-export switch.
+environments you can read too. **Settings → Connections → Telemetry
+collector** shows the collector in use, and **Settings → General →
+Telemetry** the container export switch.
 
 piqueld doesn't serve a Prometheus scrape endpoint. Prometheus 3 receives
 OTLP itself (over HTTP, with `--web.enable-otlp-receiver`), so the collector

@@ -8,8 +8,10 @@ use crate::{
 use clap::Subcommand;
 use piqueld_client::{
     Client,
-    system::{Setting, SettingApplies},
+    access::GlobalPermission,
+    system::{HostConfiguration, Setting, SettingApplies},
 };
+use std::collections::BTreeMap;
 
 /// `piquelctl settings` subcommands.
 #[derive(Debug, Subcommand)]
@@ -18,11 +20,12 @@ pub(crate) enum SettingsCommand {
     /// value and where it comes from: its default, set with `settings set`,
     /// or pinned in the daemon's configuration file.
     ///
-    /// Needs `system:read`. It is what `settings` alone shows.
+    /// Needs `system:read`, or `settings:manage`, which alone leaves the
+    /// host's settings out. It is what `settings` alone shows.
     List,
     /// Show one daemon setting: its value, default, range and what it does.
     ///
-    /// Needs `system:read`.
+    /// Needs `system:read` or `settings:manage`.
     Get {
         /// The setting's key, such as `retention.event_days`, as `settings
         /// list` shows it.
@@ -60,13 +63,13 @@ impl SettingsCommand {
         console: &mut Console,
     ) -> Result<()> {
         match command.unwrap_or(&Self::List) {
-            Self::List => console.emit(&client.system_configuration().await?),
+            Self::List => console.emit(&Self::list(client).await?),
             Self::Get { key } => {
-                let configuration = client.system_configuration().await?;
                 let key = piqueld_core::settings::SettingSpec::find(key)
                     .map_or(key.as_str(), |spec| spec.key);
-                let setting = configuration
-                    .settings
+                let setting = client
+                    .settings()
+                    .await?
                     .into_iter()
                     .find(|setting| setting.key == key)
                     .ok_or_else(|| {
@@ -84,6 +87,19 @@ impl SettingsCommand {
             }
             Self::Reset { key } => console.emit(&client.reset_setting(key).await?),
         }
+    }
+
+    /// The host's settings and the daemon settings, or without `system:read`
+    /// only the daemon settings.
+    async fn list(client: &Client) -> Result<HostConfiguration> {
+        let grants = client.auth_me().await?.grants;
+        if grants.has_global(GlobalPermission::SystemRead) {
+            return Ok(client.system_configuration().await?);
+        }
+        Ok(HostConfiguration {
+            groups: BTreeMap::new(),
+            settings: client.settings().await?,
+        })
     }
 }
 

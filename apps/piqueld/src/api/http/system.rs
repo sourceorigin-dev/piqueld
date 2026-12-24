@@ -293,10 +293,11 @@ pub(super) async fn health(State(state): State<ApiState>) -> Response {
     response
 }
 
-/// Gets the daemon's settings.
+/// Gets the host's settings and the daemon settings.
 ///
 /// Lists the host's settings, which only the configuration file changes, and
-/// every daemon setting with its effective value and where it comes from.
+/// every daemon setting as `GET /api/v1/system/settings` does, which callers
+/// with only `settings:manage` can read. Each read is audited.
 /// Returns 503 when the daemon has no effective configuration to report.
 #[utoipa::path(get,path="/api/v1/system/configuration",operation_id="systemConfiguration",
     responses((status=200,description="Effective settings",body=Envelope<piqueld_core::api::HostConfiguration>),
@@ -305,6 +306,26 @@ pub(super) async fn configuration(
     State(state): State<ApiState>,
 ) -> Result<impl IntoResponse, ApiError> {
     Ok(ok(state.host_configuration()?))
+}
+
+/// Lists the daemon settings, each with its effective value and where it
+/// comes from.
+///
+/// Needs `system:read` or `settings:manage`. The host's settings, such as
+/// its directories and listeners, are left out: `GET
+/// /api/v1/system/configuration` lists them with `system:read`.
+#[utoipa::path(get,path="/api/v1/system/settings",operation_id="settings",
+    summary="List the daemon settings",
+    responses((status=200,description="Every daemon setting",body=Envelope<Vec<piqueld_core::api::Setting>>),
+    ApiErrors<403>))]
+pub(super) async fn settings(
+    State(state): State<ApiState>,
+    Extension(identity): Extension<Identity>,
+) -> Result<impl IntoResponse, ApiError> {
+    identity
+        .grants
+        .require_global_or_read(GlobalPermission::SettingsManage)?;
+    Ok(ok(state.settings()))
 }
 
 /// Changes a daemon setting.

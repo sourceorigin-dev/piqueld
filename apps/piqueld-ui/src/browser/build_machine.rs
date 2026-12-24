@@ -18,7 +18,7 @@ const OLD_REPOSITORY: &str = "piqueld stops cleaning up the previous repository.
 #[component]
 pub(super) fn BuildMachineCard(
     /// Refreshes the Resources tab when the availability policy becomes editable or unavailable.
-    settings: Option<Refresh>,
+    settings: Refresh,
 ) -> impl IntoView {
     let refresh = Refresh::new();
     let data = LocalResource::new(move || {
@@ -69,7 +69,7 @@ struct Card {
     /// Reloads the shared status used on Builds and Overview.
     dashboard: Callback<()>,
     /// Reloads the settings when the connection may have changed.
-    settings: Option<Refresh>,
+    settings: Refresh,
     /// The last action's result, and whether one runs.
     outcome: Outcome,
     /// The manual check, as on the Builds page.
@@ -90,9 +90,7 @@ impl Card {
     /// Reloads the shared status and availability policy.
     fn refresh_settings(self) {
         self.dashboard.run(());
-        if let Some(settings) = self.settings {
-            settings.request();
-        }
+        self.settings.request();
     }
 
     /// The last action's result.
@@ -121,7 +119,7 @@ impl Card {
         let editable = self.manage.get() && !pinned;
         let connected = machine.source == SettingSource::Changed;
         let current = machine.status.clone();
-        let show_policy = machine.source != SettingSource::Default && self.settings.is_some();
+        let show_policy = machine.source != SettingSource::Default;
         view! {
             {state}
             {key_values([("Set by", source)])}

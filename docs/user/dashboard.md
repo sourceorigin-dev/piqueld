@@ -41,7 +41,7 @@ The piqueld logo links to the home page. The sidebar groups Overview,
 Applications, and Builds; the Observe section (Events, Errors, Analytics,
 Notifications); and the System section (Daemon status, Settings, Accounts,
 [Agents](accounts/agents.md), Audit). Notifications and Daemon status need `system:read`. Settings
-needs `system:read`, or `settings:manage`, which alone shows only its Networking and Connections tabs;
+needs `system:read`, or `settings:manage`, which alone shows every tab but Host;
 retrying a failed notification delivery needs `system:operate`, and changing
 a [daemon setting](operations/settings.md) `settings:manage`.
 Notifications lists [destinations](operations/notifications.md) and
@@ -56,14 +56,17 @@ the **Addresses** card, which shows the dashboard's address and sets the
 [webhook hostname](networking/webhooks.md), the
 [public addresses](networking/dns-records.md#set-the-public-addresses) public routes' records point at, and the
 [certificate authority](networking/wildcards.md#choose-the-certificate-authority) DNS-01 certificates come from.
-**Connections** lists the [GitHub App](applications/github.md), DNS
+**Connections** lists the [GitHub App](applications/github.md),
+[SSH repositories](applications/git-builds.md#read-private-repositories-over-ssh), DNS
 providers, the [Cloudflare Tunnel](networking/cloudflare.md#create-the-tunnel),
-the [dashboard’s tailnet node](networking/tailscale.md) and
-[Tailscale Services](networking/private-routes.md#use-a-tailscale-service-instead-of-a-domain).
+the [dashboard’s tailnet node](networking/tailscale.md),
+[Tailscale Services](networking/private-routes.md#use-a-tailscale-service-instead-of-a-domain),
+the [build machine](applications/build-machine.md) and the
+[telemetry collector](operations/telemetry.md#set-the-collector-from-the-dashboard).
 With `settings:manage`, you can connect or disconnect them. **Resources**
-limits builds, previews and local snapshot uploads. **Retention** controls
-how long to keep history and images. **Host** shows the host's read-only
-settings. Links to the former **Integrations** tab open **Connections**.
+limits builds, previews, Git checkouts and local snapshot uploads. **Retention** controls
+how long to keep history and images. **Host** shows what only the
+configuration file sets, such as the HTTP listener and the Docker socket. Links to the former **Integrations** tab open **Connections**.
 The sidebar footer links to **Documentation** and shows daemon connectivity and the signed-in account with a sign-out
 button. On a narrow screen, such as a phone, the sidebar is a bar at the top
 whose **Menu** button opens the navigation and the footer.

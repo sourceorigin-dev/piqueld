@@ -36,8 +36,9 @@ its own tailnet name, leave ingress off.
   address you're using. Run `piquelctl` on the host as the
   [host operator](../accounts/recovery.md#the-host-operator) or on a machine
   already signed in to piqueld.
-- Reading **Settings** needs `system:read`. Connecting devices, seeing
-  pending login links and changing settings need `settings:manage`.
+- Reading **Settings** needs `system:read` or `settings:manage`. Connecting
+  devices, seeing pending login links and changing settings need
+  `settings:manage`.
   Keep login links private. Whoever opens one can choose the tailnet
   the device joins.
 

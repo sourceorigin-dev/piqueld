@@ -96,6 +96,7 @@ async fn routed_statuses_and_media_types_are_documented_in_openapi() {
         (Method::GET, "/overview", 200),
         (Method::GET, "/system/status", 200),
         (Method::GET, "/system/configuration", 503),
+        (Method::GET, "/system/settings", 200),
         (Method::GET, "/system/checks", 503),
         (Method::GET, "/applications", 200),
         (Method::GET, "/events", 200),

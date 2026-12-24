@@ -350,12 +350,9 @@ fn the_dashboard_hostname_needs_private_traffic_and_becomes_the_public_url() {
 fn credential_files_are_read_and_never_shown() {
     let directory = tempfile::tempdir().expect("the temp dir is created");
     let headers = directory.path().join("otlp-headers");
-    let auth_key = directory.path().join("ts-auth-key");
     std::fs::write(&headers, "authorization: Bearer secret\n").expect("the file is written");
     let source = format!(
-        "[tailscale]\nauth_key_file = '{}'\n\
-         [telemetry]\nendpoint = 'unix:///run/otel/otlp.sock'\nheaders_file = '{}'",
-        auth_key.display(),
+        "[telemetry]\nendpoint = 'unix:///run/otel/otlp.sock'\nheaders_file = '{}'",
         headers.display()
     );
     let config = DaemonConfig::from_toml(&source).expect("the config parses");
@@ -368,16 +365,12 @@ fn credential_files_are_read_and_never_shown() {
             .expose(),
         "authorization: Bearer secret"
     );
-    let view = format!("{:?} {config:?}", config.view());
+    let shown = format!("{config:?}");
     assert!(
-        view.contains(&format!("from {}", headers.display())),
-        "{view}"
+        shown.contains(&format!("from {}", headers.display())),
+        "{shown}"
     );
-    assert!(
-        view.contains(&format!("from {}", auth_key.display())),
-        "{view}"
-    );
-    assert!(!view.contains("secret"), "{view}");
+    assert!(!shown.contains("secret"), "{shown}");
 }
 
 #[test]
@@ -416,23 +409,7 @@ fn dns_providers_accept_credentials_only_from_files() {
             .collect::<Vec<_>>(),
         [(Some("main"), "cloudflare", true), (None, "ovh", false)]
     );
-    let view = config.view();
-    let dns = &view.groups["DNS providers"];
-    assert_eq!(
-        dns["1. cloudflare (main)"],
-        format!("API token from {}; manages route records", path("cf"))
-    );
-    assert!(
-        dns["2. ovh"].starts_with("ovh-eu, application key from")
-            && dns["2. ovh"].ends_with("; route records are manual"),
-        "{dns:?}"
-    );
-    assert_eq!(view.groups["Ingress"]["ACME email"], "admin@example.com");
-    assert_eq!(
-        view.groups["Ingress"]["Public addresses"],
-        "203.0.113.10, 2001:db8::10"
-    );
-    let shown = format!("{view:?} {config:?}");
+    let shown = format!("{config:?}");
     assert!(!shown.contains("-value"), "{shown}");
 
     let omitted = DaemonConfig::from_toml("").expect("the config parses");

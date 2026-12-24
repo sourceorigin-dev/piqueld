@@ -553,6 +553,73 @@ async fn dns_providers_are_listed_by_their_managers_and_readers() {
     }
 }
 
+/// `settings:manage` alone lists, changes and resets the daemon settings but
+/// never reads the host's configuration, `system:read` alone reads both and
+/// changes neither, and both together do everything. A manager's changes and
+/// refused reads are audited.
+#[tokio::test]
+async fn daemon_settings_are_managed_without_reading_the_host() {
+    let f = GrantFixture::new().await;
+    let database = database(&f.temp);
+    let manage = ("settings:manage", None);
+    let read = ("system:read", None);
+    let manager = seed_account(&database, "manager", &[manage]).await;
+    let reader = seed_account(&database, "reader", &[read]).await;
+    let both = seed_account(&database, "both", &[manage, read]).await;
+    let notifier = seed_account(&database, "notifier", &[("notifications:manage", None)]).await;
+    let config = DaemonConfig::default();
+    let data_dir = config.server.data_dir.display().to_string();
+    let router = f
+        .state
+        .clone()
+        .with_configuration(&config)
+        .api_router(f.auth.clone());
+    let list = "/api/v1/system/settings";
+    let host = "/api/v1/system/configuration";
+    let setting = "/api/v1/system/settings/retention.event_days";
+    let none = serde_json::Value::Null;
+    for (token, listed, configuration, changed) in [
+        (&manager, 200, 403, 200),
+        (&reader, 200, 200, 403),
+        (&both, 200, 200, 200),
+        (&notifier, 403, 403, 403),
+    ] {
+        let (status, settings) = router.call(token, "GET", list, none.clone()).await;
+        assert_eq!(status, listed);
+        assert!(!settings.to_string().contains(&data_dir), "{settings}");
+        let (status, body) = router.call(token, "GET", host, none.clone()).await;
+        assert_eq!(status, configuration);
+        if status == 200 {
+            assert_eq!(body["data"]["settings"], settings["data"]);
+            assert_eq!(body["data"]["groups"]["Server"]["Data directory"], data_dir);
+        } else {
+            assert_eq!(body["details"]["permission"], "system:read");
+        }
+        let value = serde_json::json!({"value": 30});
+        assert_eq!(router.call(token, "PUT", setting, value).await.0, changed);
+        assert_eq!(router.status(token, "DELETE", setting).await, changed);
+    }
+    let trail = f
+        .audit(&f.auditor, "/api/v1/audit?user_id=manager", 3)
+        .await;
+    let outcomes: std::collections::BTreeSet<_> = trail["data"]["items"]
+        .as_array()
+        .expect("the value is an array")
+        .iter()
+        .map(|event| {
+            let action = event["action"].as_str().expect("a string");
+            (
+                event["outcome"].as_str().expect("a string"),
+                action.split(' ').next().expect("the action has a method"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        outcomes,
+        [("allowed", "DELETE"), ("allowed", "PUT"), ("denied", "GET")].into()
+    );
+}
+
 /// Deliveries are listed with `system:read` and retried with
 /// `system:operate`; a delivery that has not failed is refused with 409,
 /// naming why.

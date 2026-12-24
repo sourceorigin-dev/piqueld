@@ -72,8 +72,14 @@ impl ApplicationService {
     /// Returns an error if no host configuration was supplied at construction.
     pub fn host_configuration(&self) -> Result<HostConfiguration, ApplicationError> {
         let mut view = self.configuration()?.view.clone();
-        view.settings = self.store.setting_views();
+        view.settings = self.settings();
         Ok(view)
+    }
+
+    /// Every daemon setting in effect now, with its value and source.
+    #[must_use]
+    pub fn settings(&self) -> Vec<piqueld_core::api::Setting> {
+        self.store.setting_views()
     }
 
     /// Sets the daemon setting `key` to `value`, or resets it to its default

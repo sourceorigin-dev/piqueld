@@ -66,7 +66,7 @@ $ piquelctl dns provider set ovh --ovh ovh-eu --manage-records true
 Application key (hidden):
 Application secret (hidden):
 Consumer key (hidden):
-DNS provider: ovh: ovh, manages route records (changed at 2026-12-10 09:00:00Z)
+DNS provider: ovh: ovh (ovh-eu), manages route records (changed at 2026-12-10 09:00:00Z)
 ```
 
 `--application-key-file`, `--application-secret-file` and

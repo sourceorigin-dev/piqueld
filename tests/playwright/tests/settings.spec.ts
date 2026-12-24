@@ -130,7 +130,8 @@ test('settings edit one value at a time and confirm shorter retention before sav
   await expect(row('retention.daemon_event_days')).toContainText('Saved');
   await expect(events.getByRole('button', { name: `Edit ${name}` })).toHaveText('120');
   await tab('Host');
-  await expect(page.getByRole('heading', { name: 'Server', exact: true })).toBeVisible();
+  const cards = page.getByRole('tabpanel', { name: 'Host' }).getByRole('heading');
+  await expect(cards).toHaveText(['Docker', 'Server', 'Tailscale', 'Updates']);
 });
 
 test('GitHub sending the browser back opens the Connections tab', async ({ page, account }) => {
@@ -232,17 +233,30 @@ test('Connect tunnel offers file and stored providers, hiding the previous accou
   await expect(create).toHaveCount(0);
 });
 
-test('settings:manage without system:read offers only Networking and Connections', async ({ page, account }) => {
+test('settings:manage without system:read manages every setting but sees no host', async ({ page, account }) => {
   void account;
   const link = await invite(page, [{ permission: 'settings:manage' }]);
   await register(page, link, 'bob');
-  await page.goto('/dashboard/settings?tab=retention');
+  const host: string[] = [];
+  page.on('request', request => {
+    if (request.url().endsWith('/system/configuration')) host.push(request.url());
+  });
+  await page.goto('/dashboard/settings?tab=host');
   const tabs = page.getByRole('tablist', { name: 'Settings sections' }).getByRole('tab');
-  await expect(tabs).toHaveText(['Networking', 'Connections']);
+  await expect(tabs).toHaveText(['General', 'Networking', 'Connections', 'Resources', 'Retention']);
   await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+  const scan = page.getByRole('listitem').filter({ hasText: 'reconciliation.scan_interval_seconds' });
+  await scan.getByRole('button', { name: 'Edit Scan interval (seconds)' }).click();
+  const seconds = page.getByRole('dialog', { name: 'Edit setting' }).getByRole('textbox');
+  await seconds.fill('120');
+  await seconds.press('Enter');
+  await expect(scan).toContainText('Default: 60');
+  await scan.getByRole('button', { name: 'Reset Scan interval (seconds) to its default, 60' }).click();
+  await expect(scan).toContainText('Reset, was 120');
+  await page.getByRole('tab', { name: 'Networking', exact: true }).click();
+  await expect(card(page, 'Ingress')).toBeVisible();
   await expect(card(page, 'Addresses')).toBeVisible();
-  await expect(card(page, 'Ingress')).toHaveCount(0);
   await page.getByRole('tab', { name: 'Connections', exact: true }).click();
-  await expect(page).toHaveURL(/tab=connections$/);
   await expect(card(page, 'GitHub')).toBeVisible();
+  expect(host).toEqual([]);
 });

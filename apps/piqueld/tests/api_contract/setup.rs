@@ -193,6 +193,7 @@ async fn setup_session_is_scoped_csrf_protected_and_ends_after_first_account() {
         "/api/v1/system/tailnet",
         "/api/v1/system/dns/providers",
         "/api/v1/system/configuration",
+        "/api/v1/system/settings",
     ] {
         let refused = send_json(&router, Method::GET, path, Some(&cookie), None, json!(null)).await;
         assert_eq!(refused.status, StatusCode::UNAUTHORIZED, "{path}");

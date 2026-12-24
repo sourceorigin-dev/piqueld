@@ -1,10 +1,8 @@
 //! The read-only view of the host's settings the dashboard shows. Daemon
 //! settings, which the API changes, are reported by the store instead.
 use super::DaemonConfig;
-use crate::dns::provider::DnsProvider;
 use piqueld_core::api::HostConfiguration;
 use std::collections::BTreeMap;
-use std::fmt::Display;
 
 /// One group of the view: setting names and their display values.
 type Group = BTreeMap<String, String>;
@@ -17,234 +15,56 @@ fn group<const N: usize>(settings: [(&str, String); N]) -> Group {
         .collect()
 }
 
-/// Displays an optional setting, `none` when unset.
-fn or_none(value: Option<impl Display>) -> String {
-    value.map_or_else(|| "none".into(), |value| value.to_string())
-}
-
-/// Displays a list of settings separated by commas.
-fn joined<T: Display>(values: impl IntoIterator<Item = T>) -> String {
-    values
-        .into_iter()
-        .map(|value| value.to_string())
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
 impl DaemonConfig {
-    /// Projects the host's settings into the read-only groups of the public
-    /// dashboard response, leaving its daemon settings for the caller to add.
-    ///
-    /// Settings are grouped by section and rendered as display strings, e.g.
-    /// `Server` -> `HTTP port` -> `7845`. Credentials appear only as their source.
+    /// Returns the settings only the configuration file changes, grouped by
+    /// section as display strings, e.g. `Server` -> `HTTP port` -> `7845`.
+    /// `settings` is empty, for the caller to fill with the daemon settings.
     #[must_use]
     pub fn view(&self) -> HostConfiguration {
-        let mut groups = BTreeMap::from([
-            ("Server".into(), self.server_view()),
-            ("Docker".into(), self.docker_view()),
-            ("Builds".into(), self.build_view()),
-            ("Ingress".into(), self.ingress_view()),
-            ("Tailscale".into(), self.tailscale_view()),
-            ("Private ingress".into(), self.private_ingress_view()),
-            ("Cloudflare Tunnel".into(), self.tunnel_view()),
-            ("Observability".into(), self.observability_view()),
-            ("Updates".into(), self.updates_view()),
-        ]);
-        groups.extend(self.dns_view().map(|view| ("DNS providers".into(), view)));
+        let server = &self.server;
+        let allowed_hosts = match server.allowed_hosts.as_slice() {
+            [] => "none".into(),
+            hosts => hosts.join(", "),
+        };
         HostConfiguration {
-            groups,
+            groups: BTreeMap::from([
+                (
+                    "Server".into(),
+                    group([
+                        ("Data directory", server.data_dir.display().to_string()),
+                        ("Database", server.database_path().display().to_string()),
+                        ("API socket", server.socket_path().display().to_string()),
+                        ("HTTP listen mode", server.listen_mode.to_string()),
+                        ("HTTP port", server.port.to_string()),
+                        ("Allowed hosts", allowed_hosts),
+                    ]),
+                ),
+                (
+                    "Docker".into(),
+                    group([
+                        ("Socket", self.docker.socket.display().to_string()),
+                        (
+                            "Initialize Swarm",
+                            self.docker.auto_initialize_swarm.to_string(),
+                        ),
+                    ]),
+                ),
+                (
+                    "Tailscale".into(),
+                    group([
+                        (
+                            "Dashboard node HTTPS port",
+                            self.tailscale.https_port.to_string(),
+                        ),
+                        ("Apps node name", self.ingress.private.hostname.clone()),
+                    ]),
+                ),
+                (
+                    "Updates".into(),
+                    group([("Feeds", self.updates.feed_url.clone())]),
+                ),
+            ]),
             settings: Vec::new(),
         }
-    }
-
-    /// Builds the `Server` group.
-    fn server_view(&self) -> Group {
-        let server = &self.server;
-        group([
-            ("Data directory", server.data_dir.display().to_string()),
-            ("Database", server.database_path().display().to_string()),
-            ("API socket", server.socket_path().display().to_string()),
-            ("HTTP listen mode", server.listen_mode.to_string()),
-            ("HTTP port", server.port.to_string()),
-        ])
-    }
-
-    /// Builds the `Docker` group.
-    fn docker_view(&self) -> Group {
-        group([
-            ("Socket", self.docker.socket.display().to_string()),
-            (
-                "Initialize Swarm",
-                self.docker.auto_initialize_swarm.to_string(),
-            ),
-        ])
-    }
-
-    /// Builds the `Builds` group: the build machine, or this host.
-    fn build_view(&self) -> Group {
-        match &self.build.remote {
-            Some(remote) => group([
-                ("Builder", remote.builder.to_string()),
-                ("Image repository", remote.repository.to_string()),
-            ]),
-            None => group([("Builder", "This host's Docker Engine".into())]),
-        }
-    }
-
-    /// Builds the `Updates` group.
-    fn updates_view(&self) -> Group {
-        group([("Feeds", self.updates.feed_url.clone())])
-    }
-
-    /// Builds the `Tailscale` group. The auth key appears only as its file.
-    fn tailscale_view(&self) -> Group {
-        let tailscale = &self.tailscale;
-        group([
-            ("Enabled", tailscale.enabled.to_string()),
-            ("Hostname", tailscale.hostname.clone()),
-            ("Auth key", or_none(tailscale.auth_key_file.as_ref())),
-            ("State", self.server.tailscale_dir().display().to_string()),
-            ("HTTPS port", tailscale.https_port.to_string()),
-            ("Public URL", self.public_url().into_owned()),
-        ])
-    }
-
-    /// Builds the `Ingress` group.
-    fn ingress_view(&self) -> Group {
-        let ingress = &self.ingress;
-        group([
-            (
-                "Public addresses",
-                match &ingress.public_addresses {
-                    None => "not set".into(),
-                    Some(addresses) if addresses.is_empty() => "none".into(),
-                    Some(addresses) => joined(addresses),
-                },
-            ),
-            (
-                "ACME directory",
-                ingress
-                    .acme
-                    .directory
-                    .clone()
-                    .unwrap_or_else(|| "not set".into()),
-            ),
-            (
-                "ACME email",
-                match ingress.acme.email.as_deref() {
-                    None => "not set".into(),
-                    Some("") => "none".into(),
-                    Some(email) => email.into(),
-                },
-            ),
-            (
-                "Webhook hostname",
-                or_none(ingress.webhook_hostname.as_ref()),
-            ),
-            ("MCP hostname", or_none(ingress.mcp_hostname.as_ref())),
-        ])
-    }
-
-    /// Builds the `Private ingress` group. The auth key and OAuth secret
-    /// appear only as their files.
-    fn private_ingress_view(&self) -> Group {
-        let private = &self.ingress.private;
-        let state = self.server.data_dir.join("ingress/tailscale");
-        let services = private.services.api.as_ref();
-        group([
-            ("Hostname", private.hostname.clone()),
-            (
-                "Dashboard hostname",
-                or_none(private.dashboard_hostname.as_ref()),
-            ),
-            ("Auth key", or_none(private.auth_key.as_ref())),
-            (
-                "Services OAuth client",
-                or_none(services.map(|api| &api.oauth_client_id)),
-            ),
-            (
-                "Services OAuth credentials",
-                or_none(services.map(|api| &api.oauth_client_secret)),
-            ),
-            (
-                "Services tag",
-                or_none(services.and_then(|api| api.tag.as_ref())),
-            ),
-            ("State directory", state.display().to_string()),
-        ])
-    }
-
-    /// Builds the `Cloudflare Tunnel` group. The credentials appear only as
-    /// their file.
-    fn tunnel_view(&self) -> Group {
-        let credentials = self.ingress.tunnel.credentials.as_ref();
-        group([
-            (
-                "Enabled (restart required)",
-                credentials.is_some().to_string(),
-            ),
-            (
-                "Tunnel ID",
-                or_none(credentials.map(|credentials| credentials.id)),
-            ),
-            (
-                "Credentials",
-                or_none(credentials.map(|credentials| &credentials.file)),
-            ),
-        ])
-    }
-
-    /// Builds the `DNS providers` group, numbered in configuration order, or
-    /// none without providers. Credentials appear only as their files.
-    fn dns_view(&self) -> Option<Group> {
-        if self.dns.providers.is_empty() {
-            return None;
-        }
-        let providers = self.dns.providers.iter().enumerate();
-        Some(
-            providers
-                .map(|(index, config)| {
-                    let provider = &config.provider;
-                    let account = match provider {
-                        DnsProvider::Cloudflare(cloudflare) => {
-                            format!("API token {}", cloudflare.api_token())
-                        }
-                        DnsProvider::Ovh(ovh) => format!(
-                            "{}, application key {}, application secret {}, consumer key {}",
-                            ovh.endpoint,
-                            ovh.application_key,
-                            ovh.application_secret,
-                            ovh.consumer_key
-                        ),
-                        #[cfg(any(test, feature = "testing"))]
-                        DnsProvider::Challtestsrv(_) | DnsProvider::Test(_) => "test server".into(),
-                    };
-                    let records = if config.manage_records {
-                        "manages route records"
-                    } else {
-                        "route records are manual"
-                    };
-                    let name = (config.name.as_ref()).map_or_default(|name| format!(" ({name})"));
-                    (
-                        format!("{}. {}{name}", index + 1, provider.kind()),
-                        format!("{account}; {records}"),
-                    )
-                })
-                .collect(),
-        )
-    }
-
-    /// Builds the `Observability` group, listing telemetry headers by their file.
-    fn observability_view(&self) -> Group {
-        group([
-            (
-                "Telemetry endpoint",
-                or_none(self.telemetry.endpoint.as_ref()),
-            ),
-            (
-                "Telemetry headers",
-                or_none(self.telemetry.headers.as_ref()),
-            ),
-        ])
     }
 }

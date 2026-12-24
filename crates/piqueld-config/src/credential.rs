@@ -65,8 +65,7 @@ pub struct Credential {
 /// `tailscale.auth_key_file` is the exception: Tailscale reads it instead.
 /// A relative path resolves against `$CREDENTIALS_DIRECTORY`, where systemd's
 /// `LoadCredential=` puts credentials, and may not contain `.` or `..`.
-/// Errors and the settings shown by the dashboard name the file, never its
-/// contents.
+/// Errors name the file, never its contents.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, utoipa::ToSchema)]
 #[serde(try_from = "PathBuf")]
 #[schema(value_type = String)]

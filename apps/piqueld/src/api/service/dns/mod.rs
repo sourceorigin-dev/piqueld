@@ -69,6 +69,7 @@ impl ApplicationService {
                 .map(|config| FileDnsProvider {
                     name: config.name.clone(),
                     kind: config.provider.kind().to_owned(),
+                    endpoint: config.provider.ovh_endpoint(),
                     manage_records: config.manage_records,
                 })
                 .collect(),
