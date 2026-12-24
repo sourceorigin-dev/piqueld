@@ -576,6 +576,15 @@ fn daemon_settings_are_checked_as_the_api_checks_them() {
             "[settings.reconciliation]\nscan_interval_seconds = 0",
             "reconciliation.scan_interval_seconds",
         ),
+        ("[settings.auth]\nmax_token_days = 0", "auth.max_token_days"),
+        (
+            "[settings.auth]\nmax_token_days = 'None'",
+            "auth.max_token_days",
+        ),
+        (
+            "[settings.auth]\nmax_agent_days = 'none'",
+            "auth.max_agent_days",
+        ),
         ("[settings.retentoin]", "retentoin"),
     ] {
         let error = DaemonConfig::from_toml(document).expect_err(document);
@@ -587,8 +596,7 @@ fn daemon_settings_are_checked_as_the_api_checks_them() {
 }
 
 /// A number that isn't finite, which JSON would read as `null`, no limit,
-/// is refused with its key rather than pinning the setting to no limit;
-/// refusals don't offer a value the file can't write.
+/// is refused with its key rather than pinning the setting to no limit.
 #[test]
 fn pinned_settings_refuse_numbers_that_arent_finite() {
     for literal in ["nan", "inf", "-inf"] {
@@ -604,12 +612,20 @@ fn pinned_settings_refuse_numbers_that_arent_finite() {
             "{document}: {diagnostic}"
         );
     }
-    let error = DaemonConfig::from_toml("[settings.auth]\nmax_token_days = 0")
-        .expect_err("0 is out of range");
-    assert!(
-        matches!(&error, ConfigError::Invalid(message) if !message.contains("none")),
-        "{error:?}"
-    );
+}
+
+/// `"none"` pins no limit, over a limit stored through the API, as `null` is
+/// there.
+#[test]
+fn none_pins_no_limit_over_a_stored_one() {
+    let config = DaemonConfig::from_toml("[settings.auth]\nmax_token_days = 'none'")
+        .expect("the daemon settings parse");
+    let layers = piqueld_core::settings::SettingLayers {
+        configured: config.settings,
+        stored: BTreeMap::from([("auth.max_token_days".to_owned(), 30.into())]),
+        ..Default::default()
+    };
+    assert_eq!(layers.effective().auth.max_token_days, None);
 }
 
 #[test]

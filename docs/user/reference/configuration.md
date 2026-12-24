@@ -26,9 +26,9 @@ max_total = 50
 ```
 
 A setting pinned here can't be changed from the dashboard, `piquelctl` or the
-API until you remove it from the file and restart the daemon. TOML has no
-null, so a setting that allows no limit, such as `auth.max_token_days`, can
-only be pinned to a number. Loading the file checks each value as the API
+API until you remove it from the file and restart the daemon. To pin a
+setting that allows no limit, such as `auth.max_token_days`, to none, write
+`"none"`: TOML has no null. Loading the file checks each value as the API
 checks a change: an unknown section or setting, a value the setting doesn't
 take, fails `piqueld check-config` and startup, naming the setting. A setting
 that only applies with something the API can also connect, such as

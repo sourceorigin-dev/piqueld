@@ -575,7 +575,7 @@ in
         retention.audit_days = 730;
         previews.max_total = 50;
       };
-      description = "Daemon settings to pin, by section and setting, as the daemon settings reference names them, written to the configuration file's [settings] table. A setting set here can't be changed from the dashboard, piquelctl or the API; the others still can. `piqueld check-config` checks each value, so an unknown setting or a value it doesn't take fails the build.";
+      description = "Daemon settings to pin, by section and setting, as the daemon settings reference names them, written to the configuration file's [settings] table. A setting set here can't be changed from the dashboard, piquelctl or the API; the others still can. \"none\" pins a setting that allows no limit, such as auth.max_token_days, to none. `piqueld check-config` checks each value, so an unknown setting or a value it doesn't take fails the build.";
     };
   };
   config = lib.mkIf cfg.enable {

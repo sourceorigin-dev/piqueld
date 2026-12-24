@@ -258,8 +258,16 @@ applies again; without one, the default does. For example, with
 daemon keeps 1095 days. Unpinning it brings back 730, and resetting it then
 brings back the default, 365.
 
-TOML has no null, so a setting that allows no limit, such as
-`auth.max_token_days`, can only be pinned to a number.
+To pin a setting that allows no limit, such as `auth.max_token_days`, to none,
+write `"none"`:
+
+```toml
+[settings.auth]
+max_token_days = "none"
+```
+
+This isn't the same as leaving it out, which keeps the limit set through the
+API, if any.
 
 Starting the daemon, and `piqueld check-config`, check each value as a change
 through the API is checked, and fail naming the setting for an unknown one, a
