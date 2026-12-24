@@ -103,7 +103,7 @@ async fn only_signed_pushes_to_the_repository_hint_sync_which_deploys_the_head_i
     assert_eq!(
         fixture
             .service
-            .receive_webhook(Some(&valid), false, &body)
+            .receive_webhook(None, Some(&valid), false, &body)
             .await
             .expect("a signed non-push is acknowledged"),
         Delivery::Ignored

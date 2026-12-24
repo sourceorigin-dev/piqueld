@@ -40,6 +40,7 @@ async fn receive(State(state): State<ApiState>, headers: HeaderMap, body: Bytes)
     let header = |name| headers.get(name).and_then(|value| value.to_str().ok());
     let delivery = state
         .receive_webhook(
+            header("host"),
             header("x-hub-signature-256"),
             headers
                 .get("x-github-event")

@@ -76,9 +76,27 @@ impl ApplicationService {
     }
 
     /// Notes that piqueld accepted the signed delivery received at `at_ms`,
-    /// in Unix milliseconds. It counts unless the app changed since.
-    pub(super) fn note_github_delivery(&self, at_ms: i64) {
+    /// in Unix milliseconds, for `host`. It counts unless the app changed
+    /// since, or GitHub last said that the app delivers to another URL and
+    /// `host` isn't the webhook hostname.
+    pub(super) fn note_github_delivery(&self, at_ms: i64, host: Option<&str>) {
         self.github_delivery_ms.fetch_max(at_ms, Ordering::Relaxed);
+        if let (Some(host), Some(hostname)) = (host, &self.webhook_hostname)
+            && host.eq_ignore_ascii_case(hostname.as_str())
+        {
+            self.note_github_target(true, at_ms);
+        }
+    }
+
+    /// Notes whether the app delivers to the webhook hostname (`here`), as
+    /// seen at `at_ms`, in Unix milliseconds. When it does again after
+    /// delivering to another URL, earlier deliveries and answers no longer
+    /// count.
+    fn note_github_target(&self, here: bool, at_ms: i64) {
+        if self.github_elsewhere.swap(!here, Ordering::Relaxed) && here {
+            self.github_changed_ms
+                .fetch_max(at_ms - 1, Ordering::Relaxed);
+        }
     }
 
     /// Starts creating the GitHub App `start` asks for: the form a browser
@@ -193,17 +211,11 @@ impl ApplicationService {
 
     /// Asks GitHub about the connected app at `at_ms`, in Unix milliseconds,
     /// leaving out a delivery it made before the app or its webhook last
-    /// changed, or in the same second when GitHub gives no finer time. Once
-    /// the app delivers to the webhook hostname again, earlier deliveries no
-    /// longer count.
+    /// changed, or in the same second when GitHub gives no finer time.
     async fn ask_github(&self, at_ms: i64) -> Result<GithubCheck, ApplicationError> {
         let key = self.github_app_key().await?;
         let mut check = self.sources.github().check(&key).await?;
-        let elsewhere = check.webhook_url != self.addresses().webhook_url();
-        if self.github_elsewhere.swap(elsewhere, Ordering::Relaxed) && !elsewhere {
-            self.github_changed_ms
-                .fetch_max(at_ms - 1, Ordering::Relaxed);
-        }
+        self.note_github_target(check.webhook_url == self.addresses().webhook_url(), at_ms);
         let changed = UtcTime(self.github_changed_ms.load(Ordering::Relaxed)).rfc3339();
         check.latest_delivery = check
             .latest_delivery

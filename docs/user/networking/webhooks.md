@@ -268,6 +268,9 @@ gateway, another reverse proxy can forward to it:
 - It runs as the daemon's user, `piqueld`, the only one that can open the
   socket.
 - It refuses request bodies over 1 MiB, like the gateway.
+- It passes on the request's `Host` header. Without it, after you correct the
+  app's webhook URL on GitHub, the **Webhook hostname** check may stay
+  `pending` until one more push.
 
 Without the gateway, piqueld doesn't
 manage the hostname's DNS records or certificate: you create the records, and

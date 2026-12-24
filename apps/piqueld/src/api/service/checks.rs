@@ -1232,12 +1232,18 @@ mod tests {
             let found = service.webhook_check(&status, answer.as_ref()).await;
             assert_eq!(found.state, Some(state), "{found:?}");
         }
-        service.note_github_delivery(piqueld_store::now_ms());
+        service.note_github_delivery(piqueld_store::now_ms(), None);
         let [_, webhook] = service.github_checks().await;
         assert_eq!(webhook.state, Some(CheckState::Ready), "{webhook:?}");
         (service.github_elsewhere).store(true, std::sync::atomic::Ordering::Relaxed);
-        let [_, webhook] = service.github_checks().await;
-        assert_eq!(webhook.state, Some(CheckState::Pending), "{webhook:?}");
+        for (host, state) in [
+            ("old.example.com", CheckState::Pending),
+            ("hooks.example.com", CheckState::Ready),
+        ] {
+            service.note_github_delivery(piqueld_store::now_ms(), Some(host));
+            let [_, webhook] = service.github_checks().await;
+            assert_eq!(webhook.state, Some(state), "{host}: {webhook:?}");
+        }
         (service.disable_github_webhook(piqueld_store::Actor::Daemon))
             .await
             .expect("push delivery turns off");
@@ -1273,7 +1279,7 @@ mod tests {
                 ..GithubCheck::default()
             });
             drop(observed);
-            service.note_github_delivery(piqueld_store::now_ms());
+            service.note_github_delivery(piqueld_store::now_ms(), None);
             let [check, _] = service.github_checks().await;
             assert_eq!(check.state, Some(state), "{age_ms}: {check:?}");
         }
