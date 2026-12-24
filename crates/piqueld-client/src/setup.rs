@@ -135,36 +135,38 @@ impl Client {
         self.generated.setup_set_address(request).data().await
     }
 
-    /// The setup checklist items the signed-in account hides; none for the
-    /// host operator.
-    ///
-    /// # Errors
-    /// Returns transport, authorization, decoding or API errors.
-    pub async fn hidden_setup_items(&self) -> Result<HiddenSetupItems, ClientError> {
-        self.generated.hidden_setup_items().payload().await
-    }
-
-    /// Hides `item` from the signed-in account's setup checklist, returning
-    /// every item it hides.
+    /// The setup checklist items `account`, the signed-in account's ID, hides.
     ///
     /// # Errors
     /// Returns transport, authorization, decoding or API errors, such as a
-    /// refusal of the host operator.
-    pub async fn hide_setup_item(&self, item: SetupItem) -> Result<HiddenSetupItems, ClientError> {
+    /// refusal of the host operator or while another account is signed in.
+    pub async fn hidden_setup_items(&self, account: &str) -> Result<HiddenSetupItems, ClientError> {
+        self.generated.hidden_setup_items(account).payload().await
+    }
+
+    /// Hides `item` from the setup checklist of `account`, the signed-in
+    /// account's ID, returning every item it hides.
+    ///
+    /// # Errors
+    /// Like [`Self::hidden_setup_items`], and refuses a limited credential.
+    pub async fn hide_setup_item(
+        &self,
+        account: &str,
+        item: SetupItem,
+    ) -> Result<HiddenSetupItems, ClientError> {
         self.generated
-            .hide_setup_item(item.as_str())
+            .hide_setup_item(account, item.as_str())
             .payload()
             .await
     }
 
-    /// Shows every item again on the signed-in account's setup checklist,
-    /// returning the now empty list of hidden ones.
+    /// Shows every item again on the setup checklist of `account`, the
+    /// signed-in account's ID, returning the now empty list of hidden ones.
     ///
     /// # Errors
-    /// Returns transport, authorization, decoding or API errors, such as a
-    /// refusal of the host operator.
-    pub async fn show_setup_items(&self) -> Result<HiddenSetupItems, ClientError> {
-        self.generated.show_setup_items().payload().await
+    /// Like [`Self::hide_setup_item`].
+    pub async fn show_setup_items(&self, account: &str) -> Result<HiddenSetupItems, ClientError> {
+        self.generated.show_setup_items(account).payload().await
     }
 
     /// The steps that remain to reach `goal`, or the goal piqueld infers

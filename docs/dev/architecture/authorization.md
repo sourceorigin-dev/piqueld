@@ -83,7 +83,7 @@ tailnet status (`GET /api/v1/system/tailnet`, `system:read` or
 (`GET /api/v1/system/tailnet-services`, `system:read` or `settings:manage`), the
 audit trail, builds, and the account directory, management and device
 approval. The hidden setup checklist items
-(`/api/v1/auth/me/hidden-setup-items`) need no permission, as each account
+(`/api/v1/auth/accounts/{account}/hidden-setup-items`) need no permission, as each account
 reads and changes only its own, and a limited credential only reads them.
 Both tailnet endpoints reserve pending login links for
 `settings:manage`. The extension names a

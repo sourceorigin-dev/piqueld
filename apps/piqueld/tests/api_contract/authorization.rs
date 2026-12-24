@@ -738,48 +738,46 @@ async fn tailnet_login_url_is_only_returned_with_settings_manage() {
     assert_eq!(body["data"]["login_url"], login_url);
 }
 
-/// Each account hides setup checklist items only from its own checklist, a
-/// limited credential can't, and the host operator, who has no account,
-/// neither sees nor changes anyone's.
+/// Each account reads and hides setup checklist items only of its own
+/// checklist, a limited credential can't hide any, and the host operator,
+/// who has no account, neither sees nor changes anyone's.
 #[tokio::test]
 async fn hidden_setup_items_belong_to_one_account() {
     let f = GrantFixture::new().await;
     let database = database(&f.temp);
-    let items = "/api/v1/auth/me/hidden-setup-items";
-    let hidden = async |token: &str| {
+    let items = |account: &str| format!("/api/v1/auth/accounts/{account}/hidden-setup-items");
+    let hidden = async |token: &str, account: &str| {
         let none = serde_json::Value::Null;
-        let (status, body) = f.router.call(token, "GET", items, none).await;
+        let (status, body) = f.router.call(token, "GET", &items(account), none).await;
         assert_eq!(status, 200, "{body}");
         body["items"].clone()
     };
-    for (token, item, status) in [
-        (&f.lead, "telemetry", 200),
-        (&f.lead, "github_app", 200),
-        (&f.lead, "github_app", 200),
-        (&f.auditor, "dns", 200),
-        (&f.lead, "docker", 400),
+    for (account, item, status) in [
+        ("lead", "telemetry", 200),
+        ("lead", "github_app", 200),
+        ("lead", "github_app", 200),
+        ("lead", "docker", 400),
+        ("auditor", "dns", 400),
     ] {
-        let uri = format!("{items}/{item}");
-        assert_eq!(f.router.status(token, "PUT", &uri).await, status, "{item}");
+        let uri = format!("{}/{item}", items(account));
+        assert_eq!(f.router.status(&f.lead, "PUT", &uri).await, status, "{uri}");
     }
+    let dns = format!("{}/dns", items("auditor"));
+    assert_eq!(f.router.status(&f.auditor, "PUT", &dns).await, 200);
     let lead = serde_json::json!(["github_app", "telemetry"]);
-    assert_eq!(hidden(&f.lead).await, lead);
-    assert_eq!(hidden(&f.auditor).await, serde_json::json!(["dns"]));
+    assert_eq!(hidden(&f.lead, "lead").await, lead);
 
     let (operator, _) = authentication::unix_peers();
     let unix = f.state.clone().api_router(f.auth.clone());
-    for (method, uri, status) in [
-        ("GET", items.to_owned(), 200),
-        ("PUT", format!("{items}/builder"), 400),
-        ("DELETE", items.to_owned(), 400),
+    for (method, uri) in [
+        ("GET", items("auditor")),
+        ("PUT", format!("{}/builder", items("auditor"))),
+        ("DELETE", items("auditor")),
     ] {
+        assert_eq!(f.router.status(&f.lead, method, &uri).await, 400);
         let request = Request::builder().method(method).uri(&uri);
-        let (answered, body, _) =
-            authentication::as_peer(&unix, request, Some(operator), None).await;
-        assert_eq!(answered, status, "{method} {uri}: {body}");
-        if status == 200 {
-            assert_eq!(body["items"], serde_json::json!([]));
-        }
+        let (status, body, _) = authentication::as_peer(&unix, request, Some(operator), None).await;
+        assert_eq!(status, 400, "{method} {uri}: {body}");
     }
 
     execute(
@@ -788,14 +786,19 @@ async fn hidden_setup_items_belong_to_one_account() {
     )
     .await;
     for (method, uri) in [
-        ("PUT", format!("{items}/builder")),
-        ("DELETE", items.into()),
+        ("PUT", format!("{}/builder", items("auditor"))),
+        ("DELETE", items("auditor")),
     ] {
         assert_eq!(f.router.status(&f.auditor, method, &uri).await, 403);
     }
-    assert_eq!(hidden(&f.auditor).await, serde_json::json!(["dns"]));
 
-    assert_eq!(f.router.status(&f.lead, "DELETE", items).await, 200);
-    assert_eq!(hidden(&f.lead).await, serde_json::json!([]));
-    assert_eq!(hidden(&f.auditor).await, serde_json::json!(["dns"]));
+    assert_eq!(
+        f.router.status(&f.lead, "DELETE", &items("lead")).await,
+        200
+    );
+    assert_eq!(hidden(&f.lead, "lead").await, serde_json::json!([]));
+    assert_eq!(
+        hidden(&f.auditor, "auditor").await,
+        serde_json::json!(["dns"])
+    );
 }

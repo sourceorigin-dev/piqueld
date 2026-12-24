@@ -201,35 +201,38 @@ impl Auth {
         }
         Ok(result)
     }
-    /// The setup checklist items `viewer`'s account hides; none for the host
-    /// operator, which has no account.
-    pub(crate) async fn hidden_setup_items(&self, viewer: &Identity) -> Result<HiddenSetupItems> {
-        Ok(match viewer.user() {
-            Some(user) => self.0.store.hidden_setup_items(&user.id).await?,
-            None => HiddenSetupItems::default(),
-        })
+    /// The setup checklist items `account` hides. Refuses a `viewer` signed
+    /// in as anyone else.
+    pub(crate) async fn hidden_setup_items(
+        &self,
+        viewer: &Identity,
+        account: &str,
+    ) -> Result<HiddenSetupItems> {
+        viewer.caller_as(account)?;
+        Ok(self.0.store.hidden_setup_items(account).await?)
     }
-    /// Hides `item` from the setup checklist of `actor`'s own account,
-    /// returning every item it hides. Refuses the host operator, which has
-    /// none.
+    /// Hides `item` from the setup checklist of `account`, returning every
+    /// item it hides. Refuses an `actor` signed in as anyone else.
     pub(crate) async fn hide_setup_item(
         &self,
         actor: &Identity,
         request: Option<&AuditRequest>,
+        account: &str,
         item: SetupItem,
     ) -> Result<HiddenSetupItems> {
-        let actor = actor.caller()?;
+        let actor = actor.caller_as(account)?;
         let author = Author { actor, request };
         Ok(self.0.store.hide_setup_item(author, item).await?)
     }
-    /// Shows every item on the setup checklist of `actor`'s own account
-    /// again. Refuses the host operator, which has none.
+    /// Shows every item on the setup checklist of `account` again. Refuses an
+    /// `actor` signed in as anyone else.
     pub(crate) async fn show_setup_items(
         &self,
         actor: &Identity,
         request: Option<&AuditRequest>,
+        account: &str,
     ) -> Result<()> {
-        let actor = actor.caller()?;
+        let actor = actor.caller_as(account)?;
         let author = Author { actor, request };
         Ok(self.0.store.show_setup_items(author).await?)
     }

@@ -97,8 +97,14 @@ const COMMITTED: [(&str, &str); 84] = [
     ("DELETE", "/api/v1/system/settings/{key}"),
     ("DELETE", "/api/v1/volumes/{volume}"),
     ("POST", "/api/v1/auth/manage"),
-    ("PUT", "/api/v1/auth/me/hidden-setup-items/{item}"),
-    ("DELETE", "/api/v1/auth/me/hidden-setup-items"),
+    (
+        "PUT",
+        "/api/v1/auth/accounts/{account}/hidden-setup-items/{item}",
+    ),
+    (
+        "DELETE",
+        "/api/v1/auth/accounts/{account}/hidden-setup-items",
+    ),
     ("POST", "/api/v1/auth/logout"),
     ("POST", "/api/v1/auth/login/finish"),
     ("POST", "/api/v1/auth/login/operator"),
@@ -225,7 +231,7 @@ async fn each_family_records_its_committed_changes_once() {
         (
             &leaver,
             "PUT",
-            "/api/v1/auth/me/hidden-setup-items/dns",
+            "/api/v1/auth/accounts/leaver/hidden-setup-items/dns",
             serde_json::Value::Null,
         ),
         (
@@ -253,7 +259,7 @@ async fn each_family_records_its_committed_changes_once() {
         "DELETE /api/v1/applications/{id}/secrets/{name} secret \"stripe\" deletion ",
         "PUT /api/v1/notifications/destinations/{name} destination \"ops\" ",
         "POST /api/v1/auth/manage token ",
-        "PUT /api/v1/auth/me/hidden-setup-items/{item} account \"leaver\" hid setup item \"dns\"",
+        "PUT /api/v1/auth/accounts/{account}/hidden-setup-items/{item} account \"leaver\" hid setup item \"dns\"",
         "POST /api/v1/auth/logout credential \"leaver\" of account \"leaver\" revoked alone",
     ];
     assert_eq!(actions.len(), starts.len(), "{actions:#?}");

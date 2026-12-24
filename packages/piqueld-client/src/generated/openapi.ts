@@ -1246,6 +1246,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/accounts/{account}/hidden-setup-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lists the setup checklist items the signed-in account hides.
+         * @description The dashboard's checklist leaves them out unless they fail. `account` is
+         *     the signed-in account's own ID: any other, and the host operator, which
+         *     has no account, is refused with 400 `authentication_invalid`.
+         */
+        get: operations["hiddenSetupItems"];
+        put?: never;
+        post?: never;
+        /**
+         * Shows every item again on the signed-in account's setup checklist.
+         * @description Returns the items still hidden: none. Refused like `hideSetupItem`.
+         */
+        delete: operations["showSetupItems"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/accounts/{account}/hidden-setup-items/{item}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Hides an item from the signed-in account's setup checklist.
+         * @description `item` is one of the `SetupItem` values, such as `telemetry`. Returns
+         *     every item the account hides. The choice is the account's own: it changes
+         *     neither the installation nor what its checks report. Refused like
+         *     `hiddenSetupItems`, and for limited credentials, such as API tokens, with
+         *     403 `credential_scoped`.
+         */
+        put: operations["hideSetupItem"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/device/approve": {
         parameters: {
             query?: never;
@@ -1512,55 +1562,6 @@ export interface paths {
          */
         get: operations["authMe"];
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/me/hidden-setup-items": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Lists the setup checklist items the signed-in account hides.
-         * @description The dashboard's checklist leaves them out unless they fail. Each account
-         *     has its own; the host operator has no account, so it hides none.
-         */
-        get: operations["hiddenSetupItems"];
-        put?: never;
-        post?: never;
-        /**
-         * Shows every item again on the signed-in account's setup checklist.
-         * @description Returns the items still hidden: none. Refused like `hideSetupItem`.
-         */
-        delete: operations["showSetupItems"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/me/hidden-setup-items/{item}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Hides an item from the signed-in account's setup checklist.
-         * @description `item` is one of the `SetupItem` values, such as `telemetry`. Returns
-         *     every item the account hides. The choice is the account's own: it changes
-         *     neither the installation nor what its checks report. Refused for limited
-         *     credentials, such as API tokens, with 403 `credential_scoped`, and for the
-         *     host operator, which has no account, with 400 `authentication_invalid`.
-         */
-        put: operations["hideSetupItem"];
         post?: never;
         delete?: never;
         options?: never;
@@ -23350,6 +23351,124 @@ export interface operations {
             };
         };
     };
+    hiddenSetupItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HiddenSetupItems"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    showSetupItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HiddenSetupItems"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    hideSetupItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: string;
+                item: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HiddenSetupItems"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     authDeviceApprove: {
         parameters: {
             query?: never;
@@ -23795,92 +23914,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Session"];
-                };
-            };
-            /** @description TCP authority or browser origin is not trusted */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    hiddenSetupItems: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HiddenSetupItems"];
-                };
-            };
-            /** @description TCP authority or browser origin is not trusted */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    showSetupItems: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HiddenSetupItems"];
-                };
-            };
-            /** @description TCP authority or browser origin is not trusted */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    hideSetupItem: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                item: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HiddenSetupItems"];
                 };
             };
             /** @description TCP authority or browser origin is not trusted */

@@ -1,7 +1,7 @@
 //! The Overview's setup checklist, built from the installation checks
 //! `piquelctl doctor` runs, and the Settings action that shows the items the
 //! account hides again.
-use super::auth::{Feedback, Shown, account_session, signed_in};
+use super::auth::{ActionError, Feedback, Shown, account_session, signed_in};
 use super::ui::{Icon, Tone, row_detail, sentence_case};
 use super::{UserError, access::can, forget, stored};
 use crate::overview::{SetupChecklist, SetupTask};
@@ -12,57 +12,79 @@ use leptos_router::{NavigateOptions, hooks::use_navigate};
 use piqueld_client::{
     Client, ClientError,
     access::{GlobalPermission, Permission},
-    auth::User,
     setup::SetupItem,
 };
 
 /// The items the signed-in account hides from the checklist, as the daemon
-/// keeps them.
+/// keeps them. Reading and changing them take turns, so a late answer never
+/// undoes a later change on screen.
 #[derive(Clone, Copy)]
 struct Hidden {
-    /// The hidden items; empty until [`Self::load`] reads them.
-    items: RwSignal<Vec<SetupItem>>,
-    /// The outcome of the last change.
+    /// The account's ID; `None` for the host operator, which hides nothing.
+    account: StoredValue<Option<String>>,
+    /// The hidden items; `None` until [`Self::load`] first finishes.
+    items: RwSignal<Option<Vec<SetupItem>>>,
+    /// Whether a read or change is running, and the last one's error.
     feedback: Feedback,
 }
 
 impl Hidden {
-    /// No hidden items, before they are read.
+    /// The hidden items of whoever is signed in, being read.
     fn new() -> Self {
-        Self {
-            items: RwSignal::new(Vec::new()),
+        let account =
+            signed_in().with_untracked(|who| who.as_ref()?.user().map(|user| user.id.clone()));
+        let hidden = Self {
+            account: StoredValue::new(account),
+            items: RwSignal::new(None),
             feedback: Feedback::new(),
-        }
+        };
+        hidden.load();
+        hidden
     }
 
-    /// Reads the hidden items of `account`, after moving those this browser
-    /// kept for it to the daemon.
-    async fn load(self, account: Option<User>) -> Result<(), ClientError> {
-        if let Some(account) = account {
-            Self::import(&account).await?;
-        }
-        let hidden = Client::browser().hidden_setup_items().await?;
-        self.items.try_set(hidden.items);
-        Ok(())
+    /// Whether any item is hidden.
+    fn any(self) -> bool {
+        self.items
+            .with(|items| items.as_ref().is_some_and(|items| !items.is_empty()))
+    }
+
+    /// Reads the hidden items again, after moving those this browser kept to
+    /// the daemon. When that fails, those read before stay hidden.
+    fn load(self) {
+        let Some(account) = self.account.get_value() else {
+            self.items.set(Some(Vec::new()));
+            return;
+        };
+        self.feedback.run(async move {
+            let read = async {
+                Self::import(&account).await?;
+                Client::browser().hidden_setup_items(&account).await
+            };
+            let read = read.await.user_error();
+            self.items.try_update(|items| match &read {
+                Ok(hidden) => *items = Some(hidden.items.clone()),
+                Err(_) => {
+                    items.get_or_insert_default();
+                }
+            });
+            read.map(|_| Shown::default()).map_err(|error| {
+                ActionError::Message(format!("Reading your hidden setup items failed: {error}"))
+            })
+        });
     }
 
     /// Moves the items an earlier dashboard kept in this browser for
     /// `account`, in `localStorage` under `piqueld.setup.dismissed.<account>`,
-    /// to the daemon. Leaves them there when that fails, or while the session
-    /// is another account's.
-    async fn import(account: &User) -> Result<(), ClientError> {
-        let key = format!("piqueld.setup.dismissed.{}", account.id);
+    /// to the daemon. Leaves them there when that fails, as it does while
+    /// another account is signed in.
+    async fn import(account: &str) -> Result<(), ClientError> {
+        let key = format!("piqueld.setup.dismissed.{account}");
         let Some(saved) = stored(&key) else {
             return Ok(());
         };
-        let client = Client::browser();
-        let session = client.auth_me().await?;
-        if session.principal.user().map(|user| &user.id) != Some(&account.id) {
-            return Ok(());
-        }
         for name in saved.split(',') {
             if let Some(item) = SetupItem::parse(&name.replace('-', "_")) {
-                client.hide_setup_item(item).await?;
+                Client::browser().hide_setup_item(account, item).await?;
             }
         }
         forget(&key);
@@ -71,11 +93,34 @@ impl Hidden {
 
     /// Hides `item`.
     fn hide(self, item: SetupItem) {
-        self.feedback.run(async move {
-            let hidden = Client::browser().hide_setup_item(item).await?;
-            self.items.try_set(hidden.items);
-            Ok(Shown::default())
+        self.change(async move |account| {
+            let hidden = Client::browser().hide_setup_item(&account, item).await?;
+            self.items.try_set(Some(hidden.items));
+            Ok(())
         });
+    }
+
+    /// Shows every item again, then opens the Overview unless the page was
+    /// left meanwhile.
+    fn show(self, navigate: impl Fn(&str, NavigateOptions) + 'static) {
+        self.change(async move |account| {
+            Client::browser().show_setup_items(&account).await?;
+            if !self.items.is_disposed() {
+                navigate("/dashboard/", NavigateOptions::default());
+            }
+            Ok(())
+        });
+    }
+
+    /// Runs `change` with the account's ID; does nothing for the host
+    /// operator.
+    fn change(self, change: impl AsyncFnOnce(String) -> Result<(), ClientError> + 'static) {
+        if let Some(account) = self.account.get_value() {
+            self.feedback.run(async move {
+                change(account).await?;
+                Ok(Shown::default())
+            });
+        }
     }
 }
 
@@ -98,7 +143,6 @@ pub(super) fn SetupChecklistCard() -> impl IntoView {
 /// [`SetupChecklistCard`] once the account may read the checks.
 #[component]
 fn Checklist() -> impl IntoView {
-    let who = signed_in();
     let account = account_session();
     let hidden = Hidden::new();
     let report = RwSignal::new(None);
@@ -106,13 +150,8 @@ fn Checklist() -> impl IntoView {
     let running = RwSignal::new(false);
     let run = move || {
         running.set(true);
-        let user = who.with_untracked(|who| who.as_ref()?.user().cloned());
         spawn_local(async move {
-            let checks = async {
-                hidden.load(user).await?;
-                Client::browser().system_checks().await
-            };
-            match checks.await.user_error() {
+            match Client::browser().system_checks().await.user_error() {
                 Ok(checks) => {
                     report.try_set(Some(checks));
                     failure.try_set(None);
@@ -127,11 +166,9 @@ fn Checklist() -> impl IntoView {
     run();
     let list = Memo::new(move |_| {
         report.with(|report| {
-            report.as_ref().map(|report| {
-                hidden
-                    .items
-                    .with(|items| SetupChecklist::new(report, items))
-            })
+            hidden
+                .items
+                .with(|items| Some(SetupChecklist::new(report.as_ref()?, items.as_ref()?)))
         })
     });
     move || {
@@ -170,7 +207,10 @@ fn Checklist() -> impl IntoView {
                         type="button"
                         class="btn btn-sm"
                         disabled={move || running.get()}
-                        on:click={move |_| run()}
+                        on:click={move |_| {
+                            hidden.load();
+                            run();
+                        }}
                     >
                         {Icon::Refresh.view()}
                         {move || if running.get() { "Checking…" } else { "Check again" }}
@@ -326,34 +366,22 @@ pub(super) fn ShowHiddenSetup() -> impl IntoView {
     }
 }
 
-/// [`ShowHiddenSetup`] once the account may read the checks. The button
-/// stays away while the hidden items can't be read.
+/// [`ShowHiddenSetup`] once the account may read the checks.
 #[component]
 fn ShowHidden() -> impl IntoView {
     let hidden = Hidden::new();
-    let user = signed_in().with_untracked(|who| who.as_ref()?.user().cloned());
-    spawn_local(async move {
-        if let Err(error) = hidden.load(user).await.user_error() {
-            leptos::logging::warn!("reading the hidden setup items failed: {error}");
-        }
-    });
     let navigate = use_navigate();
-    let show = move |_| {
-        let navigate = navigate.clone();
-        hidden.feedback.run(async move {
-            Client::browser().show_setup_items().await?;
-            navigate("/dashboard/", NavigateOptions::default());
-            Ok(Shown::default())
-        });
-    };
     view! {
         {hidden.feedback.error_view()}
-        <Show when={move || hidden.items.with(|items| !items.is_empty())}>
+        <Show when={move || hidden.any()}>
             <button
                 type="button"
                 class="btn"
                 disabled={move || hidden.feedback.busy.get()}
-                on:click={show.clone()}
+                on:click={
+                    let navigate = navigate.clone();
+                    move |_| hidden.show(navigate.clone())
+                }
             >
                 "Show hidden setup items"
             </button>

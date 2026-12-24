@@ -174,10 +174,10 @@ export const routes = {
   getVolume: { method: "get", path: "/api/v1/volumes/{volume}" },
   /** `GET /api/v1/github` */
   github: { method: "get", path: "/api/v1/github" },
-  /** `GET /api/v1/auth/me/hidden-setup-items` */
-  hiddenSetupItems: { method: "get", path: "/api/v1/auth/me/hidden-setup-items" },
-  /** `PUT /api/v1/auth/me/hidden-setup-items/{item}` */
-  hideSetupItem: { method: "put", path: "/api/v1/auth/me/hidden-setup-items/{item}" },
+  /** `GET /api/v1/auth/accounts/{account}/hidden-setup-items` */
+  hiddenSetupItems: { method: "get", path: "/api/v1/auth/accounts/{account}/hidden-setup-items" },
+  /** `PUT /api/v1/auth/accounts/{account}/hidden-setup-items/{item}` */
+  hideSetupItem: { method: "put", path: "/api/v1/auth/accounts/{account}/hidden-setup-items/{item}" },
   /** `GET /api/v1/applications` */
   listApplications: { method: "get", path: "/api/v1/applications" },
   /** `GET /api/v1/audit` */
@@ -422,8 +422,8 @@ export const routes = {
   setupStatus: { method: "get", path: "/api/v1/setup" },
   /** `GET /api/v1/setup/tunnel/accounts/{provider}` */
   setupTunnelAccounts: { method: "get", path: "/api/v1/setup/tunnel/accounts/{provider}" },
-  /** `DELETE /api/v1/auth/me/hidden-setup-items` */
-  showSetupItems: { method: "delete", path: "/api/v1/auth/me/hidden-setup-items" },
+  /** `DELETE /api/v1/auth/accounts/{account}/hidden-setup-items` */
+  showSetupItems: { method: "delete", path: "/api/v1/auth/accounts/{account}/hidden-setup-items" },
   /** `GET /api/v1/system/ssh-repositories` */
   sshRepositories: { method: "get", path: "/api/v1/system/ssh-repositories" },
   /** `POST /api/v1/environments/{id}/start` */

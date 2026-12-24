@@ -745,44 +745,48 @@ pub(super) async fn me(Extension(identity): Extension<Identity>) -> Json<Session
 }
 /// Lists the setup checklist items the signed-in account hides.
 ///
-/// The dashboard's checklist leaves them out unless they fail. Each account
-/// has its own; the host operator has no account, so it hides none.
-#[utoipa::path(get,path="/api/v1/auth/me/hidden-setup-items",operation_id="hiddenSetupItems",responses((status=200,body=HiddenSetupItems)))]
+/// The dashboard's checklist leaves them out unless they fail. `account` is
+/// the signed-in account's own ID: any other, and the host operator, which
+/// has no account, is refused with 400 `authentication_invalid`.
+#[utoipa::path(get,path="/api/v1/auth/accounts/{account}/hidden-setup-items",operation_id="hiddenSetupItems",params(("account"=String,Path)),responses((status=200,body=HiddenSetupItems),ApiErrors<400>))]
 pub(super) async fn hidden_setup_items(
     Extension(auth): Extension<Auth>,
     Extension(identity): Extension<Identity>,
+    ApiPath(account): ApiPath<String>,
 ) -> Result<Json<HiddenSetupItems>, ApiError> {
-    Ok(Json(auth.hidden_setup_items(&identity).await?))
+    Ok(Json(auth.hidden_setup_items(&identity, &account).await?))
 }
 /// Hides an item from the signed-in account's setup checklist.
 ///
 /// `item` is one of the `SetupItem` values, such as `telemetry`. Returns
 /// every item the account hides. The choice is the account's own: it changes
-/// neither the installation nor what its checks report. Refused for limited
-/// credentials, such as API tokens, with 403 `credential_scoped`, and for the
-/// host operator, which has no account, with 400 `authentication_invalid`.
-#[utoipa::path(put,path="/api/v1/auth/me/hidden-setup-items/{item}",operation_id="hideSetupItem",params(("item"=String,Path)),responses((status=200,body=HiddenSetupItems)))]
+/// neither the installation nor what its checks report. Refused like
+/// `hiddenSetupItems`, and for limited credentials, such as API tokens, with
+/// 403 `credential_scoped`.
+#[utoipa::path(put,path="/api/v1/auth/accounts/{account}/hidden-setup-items/{item}",operation_id="hideSetupItem",params(("account"=String,Path),("item"=String,Path)),responses((status=200,body=HiddenSetupItems),ApiErrors<400, 403>))]
 pub(super) async fn hide_setup_item(
     Extension(auth): Extension<Auth>,
     Extension(identity): Extension<Identity>,
     audited: Audited,
-    ApiPath(item): ApiPath<SetupItem>,
+    ApiPath((account, item)): ApiPath<(String, SetupItem)>,
 ) -> Result<Json<HiddenSetupItems>, ApiError> {
     Ok(Json(
-        auth.hide_setup_item(&identity, audited.request(), item)
+        auth.hide_setup_item(&identity, audited.request(), &account, item)
             .await?,
     ))
 }
 /// Shows every item again on the signed-in account's setup checklist.
 ///
 /// Returns the items still hidden: none. Refused like `hideSetupItem`.
-#[utoipa::path(delete,path="/api/v1/auth/me/hidden-setup-items",operation_id="showSetupItems",responses((status=200,body=HiddenSetupItems)))]
+#[utoipa::path(delete,path="/api/v1/auth/accounts/{account}/hidden-setup-items",operation_id="showSetupItems",params(("account"=String,Path)),responses((status=200,body=HiddenSetupItems),ApiErrors<400, 403>))]
 pub(super) async fn show_setup_items(
     Extension(auth): Extension<Auth>,
     Extension(identity): Extension<Identity>,
     audited: Audited,
+    ApiPath(account): ApiPath<String>,
 ) -> Result<Json<HiddenSetupItems>, ApiError> {
-    auth.show_setup_items(&identity, audited.request()).await?;
+    auth.show_setup_items(&identity, audited.request(), &account)
+        .await?;
     Ok(Json(HiddenSetupItems::default()))
 }
 /// Starts passkey registration.

@@ -129,7 +129,11 @@ test('a failed refresh keeps the last successful view, marked stale, until one s
 test('hidden setup items follow the account to another browser, not to another account', async ({ page, account, browser }) => {
   const link = await invite(page, [{ permission: 'system:read' }]);
   const checklist = (on: Page) => on.getByRole('region', { name: 'Finish setting up' });
-  const hidden = async (on: Page) => (await auth<Schemas['HiddenSetupItems']>(on, 'me/hidden-setup-items')).items;
+  const hidden = async (on: Page) => {
+    const session = await auth<Schemas['Session']>(on, 'me');
+    if (!('user' in session)) throw new Error('the host operator hides nothing');
+    return (await auth<Schemas['HiddenSetupItems']>(on, `accounts/${session.user.id}/hidden-setup-items`)).items;
+  };
   const states: Record<string, string> = { telemetry: 'unconfigured', builder: 'unconfigured', github_app: 'pending' };
   const checks = (on: Page) => rewrite(on, '/api/v1/system/checks', data => {
     for (const check of data.features) check.state = states[check.id] ?? 'ready';
