@@ -53,7 +53,7 @@
           "type": "integer"
         },
         "max_token_days": {
-          "description": "The longest lifetime, in days, of new API tokens. With no\nlimit, tokens may last any number of days or never expire. Existing\ntokens keep theirs.",
+          "description": "The longest lifetime, in days, of new API tokens. When unset, tokens\nmay have any lifetime, including none. Existing tokens keep theirs. Write `\"none\"` to unset it here: leaving it out keeps the limit set through the API.",
           "oneOf": [
             {
               "format": "int32",

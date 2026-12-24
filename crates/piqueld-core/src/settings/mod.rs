@@ -332,9 +332,8 @@ settings! {
 
     /// API token and agent lifetimes.
     auth("Authentication") AuthSettings {
-        /// The longest lifetime, in days, of new API tokens. With no
-        /// limit, tokens may last any number of days or never expire. Existing
-        /// tokens keep theirs.
+        /// The longest lifetime, in days, of new API tokens. When unset, tokens
+        /// may have any lifetime, including none. Existing tokens keep theirs.
         max_token_days("Longest token lifetime (days)"): Option<u32> = None, at least 1;
         /// The longest lifetime, in days, of new agents. Agents always expire.
         /// Existing agents keep theirs.
@@ -698,8 +697,8 @@ impl ConfiguredSettings {
 
     /// Makes `schema`, a standalone JSON Schema with a definition of
     /// [`Settings`], accept what the configuration file writes for no limit,
-    /// `"none"`, in place of `null`, and drops the default, as omitting the
-    /// setting keeps the limit set through the API.
+    /// `"none"`, in place of `null`, and say how that differs from omitting
+    /// the setting.
     pub fn write_null_as_none(schema: &mut Value) {
         let definitions = &mut schema["definitions"];
         for (section, field) in Self::nullable() {
@@ -718,6 +717,11 @@ impl ConfiguredSettings {
             }
             property.remove("type");
             property.remove("default");
+            if let Some(Value::String(description)) = property.get_mut("description") {
+                description.push_str(
+                    " Write `\"none\"` to unset it here: leaving it out keeps the limit set through the API.",
+                );
+            }
             property.insert("oneOf".into(), json!([number, { "const": Self::NONE }]));
         }
     }

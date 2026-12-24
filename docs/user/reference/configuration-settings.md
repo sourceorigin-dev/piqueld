@@ -640,7 +640,7 @@ The longest lifetime, in days, of new agents. Agents always expire. Existing age
 
 Type: integer of at least 1 or `"none"`. Optional.
 
-The longest lifetime, in days, of new API tokens. With no limit, tokens may last any number of days or never expire. Existing tokens keep theirs.
+The longest lifetime, in days, of new API tokens. When unset, tokens may have any lifetime, including none. Existing tokens keep theirs. Write `"none"` to unset it here: leaving it out keeps the limit set through the API.
 
 ## `[settings.build]` table
 
