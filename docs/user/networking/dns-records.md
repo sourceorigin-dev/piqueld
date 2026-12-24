@@ -230,8 +230,8 @@ status` says the same:
 DNS provider: cloudflare: cloudflare (healthy, manages route records): example.com
 ```
 
-A provider the configuration file lists has no name, so the line starts at
-its kind.
+For an unnamed provider in the configuration file, the line starts at its
+kind.
 
 Each change appears in the daemon's
 [events](../operations/history.md). A failed write

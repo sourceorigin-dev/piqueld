@@ -335,9 +335,9 @@ or `piquelctl settings set ingress.public true` for a file-pinned tunnel.
 If the configuration file [sets public traffic](../operations/settings.md#serve-deployed-routes),
 piqueld refuses these commands. Set `public` under `[settings.ingress]` to
 `false` or `true` in the file and restart instead. On NixOS, use
-`services.piqueld.daemonSettings.ingress.public`. If the file has the former
-`enabled` under `[ingress]`, replace it: setting that to `false` stops private
-routes too.
+`services.piqueld.daemonSettings.ingress.public`. Replace any former
+`enabled` under `[ingress]` or `[settings.ingress]`: setting it to `false` can
+also stop private routes.
 
 To serve public routes on ports 80 and 443 again:
 

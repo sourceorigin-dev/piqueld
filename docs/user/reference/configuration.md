@@ -934,6 +934,13 @@ A name in the file takes precedence over a stored account of the same name:
   with `piquelctl` or over the API, which answers 409 `integration_pinned`.
 - You can still delete the stored account. The file's provider stays in use.
 
+piqueld doesn't check the file's zones against the stored account's. If the
+stored account renews the
+[dashboard's certificate](../networking/private-routes.md#serve-the-dashboard-on-your-own-domain),
+make sure the file's credentials reach the same zone before you restart, and
+keep the stored account until `piquelctl status` shows
+the file's provider healthy with that zone.
+
 Removing the provider from the file and restarting brings the stored account
 back into use, if you kept it. If you only remove its `name`, both are used:
 delete the stored account first if they reach the same zones, since a zone
