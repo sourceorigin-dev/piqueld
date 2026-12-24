@@ -333,8 +333,7 @@ impl Ingress {
         self.ensure_image(TAILSCALE_IMAGE).await
     }
 
-    /// The current apps-node login link for a settings manager; `None` when a
-    /// static auth key logs the node in.
+    /// The current apps-node login link for a settings manager.
     pub(crate) fn apps_login_url(&self) -> Option<String> {
         self.node()?.login_url.lock().clone()
     }
@@ -344,7 +343,6 @@ impl Ingress {
         let status = node.api.status().await.map_err(IngressError::NodeStatus)?;
         *node.device_id.write() = status.node_id().map(str::to_owned);
         *node.login_url.lock() = (status.backend_state == BackendState::NeedsLogin
-            && !node.has_static_auth_key()
             && !status.auth_url.is_empty())
         .then(|| status.auth_url.clone());
         let running = status.running();

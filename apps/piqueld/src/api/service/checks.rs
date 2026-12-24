@@ -13,7 +13,7 @@ use piqueld_core::api::{
     SystemCheckId, SystemChecks, TailnetStatus,
 };
 use piqueld_core::build_machine::{BuildMachinePart, WhenUnavailable};
-use piqueld_core::github::{GithubCheck, GithubDelivery, GithubStatus};
+use piqueld_core::github::{GithubDelivery, GithubStatus};
 use piqueld_core::tailnet::BackendState;
 use std::{os::unix::fs::MetadataExt, path::PathBuf, time::Duration};
 
@@ -658,13 +658,9 @@ impl ApplicationService {
             }
         };
         let answer = self.github_answer(&status).await;
-        let check = match &answer {
-            Some(GithubAnswer::Checked(check)) => Some(check),
-            _ => None,
-        };
         [
             Self::github_check(&status, answer.as_ref()),
-            self.webhook_check(&status, check).await,
+            self.webhook_check(&status, answer.as_ref()).await,
         ]
     }
 
@@ -692,7 +688,7 @@ impl ApplicationService {
                 CheckState::Degraded,
                 format!("piqueld can't read the GitHub App's credentials: {reason}"),
             )
-            .next_step("Restore the original `secrets.key`, then check again. If it is lost, `piquelctl secrets recover-key` starts over with a new key and discards every stored secret.")
+            .next_step("Follow the next step of the Secret key check, then check again.")
             .action(again),
             Some(GithubAnswer::Unverified(reason)) => {
                 let check = status.readiness(None);
@@ -712,12 +708,12 @@ impl ApplicationService {
 
     /// Reports whether GitHub's deliveries reach piqueld on the webhook
     /// hostname: unconfigured without one, degraded while the gateway that
-    /// should serve it fails or GitHub's latest delivery in `check` got
+    /// should serve it fails or GitHub's latest delivery in `answer` got
     /// lost, ready once piqueld accepted a delivery, and pending until then.
     async fn webhook_check(
         &self,
         status: &GithubStatus,
-        check: Option<&GithubCheck>,
+        answer: Option<&GithubAnswer>,
     ) -> SystemCheck {
         let verdict = |state, message: String| {
             SystemCheck::new(SystemCheckId::WebhookHostname, state, message)
@@ -764,7 +760,10 @@ impl ApplicationService {
                 };
             }
         }
-        let delivery = check.and_then(|check| check.delivery_to(status));
+        let delivery = match answer {
+            Some(GithubAnswer::Checked(check)) => check.delivery_to(status),
+            _ => None,
+        };
         let arrived =
             status.last_delivery_ms.is_some() || delivery.is_some_and(GithubDelivery::accepted);
         if let Some(delivery) =
@@ -789,7 +788,7 @@ impl ApplicationService {
                 format!("piqueld accepted a delivery from GitHub at {url}"),
             );
         }
-        let app = status.readiness(check);
+        let app = Self::github_check(status, answer);
         let (missing, next) = match &status.app {
             None => (
                 "no GitHub App is connected to deliver there",
@@ -964,6 +963,7 @@ impl ApplicationService {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use piqueld_core::github::GithubCheck;
 
     /// Ingress left at its default is unconfigured until the gateway's first
     /// pass, then degraded when that pass can't stop the gateway.
@@ -1175,25 +1175,27 @@ mod tests {
         ));
         connect_app(&service, true).await;
         let status = service.github().await.expect("the status loads");
-        let answered = |status_code| GithubCheck {
-            webhook_url: status.webhook_url.clone(),
-            latest_delivery: Some(GithubDelivery {
-                delivered_at: "2026-12-15T10:00:00Z".into(),
-                event: "push".into(),
-                status_code,
-                status: "OK".into(),
-            }),
-            ..GithubCheck::default()
+        let answered = |status_code| {
+            GithubAnswer::Checked(GithubCheck {
+                webhook_url: status.webhook_url.clone(),
+                latest_delivery: Some(GithubDelivery {
+                    delivered_at: "2026-12-15T10:00:00Z".into(),
+                    event: "push".into(),
+                    status_code,
+                    status: "OK".into(),
+                }),
+                ..GithubCheck::default()
+            })
         };
-        for (check, state) in [
+        for (answer, state) in [
             (None, CheckState::Pending),
             (Some(answered(204)), CheckState::Ready),
             (Some(answered(200)), CheckState::Pending),
             (Some(answered(401)), CheckState::Pending),
             (Some(answered(0)), CheckState::Degraded),
         ] {
-            let found = service.webhook_check(&status, check.as_ref()).await;
-            assert_eq!(found.state, Some(state), "{check:?}: {found:?}");
+            let found = service.webhook_check(&status, answer.as_ref()).await;
+            assert_eq!(found.state, Some(state), "{found:?}");
         }
         service.note_github_delivery(piqueld_store::now_ms());
         let [_, webhook] = service.github_checks().await;
