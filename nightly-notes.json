@@ -1,6 +1,30 @@
 [
   {
     "version": {
+      "number": "0.2.0-nightly.20261223T225034",
+      "commit": "3c2195fd291fccff120c0fd3bd4c1f44f8be0597",
+      "committed_at_ms": 1798066234000,
+      "channel": "nightly"
+    },
+    "sections": [
+      {
+        "heading": "Highlights",
+        "changes": [
+          "Build machine: Connect, check, change or disconnect the build machine through the dashboard, CLI or API without restarting.",
+          "GitHub App: Reuse an existing GitHub App and its installations by configuring it and restarting piqueld.",
+          "Telemetry collector: Change or test the OTLP collector from the dashboard or CLI without restarting."
+        ]
+      }
+    ],
+    "changelog": [
+      "feat(build): connect, change and disconnect the build machine without a restart (#1119)",
+      "feat(ui): connect the build machine from Settings > Connections (#1120)",
+      "feat(config): set an existing GitHub App in the configuration file (#1108)",
+      "feat(observability): set the telemetry collector from the dashboard and piquelctl (#1113)"
+    ]
+  },
+  {
+    "version": {
       "number": "0.2.0-nightly.20261223T011141",
       "commit": "6bd6442ceed1e7507f6c4e1d9a4f6cadec9f529f",
       "committed_at_ms": 1797988301000,
