@@ -39688,7 +39688,7 @@
         "x-piqueld-access": "settings:manage"
       },
       "post": {
-        "description": "Exchanges the code GitHub returned to the dashboard for the app's\ncredentials, which are encrypted with the secret master key. Fails with\n400 `github_flow_unknown` for a flow this daemon didn't start in the last\nhour or already finished, 502 `github_refused` when GitHub refuses the\ncode, and 502 `github_unavailable` when it can't be reached. Returns 409 `integration_pinned`\nwhile the configuration file sets the app.",
+        "description": "Exchanges the code GitHub returned to the dashboard for the app's\ncredentials, which are encrypted with the secret master key. Fails with\n400 `github_flow_unknown` for a flow this daemon didn't start in the last\nhour or already finished, 502 `github_refused` when GitHub refuses the\ncode, and 502 `github_unavailable` when it can't be reached or turns the\nrequest away for now. Returns 409 `integration_pinned` while the\nconfiguration file sets the app.",
         "operationId": "connectGithubApp",
         "requestBody": {
           "content": {
@@ -40016,7 +40016,7 @@
     },
     "/api/v1/github/check": {
       "get": {
-        "description": "Needs `system:read` or `settings:manage`. Reads, as the app, the accounts\nit is installed on, the URL its webhook delivers to, and GitHub's latest\ndelivery attempt. Fails with 404 without an app, and 502\n`github_unavailable` when GitHub can't be reached, or `github_refused`\nwhen it refuses the app's key or reports a different app or owner from\nthe configuration file.",
+        "description": "Needs `system:read` or `settings:manage`. Reads, as the app, the accounts\nit is installed on, the URL its webhook delivers to, and GitHub's latest\ndelivery attempt. Fails with 404 without an app, and 502\n`github_unavailable` when GitHub can't be reached or turns the request\naway for now, or `github_refused` when it refuses the app's key or reports\na different app or owner from the configuration file.",
         "operationId": "checkGithubApp",
         "responses": {
           "200": {

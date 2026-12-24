@@ -20,6 +20,10 @@ use std::{os::unix::fs::MetadataExt, path::PathBuf, time::Duration};
 /// Longest a check that talks to the network or Docker may take.
 pub(super) const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// Where a failing gateway's cause is.
+const GATEWAY_DETAILS: &str =
+    "The ingress status on the Daemon status page and the daemon logs have details.";
+
 /// Effective settings the checks inspect, captured at startup once the
 /// tailnet node may have filled `auth.public_url`.
 pub(super) struct CheckSettings {
@@ -417,8 +421,6 @@ impl ApplicationService {
     /// apps node in or approve it.
     async fn gateway_check(&self) -> SystemCheck {
         let check = |state, message: &str| SystemCheck::new(SystemCheckId::Ingress, state, message);
-        let details =
-            "The ingress status on the Daemon status page and the daemon logs have details.";
         let ingress = self.ingress_status().await;
         let saved = self.store.settings().ingress;
         if let Some(gateway) = &self.ingress {
@@ -432,7 +434,7 @@ impl ApplicationService {
                 );
             }
             if !ingress.enabled && !ingress.healthy && gateway.reconciled() {
-                return check(CheckState::Degraded, &ingress.message).next_step(details);
+                return check(CheckState::Degraded, &ingress.message).next_step(GATEWAY_DETAILS);
             }
         }
         if !ingress.enabled {
@@ -460,7 +462,7 @@ impl ApplicationService {
             {
                 check(CheckState::Pending, &ingress.message)
             } else {
-                check(CheckState::Degraded, &ingress.message).next_step(details)
+                check(CheckState::Degraded, &ingress.message).next_step(GATEWAY_DETAILS)
             };
         }
         if self
@@ -479,7 +481,7 @@ impl ApplicationService {
             ..
         } = &ingress.public
         {
-            return check(CheckState::Degraded, message).next_step(details);
+            return check(CheckState::Degraded, message).next_step(GATEWAY_DETAILS);
         }
         let private = &ingress.private;
         if !private.healthy {
@@ -488,7 +490,7 @@ impl ApplicationService {
                 Ok(node) if node.state == CheckState::Pending => {
                     check(CheckState::Pending, &message)
                 }
-                Ok(_) => check(CheckState::Degraded, &message).next_step(details),
+                Ok(_) => check(CheckState::Degraded, &message).next_step(GATEWAY_DETAILS),
                 Err(error) => check(CheckState::Degraded, &error.chain()),
             };
         }
@@ -667,8 +669,8 @@ impl ApplicationService {
     }
 
     /// The GitHub App's [`GithubStatus::readiness`] with GitHub's `answer`:
-    /// degraded when GitHub refuses the app, and pending instead of ready
-    /// while GitHub can't be asked.
+    /// degraded when GitHub refuses the app or piqueld can't read its
+    /// credentials, and pending instead of ready while GitHub can't be asked.
     fn github_check(status: &GithubStatus, answer: Option<&GithubAnswer>) -> SystemCheck {
         let again = CheckAction::command("piquelctl github check");
         match answer {
@@ -685,9 +687,16 @@ impl ApplicationService {
                 "Check that GitHub still has the app. If it doesn't, disconnect it and connect another with `piquelctl github connect`."
             })
             .action(again),
+            Some(GithubAnswer::Unreadable(reason)) => SystemCheck::new(
+                SystemCheckId::GithubApp,
+                CheckState::Degraded,
+                format!("piqueld can't read the GitHub App's credentials: {reason}"),
+            )
+            .next_step("Restore the original `secrets.key`, then check again. If it is lost, `piquelctl secrets recover-key` starts over with a new key and discards every stored secret.")
+            .action(again),
             Some(GithubAnswer::Unverified(reason)) => {
                 let check = status.readiness(None);
-                if check.state != Some(CheckState::Ready) {
+                if check.state == Some(CheckState::Degraded) {
                     return check;
                 }
                 SystemCheck::new(
@@ -741,12 +750,18 @@ impl ApplicationService {
                 _ => None,
             };
             if let Some((failed, reason)) = failure {
-                let state = if failed {
-                    CheckState::Degraded
+                return if failed {
+                    verdict(
+                        CheckState::Degraded,
+                        format!("piqueld doesn't serve {url}: {reason}"),
+                    )
+                    .next_step(GATEWAY_DETAILS)
                 } else {
-                    CheckState::Pending
+                    verdict(
+                        CheckState::Pending,
+                        format!("piqueld doesn't serve {url} yet: {reason}"),
+                    )
                 };
-                return verdict(state, format!("piqueld doesn't serve {url} yet: {reason}"));
             }
         }
         let delivery = check.and_then(|check| check.delivery_to(status));
@@ -774,6 +789,7 @@ impl ApplicationService {
                 format!("piqueld accepted a delivery from GitHub at {url}"),
             );
         }
+        let app = status.readiness(check);
         let (missing, next) = match &status.app {
             None => (
                 "no GitHub App is connected to deliver there",
@@ -789,7 +805,9 @@ impl ApplicationService {
             ),
             Some(_) => (
                 "none arrived since piqueld started or the webhook changed",
-                "Push to a repository the app is installed on, then check again.",
+                (app.next_step.as_deref())
+                    .filter(|_| app.state == Some(CheckState::Degraded))
+                    .unwrap_or("Push to a repository the app is installed on, then check again."),
             ),
         };
         verdict(

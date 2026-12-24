@@ -2556,8 +2556,9 @@ export interface paths {
          *     credentials, which are encrypted with the secret master key. Fails with
          *     400 `github_flow_unknown` for a flow this daemon didn't start in the last
          *     hour or already finished, 502 `github_refused` when GitHub refuses the
-         *     code, and 502 `github_unavailable` when it can't be reached. Returns 409 `integration_pinned`
-         *     while the configuration file sets the app.
+         *     code, and 502 `github_unavailable` when it can't be reached or turns the
+         *     request away for now. Returns 409 `integration_pinned` while the
+         *     configuration file sets the app.
          */
         post: operations["connectGithubApp"];
         /**
@@ -2645,9 +2646,9 @@ export interface paths {
          * @description Needs `system:read` or `settings:manage`. Reads, as the app, the accounts
          *     it is installed on, the URL its webhook delivers to, and GitHub's latest
          *     delivery attempt. Fails with 404 without an app, and 502
-         *     `github_unavailable` when GitHub can't be reached, or `github_refused`
-         *     when it refuses the app's key or reports a different app or owner from
-         *     the configuration file.
+         *     `github_unavailable` when GitHub can't be reached or turns the request
+         *     away for now, or `github_refused` when it refuses the app's key or reports
+         *     a different app or owner from the configuration file.
          */
         get: operations["checkGithubApp"];
         put?: never;

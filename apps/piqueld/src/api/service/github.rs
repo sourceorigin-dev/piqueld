@@ -30,6 +30,8 @@ pub(super) enum GithubAnswer {
     Checked(GithubCheck),
     /// The app's credentials don't work, for this reason.
     Refused(String),
+    /// piqueld couldn't read the app's saved credentials, for this reason.
+    Unreadable(String),
     /// GitHub couldn't be asked, for this reason, which says nothing about
     /// the app.
     Unverified(String),
@@ -39,10 +41,9 @@ impl From<&Result<GithubCheck, ApplicationError>> for GithubAnswer {
     fn from(result: &Result<GithubCheck, ApplicationError>) -> Self {
         match result {
             Ok(check) => Self::Checked(check.clone()),
-            Err(ApplicationError::Github(error)) if !error.refused() => {
-                Self::Unverified(error.chain())
-            }
-            Err(error) => Self::Refused(error.chain()),
+            Err(ApplicationError::Github(error)) if error.refused() => Self::Refused(error.chain()),
+            Err(ApplicationError::Github(error)) => Self::Unverified(error.chain()),
+            Err(error) => Self::Unreadable(error.chain()),
         }
     }
 }
@@ -152,11 +153,16 @@ impl ApplicationService {
 
     /// GitHub's answer about the app in `status`, for the installation
     /// checks: the last one if piqueld asked under a minute ago and since the
-    /// last delivery and change of the app, else a new one, asked for at most
-    /// [`CHECK_TIMEOUT`]. Concurrent callers share it. `None` without an app.
+    /// last delivery and change of the app, else a new one. Concurrent callers
+    /// share it. Returns within [`CHECK_TIMEOUT`]. `None` without an app.
     pub(super) async fn github_answer(&self, status: &GithubStatus) -> Option<GithubAnswer> {
         status.app.as_ref()?;
-        let mut observed = self.github_observed.lock().await;
+        let late = || GithubAnswer::Unverified("GitHub did not answer in time".to_owned());
+        let deadline = tokio::time::Instant::now() + CHECK_TIMEOUT;
+        let Ok(mut observed) = tokio::time::timeout_at(deadline, self.github_observed.lock()).await
+        else {
+            return Some(late());
+        };
         let at_ms = piqueld_store::now_ms();
         let known_ms = (self.github_delivery_ms.load(Ordering::Relaxed))
             .max(self.github_changed_ms.load(Ordering::Relaxed));
@@ -166,12 +172,9 @@ impl ApplicationService {
         {
             return Some(last.answer.clone());
         }
-        let answer = tokio::time::timeout(CHECK_TIMEOUT, self.ask_github())
+        let answer = tokio::time::timeout_at(deadline, self.ask_github())
             .await
-            .map_or_else(
-                |_| GithubAnswer::Unverified("GitHub did not answer in time".to_owned()),
-                |result| GithubAnswer::from(&result),
-            );
+            .map_or_else(|_| late(), |result| GithubAnswer::from(&result));
         *observed = Some(GithubObservation {
             at_ms,
             answer: answer.clone(),

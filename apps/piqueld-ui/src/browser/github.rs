@@ -93,19 +93,20 @@ pub(super) fn GithubCard() -> impl IntoView {
             let status = status?;
             let app = status.app.clone()?;
             let answer = Client::browser().check_github_app().await;
-            let refused = matches!(&answer, Err(ClientError::Api { error, .. })
-                if error.code == ApiErrorCode::GithubRefused);
+            let unusable = matches!(&answer, Err(ClientError::Api { error, .. })
+                if error.code == ApiErrorCode::GithubRefused
+                    || error.code == ApiErrorCode::SecretStorageUnavailable);
             let result = answer
                 .user_error()
                 .and_then(|check| check.for_status(&status).map_err(str::to_owned));
-            Some((app, result, refused))
+            Some((app, result, unusable))
         }
     });
     let check = Signal::derive(move || {
         let (checked_app, result, _) = checked.get().flatten()?;
         (app()? == checked_app).then_some(result)
     });
-    let refused = Signal::derive(move || matches!(checked.get().flatten(), Some((.., true))));
+    let unusable = Signal::derive(move || matches!(checked.get().flatten(), Some((.., true))));
     let opened = RwSignal::new(false);
     let in_organization = RwSignal::new(false);
     let organization = RwSignal::new(String::new());
@@ -150,7 +151,7 @@ pub(super) fn GithubCard() -> impl IntoView {
 
     view! {
         <section class="card card-flush" id="github">
-            <CardHeader data={data} check={check} refused={refused} manage={manage} connect={Callback::new(move |()| {
+            <CardHeader data={data} check={check} unusable={unusable} manage={manage} connect={Callback::new(move |()| {
                 outcome.message.set(None);
                 opened.set(true);
             })} />
@@ -217,8 +218,9 @@ fn CardHeader(
     data: LocalResource<Result<GithubStatus, String>>,
     /// The live check verifies the configured app before showing its links.
     check: Signal<Option<Result<GithubCheck, String>>>,
-    /// Whether the live check failed because GitHub refuses the app.
-    refused: Signal<bool>,
+    /// Whether the live check found that the app's credentials don't work or
+    /// can't be read.
+    unusable: Signal<bool>,
 ) -> impl IntoView {
     let app = Memo::new(move |_| {
         data.get()
@@ -231,7 +233,11 @@ fn CardHeader(
     let status_badge = move || match data.get() {
         Some(Ok(status)) if status.app.is_some() => Some(match check.get() {
             None => Tone::Pending.badge("Checking"),
-            Some(Err(_)) if refused.get() => Tone::Warn.badge("Needs attention"),
+            Some(Err(_))
+                if unusable.get() || status.readiness(None).state == Some(CheckState::Degraded) =>
+            {
+                Tone::Warn.badge("Needs attention")
+            }
             Some(Err(_)) => Tone::Warn.badge("Unconfirmed"),
             Some(Ok(check)) => match status.readiness(Some(&check)).state {
                 Some(CheckState::Ready) => Tone::Ok.badge("Connected"),
