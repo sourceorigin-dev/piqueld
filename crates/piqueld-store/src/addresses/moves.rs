@@ -40,8 +40,8 @@ impl Store {
     /// passkey proof. Raises an `addresses_changed` security event.
     ///
     /// # Errors
-    /// Returns refusal, hostname-conflict or database errors, such as a
-    /// constraint error while another move is pending.
+    /// Returns refusal, hostname-conflict or database errors, or
+    /// [`StoreError::AlreadyExists`] while another move is pending.
     pub async fn move_dashboard(
         &self,
         author: impl Into<Author<'_, Caller<'_>>>,

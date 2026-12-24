@@ -503,9 +503,10 @@ impl Client {
         self.generated.move_dashboard(request).data().await
     }
 
-    /// Rolls back the pending dashboard move, restoring the address the
-    /// dashboard had and restarting piqueld there. Served only over the Unix
-    /// socket, to the host operator sending no credential.
+    /// Rolls back the pending dashboard move: restores the address the
+    /// dashboard had, and restarts piqueld there unless the configuration
+    /// file sets the address. Served only over the Unix socket, to the host
+    /// operator sending no credential.
     ///
     /// # Errors
     /// Returns [`ClientError`] when transport, authorization, or API

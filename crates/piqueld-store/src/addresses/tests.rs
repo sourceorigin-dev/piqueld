@@ -71,7 +71,7 @@ async fn stored_addresses_rotate_setup_secret_and_reject_setup_after_init() {
 
 /// A dashboard that `alice`, an administrator, moved from its tailnet node
 /// to `NEW`, with an enrollment link whose hash is `link`. `alice` and
-/// `bob`, who only reads, each have a passkey.
+/// `bob`, who holds no permission, each have a passkey.
 async fn moved() -> (tempfile::TempDir, Store) {
     let (dir, store) = Store::temporary().await;
     let alice = store.admin_with_passkey("alice").await;

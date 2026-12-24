@@ -42555,7 +42555,7 @@
     },
     "/api/v1/system/addresses/dashboard": {
       "put": {
-        "description": "The move stays pending until an administrator signs in with a passkey at\nthe new address; until then `rollBackDashboardMove` undoes it, and piqueld\ndoes so itself when it can't start there.\n\nReturns a one-time enrollment link that adds a passkey to the caller's\naccount at the new address. Needs an account with a passkey sign-in\nwithin 2 minutes; the host operator can't move the dashboard. Fails like\n`checkDashboardMove`.",
+        "description": "The move stays pending until an administrator signs in with a passkey at\nthe new address. Until then `rollBackDashboardMove` undoes it, and piqueld\ndoes so itself when it can't start there or its configuration file sets\nanother address.\n\nReturns a one-time enrollment link that adds a passkey to the caller's\naccount at the new address. Needs an account with a passkey sign-in\nwithin 2 minutes; the host operator can't move the dashboard. Fails like\n`checkDashboardMove`.",
         "operationId": "moveDashboard",
         "requestBody": {
           "content": {

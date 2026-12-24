@@ -196,8 +196,6 @@ fn recover_admin_sends_no_credential() {
     assert!(!requests[0].headers.contains_key("authorization"));
 }
 
-/// Rolling back a dashboard move sends no credential either, and is refused
-/// before connecting over a URL, where the daemon doesn't serve it.
 #[test]
 fn rolling_back_a_dashboard_move_needs_the_socket_and_sends_no_credential() {
     let rolled_back = json!({

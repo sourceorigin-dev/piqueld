@@ -1655,7 +1655,7 @@ Commands:
 - [`piquelctl addresses set-webhook`](#piquelctl-addresses-set-webhook): Receive GitHub webhook deliveries at `https://<hostname>/hooks/github`, for applications that deploy on push, and restart piqueld to apply it.
 - [`piquelctl addresses remove-webhook`](#piquelctl-addresses-remove-webhook): Stop receiving GitHub webhook deliveries, and restart piqueld to apply it. Applications that deploy on push stop following pushes, and a connected GitHub App keeps sending them until you turn its webhook off on GitHub. Needs `settings:manage`.
 - [`piquelctl addresses move-dashboard`](#piquelctl-addresses-move-dashboard): Move the dashboard to another address on this host, your tailnet or the private gateway, and restart piqueld there.
-- [`piquelctl addresses rollback`](#piquelctl-addresses-rollback): Roll back a dashboard move that no administrator has finished by signing in at the new address: restore the address the dashboard had, and restart piqueld there. Run it on the daemon host with `sudo`.
+- [`piquelctl addresses rollback`](#piquelctl-addresses-rollback): Roll back a dashboard move that no administrator has finished by signing in at the new address: restore the address the dashboard had, revoke the move's enrollment link, and restart piqueld there. Run it on the daemon host with `sudo`.
 
 ## `piquelctl addresses status`
 
@@ -1725,7 +1725,7 @@ Options:
 
 Move the dashboard to another address on this host, your tailnet or the private gateway, and restart piqueld there.
 
-The output has a one-time link adding a passkey to your account at the new address: open it once piqueld restarts, and sign in there with the passkey. The move stays pending until an administrator does, and `piquelctl addresses rollback` on the host undoes it. Refused while the configuration file sets the dashboard's address. Needs `settings:manage` and a passkey confirmation.
+The output has a one-time link adding a passkey to your account at the new address: open it once piqueld restarts, and sign in there with the passkey. The move stays pending until an administrator does, and `piquelctl addresses rollback` on the host undoes it. Refused while another move is pending or the configuration file sets the dashboard's address. Needs `settings:manage` and a passkey confirmation.
 
 ```text
 piquelctl addresses move-dashboard [OPTIONS] <--localhost|--tailscale|--domain <HOSTNAME>>
@@ -1741,7 +1741,7 @@ Options:
 
 ## `piquelctl addresses rollback`
 
-Roll back a dashboard move that no administrator has finished by signing in at the new address: restore the address the dashboard had, and restart piqueld there. Run it on the daemon host with `sudo`.
+Roll back a dashboard move that no administrator has finished by signing in at the new address: restore the address the dashboard had, revoke the move's enrollment link, and restart piqueld there. Run it on the daemon host with `sudo`.
 
 The daemon serves it only over its Unix socket, to root or its own user, so it works while nobody can reach the new address. The passkeys made at the previous address work there again. While the configuration file sets the dashboard's address, it only restores the saved one, which applies once you remove the setting.
 

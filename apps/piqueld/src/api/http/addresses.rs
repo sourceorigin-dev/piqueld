@@ -186,8 +186,9 @@ pub(super) async fn check_dashboard_move(
 /// private gateway, never a public one, and restarts piqueld there.
 ///
 /// The move stays pending until an administrator signs in with a passkey at
-/// the new address; until then `rollBackDashboardMove` undoes it, and piqueld
-/// does so itself when it can't start there.
+/// the new address. Until then `rollBackDashboardMove` undoes it, and piqueld
+/// does so itself when it can't start there or its configuration file sets
+/// another address.
 ///
 /// Returns a one-time enrollment link that adds a passkey to the caller's
 /// account at the new address. Needs an account with a passkey sign-in

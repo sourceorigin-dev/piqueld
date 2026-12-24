@@ -74,9 +74,10 @@ pub(crate) enum AddressesCommand {
     /// The output has a one-time link adding a passkey to your account at
     /// the new address: open it once piqueld restarts, and sign in there with
     /// the passkey. The move stays pending until an administrator does, and
-    /// `piquelctl addresses rollback` on the host undoes it. Refused while the
-    /// configuration file sets the dashboard's address. Needs
-    /// `settings:manage` and a passkey confirmation.
+    /// `piquelctl addresses rollback` on the host undoes it. Refused while
+    /// another move is pending or the configuration file sets the
+    /// dashboard's address. Needs `settings:manage` and a passkey
+    /// confirmation.
     MoveDashboard {
         /// Where the dashboard moves.
         #[command(flatten)]
@@ -91,7 +92,8 @@ pub(crate) enum AddressesCommand {
     },
     /// Roll back a dashboard move that no administrator has finished by
     /// signing in at the new address: restore the address the dashboard had,
-    /// and restart piqueld there. Run it on the daemon host with `sudo`.
+    /// revoke the move's enrollment link, and restart piqueld there. Run it
+    /// on the daemon host with `sudo`.
     ///
     /// The daemon serves it only over its Unix socket, to root or its own
     /// user, so it works while nobody can reach the new address. The passkeys

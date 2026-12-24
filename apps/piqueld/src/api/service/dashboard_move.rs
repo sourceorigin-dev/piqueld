@@ -34,8 +34,9 @@ impl ApplicationService {
     /// and a recent passkey sign-in on an unscoped account credential.
     ///
     /// # Errors
-    /// Returns pinned, restarting, address-not-ready, same-address or
-    /// hostname conflicts, a reauthentication denial, or storage errors.
+    /// Returns pinned, restarting, address-not-ready, same-address,
+    /// move-pending or hostname conflicts, a reauthentication denial, or
+    /// storage errors.
     pub async fn move_dashboard(
         &self,
         identity: &Identity,
@@ -109,9 +110,10 @@ impl ApplicationService {
         })
     }
 
-    /// Rolls back the pending dashboard move, if any, after a start with
-    /// `config` failed for `reason`, so the next start serves the address
-    /// that worked before.
+    /// Rolls back the pending dashboard move, if any, in `config`'s database
+    /// after a start failed for `reason`, which the security event gives. The
+    /// next start serves the previous address, unless the configuration file
+    /// sets one.
     ///
     /// # Errors
     /// Returns storage errors.
@@ -130,8 +132,8 @@ impl ApplicationService {
         Ok(())
     }
 
-    /// The dashboard address a rollback of the pending move would restore,
-    /// which must stay ready to serve until the move finishes.
+    /// The dashboard address a rollback of the pending move would restore, or
+    /// `None` when no move is pending.
     pub(super) async fn rollback_address(
         &self,
     ) -> Result<Option<piqueld_store::Addresses>, ApplicationError> {
@@ -139,7 +141,8 @@ impl ApplicationService {
         Ok(moved.map(|moved| moved.previous))
     }
 
-    /// The dashboard's origin with `stored` as the saved addresses.
+    /// The dashboard origin `stored` chooses, or localhost's when it chooses
+    /// none.
     fn origin_of(&self, stored: &piqueld_store::Addresses) -> String {
         stored.origin().unwrap_or_else(|| self.localhost_url())
     }
