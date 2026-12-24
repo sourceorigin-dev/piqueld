@@ -172,10 +172,11 @@ impl ApplicationService {
             && (last.at_ms..last.at_ms + ANSWER_LIFETIME_MS).contains(&at_ms)
             && last.at_ms > self.github_changed_ms.load(Ordering::Relaxed)
         {
-            if let GithubAnswer::Checked(check) = &mut last.answer
-                && self.github_delivery_ms.load(Ordering::Relaxed) >= last.at_ms
-            {
-                check.latest_delivery = None;
+            if let GithubAnswer::Checked(check) = &mut last.answer {
+                self.forget_other_deliveries(check);
+                if self.github_delivery_ms.load(Ordering::Relaxed) >= last.at_ms {
+                    check.latest_delivery = None;
+                }
             }
             return Some(last.answer.clone());
         }
@@ -191,15 +192,25 @@ impl ApplicationService {
 
     /// Asks GitHub about the connected app, leaving out a delivery it made
     /// before the app or its webhook last changed, or in the same second
-    /// when GitHub gives no finer time.
+    /// when GitHub gives no finer time, and forgetting those piqueld accepted
+    /// at another URL.
     async fn ask_github(&self) -> Result<GithubCheck, ApplicationError> {
         let key = self.github_app_key().await?;
         let mut check = self.sources.github().check(&key).await?;
+        self.forget_other_deliveries(&check);
         let changed = UtcTime(self.github_changed_ms.load(Ordering::Relaxed)).rfc3339();
         check.latest_delivery = check
             .latest_delivery
             .filter(|delivery| delivery.delivered_at.trim_end_matches('Z') > changed.as_str());
         Ok(check)
+    }
+
+    /// Forgets the deliveries piqueld accepted while `check` says the app
+    /// delivers to another URL than the webhook hostname's.
+    fn forget_other_deliveries(&self, check: &GithubCheck) {
+        if check.webhook_url != self.addresses().webhook_url() {
+            self.github_delivery_ms.store(0, Ordering::Relaxed);
+        }
     }
 
     /// Notes that the app or its webhook changed now, which outdates the
