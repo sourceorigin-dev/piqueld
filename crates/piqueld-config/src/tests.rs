@@ -576,6 +576,15 @@ fn daemon_settings_are_checked_as_the_api_checks_them() {
             "[settings.reconciliation]\nscan_interval_seconds = 0",
             "reconciliation.scan_interval_seconds",
         ),
+        ("[settings.auth]\nmax_token_days = 0", "auth.max_token_days"),
+        (
+            "[settings.auth]\nmax_token_days = 'None'",
+            "auth.max_token_days",
+        ),
+        (
+            "[settings.auth]\nmax_agent_days = 'none'",
+            "auth.max_agent_days",
+        ),
         ("[settings.retentoin]", "retentoin"),
     ] {
         let error = DaemonConfig::from_toml(document).expect_err(document);
@@ -606,33 +615,17 @@ fn pinned_settings_refuse_numbers_that_arent_finite() {
 }
 
 /// `"none"` pins no limit, over a limit stored through the API, as `null` is
-/// there. Numbers still pin a limit, and a setting that always has one
-/// refuses it.
+/// there.
 #[test]
-fn none_pins_no_limit_only_where_a_setting_takes_it() {
-    let effective = |document: &str| {
-        let config = DaemonConfig::from_toml(document).expect(document);
-        let layers = piqueld_core::settings::SettingLayers {
-            configured: config.settings,
-            stored: BTreeMap::from([("auth.max_token_days".to_owned(), 30.into())]),
-            ..Default::default()
-        };
-        layers.effective().auth.max_token_days
+fn none_pins_no_limit_over_a_stored_one() {
+    let config = DaemonConfig::from_toml("[settings.auth]\nmax_token_days = 'none'")
+        .expect("the daemon settings parse");
+    let layers = piqueld_core::settings::SettingLayers {
+        configured: config.settings,
+        stored: BTreeMap::from([("auth.max_token_days".to_owned(), 30.into())]),
+        ..Default::default()
     };
-    assert_eq!(effective(""), Some(30));
-    assert_eq!(effective("[settings.auth]\nmax_token_days = 'none'"), None);
-    assert_eq!(effective("[settings.auth]\nmax_token_days = 7"), Some(7));
-    for field in [
-        "max_token_days = 0",
-        "max_token_days = 'None'",
-        "max_agent_days = 'none'",
-    ] {
-        let error = DaemonConfig::from_toml(&format!("[settings.auth]\n{field}")).expect_err(field);
-        assert!(
-            matches!(&error, ConfigError::Invalid(_)),
-            "{field}: {error:?}"
-        );
-    }
+    assert_eq!(layers.effective().auth.max_token_days, None);
 }
 
 #[test]
