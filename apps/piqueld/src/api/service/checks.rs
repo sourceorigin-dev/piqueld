@@ -404,7 +404,15 @@ impl ApplicationService {
                     self.public_url,
                     to_tailnet.map_or_else(
                         || ", which the configuration file sets".to_owned(),
-                        |step| format!(". To sign in at the node's address instead, run `{}`", step.command())
+                        |step| {
+                            let advice = match step {
+                                MoveToTailnet::Setup | MoveToTailnet::Move => {
+                                    format!("run `{}`", step.command())
+                                }
+                                _ => step.advice(),
+                            };
+                            format!(". To sign in at the node's address instead, {advice}")
+                        }
                     )
                 ),
             ),
