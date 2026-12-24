@@ -10857,7 +10857,11 @@ export interface components {
              */
             message: string;
             services_api?: components["schemas"]["TailnetServicesApiStatus"] | (null);
-            /** @description Tailscale backend state of the node, such as `Running` or `NeedsLogin`. */
+            /**
+             * @description Tailscale backend state of the node, such as `Running` or `NeedsLogin`,
+             *     or `Failed` once the gateway or the node has been down for a minute
+             *     without waiting for a person.
+             */
             state: string;
         };
         /** @description Evidence for one unresolved finding in the snapshot. */

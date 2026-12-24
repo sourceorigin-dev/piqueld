@@ -65,7 +65,14 @@ pub(super) struct Node {
     login_url: parking_lot::Mutex<Option<String>>,
     /// Stable Tailscale device ID reported by `LocalAPI` status once logged in.
     device_id: parking_lot::RwLock<Option<String>>,
+    /// When the private listener was first seen down without waiting for a
+    /// person; `None` while it isn't.
+    down_since: parking_lot::Mutex<Option<tokio::time::Instant>>,
 }
+
+/// How long the gateway and the node may take to come up, over several
+/// gateway passes, before the private listener has failed.
+const START_GRACE: std::time::Duration = std::time::Duration::from_mins(1);
 
 impl Node {
     /// The node for `[ingress.private]`.
@@ -80,6 +87,7 @@ impl Node {
             ),
             login_url: parking_lot::Mutex::new(None),
             device_id: parking_lot::RwLock::new(None),
+            down_since: parking_lot::Mutex::new(None),
         }
     }
 
@@ -93,8 +101,27 @@ impl Node {
         self.api.socket()
     }
 
-    /// Drops the login and device identity when the listener changes.
+    /// Notes the private listener's `status` after a gateway pass.
+    pub(super) fn observe(&self, status: &PrivateIngressStatus) {
+        let mut down_since = self.down_since.lock();
+        if !status.enabled || status.healthy || status.awaits_person() {
+            *down_since = None;
+        } else {
+            down_since.get_or_insert_with(tokio::time::Instant::now);
+        }
+    }
+
+    /// Whether the private listener has been down for over a minute, too long
+    /// to be starting, without waiting for a person.
+    pub(super) fn failed(&self) -> bool {
+        self.down_since
+            .lock()
+            .is_some_and(|since| since.elapsed() >= START_GRACE)
+    }
+
+    /// Drops the login, device identity and failure when the listener changes.
     pub(super) fn clear_status(&self) {
+        *self.down_since.lock() = None;
         *self.device_id.write() = None;
         *self.login_url.lock() = None;
     }

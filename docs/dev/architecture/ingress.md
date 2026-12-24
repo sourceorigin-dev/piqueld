@@ -741,6 +741,10 @@ Ingress has its own fields under `ingress` in `GET /api/v1/system/readiness`
 - `public`: `direct`, or `tunnel` with its `id`, `connected` and `message`.
 - `private`: the apps node's `enabled`, `healthy`, `state`, `dns_name`,
   `addresses` and `message`. A broken node degrades only private routes.
+  `state` is `tailscaled`'s, or `Failed` once the listener has been down for a
+  minute without waiting for a person (`Node::observe` in
+  `apps/piqueld/src/ingress/node.rs`). Until then the installation checks and
+  the setup plan call it `pending`.
 - `routes`: each route's effective `visibility`, the `dns` records its
   hostname needs, `dns_state`, `state` and `message`, only for applications the
   caller can read.

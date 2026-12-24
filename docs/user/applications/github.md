@@ -131,7 +131,12 @@ The link opens the **Connect GitHub** dialog with the organization and
 piqueld reports three things separately: which repositories the app reads,
 whether its webhook points at piqueld, and whether deliveries arrive.
 
-The **GitHub** card shows the app and its owner, then a row for each:
+The badge on the **GitHub** card sums them up, as the
+[installation checks](../reference/cli.md#installation-checks) do:
+**Connected**, **Waiting for a push** until a delivery arrives, **Needs
+attention** when something below failed, or **Unconfirmed** while GitHub
+can't be asked. The card then shows the app and its owner, and a row for
+each:
 
 - **Repository access**: the accounts GitHub says the app is installed on,
   and whether it reads all of their repositories or selected ones.

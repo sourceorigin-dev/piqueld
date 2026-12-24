@@ -328,6 +328,9 @@ pub struct ApplicationService {
     /// When piqueld last accepted a signed GitHub delivery, in Unix
     /// milliseconds; `0` for none since it started or the webhook changed.
     github_delivery_ms: Arc<std::sync::atomic::AtomicI64>,
+    /// What GitHub last answered about the app; held while the installation
+    /// checks ask again.
+    github_observed: Arc<tokio::sync::Mutex<Option<github::GithubObservation>>>,
     /// Held while the GitHub App's credentials change, on GitHub and in the
     /// store, so changes apply in order.
     github_changing: Arc<tokio::sync::Mutex<()>>,
@@ -434,6 +437,7 @@ impl ApplicationService {
             known_addresses: Arc::default(),
             hints: Arc::default(),
             github_delivery_ms: Arc::default(),
+            github_observed: Arc::default(),
             github_changing: Arc::default(),
             webhook_hostname: None,
             mcp_hostname: None,

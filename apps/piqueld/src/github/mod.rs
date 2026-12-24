@@ -726,6 +726,19 @@ impl Github {
 }
 
 impl GithubError {
+    /// Whether the app's credentials or settings are wrong, rather than
+    /// GitHub being unreachable, busy or limiting requests.
+    pub(crate) fn refused(&self) -> bool {
+        match self {
+            Self::Refused { status, .. } => matches!(
+                *status,
+                reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::NOT_FOUND
+            ),
+            Self::AppMismatch(_) | Self::MissingOwner | Self::Sign(_) => true,
+            Self::UnknownFlow | Self::InvalidCode | Self::Random(_) | Self::Unreachable(_) => false,
+        }
+    }
+
     /// GitHub couldn't be reached, as `error` says without its URL.
     fn unreachable(error: reqwest::Error) -> Self {
         Self::Unreachable(error.without_url())

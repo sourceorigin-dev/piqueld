@@ -576,6 +576,14 @@ impl CheckAction {
             key: key.to_owned(),
         }
     }
+
+    /// The action that runs `command`, such as `piquelctl dns refresh`.
+    #[must_use]
+    pub fn command(command: &str) -> Self {
+        Self::Command {
+            command: command.to_owned(),
+        }
+    }
 }
 
 /// Identifies a check. A new check adds its own variant, and goes in
@@ -602,15 +610,17 @@ pub enum SystemCheckId {
     SecretKey,
     /// The runtime directory and API socket have the expected permissions.
     RuntimeDirectory,
-    /// The daemon's tailnet node is logged in with a valid certificate.
+    /// The daemon's tailnet node is logged in with a valid certificate,
+    /// whether or not people sign in at its address.
     Tailnet,
     /// Backups are recent.
     Backups,
     /// The ACME account has a contact email and no DNS-01 certificate fails.
     Certificates,
-    /// A GitHub App is connected, and receives pushes when it reports them.
+    /// A GitHub App is connected and installed, and its pushes arrive when
+    /// it reports them.
     GithubApp,
-    /// A webhook hostname receives GitHub's push deliveries.
+    /// A delivery confirmed that the webhook hostname reaches piqueld.
     WebhookHostname,
     /// A check a newer daemon added, which this client can't name.
     #[serde(other)]

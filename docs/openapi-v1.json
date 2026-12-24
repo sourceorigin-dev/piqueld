@@ -15178,7 +15178,7 @@
             ]
           },
           "state": {
-            "description": "Tailscale backend state of the node, such as `Running` or `NeedsLogin`.",
+            "description": "Tailscale backend state of the node, such as `Running` or `NeedsLogin`,\nor `Failed` once the gateway or the node has been down for a minute\nwithout waiting for a person.",
             "type": "string"
           }
         },

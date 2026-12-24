@@ -30,7 +30,10 @@ impl ApplicationService {
         let services = self.tailnet_services_integration().await?;
         let ingress = self.ingress_status().await;
         let capabilities = vec![
-            Self::dashboard_capability(&dashboard, self.tailnet_check()),
+            Self::dashboard_capability(
+                &dashboard,
+                self.tailnet_check(self.move_to_tailnet_command().await),
+            ),
             Self::apps_capability(&ingress.private, AppsLogin::new(config, &services)),
             Self::services_capability(&services),
             Self::bindings_capability(&dashboard, bindings),
@@ -217,6 +220,12 @@ impl ApplicationService {
                 CheckState::Blocked,
                 "The apps node waits for approval",
                 Some("Approve it on the Machines page of the Tailscale admin console."),
+            )
+        } else if apps.failed() {
+            capability(
+                CheckState::Blocked,
+                &apps.message,
+                Some("piqueld keeps retrying. Its logs say why it fails."),
             )
         } else if state == BackendState::Running {
             capability(CheckState::Blocked, &apps.message, None)

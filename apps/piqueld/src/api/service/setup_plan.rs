@@ -5,8 +5,8 @@ use super::{ApplicationError, ApplicationService, Author};
 use crate::auth::{Auth, AuthError};
 use piqueld_config::dns::ZoneError;
 use piqueld_core::api::{
-    BackendState, CheckAction, CheckState, SettingSource, SetupAdvance, SetupGoal, SetupPlan,
-    SetupRouteChange, SetupRoutes, SetupStep, SetupStepId as Id, TailnetHostname,
+    BackendState, CheckAction, CheckState, IngressStatus, SettingSource, SetupAdvance, SetupGoal,
+    SetupPlan, SetupRouteChange, SetupRoutes, SetupStep, SetupStepId as Id, TailnetHostname,
     TailnetNodeRequest, TailscaleProgram,
 };
 use piqueld_core::auth::SetupLinkAccess;
@@ -29,7 +29,7 @@ impl ApplicationService {
                 let routes = self.setup_routes().await?;
                 vec![
                     self.dns_zone_step(hostname).await?,
-                    Self::private_step(&routes),
+                    Self::private_step(&routes, &self.ingress_status().await),
                 ]
             }
             Some(SetupGoal::Localhost) | None => Vec::new(),
@@ -380,9 +380,11 @@ impl ApplicationService {
         })
     }
 
-    /// Whether private routes are on and the apps node serves them, what
-    /// it waits for, or a configuration file that turns them off.
-    fn private_step(routes: &SetupRoutes) -> SetupStep {
+    /// Whether private routes are on and the apps node serves them, or what
+    /// it waits for: blocked by a configuration file that turns them off, or
+    /// once the gateway or the apps node in `ingress` failed, and pending
+    /// while they start or a person logs the node in or approves it.
+    fn private_step(routes: &SetupRoutes, ingress: &IngressStatus) -> SetupStep {
         let step = |state, message: &str| SetupStep::new(Id::PrivateRoutes, state, message);
         if routes.private_ready {
             return step(CheckState::Ready, "The apps node serves private routes.");
@@ -403,6 +405,17 @@ impl ApplicationService {
                 )
             };
         }
+        let private = &ingress.private;
+        if private.failed() {
+            let cause = if ingress.gateway {
+                &private.message
+            } else {
+                &ingress.message
+            };
+            return step(CheckState::Blocked, cause).next_step(
+                "piqueld keeps retrying. On its host, `journalctl -u piqueld` says why it fails: fix that, then check again or run `piquelctl setup resume` with the same address.",
+            );
+        }
         if routes.login_url.is_some() {
             return step(
                 CheckState::Pending,
@@ -411,12 +424,82 @@ impl ApplicationService {
             .next_step("Open the login URL and approve the device.")
             .url(routes.login_url.clone());
         }
-        step(
-            CheckState::Pending,
-            routes
-                .private_message
-                .as_deref()
-                .unwrap_or("The apps node is starting."),
-        )
+        match BackendState::from(private.state.clone()) {
+            BackendState::NeedsLogin => step(
+                CheckState::Pending,
+                "The apps node waits for its login link from Tailscale.",
+            ),
+            BackendState::NeedsMachineAuth => step(
+                CheckState::Pending,
+                "The apps node waits for a tailnet admin to approve it.",
+            )
+            .next_step("Approve it on the Machines page of the Tailscale admin console."),
+            _ => step(
+                CheckState::Pending,
+                routes
+                    .private_message
+                    .as_deref()
+                    .unwrap_or("The apps node is starting."),
+            ),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use piqueld_core::api::{PrivateIngressStatus, SetupRouteSwitch};
+
+    /// Only a private listener that failed blocks setup, naming the gateway
+    /// when that is what failed, even with a stale login link; one starting
+    /// or waiting for a person stays pending.
+    #[test]
+    fn only_a_failed_private_listener_blocks_setup() {
+        let on = SetupRouteSwitch {
+            enabled: true,
+            pinned: false,
+        };
+        for (state, gateway, link, expected, message) in [
+            ("", true, None, CheckState::Pending, "starting"),
+            ("NeedsLogin", true, None, CheckState::Pending, "login link"),
+            (
+                "NeedsLogin",
+                true,
+                Some("https://login.example.com"),
+                CheckState::Pending,
+                "a person",
+            ),
+            ("NeedsMachineAuth", true, None, CheckState::Pending, "admin"),
+            (
+                "Failed",
+                true,
+                Some("https://login.example.com"),
+                CheckState::Blocked,
+                "node down",
+            ),
+            ("Failed", false, None, CheckState::Blocked, "ports taken"),
+        ] {
+            let routes = SetupRoutes {
+                private: on,
+                login_url: link.map(str::to_owned),
+                ..SetupRoutes::default()
+            };
+            let ingress = IngressStatus {
+                gateway,
+                message: "ports taken".into(),
+                private: PrivateIngressStatus {
+                    enabled: true,
+                    state: state.into(),
+                    message: "node down".into(),
+                    ..PrivateIngressStatus::default()
+                },
+                ..IngressStatus::default()
+            };
+            let step = ApplicationService::private_step(&routes, &ingress);
+            assert_eq!(step.state, expected, "{state}");
+            assert!(step.message.contains(message), "{}", step.message);
+            assert_eq!(step.url.is_some(), link.is_some() && state != "Failed");
+            assert!(expected != CheckState::Blocked || step.next_step.is_some());
+        }
     }
 }

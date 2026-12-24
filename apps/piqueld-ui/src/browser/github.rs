@@ -20,7 +20,7 @@ use piqueld_client::{
         GithubApp, GithubAppCode, GithubAppForm, GithubAppMode, GithubAppStart, GithubCheck,
         GithubLogin, GithubPush, GithubStatus,
     },
-    system::SettingSource,
+    system::{CheckState, SettingSource},
 };
 use wasm_bindgen::JsCast;
 
@@ -203,8 +203,9 @@ pub(super) fn GithubCard() -> impl IntoView {
     }
 }
 
-/// Card header: GitHub mark, connection badge, and quick links once an app is
-/// connected.
+/// Card header: GitHub mark, the badge of the app's
+/// [`GithubStatus::readiness`], as the installation checks report it, and
+/// quick links once an app is connected.
 #[component]
 fn CardHeader(
     /// Opens the setup dialog.
@@ -225,7 +226,15 @@ fn CardHeader(
             .and_then(|status| status.app)
     });
     let status_badge = move || match data.get() {
-        Some(Ok(status)) if status.app.is_some() => Some(Tone::Ok.badge("Connected")),
+        Some(Ok(status)) if status.app.is_some() => Some(match check.get() {
+            None => Tone::Pending.badge("Checking"),
+            Some(Err(_)) => Tone::Warn.badge("Unconfirmed"),
+            Some(Ok(check)) => match status.readiness(Some(&check)).state {
+                Some(CheckState::Ready) => Tone::Ok.badge("Connected"),
+                Some(CheckState::Pending) => Tone::Pending.badge("Waiting for a push"),
+                _ => Tone::Warn.badge("Needs attention"),
+            },
+        }),
         Some(Ok(_)) => Some(Tone::Neutral.badge("Not connected")),
         _ => None,
     };
@@ -504,10 +513,7 @@ fn Connected(
                             Some(hint) => (
                                 Tone::Bad,
                                 "Failed",
-                                format!(
-                                    "GitHub couldn't deliver {} at {}: {} {}. {}.",
-                                    delivery.event, delivery.delivered_at, delivery.status_code, delivery.status, hint
-                                ),
+                                format!("{}. {hint}.", delivery.failure()),
                             ),
                         },
                     };

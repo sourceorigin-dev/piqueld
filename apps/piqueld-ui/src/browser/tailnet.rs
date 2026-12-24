@@ -540,15 +540,26 @@ pub(super) fn login_notice(url: String, label: &'static str, message: &'static s
 }
 
 /// A running node: its address, state and certificate, and what is wrong
-/// with it, if anything, a dashboard address it doesn't serve included.
+/// with it, if anything, or that people sign in at another address.
 fn running(name: &str, status: &TailnetStatus) -> AnyView {
     let address = status
         .url
         .clone()
         .unwrap_or_else(|| format!("https://{}", name.trim_end_matches('.')));
     let tone = if status.healthy { Tone::Ok } else { Tone::Warn };
-    let problem = (!status.healthy || !status.public_url_matches)
-        .then(|| Tone::Warn.notice(status.message.clone()));
+    let message = status.message.clone();
+    let note = match (status.healthy, status.public_url_matches) {
+        (true, true) => None,
+        (true, false) => Some(
+            view! {
+                <p class="hint">
+                    {message} ". The Networking tab's Addresses card says where people sign in."
+                </p>
+            }
+            .into_any(),
+        ),
+        (false, _) => Some(Tone::Warn.notice(message)),
+    };
     view! {
         <dl class="kv">
             <dt>"Address"</dt>
@@ -566,7 +577,7 @@ fn running(name: &str, status: &TailnetStatus) -> AnyView {
                 }
             })}
         </dl>
-        {problem}
+        {note}
     }
     .into_any()
 }
