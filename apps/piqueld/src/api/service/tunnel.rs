@@ -267,11 +267,6 @@ impl ApplicationService {
         if self.restart_requested() {
             return Err(ApplicationError::SetupRestarting);
         }
-        if self.pinned_tunnel().is_some() && !matches!(change, TunnelChange::Forget { .. }) {
-            return Err(ApplicationError::IntegrationPinned(
-                "Cloudflare Tunnel credentials",
-            ));
-        }
         self.store
             .require_global(author.actor, GlobalPermission::SettingsManage)
             .await?;
@@ -281,6 +276,13 @@ impl ApplicationService {
                 .as_ref()
                 .is_some_and(|s| s.id.to_string().eq_ignore_ascii_case(id))
         };
+        if self.pinned_tunnel().is_some()
+            && !matches!(&change, TunnelChange::Forget { id } if matches(id))
+        {
+            return Err(ApplicationError::IntegrationPinned(
+                "Cloudflare Tunnel credentials",
+            ));
+        }
         let remove = matches!(change, TunnelChange::Delete { .. });
         if let TunnelChange::Delete { id } | TunnelChange::Forget { id } = &change
             && matches(id)

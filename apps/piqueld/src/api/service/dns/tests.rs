@@ -200,6 +200,9 @@ async fn an_overridden_tunnel_is_forgotten_beneath_the_pin() {
         TunnelChange::Delete { id: id.clone() },
         TunnelChange::Connect { id: id.clone() },
         TunnelChange::Ports { id: id.clone() },
+        TunnelChange::Forget {
+            id: pinned.id.to_string(),
+        },
     ] {
         assert!(matches!(
             service.change_tunnel(Daemon.into(), change).await,
