@@ -57,14 +57,15 @@ recompiles only the crates it touches and those above them:
 
 | Crate | Modules | Depends on |
 | --- | --- | --- |
-| `piqueld-config` (`crates/piqueld-config`) | `config` (the crate root), `dns`, `directories`, `runtime_dir`, `tailscale`, `unix_http` | `piqueld-core` |
+| `piqueld-config` (`crates/piqueld-config`) | `config` (the crate root), `dns`, `directories`, `runtime_dir`, `tailscale`, `unix_http`, `unix_socket` | `piqueld-core` |
 | `piqueld-store` (`crates/piqueld-store`) | `store` (the crate root), `secrets`, and the migrations | `piqueld-core` |
 | `piqueld-docker` (`crates/piqueld-docker`) | `docker` (the crate root), `command`, and the embedded health probe | `piqueld-core`, `piqueld-probe` |
 | `piqueld` (`apps/piqueld`) | every other module, the binary, and the embedded dashboard | all of the above |
 
 `piqueld-config` holds the configuration file, the DNS provider accounts it
 configures, which are also their API clients, and the private state and
-runtime directories. `unix_http` sends HTTP through a socket file: the
+runtime directories. `unix_socket` reaches a socket in a directory whose path
+is too long for a socket address, and `unix_http` sends HTTP through one: the
 daemon's ingress uses it for Caddy's admin API, and `tailscale` for
 `tailscaled`'s `LocalAPI`. The dashboard node and the apps node use this
 client to read status, peer identities and certificates. The daemon runs

@@ -22,6 +22,7 @@ pub use error::{ControlError, IngressError};
 use futures_util::{StreamExt, stream};
 pub use gateway::UnmetRequirement;
 use piqueld_config::dns::Dns;
+use piqueld_config::unix_socket::UnixSocket;
 use piqueld_config::{DnsConfig, PrivateIngressConfig, TailnetServicesConfig, TunnelConfig};
 use piqueld_core::{
     EnvironmentId, InstanceId,
@@ -516,8 +517,9 @@ impl Ingress {
                 name: name.to_owned(),
                 source,
             })?;
+        let socket = UnixSocket::at(&path);
         let previous = rustix::process::umask(rustix::fs::Mode::RWXG | rustix::fs::Mode::RWXO);
-        let bound = tokio::net::UnixListener::bind(&path);
+        let bound = socket.and_then(|socket| socket.bind());
         rustix::process::umask(previous);
         let listener = bound.map_err(|source| ControlError::Bind {
             name: name.to_owned(),
