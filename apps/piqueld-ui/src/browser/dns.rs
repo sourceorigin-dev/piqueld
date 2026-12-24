@@ -234,7 +234,7 @@ impl Card {
                         }
                     }}
                 </td>
-                <td>{records(account.manage_records)}</td>
+                <td>{(!overridden).then(|| records(account.manage_records))}</td>
                 <td class="actions">
                     <Show when={move || self.changeable.get()}>
                         <span class="btn-group btn-group-end">
