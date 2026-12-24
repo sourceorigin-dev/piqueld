@@ -676,7 +676,9 @@ impl ApplicationService {
     async fn github_checks(&self) -> [SystemCheck; 2] {
         let asked = async {
             let answer = self.github_answer(&self.github().await?).await;
-            Ok::<_, ApplicationError>((self.github().await?, answer))
+            let status = self.github().await?;
+            let answer = answer.filter(|_| status.app.is_some());
+            Ok::<_, ApplicationError>((status, answer))
         };
         let (status, answer) = match asked.await {
             Ok(asked) => asked,

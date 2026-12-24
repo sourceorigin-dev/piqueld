@@ -2611,13 +2611,12 @@ export interface paths {
          * Turns the GitHub App's push delivery on.
          * @description Points the app's webhook on GitHub at the webhook hostname, with a new
          *     secret piqueld stores, keeping the app and its installations; run it
-         *     again after the hostname changes. `activate` says whether the webhook
-         *     must still be made **Active** and subscribed to **Push** in the app's
-         *     settings on GitHub, which GitHub's API can't do. Fails with 404 without
-         *     an app, 409 `integration_pinned` while the configuration file sets it,
-         *     409 `github_webhook_hostname_missing` without a webhook hostname,
-         *     409 `setup_restarting` while a restart applies a changed hostname, and
-         *     502 `github_refused` or `github_unavailable`, which change nothing.
+         *     again after the hostname changes, or after 502 `github_unavailable`, when
+         *     GitHub may have changed already. `activate` says whether the webhook must
+         *     still be made **Active** and subscribed to **Push** on GitHub, which its
+         *     API can't do. Fails with 404 without an app, 502 `github_refused`, which
+         *     changes nothing, or 409: `integration_pinned` while the file sets the app,
+         *     `github_webhook_hostname_missing`, or `setup_restarting` while restarting.
          */
         put: operations["enableGithubWebhook"];
         post?: never;

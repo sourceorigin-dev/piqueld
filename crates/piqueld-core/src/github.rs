@@ -5,6 +5,7 @@ use crate::api::{
     CheckAction, CheckState, PublicTraffic, SettingSource, SystemCheck, SystemCheckId,
 };
 use crate::names::validated_string;
+use crate::observability::UtcTime;
 use serde::{Deserialize, Serialize};
 use std::num::NonZeroU16;
 use utoipa::ToSchema;
@@ -425,6 +426,15 @@ impl GithubCheck {
     #[must_use]
     pub fn webhook_matches(&self, status: &GithubStatus) -> bool {
         status.webhook_url.is_some() && self.webhook_url == status.webhook_url
+    }
+
+    /// Leaves out the latest delivery when GitHub made it up to `until_ms`,
+    /// in Unix milliseconds, or in the same second when GitHub gives no finer
+    /// time.
+    pub fn forget_delivery_until(&mut self, until_ms: i64) {
+        let until = UtcTime(until_ms).rfc3339();
+        self.latest_delivery
+            .take_if(|delivery| delivery.delivered_at.trim_end_matches('Z') <= until.as_str());
     }
 
     /// GitHub's latest delivery, when `status`'s app receives pushes and its

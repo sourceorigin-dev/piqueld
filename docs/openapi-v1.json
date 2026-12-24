@@ -39946,7 +39946,7 @@
         "x-piqueld-access": "settings:manage"
       },
       "put": {
-        "description": "Points the app's webhook on GitHub at the webhook hostname, with a new\nsecret piqueld stores, keeping the app and its installations; run it\nagain after the hostname changes. `activate` says whether the webhook\nmust still be made **Active** and subscribed to **Push** in the app's\nsettings on GitHub, which GitHub's API can't do. Fails with 404 without\nan app, 409 `integration_pinned` while the configuration file sets it,\n409 `github_webhook_hostname_missing` without a webhook hostname,\n409 `setup_restarting` while a restart applies a changed hostname, and\n502 `github_refused` or `github_unavailable`, which change nothing.",
+        "description": "Points the app's webhook on GitHub at the webhook hostname, with a new\nsecret piqueld stores, keeping the app and its installations; run it\nagain after the hostname changes, or after 502 `github_unavailable`, when\nGitHub may have changed already. `activate` says whether the webhook must\nstill be made **Active** and subscribed to **Push** on GitHub, which its\nAPI can't do. Fails with 404 without an app, 502 `github_refused`, which\nchanges nothing, or 409: `integration_pinned` while the file sets the app,\n`github_webhook_hostname_missing`, or `setup_restarting` while restarting.",
         "operationId": "enableGithubWebhook",
         "responses": {
           "200": {

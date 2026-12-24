@@ -8,7 +8,6 @@ use piqueld_core::github::{
     GithubApp, GithubAppCode, GithubAppForm, GithubAppMode, GithubAppStart, GithubCheck,
     GithubStatus, GithubWebhookChange,
 };
-use piqueld_core::observability::UtcTime;
 use piqueld_store::{GithubAppKey, StoreError};
 use std::sync::atomic::Ordering;
 
@@ -21,6 +20,21 @@ pub(super) struct GithubObservation {
     pub(super) at_ms: i64,
     /// Its answer.
     pub(super) answer: GithubAnswer,
+}
+
+impl GithubObservation {
+    /// The answer for the installation checks. When piqueld accepted a
+    /// delivery since it asked, at `accepted_ms` in Unix milliseconds, it
+    /// leaves out one GitHub made before that.
+    fn answer(&self, accepted_ms: i64) -> GithubAnswer {
+        let mut answer = self.answer.clone();
+        if let GithubAnswer::Checked(check) = &mut answer
+            && accepted_ms >= self.at_ms
+        {
+            check.forget_delivery_until(accepted_ms);
+        }
+        answer
+    }
 }
 
 /// Whether GitHub confirmed the connected app.
@@ -175,8 +189,8 @@ impl ApplicationService {
 
     /// GitHub's answer about the app in `status`, for the installation
     /// checks: the last one if piqueld asked under a minute ago and since the
-    /// app last changed, without its delivery once piqueld accepted a newer
-    /// one, else a new one. Concurrent callers share it. Returns within
+    /// app last changed, else a new one, without its delivery once piqueld
+    /// accepted a newer one. Concurrent callers share it. Returns within
     /// [`CHECK_TIMEOUT`]. `None` without an app.
     pub(super) async fn github_answer(&self, status: &GithubStatus) -> Option<GithubAnswer> {
         status.app.as_ref()?;
@@ -187,25 +201,18 @@ impl ApplicationService {
             return Some(late());
         };
         let at_ms = piqueld_store::now_ms();
-        if let Some(last) = observed.as_mut()
+        let accepted_ms = || self.github_delivery_ms.load(Ordering::Relaxed);
+        if let Some(last) = observed.as_ref()
             && (last.at_ms..last.at_ms + ANSWER_LIFETIME_MS).contains(&at_ms)
             && last.at_ms > self.github_changed_ms.load(Ordering::Relaxed)
         {
-            if let GithubAnswer::Checked(check) = &mut last.answer
-                && self.github_delivery_ms.load(Ordering::Relaxed) >= last.at_ms
-            {
-                check.latest_delivery = None;
-            }
-            return Some(last.answer.clone());
+            return Some(last.answer(accepted_ms()));
         }
         let answer = tokio::time::timeout_at(deadline, self.ask_github())
             .await
             .map_or_else(|_| late(), |result| GithubAnswer::from(&result));
-        *observed = Some(GithubObservation {
-            at_ms,
-            answer: answer.clone(),
-        });
-        Some(answer)
+        let asked = observed.insert(GithubObservation { at_ms, answer });
+        Some(asked.answer(accepted_ms()))
     }
 
     /// Asks GitHub about the connected app, leaving out a delivery it made
@@ -222,10 +229,7 @@ impl ApplicationService {
                 piqueld_store::now_ms(),
             );
         }
-        let changed = UtcTime(self.github_changed_ms.load(Ordering::Relaxed)).rfc3339();
-        check.latest_delivery = check
-            .latest_delivery
-            .filter(|delivery| delivery.delivered_at.trim_end_matches('Z') > changed.as_str());
+        check.forget_delivery_until(self.github_changed_ms.load(Ordering::Relaxed));
         Ok(check)
     }
 
