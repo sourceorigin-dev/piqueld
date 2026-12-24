@@ -20,7 +20,7 @@ use std::{os::unix::fs::MetadataExt, path::PathBuf, time::Duration};
 /// Longest a check that talks to the network or Docker may take.
 pub(super) const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Where a failing gateway's cause is.
+/// The next step of a check that a failing gateway degrades.
 const GATEWAY_DETAILS: &str =
     "The ingress status on the Daemon status page and the daemon logs have details.";
 
