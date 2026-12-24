@@ -46,7 +46,7 @@ async fn accounts_keep_their_credentials_until_replaced() {
         [changed]
     );
     let stored = store
-        .dns_provider_credentials()
+        .dns_provider_credentials(|_| true)
         .await
         .expect("the store decrypts them");
     let [
@@ -66,7 +66,7 @@ async fn accounts_keep_their_credentials_until_replaced() {
         .expect("the credentials are replaced");
     assert!(replaced.manage_records);
     let stored = store
-        .dns_provider_credentials()
+        .dns_provider_credentials(|_| true)
         .await
         .expect("the store decrypts them");
     assert_eq!(

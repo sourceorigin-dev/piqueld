@@ -118,13 +118,17 @@ impl Store {
         rows.into_iter().map(AccountRow::decode).collect()
     }
 
-    /// Every stored account with its credentials, by name, for the daemon
-    /// to connect with.
+    /// The stored accounts whose name `used` accepts, with their
+    /// credentials, by name, for the daemon to connect with. The others
+    /// aren't decrypted.
     ///
     /// # Errors
     /// Returns secret storage errors, such as a lost master key, or
     /// storage errors.
-    pub async fn dns_provider_credentials(&self) -> Result<Vec<StoredDnsProvider>, StoreError> {
+    pub async fn dns_provider_credentials(
+        &self,
+        used: impl Fn(&DnsProviderName) -> bool,
+    ) -> Result<Vec<StoredDnsProvider>, StoreError> {
         let rows = sqlx::query!(
             "SELECT id AS \"id!\",name,manage_records,nonce,ciphertext
             FROM dns_providers ORDER BY name"
@@ -132,19 +136,22 @@ impl Store {
         .fetch_all(&self.pool)
         .await
         .map_err(StoreError::database)?;
-        rows.into_iter()
-            .map(|row| {
+        let mut accounts = Vec::new();
+        for row in rows {
+            let name = DnsProviderName::parse(row.name).map_err(StoreError::corrupt)?;
+            if used(&name) {
                 let envelope = Envelope {
                     nonce: row.nonce,
                     ciphertext: row.ciphertext,
                 };
-                Ok(StoredDnsProvider {
-                    name: DnsProviderName::parse(row.name).map_err(StoreError::corrupt)?,
+                accounts.push(StoredDnsProvider {
+                    name,
                     credentials: Credentials::decrypt(self, &row.id, &envelope)?,
                     manage_records: row.manage_records != 0,
-                })
-            })
-            .collect()
+                });
+            }
+        }
+        Ok(accounts)
     }
 
     /// Creates or changes the account `name`, which the author's actor

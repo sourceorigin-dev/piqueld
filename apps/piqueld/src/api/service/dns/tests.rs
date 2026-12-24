@@ -138,6 +138,7 @@ async fn a_named_file_provider_overrides_the_stored_account() {
         refused,
         Err(ApplicationError::IntegrationPinned(_))
     ));
+    std::fs::write(directory.path().join("secrets.key"), [42; 32]).expect("lose the key");
     (service.delete_dns_provider(Daemon, &name("main")).await)
         .expect("the overridden account is deleted");
     assert_eq!(ingress.dns_status().await.providers, used);
@@ -146,7 +147,6 @@ async fn a_named_file_provider_overrides_the_stored_account() {
         Err(ApplicationError::IntegrationPinned(_))
     ));
 
-    std::fs::write(directory.path().join("secrets.key"), [42; 32]).expect("lose the key");
     assert_eq!(lookup("main").await.expect("it needs no key"), main);
     (lookup("other").await).expect_err("the stored account needs the lost key");
 }

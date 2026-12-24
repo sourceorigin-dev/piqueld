@@ -341,8 +341,8 @@ logical_name!(
     "destination names"
 );
 logical_name!(
-    /// Unique name of a DNS provider account stored in the database, such
-    /// as `cloudflare`.
+    /// Unique name of a DNS provider, stored in the database or set in the
+    /// configuration file, such as `cloudflare`.
     DnsProviderName,
     DnsProviderNameError,
     "DNS provider names"

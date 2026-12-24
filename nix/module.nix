@@ -177,14 +177,11 @@ let
 in
 {
   imports = [
-    (lib.mkRemovedOptionModule
-      [
-        "services"
-        "piqueld"
-        "notificationDestinationsFile"
-      ]
-      "Use services.piqueld.settings.notifications.destinations, `piquelctl notification` or the dashboard."
-    )
+    (lib.mkRemovedOptionModule [
+      "services"
+      "piqueld"
+      "notificationDestinationsFile"
+    ] "Use services.piqueld.settings.notifications.destinations, `piquelctl notification` or the dashboard.")
     (lib.mkRenamedOptionModule
       [
         "services"

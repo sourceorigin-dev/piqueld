@@ -4630,7 +4630,7 @@
         "type": "string"
       },
       "DnsProviderName": {
-        "description": "Unique name of a DNS provider account stored in the database, such\nas `cloudflare`.",
+        "description": "Unique name of a DNS provider, stored in the database or set in the\nconfiguration file, such as `cloudflare`.",
         "type": "string"
       },
       "DnsProviderRequest": {

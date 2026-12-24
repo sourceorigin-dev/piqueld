@@ -29,10 +29,8 @@ pub(super) fn DnsProviders() -> impl IntoView {
         opened: RwSignal::new(false),
         changeable: Signal::derive(move || manage.get() && matches!(data.get(), Some(Ok(_)))),
         names: Signal::derive(move || match data.get() {
-            Some(Ok(providers)) => providers
-                .accounts
-                .into_iter()
-                .map(|account| account.name)
+            Some(Ok(providers)) => (providers.active_accounts())
+                .map(|account| account.name.clone())
                 .collect(),
             _ => Vec::new(),
         }),
@@ -113,7 +111,7 @@ struct Card {
     opened: RwSignal<bool>,
     /// Whether accounts have loaded and the viewer can manage them.
     changeable: Signal<bool>,
-    /// The names of the stored accounts, so adding one can't silently
+    /// The names of the stored accounts in use, so adding one can't silently
     /// replace an existing account.
     names: Signal<Vec<DnsProviderName>>,
 }

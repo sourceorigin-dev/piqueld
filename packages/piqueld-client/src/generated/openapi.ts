@@ -6123,8 +6123,8 @@ export interface components {
          */
         DnsProviderKind: "cloudflare" | "ovh";
         /**
-         * @description Unique name of a DNS provider account stored in the database, such
-         *     as `cloudflare`.
+         * @description Unique name of a DNS provider, stored in the database or set in the
+         *     configuration file, such as `cloudflare`.
          */
         DnsProviderName: string;
         /** @description Creates or changes a DNS provider account stored in the database. */

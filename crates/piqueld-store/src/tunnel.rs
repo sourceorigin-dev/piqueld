@@ -2,7 +2,7 @@
 use crate::secrets::{Envelope, SecretOwner};
 use crate::{Author, SecurityEvent, Store, StoreError};
 use piqueld_core::access::{GlobalPermission, Permission};
-use piqueld_core::api::TunnelOwner;
+use piqueld_core::api::{TunnelOwner, TunnelSource};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -21,6 +21,18 @@ pub struct StoredTunnel {
     pub selected: bool,
     /// Recovery removed the connector and left the selected route mode intact.
     pub credentials_missing: bool,
+}
+
+impl StoredTunnel {
+    /// Whether the connector still has its credentials.
+    #[must_use]
+    pub const fn source(&self) -> TunnelSource {
+        if self.credentials_missing {
+            TunnelSource::Missing
+        } else {
+            TunnelSource::Stored
+        }
+    }
 }
 
 /// A change to the stored tunnel.

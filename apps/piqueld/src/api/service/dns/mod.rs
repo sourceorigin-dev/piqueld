@@ -32,10 +32,9 @@ impl ApplicationService {
     /// The stored accounts in use, with their credentials: those whose name
     /// the file doesn't pin.
     pub(super) async fn active_dns_accounts(&self) -> Result<Vec<DnsProviderConfig>, StoreError> {
-        let stored = self.store.dns_provider_credentials().await?;
-        Ok(stored
-            .into_iter()
-            .filter(|stored| self.pinned_dns_provider(&stored.name).is_none())
+        let used = |name: &DnsProviderName| self.pinned_dns_provider(name).is_none();
+        let stored = self.store.dns_provider_credentials(used).await?;
+        Ok((stored.into_iter())
             .map(|stored| DnsProviderConfig {
                 provider: stored.credentials.into(),
                 manage_records: stored.manage_records,
@@ -129,12 +128,14 @@ impl ApplicationService {
     ) -> Result<(), ApplicationError> {
         let _applying = self.addresses_applying.lock().await;
         self.check_dashboard_dns(name, None).await?;
-        match self.store.delete_dns_provider(author, name).await {
-            Err(StoreError::NotFound) if self.pinned_dns_provider(name).is_some() => {
-                return Err(ApplicationError::IntegrationPinned(PINNED));
-            }
-            deleted => deleted?,
+        let deleted = self.store.delete_dns_provider(author, name).await;
+        if self.pinned_dns_provider(name).is_some() {
+            return match deleted {
+                Err(StoreError::NotFound) => Err(ApplicationError::IntegrationPinned(PINNED)),
+                deleted => Ok(deleted?),
+            };
         }
+        deleted?;
         self.apply_dns_providers(None).await
     }
 

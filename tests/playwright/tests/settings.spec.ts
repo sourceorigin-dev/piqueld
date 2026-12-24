@@ -202,6 +202,7 @@ test('Connect tunnel offers file and stored providers, hiding the previous accou
     file: [
       { kind: 'cloudflare', manage_records: false },
       { name: 'alpha', kind: 'cloudflare', manage_records: true },
+      { name: 'filed', kind: 'cloudflare', manage_records: true },
     ],
     accounts: ['alpha', 'beta'].map(name => ({ name, kind: 'cloudflare', manage_records: true, created_at_ms: 0, updated_at_ms: 0 })),
   } } }));
@@ -223,7 +224,7 @@ test('Connect tunnel offers file and stored providers, hiding the previous accou
   const create = dialog.getByRole('button', { name: 'Create and connect tunnel' });
   await expect(create).toBeEnabled();
   const provider = dialog.getByRole('combobox', { name: 'Cloudflare DNS provider' });
-  await expect(provider.getByRole('option')).toHaveText(['alpha', 'beta']);
+  await expect(provider.getByRole('option')).toHaveText(['alpha', 'filed', 'beta']);
   await provider.selectOption('beta');
   await expect(create).toHaveCount(0);
   failLookup();

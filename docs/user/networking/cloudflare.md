@@ -221,8 +221,8 @@ in Cloudflare.
 ### Pin a tunnel in the configuration file
 
 An enabled `[ingress.tunnel]` with a credentials file overrides any stored
-tunnel and prevents changes from the API. Use this method for a declarative
-installation. Removing the override and restarting restores the stored
+tunnel. While it does, the API can only forget the stored one. Use this method
+for a declarative installation. Removing the override and restarting restores the stored
 selection.
 
 The stored tunnel stays saved while the file overrides it. Settings and
@@ -230,7 +230,7 @@ The stored tunnel stays saved while the file overrides it. Settings and
 **Forget saved tunnel**, or run `piquelctl tunnel forget <id>`. The configured
 tunnel keeps running, and the forgotten one stays in Cloudflare. If you later
 remove the override with no saved tunnel, public routes use ports 80 and 443
-unless you [turn public traffic off](#leave-the-tunnel) first. To delete the
+unless you [pause public routes](#leave-the-tunnel) first. To delete the
 saved tunnel at Cloudflare too, remove the override first, or delete it in
 Cloudflare's dashboard.
 
@@ -329,7 +329,12 @@ once piqueld reached it through the tunnel over trusted HTTPS.
 To pause public routes, use `piquelctl settings set ingress.public false`.
 This stops public routes, keeps private routes running, and keeps the
 tunnel. To resume,
-use `piquelctl tunnel connect <id>` with the ID from `piquelctl tunnel status`.
+use `piquelctl tunnel connect <id>` with the ID from `piquelctl tunnel status`,
+or `piquelctl settings set ingress.public true` for a file-pinned tunnel.
+
+If the configuration file [sets public traffic](../operations/settings.md#serve-deployed-routes),
+as `enabled = true` under `[ingress]` does, piqueld refuses these commands.
+Change it in the file and restart instead.
 
 To serve public routes on ports 80 and 443 again:
 

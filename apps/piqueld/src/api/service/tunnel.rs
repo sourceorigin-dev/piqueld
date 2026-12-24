@@ -41,7 +41,7 @@ impl ApplicationService {
         let (id, owner, selected, source) = if let Some(file) = pinned {
             (file.id, None, true, TunnelSource::Configured)
         } else if let Some(saved) = self.store.tunnel().await? {
-            let source = Self::stored_source(&saved);
+            let source = saved.source();
             (saved.id, saved.owner, saved.selected, source)
         } else {
             return Ok(None);
@@ -74,22 +74,13 @@ impl ApplicationService {
         }))
     }
 
-    /// Whether a stored connector still has its credentials.
-    const fn stored_source(saved: &StoredTunnel) -> TunnelSource {
-        if saved.credentials_missing {
-            TunnelSource::Missing
-        } else {
-            TunnelSource::Stored
-        }
-    }
-
     /// The stored connector the file pin overrides, if both exist.
     async fn overridden_tunnel(&self) -> Result<Option<TunnelStatus>, StoreError> {
         if self.pinned_tunnel().is_none() {
             return Ok(None);
         }
         Ok(self.store.tunnel().await?.map(|saved| TunnelStatus {
-            source: Self::stored_source(&saved),
+            source: saved.source(),
             id: saved.id.to_string(),
             owner: saved.owner,
             selected: saved.selected,
