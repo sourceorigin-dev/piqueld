@@ -347,7 +347,7 @@ impl Card {
                 <div class="btn-group">
                     <button class="btn btn-sm" type="button" disabled={move || self.outcome.busy.get()} on:click={move |_| {
                         let id = id.clone();
-                        confirm("Forget saved tunnel", format!("Remove credentials for {id} from piqueld? It stays in Cloudflare, and the configured tunnel keeps running. If the configuration file later stops setting a tunnel, public routes use ports 80 and 443."), move || self.change(TunnelChange::Forget { id }));
+                        confirm("Forget saved tunnel", format!("Remove credentials for {id} from piqueld? It stays in Cloudflare, and the configured tunnel is unchanged. If the configuration file later stops setting a tunnel, public routes use ports 80 and 443 while public traffic is on."), move || self.change(TunnelChange::Forget { id }));
                     }}>"Forget saved tunnel"</button>
                 </div>
             })}
