@@ -204,9 +204,9 @@ setting to change when it doesn't. If none of your DNS providers covers
 the dashboard hostname, you can add another during setup.
 
 **Private routes** is `pending` while the gateway and the apps node start, or
-wait for you to approve the node. Once they have been down for a minute for
-any other reason, the step is `blocked` with the cause. piqueld keeps
-retrying: fix the cause, then run `setup resume` again.
+wait for you to log the node in or approve it. Once they have been down for a
+minute for any other reason, the step is `blocked` with the cause. piqueld
+keeps retrying: fix the cause, then run `setup resume` again.
 
 To stop instead of waiting, add `--no-wait`. Continue later with the same
 address:

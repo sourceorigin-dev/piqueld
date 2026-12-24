@@ -1219,8 +1219,8 @@ mod tests {
     }
 
     /// The checks repeat what the GitHub card's check just found without
-    /// asking GitHub again, until the answer is a minute old or the app
-    /// changes.
+    /// asking GitHub again, even after a delivery, until the answer is a
+    /// minute old or the app changes.
     #[tokio::test]
     async fn the_github_check_reuses_a_recent_answer() {
         let directory = tempfile::tempdir().expect("the temp dir is created");
@@ -1243,6 +1243,7 @@ mod tests {
                 ..GithubCheck::default()
             });
             drop(observed);
+            service.note_github_delivery(piqueld_store::now_ms());
             let [check, _] = service.github_checks().await;
             assert_eq!(check.state, Some(state), "{age_ms}: {check:?}");
         }

@@ -156,8 +156,9 @@ impl ApplicationService {
 
     /// GitHub's answer about the app in `status`, for the installation
     /// checks: the last one if piqueld asked under a minute ago and since the
-    /// last delivery and change of the app, else a new one. Concurrent callers
-    /// share it. Returns within [`CHECK_TIMEOUT`]. `None` without an app.
+    /// app last changed, without its delivery once piqueld accepted a newer
+    /// one, else a new one. Concurrent callers share it. Returns within
+    /// [`CHECK_TIMEOUT`]. `None` without an app.
     pub(super) async fn github_answer(&self, status: &GithubStatus) -> Option<GithubAnswer> {
         status.app.as_ref()?;
         let late = || GithubAnswer::Unverified("GitHub did not answer in time".to_owned());
@@ -167,12 +168,15 @@ impl ApplicationService {
             return Some(late());
         };
         let at_ms = piqueld_store::now_ms();
-        let known_ms = (self.github_delivery_ms.load(Ordering::Relaxed))
-            .max(self.github_changed_ms.load(Ordering::Relaxed));
-        if let Some(last) = observed.as_ref()
+        if let Some(last) = observed.as_mut()
             && (last.at_ms..last.at_ms + ANSWER_LIFETIME_MS).contains(&at_ms)
-            && last.at_ms > known_ms
+            && last.at_ms > self.github_changed_ms.load(Ordering::Relaxed)
         {
+            if let GithubAnswer::Checked(check) = &mut last.answer
+                && self.github_delivery_ms.load(Ordering::Relaxed) >= last.at_ms
+            {
+                check.latest_delivery = None;
+            }
             return Some(last.answer.clone());
         }
         let answer = tokio::time::timeout_at(deadline, self.ask_github())
