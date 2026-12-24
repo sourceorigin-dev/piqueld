@@ -102,11 +102,14 @@ impl Node {
     }
 
     /// Notes the private listener's `status` after a gateway pass. A login
-    /// waits for a person unless the node has a static auth key.
+    /// waits for a person once it has a link, unless the node has a static
+    /// auth key.
     pub(super) fn observe(&self, status: &PrivateIngressStatus) {
         let mut down_since = self.down_since.lock();
         let awaits_person = match BackendState::from(status.state.clone()) {
-            BackendState::NeedsLogin => !self.has_static_auth_key(),
+            BackendState::NeedsLogin => {
+                !self.has_static_auth_key() && self.login_url.lock().is_some()
+            }
             state => state == BackendState::NeedsMachineAuth,
         };
         if !status.enabled || status.healthy || awaits_person {
@@ -357,6 +360,9 @@ impl Ingress {
             {
                 "Tailscale hasn't accepted the apps node's key in `[ingress.private] auth_key_file`"
                     .into()
+            } else if status.backend_state == BackendState::NeedsLogin && status.auth_url.is_empty()
+            {
+                "The apps node waits for a login link from Tailscale".into()
             } else if status.backend_state == BackendState::NeedsLogin {
                 "The apps node needs login: open Settings → Connections → Tailscale".into()
             } else if status.backend_state == BackendState::NeedsMachineAuth {

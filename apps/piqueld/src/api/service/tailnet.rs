@@ -193,8 +193,11 @@ impl ApplicationService {
             && (services.status.as_ref()).is_some_and(|status| status.healthy)
         {
             AppsLogin::Minted
-        } else {
+        } else if (self.ingress.as_ref()).is_some_and(|ingress| ingress.apps_login_url().is_some())
+        {
             AppsLogin::Interactive
+        } else {
+            AppsLogin::Unlinked
         }
     }
 
@@ -234,6 +237,7 @@ impl ApplicationService {
                     "piqueld logs the apps node in with the key in `[ingress.private] auth_key_file`",
                     None,
                 ),
+                AppsLogin::Unlinked => capability(CheckState::Pending, &apps.message, None),
                 AppsLogin::Interactive => capability(
                     CheckState::Blocked,
                     "The apps node waits for a Tailscale login",
@@ -569,4 +573,6 @@ enum AppsLogin {
     StaticKey,
     /// Through its login link.
     Interactive,
+    /// Through a login link Tailscale hasn't given yet.
+    Unlinked,
 }

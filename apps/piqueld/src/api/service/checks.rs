@@ -686,7 +686,7 @@ impl ApplicationService {
             .next_step(if status.source == SettingSource::Configured {
                 "Check that GitHub still has the app, and that `[github.app]` in the configuration file matches it, then restart piqueld."
             } else {
-                "Check that GitHub still has the app. If it doesn't, disconnect it and connect another with `piquelctl github connect`."
+                "Check the app on GitHub. If it is gone or its key was revoked, disconnect it and connect another with `piquelctl github connect`."
             })
             .action(again),
             Some(GithubAnswer::Unreadable(reason)) => SystemCheck::new(

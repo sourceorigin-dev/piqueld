@@ -204,8 +204,9 @@ async fn an_unhealthy_apps_node_alone_makes_ingress_unavailable() {
     assert_eq!(health.error_code.as_deref(), Some("ingress_unavailable"));
 }
 
-/// The private listener fails once it has been down for a minute; an answer
-/// that a person must log the node in starts over.
+/// The private listener fails once it has been down for a minute, also while
+/// it needs a login nobody has a link for; one that waits for a person's
+/// approval starts over.
 #[tokio::test(start_paused = true)]
 async fn the_private_listener_fails_only_after_the_start_grace() {
     let node = node::Node::new(&private_config(), Path::new("/nonexistent"));
@@ -220,15 +221,8 @@ async fn the_private_listener_fails_only_after_the_start_grace() {
     assert!(!node.failed());
     tokio::time::advance(Duration::from_secs(1)).await;
     assert!(node.failed());
-    node.observe(&status("NeedsLogin"));
-    node.observe(&status("Starting"));
+    node.observe(&status("NeedsMachineAuth"));
     assert!(!node.failed());
-
-    let keyed = PrivateIngressConfig {
-        auth_key: Some("refused".to_owned().into()),
-        ..private_config()
-    };
-    let node = node::Node::new(&keyed, Path::new("/nonexistent"));
     node.observe(&status("NeedsLogin"));
     tokio::time::advance(Duration::from_mins(1)).await;
     assert!(node.failed());

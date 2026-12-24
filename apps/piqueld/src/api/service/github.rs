@@ -50,7 +50,7 @@ impl From<&Result<GithubCheck, ApplicationError>> for GithubAnswer {
 
 impl ApplicationService {
     /// The daemon's GitHub connection: the app, where GitHub delivers its
-    /// pushes, and when piqueld last accepted one.
+    /// pushes, and when piqueld last accepted one for it.
     ///
     /// # Errors
     /// Returns a storage error.
@@ -60,11 +60,14 @@ impl ApplicationService {
         let changed_ms = self.github_changed_ms.load(Ordering::Relaxed);
         let saved = self.store.github_app().await?;
         let stored = saved.is_some();
+        let app = self.sources.github().configured_app().or(saved);
+        let receives = app.as_ref().is_some_and(|app| app.webhook);
         Ok(GithubStatus {
-            app: self.sources.github().configured_app().or(saved),
+            app,
             webhook_url: addresses.webhook_url(),
             public_traffic: Some(addresses.public_traffic),
-            last_delivery_ms: (last_delivery_ms > changed_ms).then_some(last_delivery_ms),
+            last_delivery_ms: (receives && last_delivery_ms > changed_ms)
+                .then_some(last_delivery_ms),
             source: self.github_app.source(stored),
             overrides_stored: self.github_app.is_pinned() && stored,
         })
