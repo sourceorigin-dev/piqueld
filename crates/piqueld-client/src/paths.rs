@@ -894,6 +894,12 @@ pub fn retry_notification_delivery(id: &str) -> String {
     )
 }
 
+/// `POST /api/v1/system/addresses/dashboard/rollback`
+#[must_use]
+pub fn roll_back_dashboard_move() -> String {
+    String::from("/api/v1/system/addresses/dashboard/rollback")
+}
+
 /// `POST /api/v1/system/updates/rollback`
 #[must_use]
 pub fn rollback_update() -> String {

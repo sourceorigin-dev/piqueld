@@ -13094,7 +13094,9 @@ impl Client {
     /*Reports the addresses piqueld serves itself at: the dashboard's origin,
     the public MCP hostname and the webhook hostname, each with where it
     comes from, and how public traffic reaches piqueld now. `configured`
-    means the configuration file sets it, so the API can't change it
+    means the configuration file sets it, so the API can't change it.
+    `dashboard_move` is a move no administrator has finished yet by signing in
+    at the new address
 
     Sends a `GET` request to `/api/v1/system/addresses`
 
@@ -13138,6 +13140,10 @@ impl Client {
     }
     /*Moves the dashboard to another address on this host, the tailnet or the
     private gateway, never a public one, and restarts piqueld there
+
+    The move stays pending until an administrator signs in with a passkey at
+    the new address; until then `rollBackDashboardMove` undoes it, and piqueld
+    does so itself when it can't start there.
 
     Returns a one-time enrollment link that adds a passkey to the caller's
     account at the new address. Needs an account with a passkey sign-in
@@ -13208,7 +13214,7 @@ impl Client {
     Fails like moving it: 409 `integration_pinned` while the configuration
     file sets the dashboard's address, `setup_pending` before the first
     account exists, `dashboard_move_unavailable` when the dashboard is
-    already there, `setup_address_not_ready`
+    already there or another move is pending, `setup_address_not_ready`
     when nothing serves the address yet, and `hostname_conflict`.
 
     Sends a `POST` request to `/api/v1/system/addresses/dashboard/check`
@@ -13260,6 +13266,68 @@ impl Client {
                 crate::client::decode_response(response).await?,
             )),
             415u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            503u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /*Rolls back the pending dashboard move: restores the address the dashboard
+    had, and restarts piqueld there
+
+    Public, but only over the Unix socket and only to the host operator
+    sending no credential, like `authRecoverAdmin`; anyone else gets 404. It
+    revokes the move's enrollment link and leaves the other addresses alone.
+    While the configuration file sets the dashboard's address, it only restores
+    the saved one. Fails with 409 `dashboard_move_unavailable` when no move is
+    pending, such as once an administrator signed in at the new address.
+
+    Sends a `POST` request to `/api/v1/system/addresses/dashboard/rollback`
+
+    */
+    pub async fn roll_back_dashboard_move<'a>(
+        &'a self,
+    ) -> Result<
+        ResponseValue<piqueld_core::api::Envelope<piqueld_core::api::DashboardRollback>>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
+        let url = format!(
+            "{}/api/v1/system/addresses/dashboard/rollback",
+            self.baseurl,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "roll_back_dashboard_move",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            404u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            409u16 => Err(Error::ErrorResponse(
                 crate::client::decode_response(response).await?,
             )),
             503u16 => Err(Error::ErrorResponse(

@@ -1,7 +1,7 @@
 //! The addresses piqueld serves itself at: the dashboard's origin, the
 //! public MCP hostname and the webhook hostname, and changing the last two
 //! once set up.
-use super::{PublicTraffic, SettingSource};
+use super::{PendingDashboardMove, PublicTraffic, SettingSource};
 use crate::github::WEBHOOK_PATH;
 use crate::manifest::Hostname;
 use serde::{Deserialize, Serialize};
@@ -37,6 +37,10 @@ pub struct Addresses {
     /// reverse proxy of your own. `off` from older daemons.
     #[serde(default)]
     pub public_traffic: PublicTraffic,
+    /// The dashboard move waiting for an administrator to sign in at the new
+    /// address, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dashboard_move: Option<PendingDashboardMove>,
 }
 
 impl Addresses {

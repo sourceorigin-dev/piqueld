@@ -3227,6 +3227,8 @@ export interface paths {
          *     the public MCP hostname and the webhook hostname, each with where it
          *     comes from, and how public traffic reaches piqueld now. `configured`
          *     means the configuration file sets it, so the API can't change it.
+         *     `dashboard_move` is a move no administrator has finished yet by signing in
+         *     at the new address.
          */
         get: operations["addresses"];
         put?: never;
@@ -3248,7 +3250,11 @@ export interface paths {
         /**
          * Moves the dashboard to another address on this host, the tailnet or the
          *     private gateway, never a public one, and restarts piqueld there.
-         * @description Returns a one-time enrollment link that adds a passkey to the caller's
+         * @description The move stays pending until an administrator signs in with a passkey at
+         *     the new address; until then `rollBackDashboardMove` undoes it, and piqueld
+         *     does so itself when it can't start there.
+         *
+         *     Returns a one-time enrollment link that adds a passkey to the caller's
          *     account at the new address. Needs an account with a passkey sign-in
          *     within 2 minutes; the host operator can't move the dashboard. Fails like
          *     `checkDashboardMove`.
@@ -3277,10 +3283,36 @@ export interface paths {
          * @description Fails like moving it: 409 `integration_pinned` while the configuration
          *     file sets the dashboard's address, `setup_pending` before the first
          *     account exists, `dashboard_move_unavailable` when the dashboard is
-         *     already there, `setup_address_not_ready`
+         *     already there or another move is pending, `setup_address_not_ready`
          *     when nothing serves the address yet, and `hostname_conflict`.
          */
         post: operations["checkDashboardMove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/addresses/dashboard/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rolls back the pending dashboard move: restores the address the dashboard
+         *     had, and restarts piqueld there.
+         * @description Public, but only over the Unix socket and only to the host operator
+         *     sending no credential, like `authRecoverAdmin`; anyone else gets 404. It
+         *     revokes the move's enrollment link and leaves the other addresses alone.
+         *     While the configuration file sets the dashboard's address, it only restores
+         *     the saved one. Fails with 409 `dashboard_move_unavailable` when no move is
+         *     pending, such as once an administrator signed in at the new address.
+         */
+        post: operations["rollBackDashboardMove"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4503,6 +4535,7 @@ export interface components {
          *     change applies when piqueld restarts.
          */
         Addresses: {
+            dashboard_move?: components["schemas"]["PendingDashboardMove"] | (null);
             mcp_hostname?: components["schemas"]["Hostname"] | (null);
             /** @description Where it comes from. */
             mcp_hostname_source: components["schemas"]["SettingSource"];
@@ -5550,6 +5583,18 @@ export interface components {
             /** @description What the move involves. */
             plan: components["schemas"]["DashboardMovePlan"];
         };
+        /** @description A dashboard move the host operator rolled back. */
+        DashboardRollback: {
+            /** @description The origin the abandoned move went to. */
+            from: string;
+            /**
+             * @description Whether piqueld is restarting there; `false` while the configuration
+             *     file sets the dashboard's address, which it keeps.
+             */
+            restart: boolean;
+            /** @description The origin restored as the dashboard's saved address. */
+            to: string;
+        };
         /**
          * @description A backup the daemon took of its data directory before a newer build
          *     updated its database.
@@ -6313,6 +6358,7 @@ export interface components {
              *     change applies when piqueld restarts.
              */
             data: {
+                dashboard_move?: components["schemas"]["PendingDashboardMove"] | (null);
                 mcp_hostname?: components["schemas"]["Hostname"] | (null);
                 /** @description Where it comes from. */
                 mcp_hostname_source: components["schemas"]["SettingSource"];
@@ -6649,6 +6695,21 @@ export interface components {
                 enrollment_url: string;
                 /** @description What the move involves. */
                 plan: components["schemas"]["DashboardMovePlan"];
+            };
+        };
+        /** @description Successful API response envelope. */
+        Envelope_DashboardRollback: {
+            /** @description A dashboard move the host operator rolled back. */
+            data: {
+                /** @description The origin the abandoned move went to. */
+                from: string;
+                /**
+                 * @description Whether piqueld is restarting there; `false` while the configuration
+                 *     file sets the dashboard's address, which it keeps.
+                 */
+                restart: boolean;
+                /** @description The origin restored as the dashboard's saved address. */
+                to: string;
             };
         };
         /** @description Successful API response envelope. */
@@ -10509,6 +10570,21 @@ export interface components {
             name: string;
             /** @description Account identifier. */
             user_id: string;
+        };
+        /**
+         * @description A dashboard move no administrator has finished yet by signing in with a
+         *     passkey at the new address. The host operator can roll it back.
+         */
+        PendingDashboardMove: {
+            /** @description The origin the dashboard had, which a rollback restores. */
+            from: string;
+            /**
+             * Format: int64
+             * @description When it moved, in Unix milliseconds.
+             */
+            started_at_ms: number;
+            /** @description The origin it moved to, where an administrator must sign in. */
+            to: string;
         };
         /** @enum {string} */
         Permission: "admin" | "apps:read" | "apps:write" | "apps:deploy" | "apps:delete" | "previews:deploy" | "previews:delete" | "secrets:write" | "logs:read" | "apps:exec" | "events:read" | "apps:create" | "system:read" | "system:operate" | "accounts:manage" | "audit:read" | "telemetry:grant" | "notifications:manage" | "settings:manage";
@@ -29423,6 +29499,61 @@ export interface operations {
             };
             /** @description Structured, sanitized error */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    rollBackDashboardMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_DashboardRollback"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

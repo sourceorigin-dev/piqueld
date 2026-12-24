@@ -25,7 +25,8 @@ host operator (uid 0)
 - Members of the `piqueld` group aren't the host operator: they sign in with
   their own account. Over the network, nobody is.
 - With a saved login or `PIQUELD_TOKEN`, `piquelctl` acts as that account,
-  even when root runs it. `setup`, `recover-admin` and `sign-in-link`
+  even when root runs it. `setup`, `recover-admin`, `sign-in-link` and
+  [`addresses rollback`](../networking/moving-the-dashboard.md#roll-back-a-move)
   never send them, so run by root or the daemon's user they always reach the
   daemon as the host operator. `setup` only needs access to the socket.
 

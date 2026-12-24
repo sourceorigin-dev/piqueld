@@ -851,14 +851,16 @@ impl Store {
     /// the writer lock, so a concurrent deletion or replay cannot resurrect
     /// access. `verify` receives the stored credential and returns its updated
     /// form. The passkey issues the session, which is recorded as made
-    /// through `request`, naming who signed in. Returns `None` when the
-    /// passkey does not belong to `user_id`.
+    /// through `request`, naming who signed in. An administrator's sign-in
+    /// finishes a pending dashboard move to `origin`, which the assertion was
+    /// made at. Returns `None` when the passkey does not belong to `user_id`.
     ///
     /// # Errors
     /// Returns a storage error.
     pub async fn sign_in_with_passkey<E: From<StoreError>>(
         &self,
         request: Option<&AuditRequest>,
+        origin: &str,
         passkey_id: &str,
         user_id: &str,
         verify: impl FnOnce(&str) -> Result<String, E>,
@@ -871,7 +873,11 @@ impl Store {
         };
         let issuer = Issued::Passkey(passkey_id);
         session.insert(&mut tx, user_id, Some(issuer)).await?;
-        let change = format!("{} with passkey {passkey_id:?}", session.describe(None));
+        let moved = Self::finish_dashboard_move_on(&mut tx, origin, user_id).await?;
+        let change = format!(
+            "{} with passkey {passkey_id:?}{moved}",
+            session.describe(None)
+        );
         let author = Author { actor: (), request };
         author
             .commit_signed_in(tx, AuditPrincipal::account(&user), &change)
@@ -881,16 +887,18 @@ impl Store {
 
     /// Verifies a passkey assertion for the caller's own account and marks
     /// the caller's credential as proved at `authenticated_at`, while holding
-    /// the writer lock, as [`Self::sign_in_with_passkey`] does. Nothing else
-    /// changes: not the credential's expiry or grants, nor other sessions.
-    /// Returns `false` when the passkey is not the account's. API tokens and
-    /// agents are refused, as no passkey confirms them.
+    /// the writer lock, and finishes a pending dashboard move to `origin`, as
+    /// [`Self::sign_in_with_passkey`] does. Nothing else changes: not the
+    /// credential's expiry or grants, nor other sessions. Returns `false` when
+    /// the passkey is not the account's. API tokens and agents are refused, as
+    /// no passkey confirms them.
     ///
     /// # Errors
     /// Returns a revoked credential, a refusal, or storage errors.
     pub async fn confirm_with_passkey<E: From<StoreError>>(
         &self,
         author: impl Into<Author<'_, Caller<'_>>>,
+        origin: &str,
         passkey_id: &str,
         verify: impl FnOnce(&str) -> Result<String, E>,
         authenticated_at: i64,
@@ -917,8 +925,10 @@ impl Store {
         .execute(&mut *tx)
         .await
         .map_err(StoreError::database)?;
+        let moved = Self::finish_dashboard_move_on(&mut tx, origin, user_id).await?;
         let credential = caller.credential_id;
-        let change = format!("credential {credential:?} confirmed with passkey {passkey_id:?}");
+        let change =
+            format!("credential {credential:?} confirmed with passkey {passkey_id:?}{moved}");
         author
             .commit_recorded(tx, Some(&change), (None, None))
             .await?;

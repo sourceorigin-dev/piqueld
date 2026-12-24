@@ -18,6 +18,9 @@ use std::path::Path;
 use std::sync::Arc;
 use tokio::sync::oneshot;
 
+/// The dashboard's origin, which test passkeys prove their holder at.
+pub(super) const ORIGIN: &str = "https://piqueld.example";
+
 /// Parses the application manifest named `name`, with `spec`, TOML following
 /// its metadata.
 pub(super) fn template(name: &str, spec: &str) -> ValidatedTemplate {

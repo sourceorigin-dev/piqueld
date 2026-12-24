@@ -86,3 +86,27 @@ pub struct DashboardMoveStarted {
     /// new address, valid for a day. Open it once piqueld restarts.
     pub enrollment_url: String,
 }
+
+/// A dashboard move no administrator has finished yet by signing in with a
+/// passkey at the new address. The host operator can roll it back.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct PendingDashboardMove {
+    /// The origin the dashboard had, which a rollback restores.
+    pub from: String,
+    /// The origin it moved to, where an administrator must sign in.
+    pub to: String,
+    /// When it moved, in Unix milliseconds.
+    pub started_at_ms: i64,
+}
+
+/// A dashboard move the host operator rolled back.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+pub struct DashboardRollback {
+    /// The origin the abandoned move went to.
+    pub from: String,
+    /// The origin restored as the dashboard's saved address.
+    pub to: String,
+    /// Whether piqueld is restarting there; `false` while the configuration
+    /// file sets the dashboard's address, which it keeps.
+    pub restart: bool,
+}

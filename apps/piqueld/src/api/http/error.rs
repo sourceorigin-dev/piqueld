@@ -822,6 +822,9 @@ impl From<ApplicationError> for ApiError {
                 conflict(ApiErrorCode::SetupAddressNotReady, error.to_string())
             }
             E::DashboardMove(why) => conflict(ApiErrorCode::DashboardMoveUnavailable, why.into()),
+            error @ E::DashboardMovePending => {
+                conflict(ApiErrorCode::SettingUnavailable, error.to_string())
+            }
             E::DashboardInUse(why) | E::TunnelConflict(why) => {
                 conflict(ApiErrorCode::SettingUnavailable, why.into())
             }

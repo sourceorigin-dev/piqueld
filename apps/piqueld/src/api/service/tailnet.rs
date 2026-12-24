@@ -343,12 +343,16 @@ impl ApplicationService {
         }
         let stored = self.address_sources.public_url == SettingSource::Changed
             && self.store.addresses().await?.public_url.is_some();
-        if (stored || self.tailnet_status().url.as_deref() == Some(self.public_url.as_str()))
-            && (next.is_none() || self.store.tailnet_node().await?.as_ref() != next)
-        {
+        if next.is_some() && self.store.tailnet_node().await?.as_ref() == next {
+            return Ok(());
+        }
+        if stored || self.tailnet_status().url.as_deref() == Some(self.public_url.as_str()) {
             return Err(ApplicationError::DashboardInUse(
                 "Move the dashboard to another address before changing or disconnecting its Tailscale node.",
             ));
+        }
+        if (self.rollback_address().await?).is_some_and(|previous| previous.public_url.is_some()) {
+            return Err(ApplicationError::DashboardMovePending);
         }
         Ok(())
     }

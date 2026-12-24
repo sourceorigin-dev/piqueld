@@ -4,10 +4,12 @@
 //! installation's hostnames.
 use super::*;
 use piqueld::api::AddressSources;
+use piqueld::tailnet::TailnetControl;
 use piqueld_client::Hostname;
 use piqueld_client::system::{
     GithubAppFollowUp, McpHostnameRequest, SettingSource, WebhookHostnameRequest,
 };
+use piqueld_core::api::TailscaleProgram;
 
 /// A request setting the MCP hostname to `hostname`.
 fn mcp(hostname: &str) -> McpHostnameRequest {
@@ -452,7 +454,9 @@ impl Authenticator for Browser {
 
 /// Moving the dashboard from the tailnet node to localhost checks the move,
 /// then saves the new address with an enrollment link there and restarts
-/// piqueld; moving to the address it serves is refused.
+/// piqueld; moving to the address it serves is refused. While the move is
+/// pending, the previous address stays ready and no other move starts, and
+/// only the host operator, over the Unix socket, rolls it back.
 #[tokio::test]
 async fn the_dashboard_moves_with_an_enrollment_link_at_the_new_address() {
     use piqueld_client::system::{DashboardAddress, DashboardMoveDependency, DashboardMoveRequest};
@@ -529,10 +533,74 @@ async fn the_dashboard_moves_with_an_enrollment_link_at_the_new_address() {
     );
 
     let (_runtime, restarted) = contract_state(&temp, Arc::clone(&store)).await;
+    let programs = tailnet::programs(temp.path(), &TailscaleProgram::ALL);
+    let (control, _supervisor) = TailnetControl::connectable(programs);
     let restarted = restarted
         .with_configuration(&config)
+        .with_public_url("http://localhost:7845")
+        .with_tailnet(control);
+    let server = Server::tcp(restarted.clone().router(browser)).await;
+    let client = server.client();
+    let pending = client
+        .addresses()
+        .await
+        .expect("the addresses read")
+        .dashboard_move
+        .expect("the move waits for an administrator");
+    assert_eq!(
+        (pending.from.as_str(), pending.to.as_str()),
+        (tailnet, "http://localhost:7845")
+    );
+    let refused = [
+        client.check_dashboard_move(&localhost).await.err(),
+        client.disconnect_tailnet().await.err(),
+        client
+            .set_mcp_hostname(&mcp("piqueld.tail.ts.net"))
+            .await
+            .err(),
+        client.roll_back_dashboard_move().await.err(),
+    ]
+    .map(|error| api_error(error.expect("the pending move refuses it")));
+    assert_eq!(
+        refused,
+        [
+            ApiError::new(409, "dashboard_move_unavailable"),
+            ApiError::new(409, "setting_unavailable"),
+            ApiError::new(409, "hostname_conflict"),
+            ApiError::new(404, "endpoint_not_found"),
+        ]
+    );
+
+    let unix = restarted.clone().api_router(auth(&temp).await);
+    let (operator, stranger) = authentication::unix_peers();
+    let roll_back = async |uid| {
+        let request = Request::post("/api/v1/system/addresses/dashboard/rollback");
+        let (status, body, _) = authentication::as_peer(&unix, request, Some(uid), None).await;
+        (status, body)
+    };
+    assert_eq!(roll_back(stranger).await.0, 404);
+    let (status, body) = roll_back(operator).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        body["data"],
+        serde_json::json!({ "from": "http://localhost:7845", "to": tailnet, "restart": true })
+    );
+    assert!(restarted.restart_requested());
+    assert_eq!(
+        store.addresses().await.expect("the store reads").public_url,
+        Some(tailnet.into())
+    );
+    assert_eq!(roll_back(operator).await.0, 409);
+
+    let (_runtime, settled) = contract_state(&temp, Arc::clone(&store)).await;
+    store
+        .set_addresses(Daemon, &piqueld_store::Addresses::default(), None)
+        .await
+        .expect("the localhost address is stored");
+    let settled = settled
+        .with_configuration(&config)
         .with_public_url("http://localhost:7845");
-    let server = Server::tcp(restarted.router(browser)).await;
+    let server = Server::tcp(settled.router(browser)).await;
     let same = api_error(
         server
             .client()

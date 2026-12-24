@@ -8,6 +8,10 @@ A passkey only works at the address it was created on. A move therefore
 gives you a link that adds a passkey to your account at the new address, and
 every other account needs one too.
 
+The move stays pending until an administrator proves a passkey at the new
+address. Until then, you can [roll it back](#roll-back-a-move) from the
+host, even when nothing answers at the new address.
+
 ## Before you start
 
 - You need the [`settings:manage`](../accounts/permissions.md) permission,
@@ -54,9 +58,15 @@ internet.
    shows an enrollment link for the new address. Copy it now: piqueld
    restarts at the new address, and this page stops answering.
 
-5. Open the enrollment link, save the new passkey, and sign in with it.
+5. Open the enrollment link, and register the new passkey. The dashboard
+   opens at the new address, with the notice **Finish moving the dashboard**.
 
-6. Give everyone else a new passkey: on the **Accounts** page, an account
+6. Select **Confirm with passkey**, and use the new passkey. This finishes
+   the move, when your account holds `admin` on every application. Signing
+   in with the new passkey does too. Otherwise, an administrator has to sign
+   in there.
+
+7. Give everyone else a new passkey: on the **Accounts** page, an account
    manager selects **Create enrollment link** on each account's passkeys,
    and sends the link to its owner. API tokens and agents keep working.
 
@@ -92,7 +102,8 @@ hostnames uses it.
 2. Open the enrollment link, and save the new passkey. The link works once,
    for a day.
 
-3. Sign in at the new address with the new passkey.
+3. Select **Confirm with passkey** in the dashboard, and use the new passkey.
+   This finishes the move, when your account is an administrator's.
 
 4. Point `piquelctl` at the new address, and sign it in there with the new
    passkey, as [Signing in from the CLI](../accounts/cli-and-tokens.md#sign-piquelctl-in)
@@ -115,44 +126,87 @@ hostnames uses it.
 `POST /api/v1/system/addresses/dashboard/check` checks a move, and
 `PUT /api/v1/system/addresses/dashboard` makes it, with a body such as
 `{"address":{"kind":"custom","hostname":"piqueld.example.com"}}`. The other
-kinds are `localhost` and `tailnet`.
+kinds are `localhost` and `tailnet`. While a move is pending,
+`GET /api/v1/system/addresses` reports it as `dashboard_move`, with the
+addresses it goes `from` and `to`.
 
 ## Check that it works
 
 The **Addresses** card, and `piquelctl addresses status`, show the new
-address. Each move is in the [audit trail](../operations/audit.md), and
-raises an `addresses_changed` security event.
+address. `piquelctl addresses status` also shows a **Pending move** until an
+administrator finishes it:
+
+```console
+$ sudo piquelctl addresses status
+Dashboard:            https://piqueld.example.com
+Pending move:         from http://localhost:7845 to https://piqueld.example.com, until an administrator signs in there with a passkey. To undo it, run `sudo piquelctl addresses rollback` on the host.
+```
+
+Each move is in the [audit trail](../operations/audit.md), and raises an
+`addresses_changed` security event. So does each rollback. The sign-in that
+finishes a move says so in its audit record.
+
+While a move is pending, piqueld keeps what the previous address needs: you
+can't start another move, turn private routes off, or remove the tailnet node
+or DNS provider that served the dashboard.
+
+## Roll back a move
+
+If the new address doesn't work, restore the previous one on the host, as
+root or the daemon's own user:
+
+```console
+$ sudo piquelctl addresses rollback
+From:  https://piqueld.example.com
+To:    http://localhost:7845
+Rolled back. piqueld restarts at the previous address.
+```
+
+The old passkeys work there again, and the move's enrollment link stops
+working. The MCP and webhook hostnames stay as they are. The command reaches
+piqueld through its Unix socket, so it works while the dashboard is
+unreachable. Only the host operator can roll a move back: the dashboard and
+other accounts can't.
+
+piqueld rolls a pending move back by itself when it can't serve the new
+address:
+
+- piqueld fails to start at the new address, such as when private routes are
+  off.
+- The configuration file sets another address for the dashboard. The file's
+  address applies, and the previous one is saved again, so it returns once you
+  remove the setting.
+
+The `addresses_changed` security event says why.
 
 ## Move back
 
-To move back, move the dashboard again, to the address it had. The old
-passkeys work there again, so nobody needs a new one.
+Once an administrator has signed in at the new address, the move is finished
+and can't be rolled back. Move the dashboard again instead, to the address it
+had. The old passkeys work there again, so nobody needs a new one.
 
-If nobody can sign in at the new address, the host operator gets you back in,
-on the host:
+If you lost the enrollment link or the passkey it added, print an
+administrator recovery link on the host, as
+[No administrator can sign in](../accounts/recovery.md#no-administrator-can-sign-in)
+shows. It opens at the new address:
 
-- **The new address answers**, but you lost the enrollment link or the
-  passkey it added: print an administrator recovery link, as
-  [No administrator can sign in](../accounts/recovery.md#no-administrator-can-sign-in)
+```console
+sudo piquelctl recover-admin
+```
+
+If a finished move's address stops answering, set the old address in the
+configuration file, and restart piqueld. The configuration file wins over the
+saved address:
+
+- For localhost or the tailnet node, set `auth.public_url` to the old
+  address, such as `auth.public_url = "http://localhost:7845"`.
+- For your own domain, set `ingress.private.dashboard_hostname` to the old
+  hostname, with private routes on, as
+  [Serve the dashboard on your own domain](private-routes.md#serve-the-dashboard-on-your-own-domain)
   shows.
 
-  ```console
-  sudo piquelctl recover-admin
-  ```
-
-- **Nothing answers at the new address**: set the old address in the
-  configuration file, and restart piqueld. The configuration file wins over
-  the stored address, so the dashboard returns to the old address, where the
-  old passkeys work.
-  - For localhost or the tailnet node, set `auth.public_url` to the old
-    address, such as `auth.public_url = "http://localhost:7845"`.
-  - For your own domain, set `ingress.private.dashboard_hostname` to the old
-    hostname, with private routes on, as
-    [Serve the dashboard on your own domain](private-routes.md#serve-the-dashboard-on-your-own-domain)
-    shows.
-
-  While the file sets the address, the dashboard can't move: remove the
-  setting once the new address works, or keep it.
+While the file sets the address, the dashboard can't move: remove the setting
+once the saved address works again, or keep it.
 
 ## Troubleshooting
 
@@ -161,11 +215,18 @@ on the host:
 - **`integration_pinned`**: the configuration file sets the dashboard's
   address. Change it there.
 - **`dashboard_move_unavailable`**: the dashboard is already at that
-  address.
+  address, or another move is pending. Finish that one, or
+  [roll it back](#roll-back-a-move). `piquelctl addresses rollback` answers it
+  when no move is pending.
+- **`setting_unavailable`** when you change private routes, the tailnet node
+  or a DNS provider: a pending move could still return to an address that
+  needs it. Finish the move first.
+- **`addresses rollback` answers `endpoint_not_found` (404)**: you aren't root
+  or the daemon's own user. Run it on the host with `sudo`.
 - **`setup_address_not_ready`**: nothing serves the new address yet. Start
   the tailnet node, turn private routes on, or sign the apps node in, and try
   again.
-- **piqueld doesn't start after a move to your own domain**: private routes
-  are off, so nothing can serve the address. Set the old address in the
+- **piqueld doesn't start after a finished move to your own domain**: private
+  routes are off, so nothing can serve the address. Set the old address in the
   configuration file, as [Move back](#move-back) shows, then turn private
   routes on.

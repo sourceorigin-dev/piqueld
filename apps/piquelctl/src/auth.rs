@@ -1,6 +1,7 @@
 //! Browser-assisted login and private credentials, separate from connection profiles.
 use crate::{
     accounts::GrantArgs,
+    addresses::AddressesCommand,
     cli::{Cli, Command},
     error::{CliError, ErrorKind, Result},
     output::{Console, reports::report},
@@ -268,7 +269,7 @@ impl Credentials {
     }
     /// Adds a bearer token to `client`: `PIQUELD_TOKEN` wins over the saved login.
     /// `login` skips this, and so do the host operator's socket commands
-    /// (`setup`, `recover-admin`, `sign-in-link`), which the daemon
+    /// (`setup`, `recover-admin`, `sign-in-link`, `addresses rollback`), which the daemon
     /// serves only to requests without a credential: a saved login, even a
     /// revoked one, must not lock root out of recovery. Without any token the
     /// client is returned unchanged.
@@ -279,6 +280,9 @@ impl Credentials {
                 | Command::Setup { .. }
                 | Command::RecoverAdmin
                 | Command::SignInLink
+                | Command::Addresses {
+                    command: AddressesCommand::Rollback { .. }
+                }
         ) {
             return Ok(client);
         }

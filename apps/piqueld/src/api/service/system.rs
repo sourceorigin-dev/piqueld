@@ -110,14 +110,21 @@ impl ApplicationService {
         if piqueld_core::settings::SettingSpec::find(key)
             .is_ok_and(|spec| spec.key == super::setup::PRIVATE)
             && value.as_ref().and_then(serde_json::Value::as_bool) != Some(true)
-            && self
+        {
+            if self
                 .configuration
                 .as_ref()
                 .is_some_and(|config| config.daemon.ingress.private.dashboard_hostname.is_some())
-        {
-            return Err(ApplicationError::DashboardInUse(
-                "Move the dashboard off its private hostname before turning off private traffic.",
-            ));
+            {
+                return Err(ApplicationError::DashboardInUse(
+                    "Move the dashboard off its private hostname before turning off private traffic.",
+                ));
+            }
+            if (self.rollback_address().await?)
+                .is_some_and(|previous| previous.dashboard_hostname.is_some())
+            {
+                return Err(ApplicationError::DashboardMovePending);
+            }
         }
         let setting = self.store.set_setting(author, key, value).await?;
         let limit = self.store.settings().checkouts.max_bytes();

@@ -14,7 +14,7 @@ use piqueld::tailnet::{
 };
 use piqueld::telemetry::{Sockets, Telemetry};
 use piqueld_config::{ConfigError, DaemonConfig};
-use piqueld_core::wait;
+use piqueld_core::{ErrorChain as _, wait};
 use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 use tokio::net::{TcpListener, UnixListener};
 use tokio_util::sync::CancellationToken;
@@ -218,6 +218,11 @@ async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<Exit> {
         Ok(started) => started,
         Err(error) => {
             cancellation.cancel();
+            if let Err(source) =
+                ApplicationService::abandon_dashboard_move(&config, &format!("{error:#}")).await
+            {
+                tracing::error!(error = %source.chain_line(), "could not roll back the pending dashboard move");
+            }
             if let Tailnet::Pinned(node) = tailnet {
                 node.leave().await;
             }

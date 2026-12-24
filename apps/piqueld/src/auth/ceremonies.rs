@@ -345,7 +345,14 @@ impl Auth {
         let user = self
             .0
             .store
-            .sign_in_with_passkey(request, &credential_id, user_id, verify, &session)
+            .sign_in_with_passkey(
+                request,
+                self.origin(),
+                &credential_id,
+                user_id,
+                verify,
+                &session,
+            )
             .await?
             .ok_or(AuthError::Unauthorized)?;
         tracing::info!(user_id = %user.id, username = %user.username, "signed in with passkey");
@@ -446,7 +453,7 @@ impl Auth {
             request,
         };
         match store
-            .confirm_with_passkey(author, &passkey_id, verify, now_secs())
+            .confirm_with_passkey(author, self.origin(), &passkey_id, verify, now_secs())
             .await
         {
             Ok(true) => {}

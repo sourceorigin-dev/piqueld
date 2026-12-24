@@ -1,5 +1,5 @@
 use super::*;
-use crate::testing::{credential, proved, user};
+use crate::testing::{ORIGIN, credential, proved, user};
 use piqueld_core::wait;
 use std::time::Duration;
 
@@ -464,8 +464,16 @@ async fn sign_ins_record_who_they_signed_in() {
     request.origin.credential_id = Some("alice".into());
     let stored = |stored: &str| Ok::<_, StoreError>(stored.to_owned());
     let browser = proved(credential("browser", CredentialKind::Browser));
-    let sign_in =
-        || store.sign_in_with_passkey(Some(&request), "alice-key", "alice", stored, &browser);
+    let sign_in = || {
+        store.sign_in_with_passkey(
+            Some(&request),
+            ORIGIN,
+            "alice-key",
+            "alice",
+            stored,
+            &browser,
+        )
+    };
     store.refuse_audit(true).await;
     sign_in().await.expect_err("`sign_in` should be rejected");
     store.refuse_audit(false).await;
@@ -477,7 +485,7 @@ async fn sign_ins_record_who_they_signed_in() {
         actor: alice,
         request: Some(&request),
     };
-    let confirmed = store.confirm_with_passkey(by, "alice-key", stored, now_secs());
+    let confirmed = store.confirm_with_passkey(by, ORIGIN, "alice-key", stored, now_secs());
     assert!(confirmed.await.expect("the step-up is stored"));
     let cli = NewCredential {
         authenticated_at: Some(now_secs() - 60),

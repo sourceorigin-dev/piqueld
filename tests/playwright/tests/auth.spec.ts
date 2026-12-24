@@ -1,6 +1,8 @@
 import { readFile, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import {
-  test, expect, api, auth, adminToken, apply, card, register, proof, resolveEnvironment, webManifest, applicationTab, environmentTab, title, head,
+  test, expect, api, auth, adminToken, apply, call, card, register, proof, resolveEnvironment, webManifest, applicationTab, environmentTab, title, head,
   accountRows, openAccount, done, signUp, confirmPasskey, Passkeys, invite, me, type Account, type Session, type Directory, type Ceremony, type Schemas,
 } from '../fixtures.js';
 
@@ -808,4 +810,21 @@ test('saving an account\'s profile keeps its grants edit open', async ({ page, a
   await expect(bob.getByLabel('Display name', { exact: true })).toHaveValue('Bob B.');
   await expect(bob.getByRole('button', { name: 'Save profile', exact: true })).toBeDisabled();
   await expect(saveGrants).toBeVisible();
+});
+
+test('an administrator confirming with a passkey at the new address finishes a dashboard move', async ({ page, daemon, account }) => {
+  void account;
+  // As after a move to the address the fixture serves.
+  const database = new DatabaseSync(join(daemon.directory, 'db'));
+  database.prepare(`INSERT INTO dashboard_moves(id, destination, previous_public_url, enrollment_id, started_at_ms)
+    VALUES (1, ?, 'https://piqueld.example.ts.net', 'link', 0)`).run(daemon.origin);
+  database.close();
+  const pending = async () => (await call(page, 'GET', 'system/addresses') as Schemas['Addresses']).dashboard_move;
+  expect(await pending()).toMatchObject({ from: 'https://piqueld.example.ts.net', to: daemon.origin });
+  await page.reload();
+  const notice = page.getByRole('status').filter({ hasText: 'Finish moving the dashboard' });
+  await expect(notice).toContainText('piquelctl addresses rollback');
+  await notice.getByRole('button', { name: 'Confirm with passkey', exact: true }).click();
+  await expect(notice).toBeHidden();
+  expect(await pending()).toBeUndefined();
 });

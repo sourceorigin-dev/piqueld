@@ -661,6 +661,25 @@
       "Addresses": {
         "description": "The addresses piqueld serves itself at, and where each comes from. A\nchange applies when piqueld restarts.",
         "properties": {
+          "dashboard_move": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PendingDashboardMove"
+                  }
+                ],
+                "description": "The dashboard move waiting for an administrator to sign in at the new\naddress, if any."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
           "mcp_hostname": {
             "oneOf": [
               {
@@ -3139,6 +3158,29 @@
         ],
         "type": "object"
       },
+      "DashboardRollback": {
+        "description": "A dashboard move the host operator rolled back.",
+        "properties": {
+          "from": {
+            "description": "The origin the abandoned move went to.",
+            "type": "string"
+          },
+          "restart": {
+            "description": "Whether piqueld is restarting there; `false` while the configuration\nfile sets the dashboard's address, which it keeps.",
+            "type": "boolean"
+          },
+          "to": {
+            "description": "The origin restored as the dashboard's saved address.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "restart"
+        ],
+        "type": "object"
+      },
       "DatabaseBackup": {
         "description": "A backup the daemon took of its data directory before a newer build\nupdated its database.",
         "properties": {
@@ -5050,6 +5092,25 @@
           "data": {
             "description": "The addresses piqueld serves itself at, and where each comes from. A\nchange applies when piqueld restarts.",
             "properties": {
+              "dashboard_move": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/PendingDashboardMove"
+                      }
+                    ],
+                    "description": "The dashboard move waiting for an administrator to sign in at the new\naddress, if any."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
               "mcp_hostname": {
                 "oneOf": [
                   {
@@ -5740,6 +5801,38 @@
             "required": [
               "plan",
               "enrollment_url"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_DashboardRollback": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "A dashboard move the host operator rolled back.",
+            "properties": {
+              "from": {
+                "description": "The origin the abandoned move went to.",
+                "type": "string"
+              },
+              "restart": {
+                "description": "Whether piqueld is restarting there; `false` while the configuration\nfile sets the dashboard's address, which it keeps.",
+                "type": "boolean"
+              },
+              "to": {
+                "description": "The origin restored as the dashboard's saved address.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to",
+              "restart"
             ],
             "type": "object"
           }
@@ -14453,6 +14546,30 @@
           "id",
           "user_id",
           "name"
+        ],
+        "type": "object"
+      },
+      "PendingDashboardMove": {
+        "description": "A dashboard move no administrator has finished yet by signing in with a\npasskey at the new address. The host operator can roll it back.",
+        "properties": {
+          "from": {
+            "description": "The origin the dashboard had, which a rollback restores.",
+            "type": "string"
+          },
+          "started_at_ms": {
+            "description": "When it moved, in Unix milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "to": {
+            "description": "The origin it moved to, where an administrator must sign in.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "started_at_ms"
         ],
         "type": "object"
       },
@@ -42432,13 +42549,13 @@
             "description": "TCP authority or browser origin is not trusted"
           }
         },
-        "summary": "Reports the addresses piqueld serves itself at: the dashboard's origin,\nthe public MCP hostname and the webhook hostname, each with where it\ncomes from, and how public traffic reaches piqueld now. `configured`\nmeans the configuration file sets it, so the API can't change it.",
+        "summary": "Reports the addresses piqueld serves itself at: the dashboard's origin,\nthe public MCP hostname and the webhook hostname, each with where it\ncomes from, and how public traffic reaches piqueld now. `configured`\nmeans the configuration file sets it, so the API can't change it.\n`dashboard_move` is a move no administrator has finished yet by signing in\nat the new address.",
         "x-piqueld-access": "authenticated"
       }
     },
     "/api/v1/system/addresses/dashboard": {
       "put": {
-        "description": "Returns a one-time enrollment link that adds a passkey to the caller's\naccount at the new address. Needs an account with a passkey sign-in\nwithin 2 minutes; the host operator can't move the dashboard. Fails like\n`checkDashboardMove`.",
+        "description": "The move stays pending until an administrator signs in with a passkey at\nthe new address; until then `rollBackDashboardMove` undoes it, and piqueld\ndoes so itself when it can't start there.\n\nReturns a one-time enrollment link that adds a passkey to the caller's\naccount at the new address. Needs an account with a passkey sign-in\nwithin 2 minutes; the host operator can't move the dashboard. Fails like\n`checkDashboardMove`.",
         "operationId": "moveDashboard",
         "requestBody": {
           "content": {
@@ -42528,7 +42645,7 @@
     },
     "/api/v1/system/addresses/dashboard/check": {
       "post": {
-        "description": "Fails like moving it: 409 `integration_pinned` while the configuration\nfile sets the dashboard's address, `setup_pending` before the first\naccount exists, `dashboard_move_unavailable` when the dashboard is\nalready there, `setup_address_not_ready`\nwhen nothing serves the address yet, and `hostname_conflict`.",
+        "description": "Fails like moving it: 409 `integration_pinned` while the configuration\nfile sets the dashboard's address, `setup_pending` before the first\naccount exists, `dashboard_move_unavailable` when the dashboard is\nalready there or another move is pending, `setup_address_not_ready`\nwhen nothing serves the address yet, and `hostname_conflict`.",
         "operationId": "checkDashboardMove",
         "requestBody": {
           "content": {
@@ -42614,6 +42731,67 @@
         },
         "summary": "Checks moving the dashboard to another address, as moving it would, and\nsays what the move involves: the accounts that need a passkey at the new\naddress and what else follows the dashboard's address. Saves nothing.",
         "x-piqueld-access": "settings:manage"
+      }
+    },
+    "/api/v1/system/addresses/dashboard/rollback": {
+      "post": {
+        "description": "Public, but only over the Unix socket and only to the host operator\nsending no credential, like `authRecoverAdmin`; anyone else gets 404. It\nrevokes the move's enrollment link and leaves the other addresses alone.\nWhile the configuration file sets the dashboard's address, it only restores\nthe saved one. Fails with 409 `dashboard_move_unavailable` when no move is\npending, such as once an administrator signed in at the new address.",
+        "operationId": "rollBackDashboardMove",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_DashboardRollback"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "security": [],
+        "summary": "Rolls back the pending dashboard move: restores the address the dashboard\nhad, and restarts piqueld there.",
+        "x-piqueld-access": "public"
       }
     },
     "/api/v1/system/addresses/mcp": {

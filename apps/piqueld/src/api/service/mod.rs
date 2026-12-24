@@ -208,6 +208,12 @@ pub enum ApplicationError {
     /// A requested change would stop serving the dashboard's active origin.
     #[error("{0}")]
     DashboardInUse(&'static str),
+    /// A requested change would stop serving the address a rollback of the
+    /// pending dashboard move restores.
+    #[error(
+        "a dashboard move is pending, and rolling it back needs this; finish the move first by signing in at the new address as an administrator"
+    )]
+    DashboardMovePending,
     /// The dashboard can't move to the requested address.
     #[error("{0}")]
     DashboardMove(&'static str),

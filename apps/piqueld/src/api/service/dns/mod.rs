@@ -150,9 +150,22 @@ impl ApplicationService {
         if self.restart_requested() {
             return Err(ApplicationError::SetupRestarting);
         }
-        if let Some(ingress) = &self.ingress
-            && self.pinned_dns_provider(name).is_none()
-            && !ingress.preserves_dashboard_dns(name, checked).await
+        let Some(ingress) = &self.ingress else {
+            return Ok(());
+        };
+        if self.pinned_dns_provider(name).is_some() {
+            return Ok(());
+        }
+        let previous = (self.rollback_address().await?).and_then(|kept| kept.dashboard_hostname);
+        if !ingress
+            .preserves_dns(previous.as_ref(), name, checked)
+            .await
+        {
+            return Err(ApplicationError::DashboardMovePending);
+        }
+        if !ingress
+            .preserves_dns(ingress.dashboard_hostname(), name, checked)
+            .await
         {
             return Err(ApplicationError::DashboardInUse(
                 "Keep exactly one DNS provider for the dashboard's zone so its certificate can renew. A parent zone alone won't work. To remove the current provider, move the dashboard to another address first.",

@@ -699,14 +699,15 @@ impl Ingress {
         self.certificates.dns.zone_for(hostname).await.map(|_| ())
     }
 
-    /// Whether the dashboard can still renew its certificate after changing
-    /// the named DNS account or removing it with `None`.
-    pub(crate) async fn preserves_dashboard_dns(
+    /// Whether `hostname`, if any, can still renew its certificate after
+    /// changing the named DNS account or removing it with `None`.
+    pub(crate) async fn preserves_dns(
         &self,
+        hostname: Option<&Hostname>,
         name: &piqueld_core::api::DnsProviderName,
         checked: Option<&Checked>,
     ) -> bool {
-        let Some(hostname) = self.dashboard_hostname() else {
+        let Some(hostname) = hostname else {
             return true;
         };
         self.certificates

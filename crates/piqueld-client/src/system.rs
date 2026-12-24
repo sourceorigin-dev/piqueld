@@ -4,22 +4,23 @@ pub use piqueld_core::api::{
     AddressesChange, BackendState, BuildMachine, BuilderCheck, BuilderStatus, BuiltOn,
     CertificateStatus, CheckAction, CheckState, CheckStatus, CloudflareAccount, DashboardAddress,
     DashboardMoveDependency, DashboardMovePlan, DashboardMoveRequest, DashboardMoveStarted,
-    DatabaseBackup, DependencyStatus, DnsCredentials, DnsProviderAccount, DnsProviderKind,
-    DnsProviderName, DnsProviderNameError, DnsProviderRequest, DnsProviderStatus, DnsProviders,
-    DnsRecordState, DnsRecords, DnsStatus, FileDnsProvider, GithubAppFollowUp, HostConfiguration,
-    HostnameRecords, ImageStatus, IngressStatus, InstallMethod, InstalledBuild, McpHostnameRequest,
-    Overview, OvhEndpoint, PrivateIngressStatus, Problem, ProblemKind, Pruning,
-    PublicAddressesRequest, PublicDns, PublicDnsPreview, PublicHostnameUse, PublicIngressStatus,
-    PublicTraffic, ReadinessStatus, RecordChange, RegistryImageStatus, ReleaseNotes,
-    ReleaseSection, RestoreBackupRequest, RouteState, RouteStatus, Setting, SettingApplies,
-    SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck, SystemCheckId,
-    SystemChecks, SystemStatus, TailnetHostname, TailnetHostnameError, TailnetNodeRequest,
-    TailnetServicesApiStatus, TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus,
-    TailnetTag, TailnetTagError, TailscaleCapability, TailscaleCapabilityId, TailscaleOverview,
-    TailscaleProgram, TailscaleRequest, TelemetryDestinationStatus, TelemetryExport,
-    TelemetryExportRequest, TelemetryReceiver, TelemetryStatus, TunnelAccounts, TunnelChange,
-    TunnelOwner, TunnelSource, TunnelState, TunnelStatus, UpdateAction, UpdateRun, UpdateRunPhase,
-    UpdateRunState, UpdateStatus, WebhookHostnameRequest,
+    DashboardRollback, DatabaseBackup, DependencyStatus, DnsCredentials, DnsProviderAccount,
+    DnsProviderKind, DnsProviderName, DnsProviderNameError, DnsProviderRequest, DnsProviderStatus,
+    DnsProviders, DnsRecordState, DnsRecords, DnsStatus, FileDnsProvider, GithubAppFollowUp,
+    HostConfiguration, HostnameRecords, ImageStatus, IngressStatus, InstallMethod, InstalledBuild,
+    McpHostnameRequest, Overview, OvhEndpoint, PendingDashboardMove, PrivateIngressStatus, Problem,
+    ProblemKind, Pruning, PublicAddressesRequest, PublicDns, PublicDnsPreview, PublicHostnameUse,
+    PublicIngressStatus, PublicTraffic, ReadinessStatus, RecordChange, RegistryImageStatus,
+    ReleaseNotes, ReleaseSection, RestoreBackupRequest, RouteState, RouteStatus, Setting,
+    SettingApplies, SettingChange, SettingKind, SettingSource, SnapshotLimits, SystemCheck,
+    SystemCheckId, SystemChecks, SystemStatus, TailnetHostname, TailnetHostnameError,
+    TailnetNodeRequest, TailnetServicesApiStatus, TailnetServicesIntegration,
+    TailnetServicesRequest, TailnetStatus, TailnetTag, TailnetTagError, TailscaleCapability,
+    TailscaleCapabilityId, TailscaleOverview, TailscaleProgram, TailscaleRequest,
+    TelemetryDestinationStatus, TelemetryExport, TelemetryExportRequest, TelemetryReceiver,
+    TelemetryStatus, TunnelAccounts, TunnelChange, TunnelOwner, TunnelSource, TunnelState,
+    TunnelStatus, UpdateAction, UpdateRun, UpdateRunPhase, UpdateRunState, UpdateStatus,
+    WebhookHostnameRequest,
 };
 pub use piqueld_core::api::{
     HostKey, SshHost, SshHostError, SshHostKey, SshHostKeyError, SshRepository,
@@ -500,6 +501,17 @@ impl Client {
         request: &DashboardMoveRequest,
     ) -> Result<DashboardMoveStarted, ClientError> {
         self.generated.move_dashboard(request).data().await
+    }
+
+    /// Rolls back the pending dashboard move, restoring the address the
+    /// dashboard had and restarting piqueld there. Served only over the Unix
+    /// socket, to the host operator sending no credential.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API
+    /// response handling fails, such as when no move is pending.
+    pub async fn roll_back_dashboard_move(&self) -> Result<DashboardRollback, ClientError> {
+        self.generated.roll_back_dashboard_move().data().await
     }
 
     /// Reports the build machine images build on: where it is set, its

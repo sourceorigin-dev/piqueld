@@ -1,7 +1,8 @@
 use super::*;
-use crate::Actor;
-use crate::testing::user;
+use crate::testing::{credential, user};
+use crate::{Actor, NewInvitation, NewPasskey, PasskeyOwner, now_secs};
 use piqueld_core::access::Grants;
+use piqueld_core::auth::CredentialKind;
 
 #[tokio::test]
 async fn stored_addresses_rotate_setup_secret_and_reject_setup_after_init() {
@@ -66,4 +67,109 @@ async fn stored_addresses_rotate_setup_secret_and_reject_setup_after_init() {
         .expect("daemon rotation after init returns false");
     assert!(!late);
     assert_eq!(store.addresses().await.expect("read"), Addresses::default());
+}
+
+/// A dashboard that `alice`, an administrator, moved from its tailnet node
+/// to `NEW`, with an enrollment link whose hash is `link`. `alice` and
+/// `bob`, who only reads, each have a passkey.
+async fn moved() -> (tempfile::TempDir, Store) {
+    let (dir, store) = Store::temporary().await;
+    let alice = store.admin_with_passkey("alice").await;
+    let Actor::Account(bob) = store.seed_caller("bob", &Grants::default()).await else {
+        panic!("seeded an account caller")
+    };
+    let passkey = NewPasskey {
+        id: "bob-key",
+        name: "bob-key",
+        credential: "{}",
+    };
+    store
+        .add_passkey(None, PasskeyOwner::Existing(bob, "bob"), passkey)
+        .await
+        .expect("bob adds a passkey");
+    let before = Addresses {
+        public_url: Some(OLD.into()),
+        ..Addresses::default()
+    };
+    store
+        .set_addresses(Actor::Daemon, &before, None)
+        .await
+        .expect("the tailnet address is stored");
+    let after = Addresses {
+        dashboard_hostname: Some(Hostname::parse("new.example.com").expect("hostname")),
+        ..Addresses::default()
+    };
+    let link = NewInvitation {
+        id: "link".into(),
+        secret_hash: "link".into(),
+        expires_at: now_secs() + 3600,
+    };
+    store
+        .move_dashboard(alice, &after, NEW, &link)
+        .await
+        .expect("the dashboard moves");
+    (dir, store)
+}
+
+/// The origin [`moved`] moves the dashboard from.
+const OLD: &str = "https://piqueld.tail.ts.net";
+/// The origin [`moved`] moves the dashboard to.
+const NEW: &str = "https://new.example.com";
+
+#[tokio::test]
+async fn only_an_administrators_passkey_at_the_new_address_finishes_a_move() {
+    let (_dir, store) = moved().await;
+    let sign_in = async |session: &str, origin: &str, user: &str| {
+        let stored = |stored: &str| Ok::<_, StoreError>(stored.to_owned());
+        let session = credential(session, CredentialKind::Browser);
+        let key = format!("{user}-key");
+        store
+            .sign_in_with_passkey(None, origin, &key, user, stored, &session)
+            .await
+            .expect("the sign-in is stored")
+            .expect("the passkey is the account's");
+        store.dashboard_move().await.expect("read").is_some()
+    };
+    assert!(sign_in("1", OLD, "alice").await, "the old address");
+    assert!(sign_in("2", NEW, "bob").await, "no administrator");
+    assert!(!sign_in("3", NEW, "alice").await);
+    let rolled_back = store
+        .roll_back_dashboard_move(Actor::Daemon, "too late")
+        .await
+        .expect("nothing to roll back");
+    assert_eq!(rolled_back, None);
+    assert_eq!(
+        store.addresses().await.expect("read").origin().as_deref(),
+        Some(NEW)
+    );
+}
+
+#[tokio::test]
+async fn rolling_back_a_move_restores_only_the_dashboard_and_revokes_its_link() {
+    let (_dir, store) = moved().await;
+    let mcp = Hostname::parse("mcp.example.com").expect("hostname");
+    let changed = Addresses {
+        mcp_hostname: Some(mcp.clone()),
+        ..store.addresses().await.expect("read")
+    };
+    store
+        .set_addresses(Actor::Daemon, &changed, None)
+        .await
+        .expect("the MCP hostname is stored");
+    let rolled_back = store
+        .roll_back_dashboard_move(Actor::Daemon, "a test asked")
+        .await
+        .expect("the move rolls back")
+        .expect("a move was pending");
+    assert_eq!(rolled_back.destination, NEW);
+    assert_eq!(
+        store.addresses().await.expect("read"),
+        Addresses {
+            public_url: Some(OLD.into()),
+            mcp_hostname: Some(mcp),
+            ..Addresses::default()
+        }
+    );
+    assert!(store.invitation("link").await.expect("read").is_none());
+    assert_eq!(store.dashboard_move().await.expect("read"), None);
 }
