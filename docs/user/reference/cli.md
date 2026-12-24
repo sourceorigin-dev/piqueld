@@ -787,7 +787,7 @@ installation (`GET /api/v1/system/checks`, which needs `system:read`):
 | Check | Ready when |
 | --- | --- |
 | Public URL | `auth.public_url` is HTTPS and its `/health` answers piqueld's liveness response from the daemon's host with a trusted certificate |
-| Tailnet node | The daemon's node is logged in and holds a valid certificate. People may sign in at another address: the message names it, and the command that moves sign-in to the node unless the configuration file sets the address |
+| Tailnet node | The daemon's node is logged in and holds a valid certificate. People may sign in at another address: the message names it, and the command that moves sign-in to the node, or how to finish a pending move, unless the configuration file sets the address |
 | Docker Engine | Docker answers; with public or private traffic on, it is Engine 28+ with API 1.48+ |
 | Ports 80/443 | With public traffic on ports 80 and 443, they are held by the running managed Caddy gateway, or nothing on the host listens on them |
 | Ingress | The managed gateway serves routes, in tunnel mode the tunnel is connected, and the private listener is as Settings has it. `unconfigured` while `ingress.public` and `ingress.private` are unset, `disabled` once either is set off and neither is on, `pending` while the gateway or the apps node starts, or a change to a listener or the tunnel applies, `degraded` when the gateway or the tunnel (including one still connecting) fails, a gateway did not stop, or the private listener waits for someone to log its node in or approve it, has been down for a minute, or did not stop |
