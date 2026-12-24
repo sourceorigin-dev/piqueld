@@ -887,6 +887,7 @@ it sets; omitted ones take the values saved in Settings.
 email = "admin@example.com" # optional
 
 [[dns.providers]]
+name = "cloudflare"                       # optional
 kind = "cloudflare"
 api_token_file = "cloudflare-dns-token"   # Zone:Read and DNS:Edit
 manage_records = true                     # optional, off by default
@@ -912,9 +913,38 @@ providers** in the dashboard's System status panel, or call
 piqueld uses these accounts alongside any you add under **Settings →
 Connections → DNS providers**, with `piquelctl dns provider set` or through
 `PUT /api/v1/system/dns/providers/{name}`. It encrypts the credentials of
-those named accounts and applies changes at once. Only the configuration
+those stored accounts and applies changes at once. Only the configuration
 file can change or remove a provider listed here. Restart piqueld after
 editing the file.
+
+### Name a provider
+
+`name` is optional. It is 1–63 lowercase letters, digits and dashes, starting
+with a letter and ending with a letter or digit, and unique in the file. With
+a name, piqueld can use a Cloudflare provider's token to list Cloudflare
+accounts and [create or delete a tunnel](../networking/cloudflare.md#create-the-tunnel).
+The token also needs Cloudflare Tunnel Edit. piqueld uses it in place and
+never stores it. An unnamed provider serves DNS only.
+
+A name in the file takes precedence over a stored account of the same name:
+
+- piqueld uses only the file's credentials, zones and `manage_records` for
+  that name. The stored account is kept, unused.
+- You can't create or change an account of that name in the dashboard,
+  with `piquelctl` or over the API, which answers 409 `integration_pinned`.
+- You can still delete the stored account. The file's provider stays in use.
+
+piqueld doesn't check the file's zones against the stored account's. If the
+stored account renews the
+[dashboard's certificate](../networking/private-routes.md#serve-the-dashboard-on-your-own-domain),
+make sure the file's credentials reach the same zone before you restart, and
+keep the stored account until `piquelctl status` shows
+the file's provider healthy with that zone.
+
+Removing the provider from the file and restarting brings the stored account
+back into use, if you kept it. If you only remove its `name`, both are used:
+delete the stored account first if they reach the same zones, since a zone
+claimed by two providers is not used.
 
 If piqueld saves a change but can't read back the stored credentials, it
 reports the error and keeps the previous providers active, even after a

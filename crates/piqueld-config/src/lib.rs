@@ -327,6 +327,7 @@ impl DaemonConfig {
     fn validate(&self) -> Result<(), ConfigError> {
         self.telemetry.validate()?;
         self.notifications.validate()?;
+        self.dns.validate()?;
         self.checkouts.validate_ssh()?;
         self.settings
             .check(&Requirement::ALL.into())
@@ -885,6 +886,24 @@ pub struct DnsConfig {
     #[serde(default)]
     #[schema(default = json!([]))]
     pub providers: Vec<dns::provider::DnsProviderConfig>,
+}
+
+impl DnsConfig {
+    /// Refuses two providers of the same name.
+    fn validate(&self) -> Result<(), ConfigError> {
+        let mut names = BTreeSet::new();
+        for name in self
+            .providers
+            .iter()
+            .filter_map(|provider| provider.name.as_ref())
+        {
+            ConfigError::require(
+                names.insert(name),
+                format!("dns.providers: {name} is declared twice"),
+            )?;
+        }
+        Ok(())
+    }
 }
 
 /// The Git checkouts deployments read manifests from and build sources in,

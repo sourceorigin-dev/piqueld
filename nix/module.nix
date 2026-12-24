@@ -371,6 +371,12 @@ in
               type = lib.types.listOf (
                 lib.types.submodule {
                   options = {
+                    name = lib.mkOption {
+                      type = lib.types.nullOr (lib.types.strMatching "[a-z]([a-z0-9-]{0,61}[a-z0-9])?");
+                      default = null;
+                      example = "cloudflare";
+                      description = "Unique name of the account. With one, piqueld can also manage a Cloudflare Tunnel with a Cloudflare account, and an account of that name stored through the dashboard or piquelctl is kept, unused, until this list no longer declares it. When null, the account serves DNS only.";
+                    };
                     kind = lib.mkOption {
                       type = lib.types.enum [
                         "cloudflare"
@@ -641,6 +647,12 @@ in
           cfg.settings.ingress.private.services.tag != null
           -> cfg.settings.ingress.private.services.oauth_client_id != null;
         message = "services.piqueld.settings.ingress.private.services.tag requires oauth_client_id and oauth_client_secret_file";
+      }
+      {
+        assertion = lib.allUnique (
+          lib.filter (name: name != null) (map (provider: provider.name) providers)
+        );
+        message = "services.piqueld.settings.dns.providers: each name may appear once";
       }
       {
         assertion = lib.all (

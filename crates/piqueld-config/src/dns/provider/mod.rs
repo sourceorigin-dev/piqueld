@@ -104,6 +104,15 @@ pub enum DnsProvider {
 /// routes' DNS records in its zones.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, utoipa::ToSchema)]
 pub struct DnsProviderConfig {
+    /// Its unique name: 1–63 lowercase letters, digits and dashes, starting
+    /// with a letter and ending with a letter or digit. A name lets piqueld
+    /// manage a Cloudflare Tunnel with a Cloudflare account, and pins the
+    /// account of that name: one stored through the API is kept, unused,
+    /// until the file no longer declares it. Without a name, the account
+    /// serves DNS only.
+    #[serde(default)]
+    #[schema(value_type = Option<String>)]
+    pub name: Option<DnsProviderName>,
     /// The account, selected by `kind`.
     #[serde(flatten)]
     pub provider: DnsProvider,
@@ -112,10 +121,6 @@ pub struct DnsProviderConfig {
     #[serde(default)]
     #[schema(default = false)]
     pub manage_records: bool,
-    /// The name of an account stored in the database; `None` for one in
-    /// the configuration file.
-    #[serde(skip)]
-    pub name: Option<DnsProviderName>,
 }
 
 /// A provider whose zones stay manual.

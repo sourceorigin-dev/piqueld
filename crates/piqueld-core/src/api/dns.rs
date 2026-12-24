@@ -176,6 +176,10 @@ pub struct DnsProviderAccount {
 /// A read-only entry from `[[dns.providers]]`, without credentials.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct FileDnsProvider {
+    /// Its unique name, if the file sets one. piqueld uses it instead of the
+    /// stored account of the same name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<DnsProviderName>,
     /// Provider kind, such as `cloudflare` or `ovh`.
     pub kind: String,
     /// Whether piqueld manages routes' DNS records in its zones.
@@ -190,7 +194,8 @@ pub struct DnsProviders {
     /// Read-only providers in configuration file order.
     #[serde(default)]
     pub file: Vec<FileDnsProvider>,
-    /// The stored accounts, by name.
+    /// The stored accounts, by name. piqueld doesn't use one whose name is
+    /// also in `file`.
     pub accounts: Vec<DnsProviderAccount>,
 }
 
@@ -199,6 +204,33 @@ impl DnsProviders {
     #[must_use]
     pub fn configured(&self) -> bool {
         self.pinned || !self.file.is_empty() || !self.accounts.is_empty()
+    }
+
+    /// Whether the configuration file names a provider `name`, which piqueld
+    /// uses instead of the stored account of that name.
+    #[must_use]
+    pub fn pins(&self, name: &DnsProviderName) -> bool {
+        (self.file.iter()).any(|provider| provider.name.as_ref() == Some(name))
+    }
+
+    /// The stored accounts piqueld uses: those the file doesn't pin.
+    pub fn active_accounts(&self) -> impl Iterator<Item = &DnsProviderAccount> {
+        (self.accounts.iter()).filter(|account| !self.pins(&account.name))
+    }
+
+    /// The Cloudflare providers that can manage a tunnel, file entries
+    /// first: each one's name, and whether piqueld manages routes' DNS
+    /// records in its zones. Unnamed file entries are left out.
+    #[must_use]
+    pub fn cloudflare(&self) -> Vec<(DnsProviderName, bool)> {
+        let kind = DnsProviderKind::Cloudflare;
+        let file = (self.file.iter())
+            .filter(|provider| provider.kind == kind.as_str())
+            .filter_map(|provider| Some((provider.name.clone()?, provider.manage_records)));
+        let stored = (self.active_accounts())
+            .filter(|account| account.kind == kind)
+            .map(|account| (account.name.clone(), account.manage_records));
+        file.chain(stored).collect()
     }
 }
 
@@ -215,7 +247,8 @@ pub struct CloudflareAccount {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TunnelOwner {
-    /// Stored Cloudflare DNS provider used to manage the tunnel.
+    /// Name of the Cloudflare DNS provider used to manage the tunnel, from
+    /// the configuration file or stored.
     pub provider: DnsProviderName,
     /// Cloudflare account that owns the tunnel.
     pub account_id: String,

@@ -29,10 +29,8 @@ pub(super) fn DnsProviders() -> impl IntoView {
         opened: RwSignal::new(false),
         changeable: Signal::derive(move || manage.get() && matches!(data.get(), Some(Ok(_)))),
         names: Signal::derive(move || match data.get() {
-            Some(Ok(providers)) => providers
-                .accounts
-                .into_iter()
-                .map(|account| account.name)
+            Some(Ok(providers)) => (providers.active_accounts())
+                .map(|account| account.name.clone())
                 .collect(),
             _ => Vec::new(),
         }),
@@ -68,6 +66,9 @@ pub(super) fn DnsProviders() -> impl IntoView {
                         if !providers.configured() {
                             return Tone::Neutral.badge("No providers");
                         }
+                        let accounts = (providers.accounts.iter())
+                            .map(|account| card.row(account.clone(), providers.pins(&account.name)))
+                            .collect_view();
                         view! {
                             <div class="table-wrap">
                                 <table class="table">
@@ -83,11 +84,7 @@ pub(super) fn DnsProviders() -> impl IntoView {
                                     <tbody>
                                         {providers.file.into_iter().enumerate()
                                             .map(|(index, provider)| file_row(index, provider)).collect_view()}
-                                        {providers
-                                            .accounts
-                                            .into_iter()
-                                            .map(|account| card.row(account))
-                                            .collect_view()}
+                                        {accounts}
                                     </tbody>
                                 </table>
                             </div>
@@ -114,7 +111,7 @@ struct Card {
     opened: RwSignal<bool>,
     /// Whether accounts have loaded and the viewer can manage them.
     changeable: Signal<bool>,
-    /// The names of the stored accounts, so adding one can't silently
+    /// The names of the stored accounts in use, so adding one can't silently
     /// replace an existing account.
     names: Signal<Vec<DnsProviderName>>,
 }
@@ -172,11 +169,18 @@ impl Card {
         );
     }
 
-    /// Asks, then deletes the account `name`.
-    fn delete(self, name: String) {
-        let message = format!(
-            "Delete {name}? piqueld stops using it at once. The DNS records it created stay."
-        );
+    /// Asks, then deletes the stored account `name`, which the configuration
+    /// file's provider of that name replaces when `overridden`.
+    fn delete(self, name: String, overridden: bool) {
+        let message = if overridden {
+            format!(
+                "Delete the saved account {name}? The provider in the configuration file stays in use."
+            )
+        } else {
+            format!(
+                "Delete {name}? piqueld stops using it at once. The DNS records it created stay."
+            )
+        };
         confirm("Delete provider", message, move || {
             let context = dashboard_context();
             self.outcome.run(
@@ -190,8 +194,9 @@ impl Card {
         });
     }
 
-    /// A named account with its latest zones and available actions.
-    fn row(self, account: DnsProviderAccount) -> AnyView {
+    /// A stored account with its latest zones and available actions. One the
+    /// configuration file has `overridden` can only be deleted.
+    fn row(self, account: DnsProviderAccount, overridden: bool) -> AnyView {
         let system = dashboard_context().signals.system;
         let name = account.name.to_string();
         let status = {
@@ -217,29 +222,40 @@ impl Card {
                     <strong>{name.clone()}</strong>
                 </td>
                 <td>{account.kind.label()}</td>
-                <td>{move || zones(status())}</td>
-                <td>{records(account.manage_records)}</td>
+                <td>
+                    {move || {
+                        if overridden {
+                            view! { <span class="muted">"Unused: set in the configuration file"</span> }
+                                .into_any()
+                        } else {
+                            zones(status())
+                        }
+                    }}
+                </td>
+                <td>{(!overridden).then(|| records(account.manage_records))}</td>
                 <td class="actions">
                     <Show when={move || self.changeable.get()}>
                         <span class="btn-group btn-group-end">
-                            <button
-                                type="button"
-                                class="btn btn-sm"
-                                disabled={move || self.outcome.busy.get()}
-                                on:click={
-                                    let account = account.clone();
-                                    move |_| self.edit(Some(&account))
+                            {(!overridden).then(|| {
+                                let account = account.clone();
+                                view! {
+                                    <button
+                                        type="button"
+                                        class="btn btn-sm"
+                                        disabled={move || self.outcome.busy.get()}
+                                        on:click={move |_| self.edit(Some(&account))}
+                                    >
+                                        "Edit"
+                                    </button>
                                 }
-                            >
-                                "Edit"
-                            </button>
+                            })}
                             <button
                                 type="button"
                                 class="btn btn-ghost btn-sm"
                                 disabled={move || self.outcome.busy.get()}
                                 on:click={
                                     let name = name.clone();
-                                    move |_| self.delete(name.clone())
+                                    move |_| self.delete(name.clone(), overridden)
                                 }
                             >
                                 "Delete"
@@ -290,6 +306,7 @@ impl Card {
 /// A read-only provider and its zones at the same position in DNS status.
 fn file_row(index: usize, provider: FileDnsProvider) -> impl IntoView {
     let system = dashboard_context().signals.system;
+    let name = provider.name.clone();
     let status = move || {
         system.with(|system| {
             system
@@ -297,15 +314,19 @@ fn file_row(index: usize, provider: FileDnsProvider) -> impl IntoView {
                 .dns
                 .providers
                 .get(index)
-                .filter(|status| status.name.is_none())
+                .filter(|status| status.name == name)
                 .cloned()
         })
     };
     let kind = DnsProviderKind::parse(&provider.kind)
         .map_or(provider.kind, |kind| kind.label().to_owned());
+    let label = provider.name.map_or_else(
+        || format!("Configuration #{}", index + 1),
+        |name| name.to_string(),
+    );
     view! {
         <tr>
-            <td><strong>{format!("Configuration #{}", index + 1)}</strong></td>
+            <td><strong>{label}</strong></td>
             <td>{kind}</td>
             <td>{move || zones(status())}</td>
             <td>{records(provider.manage_records)}</td>

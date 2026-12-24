@@ -301,6 +301,7 @@ services.piqueld.settings = {
   ingress.acme.email = "admin@example.com"; # optional
   dns.providers = [
     {
+      name = "cloudflare"; # optional: needed to manage a Cloudflare Tunnel
       kind = "cloudflare";
       api_token_file = config.age.secrets.cloudflare-dns-token.path;
       manage_records = true; # optional: maintain routes' DNS records
@@ -315,6 +316,9 @@ services.piqueld.settings = {
   ];
 };
 ```
+
+A `name` [replaces the stored account](configuration.md#name-a-provider) of
+that name.
 
 [SSH repositories](../applications/git-builds.md#read-private-repositories-over-ssh)
 share server trust. Each receives its own deploy key.

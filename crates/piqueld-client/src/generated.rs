@@ -13904,8 +13904,9 @@ impl Client {
     }
     /*Lists read-only DNS providers and named accounts without credentials
 
-    Needs `system:read` or `settings:manage`. Only named accounts can be
-    changed or deleted through the API.
+    Needs `system:read` or `settings:manage`. Only stored accounts can be
+    changed or deleted through the API. One whose name is also in `file` is
+    unused, and can only be deleted.
 
     Sends a `GET` request to `/api/v1/system/dns/providers`
 
@@ -13956,7 +13957,9 @@ impl Client {
     its own. New credentials are checked by listing the zones they reach:
     422 `dns_provider_check_failed` when the provider refuses them. The
     change applies at once, without a restart. Fails with
-    409 `setting_unavailable` if the private dashboard would lose its DNS zone,
+    409 `integration_pinned` while the configuration file has a provider of
+    that name, 409 `setting_unavailable` if the private dashboard would lose
+    its DNS zone,
     and 400 `dns_provider_credentials_required` or
     `dns_provider_credential_empty` for missing or empty credentials.
 
@@ -14028,6 +14031,8 @@ impl Client {
     /*Deletes a stored DNS provider account
 
     piqueld stops using it at once. Records it created stay in its zones.
+    Deleting one the configuration file overrides changes nothing in use.
+    Fails with 409 `integration_pinned` when only the file has that name.
     Returns 409 if the change would leave
     the private dashboard without a unique DNS provider for certificate renewal.
 
@@ -15787,7 +15792,10 @@ impl Client {
         }
     }
     /*Creates, imports, selects or removes the public connector.
-    Removing a connector requires a stopped gateway or an explicit switch to ports
+    Removing a connector requires a stopped gateway or an explicit switch to ports.
+    While the configuration file sets the tunnel, only `forget` is allowed, for
+    the stored connector it overrides; other changes fail with 409
+    `integration_pinned`
 
     Sends a `POST` request to `/api/v1/system/tunnel`
 
@@ -15850,6 +15858,9 @@ impl Client {
         }
     }
     /*Lists Cloudflare accounts owning zones visible to this DNS provider
+
+    `provider` names a provider in the configuration file or a stored account;
+    the file's is used when both have the name.
 
     Sends a `GET` request to `/api/v1/system/tunnel/accounts/{provider}`
 

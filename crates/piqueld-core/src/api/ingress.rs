@@ -483,8 +483,8 @@ pub struct DnsStatus {
 /// Zone discovery state of one configured DNS provider.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct DnsProviderStatus {
-    /// The name of an account stored in the database; absent for one in
-    /// the configuration file.
+    /// The provider's name; absent for an unnamed one in the configuration
+    /// file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<super::DnsProviderName>,
     /// Provider kind, such as `cloudflare` or `ovh`.

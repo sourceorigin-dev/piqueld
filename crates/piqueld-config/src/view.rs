@@ -224,8 +224,9 @@ impl DaemonConfig {
                     } else {
                         "route records are manual"
                     };
+                    let name = (config.name.as_ref()).map_or_default(|name| format!(" ({name})"));
                     (
-                        format!("{}. {}", index + 1, provider.kind()),
+                        format!("{}. {}{name}", index + 1, provider.kind()),
                         format!("{account}; {records}"),
                     )
                 })

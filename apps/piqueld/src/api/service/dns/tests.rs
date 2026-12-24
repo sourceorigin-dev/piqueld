@@ -71,3 +71,153 @@ async fn stored_accounts_join_file_providers_at_the_ingress() {
         std::slice::from_ref(file)
     );
 }
+
+/// A named file provider replaces the stored account of its name for DNS and
+/// tunnel management alike, even once the store can't be decrypted, and
+/// deleting the account leaves the file's in use. An unnamed one never
+/// answers a lookup.
+#[tokio::test]
+async fn a_named_file_provider_overrides_the_stored_account() {
+    let directory = tempfile::tempdir().expect("the temp dir is created");
+    let (service, ingress) = service(directory.path(), true).await;
+    let name = |name| DnsProviderName::parse(name).expect("the name parses");
+    let credentials = |token: &str| DnsCredentials::Cloudflare {
+        api_token: token.into(),
+    };
+    let file = |token: &str, name| DnsProviderConfig {
+        provider: credentials(token).into(),
+        manage_records: false,
+        name,
+    };
+    let mut config = piqueld_config::DaemonConfig::default();
+    config.dns.providers = vec![file("unnamed", None), file("file", Some(name("main")))];
+    let service = service.with_configuration(&config);
+    for (account, token) in [("main", "stored"), ("other", "other")] {
+        let request = DnsProviderRequest {
+            credentials: Some(credentials(token)),
+            manage_records: Some(true),
+        };
+        (service
+            .store
+            .put_dns_provider(Daemon, &name(account), request)
+            .await)
+            .expect("the account is stored");
+    }
+
+    service.restore_dns_providers().await;
+    let used = ingress.dns_status().await.providers;
+    assert_eq!(
+        (used.iter())
+            .map(|provider| (provider.name.clone(), provider.manage_records))
+            .collect::<Vec<_>>(),
+        [
+            (None, false),
+            (Some(name("main")), false),
+            (Some(name("other")), true)
+        ]
+    );
+    let lookup = async |account| {
+        let found = service.dns_provider(&name(account)).await;
+        found.map(|found| found.map(|config| config.provider))
+    };
+    let main = Some(credentials("file").into());
+    assert_eq!(lookup("main").await.expect("it resolves"), main);
+    assert_eq!(
+        lookup("other").await.expect("it resolves"),
+        Some(credentials("other").into())
+    );
+
+    let request = DnsProviderRequest {
+        credentials: Some(credentials("new")),
+        manage_records: None,
+    };
+    let refused = service
+        .put_dns_provider(Daemon, &name("main"), request)
+        .await;
+    assert!(matches!(
+        refused,
+        Err(ApplicationError::IntegrationPinned(_))
+    ));
+    std::fs::write(directory.path().join("secrets.key"), [42; 32]).expect("lose the key");
+    (service.delete_dns_provider(Daemon, &name("main")).await)
+        .expect("the overridden account is deleted");
+    assert_eq!(ingress.dns_status().await.providers, used);
+    assert!(matches!(
+        service.delete_dns_provider(Daemon, &name("main")).await,
+        Err(ApplicationError::IntegrationPinned(_))
+    ));
+
+    assert_eq!(lookup("main").await.expect("it needs no key"), main);
+    (lookup("other").await).expect_err("the stored account needs the lost key");
+}
+
+/// Forgetting the stored connector beneath a file pin leaves the pinned one
+/// selected, and is the only change allowed.
+#[tokio::test]
+async fn an_overridden_tunnel_is_forgotten_beneath_the_pin() {
+    use piqueld_core::api::{PublicIngressStatus, TunnelChange, TunnelOwner};
+    use piqueld_store::tunnel::TunnelWrite;
+    let directory = tempfile::tempdir().expect("the temp dir is created");
+    let (service, ingress) = service(directory.path(), true).await;
+    let pinned = piqueld_config::TunnelCredentials {
+        id: uuid::Uuid::now_v7(),
+        file: "{}".to_owned().into(),
+    };
+    ingress
+        .select_tunnel(Some((pinned.id, Some(pinned.clone()))))
+        .await;
+    let selected = service.ingress_status().await.public;
+    assert!(matches!(
+        &selected,
+        PublicIngressStatus::Tunnel { id, .. } if *id == pinned.id.to_string()
+    ));
+    let mut config = piqueld_config::DaemonConfig::default();
+    config.ingress.tunnel.credentials = Some(pinned.clone());
+    let service = service.with_configuration(&config);
+    let id = uuid::Uuid::now_v7();
+    let owner = TunnelOwner {
+        provider: DnsProviderName::parse("main").expect("the name parses"),
+        account_id: "a".repeat(32),
+        name: "piqueld".into(),
+    };
+    let saved = TunnelWrite::Save {
+        id,
+        owner: Some(&owner),
+        credentials: "{}",
+    };
+    (service.store.write_tunnel(Daemon.into(), saved).await).expect("the tunnel is stored");
+
+    let id = id.to_string();
+    let state = service.tunnel_state().await.expect("the state reads");
+    assert_eq!(
+        (
+            state.tunnel.map(|tunnel| tunnel.id),
+            state.overridden.map(|tunnel| tunnel.id)
+        ),
+        (Some(pinned.id.to_string()), Some(id.clone()))
+    );
+    for change in [
+        TunnelChange::Delete { id: id.clone() },
+        TunnelChange::Connect { id: id.clone() },
+        TunnelChange::Ports { id: id.clone() },
+        TunnelChange::Forget {
+            id: pinned.id.to_string(),
+        },
+    ] {
+        assert!(matches!(
+            service.change_tunnel(Daemon.into(), change).await,
+            Err(ApplicationError::IntegrationPinned(_))
+        ));
+    }
+    let state = (service
+        .change_tunnel(Daemon.into(), TunnelChange::Forget { id })
+        .await)
+        .expect("the saved tunnel is forgotten");
+    assert_eq!(state.overridden, None);
+    assert_eq!(
+        state.tunnel.map(|tunnel| tunnel.id),
+        Some(pinned.id.to_string())
+    );
+    assert!(service.store.tunnel().await.expect("it reads").is_none());
+    assert_eq!(service.ingress_status().await.public, selected);
+}

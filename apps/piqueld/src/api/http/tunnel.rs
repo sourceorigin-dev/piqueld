@@ -24,6 +24,9 @@ pub(super) async fn status(
 }
 
 /// Lists Cloudflare accounts owning zones visible to this DNS provider.
+///
+/// `provider` names a provider in the configuration file or a stored account;
+/// the file's is used when both have the name.
 #[utoipa::path(get,path="/api/v1/system/tunnel/accounts/{provider}",operation_id="tunnelAccounts",params(("provider"=String,Path)),responses((status=200,body=Envelope<TunnelAccounts>),ApiErrors<400,409,422,503>))]
 pub(super) async fn accounts(
     State(state): State<ApiState>,
@@ -43,6 +46,9 @@ pub(super) async fn setup_accounts(
 
 /// Creates, imports, selects or removes the public connector.
 /// Removing a connector requires a stopped gateway or an explicit switch to ports.
+/// While the configuration file sets the tunnel, only `forget` is allowed, for
+/// the stored connector it overrides; other changes fail with 409
+/// `integration_pinned`.
 #[utoipa::path(post,path="/api/v1/system/tunnel",operation_id="changeTunnel",request_body=TunnelChange,responses((status=200,body=Envelope<TunnelState>),ApiErrors<400,409,415,422,503>))]
 pub(super) async fn change(
     State(state): State<ApiState>,

@@ -424,8 +424,8 @@ impl ApplicationService {
             Some(ingress) => ingress.dns_status().await.providers,
             None => Vec::new(),
         };
-        if providers.iter().all(|provider| provider.name.is_none()) {
-            let saved = match self.store.dns_provider_credentials().await {
+        if providers.len() <= self.file_dns_providers().len() {
+            let saved = match self.active_dns_accounts().await {
                 Ok(saved) => saved,
                 Err(error) => return check(CheckState::Degraded, error.chain()),
             };

@@ -358,7 +358,7 @@ impl ApplicationService {
             ));
         };
         if ingress.dns_status().await.providers.len()
-            < providers.file.len() + providers.accounts.len()
+            < providers.file.len() + providers.active_accounts().count()
         {
             return Ok(step(
                 CheckState::Pending,

@@ -329,15 +329,17 @@ fn dns_provider_set_reads_each_credential_file() {
     let _ = server.finish();
 }
 
-/// `dns provider set` refuses while the configuration file pins the
-/// providers, before reading any credential.
+/// `dns provider set` refuses a name the configuration file pins before
+/// reading any credential.
 #[test]
-fn dns_provider_set_refuses_pinned_providers_before_reading_credentials() {
+fn dns_provider_set_refuses_a_pinned_name_before_reading_credentials() {
     let server = start_server(false, 1, |request| {
         match (request.method.as_str(), request.path.as_str()) {
-            ("GET", "/api/v1/system/dns/providers") => {
-                Reply::json(json!({"pinned": true, "accounts": []}))
-            }
+            ("GET", "/api/v1/system/dns/providers") => Reply::json(json!({
+                "pinned": false,
+                "file": [{"name": "cloudflare", "kind": "cloudflare", "manage_records": true}],
+                "accounts": [],
+            })),
             (method, path) => panic!("unexpected request {method} {path}"),
         }
     });

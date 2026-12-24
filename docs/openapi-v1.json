@@ -4630,7 +4630,7 @@
         "type": "string"
       },
       "DnsProviderName": {
-        "description": "Unique name of a DNS provider account stored in the database, such\nas `cloudflare`.",
+        "description": "Unique name of a DNS provider, stored in the database or set in the\nconfiguration file, such as `cloudflare`.",
         "type": "string"
       },
       "DnsProviderRequest": {
@@ -4691,7 +4691,7 @@
                     "$ref": "#/components/schemas/DnsProviderName"
                   }
                 ],
-                "description": "The name of an account stored in the database; absent for one in\nthe configuration file."
+                "description": "The provider's name; absent for an unnamed one in the configuration\nfile."
               },
               {
                 "enum": [
@@ -4722,7 +4722,7 @@
         "description": "All DNS providers, without credentials.",
         "properties": {
           "accounts": {
-            "description": "The stored accounts, by name.",
+            "description": "The stored accounts, by name. piqueld doesn't use one whose name is\nalso in `file`.",
             "items": {
               "$ref": "#/components/schemas/DnsProviderAccount"
             },
@@ -6109,7 +6109,7 @@
             "description": "All DNS providers, without credentials.",
             "properties": {
               "accounts": {
-                "description": "The stored accounts, by name.",
+                "description": "The stored accounts, by name. piqueld doesn't use one whose name is\nalso in `file`.",
                 "items": {
                   "$ref": "#/components/schemas/DnsProviderAccount"
                 },
@@ -9690,6 +9690,25 @@
                 "$ref": "#/components/schemas/PublicTraffic",
                 "description": "How public routes arrive now."
               },
+              "overridden": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/TunnelStatus"
+                      }
+                    ],
+                    "description": "The saved connector the configuration file's overrides, if any. It is\nunused and can only be forgotten."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
               "public": {
                 "$ref": "#/components/schemas/SetupRouteSwitch",
                 "description": "Whether public traffic, `ingress.public`, is on, and whether the\nconfiguration file pins it."
@@ -11757,6 +11776,25 @@
           "manage_records": {
             "description": "Whether piqueld manages routes' DNS records in its zones.",
             "type": "boolean"
+          },
+          "name": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DnsProviderName"
+                  }
+                ],
+                "description": "Its unique name, if the file sets one. piqueld uses it instead of the\nstored account of the same name."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
           }
         },
         "required": [
@@ -19812,10 +19850,10 @@
           },
           {
             "additionalProperties": false,
-            "description": "Remove local credentials, leaving Cloudflare unchanged.",
+            "description": "Remove the saved credentials from piqueld, leaving Cloudflare\nunchanged. The only change allowed while the configuration file sets\nthe tunnel, whose connector keeps running.",
             "properties": {
               "id": {
-                "description": "The disconnected tunnel ID.",
+                "description": "The ID of the disconnected or overridden tunnel.",
                 "type": "string"
               },
               "kind": {
@@ -19868,7 +19906,7 @@
           },
           "provider": {
             "$ref": "#/components/schemas/DnsProviderName",
-            "description": "Stored Cloudflare DNS provider used to manage the tunnel."
+            "description": "Name of the Cloudflare DNS provider used to manage the tunnel, from\nthe configuration file or stored."
           }
         },
         "required": [
@@ -19893,6 +19931,25 @@
           "mode": {
             "$ref": "#/components/schemas/PublicTraffic",
             "description": "How public routes arrive now."
+          },
+          "overridden": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/TunnelStatus"
+                  }
+                ],
+                "description": "The saved connector the configuration file's overrides, if any. It is\nunused and can only be forgotten."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
           },
           "public": {
             "$ref": "#/components/schemas/SetupRouteSwitch",
@@ -43121,7 +43178,7 @@
     },
     "/api/v1/system/dns/providers": {
       "get": {
-        "description": "Needs `system:read` or `settings:manage`. Only named accounts can be\nchanged or deleted through the API.",
+        "description": "Needs `system:read` or `settings:manage`. Only stored accounts can be\nchanged or deleted through the API. One whose name is also in `file` is\nunused, and can only be deleted.",
         "operationId": "dnsProviders",
         "responses": {
           "200": {
@@ -43161,7 +43218,7 @@
     },
     "/api/v1/system/dns/providers/{name}": {
       "delete": {
-        "description": "piqueld stops using it at once. Records it created stay in its zones.\nReturns 409 if the change would leave\nthe private dashboard without a unique DNS provider for certificate renewal.",
+        "description": "piqueld stops using it at once. Records it created stay in its zones.\nDeleting one the configuration file overrides changes nothing in use.\nFails with 409 `integration_pinned` when only the file has that name.\nReturns 409 if the change would leave\nthe private dashboard without a unique DNS provider for certificate renewal.",
         "operationId": "deleteDnsProvider",
         "parameters": [
           {
@@ -43239,7 +43296,7 @@
         "x-piqueld-access": "settings:manage"
       },
       "put": {
-        "description": "Creating one requires `credentials`; omitted, an existing account keeps\nits own. New credentials are checked by listing the zones they reach:\n422 `dns_provider_check_failed` when the provider refuses them. The\nchange applies at once, without a restart. Fails with\n409 `setting_unavailable` if the private dashboard would lose its DNS zone,\nand 400 `dns_provider_credentials_required` or\n`dns_provider_credential_empty` for missing or empty credentials.",
+        "description": "Creating one requires `credentials`; omitted, an existing account keeps\nits own. New credentials are checked by listing the zones they reach:\n422 `dns_provider_check_failed` when the provider refuses them. The\nchange applies at once, without a restart. Fails with\n409 `integration_pinned` while the configuration file has a provider of\nthat name, 409 `setting_unavailable` if the private dashboard would lose\nits DNS zone,\nand 400 `dns_provider_credentials_required` or\n`dns_provider_credential_empty` for missing or empty credentials.",
         "operationId": "putDnsProvider",
         "parameters": [
           {
@@ -45292,12 +45349,13 @@
             "description": "Structured, sanitized error"
           }
         },
-        "summary": "Creates, imports, selects or removes the public connector.\nRemoving a connector requires a stopped gateway or an explicit switch to ports.",
+        "summary": "Creates, imports, selects or removes the public connector.\nRemoving a connector requires a stopped gateway or an explicit switch to ports.\nWhile the configuration file sets the tunnel, only `forget` is allowed, for\nthe stored connector it overrides; other changes fail with 409\n`integration_pinned`.",
         "x-piqueld-access": "settings:manage"
       }
     },
     "/api/v1/system/tunnel/accounts/{provider}": {
       "get": {
+        "description": "`provider` names a provider in the configuration file or a stored account;\nthe file's is used when both have the name.",
         "operationId": "tunnelAccounts",
         "parameters": [
           {

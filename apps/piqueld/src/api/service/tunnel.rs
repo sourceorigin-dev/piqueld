@@ -1,16 +1,22 @@
 //! Cloudflare Tunnel ownership, public transport selection and recovery.
 use super::{ApplicationError, ApplicationService, Author, setup::PUBLIC};
 use crate::ingress::Ingress;
-use piqueld_config::{TunnelCredentials, dns::provider::Cloudflare};
+use piqueld_config::{
+    TunnelCredentials,
+    dns::provider::{Cloudflare, DnsProvider},
+};
 use piqueld_core::access::GlobalPermission;
 use piqueld_core::api::{
-    DnsCredentials, DnsProviderName, PublicIngressStatus, PublicTraffic, SetupRouteSwitch,
-    TunnelAccounts, TunnelChange, TunnelOwner, TunnelSource, TunnelState, TunnelStatus,
+    DnsProviderName, PublicIngressStatus, PublicTraffic, SetupRouteSwitch, TunnelAccounts,
+    TunnelChange, TunnelOwner, TunnelSource, TunnelState, TunnelStatus,
 };
 use piqueld_store::{
     Store, StoreError,
     tunnel::{StoredTunnel, TunnelWrite},
 };
+
+/// Why the stored connector beneath a file pin isn't in use.
+const OVERRIDDEN: &str = "Unused while the configuration file sets a tunnel.";
 
 impl ApplicationService {
     /// The file pin, if any, always wins over a stored connector.
@@ -35,11 +41,7 @@ impl ApplicationService {
         let (id, owner, selected, source) = if let Some(file) = pinned {
             (file.id, None, true, TunnelSource::Configured)
         } else if let Some(saved) = self.store.tunnel().await? {
-            let source = if saved.credentials_missing {
-                TunnelSource::Missing
-            } else {
-                TunnelSource::Stored
-            };
+            let source = saved.source();
             (saved.id, saved.owner, saved.selected, source)
         } else {
             return Ok(None);
@@ -72,6 +74,21 @@ impl ApplicationService {
         }))
     }
 
+    /// The stored connector the file pin overrides, if both exist.
+    async fn overridden_tunnel(&self) -> Result<Option<TunnelStatus>, StoreError> {
+        if self.pinned_tunnel().is_none() {
+            return Ok(None);
+        }
+        Ok(self.store.tunnel().await?.map(|saved| TunnelStatus {
+            source: saved.source(),
+            id: saved.id.to_string(),
+            owner: saved.owner,
+            selected: saved.selected,
+            connected: false,
+            message: OVERRIDDEN.into(),
+        }))
+    }
+
     /// Current connector, public traffic switch and mode, without credentials.
     ///
     /// # Errors
@@ -90,6 +107,7 @@ impl ApplicationService {
             },
             mode: PublicTraffic::of(enabled, tunnel.as_ref().is_some_and(|t| t.selected)),
             tunnel,
+            overridden: self.overridden_tunnel().await?,
         })
     }
 
@@ -116,7 +134,8 @@ impl ApplicationService {
         Ok(())
     }
 
-    /// Resolves a named DNS account for a Cloudflare management request.
+    /// Resolves the DNS provider in use under `name`, the file's or a stored
+    /// account, for a Cloudflare management request.
     async fn cloudflare(
         &self,
         name: &DnsProviderName,
@@ -126,18 +145,14 @@ impl ApplicationService {
             .as_ref()
             .ok_or(ApplicationError::ConfigurationUnavailable)?
             .cloudflare_http();
-        let provider = self
-            .store
-            .dns_provider_credentials()
-            .await?
-            .into_iter()
-            .find(|p| &p.name == name);
-        let Some(DnsCredentials::Cloudflare { api_token }) = provider.map(|p| p.credentials) else {
+        let provider = self.dns_provider(name).await?;
+        let Some(DnsProvider::Cloudflare(cloudflare)) = provider.map(|config| config.provider)
+        else {
             return Err(ApplicationError::TunnelConflict(
-                "Choose a saved Cloudflare DNS provider.",
+                "Choose a named Cloudflare DNS provider. To use one from the configuration file, set its `name` there.",
             ));
         };
-        Ok((Cloudflare::new(api_token), http))
+        Ok((cloudflare, http))
     }
 
     /// Lists the Cloudflare accounts owning the DNS provider's zones.
@@ -205,14 +220,17 @@ impl ApplicationService {
         Ok(credentials)
     }
 
-    /// Removes only a stopped connector, optionally deleting a tunnel piqueld owns.
+    /// Removes only a stopped connector, optionally deleting a tunnel piqueld
+    /// owns. One the file pin overrides never runs, so it is removed without
+    /// touching the gateway.
     async fn remove_tunnel(
         &self,
         author: Author<'_>,
         saved: StoredTunnel,
         remote: bool,
     ) -> Result<(), ApplicationError> {
-        if saved.selected && self.store.settings().ingress.public {
+        let overridden = self.pinned_tunnel().is_some();
+        if !overridden && saved.selected && self.store.settings().ingress.public {
             return Err(ApplicationError::TunnelConflict(
                 "Turn public traffic off or switch to ports before removing this tunnel.",
             ));
@@ -225,13 +243,17 @@ impl ApplicationService {
             cf.delete_tunnel(http, &owner.account_id, saved.id).await?;
         }
         self.store.write_tunnel(author, TunnelWrite::Forget).await?;
-        if let Some(ingress) = &self.ingress {
+        if let Some(ingress) = &self.ingress
+            && !overridden
+        {
             ingress.select_tunnel(None).await;
         }
         Ok(())
     }
 
-    /// Changes how the gateway serves public routes and returns its updated state.
+    /// Changes how the gateway serves public routes and returns its updated
+    /// state. While the configuration file pins the tunnel, only forgetting
+    /// the stored connector is allowed, which leaves the pinned one running.
     ///
     /// # Errors
     /// Returns an error for a pending restart, a pinned or stale selection,
@@ -245,11 +267,6 @@ impl ApplicationService {
         if self.restart_requested() {
             return Err(ApplicationError::SetupRestarting);
         }
-        if self.pinned_tunnel().is_some() {
-            return Err(ApplicationError::IntegrationPinned(
-                "Cloudflare Tunnel credentials",
-            ));
-        }
         self.store
             .require_global(author.actor, GlobalPermission::SettingsManage)
             .await?;
@@ -259,6 +276,13 @@ impl ApplicationService {
                 .as_ref()
                 .is_some_and(|s| s.id.to_string().eq_ignore_ascii_case(id))
         };
+        if self.pinned_tunnel().is_some()
+            && !matches!(&change, TunnelChange::Forget { id } if matches(id))
+        {
+            return Err(ApplicationError::IntegrationPinned(
+                "Cloudflare Tunnel credentials",
+            ));
+        }
         let remove = matches!(change, TunnelChange::Delete { .. });
         if let TunnelChange::Delete { id } | TunnelChange::Forget { id } = &change
             && matches(id)
