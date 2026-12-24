@@ -223,6 +223,15 @@ async fn the_private_listener_fails_only_after_the_start_grace() {
     node.observe(&status("NeedsLogin"));
     node.observe(&status("Starting"));
     assert!(!node.failed());
+
+    let keyed = PrivateIngressConfig {
+        auth_key: Some("refused".to_owned().into()),
+        ..private_config()
+    };
+    let node = node::Node::new(&keyed, Path::new("/nonexistent"));
+    node.observe(&status("NeedsLogin"));
+    tokio::time::advance(Duration::from_mins(1)).await;
+    assert!(node.failed());
 }
 
 /// A failure seen when one gateway pass ended keeps being observed while the

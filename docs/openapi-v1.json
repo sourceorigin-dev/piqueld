@@ -6929,7 +6929,7 @@
                         "$ref": "#/components/schemas/GithubDelivery"
                       }
                     ],
-                    "description": "GitHub's latest attempt at delivering to the webhook; absent when it\nmade none it still lists."
+                    "description": "GitHub's latest attempt at delivering to the webhook; absent when it\nlists none since piqueld last changed the webhook."
                   },
                   {
                     "enum": [
@@ -12298,7 +12298,7 @@
                     "$ref": "#/components/schemas/GithubDelivery"
                   }
                 ],
-                "description": "GitHub's latest attempt at delivering to the webhook; absent when it\nmade none it still lists."
+                "description": "GitHub's latest attempt at delivering to the webhook; absent when it\nlists none since piqueld last changed the webhook."
               },
               {
                 "enum": [

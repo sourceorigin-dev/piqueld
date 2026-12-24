@@ -41,6 +41,50 @@ impl From<&piqueld_config::DaemonConfig> for CheckSettings {
     }
 }
 
+/// The next step that lets people sign in at the tailnet node's address.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum MoveToTailnet {
+    /// Setup does it all, before the first account exists.
+    Setup,
+    /// The node serves: move the dashboard to it.
+    Move,
+    /// The node is connected but doesn't serve yet.
+    Finish,
+    /// Connect a node.
+    Connect,
+}
+
+impl MoveToTailnet {
+    /// The command that takes the step.
+    const fn command(self) -> &'static str {
+        match self {
+            Self::Setup => "piquelctl setup --tailscale",
+            Self::Move => "piquelctl addresses move-dashboard --tailscale",
+            Self::Finish => "piquelctl tailnet status",
+            Self::Connect => "piquelctl tailnet connect",
+        }
+    }
+
+    /// What to do, as a clause naming the command, without a final full
+    /// stop.
+    fn advice(self) -> String {
+        let command = self.command();
+        match self {
+            Self::Setup | Self::Move => format!(
+                "move the dashboard to your tailnet with `{command}`, or to a hostname of your own with `--domain` instead"
+            ),
+            Self::Finish => format!(
+                "finish connecting the tailnet node, as `{command}` says, then run `{}`",
+                Self::Move.command()
+            ),
+            Self::Connect => format!(
+                "connect a tailnet node with `{command}`, then run `{}`",
+                Self::Move.command()
+            ),
+        }
+    }
+}
+
 impl CheckSettings {
     /// Names the latest backup the daemon took before migrating its
     /// database. Those stay on the same disk, and piqueld takes no other
@@ -70,9 +114,9 @@ impl CheckSettings {
     /// Checks that the website origin is HTTPS and answers piqueld's
     /// liveness probe with a trusted certificate. Reaching it from the
     /// daemon's host does not prove browsers elsewhere can, nor the reverse.
-    /// `move_command` moves the dashboard, unless the configuration file sets
+    /// `to_tailnet` moves the dashboard, unless the configuration file sets
     /// its address.
-    async fn public_url_check(&self, move_command: Option<&str>) -> SystemCheck {
+    async fn public_url_check(&self, to_tailnet: Option<MoveToTailnet>) -> SystemCheck {
         let check =
             |status, message: String| SystemCheck::new(SystemCheckId::PublicUrl, status, message);
         let mut health = match piqueld_config::AuthConfig::validate_origin(&self.public_url) {
@@ -94,10 +138,10 @@ impl CheckSettings {
                     "{origin} is a local development origin: passkeys work only in a browser on this host"
                 ),
             );
-            return match move_command {
-                Some(command) => local
-                    .next_step("To sign in from other devices, move the dashboard to your tailnet, or to a hostname of your own with --domain.")
-                    .action(CheckAction::command(command)),
+            return match to_tailnet {
+                Some(step) => local
+                    .next_step(format!("To sign in from other devices, {}.", step.advice()))
+                    .action(CheckAction::command(step.command())),
                 None => local
                     .next_step("Set auth.public_url to an HTTPS origin.")
                     .action(Self::public_url_action()),
@@ -267,7 +311,7 @@ impl ApplicationService {
     pub async fn system_checks(&self) -> Result<SystemChecks, ApplicationError> {
         let settings = &self.configuration()?.checks;
         let ingress = self.ingress.as_deref();
-        let move_command = self.move_to_tailnet_command().await;
+        let to_tailnet = self.move_to_tailnet().await;
         let (
             public_url,
             docker,
@@ -279,7 +323,7 @@ impl ApplicationService {
             secret_key,
             runtime,
         ) = tokio::join!(
-            settings.public_url_check(move_command),
+            settings.public_url_check(to_tailnet),
             Self::ingress_check(SystemCheckId::Docker, ingress.map(Ingress::docker_check)),
             Self::ingress_check(
                 SystemCheckId::IngressPorts,
@@ -295,7 +339,7 @@ impl ApplicationService {
         Ok(SystemChecks {
             checks: vec![
                 public_url,
-                self.tailnet_check(move_command),
+                self.tailnet_check(to_tailnet),
                 docker,
                 ports,
                 secret_key,
@@ -317,8 +361,8 @@ impl ApplicationService {
     /// Reports the tailnet node's login and certificate from its latest
     /// status. A node still starting is pending. A node that serves is ready
     /// wherever people sign in: when that is another address, the message
-    /// names it, and `move_command`, which moves sign-in to the node, if any.
-    pub(super) fn tailnet_check(&self, move_command: Option<&str>) -> SystemCheck {
+    /// names it, and the command of `to_tailnet`, if any.
+    pub(super) fn tailnet_check(&self, to_tailnet: Option<MoveToTailnet>) -> SystemCheck {
         let status = self.tailnet_status();
         let check = |state, message: &str| SystemCheck::new(SystemCheckId::Tailnet, state, message);
         let TailnetStatus {
@@ -348,9 +392,9 @@ impl ApplicationService {
                     "the node serves {}, and people sign in at {}{}",
                     status.url.as_deref().unwrap_or("its HTTPS origin"),
                     self.public_url,
-                    move_command.map_or_else(
+                    to_tailnet.map_or_else(
                         || ", which the configuration file sets".to_owned(),
-                        |command| format!(". To sign in at the node's address instead, run `{command}`")
+                        |step| format!(". To sign in at the node's address instead, run `{}`", step.command())
                     )
                 ),
             ),
@@ -366,11 +410,11 @@ impl ApplicationService {
 
     /// Reports whether the managed gateway serves routes: unconfigured
     /// while `ingress.public` and `ingress.private` are unset, disabled once
-    /// either is set off and neither on, each
-    /// only while the gateway stopped or has not run yet, pending while the
-    /// gateway or the apps node starts, or a listener or tunnel switch
-    /// applies, degraded while the gateway, its
-    /// tunnel or the private listener fails.
+    /// either is set off and neither on, each only while the gateway stopped
+    /// or has not run yet, pending while the gateway or the apps node starts,
+    /// or a listener or tunnel switch applies, degraded while the gateway,
+    /// its tunnel or the private listener fails, or a person must log the
+    /// apps node in or approve it.
     async fn gateway_check(&self) -> SystemCheck {
         let check = |state, message: &str| SystemCheck::new(SystemCheckId::Ingress, state, message);
         let details =
@@ -440,7 +484,7 @@ impl ApplicationService {
         let private = &ingress.private;
         if !private.healthy {
             let message = format!("private routes: {}", private.message);
-            return if private.failed() || private.awaits_person() {
+            return if !private.enabled || private.failed() || private.awaits_person() {
                 check(CheckState::Degraded, &message).next_step(details)
             } else {
                 check(CheckState::Pending, &message)
@@ -582,16 +626,20 @@ impl ApplicationService {
         )
     }
 
-    /// The command that moves the dashboard to the tailnet node: setup's
-    /// before the first account exists, and `addresses move-dashboard`
-    /// after. `None` while the configuration file sets the address.
-    pub(super) async fn move_to_tailnet_command(&self) -> Option<&'static str> {
+    /// The next step toward signing in at the tailnet node's address; `None`
+    /// while the configuration file sets the dashboard's address.
+    pub(super) async fn move_to_tailnet(&self) -> Option<MoveToTailnet> {
+        let node = self.tailnet_status();
         if self.addresses().public_url_pinned() {
             None
         } else if matches!(self.auth_initialized().await, Ok(false)) {
-            Some("piquelctl setup --tailscale")
+            Some(MoveToTailnet::Setup)
+        } else if node.healthy {
+            Some(MoveToTailnet::Move)
+        } else if node.enabled {
+            Some(MoveToTailnet::Finish)
         } else {
-            Some("piquelctl addresses move-dashboard --tailscale")
+            Some(MoveToTailnet::Connect)
         }
     }
 
@@ -687,7 +735,7 @@ impl ApplicationService {
                 _ => None,
             };
             if let Some(failure) = failure {
-                let state = if gateway.reconciled() {
+                let state = if gateway.reconciled() && gateway.is_converged() {
                     CheckState::Degraded
                 } else {
                     CheckState::Pending
@@ -696,9 +744,17 @@ impl ApplicationService {
             }
         }
         let delivery = check.and_then(|check| check.delivery_to(status));
-        if let Some(delivery) = delivery.filter(|delivery| delivery.lost()) {
+        let arrived =
+            status.last_delivery_ms.is_some() || delivery.is_some_and(GithubDelivery::accepted);
+        if let Some(delivery) =
+            delivery.filter(|delivery| !delivery.succeeded() && (delivery.lost() || !arrived))
+        {
             return verdict(
-                CheckState::Degraded,
+                if delivery.lost() {
+                    CheckState::Degraded
+                } else {
+                    CheckState::Pending
+                },
                 format!("{} to {url}. {served}", delivery.failure()),
             )
             .next_step(format!(
@@ -706,7 +762,7 @@ impl ApplicationService {
                 delivery.hint(status.source).unwrap_or_default()
             ));
         }
-        if status.last_delivery_ms.is_some() || delivery.is_some_and(GithubDelivery::accepted) {
+        if arrived {
             return verdict(
                 CheckState::Ready,
                 format!("piqueld accepted a delivery from GitHub at {url}"),
@@ -1032,21 +1088,43 @@ mod tests {
         let service = service
             .with_public_url("http://localhost:7845")
             .with_tailnet(crate::tailnet::TailnetControl::pinned(receiver));
-        let command = service.move_to_tailnet_command().await;
-        assert_eq!(command, Some("piquelctl setup --tailscale"));
-        for (command, message) in [
-            (command, "run `piquelctl setup --tailscale`"),
+        let step = service.move_to_tailnet().await;
+        assert_eq!(step, Some(MoveToTailnet::Setup));
+        for (step, message) in [
+            (step, "run `piquelctl setup --tailscale`"),
             (None, "which the configuration file sets"),
         ] {
-            let check = service.tailnet_check(command);
+            let check = service.tailnet_check(step);
             assert_eq!(check.state, Some(CheckState::Ready), "{check:?}");
             assert!(check.message.contains(message), "{}", check.message);
         }
     }
 
+    /// Connects a GitHub App whose key GitHub would refuse, receiving pushes
+    /// when `push`.
+    async fn connect_app(service: &ApplicationService, push: bool) {
+        let app = piqueld_store::NewGithubApp {
+            id: 7,
+            slug: "piqueld-test".into(),
+            name: "piqueld-test".into(),
+            owner: piqueld_core::github::GithubLogin::parse("example").expect("the login parses"),
+            organization: false,
+            private_key: "not a key, so asking GitHub fails before a request"
+                .to_owned()
+                .into(),
+            webhook_secret: push.then(|| "secret".to_owned().into()),
+        };
+        (service
+            .store
+            .connect_github_app(piqueld_store::Actor::Daemon, app))
+        .await
+        .expect("the app connects");
+    }
+
     /// With public traffic off, only a delivery proves that a reverse proxy
     /// forwards the webhook hostname; one GitHub lost on the way is a
-    /// failure, and one piqueld refused still reached it.
+    /// failure, and one piqueld refused still reached it. None counts once
+    /// push delivery is off.
     #[tokio::test]
     async fn a_webhook_hostname_is_ready_only_once_a_delivery_arrives() {
         let directory = tempfile::tempdir().expect("the temp dir is created");
@@ -1055,6 +1133,7 @@ mod tests {
             piqueld_core::manifest::Hostname::parse("hooks.example.com")
                 .expect("the hostname parses"),
         ));
+        connect_app(&service, true).await;
         let status = service.github().await.expect("the status loads");
         let answered = |status_code| GithubCheck {
             webhook_url: status.webhook_url.clone(),
@@ -1079,30 +1158,24 @@ mod tests {
         service.note_github_delivery();
         let [_, webhook] = service.github_checks().await;
         assert_eq!(webhook.state, Some(CheckState::Ready), "{webhook:?}");
+        (service.disable_github_webhook(piqueld_store::Actor::Daemon))
+            .await
+            .expect("push delivery turns off");
+        let status = service.github().await.expect("the status loads");
+        for status_code in [204, 0] {
+            let found = (service.webhook_check(&status, Some(&answered(status_code)))).await;
+            assert_eq!(found.state, Some(CheckState::Pending), "{found:?}");
+        }
     }
 
     /// The checks repeat what the GitHub card's check just found without
-    /// asking GitHub again, until the answer is a minute old.
+    /// asking GitHub again, until the answer is a minute old or the app
+    /// changes.
     #[tokio::test]
     async fn the_github_check_reuses_a_recent_answer() {
         let directory = tempfile::tempdir().expect("the temp dir is created");
         let (service, _) = super::super::dns::tests::service(directory.path(), false).await;
-        let app = piqueld_store::NewGithubApp {
-            id: 7,
-            slug: "piqueld-test".into(),
-            name: "piqueld-test".into(),
-            owner: piqueld_core::github::GithubLogin::parse("example").expect("the login parses"),
-            organization: false,
-            private_key: "not a key, so asking GitHub fails before a request"
-                .to_owned()
-                .into(),
-            webhook_secret: None,
-        };
-        (service
-            .store
-            .connect_github_app(piqueld_store::Actor::Daemon, app))
-        .await
-        .expect("the app connects");
+        connect_app(&service, false).await;
         let [check, _] = service.github_checks().await;
         assert_eq!(check.state, Some(CheckState::Degraded), "{check:?}");
 
@@ -1122,6 +1195,11 @@ mod tests {
             drop(observed);
             let [check, _] = service.github_checks().await;
             assert_eq!(check.state, Some(state), "{age_ms}: {check:?}");
+            if state == CheckState::Ready {
+                service.note_github_change();
+                let [check, _] = service.github_checks().await;
+                assert_eq!(check.state, Some(CheckState::Degraded), "{check:?}");
+            }
         }
     }
 }

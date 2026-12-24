@@ -66,7 +66,7 @@ pub(super) struct Node {
     /// Stable Tailscale device ID reported by `LocalAPI` status once logged in.
     device_id: parking_lot::RwLock<Option<String>>,
     /// When the private listener was first seen down without waiting for a
-    /// person; `None` while it isn't.
+    /// person (see [`Self::observe`]); `None` while it isn't.
     down_since: parking_lot::Mutex<Option<tokio::time::Instant>>,
 }
 
@@ -101,18 +101,21 @@ impl Node {
         self.api.socket()
     }
 
-    /// Notes the private listener's `status` after a gateway pass.
+    /// Notes the private listener's `status` after a gateway pass. A login
+    /// waits for a person unless the node has a static auth key.
     pub(super) fn observe(&self, status: &PrivateIngressStatus) {
         let mut down_since = self.down_since.lock();
-        if !status.enabled || status.healthy || status.awaits_person() {
+        let logs_itself_in = self.has_static_auth_key()
+            && BackendState::from(status.state.clone()) == BackendState::NeedsLogin;
+        if !status.enabled || status.healthy || (status.awaits_person() && !logs_itself_in) {
             *down_since = None;
         } else {
             down_since.get_or_insert_with(tokio::time::Instant::now);
         }
     }
 
-    /// Whether the private listener has been down for over a minute, too long
-    /// to be starting, without waiting for a person.
+    /// Whether the private listener has been down for [`START_GRACE`] without
+    /// waiting for a person.
     pub(super) fn failed(&self) -> bool {
         self.down_since
             .lock()
@@ -346,6 +349,10 @@ impl Ingress {
             healthy: running,
             message: if running {
                 "The apps node is on the tailnet and forwards to the private listener".into()
+            } else if status.backend_state == BackendState::NeedsLogin && node.has_static_auth_key()
+            {
+                "Tailscale hasn't accepted the apps node's key in `[ingress.private] auth_key_file`"
+                    .into()
             } else if status.backend_state == BackendState::NeedsLogin {
                 "The apps node needs login: open Settings → Connections → Tailscale".into()
             } else if status.backend_state == BackendState::NeedsMachineAuth {

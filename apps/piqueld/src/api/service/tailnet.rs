@@ -32,7 +32,7 @@ impl ApplicationService {
         let capabilities = vec![
             Self::dashboard_capability(
                 &dashboard,
-                self.tailnet_check(self.move_to_tailnet_command().await),
+                self.tailnet_check(self.move_to_tailnet().await),
             ),
             Self::apps_capability(&ingress.private, AppsLogin::new(config, &services)),
             Self::services_capability(&services),

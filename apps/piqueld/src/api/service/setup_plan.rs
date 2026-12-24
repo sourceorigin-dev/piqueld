@@ -427,13 +427,12 @@ impl ApplicationService {
         match BackendState::from(private.state.clone()) {
             BackendState::NeedsLogin => step(
                 CheckState::Pending,
-                "The apps node waits for its login link from Tailscale.",
+                "The apps node is logging in. If a person must do it, its login link comes next.",
             ),
             BackendState::NeedsMachineAuth => step(
                 CheckState::Pending,
-                "The apps node waits for a tailnet admin to approve it.",
-            )
-            .next_step("Approve it on the Machines page of the Tailscale admin console."),
+                &format!("The apps node {}", crate::tailnet::MACHINE_APPROVAL),
+            ),
             _ => step(
                 CheckState::Pending,
                 routes

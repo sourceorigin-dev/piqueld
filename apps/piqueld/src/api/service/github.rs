@@ -8,6 +8,7 @@ use piqueld_core::github::{
     GithubApp, GithubAppCode, GithubAppForm, GithubAppMode, GithubAppStart, GithubCheck,
     GithubStatus, GithubWebhookChange,
 };
+use piqueld_core::observability::UtcTime;
 use piqueld_store::{GithubAppKey, StoreError};
 use std::sync::atomic::Ordering;
 
@@ -16,9 +17,7 @@ const ANSWER_LIFETIME_MS: i64 = 60_000;
 
 /// What GitHub last answered about the connected app.
 pub(super) struct GithubObservation {
-    /// The app it answered about.
-    app: GithubApp,
-    /// When it answered, in Unix milliseconds.
+    /// When piqueld asked, in Unix milliseconds.
     pub(super) at_ms: i64,
     /// Its answer.
     pub(super) answer: GithubAnswer,
@@ -126,41 +125,40 @@ impl ApplicationService {
         self.store.require_secret_key().await?;
         let app = self.sources.github().finish(code).await?;
         let app = self.store.connect_github_app(author, app).await?;
-        self.forget_github().await;
+        self.note_github_change();
         Ok(app)
     }
 
     /// What GitHub says about the connected app: its installations, its
-    /// webhook's URL, and its latest delivery.
+    /// webhook's URL, and its latest delivery since piqueld last changed the
+    /// webhook.
     ///
     /// # Errors
     /// [`StoreError::NotFound`] without an app, GitHub's failure, or
     /// storage errors.
     pub async fn check_github_app(&self) -> Result<GithubCheck, ApplicationError> {
-        let app = self.github().await?.app.ok_or(StoreError::NotFound)?;
+        let at_ms = piqueld_store::now_ms();
         let result = self.ask_github().await;
         *self.github_observed.lock().await = Some(GithubObservation {
-            app,
-            at_ms: piqueld_store::now_ms(),
+            at_ms,
             answer: GithubAnswer::from(&result),
         });
         result
     }
 
     /// GitHub's answer about the app in `status`, for the installation
-    /// checks: the last one while it is under a minute old and no delivery
-    /// arrived since, else a new one, asked for at most [`CHECK_TIMEOUT`].
-    /// Concurrent callers share it. `None` without an app.
+    /// checks: the last one if piqueld asked under a minute ago and since the
+    /// last delivery and change of the app, else a new one, asked for at most
+    /// [`CHECK_TIMEOUT`]. Concurrent callers share it. `None` without an app.
     pub(super) async fn github_answer(&self, status: &GithubStatus) -> Option<GithubAnswer> {
-        let app = status.app.as_ref()?;
+        status.app.as_ref()?;
         let mut observed = self.github_observed.lock().await;
-        let now_ms = piqueld_store::now_ms();
+        let at_ms = piqueld_store::now_ms();
+        let known_ms = (self.github_delivery_ms.load(Ordering::Relaxed))
+            .max(self.github_changed_ms.load(Ordering::Relaxed));
         if let Some(last) = observed.as_ref()
-            && last.app == *app
-            && (last.at_ms..last.at_ms + ANSWER_LIFETIME_MS).contains(&now_ms)
-            && status
-                .last_delivery_ms
-                .is_none_or(|at_ms| at_ms <= last.at_ms)
+            && (last.at_ms..last.at_ms + ANSWER_LIFETIME_MS).contains(&at_ms)
+            && last.at_ms > known_ms
         {
             return Some(last.answer.clone());
         }
@@ -171,24 +169,30 @@ impl ApplicationService {
                 |result| GithubAnswer::from(&result),
             );
         *observed = Some(GithubObservation {
-            app: app.clone(),
-            at_ms: piqueld_store::now_ms(),
+            at_ms,
             answer: answer.clone(),
         });
         Some(answer)
     }
 
-    /// Asks GitHub about the connected app.
+    /// Asks GitHub about the connected app, leaving out a delivery it made
+    /// before the app or its webhook last changed.
     async fn ask_github(&self) -> Result<GithubCheck, ApplicationError> {
         let key = self.github_app_key().await?;
-        Ok(self.sources.github().check(&key).await?)
+        let mut check = self.sources.github().check(&key).await?;
+        let changed = UtcTime(self.github_changed_ms.load(Ordering::Relaxed)).rfc3339();
+        check.latest_delivery = check
+            .latest_delivery
+            .filter(|delivery| delivery.delivered_at >= changed);
+        Ok(check)
     }
 
-    /// Forgets the last delivery and GitHub's last answer, once the app or
-    /// its webhook changed.
-    async fn forget_github(&self) {
+    /// Notes that the app or its webhook changed now, which outdates the
+    /// last delivery and GitHub's last answer.
+    pub(super) fn note_github_change(&self) {
+        self.github_changed_ms
+            .store(piqueld_store::now_ms(), Ordering::Relaxed);
         self.github_delivery_ms.store(0, Ordering::Relaxed);
-        *self.github_observed.lock().await = None;
     }
 
     /// Turns the connected app's push delivery on, or follows a changed
@@ -228,7 +232,7 @@ impl ApplicationService {
             .store
             .set_github_webhook(author, before.id, Some(&secret))
             .await?;
-        self.forget_github().await;
+        self.note_github_change();
         let delivered = before.webhook
             && github.check(&key).await.is_ok_and(|check| {
                 check
@@ -259,7 +263,7 @@ impl ApplicationService {
         let _changing = self.github_changing.lock().await;
         let app = self.store.github_app().await?.ok_or(StoreError::NotFound)?;
         let app = self.store.set_github_webhook(author, app.id, None).await?;
-        self.forget_github().await;
+        self.note_github_change();
         Ok(app)
     }
 
@@ -275,7 +279,7 @@ impl ApplicationService {
         let _changing = self.github_changing.lock().await;
         let app = self.store.disconnect_github_app(author).await?;
         if !self.github_app.is_pinned() {
-            self.forget_github().await;
+            self.note_github_change();
         }
         Ok(app)
     }

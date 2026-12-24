@@ -143,8 +143,8 @@ each:
 - **Push delivery**: how far it got from piqueld's side, as below, and what
   to do next. It also says when GitHub delivers to another URL than
   piqueld's, or sends an installation no push events.
-- **Latest delivery**: GitHub's latest attempt and how piqueld answered it,
-  and when piqueld last accepted one.
+- **Latest delivery**: GitHub's latest attempt since the webhook changed, how it
+  was answered, and when piqueld last accepted one.
 
 With `piquelctl`, `github show` says how far push delivery got from
 piqueld's side, and the next step:

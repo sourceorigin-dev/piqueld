@@ -40,7 +40,7 @@ test('daemon status runs the installation checks', async ({ page, account }) => 
   await expect(backups).toContainText('Next step: Copy the data directory, including secrets.key, off the host');
   const publicUrl = page.locator('.status-row', { hasText: 'Public URL' });
   await expect(publicUrl).toContainText('Degraded');
-  await expect(publicUrl.locator('code')).toHaveText('piquelctl addresses move-dashboard --tailscale');
+  await expect(publicUrl.locator('code')).toHaveText('piquelctl tailnet connect');
 });
 
 test('dashboard navigation stays locked through a restart and returns after a failed update', async ({ page, account }) => {

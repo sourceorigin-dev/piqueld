@@ -298,10 +298,11 @@ impl GithubStatus {
         }
         let expected = self.webhook_url.as_ref().filter(|_| app.webhook)?;
         if !check.webhook_matches(self) {
-            let found = check.webhook_url.as_ref().map_or_else(
-                || "GitHub has no webhook URL for it".to_owned(),
-                |url| format!("GitHub delivers its pushes to {url}, not {expected}"),
-            );
+            let found = if check.webhook_url.is_some() {
+                format!("GitHub delivers its pushes to another URL than {expected}")
+            } else {
+                "GitHub has no webhook URL for it".to_owned()
+            };
             return if self.source == SettingSource::Configured {
                 degraded(
                     found,
@@ -396,7 +397,7 @@ pub struct GithubCheck {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub webhook_url: Option<String>,
     /// GitHub's latest attempt at delivering to the webhook; absent when it
-    /// made none it still lists.
+    /// lists none since piqueld last changed the webhook.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub latest_delivery: Option<GithubDelivery>,
 }
@@ -426,12 +427,13 @@ impl GithubCheck {
         status.webhook_url.is_some() && self.webhook_url == status.webhook_url
     }
 
-    /// GitHub's latest delivery, when its webhook delivers to `status`'s
-    /// webhook URL.
+    /// GitHub's latest delivery, when `status`'s app receives pushes and its
+    /// webhook delivers to `status`'s webhook URL.
     #[must_use]
     pub fn delivery_to(&self, status: &GithubStatus) -> Option<&GithubDelivery> {
         self.latest_delivery
             .as_ref()
+            .filter(|_| status.app.as_ref().is_some_and(|app| app.webhook))
             .filter(|_| self.webhook_matches(status))
     }
 }

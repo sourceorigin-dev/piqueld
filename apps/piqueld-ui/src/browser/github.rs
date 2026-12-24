@@ -203,9 +203,8 @@ pub(super) fn GithubCard() -> impl IntoView {
     }
 }
 
-/// Card header: GitHub mark, the badge of the app's
-/// [`GithubStatus::readiness`], as the installation checks report it, and
-/// quick links once an app is connected.
+/// Card header: GitHub mark, the badge of [`GithubStatus::readiness`] over the
+/// card's own check, and quick links once an app is connected.
 #[component]
 fn CardHeader(
     /// Opens the setup dialog.
