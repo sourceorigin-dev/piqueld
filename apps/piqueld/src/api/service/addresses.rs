@@ -108,7 +108,19 @@ impl ApplicationService {
                 .ingress
                 .as_ref()
                 .map_or(PublicTraffic::Off, |ingress| ingress.public_traffic()),
+            dashboard_move: None,
         }
+    }
+
+    /// [`Self::addresses`] with the pending dashboard move, if any.
+    ///
+    /// # Errors
+    /// Returns storage errors.
+    pub async fn addresses_status(&self) -> Result<Addresses, ApplicationError> {
+        Ok(Addresses {
+            dashboard_move: self.pending_dashboard_move().await?,
+            ..self.addresses()
+        })
     }
 
     /// Stores `hostname` as the public MCP hostname, or removes it with
@@ -148,7 +160,7 @@ impl ApplicationService {
         if self.restart_requested() {
             return Err(ApplicationError::SetupRestarting);
         }
-        let mut addresses = self.addresses();
+        let mut addresses = self.addresses_status().await?;
         let (current, source) = address.read(&addresses);
         let mut stored = self.store.addresses().await?;
         let unchanged =
@@ -165,6 +177,9 @@ impl ApplicationService {
             return Err(ApplicationError::IntegrationPinned(address.setting()));
         }
         self.check_hostname(&addresses.public_url, address, hostname.clone())?;
+        if let Some(moved) = &addresses.dashboard_move {
+            self.check_hostname(&moved.from, address, hostname.clone())?;
+        }
         let github_app = match address {
             PublicHostname::Mcp => GithubAppFollowUp::None,
             PublicHostname::Webhooks => match self.github().await?.app {

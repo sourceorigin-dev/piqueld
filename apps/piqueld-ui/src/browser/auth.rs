@@ -144,7 +144,7 @@ async fn sign_in() -> Result<Session, ActionError> {
 
 /// Confirms the current browser session with one of its account's
 /// passkeys, making it fresh for sensitive actions.
-async fn reauthenticate() -> Result<(), ActionError> {
+pub(super) async fn reauthenticate() -> Result<(), ActionError> {
     let client = Client::browser();
     let ceremony = client.auth_reauthenticate_start().await?;
     client

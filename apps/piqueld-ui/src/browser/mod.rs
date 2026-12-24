@@ -558,6 +558,7 @@ fn DashboardLayout() -> impl IntoView {
 
         <main id="dashboard-main" class="dashboard-main" tabindex="-1">
             {signals.refresh_notices()}
+            <dashboard_move::PendingMove />
 
             <Outlet />
         </main>

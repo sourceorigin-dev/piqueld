@@ -1,13 +1,88 @@
 //! The button on the addresses card moving the dashboard to another address,
-//! and its dialog: checking the move, then moving and handing over an
-//! enrollment link at the new address.
-use super::auth::{ActionError, Feedback, confirmed};
-use super::ui::{Modal, text_field};
+//! its dialog: checking the move, then moving and handing over an
+//! enrollment link at the new address, and the notice finishing the move
+//! there.
+use super::auth::{ActionError, Feedback, Shown, account_session, confirmed, reauthenticate};
+use super::ui::{Icon, Modal, Tone, text_field};
+use super::{access::grants, observability::Refresh};
 use leptos::prelude::*;
 use piqueld_client::{
     Client, Hostname,
-    system::{DashboardAddress, DashboardMovePlan, DashboardMoveRequest},
+    access::Scope,
+    system::{DashboardAddress, DashboardMovePlan, DashboardMoveRequest, PendingDashboardMove},
 };
+use std::time::Duration;
+
+/// How often [`PendingMove`] checks for a pending move.
+const PENDING_PERIOD: Duration = Duration::from_mins(1);
+
+/// Tells administrators, on every page, that a dashboard move waits for one
+/// of them to prove a passkey at the new address, with the button doing so
+/// for an account signed in there, such as through the enrollment link.
+/// Shows nothing without a pending move.
+#[component]
+pub(super) fn PendingMove() -> impl IntoView {
+    let refresh = Refresh::every(PENDING_PERIOD);
+    let grants = grants();
+    let admin = Memo::new(move |_| grants.with(|grants| grants.admin_scope() == Scope::All));
+    let moved = RwSignal::new(None::<PendingDashboardMove>);
+    Effect::new(move |_| {
+        refresh.track();
+        if admin.get() {
+            leptos::task::spawn_local(async move {
+                if let Ok(addresses) = Client::browser().addresses().await {
+                    moved.try_maybe_update(|current| {
+                        let changed = *current != addresses.dashboard_move;
+                        *current = addresses.dashboard_move;
+                        (changed, ())
+                    });
+                }
+            });
+        }
+    });
+    let feedback = Feedback::new();
+    let finish = move |_| {
+        feedback.run(async move {
+            reauthenticate().await?;
+            let addresses = Client::browser().addresses().await?;
+            moved.try_set(addresses.dashboard_move);
+            Ok(Shown::default())
+        });
+    };
+    let account = account_session();
+    move || {
+        let pending = moved.get()?;
+        let here = window()
+            .location()
+            .origin()
+            .is_ok_and(|origin| origin == pending.to);
+        let notice = view! {
+            <strong>"Finish moving the dashboard"</strong>
+            <span>
+                {format!(
+                    "It moved from {} to {}. An administrator must confirm with a passkey at the new address. Until then, the host operator can undo the move with ",
+                    pending.from,
+                    pending.to,
+                )}
+                <code>"piquelctl addresses rollback"</code> "."
+            </span>
+            <Show when={move || here && account.get()}>
+                <button
+                    type="button"
+                    class="btn btn-sm"
+                    disabled={move || feedback.busy.get()}
+                    on:click={finish}
+                >
+                    {Icon::Key.view()}
+                    "Confirm with passkey"
+                </button>
+            </Show>
+        };
+        Some(view! {
+            <div class="stack-sm mb-md">{Tone::Warn.notice(notice)} {feedback.view()}</div>
+        })
+    }
+}
 
 /// The address the dialog moves the dashboard to.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -141,7 +216,7 @@ impl Mover {
             let client = Client::browser();
             let started = confirmed(|| client.move_dashboard(&request)).await?;
             let message = format!(
-                "piqueld is restarting at {}. Copy this link now, open it there to add a passkey, and sign in with it.",
+                "piqueld is restarting at {}. Copy this link now, and open it there to add a passkey. The move finishes once an administrator confirms with a passkey there.",
                 started.plan.to,
             );
             Ok((message, Some(started.enrollment_url)))
@@ -246,7 +321,7 @@ impl Mover {
             </dl>
             <ul class="stack-sm">{dependencies}</ul>
             <p class="muted">
-                "You get a link to add your passkey at the new address. Each other account needs one too: select Create enrollment link on its passkeys, on the Accounts page."
+                "You get a link to add your passkey at the new address. Each other account needs one too: select Create enrollment link on its passkeys, on the Accounts page. If nobody can reach the new address, run piquelctl addresses rollback on the host."
             </p>
         }
         .into_any()

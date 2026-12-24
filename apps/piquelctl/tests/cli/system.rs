@@ -197,6 +197,39 @@ fn recover_admin_sends_no_credential() {
 }
 
 #[test]
+fn rolling_back_a_dashboard_move_needs_the_socket_and_sends_no_credential() {
+    let rolled_back = json!({
+        "from": "https://new.example.com",
+        "to": "http://localhost:7845",
+        "restart": true
+    });
+    let server = start_server(true, 1, move |_| Reply::json(rolled_back.clone()));
+    let output = server
+        .command()
+        .args(["addresses", "rollback", "--yes"])
+        .env("PIQUELD_TOKEN", "pqd_saved")
+        .output()
+        .expect("piquelctl output");
+    assert!(output.status.success(), "{output:?}");
+    let requests = server.finish();
+    assert_eq!(
+        requests[0].path,
+        "/api/v1/system/addresses/dashboard/rollback"
+    );
+    assert!(!requests[0].headers.contains_key("authorization"));
+
+    let server = start_server(false, 0, |_| Reply::json(json!({})));
+    let output = run(&server, &["addresses", "rollback", "--yes"]);
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("only served over the daemon's Unix socket"),
+        "{output:?}"
+    );
+    let _ = server.finish();
+}
+
+#[test]
 fn events_cli_reads_a_filtered_page_newest_first() {
     let server = start_server(false, 1, |request| {
         assert_eq!(request.method, "GET");

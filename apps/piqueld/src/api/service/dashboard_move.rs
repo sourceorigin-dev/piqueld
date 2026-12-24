@@ -1,10 +1,13 @@
-//! Moving the dashboard to another address once accounts exist.
+//! Moving the dashboard to another address once accounts exist, and rolling
+//! back a move no administrator finished.
 use super::{ApplicationError, ApplicationService, Author, PublicHostname};
 use crate::auth::{Auth, AuthError, Identity};
+use piqueld_config::{AuthConfig, DaemonConfig};
 use piqueld_core::api::{
     DashboardAddress, DashboardMoveDependency, DashboardMovePlan, DashboardMoveStarted,
+    DashboardRollback, PendingDashboardMove,
 };
-use piqueld_store::AuditRequest;
+use piqueld_store::{AuditRequest, Store};
 
 impl ApplicationService {
     /// Checks moving the dashboard to `address` as `actor`, as
@@ -26,12 +29,14 @@ impl ApplicationService {
 
     /// Moves the dashboard to `address`: saves it, issues `identity`'s
     /// account an enrollment link at the new address, and restarts piqueld
-    /// there. Needs `settings:manage` and a recent passkey sign-in on an
-    /// unscoped account credential.
+    /// there. The move stays pending until an administrator proves a passkey
+    /// there, or [`Self::roll_back_dashboard_move`]. Needs `settings:manage`
+    /// and a recent passkey sign-in on an unscoped account credential.
     ///
     /// # Errors
-    /// Returns pinned, restarting, address-not-ready, same-address or
-    /// hostname conflicts, a reauthentication denial, or storage errors.
+    /// Returns pinned, restarting, address-not-ready, same-address,
+    /// move-pending or hostname conflicts, a reauthentication denial, or
+    /// storage errors.
     pub async fn move_dashboard(
         &self,
         identity: &Identity,
@@ -53,13 +58,103 @@ impl ApplicationService {
             request,
         };
         self.store
-            .move_dashboard(author, &stored, &enrollment)
+            .move_dashboard(author, &stored, &plan.to, &enrollment)
             .await?;
         self.request_restart();
         Ok(DashboardMoveStarted {
             plan,
             enrollment_url,
         })
+    }
+
+    /// The dashboard move waiting for an administrator to sign in at the new
+    /// address, if any.
+    pub(super) async fn pending_dashboard_move(
+        &self,
+    ) -> Result<Option<PendingDashboardMove>, ApplicationError> {
+        let moved = self.store.dashboard_move().await?;
+        Ok(moved.map(|moved| PendingDashboardMove {
+            from: self.origin_of(&moved.previous),
+            to: moved.destination,
+            started_at_ms: moved.started_at_ms,
+        }))
+    }
+
+    /// Restores the dashboard address the pending move replaced, revoking its
+    /// enrollment link, and restarts piqueld there unless the configuration
+    /// file sets the address.
+    ///
+    /// # Errors
+    /// Returns a conflict when no move is pending or the next start would
+    /// refuse the previous address, the store's refusal, or storage errors.
+    pub async fn roll_back_dashboard_move(
+        &self,
+        author: impl Into<Author<'_>>,
+    ) -> Result<DashboardRollback, ApplicationError> {
+        let _applying = self.addresses_applying.lock().await;
+        if let Some(previous) = self.rollback_address().await? {
+            let mut config = self.configuration()?.daemon.clone();
+            config.auth.public_url = previous.origin();
+            config.ingress.private.dashboard_hostname = previous.dashboard_hostname;
+            (config.ingress)
+                .check_dashboard(self.store.settings().ingress.private)
+                .and_then(|()| config.check_mcp_hostname())
+                .and_then(|()| config.served_origin())
+                .map_err(ApplicationError::RollbackAddress)?;
+        }
+        let moved = self
+            .store
+            .roll_back_dashboard_move(author, "requested by the host operator")
+            .await?
+            .ok_or(ApplicationError::DashboardMove(
+                "No dashboard move is pending: none was made, or an administrator already signed in at the new address.",
+            ))?;
+        let restart = !self.addresses().public_url_pinned();
+        if restart {
+            self.request_restart();
+        }
+        Ok(DashboardRollback {
+            to: self.origin_of(&moved.previous),
+            from: moved.destination,
+            restart,
+        })
+    }
+
+    /// Rolls back the pending dashboard move, if any, in `config`'s database
+    /// after a start failed for `reason`, which the security event gives. The
+    /// next start serves the previous address, unless the configuration file
+    /// sets one.
+    ///
+    /// # Errors
+    /// Returns storage errors.
+    pub async fn abandon_dashboard_move(
+        config: &DaemonConfig,
+        reason: &str,
+    ) -> Result<(), piqueld_store::StoreError> {
+        let store = Store::open(config.server.database_path()).await?;
+        let reason = format!("piqueld failed to start there: {reason}");
+        if let Some(moved) = store
+            .roll_back_dashboard_move(piqueld_store::Actor::Daemon, &reason)
+            .await?
+        {
+            tracing::error!(destination = %moved.destination, "rolled back the pending dashboard move; the next start serves the previous address");
+        }
+        Ok(())
+    }
+
+    /// The dashboard address a rollback of the pending move would restore, or
+    /// `None` when no move is pending.
+    pub(super) async fn rollback_address(
+        &self,
+    ) -> Result<Option<piqueld_store::Addresses>, ApplicationError> {
+        let moved = self.store.dashboard_move().await?;
+        Ok(moved.map(|moved| moved.previous))
+    }
+
+    /// The dashboard origin `stored` chooses, or localhost's when it chooses
+    /// none.
+    fn origin_of(&self, stored: &piqueld_store::Addresses) -> String {
+        stored.origin().unwrap_or_else(|| self.localhost_url())
     }
 
     /// Checks that the dashboard can move to `address` now, and returns the
@@ -78,10 +173,16 @@ impl ApplicationService {
         if current.public_url_pinned() {
             return Err(ApplicationError::IntegrationPinned("auth.public_url"));
         }
+        if self.store.dashboard_move().await?.is_some() {
+            return Err(ApplicationError::DashboardMove(
+                "A dashboard move is already pending. Sign in at its new address as an administrator to finish it, or roll it back on the host with `piquelctl addresses rollback`.",
+            ));
+        }
         let mut stored = self.store.addresses().await?;
         self.choose_dashboard(address, &mut stored).await?;
-        let to = stored.origin().unwrap_or_else(|| self.localhost_url());
-        if to == current.public_url {
+        let origin = |url: &str| AuthConfig::canonical_origin(url).map_err(AuthError::from);
+        let to = origin(&self.origin_of(&stored))?;
+        if to == origin(&current.public_url)? {
             return Err(ApplicationError::DashboardMove(
                 "The dashboard is already at this address.",
             ));

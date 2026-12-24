@@ -392,6 +392,7 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
         .routes(granted!(Global(SettingsManage) => acme::set, acme::reset))
         .routes(granted!(Global(SettingsManage) => addresses::move_dashboard))
         .routes(granted!(Global(SettingsManage) => addresses::check_dashboard_move))
+        .routes(public!(addresses::roll_back_dashboard_move))
         .routes(authenticated!(tailnet::overview))
         .routes(granted!(Global(SettingsManage) => tailnet::connect_all, tailnet::disconnect_all))
         .routes(authenticated!(tailnet::status))

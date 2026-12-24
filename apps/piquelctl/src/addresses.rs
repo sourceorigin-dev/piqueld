@@ -1,7 +1,7 @@
 //! `addresses`: where piqueld serves the dashboard, the MCP endpoint and
 //! GitHub webhooks, the public MCP and webhook hostnames, and moving the
 //! dashboard.
-use crate::{error::Result, output::Console};
+use crate::{cli::Cli, error::Result, output::Console};
 use clap::{Args, Subcommand};
 use piqueld_client::{
     Client, Hostname,
@@ -13,8 +13,9 @@ use piqueld_client::{
 #[derive(Debug, Subcommand)]
 pub(crate) enum AddressesCommand {
     /// Show the dashboard's address, the MCP endpoint's and the webhook
-    /// URL, where each comes from, and what delivers webhooks. Needs
-    /// `system:read` or `settings:manage`.
+    /// URL, where each comes from, what delivers webhooks, and a dashboard
+    /// move waiting for an administrator to sign in. Needs `system:read` or
+    /// `settings:manage`.
     Status,
     /// Serve the MCP endpoint at `https://<hostname>/api/v1/mcp`, for agents
     /// on the internet such as Claude on claude.ai, and restart piqueld to
@@ -71,10 +72,12 @@ pub(crate) enum AddressesCommand {
     /// the private gateway, and restart piqueld there.
     ///
     /// The output has a one-time link adding a passkey to your account at
-    /// the new address: open it once piqueld restarts. Refused while the
-    /// configuration file sets the dashboard's address. If you lose access,
-    /// `piquelctl recover-admin` on the host gives you a new link. Needs
-    /// `settings:manage` and a passkey confirmation.
+    /// the new address: open it once piqueld restarts, and sign in there with
+    /// the passkey. The move stays pending until an administrator does, and
+    /// `piquelctl addresses rollback` on the host undoes it. Refused while
+    /// another move is pending or the configuration file sets the
+    /// dashboard's address. Needs `settings:manage` and a passkey
+    /// confirmation.
     MoveDashboard {
         /// Where the dashboard moves.
         #[command(flatten)]
@@ -83,6 +86,21 @@ pub(crate) enum AddressesCommand {
         /// or restarting piqueld.
         #[arg(long)]
         check: bool,
+        /// Skip the confirmation prompt.
+        #[arg(long, short)]
+        yes: bool,
+    },
+    /// Roll back a dashboard move that no administrator has finished by
+    /// signing in at the new address: restore the address the dashboard had,
+    /// revoke the move's enrollment link, and restart piqueld there. Run it
+    /// on the daemon host with `sudo`.
+    ///
+    /// The daemon serves it only over its Unix socket, to root or its own
+    /// user, so it works while nobody can reach the new address. The passkeys
+    /// made at the previous address work there again. While the configuration
+    /// file sets the dashboard's address, it only restores the saved one,
+    /// which applies once you remove the setting.
+    Rollback {
         /// Skip the confirmation prompt.
         #[arg(long, short)]
         yes: bool,
@@ -123,7 +141,12 @@ impl DashboardAddressArgs {
 
 impl AddressesCommand {
     /// Runs an addresses command.
-    pub(crate) async fn run(&self, client: &Client, console: &mut Console) -> Result<()> {
+    pub(crate) async fn run(
+        &self,
+        cli: &Cli,
+        client: &Client,
+        console: &mut Console,
+    ) -> Result<()> {
         match self {
             Self::Status => console.emit(&client.addresses().await?),
             Self::SetMcp { hostname } => {
@@ -177,6 +200,16 @@ impl AddressesCommand {
                 })
                 .await?;
                 console.emit(&started)
+            }
+            Self::Rollback { yes } => {
+                cli.require_socket("addresses rollback")?;
+                console
+                    .confirm(
+                        *yes,
+                        "Roll back the dashboard move? The move's enrollment link stops working, and piqueld restarts at the previous address unless the configuration file sets one.",
+                    )
+                    .await?;
+                console.emit(&client.roll_back_dashboard_move().await?)
             }
             Self::RemoveWebhook { yes } => {
                 console

@@ -75,7 +75,7 @@ impl Cli {
             )),
             Command::Dns { command } => command.run(client, console).await,
             Command::Tunnel { command } => command.run(client, console).await,
-            Command::Addresses { command } => command.run(client, console).await,
+            Command::Addresses { command } => command.run(self, client, console).await,
             Command::Tailnet { command } => command.run(client, console).await,
             Command::SshRepositories { command } => command.run(client, console).await,
             Command::Builder { command } => command.run(client, console).await,

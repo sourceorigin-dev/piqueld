@@ -8,11 +8,12 @@ use piqueld_client::{
     observability::{Bytes, DaemonStats, Elapsed, Timestamp, Uptime},
     system::{
         AcmeAccount, Addresses, AddressesChange, BackendState, BuildMachine, BuilderCheck,
-        BuilderStatus, DashboardMovePlan, DashboardMoveStarted, DnsProviderAccount, DnsProviders,
-        HostConfiguration, HostKey, IngressStatus, OvhEndpoint, PublicDns, PublicDnsPreview,
-        PublicIngressStatus, PublicTraffic, RecordChange, SettingSource, SshRepositoryView,
-        SystemCheck, TailnetServicesIntegration, TailnetStatus, TailscaleOverview,
-        TailscaleProgram, TelemetryExport, TunnelAccounts, TunnelSource, TunnelState, UpdateStatus,
+        BuilderStatus, DashboardMovePlan, DashboardMoveStarted, DashboardRollback,
+        DnsProviderAccount, DnsProviders, HostConfiguration, HostKey, IngressStatus, OvhEndpoint,
+        PublicDns, PublicDnsPreview, PublicIngressStatus, PublicTraffic, RecordChange,
+        SettingSource, SshRepositoryView, SystemCheck, TailnetServicesIntegration, TailnetStatus,
+        TailscaleOverview, TailscaleProgram, TelemetryExport, TunnelAccounts, TunnelSource,
+        TunnelState, UpdateStatus,
     },
 };
 use serde::Serialize;
@@ -595,6 +596,15 @@ report!(Addresses, self, out, {
         "Dashboard",
         format_args!("{}{}", self.public_url, source(self.public_url_source)),
     )?;
+    if let Some(moved) = &self.dashboard_move {
+        out.label(
+            "Pending move",
+            format_args!(
+                "from {} to {}, until an administrator signs in or confirms with a passkey there. To undo it, run `sudo piquelctl addresses rollback` on the host.",
+                moved.from, moved.to
+            ),
+        )?;
+    }
     out.label(
         "MCP endpoint",
         format_args!("{}/api/v1/mcp", self.public_url),
@@ -646,8 +656,18 @@ report!(once DashboardMoveStarted, self, out, {
     self.plan.render_human(out)?;
     out.label("Enrollment link", &self.enrollment_url)?;
     out.line(
-        "Once piqueld restarts, open the enrollment link to add a passkey at the new address. Other accounts need an enrollment link each: `piquelctl account enroll <ACCOUNT>`.",
+        "Once piqueld restarts, open the enrollment link to add a passkey at the new address, and sign in there with it: the move stays pending until an administrator does. To undo it, run `sudo piquelctl addresses rollback` on the host. Other accounts need an enrollment link each: `piquelctl account enroll <ACCOUNT>`.",
     )
+});
+
+report!(DashboardRollback, self, out, {
+    out.label("From", &self.from)?;
+    out.label("To", &self.to)?;
+    out.line(if self.restart {
+        "Rolled back. piqueld restarts at the previous address."
+    } else {
+        "Rolled back the saved address. The configuration file still sets the dashboard's address."
+    })
 });
 
 report!(TailscaleOverview, self, out, {

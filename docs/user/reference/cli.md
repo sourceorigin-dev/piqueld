@@ -588,6 +588,7 @@ written to stderr, so stdout remains valid JSON.
 | `tailnet connect` / `tailnet disconnect` | `TailnetStatus` |
 | `tailnet services status` / `tailnet services set` / `tailnet services remove` | `TailnetServicesIntegration` |
 | `addresses status` | `Addresses` |
+| `addresses rollback` | `DashboardRollback`: the origins it goes back `from` and `to`, and whether piqueld is `restart`ing |
 | `addresses set-mcp` / `addresses remove-mcp` / `addresses set-webhook` / `addresses remove-webhook` | `AddressesChange`: the `addresses` once applied, whether piqueld is `restart`ing, and what the connected `github_app` needs. With `set-webhook --check`, `checked` is true and nothing is saved: `addresses` and `restart` say what saving would do |
 | `builder check` | `BuilderCheck` |
 | `login` | `User` |

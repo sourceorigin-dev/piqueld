@@ -270,6 +270,8 @@ export const routes = {
   restorePreviewDeployment: { method: "post", path: "/api/v1/previews/{id}/restore" },
   /** `POST /api/v1/notifications/deliveries/{id}/retry` */
   retryNotificationDelivery: { method: "post", path: "/api/v1/notifications/deliveries/{id}/retry" },
+  /** `POST /api/v1/system/addresses/dashboard/rollback` */
+  rollBackDashboardMove: { method: "post", path: "/api/v1/system/addresses/dashboard/rollback" },
   /** `POST /api/v1/system/updates/rollback` */
   rollbackUpdate: { method: "post", path: "/api/v1/system/updates/rollback" },
   /** `POST /api/v1/system/ssh-hosts/{host}/scan` */

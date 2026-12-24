@@ -37,16 +37,21 @@ impl Addresses {
             .or_else(|| self.public_url.clone())
     }
 
+    /// The dashboard origin's domain, if it has one.
+    #[must_use]
+    pub fn website(&self) -> Option<Hostname> {
+        let origin = url::Url::parse(&self.origin()?).ok()?;
+        Hostname::parse_canonical(origin.domain()?).ok()
+    }
+
     /// The hostnames whose address changed from `previous`: the dashboard
     /// origin's domain, if it has one, the MCP hostname and the webhook
     /// hostname. An unchanged
     /// address adds none, even one the configuration file overrides.
     fn added_hostnames(&self, previous: &Self) -> Vec<Hostname> {
-        let origin = self.origin();
-        let website = (origin != previous.origin())
-            .then(|| url::Url::parse(origin.as_deref()?).ok())
-            .flatten()
-            .and_then(|url| Hostname::parse_canonical(url.domain()?).ok());
+        let website = (self.origin() != previous.origin())
+            .then(|| self.website())
+            .flatten();
         let mcp = (self.mcp_hostname != previous.mcp_hostname)
             .then(|| self.mcp_hostname.clone())
             .flatten();
@@ -165,7 +170,8 @@ impl Store {
             }
         }
         let previous = Self::load_addresses(&mut *tx).await?;
-        let change = Self::write_addresses_on(&mut tx, actor, addresses, &previous).await?;
+        let change = addresses.changes(&previous);
+        Self::write_addresses_on(&mut tx, actor, addresses, &previous, change.as_deref()).await?;
         author
             .commit_recorded(tx, change.as_deref(), (None, None))
             .await?;
@@ -174,13 +180,14 @@ impl Store {
 
     /// Saves `addresses` over `previous`, reserving the hostnames they add
     /// for the installation, and raises an `addresses_changed` security
-    /// event when an address changed. Returns the change's description.
+    /// event saying `change`, if any.
     async fn write_addresses_on(
         tx: &mut SqliteConnection,
         actor: Actor<'_>,
         addresses: &Addresses,
         previous: &Addresses,
-    ) -> Result<Option<String>, StoreError> {
+        change: Option<&str>,
+    ) -> Result<(), StoreError> {
         Self::claim_addresses_on(&mut *tx, actor, addresses, previous).await?;
         if *addresses == Addresses::default() {
             sqlx::query!("DELETE FROM addresses")
@@ -209,8 +216,7 @@ impl Store {
             .await
             .map_err(StoreError::database)?;
         }
-        let change = addresses.changes(previous);
-        if let Some(message) = &change {
+        if let Some(message) = change {
             Self::security_event_on(
                 &mut *tx,
                 SecurityEvent::AddressesChanged,
@@ -220,7 +226,7 @@ impl Store {
             )
             .await?;
         }
-        Ok(change)
+        Ok(())
     }
 
     /// Reads the stored addresses through `db`.
@@ -236,21 +242,24 @@ impl Store {
         else {
             return Ok(Addresses::default());
         };
-        let parse = |hostname: Option<String>| {
-            hostname
-                .map(|hostname| Hostname::parse(hostname).map_err(StoreError::corrupt))
-                .transpose()
-        };
         Ok(Addresses {
             public_url: row.public_url,
-            dashboard_hostname: parse(row.dashboard_hostname)?,
-            mcp_hostname: parse(row.mcp_hostname)?,
-            webhook_hostname: parse(row.webhook_hostname)?,
+            dashboard_hostname: Self::stored_hostname(row.dashboard_hostname)?,
+            mcp_hostname: Self::stored_hostname(row.mcp_hostname)?,
+            webhook_hostname: Self::stored_hostname(row.webhook_hostname)?,
         })
+    }
+
+    /// Parses a stored address's hostname.
+    fn stored_hostname(hostname: Option<String>) -> Result<Option<Hostname>, StoreError> {
+        hostname
+            .map(|hostname| Hostname::parse(hostname).map_err(StoreError::corrupt))
+            .transpose()
     }
 }
 
 mod moves;
+pub use moves::DashboardMove;
 
 #[cfg(test)]
 mod tests;

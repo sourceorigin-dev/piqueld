@@ -171,8 +171,8 @@ back to the host operator.
   to the dashboard" at `info`.
 - `POST /auth/recovery` requires the same host operator: with any
   credential, even an unusable one, it answers 404 `endpoint_not_found`.
-  `piquelctl` sends none for `setup`, `recover-admin` and
-  `sign-in-link`, so a stale saved login can't lock root out of recovery. It
+  `piquelctl` sends none for `setup`, `recover-admin`, `sign-in-link` and
+  `addresses rollback`, so a stale saved login can't lock root out of recovery. It
   answers 409 `setup_pending` before the first
   account exists. The recovery link is a single row, replaced by every new
   one, valid for a day, and uses the `#invite=` fragment, so the dashboard
@@ -180,6 +180,14 @@ back to the host operator.
   `admin_recovery_issued`; redemption raises `admin_granted`, with no actor,
   and logs the registration at `info`. The link is printed once and never
   logged.
+- `POST /system/addresses/dashboard/rollback` requires the same host operator.
+  It undoes a pending dashboard move (`dashboard_moves`), which any passkey
+  assertion by an administrator at the move's destination ends, in the
+  sign-in's or confirmation's own transaction. Redeeming a link doesn't: it
+  creates a passkey without an assertion. Startup rolls the move back when the
+  configuration won't serve its destination, or when the daemon's services
+  fail to start. A start that fails earlier, such as on a port already in use,
+  leaves it pending.
 - Only hashes of link and session secrets are stored.
 - Actions that create something owned by or issued from an account
   (invitations, enrollment links, tokens, CLI login approvals) answer 400
@@ -387,8 +395,8 @@ a subdomain of it, `127.0.0.0/8` or `::1`, for a request that carries a bearer
 token or targets `/api/v1/auth/…`. `Client::tcp` resolves `localhost` and its
 subdomains to `::1` and `127.0.0.1` itself, whatever the system resolver says,
 so those names always stay on the machine. The Unix socket uses an internal
-`http://localhost` base URL and needs no opt-in. `setup`, `sign-in-link`
-and `recover-admin` refuse any URL endpoint, including one from `PIQUELD_URL`
+`http://localhost` base URL and needs no opt-in. `setup`, `sign-in-link`,
+`recover-admin` and `addresses rollback` refuse any URL endpoint, including one from `PIQUELD_URL`
 or a profile.
 
 ## Logging

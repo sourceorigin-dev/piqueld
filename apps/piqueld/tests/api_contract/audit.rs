@@ -39,7 +39,7 @@ const BACKGROUND: [(&str, &str); 27] = [
 /// their record in the transaction committing them: acceptance, secrets,
 /// notifications, daemon settings, DNS providers, the tailnet node, the
 /// GitHub App, volumes, accounts and sign-ins.
-const COMMITTED: [(&str, &str); 81] = [
+const COMMITTED: [(&str, &str); 82] = [
     ("POST", "/api/v1/applications"),
     ("POST", "/api/v1/applications/apply"),
     ("DELETE", "/api/v1/applications/{id}"),
@@ -124,6 +124,7 @@ const COMMITTED: [(&str, &str); 81] = [
     ("PUT", "/api/v1/system/acme"),
     ("DELETE", "/api/v1/system/acme"),
     ("PUT", "/api/v1/system/addresses/dashboard"),
+    ("POST", "/api/v1/system/addresses/dashboard/rollback"),
 ];
 
 /// Whether `operation` is a typed edit, which submits through acceptance

@@ -1649,16 +1649,17 @@ piquelctl addresses [OPTIONS] <COMMAND>
 
 Commands:
 
-- [`piquelctl addresses status`](#piquelctl-addresses-status): Show the dashboard's address, the MCP endpoint's and the webhook URL, where each comes from, and what delivers webhooks. Needs `system:read` or `settings:manage`.
+- [`piquelctl addresses status`](#piquelctl-addresses-status): Show the dashboard's address, the MCP endpoint's and the webhook URL, where each comes from, what delivers webhooks, and a dashboard move waiting for an administrator to sign in. Needs `system:read` or `settings:manage`.
 - [`piquelctl addresses set-mcp`](#piquelctl-addresses-set-mcp): Serve the MCP endpoint at `https://<hostname>/api/v1/mcp`, for agents on the internet such as Claude on claude.ai, and restart piqueld to apply it.
 - [`piquelctl addresses remove-mcp`](#piquelctl-addresses-remove-mcp): Stop serving the MCP endpoint on a public hostname, and restart piqueld to apply it. Agents on your tailnet still reach it at the dashboard's address. Needs `settings:manage`.
 - [`piquelctl addresses set-webhook`](#piquelctl-addresses-set-webhook): Receive GitHub webhook deliveries at `https://<hostname>/hooks/github`, for applications that deploy on push, and restart piqueld to apply it.
 - [`piquelctl addresses remove-webhook`](#piquelctl-addresses-remove-webhook): Stop receiving GitHub webhook deliveries, and restart piqueld to apply it. Applications that deploy on push stop following pushes, and a connected GitHub App keeps sending them until you turn its webhook off on GitHub. Needs `settings:manage`.
 - [`piquelctl addresses move-dashboard`](#piquelctl-addresses-move-dashboard): Move the dashboard to another address on this host, your tailnet or the private gateway, and restart piqueld there.
+- [`piquelctl addresses rollback`](#piquelctl-addresses-rollback): Roll back a dashboard move that no administrator has finished by signing in at the new address: restore the address the dashboard had, revoke the move's enrollment link, and restart piqueld there. Run it on the daemon host with `sudo`.
 
 ## `piquelctl addresses status`
 
-Show the dashboard's address, the MCP endpoint's and the webhook URL, where each comes from, and what delivers webhooks. Needs `system:read` or `settings:manage`.
+Show the dashboard's address, the MCP endpoint's and the webhook URL, where each comes from, what delivers webhooks, and a dashboard move waiting for an administrator to sign in. Needs `system:read` or `settings:manage`.
 
 ```text
 piquelctl addresses status [OPTIONS]
@@ -1724,7 +1725,7 @@ Options:
 
 Move the dashboard to another address on this host, your tailnet or the private gateway, and restart piqueld there.
 
-The output has a one-time link adding a passkey to your account at the new address: open it once piqueld restarts. Refused while the configuration file sets the dashboard's address. If you lose access, `piquelctl recover-admin` on the host gives you a new link. Needs `settings:manage` and a passkey confirmation.
+The output has a one-time link adding a passkey to your account at the new address: open it once piqueld restarts, and sign in there with the passkey. The move stays pending until an administrator does, and `piquelctl addresses rollback` on the host undoes it. Refused while another move is pending or the configuration file sets the dashboard's address. Needs `settings:manage` and a passkey confirmation.
 
 ```text
 piquelctl addresses move-dashboard [OPTIONS] <--localhost|--tailscale|--domain <HOSTNAME>>
@@ -1736,6 +1737,20 @@ Options:
 - `--tailscale`: piqueld's running tailnet node's HTTPS address.
 - `--domain <HOSTNAME>`: A hostname of your own, served over HTTPS to your tailnet through the private gateway. Needs private routes, a signed-in apps node and a DNS provider for its zone.
 - `--check`: Only check the move and say what it involves, without saving it or restarting piqueld.
+- `-y, --yes`: Skip the confirmation prompt.
+
+## `piquelctl addresses rollback`
+
+Roll back a dashboard move that no administrator has finished by signing in at the new address: restore the address the dashboard had, revoke the move's enrollment link, and restart piqueld there. Run it on the daemon host with `sudo`.
+
+The daemon serves it only over its Unix socket, to root or its own user, so it works while nobody can reach the new address. The passkeys made at the previous address work there again. While the configuration file sets the dashboard's address, it only restores the saved one, which applies once you remove the setting.
+
+```text
+piquelctl addresses rollback [OPTIONS]
+```
+
+Options:
+
 - `-y, --yes`: Skip the confirmation prompt.
 
 ## `piquelctl tailnet`

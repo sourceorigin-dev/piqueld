@@ -315,8 +315,7 @@ impl ApplicationService {
                 "the tailnet node must be running with HTTPS before using its address",
             ));
         };
-        let origin = piqueld_config::AuthConfig::validate_origin(&url).map_err(AuthError::from)?;
-        Ok(origin.origin().ascii_serialization())
+        Ok(piqueld_config::AuthConfig::canonical_origin(&url).map_err(AuthError::from)?)
     }
 
     /// Stages the rotated `setup-link` file for the dashboard at `url` before

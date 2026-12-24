@@ -398,6 +398,20 @@ impl DaemonConfig {
         )
     }
 
+    /// [`Self::public_url`] as browsers write it, once something serves it.
+    ///
+    /// # Errors
+    /// Returns an invalid `auth.public_url`, or `server.listen_mode = "off"`
+    /// when the website is at [`ServerConfig::localhost_url`].
+    pub fn served_origin(&self) -> Result<String, ConfigError> {
+        ConfigError::require(
+            self.auth.public_url.is_some() || self.server.listener_port().is_some(),
+            "server.listen_mode is off, so nothing serves localhost",
+        )?;
+        AuthConfig::canonical_origin(&self.public_url())
+            .map_err(|error| ConfigError::Invalid(error.to_string()))
+    }
+
     /// Checks that `ingress.mcp_hostname`, when set, differs from
     /// `auth.public_url`'s host, `ingress.webhook_hostname` and
     /// `ingress.private.dashboard_hostname`. Runs on loading, and again on a
@@ -512,6 +526,15 @@ impl AuthConfig {
             ));
         }
         Ok(url)
+    }
+
+    /// The origin `value` names as browsers write it, without a trailing
+    /// slash or the scheme's default port.
+    ///
+    /// # Errors
+    /// As [`Self::validate_origin`].
+    pub fn canonical_origin(value: &str) -> Result<String, InvalidOrigin> {
+        Ok(Self::validate_origin(value)?.origin().ascii_serialization())
     }
 }
 

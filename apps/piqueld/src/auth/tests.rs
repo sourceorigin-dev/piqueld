@@ -208,7 +208,7 @@ impl Fixture {
         let verify = |stored: &str| Ok::<_, StoreError>(stored.to_owned());
         let store = &self.auth.0.store;
         store
-            .confirm_with_passkey(caller, passkey, verify, now_secs())
+            .confirm_with_passkey(caller, self.auth.origin(), passkey, verify, now_secs())
             .await
     }
 
@@ -1087,7 +1087,7 @@ async fn confirming_with_a_passkey_refreshes_only_the_confirming_session() {
     let store = &f.auth.0.store;
     assert!(matches!(
         store
-            .confirm_with_passkey(caller, &key, failed, now_secs())
+            .confirm_with_passkey(caller, f.auth.origin(), &key, failed, now_secs())
             .await,
         Err(StoreError::Corrupt)
     ));

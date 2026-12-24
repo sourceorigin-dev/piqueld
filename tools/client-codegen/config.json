@@ -306,6 +306,11 @@
       "rustType": "piqueld_core::api::Envelope<piqueld_core::api::DashboardMovePlan>"
     },
     {
+      "schema": "Envelope_DashboardRollback",
+      "name": "EnvelopeDashboardRollback",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::DashboardRollback>"
+    },
+    {
       "schema": "Envelope_DashboardMoveStarted",
       "name": "EnvelopeDashboardMoveStarted",
       "rustType": "piqueld_core::api::Envelope<piqueld_core::api::DashboardMoveStarted>"
