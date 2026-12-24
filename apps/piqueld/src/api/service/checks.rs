@@ -81,7 +81,9 @@ impl MoveToTailnet {
                 "move the dashboard to your tailnet with `{command}`, or to a hostname of your own with `--domain` instead"
             ),
             Self::Pending => {
-                format!("finish the pending dashboard move or roll it back, as `{command}` says")
+                format!(
+                    "first finish the pending dashboard move or roll it back, as `{command}` says"
+                )
             }
             Self::Finish => format!(
                 "finish connecting the tailnet node, as `{command}` says, then run `{}`",
