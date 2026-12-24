@@ -552,6 +552,21 @@ pub fn github() -> String {
     String::from("/api/v1/github")
 }
 
+/// `GET /api/v1/auth/me/hidden-setup-items`
+#[must_use]
+pub fn hidden_setup_items() -> String {
+    String::from("/api/v1/auth/me/hidden-setup-items")
+}
+
+/// `PUT /api/v1/auth/me/hidden-setup-items/{item}`
+#[must_use]
+pub fn hide_setup_item(item: &str) -> String {
+    format!(
+        "/api/v1/auth/me/hidden-setup-items/{item}",
+        item = encode_path(item)
+    )
+}
+
 /// `GET /api/v1/applications`
 #[must_use]
 pub fn list_applications() -> String {
@@ -1513,6 +1528,12 @@ pub fn setup_tunnel_accounts(provider: &str) -> String {
         "/api/v1/setup/tunnel/accounts/{provider}",
         provider = encode_path(provider)
     )
+}
+
+/// `DELETE /api/v1/auth/me/hidden-setup-items`
+#[must_use]
+pub fn show_setup_items() -> String {
+    String::from("/api/v1/auth/me/hidden-setup-items")
 }
 
 /// `GET /api/v1/system/ssh-repositories`

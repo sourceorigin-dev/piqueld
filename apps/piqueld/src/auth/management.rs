@@ -8,6 +8,7 @@
 use super::{Auth, AuthError, CredentialKind, DAY, Identity, Result, Secret, now_secs};
 use piqueld_core::access::GlobalPermission;
 use piqueld_core::access::Grants;
+use piqueld_core::api::{HiddenSetupItems, SetupItem};
 use piqueld_core::auth::{
     Directory, HostOperator, MAX_BEARER_NAME_BYTES, Manage, Managed, OperatorLink,
 };
@@ -199,6 +200,38 @@ impl Auth {
             }
         }
         Ok(result)
+    }
+    /// The setup checklist items `viewer`'s account hides; none for the host
+    /// operator, which has no account.
+    pub(crate) async fn hidden_setup_items(&self, viewer: &Identity) -> Result<HiddenSetupItems> {
+        Ok(match viewer.user() {
+            Some(user) => self.0.store.hidden_setup_items(&user.id).await?,
+            None => HiddenSetupItems::default(),
+        })
+    }
+    /// Hides `item` from the setup checklist of `actor`'s own account,
+    /// returning every item it hides. Refuses the host operator, which has
+    /// none.
+    pub(crate) async fn hide_setup_item(
+        &self,
+        actor: &Identity,
+        request: Option<&AuditRequest>,
+        item: SetupItem,
+    ) -> Result<HiddenSetupItems> {
+        let actor = actor.caller()?;
+        let author = Author { actor, request };
+        Ok(self.0.store.hide_setup_item(author, item).await?)
+    }
+    /// Shows every item on the setup checklist of `actor`'s own account
+    /// again. Refuses the host operator, which has none.
+    pub(crate) async fn show_setup_items(
+        &self,
+        actor: &Identity,
+        request: Option<&AuditRequest>,
+    ) -> Result<()> {
+        let actor = actor.caller()?;
+        let author = Author { actor, request };
+        Ok(self.0.store.show_setup_items(author).await?)
     }
     /// Creates an API token or agent for `author`'s own account, returning
     /// its secret. It needs a name of at most 200 bytes and a positive

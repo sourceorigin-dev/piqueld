@@ -1137,7 +1137,7 @@
     }
 
     /* The Overview's setup checklist. Its track has one segment per goal
-       that applies, filled for each one set up. */
+       that applies: filled for each one done, dimmed for one in progress. */
     .setup-progress {
         display: flex;
         gap: 4px;
@@ -1150,8 +1150,12 @@
         background: var(--line-strong);
     }
 
-    .setup-progress > span[data-done] {
+    .setup-progress > span[data-segment="done"] {
         background: var(--ok);
+    }
+
+    .setup-progress > span[data-segment="in-progress"] {
+        background: var(--ok-line);
     }
 
     .setup-group {

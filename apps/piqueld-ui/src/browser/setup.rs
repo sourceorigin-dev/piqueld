@@ -1,69 +1,88 @@
 //! The Overview's setup checklist, built from the installation checks
-//! `piquelctl doctor` runs, and the Settings action that shows the goals it
-//! hides again.
+//! `piquelctl doctor` runs, and the Settings action that shows the items the
+//! account hides again.
+use super::auth::{Feedback, Shown, account_session, signed_in};
 use super::ui::{Icon, Tone, row_detail, sentence_case};
-use super::{UserError, access::can, auth::signed_in, store, stored};
-use crate::overview::{SetupChecklist, SetupGoal, SetupItem};
+use super::{UserError, access::can, forget, stored};
+use crate::overview::{SetupChecklist, SetupTask};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::components::A;
 use leptos_router::{NavigateOptions, hooks::use_navigate};
 use piqueld_client::{
-    Client,
+    Client, ClientError,
     access::{GlobalPermission, Permission},
-    auth::Principal,
+    auth::User,
+    setup::SetupItem,
 };
-use std::collections::BTreeSet;
 
-/// The goals the signed-in account hid from the checklist, kept in
-/// `localStorage` under `piqueld.setup.dismissed.<account>`: a preference of
-/// the account in this browser, never a setting of the installation.
+/// The items the signed-in account hides from the checklist, as the daemon
+/// keeps them.
 #[derive(Clone, Copy)]
-struct Dismissed {
-    /// The hidden goals.
-    goals: RwSignal<BTreeSet<SetupGoal>>,
-    /// Who is signed in, whose goals these are.
-    who: Signal<Option<Principal>>,
+struct Hidden {
+    /// The hidden items; empty until [`Self::load`] reads them.
+    items: RwSignal<Vec<SetupItem>>,
+    /// The outcome of the last change.
+    feedback: Feedback,
 }
 
-impl Dismissed {
-    /// Reads the signed-in account's hidden goals, again whenever another
-    /// signs in.
+impl Hidden {
+    /// No hidden items, before they are read.
     fn new() -> Self {
-        let who = signed_in();
-        let goals = RwSignal::new(BTreeSet::new());
-        Effect::new(move |_| {
-            let saved = who
-                .with(|who| Self::key(who.as_ref()))
-                .and_then(|key| stored(&key));
-            goals.set(saved.map_or_else(BTreeSet::new, |keys| SetupGoal::parse_list(&keys)));
-        });
-        Self { goals, who }
-    }
-
-    /// The `localStorage` key of `principal`'s hidden goals.
-    fn key(principal: Option<&Principal>) -> Option<String> {
-        let who = match principal? {
-            Principal::User(user) => user.id.clone(),
-            Principal::Operator(operator) => format!("operator-{}", operator.uid),
-        };
-        Some(format!("piqueld.setup.dismissed.{who}"))
-    }
-
-    /// Changes the hidden goals with `change`, and stores them.
-    fn update(self, change: impl FnOnce(&mut BTreeSet<SetupGoal>)) {
-        self.goals.update(change);
-        let key = self.who.with_untracked(|who| Self::key(who.as_ref()));
-        if let Some(key) = key {
-            store(&key, &self.goals.with_untracked(SetupGoal::list));
+        Self {
+            items: RwSignal::new(Vec::new()),
+            feedback: Feedback::new(),
         }
     }
+
+    /// Reads the hidden items of `account`, after moving those this browser
+    /// kept for it to the daemon.
+    async fn load(self, account: Option<User>) -> Result<(), ClientError> {
+        if let Some(account) = account {
+            Self::import(&account).await?;
+        }
+        let hidden = Client::browser().hidden_setup_items().await?;
+        self.items.try_set(hidden.items);
+        Ok(())
+    }
+
+    /// Moves the items an earlier dashboard kept in this browser for
+    /// `account`, in `localStorage` under `piqueld.setup.dismissed.<account>`,
+    /// to the daemon. Leaves them there when that fails, or while the session
+    /// is another account's.
+    async fn import(account: &User) -> Result<(), ClientError> {
+        let key = format!("piqueld.setup.dismissed.{}", account.id);
+        let Some(saved) = stored(&key) else {
+            return Ok(());
+        };
+        let client = Client::browser();
+        let session = client.auth_me().await?;
+        if session.principal.user().map(|user| &user.id) != Some(&account.id) {
+            return Ok(());
+        }
+        for name in saved.split(',') {
+            if let Some(item) = SetupItem::parse(&name.replace('-', "_")) {
+                client.hide_setup_item(item).await?;
+            }
+        }
+        forget(&key);
+        Ok(())
+    }
+
+    /// Hides `item`.
+    fn hide(self, item: SetupItem) {
+        self.feedback.run(async move {
+            let hidden = Client::browser().hide_setup_item(item).await?;
+            self.items.try_set(hidden.items);
+            Ok(Shown::default())
+        });
+    }
 }
 
-/// The checklist on the Overview, for accounts with `system:read`: goals
-/// not set up yet, each linking to where to set it up and dismissable, and
-/// goals set up but not working, each linking to where to repair it. The
-/// checks probe the network, so they run when the page opens and on demand.
+/// The checklist on the Overview, for accounts with `system:read`: items
+/// not set up yet and on their way, which an account may hide, and items set
+/// up but not working, each linking to where to act on it. The checks probe
+/// the network, so they run when the page opens and on demand.
 /// Nothing shows until a run succeeds, or once nothing is left; a later
 /// run that fails says so over the previous result.
 #[component]
@@ -79,64 +98,72 @@ pub(super) fn SetupChecklistCard() -> impl IntoView {
 /// [`SetupChecklistCard`] once the account may read the checks.
 #[component]
 fn Checklist() -> impl IntoView {
-    let dismissed = Dismissed::new();
+    let who = signed_in();
+    let account = account_session();
+    let hidden = Hidden::new();
     let report = RwSignal::new(None);
     let failure = RwSignal::new(None::<String>);
     let running = RwSignal::new(false);
     let run = move || {
         running.set(true);
+        let user = who.with_untracked(|who| who.as_ref()?.user().cloned());
         spawn_local(async move {
-            match Client::browser().system_checks().await.user_error() {
+            let checks = async {
+                hidden.load(user).await?;
+                Client::browser().system_checks().await
+            };
+            match checks.await.user_error() {
                 Ok(checks) => {
-                    report.set(Some(checks));
-                    failure.set(None);
+                    report.try_set(Some(checks));
+                    failure.try_set(None);
                 }
-                Err(error) => failure.set(Some(error)),
+                Err(error) => {
+                    failure.try_set(Some(error));
+                }
             }
-            running.set(false);
+            running.try_set(false);
         });
     };
     run();
     let list = Memo::new(move |_| {
         report.with(|report| {
             report.as_ref().map(|report| {
-                dismissed
-                    .goals
-                    .with(|goals| SetupChecklist::new(report, goals))
+                hidden
+                    .items
+                    .with(|items| SetupChecklist::new(report, items))
             })
         })
     });
     move || {
         let list = list.get().filter(|list| !list.is_empty())?;
-        let done = list.done;
-        let total = list.total();
-        let hideable = !list.to_set_up.is_empty();
-        let set_up = (!list.to_set_up.is_empty()).then(|| {
-            let rows = list
-                .to_set_up
-                .iter()
-                .map(|item| set_up_row(item, dismissed))
-                .collect_view();
-            view! {
-                <h4 class="setup-group">"Not set up"</h4>
-                <ul class="setup-items">{rows}</ul>
-            }
-        });
-        let repair = (!list.to_repair.is_empty()).then(|| {
-            let rows = list.to_repair.iter().map(repair_row).collect_view();
-            view! {
-                <h4 class="setup-group">"Set up, not working"</h4>
-                <ul class="setup-items">{rows}</ul>
-            }
-        });
+        let (done, total) = (list.done, list.total());
+        let in_progress = done + list.in_progress.len();
+        let progress = list.progress();
+        let hideable = list.hideable();
+        let group =
+            |heading: &'static str, tasks: &[SetupTask], row: fn(&SetupTask, Hidden) -> AnyView| {
+                (!tasks.is_empty()).then(|| {
+                    let rows = tasks.iter().map(|task| row(task, hidden)).collect_view();
+                    view! {
+                        <h4 class="setup-group">{heading}</h4>
+                        <ul class="setup-items">{rows}</ul>
+                    }
+                })
+            };
+        let set_up = group("Not set up", &list.to_set_up, set_up_row);
+        let wait = group("In progress", &list.in_progress, in_progress_row);
+        let repair = group("Set up, not working", &list.to_repair, repair_row);
         Some(view! {
             <section class="card card-flush setup-checklist" aria-labelledby="setup-checklist-heading">
                 <header>
                     <div>
                         <h3 id="setup-checklist-heading">"Finish setting up"</h3>
                         <p>
-                            {format!("{done} of {total} done.")}
-                            {hideable.then_some(" Hide what you don't need; Settings shows it again.")}
+                            {format!("{progress}.")}
+                            {move || {
+                                (hideable && account.get())
+                                    .then_some(" Hide what you don't need; Settings shows it again.")
+                            }}
                         </p>
                     </div>
                     <button
@@ -156,26 +183,42 @@ fn Checklist() -> impl IntoView {
                     aria-valuemin="0"
                     aria-valuemax={total.to_string()}
                     aria-valuenow={done.to_string()}
+                    aria-valuetext={progress}
                 >
-                    {(0..total).map(|goal| view! { <span data-done={(goal < done).then_some("")}></span> }).collect_view()}
+                    {(0..total)
+                        .map(|segment| {
+                            let state = if segment < done {
+                                "done"
+                            } else if segment < in_progress {
+                                "in-progress"
+                            } else {
+                                "left"
+                            };
+                            view! { <span data-segment={state}></span> }
+                        })
+                        .collect_view()}
                 </div>
                 {move || failure.get().map(|error| Tone::Bad.notice(format!("Checking again failed, so this is the previous result: {error}")))}
+                {hidden.feedback.error_view()}
                 {set_up}
+                {wait}
                 {repair}
             </section>
         })
     }
 }
 
-/// A goal's title and what its check found.
-fn title(item: &SetupItem) -> impl IntoView + use<> {
-    let detail = match &item.check.next_step {
-        Some(step) => format!("{} {step}", sentence(&item.check.message)),
-        None => sentence(&item.check.message),
+/// A task's title, what its check found and what to do next: `otherwise`
+/// when the check doesn't say.
+fn title(task: &SetupTask, otherwise: Option<&str>) -> impl IntoView + use<> {
+    let found = sentence(&task.check.message);
+    let detail = match task.check.next_step.as_deref().or(otherwise) {
+        Some(step) => format!("{found} {step}"),
+        None => found,
     };
     view! {
         <span class="title">
-            {item.goal.title()}
+            {task.item.title()}
             {row_detail(detail)}
         </span>
     }
@@ -200,66 +243,120 @@ fn sentence(message: &str) -> String {
     sentence
 }
 
-/// A goal not set up, with where to set it up and a button hiding it.
-fn set_up_row(item: &SetupItem, dismissed: Dismissed) -> impl IntoView + use<> {
-    let goal = item.goal;
+/// A button labelled `label` that hides `item`; nothing for the host
+/// operator, which has no account to hide it for.
+fn hide_button(label: &'static str, item: SetupItem, hidden: Hidden) -> impl IntoView {
+    let account = account_session();
+    view! {
+        <Show when={move || account.get()}>
+            <button
+                type="button"
+                class="btn btn-sm btn-ghost"
+                aria-label={format!("{label}: {}", item.title())}
+                disabled={move || hidden.feedback.busy.get()}
+                on:click={move |_| hidden.hide(item)}
+            >
+                {label}
+            </button>
+        </Show>
+    }
+}
+
+/// An item not set up, with where to set it up and a button hiding it.
+fn set_up_row(task: &SetupTask, hidden: Hidden) -> AnyView {
     view! {
         <li class="list-row setup-item">
             <span class="setup-mark" aria-hidden="true"></span>
-            {title(item)}
+            {title(task, None)}
             <span class="btn-group">
-                <A href={goal.place()} attr:class="btn btn-sm">"Set up"</A>
-                <button
-                    type="button"
-                    class="btn btn-sm btn-ghost"
-                    aria-label={format!("Not needed: {}", goal.title())}
-                    on:click={move |_| dismissed.update(|goals| {
-                        goals.insert(goal);
-                    })}
-                >
-                    "Not needed"
-                </button>
+                <A href={task.place()} attr:class="btn btn-sm">"Set up"</A>
+                {hide_button("Not needed", task.item, hidden)}
             </span>
         </li>
     }
+    .into_any()
 }
 
-/// A goal set up but not working, with its state and where to repair it.
-fn repair_row(item: &SetupItem) -> impl IntoView + use<> {
-    let state = item.check.state;
+/// An item set up and on its way, with its state, where to follow it and a
+/// button hiding it.
+fn in_progress_row(task: &SetupTask, hidden: Hidden) -> AnyView {
     view! {
         <li class="list-row setup-item">
-            {state.map(|state| Tone::from(state).badge(state.as_str()))}
-            {title(item)}
-            <A href={item.goal.repair()} attr:class="btn btn-sm">"Repair"</A>
+            {state_badge(task)}
+            {title(task, Some("Nothing to do yet: check again in a moment."))}
+            <span class="btn-group">
+                <A href={task.status()} attr:class="btn btn-sm">"View"</A>
+                {hide_button("Hide", task.item, hidden)}
+            </span>
         </li>
     }
+    .into_any()
 }
 
-/// The Settings header's button showing the goals the account hid from the
-/// checklist again, then opening the Overview; nothing while none is
+/// An item set up but not working, with its state and where to repair it.
+/// It can't be hidden.
+fn repair_row(task: &SetupTask, _: Hidden) -> AnyView {
+    view! {
+        <li class="list-row setup-item">
+            {state_badge(task)}
+            {title(task, None)}
+            <A href={task.status()} attr:class="btn btn-sm">"Repair"</A>
+        </li>
+    }
+    .into_any()
+}
+
+/// The state of a task's check, as a badge.
+fn state_badge(task: &SetupTask) -> impl IntoView + use<> {
+    task.check
+        .state
+        .map(|state| Tone::from(state).badge(state.as_str()))
+}
+
+/// The Settings header's button showing the items the account hides from
+/// the checklist again, then opening the Overview; nothing while none is
 /// hidden, or for accounts that can't see the checklist.
 #[component]
 pub(super) fn ShowHiddenSetup() -> impl IntoView {
     let readable = can(Permission::Global(GlobalPermission::SystemRead));
-    let dismissed = Dismissed::new();
+    view! {
+        <Show when={move || readable.get()}>
+            <ShowHidden />
+        </Show>
+    }
+}
+
+/// [`ShowHiddenSetup`] once the account may read the checks. The button
+/// stays away while the hidden items can't be read.
+#[component]
+fn ShowHidden() -> impl IntoView {
+    let hidden = Hidden::new();
+    let user = signed_in().with_untracked(|who| who.as_ref()?.user().cloned());
+    spawn_local(async move {
+        if let Err(error) = hidden.load(user).await.user_error() {
+            leptos::logging::warn!("reading the hidden setup items failed: {error}");
+        }
+    });
     let navigate = use_navigate();
-    move || {
-        let hidden = dismissed.goals.with(|goals| !goals.is_empty());
-        (readable.get() && hidden).then(|| {
-            let navigate = navigate.clone();
-            view! {
-                <button
-                    type="button"
-                    class="btn"
-                    on:click={move |_| {
-                        dismissed.update(BTreeSet::clear);
-                        navigate("/dashboard/", NavigateOptions::default());
-                    }}
-                >
-                    "Show hidden setup items"
-                </button>
-            }
-        })
+    let show = move |_| {
+        let navigate = navigate.clone();
+        hidden.feedback.run(async move {
+            Client::browser().show_setup_items().await?;
+            navigate("/dashboard/", NavigateOptions::default());
+            Ok(Shown::default())
+        });
+    };
+    view! {
+        {hidden.feedback.error_view()}
+        <Show when={move || hidden.items.with(|items| !items.is_empty())}>
+            <button
+                type="button"
+                class="btn"
+                disabled={move || hidden.feedback.busy.get()}
+                on:click={show.clone()}
+            >
+                "Show hidden setup items"
+            </button>
+        </Show>
     }
 }

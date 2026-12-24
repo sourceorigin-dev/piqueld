@@ -1,156 +1,86 @@
 //! The Overview's setup checklist: the optional features the installation
-//! checks report as not set up, or set up but not working, each with where
-//! to set it up or repair it.
-use piqueld_client::system::{CheckState, SystemCheck, SystemCheckId, SystemChecks};
-use std::collections::BTreeSet;
+//! checks report as not set up, on their way, or set up but not working,
+//! each with where to set it up, follow it or repair it.
+use piqueld_client::{
+    setup::SetupItem,
+    system::{CheckState, SystemCheck, SystemChecks},
+};
 
-/// Declares [`SetupGoal`] with, for each goal, the check reporting it, its
-/// title, its key in stored preferences and where it is set up.
-macro_rules! setup_goals {
-    ($($goal:ident => $check:ident, $title:literal, $key:literal, $place:expr;)+) => {
-        /// An optional feature the checklist follows, reported by one
-        /// installation check.
-        #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-        pub enum SetupGoal {
-            $(#[doc = $title] $goal,)+
-        }
-
-        impl SetupGoal {
-            /// The goal check `id` reports, if it is one.
-            #[must_use]
-            pub const fn of(id: SystemCheckId) -> Option<Self> {
-                match id {
-                    $(SystemCheckId::$check => Some(Self::$goal),)+
-                    _ => None,
-                }
-            }
-
-            /// Its title, such as `GitHub App`.
-            #[must_use]
-            pub const fn title(self) -> &'static str {
-                match self {
-                    $(Self::$goal => $title,)+
-                }
-            }
-
-            /// Its name in stored preferences, such as `github-app`.
-            #[must_use]
-            pub const fn key(self) -> &'static str {
-                match self {
-                    $(Self::$goal => $key,)+
-                }
-            }
-
-            /// The goal named `key`, as [`Self::key`] gives it.
-            #[must_use]
-            pub fn parse(key: &str) -> Option<Self> {
-                match key {
-                    $($key => Some(Self::$goal),)+
-                    _ => None,
-                }
-            }
-
-            /// Where it is set up.
-            #[must_use]
-            pub const fn place(self) -> &'static str {
-                match self {
-                    $(Self::$goal => $place,)+
-                }
-            }
-        }
-    };
+/// An item the checklist shows, with its check's verdict.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SetupTask {
+    /// The item.
+    pub item: SetupItem,
+    /// Its check.
+    pub check: SystemCheck,
 }
 
-/// The Settings tab holding the ingress switches, addresses and certificate
-/// authority.
-const NETWORKING_TAB: &str = "/dashboard/settings?tab=networking";
-/// The Settings tab holding provider connections and telemetry export.
-const CONNECTIONS_TAB: &str = "/dashboard/settings?tab=connections";
-setup_goals! {
-    Traffic => Ingress, "Route traffic", "traffic", NETWORKING_TAB;
-    Dns => Dns, "DNS provider", "dns", CONNECTIONS_TAB;
-    Certificates => Certificates, "Certificates", "certificates", NETWORKING_TAB;
-    GithubApp => GithubApp, "GitHub App", "github-app", CONNECTIONS_TAB;
-    WebhookHostname => WebhookHostname, "Webhook hostname", "webhook-hostname", NETWORKING_TAB;
-    Builder => Builder, "Build machine", "builder", CONNECTIONS_TAB;
-    Telemetry => Telemetry, "Telemetry export", "telemetry", CONNECTIONS_TAB;
-}
-
-impl SetupGoal {
-    /// Where it is repaired: the page showing what failed, or where it is
-    /// set up.
+impl SetupTask {
+    /// The Settings tab where it is set up.
     #[must_use]
-    pub const fn repair(self) -> &'static str {
-        match self {
-            Self::Traffic | Self::Certificates => "/dashboard/system",
+    pub const fn place(&self) -> &'static str {
+        match self.item {
+            SetupItem::Traffic | SetupItem::Certificates | SetupItem::WebhookHostname => {
+                "/dashboard/settings?tab=networking"
+            }
+            SetupItem::Dns | SetupItem::GithubApp | SetupItem::Builder | SetupItem::Telemetry => {
+                "/dashboard/settings?tab=connections"
+            }
+        }
+    }
+
+    /// Where it is followed once set up, and repaired: the page showing what
+    /// it waits for or what failed, or where it is set up.
+    #[must_use]
+    pub const fn status(&self) -> &'static str {
+        match self.item {
+            SetupItem::Traffic | SetupItem::Certificates => "/dashboard/system",
             _ => self.place(),
         }
     }
-
-    /// The goals `keys` names, as [`Self::list`] writes them; unknown
-    /// names are left out.
-    #[must_use]
-    pub fn parse_list(keys: &str) -> BTreeSet<Self> {
-        keys.split(',').filter_map(Self::parse).collect()
-    }
-
-    /// `goals` as one stored value, which [`Self::parse_list`] reads.
-    #[must_use]
-    pub fn list(goals: &BTreeSet<Self>) -> String {
-        goals
-            .iter()
-            .map(|goal| goal.key())
-            .collect::<Vec<_>>()
-            .join(",")
-    }
-}
-
-/// A goal the checklist shows, with its check's verdict.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SetupItem {
-    /// The goal.
-    pub goal: SetupGoal,
-    /// Its check.
-    pub check: SystemCheck,
 }
 
 /// What the checklist shows from one run of the installation checks.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct SetupChecklist {
-    /// Goals never set up and not dismissed, which the account may dismiss.
-    pub to_set_up: Vec<SetupItem>,
-    /// Goals set up but degraded or blocked, which can't be dismissed: they
-    /// are incidents, not setup.
-    pub to_repair: Vec<SetupItem>,
-    /// Goals set up and working, or on their way, such as a GitHub App
-    /// waiting for its first push since the daemon started.
+    /// Items never set up, which the account may hide.
+    pub to_set_up: Vec<SetupTask>,
+    /// Items set up and on their way, such as a GitHub App waiting for its
+    /// first push since the daemon started, which the account may hide.
+    pub in_progress: Vec<SetupTask>,
+    /// Items set up but degraded or blocked, which can't be hidden.
+    pub to_repair: Vec<SetupTask>,
+    /// Items set up and working.
     pub done: usize,
 }
 
 impl SetupChecklist {
-    /// The checklist of `checks`, leaving out goals in `dismissed` while
-    /// they are not set up, and goals turned off on purpose.
+    /// The checklist of `checks`, leaving out items turned off on purpose,
+    /// and those in `hidden` while they are not set up or on their way.
     #[must_use]
-    pub fn new(checks: &SystemChecks, dismissed: &BTreeSet<SetupGoal>) -> Self {
+    pub fn new(checks: &SystemChecks, hidden: &[SetupItem]) -> Self {
         let mut list = Self::default();
         for check in checks.all() {
-            let (Some(goal), Some(state)) = (SetupGoal::of(check.id), check.state) else {
+            let (Some(item), Some(state)) = (SetupItem::of(check.id), check.state) else {
                 continue;
             };
-            let item = SetupItem {
-                goal,
-                check: check.clone(),
+            let tasks = match state {
+                CheckState::Ready => {
+                    list.done += 1;
+                    continue;
+                }
+                CheckState::Disabled => continue,
+                CheckState::Degraded | CheckState::Blocked => &mut list.to_repair,
+                CheckState::Unconfigured | CheckState::Pending if hidden.contains(&item) => {
+                    continue;
+                }
+                CheckState::Unconfigured => &mut list.to_set_up,
+                CheckState::Pending => &mut list.in_progress,
             };
-            match state {
-                CheckState::Ready | CheckState::Pending => list.done += 1,
-                CheckState::Unconfigured if !dismissed.contains(&goal) => {
-                    list.to_set_up.push(item);
-                }
-                CheckState::Unconfigured | CheckState::Disabled => {}
-                CheckState::Degraded | CheckState::Blocked => {
-                    list.to_repair.push(item);
-                }
-            }
+            tasks.push(SetupTask {
+                item,
+                check: check.clone(),
+            });
         }
         list
     }
@@ -158,13 +88,29 @@ impl SetupChecklist {
     /// Whether nothing is left to show.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.to_set_up.is_empty() && self.to_repair.is_empty()
+        self.total() == self.done
     }
 
-    /// Goals that apply: set up, or left to set up or repair.
+    /// Whether an item it shows can be hidden.
+    #[must_use]
+    pub fn hideable(&self) -> bool {
+        !(self.to_set_up.is_empty() && self.in_progress.is_empty())
+    }
+
+    /// Items that apply: done, on their way, or left to set up or repair.
     #[must_use]
     pub fn total(&self) -> usize {
-        self.done + self.to_set_up.len() + self.to_repair.len()
+        self.done + self.in_progress.len() + self.to_set_up.len() + self.to_repair.len()
+    }
+
+    /// How far setup got, such as `2 of 5 done, 1 in progress`.
+    #[must_use]
+    pub fn progress(&self) -> String {
+        let done = format!("{} of {} done", self.done, self.total());
+        match self.in_progress.len() {
+            0 => done,
+            count => format!("{done}, {count} in progress"),
+        }
     }
 }
 

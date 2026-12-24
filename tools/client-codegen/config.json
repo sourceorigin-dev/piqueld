@@ -941,6 +941,16 @@
       "rustType": "piqueld_core::api::AttachVolumeRequest"
     },
     {
+      "schema": "HiddenSetupItems",
+      "name": "HiddenSetupItems",
+      "rustType": "piqueld_core::api::HiddenSetupItems"
+    },
+    {
+      "schema": "SetupItem",
+      "name": "SetupItem",
+      "rustType": "piqueld_core::api::SetupItem"
+    },
+    {
       "schema": "SetupSessionRequest",
       "name": "SetupSessionRequest",
       "rustType": "piqueld_core::api::SetupSessionRequest"

@@ -7861,6 +7861,148 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /*Lists the setup checklist items the signed-in account hides
+
+    The dashboard's checklist leaves them out unless they fail. Each account
+    has its own; the host operator has no account, so it hides none.
+
+    Sends a `GET` request to `/api/v1/auth/me/hidden-setup-items`
+
+    */
+    pub async fn hidden_setup_items<'a>(
+        &'a self,
+    ) -> Result<
+        ResponseValue<piqueld_core::api::HiddenSetupItems>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
+        let url = format!("{}/api/v1/auth/me/hidden-setup-items", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "hidden_setup_items",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /*Shows every item again on the signed-in account's setup checklist
+
+    Returns the items still hidden: none. Refused like `hideSetupItem`.
+
+    Sends a `DELETE` request to `/api/v1/auth/me/hidden-setup-items`
+
+    */
+    pub async fn show_setup_items<'a>(
+        &'a self,
+    ) -> Result<
+        ResponseValue<piqueld_core::api::HiddenSetupItems>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
+        let url = format!("{}/api/v1/auth/me/hidden-setup-items", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .delete(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "show_setup_items",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /*Hides an item from the signed-in account's setup checklist
+
+    `item` is one of the `SetupItem` values, such as `telemetry`. Returns
+    every item the account hides. The choice is the account's own: it changes
+    neither the installation nor what its checks report. Refused for limited
+    credentials, such as API tokens, with 403 `credential_scoped`, and for the
+    host operator, which has no account, with 400 `authentication_invalid`.
+
+    Sends a `PUT` request to `/api/v1/auth/me/hidden-setup-items/{item}`
+
+    */
+    pub async fn hide_setup_item<'a>(
+        &'a self,
+        item: &'a str,
+    ) -> Result<
+        ResponseValue<piqueld_core::api::HiddenSetupItems>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
+        let url = format!(
+            "{}/api/v1/auth/me/hidden-setup-items/{}",
+            self.baseurl,
+            encode_path(&item.to_string()),
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .put(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "hide_setup_item",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     /*Approves an MCP client's OAuth authorization request
 
     Creates an agent for the signed-in account with the given name, grants

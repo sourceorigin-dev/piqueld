@@ -1,12 +1,13 @@
 //! First-run onboarding endpoints: exchanging the setup link for a setup
 //! session, configuring Tailscale and DNS providers, and choosing the
 //! dashboard's and the MCP endpoint's addresses before creating the first
-//! account.
+//! account. Also which items each account hides from the dashboard's setup
+//! checklist.
 pub use piqueld_core::api::{
-    CloudflareAccount, PublicTraffic, SetupAddress, SetupAddressRequest, SetupAddressResult,
-    SetupAdvance, SetupGoal, SetupPlan, SetupPlanRequest, SetupRouteChange, SetupRoutes,
-    SetupSessionRequest, SetupStatus, SetupStep, SetupStepId, TunnelAccounts, TunnelChange,
-    TunnelOwner, TunnelSource, TunnelState, TunnelStatus,
+    CloudflareAccount, HiddenSetupItems, PublicTraffic, SetupAddress, SetupAddressRequest,
+    SetupAddressResult, SetupAdvance, SetupGoal, SetupItem, SetupPlan, SetupPlanRequest,
+    SetupRouteChange, SetupRoutes, SetupSessionRequest, SetupStatus, SetupStep, SetupStepId,
+    TunnelAccounts, TunnelChange, TunnelOwner, TunnelSource, TunnelState, TunnelStatus,
 };
 
 use crate::{
@@ -132,6 +133,38 @@ impl Client {
         request: &SetupAddressRequest,
     ) -> Result<SetupAddressResult, ClientError> {
         self.generated.setup_set_address(request).data().await
+    }
+
+    /// The setup checklist items the signed-in account hides; none for the
+    /// host operator.
+    ///
+    /// # Errors
+    /// Returns transport, authorization, decoding or API errors.
+    pub async fn hidden_setup_items(&self) -> Result<HiddenSetupItems, ClientError> {
+        self.generated.hidden_setup_items().payload().await
+    }
+
+    /// Hides `item` from the signed-in account's setup checklist, returning
+    /// every item it hides.
+    ///
+    /// # Errors
+    /// Returns transport, authorization, decoding or API errors, such as a
+    /// refusal of the host operator.
+    pub async fn hide_setup_item(&self, item: SetupItem) -> Result<HiddenSetupItems, ClientError> {
+        self.generated
+            .hide_setup_item(item.as_str())
+            .payload()
+            .await
+    }
+
+    /// Shows every item again on the signed-in account's setup checklist,
+    /// returning the now empty list of hidden ones.
+    ///
+    /// # Errors
+    /// Returns transport, authorization, decoding or API errors, such as a
+    /// refusal of the host operator.
+    pub async fn show_setup_items(&self) -> Result<HiddenSetupItems, ClientError> {
+        self.generated.show_setup_items().payload().await
     }
 
     /// The steps that remain to reach `goal`, or the goal piqueld infers
