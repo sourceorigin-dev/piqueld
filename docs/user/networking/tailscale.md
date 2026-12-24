@@ -141,7 +141,7 @@ the address.
 | First login | The dashboard and CLI are already available | Startup waits for login and a certificate |
 | Passkey origin | Existing origin stays in effect | Defaults to the node unless you set `auth.public_url` or a private dashboard hostname |
 | If the dedicated process stops | The card reports the failure and offers **Connect again** | piqueld exits so its service manager can restart both |
-| Change or disconnect | **Edit** or **Disconnect**, applied live | Edit the file and restart |
+| Change or disconnect | **Edit**, applied live | Edit the file and restart |
 | Create tailnet-bound tokens | Available once the node serves | Available |
 
 1. On the host, set the following in the daemon configuration. On NixOS,
@@ -192,11 +192,21 @@ address unavailable.
 
 1. Select **Edit** to change the dedicated name or the OAuth client. With
    the CLI, repeat `tailnet connect` with the new name.
-2. To stop serving the dashboard address, run
-   `piquelctl tailnet disconnect`. To also remove the stored OAuth client,
-   select **Disconnect** in Settings or run
-   `piquelctl tailnet disconnect --all`. The device keeps its login under
-   `<data_dir>/tailscale`.
+2. To disconnect, select **Edit**, then one of these under **Disconnect**, or
+   run its command:
+
+   | Button | Command | What it stops |
+   | --- | --- | --- |
+   | **Remove OAuth client** | `piquelctl tailnet services remove` | piqueld forgets the stored OAuth client. Both nodes stay connected, so this works while you use the dashboard at the node's address. |
+   | **Disconnect dashboard node** | `piquelctl tailnet disconnect` | The dashboard node's address. The OAuth client stays. |
+   | **Disconnect everything** | `piquelctl tailnet disconnect --all` | Both. |
+
+   The dashboard node keeps its login under `<data_dir>/tailscale`. While
+   the dashboard uses the node's address, piqueld refuses the last two. What
+   the configuration file sets has no button.
+
+   ![Edit Tailscale while the dashboard uses the node: only Remove OAuth client is available](../../images/networking/tailnet-disconnect.png)
+
 3. To retire the dedicated device permanently, also remove it from the
    Tailscale admin console. Disconnecting the dashboard leaves the apps
    node and private routes alone.

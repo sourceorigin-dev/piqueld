@@ -548,7 +548,7 @@ select **Connect** (**Save** when editing). Once the card shows **Log in the das
 node**, open it, log the node in, and approve it if your tailnet asks. With a
 tagged OAuth client, piqueld logs it in itself.
 The card then shows the node's address, `https://<hostname>.<tailnet>.ts.net`. **Edit** changes the
-name, and **Disconnect** stops the node and removes the stored OAuth client.
+name, and its **Disconnect dashboard node** stops the node.
 
 With `piquelctl`, wherever it reaches the daemon, such as on the host:
 

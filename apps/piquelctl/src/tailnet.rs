@@ -54,7 +54,8 @@ pub(crate) enum TailnetCommand {
     /// address. Needs `settings:manage`.
     Disconnect {
         /// Also remove the stored Tailscale OAuth client, as Settings'
-        /// Disconnect does. Existing Tailscale Services stay in Tailscale.
+        /// Disconnect everything does. To remove only the client, use
+        /// `tailnet services remove`. Existing Tailscale Services stay in Tailscale.
         #[arg(long)]
         all: bool,
         /// Skip the confirmation prompt.

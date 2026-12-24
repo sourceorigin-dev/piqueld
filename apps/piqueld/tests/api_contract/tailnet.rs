@@ -32,6 +32,7 @@ pub(super) fn programs(dir: &Path, programs: &[TailscaleProgram]) -> ProgramPath
 }
 
 /// The saved dashboard address still needs its node while it reconnects.
+/// Removing the OAuth client leaves that node connected.
 #[tokio::test]
 async fn the_dashboard_node_can_be_retried_but_not_removed_or_replaced() {
     let temp = tempfile::tempdir().expect("tempdir");
@@ -92,6 +93,23 @@ async fn the_dashboard_node_can_be_retried_but_not_removed_or_replaced() {
     assert!(
         (store.tailnet_services_api().await.expect("client")).is_none(),
         "a refused node keeps the OAuth client out too"
+    );
+    client
+        .put_tailnet_services(&TailnetServicesRequest {
+            oauth_client_id: "k12345CNTRL".into(),
+            oauth_client_secret: Some("tskey-client-secret-1".into()),
+            tag: None,
+        })
+        .await
+        .expect("save the OAuth client");
+    client
+        .delete_tailnet_services()
+        .await
+        .expect("the OAuth client is removed while the node is in use");
+    let dashboard = client.tailscale().await.expect("overview").dashboard;
+    assert_eq!(
+        (dashboard.enabled, dashboard.hostname),
+        (true, Some(node("home").hostname))
     );
 }
 
