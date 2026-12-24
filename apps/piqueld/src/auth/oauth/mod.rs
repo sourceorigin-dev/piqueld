@@ -20,7 +20,7 @@ use piqueld_core::auth::{
 use piqueld_store::{AuditRequest, NewAuthorizationCode, NewTokens};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
-use std::sync::Arc;
+use std::{str::FromStr, sync::Arc};
 
 /// Seconds an authorization code stays redeemable.
 const CODE_LIFETIME: i64 = 60;
@@ -86,10 +86,10 @@ impl CodeChallenge {
     }
 }
 
-impl TryFrom<&str> for CodeChallenge {
-    type Error = OAuthError;
+impl FromStr for CodeChallenge {
+    type Err = OAuthError;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         let decoded = URL_SAFE_NO_PAD.decode(value).ok();
         match decoded {
             Some(digest) if digest.len() == 32 => Ok(Self(value.to_owned())),
@@ -123,8 +123,8 @@ impl AuthorizationRequest {
     /// # Errors
     /// Returns the first parameter refused.
     pub fn parse(params: &AuthorizationParams, resources: &[String]) -> Result<Self, OAuthError> {
-        let client_id = ClientId::try_from(params.client_id.as_str())?;
-        let redirect_uri = RedirectUri::try_from(params.redirect_uri.as_str())?;
+        let client_id = params.client_id.parse::<ClientId>()?;
+        let redirect_uri = params.redirect_uri.parse::<RedirectUri>()?;
         if params.response_type != "code" {
             return Err(OAuthError::InvalidRequest("response_type must be code"));
         }
@@ -133,7 +133,7 @@ impl AuthorizationRequest {
                 "code_challenge_method must be S256",
             ));
         }
-        let challenge = CodeChallenge::try_from(params.code_challenge.as_str())?;
+        let challenge = params.code_challenge.parse()?;
         if params
             .state
             .as_ref()

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
+    str::FromStr,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -152,7 +153,7 @@ impl ClientId {
     /// # Errors
     /// Returns why the registration is refused.
     fn registered(registration: &ClientRegistration) -> Result<Self, ClientError> {
-        Self::try_from(registration.client_id().as_str())
+        registration.client_id().as_str().parse()
     }
 
     /// A registration's ID, if `value` is one: refused unless it is exactly
@@ -175,7 +176,7 @@ impl ClientId {
                     return Err(ClientError::RedirectCount);
                 }
                 for uri in registration.redirect_uris() {
-                    RedirectUri::try_from(uri.as_str())?;
+                    uri.parse::<RedirectUri>()?;
                 }
                 Ok(Self::Registered(value.to_owned(), registration))
             });
@@ -183,13 +184,13 @@ impl ClientId {
     }
 }
 
-impl TryFrom<&str> for ClientId {
-    type Error = ClientError;
+impl FromStr for ClientId {
+    type Err = ClientError;
 
     /// Refuses anything but a registration's ID, or a canonical `https` URL
     /// with a DNS host, a path other than `/`, and no credentials or
     /// fragment.
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         if let Some(registered) = Self::parse_registered(value) {
             return registered;
         }
@@ -260,10 +261,10 @@ impl RedirectUri {
     }
 }
 
-impl TryFrom<&str> for RedirectUri {
-    type Error = ClientError;
+impl FromStr for RedirectUri {
+    type Err = ClientError;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         let invalid = |cause| ClientError::InvalidRedirect {
             uri: value.to_owned(),
             cause,
@@ -623,7 +624,7 @@ impl Clients {
             redirect_uris: redirect_uris.iter().map(|uri| (*uri).to_owned()).collect(),
             token_endpoint_auth_method: None,
         };
-        let ClientId::Document(url) = ClientId::try_from(id)? else {
+        let ClientId::Document(url) = id.parse()? else {
             return Err(ClientError::InvalidId {
                 id: id.to_owned(),
                 cause: None,
