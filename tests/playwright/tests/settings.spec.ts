@@ -247,6 +247,7 @@ test('the OAuth client can be removed while the dashboard uses the Tailscale nod
       public_url_matches: true, message: 'Running',
     });
   });
+  await page.reload();
   const removed: string[] = [];
   page.on('request', request => {
     if (request.method() === 'DELETE') removed.push(new URL(request.url()).pathname);
