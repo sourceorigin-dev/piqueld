@@ -116,15 +116,22 @@ const OLD: &str = "https://piqueld.tail.ts.net";
 /// The origin [`moved`] moves the dashboard to.
 const NEW: &str = "https://new.example.com";
 
-#[tokio::test]
-async fn only_an_administrators_passkey_at_the_new_address_finishes_a_move() {
-    let (_dir, store) = moved().await;
+/// Reserves only [`NEW`]'s hostname, as a restart there does, and returns
+/// [`OLD`]'s.
+async fn restart(store: &Store) -> Hostname {
     let [old, new] = [OLD, NEW]
         .map(|origin| Hostname::parse(origin.trim_start_matches("https://")).expect("hostname"));
     store
         .reserve_installation_hostnames(&[new])
         .await
         .expect("piqueld restarts at the new address");
+    old
+}
+
+#[tokio::test]
+async fn only_an_administrators_passkey_at_the_new_address_finishes_a_move() {
+    let (_dir, store) = moved().await;
+    let old = restart(&store).await;
     let sign_in = async |session: &str, origin: &str, user: &str| {
         let stored = |stored: &str| Ok::<_, StoreError>(stored.to_owned());
         let session = credential(session, CredentialKind::Browser);
@@ -160,6 +167,7 @@ async fn only_an_administrators_passkey_at_the_new_address_finishes_a_move() {
 #[tokio::test]
 async fn rolling_back_a_move_restores_only_the_dashboard_and_revokes_its_link() {
     let (_dir, store) = moved().await;
+    let old = restart(&store).await;
     let mcp = Hostname::parse("mcp.example.com").expect("hostname");
     let changed = Addresses {
         mcp_hostname: Some(mcp.clone()),
@@ -182,6 +190,11 @@ async fn rolling_back_a_move_restores_only_the_dashboard_and_revokes_its_link() 
             mcp_hostname: Some(mcp),
             ..Addresses::default()
         }
+    );
+    let reserved = store.reserved_hostnames().await.expect("read");
+    assert!(
+        reserved.contains(&old),
+        "routes can't take it: {reserved:?}"
     );
     assert!(store.invitation("link").await.expect("read").is_none());
     assert_eq!(store.dashboard_move().await.expect("read"), None);

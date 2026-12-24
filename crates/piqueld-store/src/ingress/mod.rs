@@ -230,13 +230,11 @@ impl Store {
         .await
         .map_err(StoreError::database)?;
         for hostname in hostnames {
-            if installation.0.contains(&hostname) {
-                continue;
-            }
+            let reserved = installation.0.contains(&hostname);
             for row in &routes {
                 let route =
                     RouteHostname::parse(row.hostname.as_str()).map_err(StoreError::corrupt)?;
-                if !route.overlaps(&hostname) {
+                if reserved || !route.overlaps(&hostname) {
                     continue;
                 }
                 let environment = EnvironmentId::parse(row.environment_id.as_str())
@@ -269,25 +267,15 @@ impl Store {
                 }
                 .into());
             }
-            Self::reserve_installation_hostname_on(&mut *connection, &hostname).await?;
+            let name = hostname.as_str();
+            sqlx::query!(
+                "INSERT OR IGNORE INTO installation_hostnames(hostname) VALUES(?1)",
+                name
+            )
+            .execute(&mut *connection)
+            .await
+            .map_err(StoreError::database)?;
         }
-        Ok(())
-    }
-
-    /// Reserves `hostname` for the installation until the next start, even
-    /// when an application route overlaps it.
-    pub(crate) async fn reserve_installation_hostname_on(
-        connection: &mut SqliteConnection,
-        hostname: &Hostname,
-    ) -> Result<(), StoreError> {
-        let hostname = hostname.as_str();
-        sqlx::query!(
-            "INSERT OR IGNORE INTO installation_hostnames(hostname) VALUES(?1)",
-            hostname
-        )
-        .execute(connection)
-        .await
-        .map_err(StoreError::database)?;
         Ok(())
     }
 

@@ -137,9 +137,6 @@ impl Store {
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
-        if let Some(website) = restored.website() {
-            Self::reserve_installation_hostname_on(&mut tx, &website).await?;
-        }
         author
             .commit_recorded(tx, Some(&change), (None, None))
             .await?;

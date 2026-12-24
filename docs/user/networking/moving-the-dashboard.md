@@ -133,8 +133,8 @@ addresses it goes `from` and `to`.
 
 `POST /api/v1/system/addresses/dashboard/rollback` rolls it back. Only the
 host operator can call it, over piqueld's Unix socket and without a
-credential. Anyone else gets a 404. It answers 409 when no move is pending, or when the configuration file no
-longer allows the previous address.
+credential. Anyone else gets a 404. It answers 409 when no move is pending,
+or when the configuration file no longer allows the previous address.
 
 ## Check that it works
 
