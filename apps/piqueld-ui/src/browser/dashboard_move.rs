@@ -44,7 +44,8 @@ pub(super) fn PendingMove() -> impl IntoView {
     let finish = move |_| {
         feedback.run(async move {
             reauthenticate().await?;
-            moved.try_set(None);
+            let addresses = Client::browser().addresses().await?;
+            moved.try_set(addresses.dashboard_move);
             Ok(Shown::default())
         });
     };

@@ -65,6 +65,10 @@ internet.
    passkey** in the notice **Finish moving the dashboard**, and use the new
    passkey. This finishes the move. Signing in with the new passkey does too.
    Other accounts don't see the notice: an administrator has to sign in there.
+   If none has a passkey there, [roll the move back](#roll-back-a-move), or
+   create an administrator on the host with a
+   [recovery link](../accounts/recovery.md#no-administrator-can-sign-in),
+   and confirm with that account.
 
 7. Give everyone else a new passkey: on the **Accounts** page, an account
    manager selects **Create enrollment link** on each account's passkeys,
@@ -104,7 +108,8 @@ hostnames uses it.
 
 3. If your account is an administrator's, select **Confirm with passkey** in
    the dashboard, and use the new passkey. This finishes the move. Otherwise,
-   an administrator has to sign in there.
+   an administrator has to sign in there, as in step 6
+   [above](#in-the-dashboard).
 
 4. Point `piquelctl` at the new address, and sign it in there with the new
    passkey, as [Signing in from the CLI](../accounts/cli-and-tokens.md#sign-piquelctl-in)
@@ -145,7 +150,7 @@ administrator finishes it:
 ```console
 $ sudo piquelctl addresses status
 Dashboard:            https://piqueld.example.com
-Pending move:         from http://localhost:7845 to https://piqueld.example.com, until an administrator signs in there with a passkey. To undo it, run `sudo piquelctl addresses rollback` on the host.
+Pending move:         from http://localhost:7845 to https://piqueld.example.com, until an administrator signs in or confirms with a passkey there. To undo it, run `sudo piquelctl addresses rollback` on the host.
 ```
 
 Each move is in the [audit trail](../operations/audit.md), and raises an
@@ -171,8 +176,9 @@ Rolled back. piqueld restarts at the previous address.
 The old passkeys work there again, and the move's enrollment link stops
 working. The MCP and webhook hostnames stay as they are. The command reaches
 piqueld through its Unix socket, so it works while the dashboard is
-unreachable. Only the host operator can roll a move back: the dashboard and
-other accounts can't.
+unreachable, but piqueld must be running. If it stops at startup, such as on
+a port already in use, fix that and start it first. Only the host operator can
+roll a move back: the dashboard and other accounts can't.
 
 piqueld rolls a pending move back by itself when it can't serve the new
 address:

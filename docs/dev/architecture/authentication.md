@@ -185,7 +185,9 @@ back to the host operator.
   assertion by an administrator at the move's destination ends, in the
   sign-in's or confirmation's own transaction. Redeeming a link doesn't: it
   creates a passkey without an assertion. Startup rolls the move back when the
-  daemon can't serve its destination, or fails to start there.
+  configuration won't serve its destination, or when the daemon's services
+  fail to start. A start that fails earlier, such as on a port already in use,
+  leaves it pending.
 - Only hashes of link and session secrets are stored.
 - Actions that create something owned by or issued from an account
   (invitations, enrollment links, tokens, CLI login approvals) answer 400

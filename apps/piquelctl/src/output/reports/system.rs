@@ -600,7 +600,7 @@ report!(Addresses, self, out, {
         out.label(
             "Pending move",
             format_args!(
-                "from {} to {}, until an administrator signs in there with a passkey. To undo it, run `sudo piquelctl addresses rollback` on the host.",
+                "from {} to {}, until an administrator signs in or confirms with a passkey there. To undo it, run `sudo piquelctl addresses rollback` on the host.",
                 moved.from, moved.to
             ),
         )?;
