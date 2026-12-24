@@ -102,14 +102,11 @@ impl Node {
     }
 
     /// Notes the private listener's `status` after a gateway pass. A login
-    /// waits for a person once it has a link, unless the node has a static
-    /// auth key.
+    /// waits for a person once it has a link.
     pub(super) fn observe(&self, status: &PrivateIngressStatus) {
         let mut down_since = self.down_since.lock();
         let awaits_person = match BackendState::from(status.state.clone()) {
-            BackendState::NeedsLogin => {
-                !self.has_static_auth_key() && self.login_url.lock().is_some()
-            }
+            BackendState::NeedsLogin => self.login_url.lock().is_some(),
             state => state == BackendState::NeedsMachineAuth,
         };
         if !status.enabled || status.healthy || awaits_person {
@@ -337,7 +334,7 @@ impl Ingress {
     }
 
     /// The current apps-node login link for a settings manager; `None` once
-    /// the node has failed.
+    /// the node has failed, or when a static auth key logs it in.
     pub(crate) fn apps_login_url(&self) -> Option<String> {
         let node = self.node().filter(|node| !node.failed())?;
         node.login_url.lock().clone()
@@ -348,6 +345,7 @@ impl Ingress {
         let status = node.api.status().await.map_err(IngressError::NodeStatus)?;
         *node.device_id.write() = status.node_id().map(str::to_owned);
         *node.login_url.lock() = (status.backend_state == BackendState::NeedsLogin
+            && !node.has_static_auth_key()
             && !status.auth_url.is_empty())
         .then(|| status.auth_url.clone());
         let running = status.running();

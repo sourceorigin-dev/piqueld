@@ -147,7 +147,10 @@ impl ApplicationService {
             cloudflare,
             private_addresses: private.addresses,
             private_ready: switches.private && private.enabled && private.healthy,
-            login_url: self.tailnet_services_integration().await?.login_url,
+            login_url: self
+                .ingress
+                .as_ref()
+                .and_then(|ingress| ingress.apps_login_url()),
         })
     }
 

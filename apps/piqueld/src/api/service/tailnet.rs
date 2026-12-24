@@ -193,8 +193,7 @@ impl ApplicationService {
             && (services.status.as_ref()).is_some_and(|status| status.healthy)
         {
             AppsLogin::Minted
-        } else if (self.ingress.as_ref()).is_some_and(|ingress| ingress.apps_login_url().is_some())
-        {
+        } else if services.login_url.is_some() {
             AppsLogin::Interactive
         } else {
             AppsLogin::Unlinked
@@ -455,9 +454,8 @@ impl ApplicationService {
     }
 
     /// Reports the Tailscale Services API integration: whether it is
-    /// configured, where it comes from, its client ID and tag, its live
-    /// health status, and the apps node's login link while no key logs the
-    /// node in.
+    /// configured, where it comes from, its client ID and tag, and its live
+    /// health status.
     ///
     /// # Errors
     /// Returns storage failures.
@@ -468,19 +466,15 @@ impl ApplicationService {
         let source = self.tailnet_services.source(stored.is_some());
         let in_use = self.tailnet_services.pin().or(stored.as_ref());
         let ingress = self.ingress.as_ref();
-        let mut integration = TailnetServicesIntegration {
-            login_url: None,
+        Ok(TailnetServicesIntegration {
+            login_url: ingress.and_then(|ingress| ingress.apps_login_url()),
             configured: in_use.is_some(),
             source,
             stored: stored.is_some(),
             oauth_client_id: in_use.map(|api| api.oauth_client_id.clone()),
             tag: in_use.and_then(|api| api.tag.clone()),
             status: (in_use.and(ingress)).and_then(|ingress| ingress.tailnet_services_status()),
-        };
-        if let AppsLogin::Interactive = self.apps_login(&integration) {
-            integration.login_url = ingress.and_then(|ingress| ingress.apps_login_url());
-        }
-        Ok(integration)
+        })
     }
 
     /// Stores or updates the Tailscale Services OAuth credentials, checks
