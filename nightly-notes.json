@@ -1,6 +1,47 @@
 [
   {
     "version": {
+      "number": "0.3.0-nightly.20261225T184322",
+      "commit": "ef724be8e89a422b8bcd56a5e6713a7996518105",
+      "committed_at_ms": 1798224202000,
+      "channel": "nightly"
+    },
+    "sections": [
+      {
+        "heading": "Highlights",
+        "changes": [
+          "Explicit network controls: Configuration can now turn off a saved Tailscale node or Cloudflare Tunnel without forgetting it.",
+          "Setup checklist: Hidden items follow your account, and features still in progress no longer appear complete.",
+          "Separate Tailscale disconnects: Remove the stored OAuth client without disconnecting the dashboard node.",
+          "Apps node naming: Rename the private-routes node from Settings, piquelctl or the API without restarting piqueld.",
+          "Reliable first-run moves: Setup can continue when a step unexpectedly moves the dashboard and rotates its link.",
+          "DNS setup recovery: Repair DNS providers during setup, and avoid moving the dashboard to a domain with a failing provider."
+        ]
+      },
+      {
+        "heading": "Breaking changes and upgrading",
+        "changes": [
+          "Breaking: enabled = false under [tailscale] or [ingress.tunnel] now disables saved connections. Before updating, remove the setting or NixOS option if you use a connection saved in Settings.",
+          "On NixOS hosts with managed updates, update the piqueld flake input and rebuild instead of using piqueld update; older modules may have written unset options as false.",
+          "Before disabling a tunnel described only in the configuration file, turn off ingress.public if public routes should stop being served on ports 80 and 443.",
+          "If disabling a node described only in the configuration file leaves the dashboard on localhost, passkeys created for the node's address will not work there.",
+          "Older piqueld versions treat enabled = false as unset again; consult the update guide before rolling back if a node or tunnel must remain off."
+        ]
+      }
+    ],
+    "changelog": [
+      "fix(config)!: let enabled = false turn a saved tailnet node or tunnel off (#1149)",
+      "feat(ui): keep hidden setup items with your account and show what is in progress (#1145)",
+      "feat(tailnet): remove the OAuth client without disconnecting the dashboard node (#1143)",
+      "feat(tailnet): rename the apps node from Settings, piquelctl or the API (#1151)",
+      "fix(auth): keep first-run setup going when a step moves the dashboard (#1144)",
+      "fix(dns): repair DNS providers during first-run setup (#1150)",
+      "fix(dns): move the dashboard only after its DNS provider passes a check (#1156)",
+      "chore: release piqueld 0.2.0 (#1159)"
+    ]
+  },
+  {
+    "version": {
       "number": "0.2.0-nightly.20261224T230858",
       "commit": "4623977e641e8f52108ff5540f0a691e3a2dda9c",
       "committed_at_ms": 1798153738000,
