@@ -178,8 +178,9 @@ a new login. A spent key cannot enroll a replacement.
 
 ## Change or disconnect a node
 
-If the dashboard uses this node's address, move it first. During onboarding,
-select **Choose another address**. After setup,
+If the dashboard uses this node's address, move it before renaming or
+disconnecting the node. Changing or removing the OAuth client doesn't need
+that. During onboarding, select **Choose another address**. After setup,
 [move the dashboard](moving-the-dashboard.md) with
 `piquelctl addresses move-dashboard`, or, when the configuration file sets
 its address, set `auth.public_url` to a working replacement and restart
@@ -203,7 +204,9 @@ address unavailable.
 
    The dashboard node keeps its login under `<data_dir>/tailscale`. While
    the dashboard uses the node's address, piqueld refuses the last two. What
-   the configuration file sets has no button.
+   the configuration file sets has no button. If it sets the node,
+   `disconnect --all` leaves the node running and removes only the stored
+   OAuth client.
 
    ![Edit Tailscale while the dashboard uses the node: only Remove OAuth client is available](../../images/networking/tailnet-disconnect.png)
 
