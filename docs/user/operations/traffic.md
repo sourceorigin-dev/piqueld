@@ -1,8 +1,9 @@
 # Seeing who visits an application
 
-Find out how many people use an application, which pages they open, and which
-sites send them, without adding analytics to the application or running a
-telemetry stack.
+See which routes get requests, how often they return server errors and
+which pages people open. If you're investigating a slow response, start
+with the service's **Mean response** time, then use
+[application traces](observability-stack.md#send-your-applications-telemetry-too) if your service exports them.
 
 piqueld's [gateway](../networking/routes.md) counts the requests each route
 serves. It keeps hourly totals, not the requests themselves, visitors'
@@ -71,6 +72,18 @@ Tables of the routes, pages and referring sites follow. Times are in UTC. `--sin
 `--until` take durations such as `24h` or `30d`; by default, the command
 shows the last 30 days. `--service` and `--hostname` narrow it to some
 routes. Add `--json` for the full report.
+
+### Check a new route
+
+1. Open a page on the deployed service through its route. Going straight
+   to the container bypasses the gateway.
+2. On **Traffic**, select the last 24 hours and the service that answered.
+   Allow a minute for the counts to refresh.
+3. Check **Requests** first. An API request can count here without adding a
+   page view. If the count stays at zero, [check the route](#troubleshooting).
+
+To resume counting after a pause, select **Count traffic** again on
+**Settings** → **Networking**. This affects the whole installation.
 
 ## What is counted
 

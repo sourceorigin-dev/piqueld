@@ -1,8 +1,16 @@
 # Exporting telemetry
 
-Send piqueld's traces, metrics and logs, and the logs and resource usage of
-every container it runs, to an OpenTelemetry collector, so you can graph them,
-keep them, and alert on them.
+Send traces, metrics and logs to one or more collectors. Choose where
+you want to read them.
+
+| Where the collector runs | How to connect it | How to stop |
+| --- | --- | --- |
+| An existing endpoint the host can reach | [Send a test record](#set-the-collector-from-the-dashboard) | Remove the saved collector, or change the file if it sets the endpoint |
+| A service in this installation | [Grant its environment access](#receive-telemetry-in-an-application) | Revoke telemetry on that environment |
+| You still need a collector | [Deploy the example Grafana stack](observability-stack.md) | [Disconnect the example](observability-stack.md#disconnect-the-example) |
+
+Check [what piqueld sends](#what-piqueld-sends) before connecting a receiver.
+Container output can include data from other applications.
 
 ## Before you start
 
