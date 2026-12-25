@@ -4,6 +4,11 @@ A preview is a short-lived copy of an application that runs one Git branch,
 or your local worktree with its unpushed commits and uncommitted files. Use
 one to try a change before it reaches staging, then delete it.
 
+For a pushed change, [preview the branch](#preview-a-branch) in the dashboard.
+For files still on your computer, [deploy a local preview](#preview-your-local-changes)
+with the CLI. Keep the [preview's address](#find-a-previews-address-and-logs)
+handy so you can test it, then [delete the preview](#delete-a-preview).
+
 ## Before you start
 
 - This page continues with the `blog` application of
@@ -16,10 +21,8 @@ one to try a change before it reaches staging, then delete it.
   include them; see [preview permissions](../accounts/permissions.md#let-agents-and-ci-manage-previews).
 - Previews' routes are private by default, so their URLs work once the daemon
   serves [private routes](../networking/private-routes.md).
-- `piquelctl` is signed in. Run the commands on this page on the host, or on
-  any machine where `piquelctl` is signed in. On another machine, keep
-  `PIQUELD_URL` set, as when you
-  [signed it in](../getting-started/first-account.md#sign-piquelctl-in).
+- For the terminal examples only, use a machine where you've
+  [signed in to piquelctl](../getting-started/first-account.md#sign-piquelctl-in).
 
 ## Preview a branch
 
