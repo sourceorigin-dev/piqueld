@@ -515,15 +515,23 @@ impl Store {
         decode_optional_json(json.as_deref()).map(Option::unwrap_or_default)
     }
 
-    /// Whether the application has desired or applied routes, i.e. whether the
-    /// gateway may still hold state for it.
+    /// Whether the gateway may hold routes or TCP grants for this environment,
+    /// including grants pending withdrawal during deletion.
     ///
     /// # Errors
     /// Returns a storage error.
     pub async fn has_routes(&self, id: &EnvironmentId) -> Result<bool, StoreError> {
         let id = id.as_str();
-        Ok(sqlx::query_scalar!("SELECT EXISTS(SELECT 1 FROM environment_routes WHERE environment_id=?1 AND (json_array_length(desired_json)>0 OR json_array_length(applied_json)>0))",id)
-            .fetch_one(&self.pool).await.map_err(StoreError::database)? != 0)
+        Ok(sqlx::query_scalar!(
+            "SELECT EXISTS(SELECT 1 FROM environment_routes WHERE environment_id=?1
+                AND (json_array_length(desired_json)>0 OR json_array_length(applied_json)>0)
+                UNION ALL SELECT 1 FROM published_ports WHERE environment_id=?1)",
+            id
+        )
+        .fetch_one(&self.pool)
+        .await
+        .map_err(StoreError::database)?
+            != 0)
     }
 
     /// Recomputes reservations inside the transaction changing their source.

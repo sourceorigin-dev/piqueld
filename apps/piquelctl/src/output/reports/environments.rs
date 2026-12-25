@@ -130,7 +130,7 @@ fn telemetry(telemetry: &TelemetryReport) -> Option<String> {
 fn port(binding: &PortBinding) -> String {
     let state = match binding.state {
         PortState::Serving => "serving",
-        PortState::Down => "published, but no container is running and healthy",
+        PortState::Down => "down (gateway or backend unavailable)",
         PortState::Pending => "granted, not published yet",
         PortState::NotGranted => "not granted; `env ports` grants it",
         PortState::Unused => "granted; no service publishes it",
