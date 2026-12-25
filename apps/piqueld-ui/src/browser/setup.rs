@@ -78,18 +78,17 @@ impl Hidden {
     async fn read(account: &str) -> Result<HiddenSetupItems, ClientError> {
         let client = Client::browser();
         let key = format!("piqueld.setup.dismissed.{account}");
-        let Some(saved) = stored(&key) else {
-            return client.hidden_setup_items(account).await;
-        };
-        let items = saved
-            .split(',')
-            .filter_map(|name| SetupItem::parse(&name.replace('-', "_")))
-            .collect();
-        let hidden = client
-            .import_setup_items(account, &HiddenSetupItems { items })
-            .await?;
-        forget(&key);
-        Ok(hidden)
+        if let Some(saved) = stored(&key) {
+            let items = saved
+                .split(',')
+                .filter_map(|name| SetupItem::parse(&name.replace('-', "_")))
+                .collect();
+            client
+                .import_setup_items(account, &HiddenSetupItems { items })
+                .await?;
+            forget(&key);
+        }
+        client.hidden_setup_items(account).await
     }
 
     /// Hides `item`.
