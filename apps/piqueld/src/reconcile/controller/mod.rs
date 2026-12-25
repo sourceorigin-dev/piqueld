@@ -338,8 +338,10 @@ impl<D: DockerApi> Controller<D> {
                     .await?;
                 recorded = Some(steps);
             }
-            if operation.kind != OperationKind::Delete {
-                self.publish(operation, &request, &plan, deadline).await?;
+            if operation.kind != OperationKind::Delete
+                && self.publish(operation, &request, &plan, deadline).await?
+            {
+                continue;
             }
             if self.store.applied_routes(&operation.environment_id).await? != accepted_routes {
                 continue;
@@ -377,21 +379,21 @@ impl<D: DockerApi> Controller<D> {
 
     /// Publishes `operation`'s prepared target, then stages the routes of
     /// `request`'s target, ready once `plan`'s resources are, within
-    /// `deadline`.
+    /// `deadline`. Returns whether TCP cutover requires replanning attachments.
     async fn publish(
         &self,
         operation: &Operation,
         request: &PlanRequest,
         plan: &Plan,
         deadline: tokio::time::Instant,
-    ) -> Result<(), OperationError> {
-        {
+    ) -> Result<bool, OperationError> {
+        let ready = plan.desired_resources_ready();
+        let changed = {
             let _guard = self.mutations.lock().await;
             self.check_current(operation).await?;
-            self.store.publish_prepared(operation).await?;
-        }
+            self.store.publish_prepared(operation, ready).await?
+        };
         if let PlanRequest::Reconcile { desired } = request {
-            let ready = plan.desired_resources_ready();
             tokio::time::timeout_at(
                 deadline,
                 self.sync_routes(operation, &desired.routes, ready),
@@ -399,7 +401,7 @@ impl<D: DockerApi> Controller<D> {
             .await
             .unwrap_or(Err(OperationError::ConvergenceTimeout))?;
         }
-        Ok(())
+        Ok(changed)
     }
 
     /// Public exposure must be withdrawn within the deletion's convergence budget.
