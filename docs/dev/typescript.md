@@ -1,9 +1,14 @@
 # TypeScript packages
 
-The TypeScript code lives in one pnpm workspace: the API client package in
-`packages/piqueld-client`, the mobile app in `apps/piqueld-mobile` once it
-exists, and the [Playwright browser tests](https://github.com/sourceorigin-dev/piqueld/tree/main/tests/playwright).
-This page shows how to install, check and add to it.
+The [Playwright browser tests](https://github.com/sourceorigin-dev/piqueld/tree/main/tests/playwright)
+and the API client in `packages/piqueld-client` share a pnpm workspace.
+Run the recipes from the repository root.
+
+- For an existing package, [check the change](#check-a-change).
+- For a changed API response, [regenerate the types](#generated-code)
+  before debugging a consumer's type error.
+- For new code, decide whether to [add a dependency](#add-a-dependency)
+  to an existing package or [create a package](#add-a-package).
 
 ## Before you start
 
