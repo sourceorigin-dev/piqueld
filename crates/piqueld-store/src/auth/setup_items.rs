@@ -41,8 +41,9 @@ impl Store {
         self.hide_setup_items(author.into(), items, true).await
     }
 
-    /// Hides `items` in one transaction, returning every item the account
-    /// hides; when `imported`, only while it never showed every item again.
+    /// Hides `items` in one transaction, however often each is repeated,
+    /// returning every item the account hides; when `imported`, only while it
+    /// never showed every item again.
     async fn hide_setup_items(
         &self,
         author: Author<'_, Caller<'_>>,
@@ -54,7 +55,7 @@ impl Store {
         caller.require_unscoped()?;
         let user_id = &caller.user_id;
         let mut added = Vec::new();
-        for item in items {
+        for item in SetupItem::ALL.iter().filter(|item| items.contains(item)) {
             let name = item.as_str();
             let changed = sqlx::query!(
                 "INSERT INTO auth_hidden_setup_items(user_id,item) SELECT id,?2 FROM auth_users WHERE id=?1 AND NOT (?3 AND setup_items_shown) ON CONFLICT DO NOTHING",
