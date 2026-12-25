@@ -438,6 +438,24 @@ impl ControllerHarness {
             .expect("the environment has a resolved target")
     }
 
+    /// Logs the user `bot` in to `ghcr.io`, the fixtures' images' registry,
+    /// as the API hands a saved login to Docker.
+    fn log_in_to_ghcr(&self) {
+        let host = piqueld_core::RegistryHost::parse("ghcr.io").expect("the host parses");
+        let login = piqueld_core::RegistryLogin {
+            username: piqueld_core::RegistryUsername::parse("bot").expect("the username parses"),
+            password: piqueld_core::RegistryPassword::parse("token").expect("it parses"),
+        };
+        self.docker.registry_logins.replace([(host, login)]);
+    }
+
+    /// The user the last pull of `reference` logged in as, if it was pulled
+    /// with a login.
+    async fn pulled_as(&self, reference: &str) -> Option<String> {
+        let registry = self.docker.registry.lock().await;
+        registry.logins.get(reference).cloned().flatten()
+    }
+
     /// Image pulls so far, across references.
     async fn pulls(&self) -> u64 {
         self.docker.registry.lock().await.pulls.values().sum()

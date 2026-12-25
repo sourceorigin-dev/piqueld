@@ -3766,6 +3766,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/registries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lists the configuration file's registry logins, then those stored
+         *     through the API that it doesn't pin, never with their passwords.
+         * @description Needs `system:read` or `settings:manage`. Only stored logins can be
+         *     changed or deleted through the API.
+         */
+        get: operations["registryLogins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/registries/{host}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Creates or changes the stored login of a registry host, such as
+         *     `ghcr.io`, or `docker.io` for Docker Hub.
+         * @description Creating one requires `password`; omitted, an existing login keeps its
+         *     own. The login is checked with the registry first: 422
+         *     `registry_login_check_failed` when it refuses it. Application image pulls
+         *     and Swarm services use it at once, without a restart. Fails with 400
+         *     `registry_host_invalid` for a host image references can't name, 400
+         *     `registry_password_required` without a password for a new login, and
+         *     409 `integration_pinned` while the configuration file sets the host.
+         */
+        put: operations["putRegistryLogin"];
+        post?: never;
+        /**
+         * Deletes the stored login of a registry host. Pulls from it send none
+         *     from then on, or the configuration file's login if it sets one: deleting
+         *     a login the file overrides changes nothing in use. Fails with 409
+         *     `integration_pinned` when only the file sets the host.
+         */
+        delete: operations["deleteRegistryLogin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/resources": {
         parameters: {
             query?: never;
@@ -4649,7 +4704,7 @@ export interface components {
          *     new ones are added, so a client should expect codes it doesn't know.
          * @enum {string}
          */
-        ApiErrorCode: "invalid_request" | "path_invalid" | "query_invalid" | "pagination_invalid" | "build_query_invalid" | "force_invalid" | "logs_query_invalid" | "traffic_query_invalid" | "header_invalid" | "generation_invalid" | "content_type_unsupported" | "json_malformed" | "toml_malformed" | "request_body_too_large" | "request_body_unreadable" | "request_body_timeout" | "endpoint_not_found" | "method_not_allowed" | "not_found" | "request_id_conflict" | "upgrade_required" | "exec_request_missing" | "exec_request_timeout" | "application_id_invalid" | "environment_id_invalid" | "volume_id_invalid" | "preview_slot_invalid" | "destination_name_invalid" | "revision_invalid" | "source_invalid" | "release_invalid" | "promotion_invalid" | "authentication_required" | "authentication_invalid" | "authentication_busy" | "authentication_failed" | "setup_completed" | "setup_pending" | "account_conflict" | "account_lockout" | "origin_mismatch" | "browser_access_denied" | "untrusted_client" | "tailnet_unavailable" | "tailnet_binding_mismatch" | "agent_paused" | "permission_denied" | "permission_exceeded" | "credential_scoped" | "agent_required" | "oauth_request_invalid" | "token_audience_mismatch" | "reauthentication_required" | "precondition_required" | "generation_conflict" | "identity_conflict" | "repository_managed" | "application_busy" | "update_unavailable" | "update_running" | "update_request_failed" | "application_name_collision" | "application_state_conflict" | "history_expired" | "environment_required" | "environment_confirmation_required" | "environment_promoted" | "environment_not_promoted" | "promotion_source_in_use" | "promotion_source_not_ready" | "promotion_source_changed" | "secrets_unavailable" | "deployment_not_restorable" | "restore_secrets_unavailable" | "volume_name_bound" | "volume_attached" | "volume_preview" | "volume_name_undeclared" | "hostname_conflict" | "field_resource_not_found" | "field_resource_exists" | "field_incompatible" | "manifest_validation_failed" | "manifest_serialization_failed" | "plan_blocked" | "repository_unavailable" | "service_not_running" | "snapshot_unavailable" | "secret_generation_conflict" | "secret_unavailable" | "secret_missing" | "secret_key_usable" | "secret_key_recovery_failed" | "secret_storage_unavailable" | "secret_deleting" | "secret_access_conflict" | "secret_quota_exceeded" | "secret_referenced" | "secret_access_denied" | "secret_generation_required" | "secret_content_type" | "secret_body_invalid" | "secret_value_invalid" | "destination_url_required" | "destination_url_invalid" | "destination_application_unknown" | "delivery_not_retryable" | "dns_provider_credentials_required" | "dns_provider_credential_empty" | "dns_provider_check_failed" | "tunnel_change_failed" | "dns_provider_change_failed" | "tailnet_change_failed" | "tailnet_services_credentials_required" | "tailnet_services_credential_empty" | "tailnet_services_check_failed" | "ssh_host_invalid" | "ssh_host_check_failed" | "build_machine_check_failed" | "build_machine_change_failed" | "telemetry_export_invalid" | "telemetry_export_check_failed" | "telemetry_export_change_failed" | "addresses_change_failed" | "github_change_failed" | "public_address_invalid" | "acme_settings_invalid" | "acme_check_failed" | "acme_change_failed" | "integration_pinned" | "tailscale_missing" | "setup_address_not_ready" | "setup_restarting" | "setup_change_failed" | "dashboard_move_unavailable" | "github_app_connected" | "github_flow_unknown" | "github_start_failed" | "github_unavailable" | "github_refused" | "github_webhook_hostname_missing" | "configuration_unavailable" | "server_busy" | "builder_not_configured" | "docker_unavailable" | "runtime_request_failed" | "git_build_failed" | "application_compilation_failed" | "storage_unavailable" | "schema_mismatch" | "stored_state_corrupt" | "invalid_error_response" | "service_missing" | "service_not_converged" | "task_failed" | "task_rejected" | "application_status" | "manifest_connection_ignored" | "manifest_decode_failed" | "api_version_unsupported" | "kind_unsupported" | "name_invalid" | "service_required" | "service_name_duplicate" | "volume_name_duplicate" | "service_dependency_missing" | "service_dependency_duplicate" | "service_dependency_count_excessive" | "service_dependency_cycle" | "rollout_monitor_invalid" | "rollout_start_first_writable_volume" | "rollback_without_health_check" | "replicas_out_of_range" | "image_invalid" | "git_credentials_inline" | "git_repository_invalid" | "git_transport_not_allowed" | "git_branch_invalid" | "git_commit_invalid" | "repository_path_invalid" | "sync_interval_invalid" | "environment_name_invalid" | "environment_value_invalid" | "environment_count_excessive" | "environment_value_excessive" | "build_arg_name_invalid" | "build_arg_value_invalid" | "build_arg_count_excessive" | "build_arg_value_excessive" | "build_arg_total_excessive" | "build_target_invalid" | "mount_volume_missing" | "mount_target_unsafe" | "mount_target_duplicate" | "mount_count_excessive" | "resource_limits_empty" | "cpu_limit_invalid" | "cpu_limit_excessive" | "memory_limit_invalid" | "port_invalid" | "healthcheck_path_invalid" | "healthcheck_command_invalid" | "healthcheck_interval_invalid" | "healthcheck_interval_excessive" | "healthcheck_timeout_invalid" | "healthcheck_start_period_excessive" | "healthcheck_retries_invalid" | "process_command_invalid" | "process_command_excessive" | "process_arguments_excessive" | "process_argument_invalid" | "service_count_excessive" | "volume_count_excessive" | "job_count_excessive" | "runtime_unavailable" | "routes_limit" | "route_name_duplicate" | "route_hostname_invalid" | "route_hostname_duplicate" | "route_target_invalid" | "route_service_missing" | "route_port_invalid" | "route_redirect_invalid" | "route_redirect_status_invalid" | "route_redirect_loop" | "route_visibility_invalid" | "secrets_excessive" | "secret_target_invalid" | "secret_name_duplicate" | "secret_generator_invalid" | "job_name_duplicate" | "job_service_missing" | "job_dependency_order_invalid" | "job_timeout_invalid" | "job_volume_access_invalid" | "job_setting_conflict" | "job_stops_services" | "template_invalid" | "variable_reserved" | "variable_namespace_unknown" | "variable_unknown" | "variable_undeclared" | "variable_not_allowed" | "variable_unavailable" | "variable_value_missing" | "variable_type_invalid" | "variable_name_invalid" | "variable_count_excessive" | "variable_value_excessive" | "preview_requires_repository" | "preview_limit_reached" | "setting_unknown" | "setting_unavailable" | "setting_configured" | "setting_invalid" | "preview_limits_defaulted" | "preview_replicas_capped" | "snapshot_too_large" | "snapshot_invalid" | "snapshot_base_unavailable" | "snapshot_timed_out" | "manifest_repository_required" | "environment_source_conflict" | "environment_sync_pinned" | "promotion_source_invalid" | "promotion_cycle" | "environment_declared" | "environment_unknown" | "variable_unresolved" | "secret_name_conflict" | "file_target_invalid" | "file_requires_repository" | "file_empty" | "file_too_large" | "file_count_excessive" | "file_total_excessive" | "source_unresolved" | "secret_unresolved" | "source_resolution_mismatch" | "file_unresolved" | "link_count_excessive" | "export_service_missing" | "export_duplicate" | "export_applications_empty" | "import_duplicate" | "import_unconnected" | "telemetry_receiver_duplicate" | "telemetry_receiver_replicas" | "telemetry_receiver_user" | "read_only_root_tmp_mount" | "telemetry_not_granted" | "release_incompatible" | "unowned_name_collision" | "immutable_configuration_drift" | "foreign_resource_ignored" | "service_update_failed" | "cleanup_deferred" | "image_unavailable";
+        ApiErrorCode: "invalid_request" | "path_invalid" | "query_invalid" | "pagination_invalid" | "build_query_invalid" | "force_invalid" | "logs_query_invalid" | "traffic_query_invalid" | "header_invalid" | "generation_invalid" | "content_type_unsupported" | "json_malformed" | "toml_malformed" | "request_body_too_large" | "request_body_unreadable" | "request_body_timeout" | "endpoint_not_found" | "method_not_allowed" | "not_found" | "request_id_conflict" | "upgrade_required" | "exec_request_missing" | "exec_request_timeout" | "application_id_invalid" | "environment_id_invalid" | "volume_id_invalid" | "preview_slot_invalid" | "destination_name_invalid" | "revision_invalid" | "source_invalid" | "release_invalid" | "promotion_invalid" | "authentication_required" | "authentication_invalid" | "authentication_busy" | "authentication_failed" | "setup_completed" | "setup_pending" | "account_conflict" | "account_lockout" | "origin_mismatch" | "browser_access_denied" | "untrusted_client" | "tailnet_unavailable" | "tailnet_binding_mismatch" | "agent_paused" | "permission_denied" | "permission_exceeded" | "credential_scoped" | "agent_required" | "oauth_request_invalid" | "token_audience_mismatch" | "reauthentication_required" | "precondition_required" | "generation_conflict" | "identity_conflict" | "repository_managed" | "application_busy" | "update_unavailable" | "update_running" | "update_request_failed" | "application_name_collision" | "application_state_conflict" | "history_expired" | "environment_required" | "environment_confirmation_required" | "environment_promoted" | "environment_not_promoted" | "promotion_source_in_use" | "promotion_source_not_ready" | "promotion_source_changed" | "secrets_unavailable" | "deployment_not_restorable" | "restore_secrets_unavailable" | "volume_name_bound" | "volume_attached" | "volume_preview" | "volume_name_undeclared" | "hostname_conflict" | "field_resource_not_found" | "field_resource_exists" | "field_incompatible" | "manifest_validation_failed" | "manifest_serialization_failed" | "plan_blocked" | "repository_unavailable" | "service_not_running" | "snapshot_unavailable" | "secret_generation_conflict" | "secret_unavailable" | "secret_missing" | "secret_key_usable" | "secret_key_recovery_failed" | "secret_storage_unavailable" | "secret_deleting" | "secret_access_conflict" | "secret_quota_exceeded" | "secret_referenced" | "secret_access_denied" | "secret_generation_required" | "secret_content_type" | "secret_body_invalid" | "secret_value_invalid" | "destination_url_required" | "destination_url_invalid" | "destination_application_unknown" | "delivery_not_retryable" | "dns_provider_credentials_required" | "dns_provider_credential_empty" | "dns_provider_check_failed" | "tunnel_change_failed" | "dns_provider_change_failed" | "tailnet_change_failed" | "tailnet_services_credentials_required" | "tailnet_services_credential_empty" | "tailnet_services_check_failed" | "ssh_host_invalid" | "ssh_host_check_failed" | "build_machine_check_failed" | "build_machine_change_failed" | "registry_host_invalid" | "registry_password_required" | "registry_login_check_failed" | "registry_login_change_failed" | "telemetry_export_invalid" | "telemetry_export_check_failed" | "telemetry_export_change_failed" | "addresses_change_failed" | "github_change_failed" | "public_address_invalid" | "acme_settings_invalid" | "acme_check_failed" | "acme_change_failed" | "integration_pinned" | "tailscale_missing" | "setup_address_not_ready" | "setup_restarting" | "setup_change_failed" | "dashboard_move_unavailable" | "github_app_connected" | "github_flow_unknown" | "github_start_failed" | "github_unavailable" | "github_refused" | "github_webhook_hostname_missing" | "configuration_unavailable" | "server_busy" | "builder_not_configured" | "docker_unavailable" | "runtime_request_failed" | "git_build_failed" | "application_compilation_failed" | "storage_unavailable" | "schema_mismatch" | "stored_state_corrupt" | "invalid_error_response" | "service_missing" | "service_not_converged" | "task_failed" | "task_rejected" | "application_status" | "manifest_connection_ignored" | "manifest_decode_failed" | "api_version_unsupported" | "kind_unsupported" | "name_invalid" | "service_required" | "service_name_duplicate" | "volume_name_duplicate" | "service_dependency_missing" | "service_dependency_duplicate" | "service_dependency_count_excessive" | "service_dependency_cycle" | "rollout_monitor_invalid" | "rollout_start_first_writable_volume" | "rollback_without_health_check" | "replicas_out_of_range" | "image_invalid" | "git_credentials_inline" | "git_repository_invalid" | "git_transport_not_allowed" | "git_branch_invalid" | "git_commit_invalid" | "repository_path_invalid" | "sync_interval_invalid" | "environment_name_invalid" | "environment_value_invalid" | "environment_count_excessive" | "environment_value_excessive" | "build_arg_name_invalid" | "build_arg_value_invalid" | "build_arg_count_excessive" | "build_arg_value_excessive" | "build_arg_total_excessive" | "build_target_invalid" | "mount_volume_missing" | "mount_target_unsafe" | "mount_target_duplicate" | "mount_count_excessive" | "resource_limits_empty" | "cpu_limit_invalid" | "cpu_limit_excessive" | "memory_limit_invalid" | "port_invalid" | "healthcheck_path_invalid" | "healthcheck_command_invalid" | "healthcheck_interval_invalid" | "healthcheck_interval_excessive" | "healthcheck_timeout_invalid" | "healthcheck_start_period_excessive" | "healthcheck_retries_invalid" | "process_command_invalid" | "process_command_excessive" | "process_arguments_excessive" | "process_argument_invalid" | "service_count_excessive" | "volume_count_excessive" | "job_count_excessive" | "runtime_unavailable" | "routes_limit" | "route_name_duplicate" | "route_hostname_invalid" | "route_hostname_duplicate" | "route_target_invalid" | "route_service_missing" | "route_port_invalid" | "route_redirect_invalid" | "route_redirect_status_invalid" | "route_redirect_loop" | "route_visibility_invalid" | "secrets_excessive" | "secret_target_invalid" | "secret_name_duplicate" | "secret_generator_invalid" | "job_name_duplicate" | "job_service_missing" | "job_dependency_order_invalid" | "job_timeout_invalid" | "job_volume_access_invalid" | "job_setting_conflict" | "job_stops_services" | "template_invalid" | "variable_reserved" | "variable_namespace_unknown" | "variable_unknown" | "variable_undeclared" | "variable_not_allowed" | "variable_unavailable" | "variable_value_missing" | "variable_type_invalid" | "variable_name_invalid" | "variable_count_excessive" | "variable_value_excessive" | "preview_requires_repository" | "preview_limit_reached" | "setting_unknown" | "setting_unavailable" | "setting_configured" | "setting_invalid" | "preview_limits_defaulted" | "preview_replicas_capped" | "snapshot_too_large" | "snapshot_invalid" | "snapshot_base_unavailable" | "snapshot_timed_out" | "manifest_repository_required" | "environment_source_conflict" | "environment_sync_pinned" | "promotion_source_invalid" | "promotion_cycle" | "environment_declared" | "environment_unknown" | "variable_unresolved" | "secret_name_conflict" | "file_target_invalid" | "file_requires_repository" | "file_empty" | "file_too_large" | "file_count_excessive" | "file_total_excessive" | "source_unresolved" | "secret_unresolved" | "source_resolution_mismatch" | "file_unresolved" | "link_count_excessive" | "export_service_missing" | "export_duplicate" | "export_applications_empty" | "import_duplicate" | "import_unconnected" | "telemetry_receiver_duplicate" | "telemetry_receiver_replicas" | "telemetry_receiver_user" | "read_only_root_tmp_mount" | "telemetry_not_granted" | "release_incompatible" | "unowned_name_collision" | "immutable_configuration_drift" | "foreign_resource_ignored" | "service_update_failed" | "cleanup_deferred" | "image_unavailable";
         /**
          * @description Stable internal application identity. It is assigned by persistence and is not
          *     derived from editable application metadata. An application owns the shared
@@ -8003,6 +8058,27 @@ export interface components {
             };
         };
         /** @description Successful API response envelope. */
+        Envelope_RegistryLoginView: {
+            /** @description A registry login, as the API reports it: never its password. */
+            data: {
+                /** @description The registry's host, such as `ghcr.io`, or `docker.io` for Docker Hub. */
+                host: string;
+                /**
+                 * @description Whether a login for this host stored through the API is kept, unused,
+                 *     while the file pins it. It applies again once the file no longer
+                 *     sets the host, and deleting this login deletes it.
+                 */
+                overrides_stored?: boolean;
+                /**
+                 * @description Whether the configuration file's `[[registries]]` sets this host's
+                 *     login: only the file changes it.
+                 */
+                pinned: boolean;
+                /** @description The registry user. */
+                username: string;
+            };
+        };
+        /** @description Successful API response envelope. */
         Envelope_SavedApplication: {
             /** @description Saved application configuration, optionally accompanied by a deployment. */
             data: {
@@ -8060,6 +8136,12 @@ export interface components {
                  *     credentials were encrypted.
                  */
                 deleted_dns_providers?: number;
+                /**
+                 * Format: int64
+                 * @description Registry logins stored in the database deleted, since their
+                 *     passwords were encrypted.
+                 */
+                deleted_registry_logins?: number;
                 /**
                  * Format: int64
                  * @description Saved SSH repositories deleted with their encrypted private keys.
@@ -8693,6 +8775,26 @@ export interface components {
                  *     application syncs and once it was deployed.
                  */
                 sync: components["schemas"]["SyncState"];
+            }[];
+        };
+        /** @description Successful API response envelope. */
+        Envelope_Vec_RegistryLoginView: {
+            data: {
+                /** @description The registry's host, such as `ghcr.io`, or `docker.io` for Docker Hub. */
+                host: string;
+                /**
+                 * @description Whether a login for this host stored through the API is kept, unused,
+                 *     while the file pins it. It applies again once the file no longer
+                 *     sets the host, and deleting this login deletes it.
+                 */
+                overrides_stored?: boolean;
+                /**
+                 * @description Whether the configuration file's `[[registries]]` sets this host's
+                 *     login: only the file changes it.
+                 */
+                pinned: boolean;
+                /** @description The registry user. */
+                username: string;
             }[];
         };
         /** @description Successful API response envelope. */
@@ -11213,6 +11315,35 @@ export interface components {
             /** @description The repository they are in, as `build.repository` names it. */
             repository: string;
         };
+        /** @description What `PUT /api/v1/system/registries/{host}` takes. */
+        RegistryLoginRequest: {
+            /**
+             * @description The user's password or, better, an access token. Required to create
+             *     a login; omitted, an existing one keeps its password. Write-only: the
+             *     API never returns it.
+             */
+            password?: string | null;
+            /** @description The registry user. */
+            username: string;
+        };
+        /** @description A registry login, as the API reports it: never its password. */
+        RegistryLoginView: {
+            /** @description The registry's host, such as `ghcr.io`, or `docker.io` for Docker Hub. */
+            host: string;
+            /**
+             * @description Whether a login for this host stored through the API is kept, unused,
+             *     while the file pins it. It applies again once the file no longer
+             *     sets the host, and deleting this login deletes it.
+             */
+            overrides_stored?: boolean;
+            /**
+             * @description Whether the configuration file's `[[registries]]` sets this host's
+             *     login: only the file changes it.
+             */
+            pinned: boolean;
+            /** @description The registry user. */
+            username: string;
+        };
         /**
          * @description The immutable output of one preparation in a tracking environment: its
          *     manifest, and each service's source provenance and prepared image. It
@@ -11764,6 +11895,12 @@ export interface components {
              *     credentials were encrypted.
              */
             deleted_dns_providers?: number;
+            /**
+             * Format: int64
+             * @description Registry logins stored in the database deleted, since their
+             *     passwords were encrypted.
+             */
+            deleted_registry_logins?: number;
             /**
              * Format: int64
              * @description Saved SSH repositories deleted with their encrypted private keys.
@@ -30863,6 +31000,197 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_ReadinessStatus"];
+                };
+            };
+        };
+    };
+    registryLogins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_Vec_RegistryLoginView"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    putRegistryLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistryLoginRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_RegistryLoginView"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request body stopped arriving */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    deleteRegistryLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_bool"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

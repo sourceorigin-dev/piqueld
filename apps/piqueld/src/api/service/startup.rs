@@ -81,6 +81,7 @@ impl ApplicationService {
         let service = Self::new(store, reconciler.runtime(Arc::clone(&wake)), sources)?
             .with_image_status(reconciler.image_status())
             .with_build_machine(docker.build_machine().clone())
+            .with_registry_logins(docker.registry_logins().clone())
             .with_configuration(config)
             .with_ingress(Arc::clone(&ingress))
             .with_webhook_hostname(config.ingress.webhook_hostname.clone())
@@ -98,6 +99,7 @@ impl ApplicationService {
         Box::pin(service.apply_build_machine(None)).await?;
         service.apply_telemetry_export().await;
         service.restore_dns_providers().await;
+        service.apply_registry_logins().await;
         service.record_start(config).await?;
         if let Err(error) = service
             .store

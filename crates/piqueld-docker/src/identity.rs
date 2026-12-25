@@ -260,8 +260,19 @@ impl ImageSource for Docker {
             .map(|image| image.repo_digests.unwrap_or_default()))
     }
 
-    /// Pulls through the Engine, draining and discarding the progress stream.
-    async fn pull(&self, reference: &str) -> Result<(), DockerError> {
+    /// Pulls through the Engine, sending `login` as `X-Registry-Auth` for
+    /// the reference's registry, draining and discarding the progress
+    /// stream.
+    async fn pull(
+        &self,
+        reference: &str,
+        login: Option<&piqueld_core::RegistryLogin>,
+    ) -> Result<(), DockerError> {
+        let credentials = login
+            .zip(piqueld_core::ImageReference::parse(reference).ok())
+            .and_then(|(login, image)| {
+                serde_json::from_value(crate::logins::auth_config(&image.registry(), login)).ok()
+            });
         self.create_image(
             Some(
                 CreateImageOptionsBuilder::default()
@@ -269,7 +280,7 @@ impl ImageSource for Docker {
                     .build(),
             ),
             None,
-            None,
+            credentials,
         )
         .try_for_each(|_| std::future::ready(Ok(())))
         .await

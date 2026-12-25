@@ -771,6 +771,32 @@
       },
       "type": "object"
     },
+    "RegistryConfig": {
+      "additionalProperties": false,
+      "description": "A login that application image pulls from the registry `host` send:\npreparing a deployment, pulling an image again for a promotion, a restore\nor an automatic rollback, and Swarm starting a service's tasks. Builds\ndon't use it. The entry pins its host's login: the API, `piquelctl\nregistry` and the dashboard show it as set in the configuration file and\ncan't change it. A login stored through the API for the same host is kept,\nunused, and applies again once the file no longer sets the host. Logins\nfor other hosts can still be stored through the API.",
+      "properties": {
+        "host": {
+          "description": "The registry's host, lowercase, with its port if it has one, as\nimage references name it, such as `ghcr.io` or\n`registry.example.com:5000`: one with a dot or a port, or\n`localhost`. Docker Hub, which an image without a registry pulls\nfrom, is `docker.io`. Each host takes one login.",
+          "type": "string"
+        },
+        "password_file": {
+          "$ref": "#/definitions/CredentialFile",
+          "description": "A file holding the user's password or, better, an access token, 1 to\n8192 bytes."
+        },
+        "username": {
+          "description": "The registry user, 1 to 256 bytes.",
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "username",
+        "password_file"
+      ],
+      "type": "object"
+    },
     "RetentionConfig": {
       "additionalProperties": false,
       "description": "How long history is kept. `0` keeps it forever.",
@@ -1220,6 +1246,13 @@
     "notifications": {
       "$ref": "#/definitions/NotificationsConfig",
       "description": "Notification destinations this file declares."
+    },
+    "registries": {
+      "description": "Logins to container registries, one `[[registries]]` table each, which\napplication image pulls from their host send.",
+      "items": {
+        "$ref": "#/definitions/RegistryConfig"
+      },
+      "type": "array"
     },
     "server": {
       "$ref": "#/definitions/ServerConfig",

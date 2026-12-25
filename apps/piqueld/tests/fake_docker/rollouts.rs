@@ -13,7 +13,11 @@ impl ImageSource for FixedImageSource {
         Ok(Some(self.0.clone()))
     }
 
-    async fn pull(&self, _reference: &str) -> Result<(), DockerError> {
+    async fn pull(
+        &self,
+        _reference: &str,
+        _login: Option<&piqueld_core::RegistryLogin>,
+    ) -> Result<(), DockerError> {
         Ok(())
     }
 }
@@ -81,7 +85,7 @@ async fn image_resolution_preserves_a_requested_digest() {
     ]);
 
     assert_eq!(
-        resolve_image_digest(&source, &requested)
+        resolve_image_digest(&source, &requested, None)
             .await
             .expect("resolve image digest succeeds"),
         requested
@@ -1060,10 +1064,12 @@ async fn deletion_waits_for_swarm_to_release_the_network() {
 }
 
 /// Restoring an earlier deployment rolls out its image again, pulled again
-/// by digest once removed, without running its jobs again.
+/// by digest once removed, without running its jobs again. Every pull, the
+/// deployment's and the restore's, sends the registry's login.
 #[tokio::test]
 async fn restoring_a_deployment_runs_its_image_again_without_jobs() {
     let harness = ControllerHarness::new().await;
+    harness.log_in_to_ghcr();
     let first = harness.apply(migration(), None).await;
     harness.finish(&first).await;
     let environment = first.environment_id.clone();
@@ -1073,13 +1079,15 @@ async fn restoring_a_deployment_runs_its_image_again_without_jobs() {
             .to_string()
     };
     let original = image().await;
+    let tag = "ghcr.io/example/notes:1.4.0";
+    assert_eq!(harness.pulled_as(tag).await.as_deref(), Some("bot"));
     harness
         .docker
         .registry
         .lock()
         .await
         .digests
-        .insert("ghcr.io/example/notes:1.4.0".into(), "b".repeat(64));
+        .insert(tag.into(), "b".repeat(64));
     let second = harness
         .applications()
         .deploy(&environment, None)
@@ -1104,6 +1112,7 @@ async fn restoring_a_deployment_runs_its_image_again_without_jobs() {
         .await
         .expect("restore succeeds");
     assert_eq!(harness.pulls().await, pulls + 1);
+    assert_eq!(harness.pulled_as(&original).await.as_deref(), Some("bot"));
     harness
         .finish(&harness.operation(&accepted.operation_id).await)
         .await;

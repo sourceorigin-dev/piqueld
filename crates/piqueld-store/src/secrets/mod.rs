@@ -96,6 +96,8 @@ pub(crate) enum SecretOwner<'a> {
     SshRepository(&'a str),
     /// The headers sent to the saved telemetry collector.
     TelemetryExport,
+    /// A registry login's password, by login ID.
+    RegistryLogin(&'a str),
 }
 
 impl<'a> SecretOwner<'a> {
@@ -112,6 +114,7 @@ impl<'a> SecretOwner<'a> {
             Self::TailnetServicesApi => ("piqueld-tailnet-services-api-v1", "tailnet-services"),
             Self::SshRepository(host) => ("piqueld-ssh-repository-v1", host),
             Self::TelemetryExport => ("piqueld-telemetry-export-v1", "telemetry-export"),
+            Self::RegistryLogin(id) => ("piqueld-registry-login-v1", id),
         }
     }
 }

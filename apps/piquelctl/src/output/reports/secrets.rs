@@ -99,6 +99,12 @@ report!(piqueld_client::SecretKeyRecovery, self, out, {
             self.deleted_dns_providers
         ))?;
     }
+    if self.deleted_registry_logins > 0 {
+        out.line(format_args!(
+            "{} registry logins were deleted with their passwords; set them again.",
+            self.deleted_registry_logins
+        ))?;
+    }
     if self.deleted_ssh_repositories > 0 {
         out.line(format_args!(
             "Deleted {} saved SSH repositories with their private keys. Add those repositories again.",

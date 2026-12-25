@@ -187,8 +187,8 @@ fn refusal(result: Result<AcceptedPromotion, ApplicationError>) -> PromotionErro
 
 /// The release staging built is deployed to production as recorded:
 /// rendered with production's block, its image never pulled or built
-/// again, except a missing registry image, pulled again by digest at
-/// acceptance once the request's revision holds. Each deployment records where it came from, and the
+/// again, except a missing registry image, pulled again by digest with its
+/// registry's login at acceptance once the request's revision holds. Each deployment records where it came from, and the
 /// release where it was promoted.
 #[tokio::test]
 async fn promotes_the_source_release_rendered_for_the_target_without_building() {
@@ -236,6 +236,7 @@ async fn promotes_the_source_release_rendered_for_the_target_without_building() 
     assert_eq!(detail.manifest, Some(next));
     let pulls = shop.harness.pulls().await;
     shop.harness.docker.local_images.lock().await.clear();
+    shop.harness.log_in_to_ghcr();
     stale().await;
     let generation = shop.harness.store.get(&shop.production).await;
     let generation = generation
@@ -256,6 +257,7 @@ async fn promotes_the_source_release_rendered_for_the_target_without_building() 
     };
     assert_eq!(accepted.origin, origin);
     assert_eq!(shop.harness.pulls().await, pulls + 1);
+    assert_eq!(shop.harness.pulled_as(&image).await.as_deref(), Some("bot"));
     assert!(!shop.harness.docker.local_images.lock().await.is_empty());
 
     assert_eq!(

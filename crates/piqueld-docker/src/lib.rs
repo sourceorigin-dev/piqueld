@@ -83,6 +83,8 @@ pub struct BollardDocker {
     socket: Arc<str>,
     /// The build machine images build on; the engine builds them without one.
     builder: BuildMachine,
+    /// The logins application image pulls and Swarm services send.
+    logins: RegistryLogins,
 }
 
 mod driver;
@@ -94,6 +96,8 @@ mod build_queue;
 pub use build_queue::BuildPriority;
 mod builder;
 pub use builder::{BuildMachine, BuilderUnavailable, ConnectError, RegisterError, RemoteBuilder};
+mod logins;
+pub use logins::RegistryLogins;
 mod registry;
 pub use registry::{BuildRegistry, RegistryError, RegistryTarget};
 mod configs;
@@ -371,8 +375,20 @@ pub trait DockerApi: Send + Sync + 'static {
 
     /// Ensures that Docker is an active, compatible Swarm manager.
     async fn ensure_swarm(&self, auto_initialize: bool) -> Result<SwarmState, DockerError>;
-    /// Pulls an image reference and returns its immutable repository digest.
+    /// Pulls an application image reference, logged in with the login of its
+    /// registry in [`RegistryLogins`], if any, and returns its immutable
+    /// repository digest.
     async fn resolve_image(&self, reference: &str) -> Result<String, DockerError>;
+    /// Checks `login` with the registry `host` through the Engine, as
+    /// `docker login` does.
+    ///
+    /// # Errors
+    /// The registry's refusal, or a failure to reach it or the Engine.
+    async fn check_registry_login(
+        &self,
+        host: &piqueld_core::api::RegistryHost,
+        login: &piqueld_core::RegistryLogin,
+    ) -> Result<(), DockerError>;
     /// Builds local Docker inputs into an immutable image, streaming output
     /// into `log` when given, and reports how it built it.
     async fn build_image(
@@ -548,11 +564,17 @@ pub trait ImageSource: Send + Sync {
     /// Lists the repository digests recorded locally for a reference, or
     /// `None` when the reference is unknown to the engine.
     async fn repo_digests(&self, reference: &str) -> Result<Option<Vec<String>>, DockerError>;
-    /// Pulls the reference into the local image store.
-    async fn pull(&self, reference: &str) -> Result<(), DockerError>;
+    /// Pulls the reference into the local image store, logged in with
+    /// `login` when given.
+    async fn pull(
+        &self,
+        reference: &str,
+        login: Option<&piqueld_core::RegistryLogin>,
+    ) -> Result<(), DockerError>;
 }
 
-/// Resolves an image reference to the repository digest recorded under its tag.
+/// Resolves an image reference to the repository digest recorded under its
+/// tag, pulling it logged in with `login` when given.
 ///
 /// The pull races the tag's mutability, so the digests matching the requested
 /// repository are captured before and after the pull and must still overlap;
@@ -572,6 +594,7 @@ pub trait ImageSource: Send + Sync {
 pub async fn resolve_image_digest(
     source: &(impl ImageSource + ?Sized),
     reference: &str,
+    login: Option<&piqueld_core::RegistryLogin>,
 ) -> Result<String, DockerError> {
     let requested = ImageReference::parse(reference)
         .ok()
@@ -579,7 +602,7 @@ pub async fn resolve_image_digest(
     let repository = requested.repository();
     for attempt in 0..IMAGE_RESOLVE_ATTEMPTS {
         let before = matching_repo_digests(source, reference, &repository).await?;
-        source.pull(reference).await?;
+        source.pull(reference, login).await?;
         let after = matching_repo_digests(source, reference, &repository).await?;
         let Some(digest) = after
             .iter()

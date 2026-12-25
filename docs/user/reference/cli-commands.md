@@ -88,6 +88,7 @@ Commands:
 - [`piquelctl tailnet`](#piquelctl-tailnet): Connect piqueld to Tailscale, and show what each capability needs.
 - [`piquelctl telemetry`](#piquelctl-telemetry): Set the collector the daemon exports its traces, metrics and logs to over OTLP.
 - [`piquelctl ssh-repositories`](#piquelctl-ssh-repositories): Let Git read private repositories over SSH with a key of piqueld's own, on hosts whose keys you trust.
+- [`piquelctl registry`](#piquelctl-registry): List, set and delete the logins application image pulls send to private container registries.
 - [`piquelctl builder`](#piquelctl-builder): Connect, check and disconnect the build machine images build on.
 - [`piquelctl update`](#piquelctl-update): Check for, install and roll back piqueld updates.
 - [`piquelctl app`](#piquelctl-app): Create, inspect, edit and deploy applications.
@@ -2018,6 +2019,68 @@ piquelctl ssh-repositories check [OPTIONS] <REPOSITORY>
 Arguments:
 
 - `<REPOSITORY>`: SSH repository URL.
+
+## `piquelctl registry`
+
+List, set and delete the logins application image pulls send to private container registries.
+
+```text
+piquelctl registry [OPTIONS] <COMMAND>
+```
+
+Commands:
+
+- [`piquelctl registry list`](#piquelctl-registry-list): List the registry logins application image pulls send, the configuration file's first, never with their passwords.
+- [`piquelctl registry set`](#piquelctl-registry-set): Store the login application image pulls from a registry send, such as for a private image on `ghcr.io`.
+- [`piquelctl registry delete`](#piquelctl-registry-delete): Delete a stored registry login, after asking to confirm.
+
+## `piquelctl registry list`
+
+List the registry logins application image pulls send, the configuration file's first, never with their passwords.
+
+A host the file's `[[registries]]` sets is pinned: only the file changes it. Needs `system:read` or `settings:manage`.
+
+```text
+piquelctl registry list [OPTIONS]
+```
+
+## `piquelctl registry set`
+
+Store the login application image pulls from a registry send, such as for a private image on `ghcr.io`.
+
+The password, or better an access token, comes from --password-file, or from a hidden prompt on a terminal, or else from stdin, such as `echo "$TOKEN" | piquelctl registry set ghcr.io -u bot`. piqueld checks the login with the registry, stores it encrypted, and uses it for the next pulls and Swarm services, without a restart. Builds don't use it. Refused for a host the configuration file sets. Needs `settings:manage`.
+
+```text
+piquelctl registry set [OPTIONS] --username <USERNAME> <HOST>
+```
+
+Arguments:
+
+- `<HOST>`: The registry's host, as image references name it: `ghcr.io`, `registry.example.com:5000`, or `docker.io` for Docker Hub.
+
+Options:
+
+- `-u, --username <USERNAME>`: The registry user. Required.
+- `--password-file <PATH>`: Read the password from this file.
+- `--keep-password`: Keep the stored login's password, changing only its user.
+
+## `piquelctl registry delete`
+
+Delete a stored registry login, after asking to confirm.
+
+Pulls from the registry then send none, or the configuration file's login if it sets the host. Needs `settings:manage`.
+
+```text
+piquelctl registry delete [OPTIONS] <HOST>
+```
+
+Arguments:
+
+- `<HOST>`: The registry's host, such as `ghcr.io`.
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
 
 ## `piquelctl builder`
 

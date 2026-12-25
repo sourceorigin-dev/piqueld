@@ -71,6 +71,52 @@ impl Outcome {
     }
 }
 
+/// A dialog's fields, which show a saved `Item` or a new one's defaults.
+pub(super) trait LoadForm: Copy + 'static {
+    /// What the dialog edits.
+    type Item;
+
+    /// Shows `item`, or a new one's defaults.
+    fn load(self, item: Option<&Self::Item>);
+}
+
+/// A card's dialog editing a saved item or adding one: its `form`, the last
+/// change's `outcome`, and whether it is `opened`.
+#[derive(Clone, Copy)]
+pub(super) struct FormDialog<F> {
+    /// The dialog's fields.
+    pub(super) form: F,
+    /// The last change's result, and whether one is being sent.
+    pub(super) outcome: Outcome,
+    /// Whether the dialog is open.
+    pub(super) opened: RwSignal<bool>,
+}
+
+impl<F: LoadForm> FormDialog<F> {
+    /// A closed dialog on `form`.
+    pub(super) fn new(form: F) -> Self {
+        Self {
+            form,
+            outcome: Outcome::new(),
+            opened: RwSignal::new(false),
+        }
+    }
+
+    /// Opens the dialog on `item`, or on a new one.
+    pub(super) fn edit(self, item: Option<&F::Item>) {
+        self.form.load(item);
+        self.outcome.message.set(None);
+        self.opened.set(true);
+    }
+
+    /// Forgets what the closed dialog showed and was typed in it, so a
+    /// refusal doesn't stay on the card.
+    pub(super) fn close(self) {
+        self.form.load(None);
+        self.outcome.message.set(None);
+    }
+}
+
 /// Revision counter that observability resources track to refetch.
 /// Bumped every 5 seconds while the tab is visible and no update or restart
 /// stops the daemon, once one ends, or on demand.
