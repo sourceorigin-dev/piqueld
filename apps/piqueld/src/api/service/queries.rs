@@ -129,6 +129,68 @@ impl ApplicationService {
     ) -> Result<EnvironmentStatusView, ApplicationError> {
         Ok(self.store.status(id).await?.into())
     }
+    async fn port_report(
+        &self,
+        stored: &StoredEnvironment,
+    ) -> Result<piqueld_core::api::PortsReport, ApplicationError> {
+        let id = stored.id();
+        let ports = piqueld_core::api::PortsReport::new(
+            &self.store.granted_ports(id).await?,
+            stored.resolved.as_ref(),
+        );
+        Ok(ports)
+    }
+
+    /// Lists host sockets and bindings for non-preview environments in scope.
+    /// Marks missing socket tables and failed Docker observations in the report.
+    pub(crate) async fn host_ports(
+        &self,
+        readable: &Scope,
+    ) -> Result<piqueld_core::api::HostPorts, ApplicationError> {
+        use piqueld_core::api::{HostEnvironmentPorts, HostPorts, RESERVED_PORTS};
+        let listeners = async |path: &str| {
+            let table = tokio::fs::read_to_string(path).await.ok()?;
+            let mut sockets =
+                piqueld_core::tcp_state::TcpRow::listeners(&table).collect::<Vec<_>>();
+            sockets.sort_by_key(std::net::SocketAddr::port);
+            Some(sockets.iter().map(ToString::to_string).collect())
+        };
+        let mut environments = Vec::new();
+        for stored in self.store.every_environment().await? {
+            let env = &stored.environment;
+            if !readable.contains(&env.application_id) || stored.delete_intent() {
+                continue;
+            }
+            let application = stored.application.application.metadata().name.to_string();
+            if env.preview().is_some() {
+                continue;
+            }
+            let observed = if stored.resolved.is_some() {
+                self.runtime.observe(&stored).await.map_err(|error| {
+                    log_error!(WARN, error, "port observation failed");
+                })
+            } else {
+                Ok(ObservedApplication::default())
+            };
+            let available = observed.is_ok();
+            let ports = self.port_report(&stored).await?;
+            environments.push(HostEnvironmentPorts {
+                id: env.id.clone(),
+                application_id: env.application_id.clone(),
+                application,
+                environment: env.name.to_string(),
+                observed: available,
+                ports,
+            });
+        }
+        Ok(HostPorts {
+            reserved: RESERVED_PORTS.to_vec(),
+            ipv4: listeners("/proc/net/tcp").await,
+            ipv6: listeners("/proc/net/tcp6").await,
+            environments,
+        })
+    }
+
     /// Combines saved intent, observed state, history, and bounded diagnostics.
     /// Runtime outages are returned as diagnostics so saved intent remains readable.
     /// Links list only importers of `readable` applications.
@@ -183,6 +245,7 @@ impl ApplicationService {
                 .map(|service| service.logical_name.clone()),
             destination: self.telemetry.receiver(id),
         };
+        let ports = self.port_report(&stored).await?;
         let application = self
             .application_view(&stored.environment.application_id, stored.application)
             .await?;
@@ -198,6 +261,7 @@ impl ApplicationService {
             urls: Some(urls),
             links: Some(links),
             telemetry: Some(telemetry),
+            ports: Some(ports),
             volumes: Some(volumes),
         })
     }
@@ -481,6 +545,7 @@ impl ApplicationService {
             ObservedApplication::default()
         };
         let granted = self.store.telemetry_granted(environment).await?;
+        let ports = self.store.granted_ports(environment).await?;
         let resolutions = ResolutionSet::default();
         let unresolved = app.preview_resolution(&resolutions);
         let desired = if unresolved.is_empty() {
@@ -504,6 +569,7 @@ impl ApplicationService {
         plan.redact_configuration();
         plan.add_jobs(app, environment);
         plan.warn_telemetry(app, granted);
+        plan.warn_ports(app, &ports);
         if current.is_some() {
             let spec = app.spec();
             plan.warn_links(

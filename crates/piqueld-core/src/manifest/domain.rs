@@ -339,6 +339,10 @@ pub struct ValidatedService {
     /// specification hashes stay stable.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub receives_telemetry: bool,
+    /// Host TCP ports forwarded to the containers once granted. Omitted from
+    /// the specification when empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ports: Vec<super::ValidatedPublishedPort>,
 }
 
 /// A rendered secret file mount.
@@ -902,6 +906,28 @@ impl ValidatedService {
             rollout: ValidatedRollout::from_input(value.rollout, &format!("{base}.rollout"))?,
             security: value.security,
             receives_telemetry: value.receives_telemetry,
+            ports: value
+                .ports
+                .into_iter()
+                .enumerate()
+                .map(|(port_index, port)| {
+                    let path = format!("{base}.ports[{port_index}]");
+                    let nonzero = |value: Typed<u16>, field: &str| {
+                        let path = format!("{path}.{field}");
+                        std::num::NonZeroU16::new(value.into_value(|| path.clone())?).ok_or_else(
+                            || ValidationErrors::from(super::ValidatedPublishedPort::zero(&path)),
+                        )
+                    };
+                    let published = nonzero(port.published, "published")?;
+                    Ok(super::ValidatedPublishedPort {
+                        proxy_protocol: port.proxy_protocol,
+                        published,
+                        target: port
+                            .target
+                            .map_or(Ok(published), |target| nonzero(target, "target"))?,
+                    })
+                })
+                .collect::<Result<_, ValidationErrors>>()?,
         })
     }
 
@@ -960,6 +986,12 @@ impl ValidatedService {
             rollout: self.rollout.into(),
             security: self.security,
             receives_telemetry: self.receives_telemetry,
+            ports: self
+                .ports
+                .iter()
+                .copied()
+                .map(super::ValidatedPublishedPort::to_input)
+                .collect(),
         }
     }
 }

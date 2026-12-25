@@ -226,9 +226,9 @@ impl ResolvedApplication {
     /// Rebuilds the ingress network projection from scratch, so it is idempotent:
     /// 1. Drops the application's ingress network and every service's attachment
     ///    to it.
-    /// 2. When `enabled`, reattaches each service targeted by a desired or
-    ///    `accepted` (still live) route.
-    /// 3. When `enabled` and any route exists, adds the owned ingress network.
+    /// 2. When `enabled`, reattaches services that declare TCP ports or are
+    ///    targeted by desired or `accepted` (still live) routes.
+    /// 3. Adds the owned ingress network if any service needs it.
     ///
     /// Network lists are kept sorted so the result compares deterministically.
     #[must_use]
@@ -242,22 +242,21 @@ impl ResolvedApplication {
         for service in &mut self.services {
             service.networks.retain(|network| network != &name);
             if enabled
-                && self
-                    .routes
-                    .iter()
-                    .chain(accepted)
-                    .any(|route| route.target.service() == Some(&service.logical_name))
+                && (!service.ports.is_empty()
+                    || self
+                        .routes
+                        .iter()
+                        .chain(accepted)
+                        .any(|route| route.target.service() == Some(&service.logical_name)))
             {
                 service.networks.push(name.clone());
                 service.networks.sort();
             }
         }
-        if enabled
-            && self
-                .routes
-                .iter()
-                .chain(accepted)
-                .any(|route| route.target.service().is_some())
+        if self
+            .services
+            .iter()
+            .any(|service| service.networks.contains(&name))
         {
             let labels = self.ownership().labels();
             self.networks.push(DesiredNetwork { name, labels });
@@ -364,6 +363,19 @@ impl ResolvedApplication {
             service.telemetry = mount.filter(|_| service.receives_telemetry).cloned();
         }
         self
+    }
+
+    /// Every host port a service declares, whether or not granted, with the
+    /// service.
+    pub fn declared_ports(
+        &self,
+    ) -> impl Iterator<Item = (&ServiceName, crate::manifest::ValidatedPublishedPort)> {
+        self.services.iter().flat_map(|service| {
+            service
+                .ports
+                .iter()
+                .map(move |port| (&service.logical_name, *port))
+        })
     }
 
     /// Reuses immutable sources for services whose requested image is unchanged.

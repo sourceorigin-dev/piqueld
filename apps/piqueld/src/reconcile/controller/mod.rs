@@ -293,6 +293,9 @@ impl<D: DockerApi> Controller<D> {
             self.store
                 .warn_ungranted_receiver(&operation.id, desired)
                 .await?;
+            self.store
+                .warn_ungranted_ports(&operation.id, desired)
+                .await?;
             self.run_jobs(operation, desired, cancellation).await?;
         }
         let mut deadline = tokio::time::Instant::now() + self.convergence_timeout();

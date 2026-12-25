@@ -137,6 +137,7 @@ impl ApplicationService {
             .store
             .with_links(desired.with_ingress(self.ingress_enabled()), &observed)
             .await?;
+        let ports = self.store.granted_ports(target.id()).await?;
         let desired = self.telemetry.project(desired, granted);
         let mut plan = Plan::from_request(
             &PlanRequest::Preview {
@@ -149,6 +150,7 @@ impl ApplicationService {
         plan.warn_rollouts(app, target.rollback_in(Some(candidate.release.template())));
         plan.add_jobs(app, target.id());
         plan.warn_telemetry(app, granted);
+        plan.warn_ports(app, &ports);
         let spec = app.spec();
         plan.warn_links(
             &self

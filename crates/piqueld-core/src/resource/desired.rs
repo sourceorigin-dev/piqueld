@@ -16,7 +16,7 @@ use crate::manifest::domain::{
 };
 use crate::manifest::{
     FileMode, FileSource, JobRun, JobVolumeAccess, RepositoryFiles, RolloutPolicy, ServiceSecurity,
-    ValidatedHealthCheck, ValidatedResourceLimits, ValidatedRollout,
+    ValidatedHealthCheck, ValidatedPublishedPort, ValidatedResourceLimits, ValidatedRollout,
 };
 use crate::{
     DockerConfigName, DockerNetworkName, DockerServiceName, DockerVolumeName, EnvironmentId,
@@ -229,6 +229,9 @@ pub struct DesiredService {
     /// [`ResolvedApplication::with_telemetry`], never prepared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub telemetry: Option<TelemetryMount>,
+    /// TCP ports the gateway can forward when the environment has a grant.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ports: Vec<ValidatedPublishedPort>,
 }
 }
 
@@ -353,13 +356,12 @@ impl DesiredService {
             security: service.security,
             receives_telemetry: service.receives_telemetry,
             telemetry: None,
+            ports: service.ports.clone(),
         })
     }
 
     /// The update policy Docker applies to this service; see
-    /// [`ValidatedRollout::policy`]. A telemetry receiver's socket counts as
-    /// a writable mount, granted or not, so its order doesn't change with
-    /// the grant.
+    /// [`ValidatedRollout::policy`]. A telemetry receiver counts as a writable mount.
     #[must_use]
     pub fn rollout_policy(&self) -> RolloutPolicy {
         self.rollout.policy(
@@ -476,6 +478,7 @@ impl DesiredJob {
         container.depends_on.clear();
         container.rollout = ValidatedRollout::default();
         container.receives_telemetry = false;
+        container.ports.clear();
         container.labels = environment_ownership.labels();
         container
             .labels

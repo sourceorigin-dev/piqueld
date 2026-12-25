@@ -390,6 +390,20 @@ impl PlanDiagnostic {
         )
     }
 
+    /// The `port_not_granted` warning about `service`, which publishes host
+    /// port `port` in an environment not granted it.
+    #[must_use]
+    pub fn port_not_granted(service: &str, port: u16) -> Self {
+        Self::new(
+            ApiErrorCode::PortNotGranted,
+            DiagnosticSeverity::Warning,
+            service,
+            format!(
+                "this environment is not granted host port {port}, so the service runs without publishing it until it is granted, which a preview never is: on the environment's Host ports card, or with `piquelctl env ports APP ENV {port} ...` listing every port the environment keeps"
+            ),
+        )
+    }
+
     /// A diagnostic about `resource`. Only errors block execution.
     #[must_use]
     pub fn new(
@@ -795,7 +809,7 @@ impl Plan {
     ///    obsolete services (then wait for removal) and obsolete networks.
     ///    Otherwise their cleanup is reported as deferred.
     ///
-    /// `blocked_names` is shared so each colliding name is reported once.
+    /// Reports each colliding name once.
     fn reconcile(desired: &ResolvedApplication, observed: &ObservedApplication) -> Self {
         let mut plan = Self::default();
         let mut blocked_names = BTreeSet::new();
@@ -1224,6 +1238,20 @@ impl Plan {
                 .filter(|service| service.receives_telemetry)
                 .map(|service| PlanDiagnostic::telemetry_not_granted(service.name.as_str())),
         );
+    }
+
+    /// Warns about each host port a service of `application` publishes that
+    /// its environment is not `granted`, so the service runs without it.
+    pub fn warn_ports(&mut self, application: &NormalizedApplication, granted: &BTreeSet<u16>) {
+        self.warn(application.spec().services.iter().flat_map(|service| {
+            service
+                .ports
+                .iter()
+                .filter(|port| !granted.contains(&port.published.get()))
+                .map(|port| {
+                    PlanDiagnostic::port_not_granted(service.name.as_str(), port.published.get())
+                })
+        }));
     }
 
     /// Warns about each import of `links` that would not connect.
