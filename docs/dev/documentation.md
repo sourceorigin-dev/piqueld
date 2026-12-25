@@ -161,6 +161,7 @@ The `docs` CI job runs `just docs` on every pull request, drafts included,
 because a change anywhere in the repository can break a link to it. It uses
 `nix develop .#docs`, so CI and your shell run the same versions.
 
-Every push to `main` publishes the book at <https://docs.piqueld.dev>; see
+Every push to `main` publishes <https://docs.piqueld.dev/nightly/>. The root
+serves the [stable release](publishing.md#publish-the-documentation-for-a-release). See
 [publishing piqueld.dev](publishing.md). To read a branch's book as it would
 be published, deploy it to a [preview](publishing.md#preview-a-branch).

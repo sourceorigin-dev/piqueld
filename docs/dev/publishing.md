@@ -4,7 +4,7 @@ piqueld.dev is served by a piqueld instance, as two applications:
 
 - `piqueld-dev` serves the marketing site at <https://piqueld.dev> and this
   book at <https://docs.piqueld.dev>. Each [preview](#preview-a-branch)
-  serves a branch's site and book on the tailnet.
+  serves a branch's site and its book under `/nightly/` on the tailnet.
 - `piqueld-observability` receives the instance's own telemetry, and shows it
   in Grafana at `grafana.piqueld.dev`, on the instance's tailnet.
 
@@ -47,6 +47,40 @@ a smaller version of this stack, for any instance.
 
 To add another site, add its service, route and hostname variables to
 `deploy/piqueld-dev.toml` in a pull request.
+
+## Publish the documentation for a release
+
+The site root serves the current stable release. Each stable release also
+has a permanent path such as `/v0.2.0/`. The book under `/nightly/` follows
+the deployed commit and can run ahead of the latest nightly binary.
+Each edition has its own search index, screenshots and schemas.
+
+1. After publishing a stable release, fetch its tag in your checkout and
+   check the commit against the release. For example, for 0.2.0 run
+
+   ```console
+   git fetch origin tag v0.2.0
+   git rev-parse 'v0.2.0^{commit}'
+   ```
+
+2. In a pull request, add the version without the `v` and the full commit
+   ID to the top of
+   [the editions file](https://github.com/sourceorigin-dev/piqueld/blob/main/deploy/docs/editions).
+   The first entry sets the default. Keep previous entries unchanged.
+   The build refuses a tag whose commit differs from the reviewed ID.
+3. Build from the local tags on Linux. Fetch any missing tags first.
+
+   ```console
+   nix develop .#docs --command bash deploy/docs/build.sh "$PWD"
+   ```
+
+4. In `target/editions`, check the version above the first chapter at the
+   root, under the new version and under `nightly`. Compare each version's
+   `openapi-v1.json` with that tag. Try a search inside each book.
+
+A release tag alone doesn't deploy the site. Merging the editions change
+publishes the new stable documentation. To revert an incorrect default,
+put the previous stable entry first and keep both version paths.
 
 ## Before you start
 
@@ -180,7 +214,7 @@ serves a branch's site and book, so you can read a change before it reaches
 `main`. Its routes are private, on the tailnet. With the slug piqueld gives
 the preview, such as `piqueld-dev-feat-x-3fa2c1`, the site is on
 `https://<slug>.preview.piqueld.dev` and the book on
-`https://docs-<slug>.preview.piqueld.dev`.
+`https://docs-<slug>.preview.piqueld.dev/nightly/`.
 
 To preview your worktree without pushing it, uncommitted changes included,
 run this from the worktree:

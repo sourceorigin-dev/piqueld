@@ -8,3 +8,5 @@
 !apps/piqueld/piqueld.service
 !apps/piqueld-ui/assets
 !deploy/docs/sws.toml
+!deploy/docs/build.sh
+!deploy/docs/editions
