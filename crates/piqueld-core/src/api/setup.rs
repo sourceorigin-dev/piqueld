@@ -2,8 +2,8 @@
 //! inspecting onboarding state, and the steps that remain to reach a
 //! dashboard address.
 use super::{
-    Addresses, CheckAction, CheckState, DashboardAddress, DnsProviders, TailnetHostname,
-    TailnetStatus,
+    Addresses, CheckAction, CheckState, DashboardAddress, DnsProviderStatus, DnsProviders,
+    TailnetHostname, TailnetStatus,
 };
 use crate::auth::redacted_debug;
 use crate::manifest::Hostname;
@@ -32,6 +32,11 @@ pub struct SetupStatus {
     pub tailnet: TailnetStatus,
     /// Read-only DNS providers from the configuration file and stored accounts.
     pub dns_providers: DnsProviders,
+    /// Each DNS provider's zones as of its last check, or why it failed:
+    /// configuration file providers in order, then the stored accounts in use
+    /// by name. Empty until piqueld loads them.
+    #[serde(default)]
+    pub dns_checks: Vec<DnsProviderStatus>,
     /// Public and private traffic, including a pending apps node login.
     #[serde(default)]
     pub routes: SetupRoutes,

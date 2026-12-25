@@ -82,7 +82,7 @@ pub(super) fn DnsProviders() -> impl IntoView {
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {providers.file.into_iter().enumerate()
+                                        {providers.file.iter().enumerate()
                                             .map(|(index, provider)| file_row(index, provider)).collect_view()}
                                         {accounts}
                                     </tbody>
@@ -172,16 +172,7 @@ impl Card {
     /// Asks, then deletes the stored account `name`, which the configuration
     /// file's provider of that name replaces when `overridden`.
     fn delete(self, name: String, overridden: bool) {
-        let message = if overridden {
-            format!(
-                "Delete the saved account {name}? The provider in the configuration file stays in use."
-            )
-        } else {
-            format!(
-                "Delete {name}? piqueld stops using it at once. The DNS records it created stay."
-            )
-        };
-        confirm("Delete provider", message, move || {
+        confirm_delete(name, overridden, move |name| {
             let context = dashboard_context();
             self.outcome.run(
                 async move { Client::browser().delete_dns_provider(&name).await },
@@ -225,7 +216,7 @@ impl Card {
                 <td>
                     {move || {
                         if overridden {
-                            view! { <span class="muted">"Unused: set in the configuration file"</span> }
+                            view! { <span class="muted">{UNUSED}</span> }
                                 .into_any()
                         } else {
                             zones(status())
@@ -303,8 +294,26 @@ impl Card {
     }
 }
 
+/// What an account shows instead of its zones while the configuration file's
+/// provider of the same name is used.
+pub(super) const UNUSED: &str = "Unused: set in the configuration file";
+
+/// Asks whether to delete the stored account `name`, which the configuration
+/// file's provider of that name replaces when `overridden`, and runs `then`
+/// with `name` once the user confirms.
+pub(super) fn confirm_delete(name: String, overridden: bool, then: impl FnOnce(String) + 'static) {
+    let message = if overridden {
+        format!(
+            "Delete the saved account {name}? The provider in the configuration file stays in use."
+        )
+    } else {
+        format!("Delete {name}? piqueld stops using it at once. The DNS records it created stay.")
+    };
+    confirm("Delete provider", message, move || then(name));
+}
+
 /// A read-only provider and its zones at the same position in DNS status.
-fn file_row(index: usize, provider: FileDnsProvider) -> impl IntoView {
+fn file_row(index: usize, provider: &FileDnsProvider) -> impl IntoView + use<> {
     let system = dashboard_context().signals.system;
     let name = provider.name.clone();
     let status = move || {
@@ -318,17 +327,10 @@ fn file_row(index: usize, provider: FileDnsProvider) -> impl IntoView {
                 .cloned()
         })
     };
-    let kind = DnsProviderKind::parse(&provider.kind)
-        .map_or(provider.kind, |kind| kind.label().to_owned());
-    let kind = provider_kind(&kind, provider.endpoint);
-    let label = provider.name.map_or_else(
-        || format!("Configuration #{}", index + 1),
-        |name| name.to_string(),
-    );
     view! {
         <tr>
-            <td><strong>{label}</strong></td>
-            <td>{kind}</td>
+            <td><strong>{file_label(index, provider)}</strong></td>
+            <td>{kind_label(provider)}</td>
             <td>{move || zones(status())}</td>
             <td>{records(provider.manage_records)}</td>
             <td class="actions">{Tone::Neutral.badge("Read-only")}</td>
@@ -336,8 +338,26 @@ fn file_row(index: usize, provider: FileDnsProvider) -> impl IntoView {
     }
 }
 
+/// The name of the provider at `index` in the configuration file, or its
+/// position when the file doesn't name it.
+pub(super) fn file_label(index: usize, provider: &FileDnsProvider) -> String {
+    match &provider.name {
+        Some(name) => name.to_string(),
+        None => format!("Configuration #{}", index + 1),
+    }
+}
+
+/// The display name of a configured provider's kind, such as `Cloudflare`.
+pub(super) fn kind_label(provider: &FileDnsProvider) -> String {
+    let kind = DnsProviderKind::parse(&provider.kind);
+    provider_kind(
+        kind.map_or(provider.kind.as_str(), |kind| kind.label()),
+        provider.endpoint,
+    )
+}
+
 /// A provider's kind, with the region of an OVH account: `OVH (Canada)`.
-fn provider_kind(kind: &str, endpoint: Option<OvhEndpoint>) -> String {
+pub(super) fn provider_kind(kind: &str, endpoint: Option<OvhEndpoint>) -> String {
     match endpoint {
         Some(endpoint) => format!("{kind} ({})", endpoint.label()),
         None => kind.to_owned(),

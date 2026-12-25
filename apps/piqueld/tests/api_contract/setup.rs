@@ -209,6 +209,16 @@ async fn setup_session_is_scoped_csrf_protected_and_ends_after_first_account() {
     )
     .await;
     csrf.assert_error(StatusCode::FORBIDDEN, "origin_mismatch");
+    let refresh = async |cookie, origin| {
+        let path = "/api/v1/setup/dns/refresh";
+        send_json(&router, Method::POST, path, cookie, origin, json!(null)).await
+    };
+    let origin = Some(SETUP_ORIGIN);
+    assert_eq!(refresh(None, origin).await.status, StatusCode::UNAUTHORIZED);
+    (refresh(Some(&cookie), None).await).assert_error(StatusCode::FORBIDDEN, "origin_mismatch");
+    let refreshed = refresh(Some(&cookie), origin).await;
+    assert_eq!(refreshed.status, StatusCode::OK, "{}", refreshed.text());
+    assert_eq!(refreshed.json()["data"]["dns_checks"], json!([]));
 
     let connected = send_json(
         &router,
@@ -240,6 +250,10 @@ async fn setup_session_is_scoped_csrf_protected_and_ends_after_first_account() {
     .await;
     assert_eq!(
         get_setup(&router, Some(&cookie)).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        refresh(Some(&cookie), origin).await.status,
         StatusCode::UNAUTHORIZED
     );
     send_json(

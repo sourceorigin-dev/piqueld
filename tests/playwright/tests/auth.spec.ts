@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import type { Route } from '@playwright/test';
 import {
   test, expect, api, auth, adminToken, apply, call, card, register, proof, resolveEnvironment, webManifest, applicationTab, environmentTab, title, head,
   accountRows, openAccount, done, signUp, confirmPasskey, Passkeys, invite, me, type Account, type Session, type Directory, type Ceremony, type Schemas,
@@ -94,6 +95,86 @@ test('onboarding asks where to open piqueld, resumes the chosen address after a 
   await expect(page.getByRole('heading', { name: `Open piqueld at ${daemon.origin}`, exact: true })).toBeVisible();
   await expect(steps.getByRole('listitem').filter({ hasText: 'Dashboard address' })).toContainText('Ready');
   await expect(page.getByRole('heading', { name: 'Create your account', exact: true })).toBeVisible();
+});
+
+test('onboarding edits, deletes and checks again the DNS providers that block the zone step', async ({ page, daemon }) => {
+  let conflict = true;
+  let accounts = ['main', 'pinned', 'spare'];
+  const written: { path: string; body: unknown }[] = [];
+  const check = (name: string | null, zone: string) => ({
+    ...(name ? { name } : {}), kind: 'cloudflare', manage_records: true, zones: [zone], healthy: !conflict,
+    message: conflict ? 'Zones also claimed by another provider are not used: example.com' : 'Ready.',
+  });
+  const status = async (route: Route) => {
+    const response = await route.fetch();
+    const { data } = await response.json();
+    data.dns_providers = {
+      pinned: false,
+      file: [{ kind: 'cloudflare', manage_records: true }, { name: 'pinned', kind: 'ovh', endpoint: 'ovh-ca', manage_records: true }],
+      accounts: accounts.map(name => ({ name, kind: 'cloudflare', manage_records: true, created_at_ms: 0, updated_at_ms: 0 })),
+    };
+    data.dns_checks = [check(null, 'example.com'), check('pinned', 'example.net'), ...accounts.filter(name => name !== 'pinned').map(name => check(name, 'example.com'))];
+    await route.fulfill({ response, json: { data } });
+  };
+  await page.route(/\/api\/v1\/setup(\/session|\/dns\/refresh)?$/, status);
+  await page.route('**/api/v1/setup/dns/providers/*', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (route.request().method() === 'DELETE') {
+      accounts = accounts.filter(name => !path.endsWith(`/${name}`));
+      await route.fulfill({ json: { data: true } });
+      return;
+    }
+    written.push({ path, body: route.request().postDataJSON() });
+    await route.fulfill({ json: { data: { name: 'main', kind: 'cloudflare', manage_records: true, created_at_ms: 0, updated_at_ms: 1 } } });
+  });
+  await page.route('**/api/v1/setup/plan', route => route.fulfill({ json: { data: {
+    goal: { kind: 'domain', hostname: 'dashboard.example.com' },
+    url: daemon.origin,
+    restarting: false,
+    steps: [
+      conflict
+        ? { id: 'dns_zone', state: 'blocked', message: 'Several DNS providers claim example.com.', automatic: false,
+          next_step: 'Keep one provider for this zone.', action: { kind: 'command', command: 'piquelctl dns provider list' } }
+        : { id: 'dns_zone', state: 'ready', message: 'A DNS provider manages the zone.', automatic: false },
+      { id: 'private_routes', state: 'pending', message: 'Private routes are off.', automatic: true },
+      { id: 'address', state: 'pending', message: `The dashboard is at ${daemon.origin}.`, automatic: true },
+      { id: 'access', state: 'pending', message: "Waits for the dashboard's new address.", automatic: false },
+      { id: 'account', state: 'pending', message: 'Open the setup link.', automatic: false },
+    ],
+  } } }));
+  await page.goto(daemon.setup);
+  await page.getByRole('radio', { name: /Your own domain/ }).check();
+  await page.getByLabel('Dashboard hostname', { exact: true }).fill('dashboard.example.com');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  const rows = page.getByRole('list', { name: 'DNS providers', exact: true }).getByRole('listitem');
+  await expect(rows).toHaveCount(5);
+  await expect(rows.first()).toContainText('Read-only');
+  await expect(rows.first().getByRole('button')).toHaveCount(0);
+  await expect(rows.nth(1)).toContainText('pinned OVH (Canada)example.net');
+  await expect(rows.nth(2)).toContainText('Zones also claimed by another provider');
+  await expect(rows.nth(3)).toContainText('Unused: set in the configuration file');
+  await expect(rows.nth(3)).not.toContainText('check failed');
+  await expect(rows.nth(3).getByRole('button')).toHaveText(['Delete']);
+
+  await page.getByRole('button', { name: 'Edit main', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Edit main', exact: true })).toBeVisible();
+  await page.getByLabel('Replace its credentials', { exact: true }).check();
+  await page.getByLabel('API token', { exact: true }).fill('synthetic-token');
+  await page.getByRole('button', { name: 'Save provider', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Edit main', exact: true })).toHaveCount(0);
+  expect(written).toEqual([{ path: '/api/v1/setup/dns/providers/main', body: expect.objectContaining({ credentials: expect.anything() }) }]);
+
+  await page.getByRole('button', { name: 'Delete spare', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete provider', exact: true }).click();
+  await expect(rows).toHaveCount(4);
+
+  conflict = false;
+  const refreshed = page.waitForRequest('**/api/v1/setup/dns/refresh');
+  await page.getByRole('button', { name: 'Check again', exact: true }).click();
+  await refreshed;
+  await expect(rows).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Turn on private routes', exact: true })).toBeVisible();
 });
 
 test('onboarding names the setting that blocks a step instead of asking for credentials again', async ({ page, daemon }) => {

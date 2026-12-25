@@ -5,7 +5,7 @@ use super::*;
 /// Write routes that change no persistent state, such as a plan, a test
 /// send or an in-memory sign-in step, so they are recorded in the
 /// background.
-const BACKGROUND: [(&str, &str); 27] = [
+const BACKGROUND: [(&str, &str); 28] = [
     ("POST", "/api/v1/applications/plan"),
     ("POST", "/api/v1/mcp"),
     ("POST", "/api/v1/environments/{id}/promote/plan"),
@@ -19,6 +19,7 @@ const BACKGROUND: [(&str, &str); 27] = [
     ("POST", "/api/v1/auth/reauthenticate/start"),
     ("POST", "/api/v1/setup/session"),
     ("POST", "/api/v1/setup/plan"),
+    ("POST", "/api/v1/setup/dns/refresh"),
     ("POST", "/api/v1/notifications/destinations/{name}/test"),
     ("POST", "/api/v1/github/app/form"),
     ("POST", "/api/v1/system/builder/check"),

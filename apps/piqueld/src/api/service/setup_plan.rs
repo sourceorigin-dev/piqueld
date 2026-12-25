@@ -384,9 +384,10 @@ impl ApplicationService {
                 format!("A DNS provider manages {hostname}'s zone."),
             ),
             Err(error @ ZoneError::Conflict(_)) => step(CheckState::Blocked, error.to_string())
-                .next_step("Keep one provider for this zone. Remove the duplicate with `piquelctl dns provider delete NAME` or edit the configuration file and restart piqueld.".to_owned()),
+                .next_step("Keep one provider for this zone. Remove the duplicate with `piquelctl dns provider delete NAME` or edit the configuration file and restart piqueld.")
+                .action(CheckAction::command("piquelctl dns provider list")),
             Err(error @ ZoneError::NoZone(_)) => step(CheckState::Blocked, error.to_string())
-                .next_step(format!("Store an account whose zone contains {hostname}, or check the providers' zones again."))
+                .next_step(format!("Change an account so that its zones contain {hostname}, store another that does, or check the providers' zones again."))
                 .action(CheckAction::Command {
                     command: "piquelctl dns refresh".to_owned(),
                 }),

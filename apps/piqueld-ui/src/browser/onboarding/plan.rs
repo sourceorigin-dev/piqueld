@@ -2,13 +2,11 @@
 //! and the control for the next one: a step piqueld takes itself, a login
 //! to approve, a DNS provider to add, a setting the configuration file pins,
 //! or the first account once the address is ready.
-use super::super::dns::DnsProviderForm;
 use super::super::tailnet;
 use super::super::ui::{Tone, guide, loading, status_row};
 use super::{AccountForm, Wizard};
 use leptos::prelude::*;
 use piqueld_client::{
-    Client,
     setup::{SetupGoal, SetupPlan, SetupStep, SetupStepId},
     system::{CheckAction, CheckState},
 };
@@ -166,7 +164,7 @@ impl Wizard {
         if step.id == SetupStepId::DnsZone
             && let Some(CheckAction::Command { command }) = step.action
         {
-            return self.dns_form(step.next_step, command);
+            return self.dns_step(step.next_step, command);
         }
         let action = step.action.and_then(|action| match action {
             CheckAction::Configure { key } => Some(
@@ -201,57 +199,5 @@ impl Wizard {
                 </button>
             </div>
         }
-    }
-
-    /// Stores a DNS provider account whose zone holds the dashboard's
-    /// hostname, then reads the plan again; or, after `command` runs on the
-    /// host, checks again.
-    fn dns_form(self, next_step: Option<String>, command: String) -> AnyView {
-        let form = DnsProviderForm::new();
-        let save = move |_| {
-            let (name, request) = match form.draft().request() {
-                Ok(built) => built,
-                Err(error) => {
-                    self.error.set(error.to_string());
-                    return;
-                }
-            };
-            let duplicate = self.status.with_untracked(|status| {
-                status
-                    .dns_providers
-                    .accounts
-                    .iter()
-                    .any(|account| account.name == name)
-            });
-            if duplicate {
-                self.error.set(format!(
-                    "An account named {name} already exists; choose another name."
-                ));
-                return;
-            }
-            self.run(async move {
-                Client::browser()
-                    .setup_put_dns_provider(name.as_str(), &request)
-                    .await
-                    .map_err(|error| error.to_string())?;
-                form.load(None);
-                self.reload().await
-            });
-        };
-        view! {
-            <section class="onboarding-subsection" aria-labelledby="dns-heading">
-                <h3 id="dns-heading">"Add a DNS provider"</h3>
-                {next_step.map(|text| view! { <p class="hint">{text}</p> })}
-                {form.view()}
-                <div class="form-actions">
-                    <button type="button" class="btn btn-primary" on:click={save}>
-                        {move || if self.busy.get() { "Checking with the provider…" } else { "Save provider" }}
-                    </button>
-                </div>
-                <p class="hint">"Or on the host: " <code>{command}</code></p>
-                {self.check_again()}
-            </section>
-        }
-        .into_any()
     }
 }

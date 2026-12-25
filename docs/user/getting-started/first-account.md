@@ -93,14 +93,22 @@ leak.
 
    A step the configuration file blocks names the setting to change, such
    as `ingress.private`. Change it and restart piqueld. This ends the setup
-   session, so run `piquelctl setup` again and open its new link. If a
-   provider's zones changed, run `piquelctl dns refresh` on the host,
-   then select **Check again**.
+   session, so run `piquelctl setup` again and open its new link.
 
-   If two providers claim the same zone, keep just one. On the host, run
-   `piquelctl dns provider list` to see which accounts come from the file.
-   Remove a duplicate named account with `piquelctl dns provider delete NAME`
-   or remove its file entry and restart piqueld.
+   If no provider covers the hostname, or two claim the same zone, the step
+   lists each DNS provider with its zones and what is wrong with it:
+
+   - Select **Edit** to replace an account's credentials, or **Delete** to
+     remove a wrong or duplicate account.
+   - Select **Check again** after changing zones or permissions at the
+     provider.
+   - A **Read-only** provider comes from the configuration file. Change it
+     there and restart piqueld, which also ends the setup session.
+   - An **Unused** account has the same name as one of those, which piqueld
+     uses instead. You can only delete it.
+
+   On the host, `piquelctl dns provider list`, `set` and `delete`, and
+   `piquelctl dns refresh`, do the same.
 
 4. Once the steps before it are ready, select **Move the dashboard**. piqueld
    saves the address, rotates the setup link and restarts. Your browser

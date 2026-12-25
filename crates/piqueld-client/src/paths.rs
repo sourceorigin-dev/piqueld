@@ -1510,6 +1510,12 @@ pub fn setup_put_dns_provider(name: &str) -> String {
     )
 }
 
+/// `POST /api/v1/setup/dns/refresh`
+#[must_use]
+pub fn setup_refresh_dns() -> String {
+    String::from("/api/v1/setup/dns/refresh")
+}
+
 /// `PUT /api/v1/setup/routes`
 #[must_use]
 pub fn setup_set_routes() -> String {
