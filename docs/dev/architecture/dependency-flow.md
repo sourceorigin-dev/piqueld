@@ -1,5 +1,22 @@
 # Module boundaries
 
+Follow a deployment from the client to the container. Start at the boundary
+that owns the decision you're changing.
+
+1. The dashboard and CLI send a typed request through `piqueld-client`.
+   [Authentication](authentication.md) identifies the caller.
+   [Authorization](authorization.md#checking-a-request) checks their grants.
+2. The daemon accepts the command and records work in
+   [SQLite](persistence.md). [Write transactions](authorization.md#writes-re-read-access-in-their-transaction)
+   check access again.
+3. [Resource planning](resource-planning.md) describes the desired state.
+   [Reconciliation](docker-reconciliation.md) changes Docker and coordinates
+   with [ingress](ingress.md).
+4. The client follows the [operation timeline](../../user/reference/api.md#operation-timelines).
+   [Observability](observability.md) covers the signals the daemon emits.
+
+## Shared types and clients
+
 `piqueld-core` owns manifest and resource types, application and environment
 identities (`ApplicationId` for the product owning the manifest, `EnvironmentId`
 for the deployable unit that runtime names derive from), pure planning and
