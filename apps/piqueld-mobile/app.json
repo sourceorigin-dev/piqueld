@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "piqueld",
+    "slug": "piqueld-mobile",
+    "version": "0.1.0",
+    "scheme": "piqueld-mobile",
+    "userInterfaceStyle": "automatic",
+    "platforms": ["ios", "android"],
+    "ios": {
+      "bundleIdentifier": "dev.piqueld.mobile",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "dev.piqueld.mobile"
+    },
+    "plugins": ["expo-router"]
+  }
+}

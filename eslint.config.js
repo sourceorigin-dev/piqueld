@@ -21,6 +21,7 @@ export default defineConfig(
     "!apps/",
     "apps/*",
     "!apps/piqueld-mobile/",
+    "apps/piqueld-mobile/{android,ios,.expo,dist}/",
     "!tests/",
     "tests/*",
     "!tests/typescript/",

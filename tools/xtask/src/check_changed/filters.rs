@@ -20,6 +20,8 @@ named_enum! {
         Crates => "crates",
         /// Every crate, the daemon's own included.
         Daemon => "daemon",
+        /// The apps but the mobile one.
+        Apps => "apps",
         /// Every Rust input.
         Rust => "rust",
         /// Inputs of the dependency audit: manifests and `deny.toml`.
@@ -36,6 +38,8 @@ named_enum! {
         Playwright => "playwright",
         /// The TypeScript workspace's inputs.
         Typescript => "typescript",
+        /// The mobile app's native builds' inputs.
+        Mobile => "mobile",
     }
 }
 

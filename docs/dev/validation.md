@@ -4,7 +4,7 @@ CI runs on GitHub-hosted runners. Jobs group the recipes that compile the same
 code, so each job builds the workspace once, and run in parallel. Pull requests
 run only the jobs whose inputs changed, as the path filters in
 `.github/filters.yml` list them, and drafts only the quick ones: Docker,
-Playwright, and macOS jobs wait until a pull request is marked ready. Release
+Playwright, mobile app and macOS jobs wait until a pull request is marked ready. Release
 builds take too long to gate a merge, so they run after it, in the
 [release checks](#release-checks).
 The `standard` and `docs` jobs run on every pull request. Pull requests merge
@@ -42,6 +42,8 @@ by version.
 | Browser end-to-end tests | `test-playwright` | `browser-playwright` |
 | Documentation and piqueld.dev screenshots match the dashboard | `docs-screenshots --update-snapshots=none` | `browser-playwright` |
 | CLI on macOS | `validate-cli` | `cli (macOS)` |
+| [Mobile app](mobile.md) Android debug build | `mobile-android` | `mobile (Android)` |
+| Mobile app iOS simulator build | `mobile-ios` | `mobile (iOS)` |
 | Documentation book build and link check | `docs` | `docs` |
 
 The `rust` and `browser-playwright` jobs embed a dashboard module built once

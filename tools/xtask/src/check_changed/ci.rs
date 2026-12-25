@@ -32,6 +32,10 @@ named_enum! {
         BrowserPlaywright => "browser-playwright",
         /// The `cli (macOS)` job: the CLI's validation on macOS.
         MacosCli => "cli (macOS)",
+        /// The `mobile (Android)` job: the mobile app's Android debug build.
+        MobileAndroid => "mobile (Android)",
+        /// The `mobile (iOS)` job: the mobile app's iOS simulator build.
+        MobileIos => "mobile (iOS)",
         /// The `docs` job: the documentation book.
         Docs => "docs",
     }
@@ -48,6 +52,7 @@ impl Job {
             Self::DockerIntegration => &[Filter::Docker],
             Self::BrowserPlaywright => &[Filter::Playwright],
             Self::MacosCli => &[Filter::Cli],
+            Self::MobileAndroid | Self::MobileIos => &[Filter::Mobile],
             Self::Standard | Self::Docs => return Trigger::EveryChange,
         })
     }
@@ -70,6 +75,8 @@ impl Job {
             Self::DockerIntegration => &[Recipe::DockerTest],
             Self::BrowserPlaywright => &[Recipe::TestPlaywright, Recipe::DocsScreenshots],
             Self::MacosCli => &[Recipe::ValidateCli],
+            Self::MobileAndroid => &[Recipe::MobileAndroid],
+            Self::MobileIos => &[Recipe::MobileIos],
             Self::Docs => &[Recipe::Docs],
         }
     }
@@ -149,6 +156,10 @@ pub(super) enum Recipe {
     DocsScreenshots,
     /// `just validate-cli`: the CLI's validation.
     ValidateCli,
+    /// `just mobile-android`: the mobile app's Android debug build.
+    MobileAndroid,
+    /// `just mobile-ios`: the mobile app's iOS simulator build.
+    MobileIos,
     /// `just docs`: the documentation book, built and link-checked.
     Docs,
 }
@@ -177,6 +188,8 @@ impl Recipe {
             Self::TestPlaywright => &["just", "test-playwright"],
             Self::DocsScreenshots => &["just", "docs-screenshots", "--update-snapshots=none"],
             Self::ValidateCli => &["just", "validate-cli"],
+            Self::MobileAndroid => &["just", "mobile-android"],
+            Self::MobileIos => &["just", "mobile-ios"],
             Self::Docs => &["just", "docs"],
         }
     }
@@ -206,6 +219,8 @@ impl Recipe {
             | Self::TestPlaywright
             | Self::DocsScreenshots
             | Self::ValidateCli
+            | Self::MobileAndroid
+            | Self::MobileIos
             | Self::Docs => Scoping::Workspace,
         }
     }
@@ -219,7 +234,10 @@ impl Recipe {
             Self::TestPlaywright => {
                 Some("slow, so drafts skip it too; needs `just setup-playwright` first")
             }
-            Self::ValidateCli => Some("runs on macOS, which drafts skip too"),
+            Self::ValidateCli | Self::MobileIos => Some("runs on macOS, which drafts skip too"),
+            Self::MobileAndroid => {
+                Some("slow, so drafts skip it too; needs the flake's `android` shell")
+            }
             Self::FmtCheck
             | Self::LintCi
             | Self::Audit

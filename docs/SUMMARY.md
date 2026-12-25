@@ -71,6 +71,7 @@
 - [Development instances](dev/development.md)
 - [Automated validation](dev/validation.md)
 - [TypeScript packages](dev/typescript.md)
+- [Mobile app](dev/mobile.md)
 - [Contract coverage](dev/contract-coverage.md)
 - [Surfaces](dev/surfaces.md)
 - [Changing the documentation](dev/documentation.md)

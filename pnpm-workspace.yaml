@@ -1,5 +1,5 @@
 # The TypeScript workspace, installed from the one pnpm-lock.yaml: the API
-# client package, the mobile app once it exists, and the browser tests.
+# client package, the mobile app, and the browser tests.
 packages:
   - packages/*
   - apps/piqueld-mobile
@@ -10,6 +10,11 @@ minimumReleaseAge: 20160
 strictPeerDependencies: true
 
 # Keeps axe-core on a release at least two weeks old; @axe-core/playwright
-# accepts any 4.14 patch.
+# accepts any 4.14 patch. Moves the Expo CLI's @expo/fingerprint off minimatch
+# 10, which GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4 affect; 11 keeps the
+# Minimatch class it uses. Moves the simple-plist that Expo's xcode package
+# uses off plist 3, which GHSA-rwwr-mcmf-whxp affects.
 overrides:
   axe-core: 4.14.0
+  "@expo/fingerprint>minimatch": 11.0.10
+  "simple-plist>plist": 5.1.2

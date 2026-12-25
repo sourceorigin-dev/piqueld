@@ -27,9 +27,16 @@ daemon: &daemon
   - *crates
   - apps/piqueld/**
   - crates/**
+# The apps but the mobile one, which no Rust or browser job builds. A new app
+# goes here too.
+apps: &apps
+  - apps/piquelctl/**
+  - apps/piqueld/**
+  - apps/piqueld-ui/**
+  - apps/site/**
 rust:
   - *daemon
-  - apps/**
+  - *apps
   - tools/**
   - examples/**
   # A piqueld-core test loads piqueld.dev's manifest and its files.
@@ -73,7 +80,7 @@ docker:
   - scripts/**
 playwright:
   - *daemon
-  - apps/**
+  - *apps
   - tools/**
   - examples/**
   - tests/playwright/**
@@ -95,3 +102,12 @@ typescript:
   - apps/piqueld-mobile/**
   - tests/playwright/**
   - tests/typescript/**
+# The mobile app's native builds: the app, the client it imports, and the
+# workspace's packages.
+mobile:
+  - *workspace
+  - package.json
+  - pnpm-lock.yaml
+  - pnpm-workspace.yaml
+  - apps/piqueld-mobile/**
+  - packages/piqueld-client/**
