@@ -1,19 +1,47 @@
 # piqueld
 
-piqueld is a control plane for one Docker Engine running a single-node Swarm.
-You describe an application in a manifest; piqueld pulls or builds its images,
-deploys it, routes HTTPS traffic to it, and keeps it running. You manage it
-through its dashboard, the `piquelctl` CLI, or its HTTP API.
+Run your applications on one Linux server. Start with a container image,
+check that it answers requests, then decide who can reach it. You can do all
+three in the dashboard.
 
-This documentation has two parts:
+## Deploy your first application
 
-- The [user guide](user/introduction.md) is for people who run piqueld and
-  deploy applications to it: installation, accounts, guides for each feature,
-  and the reference for the manifest, the daemon configuration, `piquelctl`,
-  and the API.
-- The [developer guide](dev/getting-started.md) is for people who change
-  piqueld itself: development setup, testing, architecture, and how to extend
-  it.
+1. [Install piqueld](user/getting-started/install.md) on a server with its
+   own Docker Engine. If someone invited you, open their link instead.
+2. [Create the first administrator](user/getting-started/first-account.md)
+   with a passkey. Already signed in? Go straight to the next step.
+3. [Run nginx](user/getting-started/first-app.md) and watch its health
+   check pass. You don't need a domain or a public port.
+
+![The dashboard after a first deployment, with a healthy application and the result under Recent deployments](images/getting-started/overview.png)
+
+## Ship a change
+
+- [Build from Git](user/applications/git-builds.md) or
+  [follow a branch](user/applications/deploy-on-push.md) automatically.
+- [Try a change in a preview](user/applications/previews.md) and
+  [promote a tested release](user/applications/environments.md#promote-staging-to-production).
+- [Serve a public address](user/networking/routes.md) or
+  [keep it on your tailnet](user/networking/private-routes.md).
+
+## When something goes wrong
+
+| What happened | Where to start |
+| --- | --- |
+| A push did nothing | [Check what the environment follows](user/applications/deploy-on-push.md#troubleshooting) |
+| The deployment failed | [Read the diagnostic](user/operations/history.md#find-out-why-something-failed) |
+| The new version is broken | [Restore a working deployment](user/applications/restore.md) |
+| You lost your passkey | [Recover access](user/accounts/recovery.md) |
+| The server needs rebuilding | [Recover piqueld's state](user/operations/backups.md) |
+
+## Look up a detail
+
+Find a [manifest field](user/reference/manifest-settings.md), a
+[daemon setting](user/reference/daemon-settings.md), a
+[configuration file option](user/reference/configuration-settings.md), a
+[command](user/reference/cli-commands.md) or an [API response](user/reference/api.md).
+
+Working on piqueld itself? [Set up a development instance](dev/quickstart.md).
 
 ## Contact
 
