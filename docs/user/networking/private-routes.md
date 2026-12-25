@@ -14,6 +14,19 @@ Tailscale Service hosted on it. Both send traffic to the gateway. The
 separate from piqueld's [own tailnet node](../getting-started/install.md#piquelds-own-tailnet-node),
 so you can give it its own tags and access rules.
 
+## Choose a private address
+
+| What you have | What to set up |
+| --- | --- |
+| A domain and access to its DNS | [Connect the apps node and add a route](#set-it-up) |
+| A tailnet and no domain | [Give the application a Tailscale Service](#use-a-tailscale-service-instead-of-a-domain) |
+| A public application with a private staging copy | [Set visibility on the environment](#make-an-environments-routes-private) |
+| A working route that should change audience | [Change that route's visibility](#change-a-routes-visibility) |
+
+To reach only the dashboard on its own tailnet name, [connect a dedicated
+node](tailscale.md#connect-a-dedicated-node). You can leave private
+application traffic off.
+
 ## Before you start
 
 - Review the [gateway requirements](routes.md#enable-the-gateway). Enabling
@@ -26,7 +39,8 @@ so you can give it its own tags and access rules.
   [DNS-01 certificates](wildcards.md#dns-01-certificates). Without a domain,
   [use a Tailscale Service](#use-a-tailscale-service-instead-of-a-domain)
   instead.
-- Run `piquelctl` on the host, or on any machine where it is signed in.
+- For the CLI examples, run `piquelctl` on the host or on a machine where
+  you've signed in.
 - Browsers and programs recent enough for private routes' TLS; see
   [Clients that can connect](#clients-that-can-connect).
 
