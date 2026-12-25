@@ -48,14 +48,17 @@ configuration can already reach everything a command in a container could.
 
 ## Check a request for access
 
-Suppose Carol needs to investigate a failed deployment of `blog`.
+Suppose Carol needs to investigate a failed deployment of `blog` and
+doesn't need access to other applications.
 
-1. Open **Accounts** → **carol** and review **Access**. Note any grants
-   Carol still needs. Saving a new set replaces the whole list.
-2. [Edit her grants](#give-an-account-access). For this task, select
-   **blog** before choosing **read-only**. Check for `apps:read`,
-   `events:read` and `logs:read` on that application. Read access includes
-   the service's log output.
+1. Open **Accounts** → **carol** and review **Access**. Note the current
+   grants. Stop here if Carol needs different permissions on another
+   application. The editor uses one application list for all application
+   permissions, and choosing a preset replaces the permission selection.
+2. [Edit her grants](#give-an-account-access). Select only **blog** before
+   choosing **read-only**. Check for `apps:read`, `events:read` and
+   `logs:read` on that application. The last one allows Carol to see
+   runtime, job and build logs. Review the full list before saving.
 3. Ask Carol to open the deployment and its logs. If a limited login or
    token still can't read them, compare its grants with Carol's. Both
    have to allow the request.
