@@ -123,6 +123,7 @@ These permissions always apply to the whole installation.
 | `accounts:manage` | Managing other accounts and invitations; see [who may manage accounts](#who-may-manage-accounts) |
 | `audit:read` | Reading every account's [audit trail](../operations/audit.md), and verifying its integrity. Everyone reads their own |
 | `telemetry:grant` | Granting and revoking an environment's [telemetry](#telemetry) |
+| `ports:publish` | Granting and revoking an environment's [host ports](#host-ports) |
 | `settings:manage` | Reading, changing and resetting [daemon settings](../operations/settings.md), such as how long history and the audit trail are kept, but not the host's settings; adding, changing and removing stored [DNS providers](../reference/configuration.md#dns-providers), connecting, renaming and disconnecting piqueld's [tailnet node](../reference/configuration.md#tailnet-node), and connecting and disconnecting the [GitHub App](../applications/github.md), and turning its push delivery on and off. Granting it needs a recent passkey sign-in |
 | `notifications:manage` | Creating, changing, testing and deleting [notification destinations](../operations/notifications.md). A destination can select any application, so this reveals every application's notifications |
 
@@ -295,6 +296,28 @@ with `off` stops the export at once. The telemetry status in
 `piquelctl status` and on the dashboard's **Daemon status** only lists the
 receivers of applications you can read. Seeing the daemon's configured
 telemetry endpoint requires `system:read`.
+
+## Host ports
+
+With public ingress on the host, HAProxy publishes granted ports on every
+host address. Anyone on the internet can reach the services that declare
+them unless a firewall blocks access.
+Granting it therefore can't depend on that application's own permissions: it
+needs `ports:publish` and reading the application.
+
+On the dashboard, use the **Host ports** card on the environment's
+**Settings** tab. With `piquelctl`:
+
+```console
+piquelctl env ports mail production 25 465 587 993
+```
+
+No preset includes `ports:publish`. Only `admin` on every application holds
+it, unless it's granted on its own. Anyone who may write or deploy the
+application can then change what answers on its granted ports, so grant them
+only where they're trusted with that. Declaring the ports a service publishes
+is ordinary configuration, which needs `apps:write`, and does nothing until the
+environment is granted them. See [Publishing TCP ports](../networking/tcp-ports.md).
 
 ## When access changes take effect
 
