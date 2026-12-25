@@ -7,3 +7,9 @@ CREATE TABLE auth_hidden_setup_items (
     item TEXT NOT NULL,
     PRIMARY KEY (user_id, item)
 ) STRICT, WITHOUT ROWID;
+
+-- 1 once the account showed every item again. The items a browser kept from
+-- before are then out of date, so they are no longer added, however late a
+-- browser sends them.
+ALTER TABLE auth_users ADD COLUMN setup_items_shown INTEGER NOT NULL DEFAULT 0
+    CHECK (setup_items_shown IN (0, 1));

@@ -571,6 +571,15 @@ pub fn hide_setup_item(account: &str, item: &str) -> String {
     )
 }
 
+/// `POST /api/v1/auth/accounts/{account}/hidden-setup-items`
+#[must_use]
+pub fn import_setup_items(account: &str) -> String {
+    format!(
+        "/api/v1/auth/accounts/{account}/hidden-setup-items",
+        account = encode_path(account)
+    )
+}
+
 /// `GET /api/v1/applications`
 #[must_use]
 pub fn list_applications() -> String {

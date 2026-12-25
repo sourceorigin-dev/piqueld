@@ -12,7 +12,7 @@ use leptos_router::{NavigateOptions, hooks::use_navigate};
 use piqueld_client::{
     Client, ClientError,
     access::{GlobalPermission, Permission},
-    setup::SetupItem,
+    setup::{HiddenSetupItems, SetupItem},
 };
 
 /// The items the signed-in account hides from the checklist, as the daemon
@@ -57,11 +57,7 @@ impl Hidden {
             return;
         };
         self.feedback.run(async move {
-            let read = async {
-                Self::import(&account).await?;
-                Client::browser().hidden_setup_items(&account).await
-            };
-            let read = read.await.user_error();
+            let read = Self::read(&account).await.user_error();
             self.items.try_update(|items| match &read {
                 Ok(hidden) => *items = Some(hidden.items.clone()),
                 Err(_) => {
@@ -74,26 +70,26 @@ impl Hidden {
         });
     }
 
-    /// Moves the items an earlier dashboard kept in this browser for
-    /// `account`, in `localStorage` under `piqueld.setup.dismissed.<account>`,
-    /// to the daemon. Leaves them there when that fails, as it does while
-    /// another account is signed in. Stops once another page moved them, as
-    /// the account may show them again since.
-    async fn import(account: &str) -> Result<(), ClientError> {
+    /// Reads the hidden items of `account`, after moving those an earlier
+    /// dashboard kept in this browser for it, in `localStorage` under
+    /// `piqueld.setup.dismissed.<account>`, to the daemon, which drops them
+    /// once the account showed every item again. Leaves them there when that
+    /// fails, as it does while another account is signed in.
+    async fn read(account: &str) -> Result<HiddenSetupItems, ClientError> {
+        let client = Client::browser();
         let key = format!("piqueld.setup.dismissed.{account}");
         let Some(saved) = stored(&key) else {
-            return Ok(());
+            return client.hidden_setup_items(account).await;
         };
-        for name in saved.split(',') {
-            if stored(&key).is_none() {
-                return Ok(());
-            }
-            if let Some(item) = SetupItem::parse(&name.replace('-', "_")) {
-                Client::browser().hide_setup_item(account, item).await?;
-            }
-        }
+        let items = saved
+            .split(',')
+            .filter_map(|name| SetupItem::parse(&name.replace('-', "_")))
+            .collect();
+        let hidden = client
+            .import_setup_items(account, &HiddenSetupItems { items })
+            .await?;
         forget(&key);
-        Ok(())
+        Ok(hidden)
     }
 
     /// Hides `item`.

@@ -178,6 +178,8 @@ export const routes = {
   hiddenSetupItems: { method: "get", path: "/api/v1/auth/accounts/{account}/hidden-setup-items" },
   /** `PUT /api/v1/auth/accounts/{account}/hidden-setup-items/{item}` */
   hideSetupItem: { method: "put", path: "/api/v1/auth/accounts/{account}/hidden-setup-items/{item}" },
+  /** `POST /api/v1/auth/accounts/{account}/hidden-setup-items` */
+  importSetupItems: { method: "post", path: "/api/v1/auth/accounts/{account}/hidden-setup-items" },
   /** `GET /api/v1/applications` */
   listApplications: { method: "get", path: "/api/v1/applications" },
   /** `GET /api/v1/audit` */

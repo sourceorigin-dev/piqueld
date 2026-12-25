@@ -7333,9 +7333,73 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /*Hides the items a browser kept for the signed-in account
+
+    Dashboards before this endpoint kept them in the browser. Returns every
+    item the account hides. Once the account showed every item again with
+    `showSetupItems`, what a browser still keeps is out of date, so this
+    changes nothing. Refused like `hideSetupItem`.
+
+    Sends a `POST` request to `/api/v1/auth/accounts/{account}/hidden-setup-items`
+
+    */
+    pub async fn import_setup_items<'a>(
+        &'a self,
+        account: &'a str,
+        body: &'a piqueld_core::api::HiddenSetupItems,
+    ) -> Result<
+        ResponseValue<piqueld_core::api::HiddenSetupItems>,
+        Error<piqueld_core::api::ErrorBody>,
+    > {
+        let url = format!(
+            "{}/api/v1/auth/accounts/{}/hidden-setup-items",
+            self.baseurl,
+            encode_path(&account.to_string()),
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "import_setup_items",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            400u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            408u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            415u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     /*Shows every item again on the signed-in account's setup checklist
 
-    Returns the items still hidden: none. Refused like `hideSetupItem`.
+    Returns the items still hidden: none. `importSetupItems` changes nothing
+    from then on; `hideSetupItem` still hides. Refused like `hideSetupItem`.
 
     Sends a `DELETE` request to `/api/v1/auth/accounts/{account}/hidden-setup-items`
 

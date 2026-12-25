@@ -39,7 +39,7 @@ const BACKGROUND: [(&str, &str); 27] = [
 /// their record in the transaction committing them: acceptance, secrets,
 /// notifications, daemon settings, DNS providers, the tailnet node, the
 /// GitHub App, volumes, accounts and sign-ins.
-const COMMITTED: [(&str, &str); 84] = [
+const COMMITTED: [(&str, &str); 85] = [
     ("POST", "/api/v1/applications"),
     ("POST", "/api/v1/applications/apply"),
     ("DELETE", "/api/v1/applications/{id}"),
@@ -101,6 +101,7 @@ const COMMITTED: [(&str, &str); 84] = [
         "PUT",
         "/api/v1/auth/accounts/{account}/hidden-setup-items/{item}",
     ),
+    ("POST", "/api/v1/auth/accounts/{account}/hidden-setup-items"),
     (
         "DELETE",
         "/api/v1/auth/accounts/{account}/hidden-setup-items",
@@ -259,7 +260,7 @@ async fn each_family_records_its_committed_changes_once() {
         "DELETE /api/v1/applications/{id}/secrets/{name} secret \"stripe\" deletion ",
         "PUT /api/v1/notifications/destinations/{name} destination \"ops\" ",
         "POST /api/v1/auth/manage token ",
-        "PUT /api/v1/auth/accounts/{account}/hidden-setup-items/{item} account \"leaver\" hid setup item \"dns\"",
+        "PUT /api/v1/auth/accounts/{account}/hidden-setup-items/{item} account \"leaver\" hid setup items dns",
         "POST /api/v1/auth/logout credential \"leaver\" of account \"leaver\" revoked alone",
     ];
     assert_eq!(actions.len(), starts.len(), "{actions:#?}");

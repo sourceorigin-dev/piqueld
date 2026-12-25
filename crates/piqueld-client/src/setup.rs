@@ -160,6 +160,23 @@ impl Client {
             .await
     }
 
+    /// Hides the `items` a browser kept for `account`, the signed-in
+    /// account's ID, returning every item it hides. Changes nothing once the
+    /// account showed every item again.
+    ///
+    /// # Errors
+    /// Like [`Self::hide_setup_item`].
+    pub async fn import_setup_items(
+        &self,
+        account: &str,
+        items: &HiddenSetupItems,
+    ) -> Result<HiddenSetupItems, ClientError> {
+        self.generated
+            .import_setup_items(account, items)
+            .payload()
+            .await
+    }
+
     /// Shows every item again on the setup checklist of `account`, the
     /// signed-in account's ID, returning the now empty list of hidden ones.
     ///

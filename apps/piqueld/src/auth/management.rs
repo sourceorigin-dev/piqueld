@@ -224,6 +224,24 @@ impl Auth {
         let author = Author { actor, request };
         Ok(self.0.store.hide_setup_item(author, item).await?)
     }
+    /// Hides the `items` a browser kept for `account` from before, returning
+    /// every item it hides; changes nothing once the account showed every
+    /// item again. Refuses an `actor` signed in as anyone else.
+    pub(crate) async fn import_setup_items(
+        &self,
+        actor: &Identity,
+        request: Option<&AuditRequest>,
+        account: &str,
+        items: &HiddenSetupItems,
+    ) -> Result<HiddenSetupItems> {
+        let actor = actor.caller_as(account)?;
+        let author = Author { actor, request };
+        Ok(self
+            .0
+            .store
+            .import_setup_items(author, &items.items)
+            .await?)
+    }
     /// Shows every item on the setup checklist of `account` again. Refuses an
     /// `actor` signed in as anyone else.
     pub(crate) async fn show_setup_items(

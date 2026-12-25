@@ -68,7 +68,11 @@ pub(super) fn router() -> OpenApiRouter<ApiState> {
         .routes(public!(recover_admin))
         .routes(public!(sign_in_link))
         .routes(authenticated!(me))
-        .routes(authenticated!(hidden_setup_items, show_setup_items))
+        .routes(authenticated!(
+            hidden_setup_items,
+            import_setup_items,
+            show_setup_items
+        ))
         .routes(authenticated!(hide_setup_item))
         .routes(SignInRule::declare(
             [Throttled, Ceremony],
@@ -775,9 +779,29 @@ pub(super) async fn hide_setup_item(
             .await?,
     ))
 }
+/// Hides the items a browser kept for the signed-in account.
+///
+/// Dashboards before this endpoint kept them in the browser. Returns every
+/// item the account hides. Once the account showed every item again with
+/// `showSetupItems`, what a browser still keeps is out of date, so this
+/// changes nothing. Refused like `hideSetupItem`.
+#[utoipa::path(post,path="/api/v1/auth/accounts/{account}/hidden-setup-items",operation_id="importSetupItems",params(("account"=String,Path)),request_body=HiddenSetupItems,responses((status=200,body=HiddenSetupItems),ApiErrors<400, 403, 415>))]
+pub(super) async fn import_setup_items(
+    Extension(auth): Extension<Auth>,
+    Extension(identity): Extension<Identity>,
+    audited: Audited,
+    ApiPath(account): ApiPath<String>,
+    ApiJson(items): ApiJson<HiddenSetupItems>,
+) -> Result<Json<HiddenSetupItems>, ApiError> {
+    Ok(Json(
+        auth.import_setup_items(&identity, audited.request(), &account, &items)
+            .await?,
+    ))
+}
 /// Shows every item again on the signed-in account's setup checklist.
 ///
-/// Returns the items still hidden: none. Refused like `hideSetupItem`.
+/// Returns the items still hidden: none. `importSetupItems` changes nothing
+/// from then on; `hideSetupItem` still hides. Refused like `hideSetupItem`.
 #[utoipa::path(delete,path="/api/v1/auth/accounts/{account}/hidden-setup-items",operation_id="showSetupItems",params(("account"=String,Path)),responses((status=200,body=HiddenSetupItems),ApiErrors<400, 403>))]
 pub(super) async fn show_setup_items(
     Extension(auth): Extension<Auth>,

@@ -174,3 +174,64 @@ test('hidden setup items follow the account to another browser, not to another a
   await expect(checklist(page).getByRole('listitem')).toHaveCount(3);
   expect(await hidden(page)).toEqual([]);
 });
+
+for (const list of ['with items', 'already empty']) {
+  test(`showing every setup item again beats an import on its way from another browser, the daemon's list ${list}`, async ({ page, account, browser }) => {
+    const path = `/api/v1/auth/accounts/${account.id}/hidden-setup-items`;
+    const hidden = async () => (await auth<Schemas['HiddenSetupItems']>(page, `accounts/${account.id}/hidden-setup-items`)).items;
+    const checklist = (on: Page) => on.getByRole('region', { name: 'Finish setting up' });
+    const checks = (on: Page) => rewrite(on, '/api/v1/system/checks', data => {
+      for (const check of data.features) check.state = ['telemetry', 'builder'].includes(check.id) ? 'unconfigured' : 'ready';
+    });
+    await checks(page);
+    await page.goto('/dashboard/');
+    if (list === 'with items') {
+      await checklist(page).getByRole('button', { name: 'Not needed: Telemetry export' }).click();
+      await expect(checklist(page).getByRole('listitem')).toHaveText([/Build machine/]);
+    } else {
+      // Settings read the list before it was emptied.
+      await page.route(url => url.pathname === path, route => route.fulfill({ json: { items: ['telemetry'] } }), { times: 1 });
+    }
+    await page.goto('/dashboard/settings');
+    const show = page.getByRole('button', { name: 'Show hidden setup items' });
+    await expect(show).toBeVisible();
+    expect(await hidden()).toEqual(list === 'with items' ? ['telemetry'] : []);
+
+    const { cookies } = await page.context().storageState();
+    const old = await browser.newContext({ baseURL: new URL(page.url()).origin });
+    try {
+      await old.addCookies(cookies);
+      await old.addInitScript(([key, items]) => {
+        if (!sessionStorage.getItem('seeded')) localStorage.setItem(key, items);
+        sessionStorage.setItem('seeded', 'yes');
+      }, [`piqueld.setup.dismissed.${account.id}`, 'builder,telemetry'] as const);
+      const second = await old.newPage();
+      await checks(second);
+      // The import leaves the old browser, but reaches the daemon only once
+      // `arrive` is called.
+      let arrive = () => {};
+      const sent = new Promise<void>(resolve => {
+        void second.route(url => url.pathname.startsWith(path), async route => {
+          const arrives = new Promise<void>(release => { arrive = release; });
+          resolve();
+          await arrives;
+          await route.continue();
+        }, { times: 1 });
+      });
+      await second.goto('/dashboard/');
+      await sent;
+
+      await show.click();
+      await expect(checklist(page).getByRole('listitem')).toHaveCount(2);
+      expect(await hidden()).toEqual([]);
+      arrive();
+      await expect(checklist(second).getByRole('listitem')).toHaveCount(2);
+      expect(await hidden()).toEqual([]);
+      expect(await second.evaluate(key => localStorage.getItem(key), `piqueld.setup.dismissed.${account.id}`)).toBeNull();
+
+      await checklist(second).getByRole('button', { name: 'Not needed: Build machine' }).click();
+      await expect(checklist(second).getByRole('listitem')).toHaveText([/Telemetry export/]);
+      expect(await hidden()).toEqual(['builder']);
+    } finally { await old.close(); }
+  });
+}
