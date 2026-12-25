@@ -1,6 +1,7 @@
 //! HTTP-01 issuance and renewal through the gateway against a local Pebble CA.
-use super::super::haproxy::GatewayConfig;
+use super::super::{certificates::CHALLENGE_SOCKET, haproxy::GatewayConfig};
 use super::scenario::{Scenario, has_p384_key, peer_certificate};
+use piqueld_store::ingress::RoutingTable;
 use std::collections::BTreeSet;
 use tokio_util::sync::CancellationToken;
 
@@ -29,21 +30,17 @@ impl Scenario {
         let route = &mut table.get_mut(&self.first).expect("deployed environment")[0];
         route.hostname = piqueld_core::manifest::RouteHostname::parse(host).expect("exact host");
         let public = ingress.public_certificates(&table);
-        let load = async || {
-            let mut config = GatewayConfig::build(
-                &ingress,
-                &table,
-                &[],
-                &ingress.public_certificates(&table),
-                None,
-                None,
-            );
+        let load = async |routes: &RoutingTable| {
+            let mut config = GatewayConfig::build(&ingress, routes, &[], &public, None, None);
             config
                 .lines
-                .push("frontend pebble\n  bind :::5002 v4v6\n  default_backend challenge".into());
+                .iter_mut()
+                .find(|line| line.starts_with("frontend public_http\n"))
+                .expect("public HTTP frontend")
+                .push_str("\n  bind :::5002 v4v6");
             self.load_gateway(&config).await;
         };
-        load().await;
+        load(&table).await;
         let issue = async |now| {
             ingress
                 .maintain_certificates(&public, &BTreeSet::new(), now, &CancellationToken::new())
@@ -59,11 +56,21 @@ impl Scenario {
             .unwrap_or_else(|| panic!("HTTP-01 issuance failed: {status:?}"));
         let initial = self.stored_leaf("public.example.test.pem").await;
         assert!(has_p384_key(&initial));
+        load(&RoutingTable::new()).await;
+        Self::fresh_pebble_account(&ingress).await;
+        let challenge = ingress.directory.join("control").join(CHALLENGE_SOCKET);
+        tokio::fs::remove_file(&challenge)
+            .await
+            .expect("remove the issuance socket");
         issue(expires - 86_400_000).await;
         let renewed = self.stored_leaf("public.example.test.pem").await;
         assert_ne!(renewed, initial);
+        assert!(
+            challenge.exists(),
+            "renewal must answer a fresh HTTP-01 challenge"
+        );
         assert!(has_p384_key(&renewed));
-        load().await;
+        load(&table).await;
         drop(ingress);
         self.restart_gateway().await;
         let response = piqueld_core::wait::poll_until(

@@ -170,36 +170,7 @@ async fn networks_exposing_the_private_listener_stay_detached_until_it_stops() {
     std::fs::create_dir_all(&directory).expect("config directory");
     let active = control.join("current.cfg");
     std::fs::write(&active, "global\n  description private-old\n").expect("initial configuration");
-    let master =
-        tokio::net::UnixListener::bind(control.join("master.sock")).expect("master socket");
-    let worker =
-        tokio::net::UnixListener::bind(control.join("worker.sock")).expect("worker socket");
-    let events = Arc::clone(&requests);
-    let server = tokio::spawn(async move {
-        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-        loop {
-            let (mut stream, master) = tokio::select! {
-                result=master.accept()=>(result.expect("master").0,true),
-                result=worker.accept()=>(result.expect("worker").0,false)
-            };
-            let mut command = String::new();
-            stream.read_to_string(&mut command).await.expect("command");
-            if master {
-                events.lock().push(command.trim().to_owned());
-                stream.write_all(b"Success=1\n").await.expect("reload");
-            } else {
-                let body = tokio::fs::read_to_string(&active).await.expect("active");
-                let id = body
-                    .lines()
-                    .find_map(|s| s.strip_prefix("  description "))
-                    .expect("description");
-                stream
-                    .write_all(format!("description: {id}\n").as_bytes())
-                    .await
-                    .expect("status");
-            }
-        }
-    });
+    let server = engine.gateway_sockets(Arc::clone(&requests), b"Success=1\n");
     let ingress = engine.ingress(true).with_private(&private_config());
 
     let table = [(id, routes(Visibility::Public, "www.example.com"))].into();
@@ -236,4 +207,110 @@ async fn networks_exposing_the_private_listener_stay_detached_until_it_stops() {
         .position(|r| r.ends_with("/networks/new/connect"))
         .expect("attach");
     assert!(load < attach, "{log:#?}");
+}
+
+impl Engine {
+    /// Serves the current file as the worker and answers master commands with `reply`.
+    fn gateway_sockets(
+        &self,
+        events: Arc<parking_lot::Mutex<Vec<String>>>,
+        reply: &'static [u8],
+    ) -> tokio::task::JoinHandle<()> {
+        let control = self.directory.path().join("ingress/control");
+        let active = control.join("current.cfg");
+        let master =
+            tokio::net::UnixListener::bind(control.join("master.sock")).expect("master socket");
+        let worker =
+            tokio::net::UnixListener::bind(control.join("worker.sock")).expect("worker socket");
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+            loop {
+                let (mut stream, master) = tokio::select! {
+                    result=master.accept()=>(result.expect("master").0,true),
+                    result=worker.accept()=>(result.expect("worker").0,false)
+                };
+                let mut command = String::new();
+                stream.read_to_string(&mut command).await.expect("command");
+                if master {
+                    events.lock().push(command.trim().to_owned());
+                    stream.write_all(reply).await.expect("reload");
+                } else {
+                    let body = tokio::fs::read_to_string(&active).await.expect("active");
+                    let id = body
+                        .lines()
+                        .find_map(|s| s.strip_prefix("  description "))
+                        .expect("description");
+                    stream
+                        .write_all(format!("description: {id}\n").as_bytes())
+                        .await
+                        .expect("status");
+                }
+            }
+        })
+    }
+}
+
+/// A lost reload reply must not reopen a withdrawn port on restart.
+#[tokio::test]
+async fn withdrawal_survives_a_lost_reload_reply() {
+    use crate::ingress::{gateway::Withdrawal, tcp::Tcp};
+
+    let engine = Engine::serving(|store| {
+        let labels = json!({
+            MANAGED_LABEL:"true",INSTANCE_LABEL:store.instance_id().as_str(),INGRESS_LABEL:"true"
+        });
+        axum::Router::new().fallback(move || async move {
+            axum::Json(json!({"Config":{"Labels":labels},"State":{"Running":true}}))
+        })
+    })
+    .await;
+    let ingress = engine.ingress(true);
+    let config = ingress.directory.join("config/haproxy");
+    let control = ingress.directory.join("control");
+    std::fs::create_dir_all(&config).expect("configuration directory");
+    std::fs::create_dir_all(&control).expect("control directory");
+    let port = piqueld_store::ingress::GatewayPort {
+        environment: EnvironmentId::parse("env-mail").expect("environment"),
+        service: piqueld_core::ServiceName::parse("mail").expect("service"),
+        published: std::num::NonZeroU16::new(1993).expect("listener"),
+        target: std::num::NonZeroU16::new(993).expect("target"),
+        proxy_protocol: false,
+    };
+    let updated = piqueld_store::ingress::GatewayPort {
+        published: std::num::NonZeroU16::new(1994).expect("second listener"),
+        ..port.clone()
+    };
+    let previous = piqueld_store::ingress::GatewayPort {
+        proxy_protocol: true,
+        ..updated.clone()
+    };
+    let mut gateway = haproxy::GatewayConfig::default();
+    gateway.lines.push("global".into());
+    gateway.lines.push(Tcp::section(&previous));
+    std::fs::write(config.join("active.cfg"), gateway.render().1).expect("startup configuration");
+    gateway.lines[1] = Tcp::section(&updated);
+    let (_, clean) = gateway.render();
+    gateway.lines.push(Tcp::section(&port));
+    let (_, candidate) = gateway.render();
+    std::fs::write(config.join("candidate.cfg"), &candidate).expect("staged configuration");
+    std::fs::write(control.join("current.cfg"), candidate).expect("worker configuration");
+    ingress.tcp.write().applied = vec![port, previous];
+    ingress.tcp.write().desired = vec![updated.clone()];
+    let reloads = Arc::new(parking_lot::Mutex::new(Vec::new()));
+    let server = engine.gateway_sockets(Arc::clone(&reloads), b"");
+    let withdraw = || ingress.withdraw_retired_listeners(Withdrawal::Replacement);
+    assert!(matches!(
+        withdraw().await,
+        Err(IngressError::ReloadRejected)
+    ));
+    assert_eq!(
+        ingress.active_configuration().await.expect("startup"),
+        Some(clean)
+    );
+    withdraw()
+        .await
+        .expect("confirm withdrawal after a lost reply");
+    assert_eq!(ingress.tcp.read().applied, [updated]);
+    assert_eq!(reloads.lock().as_slice(), ["reload"]);
+    server.abort();
 }
