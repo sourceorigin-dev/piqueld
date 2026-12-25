@@ -13,8 +13,8 @@ use crate::{
 };
 use clap::{Args, Subcommand};
 use piqueld_client::{
-    Client, ContainerUser, HealthCheck, Rollout, RolloutOrder, Service, ServiceSecurity, Source,
-    Template, Typed,
+    Client, ContainerUser, HealthCheck, PublishedPort, Rollout, RolloutOrder, Service,
+    ServiceSecurity, Source, Template, Typed,
     edit::{ApplicationEdit, ServiceEdit},
 };
 use std::collections::BTreeMap;
@@ -103,6 +103,16 @@ pub(crate) enum ServiceCommand {
     /// environments granted telemetry with `env telemetry`. At most one
     /// service per application can receive it, and it must run one replica.
     Telemetry(ReceivesTelemetryArgs),
+    /// Set the host TCP ports the service publishes, replacing its others.
+    ///
+    /// Each `PUBLISHED[:TARGET][+proxy]` forwards host port PUBLISHED to container
+    /// port TARGET, PUBLISHED itself by default, such as `25` or `2525:25`.
+    /// `HAProxy` forwards the byte stream. The service sees the gateway address.
+    /// Append `+proxy` only if the service expects a PROXY v2 header with
+    /// the client address. Without ports the service publishes none.
+    /// Requires public ingress on the host and a grant with `env ports`.
+    /// Previews never publish host ports.
+    Ports(PortsArgs),
     /// Harden the service's containers and its jobs'.
     ///
     /// Every setting is off unless you pass its flag, so running it without
@@ -147,8 +157,8 @@ pub(crate) struct RolloutArgs {
     target: ServiceTarget,
     /// `stop-first` stops the old task before starting its replacement, and
     /// `start-first` starts the replacement first. By default, the order is
-    /// `stop-first` when the service mounts a volume writable, else
-    /// `start-first`.
+    /// `stop-first` when the service mounts a volume writable or receives
+    /// telemetry, else `start-first`.
     #[arg(long, value_name = "ORDER")]
     order: Option<Typed<RolloutOrder>>,
     /// Seconds Docker watches each replacement task for failure, from 1 to
@@ -167,6 +177,18 @@ pub(crate) struct ReceivesTelemetryArgs {
     /// to never receive it.
     #[arg(value_name = "on|off", action = clap::ArgAction::Set, value_parser = on_off())]
     enabled: bool,
+}
+/// Arguments of `app service ports`: the service, and the ports it
+/// publishes.
+#[derive(Debug, Args)]
+pub(crate) struct PortsArgs {
+    /// The service to change.
+    #[command(flatten)]
+    target: ServiceTarget,
+    /// Ports to publish, each `PUBLISHED[:TARGET][+proxy]`. Either may reference
+    /// variables, such as `${{ vars.smtp_port }}:25`.
+    #[arg(value_name = "PUBLISHED[:TARGET][+proxy]")]
+    ports: Vec<PublishedPort>,
 }
 /// Arguments of `app service security`: the service, and its container
 /// hardening.
@@ -434,6 +456,7 @@ impl ServiceCommand {
             Self::Telemetry(args) => args
                 .target
                 .field(ServiceEdit::ReceivesTelemetry(args.enabled)),
+            Self::Ports(args) => args.target.field(ServiceEdit::Ports(args.ports.clone())),
             Self::Security(args) => args.target.field(ServiceEdit::Security(ServiceSecurity {
                 user: args.user,
                 read_only_root: args.read_only_root,

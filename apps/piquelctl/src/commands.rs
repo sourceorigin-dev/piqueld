@@ -67,6 +67,7 @@ impl Cli {
             Command::Status => self.status(client, console).await,
             Command::Overview => console.emit(&client.overview().await?),
             Command::Resources => console.emit(&client.daemon_stats().await?),
+            Command::Ports => console.emit(&client.host_ports().await?),
             Command::Settings { command } => {
                 crate::settings::SettingsCommand::run(command.as_ref(), client, console).await
             }
