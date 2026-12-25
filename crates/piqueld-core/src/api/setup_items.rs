@@ -69,6 +69,6 @@ impl SetupItem {
 /// item whose check fails shows anyway.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct HiddenSetupItems {
-    /// The hidden items; empty for the host operator, which has no account.
+    /// The hidden items.
     pub items: Vec<SetupItem>,
 }

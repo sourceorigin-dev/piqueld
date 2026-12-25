@@ -9682,7 +9682,7 @@ export interface components {
          *     item whose check fails shows anyway.
          */
         HiddenSetupItems: {
-            /** @description The hidden items; empty for the host operator, which has no account. */
+            /** @description The hidden items. */
             items: components["schemas"]["SetupItem"][];
         };
         /**

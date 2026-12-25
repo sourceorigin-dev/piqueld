@@ -77,13 +77,17 @@ impl Hidden {
     /// Moves the items an earlier dashboard kept in this browser for
     /// `account`, in `localStorage` under `piqueld.setup.dismissed.<account>`,
     /// to the daemon. Leaves them there when that fails, as it does while
-    /// another account is signed in.
+    /// another account is signed in. Stops once another page moved them, as
+    /// the account may show them again since.
     async fn import(account: &str) -> Result<(), ClientError> {
         let key = format!("piqueld.setup.dismissed.{account}");
         let Some(saved) = stored(&key) else {
             return Ok(());
         };
         for name in saved.split(',') {
+            if stored(&key).is_none() {
+                return Ok(());
+            }
             if let Some(item) = SetupItem::parse(&name.replace('-', "_")) {
                 Client::browser().hide_setup_item(account, item).await?;
             }

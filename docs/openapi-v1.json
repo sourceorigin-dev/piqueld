@@ -12657,7 +12657,7 @@
         "description": "The setup items the signed-in account hides from its own checklist. An\nitem whose check fails shows anyway.",
         "properties": {
           "items": {
-            "description": "The hidden items; empty for the host operator, which has no account.",
+            "description": "The hidden items.",
             "items": {
               "$ref": "#/components/schemas/SetupItem"
             },
