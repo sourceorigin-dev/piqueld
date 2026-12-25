@@ -163,6 +163,7 @@ pub fn safe_decode_path(path: &str) -> String {
         "stop_service",
         "receives_telemetry",
         "ports",
+        "tcp_ports",
         "proxy_protocol",
         "published",
         "security",
@@ -298,7 +299,17 @@ impl ApplicationManifest {
                     "an exact public ASCII DNS hostname, or `*.` followed by one, is required",
                 )),
                 Some(Ok(parsed)) if parsed.domain().is_tailnet() => {
-                    if parsed.tailnet_service().is_none() {
+                    if source == ValidationSource::Manifest
+                        && parsed
+                            .tailnet_service()
+                            .is_some_and(|s| s.name().starts_with("pqd-vip-"))
+                    {
+                        errors.push(ValidationError::new(
+                            ApiErrorCode::RouteHostnameInvalid,
+                            format!("{path}.hostname"),
+                            "pqd-vip- is reserved for private TCP domains",
+                        ));
+                    } else if parsed.tailnet_service().is_none() {
                         errors.push(ValidationError::new(
                             ApiErrorCode::RouteHostnameInvalid,
                             format!("{path}.hostname"),
@@ -325,8 +336,24 @@ impl ApplicationManifest {
                     "hostname is already used in this application",
                 ));
             }
+            let mut listeners = BTreeSet::new();
+            if !route.tcp_ports.is_empty()
+                && (route.service.is_none()
+                    || route.visibility.is_public()
+                    || hostname
+                        .as_deref()
+                        .is_some_and(|name| name.starts_with("*."))
+                    || route.tcp_ports.iter().any(|endpoint| {
+                        let (port, _, _) = endpoint.forwarding();
+                        matches!(port.get(), 80 | 443) || !listeners.insert(port)
+                    }))
+            {
+                errors.push(ValidationError::new(ApiErrorCode::RoutePortInvalid,
+                    format!("{path}.tcp_ports"),
+                    "TCP listeners require a private exact hostname, unique ports and a backend. Ports 80 and 443 are reserved."));
+            }
             match (&route.service, route.port, &route.redirect) {
-                (Some(service), Some(port), None) => {
+                (Some(service), port, None) if port.is_some() || !route.tcp_ports.is_empty() => {
                     if !self.spec.services.iter().any(|s| &s.name == service) {
                         errors.push(ValidationError::new(
                             ApiErrorCode::RouteServiceMissing,
@@ -334,7 +361,7 @@ impl ApplicationManifest {
                             "route must reference a service in this application",
                         ));
                     }
-                    if port == 0 {
+                    if port == Some(0) {
                         errors.push(ValidationError::new(
                             ApiErrorCode::RoutePortInvalid,
                             format!("{path}.port"),

@@ -904,11 +904,19 @@
           ]
         },
         "service": {
-          "description": "Service of this application that receives the requests. Needs `port`.",
+          "description": "Service receiving traffic. Set `port` for HTTP, `tcp_ports` for TCP, or both.",
           "type": [
             "string",
             "null"
           ]
+        },
+        "tcp_ports": {
+          "description": "Private TCP listeners, each a port number or a forwarding rule.",
+          "items": {
+            "$ref": "#/definitions/TcpEndpoint"
+          },
+          "type": "array",
+          "uniqueItems": true
         },
         "visibility": {
           "default": "private",
@@ -1278,6 +1286,45 @@
         {
           "$ref": "#/definitions/GitRepository",
           "description": "Another repository, and the revision to build."
+        }
+      ]
+    },
+    "TcpEndpoint": {
+      "description": "A private TCP listener. A number forwards unchanged to the same port.",
+      "oneOf": [
+        {
+          "description": "Forward to the same port with no protocol header.",
+          "format": "int32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "description": "Forward to a chosen backend port with optional client metadata.",
+          "properties": {
+            "port": {
+              "description": "Listener on the Tailscale Service.",
+              "format": "int32",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "proxy_protocol": {
+              "description": "Send a PROXY v2 header before the client's data. The backend must support it.",
+              "type": "boolean"
+            },
+            "target": {
+              "description": "Backend port. Defaults to the listener port.",
+              "format": "int32",
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "port"
+          ],
+          "type": "object"
         }
       ]
     },

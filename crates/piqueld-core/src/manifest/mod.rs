@@ -349,12 +349,12 @@ impl<'de> Deserialize<'de> for NormalizedApplication {
             }
         }
 
-        /// The `files` of every service in `spec`, which are never templates,
-        /// so they skip [`escape`] and keep their contents as they are.
-        fn services(
-            spec: &mut serde_json::Value,
-        ) -> impl Iterator<Item = &mut serde_json::Map<String, serde_json::Value>> {
-            spec.get_mut("services")
+        /// Mutable entries of a service or route list in a stored specification.
+        fn objects<'a>(
+            spec: &'a mut serde_json::Value,
+            field: &str,
+        ) -> impl Iterator<Item = &'a mut serde_json::Map<String, serde_json::Value>> {
+            spec.get_mut(field)
                 .and_then(serde_json::Value::as_array_mut)
                 .into_iter()
                 .flatten()
@@ -373,11 +373,19 @@ impl<'de> Deserialize<'de> for NormalizedApplication {
             files: RepositoryFiles,
         }
         let mut wire = Wire::deserialize(deserializer)?;
-        let files = services(&mut wire.spec)
+        for route in objects(&mut wire.spec, "routes") {
+            if !route.contains_key("service")
+                && !route.contains_key("port")
+                && let Some(service) = route.remove("tcp_service")
+            {
+                route.insert("service".into(), service);
+            }
+        }
+        let files = objects(&mut wire.spec, "services")
             .map(|service| service.remove("files"))
             .collect::<Vec<_>>();
         escape(&mut wire.spec);
-        for (service, files) in services(&mut wire.spec).zip(files) {
+        for (service, files) in objects(&mut wire.spec, "services").zip(files) {
             if let Some(files) = files {
                 service.insert("files".into(), files);
             }

@@ -458,6 +458,9 @@ settings! {
     /// preview picks up changed bounds on its next deployment. Environments are
     /// never bounded.
     previews("Previews") PreviewLimits {
+        /// Allow private TCP listeners on preview hostnames whose first label
+        /// is the preview slug. Turn off to withdraw existing preview listeners.
+        private_tcp("Private TCP ports"): bool = false;
         /// Previews one application may have; creating more fails with
         /// `preview_limit_reached`. `0` refuses every new preview.
         max_per_application("Previews per application"): u32 = 10;

@@ -37,6 +37,8 @@ struct RouteDraft {
     service: String,
     /// The destination service's port, as typed.
     port: String,
+    /// Space-separated TCP ports on this Tailscale Service.
+    tcp_ports: String,
     /// The redirect's target URL.
     to: String,
     /// The redirect's HTTP status code, as typed.
@@ -57,6 +59,7 @@ impl Default for RouteDraft {
             redirect: false,
             service: String::new(),
             port: "3000".into(),
+            tcp_ports: String::new(),
             to: String::new(),
             status: u16::from(RedirectStatus::PermanentRedirect).to_string(),
             preserve_path: true,
@@ -102,8 +105,31 @@ impl RouteDraft {
                 },
             )
         } else {
-            let port = form::parse(&self.port, || "Route port must be between 1 and 65535")?;
-            Route::service(hostname, visibility, self.service, port)
+            let port = if visibility == Visibility::Private
+                && self.port.is_empty()
+                && !self.tcp_ports.trim().is_empty()
+            {
+                None
+            } else {
+                Some(form::parse::<u16, _>(
+                    &self.port,
+                    || "Route port must be between 1 and 65535",
+                )?)
+            };
+            let mut route = Route::service(hostname, visibility, self.service, port);
+            if visibility == Visibility::Private {
+                route.tcp_ports = self
+                    .tcp_ports
+                    .split_whitespace()
+                    .map(|value| {
+                        form::parse(
+                            value,
+                            || "Enter space-separated ports such as 587 993:1993+proxy",
+                        )
+                    })
+                    .collect::<Result<_, _>>()?;
+            }
+            route
         };
         Ok(route.named(name))
     }
@@ -134,11 +160,19 @@ impl From<Route> for RouteDraft {
             } else {
                 route.visibility
             },
+            tcp_ports: route
+                .tcp_ports
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(" "),
             service: route.service.unwrap_or_default(),
             ..Self::default()
         };
         if let Some(port) = route.port {
             draft.port = port.to_string();
+        } else if !draft.tcp_ports.is_empty() {
+            draft.port.clear();
         }
         if let Some(redirect) = route.redirect {
             draft.redirect = true;
@@ -164,11 +198,24 @@ fn destination(route: &Route) -> String {
             }
         ),
         None => format!(
-            "to service {}, port {}",
+            "to service {}{}{}",
             route.service.as_deref().unwrap_or("?"),
             route
                 .port
-                .map_or_else(|| "?".to_owned(), |port| port.to_string()),
+                .map_or_else(String::new, |port| format!(", port {port}")),
+            if route.tcp_ports.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    " + TCP {}",
+                    route
+                        .tcp_ports
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            },
         ),
     }
 }
@@ -525,6 +572,16 @@ pub(super) fn RouteSettings() -> impl IntoView {
                                             }}
                                         />
                                     </label>
+                                    <Show when=move || draft.with(|r| r.tailnet || r.visibility == Visibility::Private)>
+                                        <label class="field">
+                                            <span>"Additional TCP ports"</span>
+                                            <input type="text" placeholder="587 993"
+                                                prop:value=move || draft.with(|r| r.tcp_ports.clone())
+                                                on:input=move |event| draft.update(|r| r.tcp_ports = event_target_value(&event))
+                                            />
+                                            <small>"Use 587 or 993:1993+proxy for PROXY v2. Leave HTTP port empty for TCP only."</small>
+                                        </label>
+                                    </Show>
                                 </div>
                             }
                         }}
@@ -610,6 +667,7 @@ fn deployed_routes(routes: Vec<(String, RouteStatus)>) -> AnyView {
                     {routes
                         .into_iter()
                         .map(|(environment, route)| {
+                            let destination = route.destination();
                             view! {
                                 <tr>
                                     <td>
@@ -626,7 +684,7 @@ fn deployed_routes(routes: Vec<(String, RouteStatus)>) -> AnyView {
                                     <td>{environment}</td>
                                     <td>{route.visibility.to_string()}</td>
                                     <td>
-                                        <code>{route.target.to_string()}</code>
+                                        <code>{destination}</code>
                                     </td>
                                     <td>
                                         <code>{route.dns.to_string()}</code>

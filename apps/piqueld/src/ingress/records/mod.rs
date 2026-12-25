@@ -2,7 +2,7 @@
 //! `manage_records`:
 //!
 //! ```text
-//! private route           A/AAAA -> the apps node's tailnet addresses
+//! private route           A/AAAA -> the apps node or a dedicated TCP Service
 //! public route, tunnel    CNAME (proxied) -> <tunnel-id>.cfargotunnel.com
 //! public route, direct    A/AAAA -> the public addresses (else manual)
 //! ```
@@ -222,7 +222,8 @@ impl Ingress {
     async fn wanted_records(&self) -> Result<BTreeMap<RouteHostname, Desired>> {
         let mut routes: BTreeMap<RouteHostname, HostnameRoutes> = BTreeMap::new();
         for route in self.store.applied_table().await?.into_values().flatten() {
-            routes.entry(route.hostname).or_default().applied = Some(route.visibility);
+            let hostname = route.hostname.clone();
+            routes.entry(hostname).or_default().applied = Some(route);
         }
         for route in self.store.routing_table().await?.into_values().flatten() {
             routes.entry(route.hostname).or_default().desired = true;
@@ -236,19 +237,19 @@ impl Ingress {
         for hostname in installation {
             routes.entry(hostname.clone().into()).or_default();
         }
-        let addresses = self.node_addresses().await;
+        let private = self.health.read().await.private.clone();
         Ok(routes
             .into_iter()
             .filter(|(hostname, _)| !hostname.domain().is_tailnet())
             .filter_map(|(hostname, routes)| {
-                let wanted = self.wanted(&hostname, &routes, &addresses)?;
+                let wanted = self.wanted(&hostname, &routes, &private)?;
                 Some((hostname, wanted))
             })
             .collect())
     }
 
     /// The desired records of `hostname`, from what the routing tables say of
-    /// it (`routes`) and the apps node's `addresses`: an applied route's, the
+    /// it (`routes`) and the `private` ingress status: an applied route's, the
     /// webhook, MCP or dashboard hostname's, pending while a route waits for the
     /// gateway, and removed for a tracked name without a route. With public
     /// and private traffic off, every record is removed; with only one off,
@@ -260,8 +261,20 @@ impl Ingress {
         &self,
         hostname: &RouteHostname,
         routes: &HostnameRoutes,
-        addresses: &[IpAddr],
+        private: &piqueld_core::api::PrivateIngressStatus,
     ) -> Option<Desired> {
+        let dedicated = routes
+            .applied
+            .as_ref()
+            .filter(|r| !r.tcp_ports.is_empty())
+            .map(|r| self.dedicated_addresses(r, private));
+        let addresses = dedicated.unwrap_or_else(|| {
+            private
+                .addresses
+                .iter()
+                .filter_map(|s| s.parse().ok())
+                .collect()
+        });
         let is =
             |name: Option<&Hostname>| name.is_some_and(|name| name.as_str() == hostname.as_str());
         let served = if is(self.dashboard_hostname()) {
@@ -272,11 +285,15 @@ impl Ingress {
         {
             Some(Visibility::Public)
         } else {
-            routes.applied.filter(|_| self.enabled())
+            routes
+                .applied
+                .as_ref()
+                .map(|r| r.visibility)
+                .filter(|_| self.enabled())
         };
         let wanted = match served {
             Some(visibility) => {
-                self.desired_records(visibility, addresses, &self.public_addresses())
+                self.desired_records(visibility, &addresses, &self.public_addresses())
             }
             None if self.enabled() && routes.desired => {
                 Desired::Pending("Waiting for the gateway to apply the route")
@@ -301,13 +318,6 @@ impl Ingress {
         (self.webhooks.iter())
             .chain(&self.mcp)
             .filter(|_| self.enabled())
-    }
-
-    /// The apps node's tailnet addresses.
-    async fn node_addresses(&self) -> Vec<IpAddr> {
-        (self.health.read().await.private.addresses.iter())
-            .filter_map(|address| address.parse().ok())
-            .collect()
     }
 
     /// The plan for `hostname`, whose records should be `desired`: managed in
@@ -338,7 +348,7 @@ impl Ingress {
 
     /// The records a hostname served with `visibility` needs, manual for a
     /// direct public one without `public` addresses. Private ones only ever
-    /// get the apps node's tailnet `addresses`.
+    /// get the node or Service's tailnet `addresses`.
     fn desired_records(
         &self,
         visibility: Visibility,
@@ -353,7 +363,7 @@ impl Ingress {
                 return Desired::Pending("Public traffic is off, so the route is not served");
             }
             (Visibility::Private, _) if addresses.is_empty() => {
-                return Desired::Pending("Waiting for the apps node's tailnet addresses");
+                return Desired::Pending("Waiting for private tailnet addresses");
             }
             (Visibility::Private, _) => addresses,
             (Visibility::Public, Some(tunnel)) => {
@@ -624,8 +634,8 @@ impl Ingress {
             Desired::Manual => return Ok(RouteDns::default()),
         };
         let routes = self.store.hostname_routes(hostname).await?;
-        let addresses = self.node_addresses().await;
-        let current = match self.wanted(hostname, &routes, &addresses) {
+        let private = self.health.read().await.private.clone();
+        let current = match self.wanted(hostname, &routes, &private) {
             Some(desired) => Some(self.plan_hostname(hostname, desired).await),
             None => None,
         };
