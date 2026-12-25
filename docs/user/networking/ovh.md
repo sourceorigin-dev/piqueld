@@ -1,9 +1,16 @@
 # OVH
 
-This page connects piqueld to the OVHcloud API, so that it can prove control
-of your domains hosted at OVH. piqueld then gets
-[DNS-01 certificates](wildcards.md#dns-01-certificates) for your private and
-wildcard routes, and can [manage their DNS records](dns-records.md).
+Connect the OVHcloud account that holds your DNS zone. Choose what
+piqueld should manage when you [save the provider](#set-it-up).
+
+- For certificates on private or wildcard routes, leave route record
+  management off if you already maintain the addresses yourself. piqueld
+  still writes the challenge records for [DNS-01](wildcards.md#dns-01-certificates).
+- For automatic address changes too, enable [record management](dns-records.md)
+  and check which hostnames piqueld [owns](dns-records.md#records-piqueld-owns).
+
+[Check the zone list](#check-that-it-works) before adding a route. Allow
+time for [OVH's nameservers](#how-piqueld-uses-ovh) to reflect a change.
 
 ## Before you start
 
