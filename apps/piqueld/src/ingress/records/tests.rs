@@ -524,7 +524,7 @@ async fn saved_challenge_records_are_deleted_after_a_restart() {
     let restarted = Harness::undiscovered(&harness.engine, &harness.provider, true, None);
     let token = CancellationToken::new();
     restarted
-        .maintain_certificates(&BTreeSet::new(), 0, &token)
+        .maintain_certificates(&BTreeSet::new(), &BTreeSet::new(), 0, &token)
         .await;
     assert_eq!(
         harness.provider.dump(),
@@ -557,7 +557,7 @@ async fn failing_challenge_deletions_back_off() {
     let pass = |now| {
         harness
             .ingress
-            .maintain_certificates(&unneeded, now, &token)
+            .maintain_certificates(&unneeded, &unneeded, now, &token)
     };
     let (minute, mut since) = (60_000, 0);
     for (now, attempts) in [(0, 1), (minute / 2, 0), (minute, 1), (2 * minute, 0)] {

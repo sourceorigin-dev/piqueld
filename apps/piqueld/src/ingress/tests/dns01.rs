@@ -78,7 +78,7 @@ impl Scenario {
 
     /// Starts `challtestsrv` and Pebble on a shared bridge network and returns
     /// Pebble's test root CA, which signs its ACME API certificate.
-    async fn start_pebble(&self) -> Vec<u8> {
+    pub(super) async fn start_pebble(&self, gateway: Option<&str>) -> Vec<u8> {
         let docker = self.gateway.external();
         docker
             .create_bridge_network("pebble", &json!({}), false)
@@ -91,6 +91,10 @@ impl Scenario {
                 json!([
                     "-dnsserver",
                     ":8053",
+                    "-defaultIPv4",
+                    gateway.unwrap_or("127.0.0.1"),
+                    "-defaultIPv6",
+                    if gateway.is_some() { "" } else { "::1" },
                     "-management",
                     ":8055",
                     "-http01",
@@ -155,7 +159,7 @@ impl Scenario {
     }
 
     /// Removes the Pebble containers and network.
-    async fn stop_pebble(&self) {
+    pub(super) async fn stop_pebble(&self) {
         let docker = self.gateway.external();
         #[expect(
             clippy::let_underscore_must_use,
@@ -175,7 +179,7 @@ impl Scenario {
     }
 
     /// A second manager of this scenario's gateway, issuing from Pebble.
-    fn pebble_ingress(&self, root: &std::path::Path) -> Ingress {
+    pub(super) fn pebble_ingress(&self, root: &std::path::Path) -> Ingress {
         let mut dns = Dns::new(vec![DnsProvider::Challtestsrv(challtestsrv()).into()])
             .expect("the value is valid");
         dns.nameservers = Some(vec![vec![
@@ -230,7 +234,11 @@ impl Scenario {
 
     /// Requests `https://<hostname>/` from the listener on loopback `port`
     /// without verifying its certificate.
-    async fn untrusted(&self, hostname: &str, port: u16) -> reqwest::Result<reqwest::Response> {
+    pub(super) async fn untrusted(
+        &self,
+        hostname: &str,
+        port: u16,
+    ) -> reqwest::Result<reqwest::Response> {
         reqwest::Client::builder()
             .no_proxy()
             .danger_accept_invalid_certs(true)
@@ -484,7 +492,7 @@ impl Scenario {
     }
 
     /// The leaf certificate stored in file `name`, after its private key.
-    async fn stored_leaf(&self, name: &str) -> Vec<u8> {
+    pub(super) async fn stored_leaf(&self, name: &str) -> Vec<u8> {
         let bundle = tokio::fs::read_to_string(
             self.directory
                 .path()
@@ -503,7 +511,7 @@ impl Scenario {
     }
 
     async fn dns01_certificates(&self) {
-        let root = self.start_pebble().await;
+        let root = self.start_pebble(None).await;
         let root_path = self.directory.path().join("pebble.minica.pem");
         tokio::fs::write(&root_path, &root)
             .await
@@ -550,9 +558,13 @@ impl Scenario {
             .routing_table()
             .await
             .expect("the routing table loads");
-        assert!(ingress.certified_hostnames(&table).is_superset(&desired));
+        assert!(
+            ingress
+                .dns_and_tailnet_hostnames(&table)
+                .is_superset(&desired)
+        );
         ingress
-            .maintain_certificates(&desired, now, &CancellationToken::new())
+            .maintain_certificates(&BTreeSet::new(), &desired, now, &CancellationToken::new())
             .await;
         ingress
             .synchronize()
@@ -570,21 +582,12 @@ impl Scenario {
             let body = format!("{host} {host}:{}", self.tls_port);
             assert_eq!(answer(host).await, Some((wildcard.clone(), body)));
         }
-        tokio::time::timeout(Duration::from_secs(30), async {
-            loop {
-                match answer("exact.tenants.example.test").await {
-                    Some((certificate, body)) if certificate != wildcard => {
-                        assert!(has_p384_key(&certificate), "Caddy's certificate's key");
-                        break assert_eq!(body, "exact");
-                    }
-                    // wall-clock: Caddy, a real process, issues the certificate on its
-                    // own and signals nothing; ask again until it serves it.
-                    _ => wait::pause(Duration::from_millis(200)).await,
-                }
-            }
-        })
-        .await
-        .expect("the exact route gets its own certificate");
+        let (certificate, body) = answer("exact.tenants.example.test")
+            .await
+            .expect("exact route");
+        assert_ne!(certificate, wildcard);
+        assert!(has_p384_key(&certificate));
+        assert_eq!(body, "exact");
 
         self.untrusted("a.b.tenants.example.test", self.tls_port)
             .await
@@ -610,7 +613,12 @@ impl Scenario {
         use std::os::unix::fs::PermissionsExt;
         tokio::time::timeout(
             Duration::from_mins(3),
-            ingress.maintain_certificates(desired, now, &CancellationToken::new()),
+            ingress.maintain_certificates(
+                &BTreeSet::new(),
+                desired,
+                now,
+                &CancellationToken::new(),
+            ),
         )
         .await
         .expect("issuance finishes");
@@ -619,6 +627,7 @@ impl Scenario {
         let names: Vec<_> = status
             .certificates
             .iter()
+            .filter(|c| !c.hostnames.is_empty())
             .map(|c| (c.name.as_str(), c.hostnames.len(), c.error.as_deref()))
             .collect();
         assert_eq!(
@@ -656,6 +665,7 @@ impl Scenario {
         status
             .certificates
             .iter()
+            .filter(|c| !c.hostnames.is_empty())
             .map(|c| c.expires_at_ms.expect("the certificate has an expiry"))
             .max()
             .expect("the maximum exists")
@@ -671,7 +681,12 @@ impl Scenario {
     ) {
         let stored = self.stored_leaf("_wildcard.example.test.pem").await;
         ingress
-            .maintain_certificates(desired, expires - 86_400_000, &CancellationToken::new())
+            .maintain_certificates(
+                &BTreeSet::new(),
+                desired,
+                expires - 86_400_000,
+                &CancellationToken::new(),
+            )
             .await;
         assert_eq!(
             self.actions("action_succeeded", "ingress_certificate_renew")
@@ -725,7 +740,7 @@ impl Scenario {
             .await;
         let failing = routes(&["x.fail.example.test"]);
         ingress
-            .maintain_certificates(&failing, now, &CancellationToken::new())
+            .maintain_certificates(&BTreeSet::new(), &failing, now, &CancellationToken::new())
             .await;
         provider
             .servfail(http, "_acme-challenge.fail.example.test", false)
@@ -759,7 +774,12 @@ impl Scenario {
             .await
             .len();
         ingress
-            .maintain_certificates(&failing, now + 1000, &CancellationToken::new())
+            .maintain_certificates(
+                &BTreeSet::new(),
+                &failing,
+                now + 1000,
+                &CancellationToken::new(),
+            )
             .await;
         assert_eq!(
             self.actions("action_started", "ingress_certificate_issue")
@@ -779,8 +799,9 @@ impl Scenario {
             Some(vec![vec![SocketAddr::from(([127, 0, 0, 1], 1))]]);
         let shutdown = CancellationToken::new();
         let cancelled = routes(&["x.cancel.example.test"]);
+        let public = BTreeSet::new();
         tokio::join!(
-            ingress.maintain_certificates(&cancelled, now, &shutdown),
+            ingress.maintain_certificates(&public, &cancelled, now, &shutdown),
             async {
                 while self
                     .txt("_acme-challenge.cancel.example.test")
@@ -847,7 +868,12 @@ impl Scenario {
             .await
             .expect("save acme challenge succeeds");
         ingress
-            .maintain_certificates(&[hostname.into()].into(), now, &CancellationToken::new())
+            .maintain_certificates(
+                &BTreeSet::new(),
+                &[hostname.into()].into(),
+                now,
+                &CancellationToken::new(),
+            )
             .await;
         let status = ingress.dns_status().await;
         let issued = status
@@ -912,17 +938,23 @@ impl Scenario {
     /// Unneeded certificates are kept until they expire, then deleted.
     async fn dns01_retire(&self, ingress: &Ingress, now: i64, expires: i64) {
         ingress
-            .maintain_certificates(&BTreeSet::new(), now, &CancellationToken::new())
+            .maintain_certificates(
+                &BTreeSet::new(),
+                &BTreeSet::new(),
+                now,
+                &CancellationToken::new(),
+            )
             .await;
-        assert_eq!(ingress.dns_status().await.certificates.len(), 3);
+        let before = ingress.dns_status().await.certificates.len();
         ingress
             .maintain_certificates(
+                &BTreeSet::new(),
                 &BTreeSet::new(),
                 expires + 365 * 86_400_000,
                 &CancellationToken::new(),
             )
             .await;
-        assert_eq!(ingress.dns_status().await.certificates, []);
+        assert_eq!(ingress.dns_status().await.certificates.len() + 3, before);
         assert!(
             !self
                 .directory
@@ -935,6 +967,6 @@ impl Scenario {
 
 #[tokio::test]
 #[ignore = "requires the isolated Docker harness with loopback test ports"]
-async fn ingress_caddy_dns01_certificates() {
+async fn ingress_gateway_dns01_certificates() {
     Scenario::run(Scenario::dns01_certificates, Scenario::stop_pebble).await;
 }

@@ -1,5 +1,5 @@
 //! Ingress tests. Most run an [`Ingress`] against a stub Docker Engine
-//! ([`Engine`]); the `ingress_caddy` tests drive a real gateway in the
+//! ([`Engine`]); the `ingress_gateway` tests drive a real gateway in the
 //! isolated Docker harness ([`Scenario`]).
 mod acme;
 mod configuration;

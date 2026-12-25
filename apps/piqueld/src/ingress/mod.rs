@@ -1,4 +1,4 @@
-//! Installation-owned Caddy gateway, independent of the daemon's process
+//! Installation-owned `HAProxy` gateway, independent of the daemon's process
 //! lifetime. Public routes are served on its published listener, or on a
 //! tunnel listener that only `cloudflared` reaches; private routes on a
 //! private listener that only the apps tailnet node reaches.
@@ -8,6 +8,8 @@ mod checks;
 mod configuration;
 mod error;
 mod gateway;
+mod haproxy;
+mod master;
 mod node;
 mod records;
 mod tailnet_services;
@@ -46,13 +48,13 @@ use tokio::sync::{Mutex, RwLock};
 use tokio_util::sync::CancellationToken;
 pub use traffic::Traffic;
 pub(crate) use tunnel::{NotRunning, Selected};
-use wire::CaddyApi;
 pub use wire::ResponseError;
 
 /// What an ingress operation returns.
 type Result<T> = std::result::Result<T, IngressError>;
 
-/// Version released with piqueld; upgrades deliberately replace the gateway.
+/// Image used by the HTTP backend fixture.
+#[cfg(test)]
 pub const CADDY_IMAGE: &str =
     "caddy:2.11.4-alpine@sha256:6aeddd44c3078b0f9a35206472a11420648a79c184603ef95957d0a20044cb2b";
 /// Tailnet client address private probes present, Tailscale's own service address.
@@ -70,7 +72,7 @@ const AVAILABILITY_PERIOD: Duration = Duration::from_secs(15);
 /// counts as a continuous failure: a few [`AVAILABILITY_PERIOD`]s, which is
 /// also how often the notification worker samples dependency health.
 pub(crate) const UNAVAILABLE_GAP_MS: i64 = 45_000;
-/// How long relaying Caddy's logs may stretch a gateway pass.
+/// How long relaying `HAProxy`'s logs may stretch a gateway pass.
 const LOG_RELAY_TIMEOUT: Duration = Duration::from_secs(5);
 /// Longest one route probe's HTTPS request may take.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -87,8 +89,6 @@ const PROBE_LOOKUP_TIMEOUT: Duration = Duration::from_secs(10);
 /// Path every route answers with the instance ID, which probes request.
 const PROBE_PATH: &str = "/.well-known/piqueld-ingress";
 
-/// Socket in the control mount that Caddy serves its admin API on.
-const ADMIN_SOCKET: &str = "admin.sock";
 /// Socket in the control mount that the gateway forwards webhook deliveries to.
 const WEBHOOK_SOCKET: &str = "webhooks.sock";
 /// Socket in the control mount that the gateway forwards the dashboard
@@ -126,14 +126,12 @@ pub struct Ingress {
     instance_id: String,
     /// Gateway container and edge network name, derived from the instance identity.
     name: String,
-    /// Host directory holding Caddy's data, config, and control mounts.
+    /// Host directory holding `HAProxy`'s data, config, and control mounts.
     directory: PathBuf,
     /// Docker Engine reads, for the gateway's containers, networks and images.
     docker: piqueld_docker::Infrastructure,
     /// Their changes, which only a journal action makes.
     changes: wire::DockerChanges,
-    /// Caddy's private admin API socket inside the control mount.
-    caddy: CaddyApi,
     /// Database the gateway reads routes and records from.
     store: Arc<Store>,
     /// Gateway writer lock serializing configuration and lifecycle changes.
@@ -157,7 +155,7 @@ pub struct Ingress {
     /// Whether ingress failed at the latest gateway pass, `None` before the
     /// first; [`Self::run_availability`] repeats it until the next pass.
     unavailable: parking_lot::Mutex<Option<bool>>,
-    /// DNS providers and the DNS-01 certificates loaded into Caddy.
+    /// DNS providers and the DNS-01 certificates loaded into `HAProxy`.
     certificates: Certificates,
     /// The apps tailnet node, while `[ingress.private]` is enabled.
     node: node::Node,
@@ -192,7 +190,7 @@ pub struct Ingress {
     /// daemon's MCP socket, `ingress.mcp_hostname`.
     mcp: Option<Hostname>,
     #[cfg(test)]
-    issuer: Option<serde_json::Value>,
+    invalid_configuration: bool,
     #[cfg(test)]
     extra_hosts: Vec<String>,
     /// Publishes the private listener on the engine's port 8443, trusts PROXY
@@ -218,7 +216,6 @@ impl Ingress {
         store: Arc<Store>,
     ) -> Result<Self> {
         let directory = data_dir.join("ingress");
-        let request_timeout = piqueld_docker::DockerTimeout::Request.duration();
         let certificates = Certificates::new(
             Dns::new(Vec::new())?,
             AcmeSettings::default(),
@@ -239,10 +236,6 @@ impl Ingress {
             name: format!(
                 "piqueld-ingress-{}",
                 Self::short_hash(store.instance_id().as_str().as_bytes())
-            ),
-            caddy: CaddyApi::new(
-                directory.join("control").join(ADMIN_SOCKET),
-                request_timeout,
             ),
             directory,
             docker: piqueld_docker::Infrastructure::connect(socket)
@@ -283,7 +276,7 @@ impl Ingress {
             webhooks: None,
             mcp: None,
             #[cfg(test)]
-            issuer: None,
+            invalid_configuration: false,
             #[cfg(test)]
             extra_hosts: Vec::new(),
             #[cfg(test)]
@@ -675,9 +668,7 @@ impl Ingress {
     }
 
     /// Every 15 s, repeats the latest gateway pass's availability to the
-    /// store. A failing pass can wait out many 30-second Docker and Caddy
-    /// timeouts, so observing only when passes end would leave gaps that
-    /// restart `ingress_unavailable` instead of letting it notify.
+    /// store.
     async fn run_availability(&self, cancellation: &CancellationToken) {
         let mut ticks = Ticker::new(AVAILABILITY_PERIOD);
         while ticks.tick(cancellation).await {
@@ -694,13 +685,31 @@ impl Ingress {
         }
     }
 
-    /// Hostnames served with certificates piqueld obtains itself instead of
-    /// Caddy's automatic HTTPS: private routes and the dashboard hostname,
-    /// which a public CA cannot reach, while private ingress is enabled, and
-    /// public wildcards, which only DNS-01 can prove, unless Cloudflare
-    /// terminates their TLS. A Tailscale Service's comes from the apps node,
-    /// the others through DNS-01.
-    fn certified_hostnames(&self, table: &RoutingTable) -> BTreeSet<RouteHostname> {
+    /// Exact public names that can answer HTTP-01 directly on port 80.
+    fn public_certificates(&self, table: &RoutingTable) -> BTreeSet<RouteHostname> {
+        if self.public_traffic() != PublicTraffic::Direct {
+            return BTreeSet::new();
+        }
+        table
+            .values()
+            .flatten()
+            .filter(|route| {
+                route.visibility == Visibility::Public && route.hostname.wildcard().is_none()
+            })
+            .map(|r| r.hostname.clone())
+            .chain(
+                self.webhook_hostname()
+                    .into_iter()
+                    .chain(self.mcp_hostname())
+                    .cloned()
+                    .map(RouteHostname::from),
+            )
+            .collect()
+    }
+
+    /// Private HTTP names while private ingress is enabled, the configured
+    /// dashboard hostname and directly served public wildcards.
+    fn dns_and_tailnet_hostnames(&self, table: &RoutingTable) -> BTreeSet<RouteHostname> {
         table
             .values()
             .flatten()
@@ -717,28 +726,31 @@ impl Ingress {
     }
 
     /// Every minute, issues and renews the certificates deployed routes need.
-    /// The gateway loop loads new certificates into Caddy.
+    /// The gateway loop loads new certificates into `HAProxy`.
     async fn run_certificates(&self, cancellation: &CancellationToken) {
         let mut ticks = Ticker::new(CERTIFICATE_PERIOD);
         while ticks.tick(cancellation).await {
-            let desired = if self.enabled() {
+            let (desired, public) = if self.enabled() {
                 match self.store.routing_table().await {
-                    Ok(table) => self.certified_hostnames(&table),
+                    Ok(table) => (
+                        self.dns_and_tailnet_hostnames(&table),
+                        self.public_certificates(&table),
+                    ),
                     Err(error) => {
                         log_error!(WARN, error, "could not read routes needing certificates");
                         continue;
                     }
                 }
             } else {
-                BTreeSet::new()
+                (BTreeSet::new(), BTreeSet::new())
             };
-            self.maintain_certificates(&desired, now_ms(), cancellation)
+            self.maintain_certificates(&public, &desired, now_ms(), cancellation)
                 .await;
         }
     }
 
     /// Every 10s, and as soon as any ingress setting changes,
-    /// reconciles the gateway (see [`Self::refresh`]) and relays Caddy logs.
+    /// reconciles the gateway (see [`Self::refresh`]) and relays `HAProxy` logs.
     /// Failures are logged and retried on the next tick.
     async fn run_gateway(&self, cancellation: &CancellationToken) {
         let mut ticks = Ticker::new(GATEWAY_PERIOD);
@@ -765,9 +777,9 @@ impl Ingress {
                 match tokio::time::timeout(LOG_RELAY_TIMEOUT, self.relay_logs()).await {
                     Ok(Ok(())) => {}
                     Ok(Err(error)) => {
-                        log_error!(DEBUG, error, "could not read Caddy diagnostics");
+                        log_error!(DEBUG, error, "could not read HAProxy diagnostics");
                     }
-                    Err(_) => tracing::debug!("reading Caddy diagnostics timed out"),
+                    Err(_) => tracing::debug!("reading HAProxy diagnostics timed out"),
                 }
             };
             if Box::pin(cancellation.run_until_cancelled(pass))
@@ -850,9 +862,9 @@ impl Ingress {
                 let (routes, networks, rejected) = self.prepare_routes(&table).await?;
                 accepted = routes;
                 failures = rejected;
-                stage = "prepare the Caddy gateway";
+                stage = "prepare the HAProxy gateway";
                 self.ensure_gateway(&accepted, &networks).await?;
-                stage = "apply Caddy routes and network attachments";
+                stage = "apply HAProxy routes and network attachments";
                 self.configure_gateway(&accepted, &networks).await?;
                 stage = "record applied routes";
                 self.store.acknowledge_routes(&accepted).await?;
@@ -866,7 +878,7 @@ impl Ingress {
                 }
                 removed.and(tunnel)?;
             } else {
-                stage = "stop the disabled Caddy gateway";
+                stage = "stop the disabled HAProxy gateway";
                 let shutdown = self.stop_gateway().await;
                 let removed = self.remove_tunnel_credentials().await;
                 shutdown?;
@@ -904,9 +916,9 @@ impl Ingress {
                 "Ingress degraded: {} application network(s) unavailable. See daemon logs for details.",
                 failures.len()
             ),
-            Ok(()) if disconnected => "Caddy is running, but the Cloudflare Tunnel is not connected, so public routes are unreachable. See the tunnel's status".into(),
+            Ok(()) if disconnected => "HAProxy is running, but the Cloudflare Tunnel is not connected, so public routes are unreachable. See the tunnel's status".into(),
             Ok(()) if self.enabled() => {
-                "Caddy is running and routing configuration is applied".into()
+                "HAProxy is running and routing configuration is applied".into()
             }
             Ok(()) => {
                 "Public and private traffic are off in Settings; the gateway is stopped".into()
@@ -1267,6 +1279,8 @@ impl Ingress {
         if let Some(problem) = self.certificates.problem(&route.hostname) {
             let issuer = if service.is_some() {
                 "Tailscale"
+            } else if !is_private && route.hostname.wildcard().is_none() {
+                "HTTP-01"
             } else {
                 "DNS-01"
             };
@@ -1321,7 +1335,7 @@ impl Ingress {
                     _ if let Some(service) = &service => format!("Private HTTPS is not verified yet. Check that {service} is approved for the apps node in the Tailscale admin console, and certificate diagnostics in daemon logs"),
                     _ if is_private => "Private HTTPS is not verified yet. Check that DNS A/AAAA records point at the apps node's tailnet addresses, and DNS-01 certificate diagnostics in daemon logs".into(),
                     Some(tunnel) => format!("Public HTTPS is not verified yet. Check the proxied CNAME record to {}, the tunnel's connection state, and daemon logs", tunnel.hostname()),
-                    None => "Public HTTPS is not verified yet. Check DNS A/AAAA records, inbound ports 80/443, and Caddy certificate diagnostics in daemon logs".into(),
+                    None => "Public HTTPS is not verified yet. Check DNS A/AAAA records, inbound ports 80/443, and certificate diagnostics in daemon logs".into(),
                 };
                 (RouteState::Pending, message)
             }

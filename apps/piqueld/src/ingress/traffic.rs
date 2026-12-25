@@ -1,6 +1,6 @@
 //! Counts the requests the gateway serves on each environment's routes.
 //!
-//! Caddy writes one JSON access log line per request to [`TRAFFIC_SOCKET`]
+//! `HAProxy` writes one JSON access log line per request to [`TRAFFIC_SOCKET`]
 //! in its control mount (see `configuration`). Each route that proxies to a
 //! service tags its requests with `piqueld_environment`, `piqueld_service`
 //! and `piqueld_hostname`; untagged lines aren't counted.
@@ -29,10 +29,9 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 use tokio_util::sync::CancellationToken;
 
-/// Socket in the control mount Caddy writes access log lines to.
+/// Socket in the control mount `HAProxy` writes access log lines to.
 pub(super) const TRAFFIC_SOCKET: &str = "traffic.sock";
-/// Name of Caddy's access logger for routed requests, as the servers'
-/// `default_logger_name` and the `traffic` log's include filter use it.
+/// Logger name used to exclude legacy gateway access logs from forwarding.
 pub(super) const ACCESS_LOGGER: &str = "http.log.access.traffic";
 /// How often counts are added to the store.
 const FLUSH_INTERVAL: Duration = Duration::from_mins(1);
@@ -77,7 +76,7 @@ const BOTS: &[&str] = &[
 /// The daemon's end of the access log socket, and what it counted since the
 /// last flush.
 pub struct Traffic {
-    /// Socket Caddy writes its access log to.
+    /// Socket `HAProxy` writes its access log to.
     listener: UnixListener,
     /// Database the counts are written to.
     store: Arc<Store>,
@@ -86,7 +85,7 @@ pub struct Traffic {
 }
 
 impl Traffic {
-    /// Counts what Caddy writes to `listener` into `store`.
+    /// Counts what `HAProxy` writes to `listener` into `store`.
     pub(super) fn new(listener: UnixListener, store: Arc<Store>) -> Self {
         Self {
             listener,
@@ -95,7 +94,7 @@ impl Traffic {
         }
     }
 
-    /// Reads every connection Caddy opens, flushing counts every minute,
+    /// Reads every connection `HAProxy` opens, flushing counts every minute,
     /// until `cancellation`, then flushes what is left.
     pub async fn run(self, cancellation: CancellationToken) {
         let accept = async {
@@ -131,7 +130,7 @@ impl Traffic {
         self.flush().await;
     }
 
-    /// Counts each line of one connection until Caddy closes it.
+    /// Counts each line of one connection until `HAProxy` closes it.
     async fn read(stream: UnixStream, counter: &parking_lot::Mutex<Counter>) {
         let mut reader = BufReader::new(stream);
         let mut line = Vec::new();
@@ -251,7 +250,7 @@ impl Counter {
     }
 }
 
-/// The fields of a Caddy access log line that are counted.
+/// The fields of a `HAProxy` access log line that are counted.
 #[derive(Deserialize)]
 struct AccessLine {
     /// When the request finished, in Unix ns.
@@ -378,7 +377,7 @@ impl AccessLine {
 mod tests {
     use super::*;
 
-    /// An access line Caddy writes for `uri`, tagged for environment
+    /// An access line `HAProxy` writes for `uri`, tagged for environment
     /// `env-sc2dle`'s `web` service, with `headers`.
     fn line(uri: &str, status: u16, headers: &str, response_type: &str) -> AccessLine {
         serde_json::from_str(&format!(
