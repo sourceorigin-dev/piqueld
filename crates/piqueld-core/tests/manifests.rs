@@ -679,6 +679,66 @@ fn at_most_one_service_receives_telemetry() {
     assert_ne!(receiving.spec_hash(), plain.spec_hash());
 }
 
+#[test]
+fn gateway_ports_validate_mappings_independently_of_replicas() {
+    let service = |name: &str, extra: &str| {
+        format!(
+            "[[spec.services]]\nname = \"{name}\"\n{extra}[spec.services.source]\ntype = \"image\"\nimage = \"stalwartlabs/stalwart:v0.13\"\n"
+        )
+    };
+    let header = "api_version = \"piqueld.dev/v1alpha1\"\nkind = \"Application\"\n[metadata]\nname = \"mail\"\n";
+    let id = ApplicationId::parse("app-mail-01").expect("the application id is valid");
+    let mail = parse_toml(&format!(
+        "{header}{}",
+        service(
+            "smtp",
+            "replicas = 2\nports = [{ published = 25 }, { published = 2465, target = 465 }]\n"
+        )
+    ))
+    .expect("the toml parses")
+    .normalize(id);
+    let ports = &mail.spec().services[0].ports;
+    assert_eq!(
+        ports
+            .iter()
+            .map(|port| (port.published.get(), port.target.get()))
+            .collect::<Vec<_>>(),
+        [(25, 25), (2465, 465)]
+    );
+    assert_eq!(
+        mail.spec().services[0].rollout_policy().order,
+        piqueld_core::manifest::RolloutOrder::StartFirst
+    );
+    assert_errors(
+        &format!(
+            "{header}{}{}",
+            service(
+                "smtp",
+                "ports = [{ published = 25 }, { published = 0 }, { published = 2525, target = 25 }]\n"
+            ),
+            service("relay", "ports = [{ published = 25, target = 0 }]\n")
+        ),
+        &[
+            (
+                ApiErrorCode::PortInvalid,
+                "spec.services[0].ports[1].published",
+            ),
+            (
+                ApiErrorCode::PortDuplicate,
+                "spec.services[0].ports[2].target",
+            ),
+            (
+                ApiErrorCode::PortDuplicate,
+                "spec.services[1].ports[0].published",
+            ),
+            (
+                ApiErrorCode::PortInvalid,
+                "spec.services[1].ports[0].target",
+            ),
+        ],
+    );
+}
+
 /// Hardening is part of the spec hash, so turning it on redeploys; it
 /// can't set a telemetry receiver's user or let anything mount at a
 /// read-only root's `/tmp`.
