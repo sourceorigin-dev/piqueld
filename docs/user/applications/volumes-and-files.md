@@ -8,8 +8,8 @@ read-only configuration files.
 - You have an application, such as the one from
   [Configuring services](services.md). The examples use `notes`, with a
   PostgreSQL service `db` and an nginx service `web`.
-- Run the commands on this page on the host, or on any machine where
-  `piquelctl` is [signed in](../getting-started/first-account.md#sign-piquelctl-in).
+- For CLI examples, use a machine where you've
+  [signed in to piquelctl](../getting-started/first-account.md#sign-piquelctl-in).
 - Editing an application needs the `apps:write`
   [permission](../accounts/permissions.md#grants) on it, and deploying it
   `apps:deploy`.
