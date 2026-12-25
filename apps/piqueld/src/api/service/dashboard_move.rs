@@ -1,8 +1,6 @@
 //! Moving the dashboard to another address once accounts exist, and rolling
 //! back a move no administrator finished.
-use super::{
-    AddressSources, ApplicationError, ApplicationService, Author, PublicHostname, StartupError,
-};
+use super::{AddressSources, ApplicationError, ApplicationService, Author, StartupError};
 use crate::auth::{Auth, AuthError, Identity};
 use piqueld_config::{AuthConfig, DaemonConfig};
 use piqueld_core::{
@@ -200,10 +198,7 @@ impl ApplicationService {
                 "The dashboard is already at this address.",
             ));
         }
-        for hostname in [PublicHostname::Mcp, PublicHostname::Webhooks] {
-            let (taken, _) = hostname.read(&current);
-            self.check_hostname(&to, hostname, taken.clone())?;
-        }
+        self.check_dashboard_origin(&to)?;
         let mut dependencies = vec![DashboardMoveDependency::Sessions];
         if current.mcp_hostname.is_none() {
             dependencies.push(DashboardMoveDependency::McpAtDashboard);

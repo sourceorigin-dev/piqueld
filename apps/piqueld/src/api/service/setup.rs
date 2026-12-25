@@ -1,6 +1,5 @@
 //! First-run onboarding service logic: inspecting onboarding state and
 //! moving the dashboard to its address, which restarts piqueld.
-use super::addresses::PublicHostname;
 use super::{ApplicationError, ApplicationService, Author};
 use crate::auth::{Auth, AuthError, RotatedSetupLink};
 use piqueld_core::api::{
@@ -196,8 +195,8 @@ impl ApplicationService {
 
     /// Moves the dashboard to `address`: stores it, rotates the setup secret
     /// and `setup-link`, clears setup sessions, and requests a graceful
-    /// restart. Refuses a hostname the MCP endpoint or an application route
-    /// uses, changing nothing.
+    /// restart. Refuses a hostname the MCP endpoint, webhooks or an application
+    /// route use, changing nothing.
     ///
     /// # Errors
     /// Returns setup-completed, restarting, hostname-conflict or
@@ -218,7 +217,7 @@ impl ApplicationService {
         let mut stored = self.store.addresses().await?;
         self.choose_dashboard(address, &mut stored).await?;
         let url = stored.origin().unwrap_or_else(|| self.localhost_url());
-        self.check_hostname(&url, PublicHostname::Mcp, self.mcp_hostname.clone())?;
+        self.check_dashboard_origin(&url)?;
         self.store.check_addresses(author.actor, &stored).await?;
         self.switch_addresses(author, auth, &stored, url).await
     }

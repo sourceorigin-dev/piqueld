@@ -400,45 +400,50 @@ async fn private_traffic_cannot_stop_while_it_serves_the_dashboard() {
     assert!(!ingress.public && ingress.private);
 }
 
-/// Advancing to an address the MCP endpoint's hostname uses is refused, and
-/// changes nothing.
+/// Advancing to an address the MCP endpoint's or the webhook hostname uses is
+/// refused, and changes nothing.
 #[tokio::test]
-async fn setup_refuses_an_address_the_mcp_hostname_uses() {
+async fn setup_refuses_an_address_another_public_hostname_uses() {
     const TAILNET: &str = "https://piqueld.tail.ts.net";
-    let temp = tempfile::tempdir().expect("tempdir");
-    let (_tx, rx) = tokio::sync::watch::channel(TailnetStatus {
-        enabled: true,
-        source: SettingSource::Changed,
-        healthy: true,
-        state: BackendState::Running,
-        url: Some(TAILNET.into()),
-        ..TailnetStatus::default()
-    });
-    let (_, state) = socket_fixture(
-        &temp,
-        "",
-        TailnetControl::pinned(rx),
-        AddressSources::default(),
-    )
-    .await;
-    let mcp = Hostname::parse("piqueld.tail.ts.net").expect("hostname");
-    let state = state.with_mcp_hostname(Some(mcp));
-    let store = open_store(&temp).await;
-    let auth = Auth::new(&store, SETUP_ORIGIN).expect("auth builds");
-    let unix = state.clone().api_router(auth);
-    let (operator, _) = unix_peers();
-    let tailscale = json!({ "goal": { "kind": "tailscale" } });
-    let (status, refused) = post_as(&unix, operator, "/api/v1/setup/advance", tailscale).await;
-    assert_eq!(
-        (status, &refused["code"]),
-        (409, &json!("hostname_conflict")),
-        "{refused}"
-    );
-    assert!(!state.restart_requested());
-    assert_eq!(
-        open_store(&temp).await.addresses().await.expect("read"),
-        piqueld_store::Addresses::default()
-    );
+    for with_hostname in [
+        ApiState::with_mcp_hostname as fn(ApiState, Option<Hostname>) -> ApiState,
+        ApiState::with_webhook_hostname,
+    ] {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let (_tx, rx) = tokio::sync::watch::channel(TailnetStatus {
+            enabled: true,
+            source: SettingSource::Changed,
+            healthy: true,
+            state: BackendState::Running,
+            url: Some(TAILNET.into()),
+            ..TailnetStatus::default()
+        });
+        let (_, state) = socket_fixture(
+            &temp,
+            "",
+            TailnetControl::pinned(rx),
+            AddressSources::default(),
+        )
+        .await;
+        let taken = Hostname::parse("piqueld.tail.ts.net").expect("hostname");
+        let state = with_hostname(state, Some(taken));
+        let store = open_store(&temp).await;
+        let auth = Auth::new(&store, SETUP_ORIGIN).expect("auth builds");
+        let unix = state.clone().api_router(auth);
+        let (operator, _) = unix_peers();
+        let tailscale = json!({ "goal": { "kind": "tailscale" } });
+        let (status, refused) = post_as(&unix, operator, "/api/v1/setup/advance", tailscale).await;
+        assert_eq!(
+            (status, &refused["code"]),
+            (409, &json!("hostname_conflict")),
+            "{refused}"
+        );
+        assert!(!state.restart_requested());
+        assert_eq!(
+            open_store(&temp).await.addresses().await.expect("read"),
+            piqueld_store::Addresses::default()
+        );
+    }
 }
 
 /// The setup link says how a browser reaches it: the loopback listener when it
