@@ -81,7 +81,7 @@ impl Scenario {
     async fn start_pebble(&self) -> Vec<u8> {
         let docker = self.gateway.external();
         docker
-            .create_bridge_network("pebble", &json!({}))
+            .create_bridge_network("pebble", &json!({}), false)
             .await
             .expect("create bridge network succeeds");
         for (name, image, command, ports, env) in [
