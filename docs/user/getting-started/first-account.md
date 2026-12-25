@@ -1,10 +1,11 @@
 # Creating your account
 
-Create the first administrator account, then sign `piquelctl` in with it.
+Use the setup link to choose where you'll open the dashboard and register
+the first administrator's passkey. Once you're in, you can deploy from the
+browser. [Signing in from a terminal](#sign-piquelctl-in) is optional.
 
-You sign in with a passkey instead of a password. Your phone, laptop, password
-manager or security key keeps it, so there's nothing to choose, remember or
-leak.
+If someone invited you to an existing installation, open your invitation
+instead. If you've lost access, [recover your account](../accounts/recovery.md).
 
 ## Before you start
 
@@ -14,7 +15,10 @@ leak.
 
 ## Set up piqueld and create the first account
 
-1. On the piqueld host, start setup:
+Keep the link private. Anyone with it can create the first administrator.
+
+1. If the installer printed a setup link, use it. Otherwise, run this on
+   the server as root or a member of the `piqueld` group.
 
    ```console
    piquelctl setup
@@ -22,9 +26,7 @@ leak.
 
    It prints a link such as `http://localhost:7845/dashboard/auth#invite=…` or
    `https://piqueld.<tailnet>.ts.net/dashboard/auth#invite=…`. Add `--open` to
-   also open it in the host's browser. Only root and members of the `piqueld`
-   group can get the link, because it's only served on the host's socket.
-   The install script runs this command for you at the end.
+   also open it in the host's browser.
 
    A link to `localhost` is at piqueld's localhost listener, on
    `server.port`, and comes with the command that forwards that port. On
@@ -71,7 +73,11 @@ leak.
    saved one, onboarding skips the question and goes straight to that
    address. Onboarding never turns public traffic on.
 
-3. Take the next step it shows. For **Your tailnet**:
+3. Follow the pending steps for the address you chose. With **No domain**,
+   keep the port forward open if you use one. If **Create your account**
+   is already visible, skip to step 5.
+
+   For **Your tailnet**:
 
    1. Select **Connect Tailscale**.
 
@@ -94,23 +100,6 @@ leak.
    A step the configuration file blocks names the setting to change, such
    as `ingress.private`. Change it and restart piqueld. This ends the setup
    session, so run `piquelctl setup` again and open its new link.
-
-   If no provider covers the hostname, two claim the same zone, or the
-   zone's provider failed its last check, the step lists each DNS provider
-   with its zones and what is wrong with it:
-
-   - Select **Edit** to replace an account's credentials, or **Delete** to
-     remove a wrong or duplicate account.
-   - Select **Check again** after changing zones or permissions at the
-     provider, or once its outage ends. The dashboard can't move until the
-     check succeeds.
-   - A **Read-only** provider comes from the configuration file. Change it
-     there and restart piqueld, which also ends the setup session.
-   - An **Unused** account has the same name as one of those, which piqueld
-     uses instead. You can only delete it.
-
-   On the host, `piquelctl dns provider list`, `set` and `delete`, and
-   `piquelctl dns refresh`, do the same.
 
 4. Once the steps before it are ready, select **Move the dashboard**. piqueld
    saves the address, rotates the setup link and restarts. Your browser
@@ -136,8 +125,15 @@ leak.
 6. Select **Create account with a passkey**, and save the passkey when your
    browser asks.
 
-Onboarding then shows **You're all set**, signed in, with what you can do
-next, each with a link to its page of this guide:
+## Check that it works
+
+When you see **You're all set**, you're signed in. Choose **Open applications**
+to [deploy your first application](first-app.md). You can do this before you
+enable public traffic, connect an agent or install a CLI on your computer.
+
+![The signed-in welcome page with Open applications and Go to the dashboard](../../images/getting-started/next-steps.png)
+
+You can also come back to these tasks later.
 
 - **Serve apps on the internet:** **Open Settings** opens
   **Settings → Networking**, where you turn on
@@ -148,12 +144,6 @@ next, each with a link to its page of this guide:
   in **Settings → Connections** instead.
 - **Connect an AI agent:** **Connect an agent** opens the dashboard's
   [new agent](../accounts/agents.md#create-an-agent) page.
-- **Deploy your first application:** **Open applications** opens the
-  **Applications** page; see [deploy your first application](first-app.md).
-- **Sign in from your terminal:** `piquelctl login --url` with the dashboard's
-  address, which [sign piquelctl in](#sign-piquelctl-in) explains.
-
-![Onboarding's "You're all set" page, suggesting to serve apps on the internet, connect an AI agent, deploy a first application, and sign piquelctl in](../../images/getting-started/next-steps.png)
 
 Select **Go to the dashboard** to open it. Your account has `admin` on every
 application.
@@ -255,6 +245,8 @@ as an [agent](../accounts/agents.md) instead.
 
 ## Sign piquelctl in
 
+Skip this section if you plan to use the dashboard.
+
 On the host, `piquelctl` connects to the daemon's socket. Root doesn't need to
 sign in there: `sudo piquelctl` acts as the
 [host operator](../accounts/recovery.md#the-host-operator). Members of
@@ -300,6 +292,23 @@ piquelctl whoami
 Next, [deploy your first application](first-app.md).
 
 ## Troubleshooting
+
+- **The DNS provider check blocks setup.** If no provider covers the hostname, two claim the same zone, or the
+  zone's provider failed its last check, the step lists each DNS provider
+  with its zones and what is wrong with it:
+
+  - Select **Edit** to replace an account's credentials, or **Delete** to
+    remove a wrong or duplicate account.
+  - Select **Check again** after changing zones or permissions at the
+    provider, or once its outage ends. The dashboard can't move until the
+    check succeeds.
+  - A **Read-only** provider comes from the configuration file. Change it
+    there and restart piqueld, which also ends the setup session.
+  - An **Unused** account has the same name as one of those, which piqueld
+    uses instead. You can only delete it.
+
+  On the host, `piquelctl dns provider list`, `set` and `delete`, and
+  `piquelctl dns refresh`, do the same.
 
 - **`piquelctl setup` says setup is done.** An account exists already. If
   nobody can sign in with it any more, see
