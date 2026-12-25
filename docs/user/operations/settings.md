@@ -19,8 +19,8 @@ a restart.
   long the audit trail is kept, so granting it needs a recent passkey
   sign-in, like `accounts:manage`; see
   [permissions](../accounts/permissions.md).
-- Reading the host's settings needs `system:read`. With only
-  `settings:manage`, **Settings** has no **Host** tab, and `piquelctl
+- Reading host settings and the port inventory needs `system:read`. With only
+  `settings:manage`, **Settings** hides the **Ports** and **Host** tabs, and `piquelctl
   settings` lists only the daemon settings.
 
 ## See the settings
@@ -77,6 +77,7 @@ piquelctl settings get retention.event_days
 | **Connections** | The services piqueld uses, listed below |
 | **Resources** | **Builds**, **Previews**, **Git checkouts** and **Local snapshots** |
 | **Retention** | The settings that keep history and images, which keeping less deletes: **History**, **Build output** and **Images** |
+| **Ports** | Host port grants, private TCP routes and listening addresses |
 | **Host** | What only the configuration file sets, read-only: the state directory, API socket, HTTP listener and allowed hosts, the Docker socket, the dashboard node's HTTPS port, and where update feeds come from |
 
 **Connections** has a card for each service. The card shows the one in use,
@@ -313,4 +314,4 @@ piquelctl audit
   them.
 - **`permission_denied`.** Changing a setting needs `settings:manage`, and
   reading them `system:read` or `settings:manage`.
-- **The Host tab is missing.** It needs `system:read`.
+- **The Ports and Host tabs are missing.** Both need `system:read`.
