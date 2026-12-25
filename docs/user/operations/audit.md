@@ -1,7 +1,14 @@
 # Audit trail
 
-See who did what through piqueld's API, and check that nobody rewrote that
-record.
+Find the account, script or agent behind a change. For example, to find
+out who started a deployment, open **Audit** and match its operation ID
+to the one on the [deployment page](history.md). Check the credential and
+source on the matching request.
+
+An **Allowed** request can start a deployment that later fails. Read the
+[deployment timeline](history.md#find-out-why-something-failed) for the
+result. If you already know which token to check, open **Accounts** and
+select **Activity** beside that token.
 
 ## Before you start
 
