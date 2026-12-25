@@ -618,6 +618,14 @@ impl Ingress {
         status
     }
 
+    /// Reports the private listener as serving, as a pass with a logged in
+    /// apps node does.
+    #[cfg(test)]
+    pub(crate) async fn serve_private(&self) {
+        let private = &mut self.health.write().await.private;
+        (private.enabled, private.healthy) = (true, true);
+    }
+
     /// Holds the gateway writer lock, as a slow update for another application does.
     #[cfg(test)]
     pub(crate) async fn hold_updates(&self) -> tokio::sync::MutexGuard<'_, ()> {

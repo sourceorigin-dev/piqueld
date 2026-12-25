@@ -95,13 +95,15 @@ leak.
    as `ingress.private`. Change it and restart piqueld. This ends the setup
    session, so run `piquelctl setup` again and open its new link.
 
-   If no provider covers the hostname, or two claim the same zone, the step
-   lists each DNS provider with its zones and what is wrong with it:
+   If no provider covers the hostname, two claim the same zone, or the
+   zone's provider failed its last check, the step lists each DNS provider
+   with its zones and what is wrong with it:
 
    - Select **Edit** to replace an account's credentials, or **Delete** to
      remove a wrong or duplicate account.
    - Select **Check again** after changing zones or permissions at the
-     provider.
+     provider, or once its outage ends. The dashboard can't move until the
+     check succeeds.
    - A **Read-only** provider comes from the configuration file. Change it
      there and restart piqueld, which also ends the setup session.
    - An **Unused** account has the same name as one of those, which piqueld
@@ -211,6 +213,11 @@ the configuration file sets, such as `[tailscale]`,
 counts as done when it serves the address, and blocks the step with the
 setting to change when it doesn't. If none of your DNS providers covers
 the dashboard hostname, you can add another during setup.
+
+**DNS zone** is `blocked` while the zone's provider fails its check, since the
+dashboard couldn't get a certificate at the new address. Fix the credentials
+or wait for the provider, run `sudo piquelctl dns refresh`, then run
+`setup resume` again.
 
 **Private routes** is `pending` while the gateway and the apps node start, or
 wait for you to log the node in or approve it. Once they have been down for a

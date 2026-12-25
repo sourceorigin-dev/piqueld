@@ -24,19 +24,19 @@ impl ApplicationService {
             return Err(AuthError::SetupCompleted.into());
         }
         let goal = goal.or_else(|| self.inferred_goal());
+        let address = self.address_step(goal.as_ref());
+        let moved = address.ready();
         let mut steps = match &goal {
             Some(SetupGoal::Tailscale { hostname }) => vec![self.tailnet_step(hostname.as_ref())],
             Some(SetupGoal::Domain { hostname }) => {
                 let routes = self.setup_routes().await?;
                 vec![
-                    self.dns_zone_step(hostname).await?,
+                    self.dns_zone_step(hostname, moved).await?,
                     Self::private_step(&routes, &self.ingress_status().await),
                 ]
             }
             Some(SetupGoal::Localhost) | None => Vec::new(),
         };
-        let address = self.address_step(goal.as_ref());
-        let moved = address.ready();
         steps.push(address);
         steps.push(self.access_step(moved).await?);
         steps.push(
@@ -349,8 +349,13 @@ impl ApplicationService {
     }
 
     /// Whether a DNS provider manages `hostname`'s zone, which the private
-    /// gateway needs for its certificate.
-    async fn dns_zone_step(&self, hostname: &Hostname) -> Result<SetupStep, ApplicationError> {
+    /// gateway needs for its certificate. Until the dashboard has `moved`
+    /// there, the provider's last check must also have succeeded.
+    async fn dns_zone_step(
+        &self,
+        hostname: &Hostname,
+        moved: bool,
+    ) -> Result<SetupStep, ApplicationError> {
         let step = |state, message: String| SetupStep::new(Id::DnsZone, state, message);
         let providers = self.dns_providers().await?;
         if !providers.configured() {
@@ -378,7 +383,12 @@ impl ApplicationService {
                 "piqueld hasn't loaded the saved DNS providers yet, which it does once Docker Swarm is ready; its logs say why if it doesn't.".to_owned(),
             ));
         }
-        Ok(match ingress.check_dashboard_zone(hostname).await {
+        let checked = if moved {
+            ingress.check_dashboard_zone(hostname).await
+        } else {
+            ingress.check_setup_zone(hostname).await
+        };
+        Ok(match checked {
             Ok(()) => step(
                 CheckState::Ready,
                 format!("A DNS provider manages {hostname}'s zone."),
@@ -388,9 +398,10 @@ impl ApplicationService {
                 .action(CheckAction::command("piquelctl dns provider list")),
             Err(error @ ZoneError::NoZone(_)) => step(CheckState::Blocked, error.to_string())
                 .next_step(format!("Change an account so that its zones contain {hostname}, store another that does, or check the providers' zones again."))
-                .action(CheckAction::Command {
-                    command: "piquelctl dns refresh".to_owned(),
-                }),
+                .action(CheckAction::command("piquelctl dns refresh")),
+            Err(error @ ZoneError::CheckFailed { .. }) => step(CheckState::Blocked, error.to_string())
+                .next_step("Fix the provider's credentials, or check again once the provider answers.")
+                .action(CheckAction::command("piquelctl dns refresh")),
         })
     }
 
