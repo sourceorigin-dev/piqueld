@@ -293,4 +293,8 @@ pub struct SecretKeyRecovery {
     /// Whether recovery discarded the stored Cloudflare Tunnel credentials.
     #[serde(default)]
     pub disconnected_tunnel: bool,
+    /// Backup repositories removed, since their keys were encrypted. Their
+    /// backups stay where they are, and their recovery keys still open them.
+    #[serde(default)]
+    pub deleted_backup_repositories: i64,
 }

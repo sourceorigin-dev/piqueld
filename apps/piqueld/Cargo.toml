@@ -35,6 +35,8 @@ fake-docker = ["piqueld-docker/fake", "piqueld-store/testing"]
 # Wipes secrets from memory, such as the GitHub App credentials read from
 # GitHub's JSON.
 zeroize = { workspace = true, features = ["serde"] }
+rustic_core.workspace = true
+rustic_backend.workspace = true
 anyhow.workspace = true
 base64.workspace = true
 getrandom.workspace = true

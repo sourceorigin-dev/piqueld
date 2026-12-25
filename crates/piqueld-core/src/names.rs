@@ -701,6 +701,13 @@ fn valid_ssh_host_key(value: &str) -> bool {
         })
 }
 
+logical_name!(
+    /// Unique name of a backup repository, such as `offsite`.
+    BackupRepositoryName,
+    BackupRepositoryNameError,
+    "backup repository names"
+);
+
 #[cfg(test)]
 mod tests {
     use super::{ApplicationName, ServiceName, SshHost, SshHostKey, VolumeName};

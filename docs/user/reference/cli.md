@@ -714,7 +714,7 @@ no `request_id`:
 | `conflict` | 3 | An ambiguous name or a blocked plan |
 | `deployment_superseded` | 3 | `wait`'s deployment was superseded; `details.deployment_id` and `superseded_by` |
 | `operation_failed` | 5 | An awaited operation failed; `details.operation` |
-| `checks_failed` | 6 | An installation check in `doctor` or a BuildKit or registry check in `builder check` failed |
+| `checks_failed` | 6 | An installation check in `doctor`, a BuildKit or registry check in `builder check`, or a repository check in `backup repository check` failed |
 | `interrupted` | 130 | Ctrl-C, SIGTERM, or SIGHUP when the terminal closes |
 | `failed` | 1 | Any other failure |
 
@@ -775,7 +775,7 @@ Branch on the exit code, then read the `error` event on stderr:
 | 3 | Conflict: `deployment_superseded`, `preview_limit_reached` (its `details` list the previews to delete), a revision precondition | Read the newer state; wait for `details.superseded_by`, or delete a preview |
 | 4 | Unavailable, timed out or rate limited (`connection_failed`, `timeout`, HTTP 408, 429 and 502–504) | Retry the read or `wait`; server-side work was not cancelled |
 | 5 | The deployment failed (`operation_failed`; `details.operation` names the phase and error) | Read `logs`, fix, deploy again |
-| 6 | `doctor` or `builder check` found a failed check (`checks_failed`) | Follow the check's `next_step` or the [build machine troubleshooting guide](../applications/build-machine.md#troubleshooting) |
+| 6 | `doctor`, `builder check` or `backup repository check` found a failed check (`checks_failed`) | Follow the check's `next_step`, the [build machine troubleshooting guide](../applications/build-machine.md#troubleshooting), or the repository's problem in the report |
 | 7 | The daemon rejected the credential (HTTP 401, such as `authentication_required`) or it lacks the access (HTTP 403, such as `permission_denied`) | Sign in again with `piquelctl login`, or use a credential with more access |
 
 ## Installation checks

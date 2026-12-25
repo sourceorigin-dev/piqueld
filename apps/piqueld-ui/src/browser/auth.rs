@@ -1,7 +1,7 @@
 //! Browser login gate and account management. The small JavaScript bridge only
 //! translates `WebAuthn` binary fields; all network/state handling stays in Rust.
 use super::access::{GrantEditor, can, short_summary, summary};
-use super::management::remember_tab;
+use super::management::{HistoryGuard, remember_tab};
 use super::ui::{
     FormModal, Icon, Modal, PageHeader, TabSet, Tone, checkbox, empty, loaded, loading, logo,
     one_time_secret, row_actions, text_field, when,
@@ -159,8 +159,9 @@ pub(super) async fn reauthenticate() -> Result<(), ActionError> {
 /// the retry is safe; other failures, like a lost connection or an expired
 /// session, are never retried.
 ///
-/// It runs in a task spawned by [`Feedback::run`], which keeps the reactive
-/// owner, so it can reach the prompt `Gate` provides.
+/// It runs in a task spawned by [`Feedback::run`] or
+/// [`super::observability::Outcome::run`], which keep the reactive owner,
+/// so it can reach the prompt `Gate` provides.
 pub(super) async fn confirmed<T, E, F>(request: impl Fn() -> F) -> Result<T, ActionError>
 where
     E: Into<ActionError>,
@@ -1142,7 +1143,10 @@ fn DeviceApproval(
 }
 
 /// Sign-out button; an already-invalid session (401) still counts as signed
-/// out. `compact` shows only its icon.
+/// out. On a page that asks before leaving, it asks before signing out, or
+/// once signed out, if the page started asking meanwhile; staying then keeps
+/// the page, signed out.
+/// `compact` shows only its icon.
 #[component]
 pub(super) fn Logout(
     /// Whether to show only the icon.
@@ -1150,12 +1154,30 @@ pub(super) fn Logout(
     compact: bool,
 ) -> impl IntoView {
     let feedback = Feedback::new();
+    let guard = use_context::<HistoryGuard>();
     let sign_out = move |_| {
+        if !guard.is_none_or(HistoryGuard::may_leave) {
+            return;
+        }
+        if let Some(guard) = guard {
+            guard.release();
+        }
         feedback.run(async move {
             match Client::browser().auth_logout().await {
                 Ok(_) => {}
                 Err(error) if error.unauthorized() => {}
-                Err(error) => return Err(error.into()),
+                Err(error) => {
+                    if let Some(guard) = guard {
+                        guard.restore();
+                    }
+                    return Err(error.into());
+                }
+            }
+            if !guard.is_none_or(HistoryGuard::may_leave) {
+                return Ok(Shown::default());
+            }
+            if let Some(guard) = guard {
+                guard.release();
             }
             navigate("/dashboard/");
             Ok(Shown::default())

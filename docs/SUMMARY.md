@@ -51,6 +51,7 @@
 - [Changing daemon settings](user/operations/settings.md)
 - [Updating piqueld](user/operations/updates.md)
 - [Backups and upgrades](user/operations/backups.md)
+- [Backup repositories](user/operations/backup-repositories.md)
 
 # Reference
 
