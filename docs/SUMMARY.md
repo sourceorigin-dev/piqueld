@@ -4,52 +4,61 @@
 
 # Getting started
 
-- [Introduction](user/introduction.md)
-- [Installing piqueld](user/getting-started/install.md)
-- [Creating your account](user/getting-started/first-account.md)
-- [Deploying your first application](user/getting-started/first-app.md)
-
-# User guide
-
-- [Applications](user/applications/README.md)
-  - [Configuring services](user/applications/services.md)
-  - [Secrets and variables](user/applications/secrets-and-variables.md)
-  - [Volumes and files](user/applications/volumes-and-files.md)
-  - [Running jobs before a rollout](user/applications/jobs.md)
-  - [Connecting applications](user/applications/links.md)
-  - [Running commands in a container](user/applications/commands.md)
-  - [Connecting GitHub](user/applications/github.md)
-  - [Building images from Git](user/applications/git-builds.md)
-    - [Building on another machine](user/applications/build-machine.md)
-  - [Deploying on push](user/applications/deploy-on-push.md)
-  - [Environments and promotion](user/applications/environments.md)
-  - [Restoring a deployment](user/applications/restore.md)
-  - [Previews](user/applications/previews.md)
-- [Managing accounts](user/accounts/accounts.md)
-- [Permissions](user/accounts/permissions.md)
-- [Signing in from the CLI and automation](user/accounts/cli-and-tokens.md)
-- [Agents](user/accounts/agents.md)
-  - [Monitor build failures](user/accounts/monitoring.md)
-- [Recovering access](user/accounts/recovery.md)
+- [How piqueld works](user/introduction.md)
 - [Dashboard](user/dashboard.md)
-- [Connecting piqueld to Tailscale](user/networking/tailscale.md)
-- [Moving the dashboard](user/networking/moving-the-dashboard.md)
-- [Serving an application over HTTPS](user/networking/routes.md)
-  - [Private routes on your tailnet](user/networking/private-routes.md)
-  - [Wildcard routes and DNS-01 certificates](user/networking/wildcards.md)
-  - [Managing DNS records](user/networking/dns-records.md)
-  - [Cloudflare](user/networking/cloudflare.md)
-  - [OVH](user/networking/ovh.md)
-  - [Receiving webhooks](user/networking/webhooks.md)
-  - [Let claude.ai connect to piqueld](user/networking/mcp.md)
-- [History and diagnostics](user/operations/history.md)
+- [Install piqueld](user/getting-started/install.md)
+- [Create your account](user/getting-started/first-account.md)
+- [Deploy your first application](user/getting-started/first-app.md)
+
+# Applications
+
+- [Plan an application](user/applications/README.md)
+- [Configure services](user/applications/services.md)
+- [Secrets and variables](user/applications/secrets-and-variables.md)
+- [Volumes and files](user/applications/volumes-and-files.md)
+- [Run jobs before a rollout](user/applications/jobs.md)
+- [Connect applications](user/applications/links.md)
+- [Run a command in a container](user/applications/commands.md)
+- [Connect GitHub](user/applications/github.md)
+- [Build an image from Git](user/applications/git-builds.md)
+  - [Build on another machine](user/applications/build-machine.md)
+- [Deploy on push](user/applications/deploy-on-push.md)
+- [Promote from staging](user/applications/environments.md)
+- [Restore a deployment](user/applications/restore.md)
+- [Preview a change](user/applications/previews.md)
+
+# Accounts and access
+
+- [Manage accounts](user/accounts/accounts.md)
+- [Permissions](user/accounts/permissions.md)
+- [CLI sign-in and API tokens](user/accounts/cli-and-tokens.md)
+- [Agents](user/accounts/agents.md)
+- [Monitor build failures](user/accounts/monitoring.md)
+- [Recover access](user/accounts/recovery.md)
+
+# Networking
+
+- [Connect Tailscale](user/networking/tailscale.md)
+- [Move the dashboard](user/networking/moving-the-dashboard.md)
+- [Serve an application over HTTPS](user/networking/routes.md)
+- [Private routes on your tailnet](user/networking/private-routes.md)
+- [Wildcard routes and DNS-01 certificates](user/networking/wildcards.md)
+- [Manage DNS records](user/networking/dns-records.md)
+- [Cloudflare](user/networking/cloudflare.md)
+- [OVH](user/networking/ovh.md)
+- [Receive webhooks](user/networking/webhooks.md)
+- [Let claude.ai connect to piqueld](user/networking/mcp.md)
+
+# Operations
+
+- [Diagnose a failed deployment](user/operations/history.md)
 - [Audit trail](user/operations/audit.md)
 - [Notifications](user/operations/notifications.md)
-- [Seeing who visits an application](user/operations/traffic.md)
-- [Exporting telemetry](user/operations/telemetry.md)
-- [Deploying an observability stack](user/operations/observability-stack.md)
-- [Changing daemon settings](user/operations/settings.md)
-- [Updating piqueld](user/operations/updates.md)
+- [Inspect traffic](user/operations/traffic.md)
+- [Export telemetry](user/operations/telemetry.md)
+- [Deploy an observability stack](user/operations/observability-stack.md)
+- [Change daemon settings](user/operations/settings.md)
+- [Update piqueld](user/operations/updates.md)
 - [Backups and upgrades](user/operations/backups.md)
 
 # Reference
@@ -66,8 +75,8 @@
 
 # Developer guide
 
-- [Getting started](dev/getting-started.md)
-- [Quickstart](dev/quickstart.md)
+- [Set up your toolchain](dev/getting-started.md)
+- [Deploy in a worktree](dev/quickstart.md)
 - [Development instances](dev/development.md)
 - [Automated validation](dev/validation.md)
 - [TypeScript packages](dev/typescript.md)
