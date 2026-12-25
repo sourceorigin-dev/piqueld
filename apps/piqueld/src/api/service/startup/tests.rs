@@ -207,6 +207,15 @@ async fn a_pending_move_nothing_can_serve_is_rolled_back_at_startup() {
         .await
         .expect("open store");
     move_to(&store, "new.example.com").await;
+    let node = piqueld_core::api::TailnetNodeRequest {
+        hostname: piqueld_core::names::TailnetHostname::piqueld(),
+    };
+    (store.put_tailnet_node(Actor::Daemon, &node).await).expect("store the node");
+    let mut node_off = DaemonConfig::from_toml("[tailscale]\nenabled = false").expect("config");
+    AddressSources::resolve(&store, &mut node_off)
+        .await
+        .expect_err("nothing serves the previous address either");
+    assert!(store.dashboard_move().await.expect("read").is_some());
     let mut config = DaemonConfig::validated_default().expect("default");
     AddressSources::resolve(&store, &mut config)
         .await
@@ -217,7 +226,7 @@ async fn a_pending_move_nothing_can_serve_is_rolled_back_at_startup() {
 }
 
 #[tokio::test]
-async fn a_failed_start_rolls_the_pending_move_back() {
+async fn a_failed_start_rolls_the_pending_move_back_unless_the_node_it_needs_is_off() {
     let dir = tempfile::tempdir().expect("tempdir");
     let mut config = DaemonConfig::validated_default().expect("default");
     config.server.data_dir = dir.path().to_owned();
@@ -225,6 +234,15 @@ async fn a_failed_start_rolls_the_pending_move_back() {
         .await
         .expect("open store");
     move_to(&store, "new.example.com").await;
+    let mut node_off = config.clone();
+    node_off.tailscale.enabled = Some(false);
+    std::fs::create_dir(config.server.tailscale_dir()).expect("the directory is created");
+    std::fs::write(config.server.tailscale_dir().join("tailscaled.state"), "{}")
+        .expect("the file is written");
+    ApplicationService::abandon_dashboard_move(&node_off, "the socket is taken")
+        .await
+        .expect("keep the move");
+    assert!(store.dashboard_move().await.expect("read").is_some());
     ApplicationService::abandon_dashboard_move(&config, "the socket is taken")
         .await
         .expect("roll back");
@@ -232,6 +250,105 @@ async fn a_failed_start_rolls_the_pending_move_back() {
         store.addresses().await.expect("read").origin().as_deref(),
         Some(OLD)
     );
+}
+
+/// Turning off the node is refused while nothing else serves the dashboard,
+/// whether its address is stored, set in the file or the node's own, and
+/// forgets nothing. A node only the file sets counts once it has run here.
+#[tokio::test]
+async fn turning_off_the_node_serving_the_dashboard_refuses_to_start() {
+    const URL: &str = "https://piqueld.tail.ts.net";
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = Store::open_unsynced(dir.path().join("state.db"))
+        .await
+        .expect("open store");
+    let node = piqueld_core::api::TailnetNodeRequest {
+        hostname: piqueld_core::names::TailnetHostname::piqueld(),
+    };
+    (store.put_tailnet_node(Actor::Daemon, &node).await).expect("store the node");
+    let stored = piqueld_store::Addresses {
+        public_url: Some(URL.into()),
+        ..piqueld_store::Addresses::default()
+    };
+    (store.set_addresses(Actor::Setup, &stored, None).await).expect("store the address");
+    let user = piqueld_core::auth::User {
+        id: "alice".into(),
+        username: "alice".into(),
+        display_name: String::new(),
+    };
+    store
+        .seed_auth_user(&user, &piqueld_core::access::Grants::admin())
+        .await;
+
+    let off = "[tailscale]\nenabled = false\n";
+    let gateway = |hostname, url| {
+        format!(
+            "{off}[auth]\npublic_url = '{url}'\n\
+             [settings.ingress]\nprivate = true\n\
+             [ingress.private]\ndashboard_hostname = '{hostname}'"
+        )
+    };
+    for (file, served) in [
+        (String::new(), true),
+        (off.to_owned(), false),
+        (format!("{off}[auth]\npublic_url = '{URL}'"), false),
+        (
+            format!("{off}[auth]\npublic_url = 'https://other.example.com'"),
+            true,
+        ),
+        (gateway("dashboard.example.com", URL), false),
+        (gateway("piqueld.tail.ts.net", URL), true),
+        (
+            gateway("piqueld.tail.ts.net", &format!("{URL}:9443")),
+            false,
+        ),
+    ] {
+        let mut config = DaemonConfig::from_toml(&file).expect("the configuration parses");
+        let resolved = AddressSources::resolve(&store, &mut config).await;
+        if served {
+            resolved.expect(&file);
+        } else {
+            assert!(
+                matches!(&resolved, Err(StartupError::DashboardNodeOff(url)) if url.starts_with(URL)),
+                "{file}: {resolved:?}"
+            );
+        }
+    }
+    assert_eq!(store.addresses().await.expect("read"), stored);
+    assert_eq!(store.tailnet_node().await.expect("read"), Some(node));
+
+    (store.delete_tailnet_node(Actor::Daemon).await).expect("forget the node");
+    (store
+        .set_addresses(Actor::Daemon, &piqueld_store::Addresses::default(), None)
+        .await)
+        .expect("forget the address");
+    let resolve = async |file: &str| {
+        let mut config =
+            DaemonConfig::from_toml(&format!("{off}{file}")).expect("the configuration parses");
+        config.server.data_dir = dir.path().to_owned();
+        AddressSources::resolve(&store, &mut config).await
+    };
+    let pinned = format!("[auth]\npublic_url = '{URL}'\n");
+    let localhost = "[server]\nlisten_mode = 'localhost'\n";
+    for file in ["", &pinned] {
+        resolve(file).await.expect("no node has run here");
+    }
+    let state = dir.path().join("tailscale");
+    std::fs::create_dir(&state).expect("the directory is created");
+    std::fs::write(state.join("tailscaled.state"), "{}").expect("the file is written");
+    for file in ["", &pinned, &format!("{pinned}{localhost}")] {
+        let resolved = resolve(file).await;
+        assert!(
+            matches!(resolved, Err(StartupError::DashboardNodeOff(_))),
+            "{file}: {resolved:?}"
+        );
+    }
+    let proxied = format!("{pinned}{localhost}allowed_hosts = ['piqueld.tail.ts.net']");
+    for file in [localhost, &proxied] {
+        resolve(file)
+            .await
+            .expect("the localhost listener serves it");
+    }
 }
 
 #[tokio::test]

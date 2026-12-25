@@ -210,6 +210,37 @@ both. `PUT /api/v1/system/tailnet` takes the node alone, as
 precedence over a stored connection. Removing the pin makes the stored
 choice active again.
 
+### Keep the node off from the configuration file
+
+`tailscale.enabled` in the configuration file has three states:
+
+| `[tailscale] enabled` | The dashboard node |
+| --- | --- |
+| Omitted | The one connected in Settings or with `piquelctl`, if any |
+| `true` | The one the file describes |
+| `false` | Off. A connected one stays saved, but doesn't start |
+
+1. If the dashboard uses the node's address, [move it](moving-the-dashboard.md)
+   first. Otherwise piqueld refuses to start or, if nothing but the node set
+   the address, may serve the dashboard at localhost only. See
+   [turning the node off](../reference/configuration.md#turning-the-node-off).
+2. Set the following in the daemon configuration. On NixOS, set
+   `services.piqueld.settings.tailscale.enabled = false;`.
+
+   ```toml
+   [tailscale]
+   enabled = false
+   ```
+
+3. Restart piqueld, or rebuild the system on NixOS. `piquelctl tailnet status`
+   and the **Tailscale** card say that the configuration file turns the node
+   off, and connecting one is refused. The apps node and private routes keep
+   running.
+
+To use the saved node again, remove the line and restart or rebuild. It needs
+no new login. To forget it instead, select **Disconnect** or run
+`piquelctl tailnet disconnect`. Both work while the node is off.
+
 ## Check that it works
 
 - Run `piquelctl tailnet status`. It lists the dashboard node, the apps

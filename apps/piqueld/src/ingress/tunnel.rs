@@ -43,21 +43,59 @@ const CREDENTIALS_LABEL: &str = "io.piqueld.ingress-tunnel-credentials";
 /// Where the container reads its files.
 const MOUNT: &str = "/etc/cloudflared";
 
-/// The selected tunnel stays selected even if its key was lost.
-pub(super) struct Selected {
+/// The tunnel selected for public routes, which stays selected while it
+/// can't run, so the host's ports stay closed.
+pub(crate) struct Selected {
     /// Cloudflare tunnel ID.
     id: Uuid,
-    /// Absent after lost-key recovery.
-    pub(super) credentials: Option<TunnelCredentials>,
+    /// The credentials it runs with, or why it doesn't run.
+    connector: std::result::Result<TunnelCredentials, NotRunning>,
+}
+
+/// Why a selected tunnel doesn't run.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum NotRunning {
+    /// Its credentials are unreadable, or key recovery removed them.
+    CredentialsLost,
+    /// The configuration file's `[ingress.tunnel] enabled = false`.
+    Off,
+}
+
+impl NotRunning {
+    /// Why public routes aren't served, and what serves them again.
+    pub(crate) const fn message(self) -> &'static str {
+        match self {
+            Self::CredentialsLost => {
+                "The connector credentials are unavailable. Restore the key or complete key recovery and replace the tunnel in Settings."
+            }
+            Self::Off => {
+                "The configuration file turns the tunnel off, so public routes aren't served and ports 80 and 443 stay closed. Remove ingress.tunnel.enabled = false and restart piqueld, or switch to the ports."
+            }
+        }
+    }
+}
+
+impl From<TunnelCredentials> for Selected {
+    fn from(credentials: TunnelCredentials) -> Self {
+        Self {
+            id: credentials.id,
+            connector: Ok(credentials),
+        }
+    }
 }
 
 impl Selected {
-    /// A connector from the configuration file.
-    pub(super) fn configured(credentials: TunnelCredentials) -> Self {
+    /// The tunnel `id`, which doesn't run because of `reason`.
+    pub(crate) const fn stopped(id: Uuid, reason: NotRunning) -> Self {
         Self {
-            id: credentials.id,
-            credentials: Some(credentials),
+            id,
+            connector: Err(reason),
         }
+    }
+
+    /// The credentials it runs with, or `None` while it can't run.
+    pub(crate) fn credentials(&self) -> Option<&TunnelCredentials> {
+        self.connector.as_ref().ok()
     }
 
     /// The proxied DNS record target.
@@ -67,10 +105,9 @@ impl Selected {
 
     /// Connection state until the gateway observes this selection.
     fn pending(&self) -> PublicIngressStatus {
-        let message = if self.credentials.is_some() {
-            Ingress::TUNNEL_STARTING
-        } else {
-            "The connector credentials are unavailable. Restore the key or complete key recovery and replace the tunnel in Settings."
+        let message = match &self.connector {
+            Ok(_) => Ingress::TUNNEL_STARTING,
+            Err(reason) => reason.message(),
         };
         PublicIngressStatus::Tunnel {
             id: self.id.to_string(),
@@ -85,16 +122,15 @@ impl Ingress {
     pub(crate) const TUNNEL_STARTING: &'static str = "Waiting for the connector to start.";
 
     /// A snapshot of the current selection.
-    pub(super) fn tunnel(&self) -> Option<Arc<Selected>> {
+    pub(crate) fn tunnel(&self) -> Option<Arc<Selected>> {
         self.tunnel.read().clone()
     }
 
     /// Applies a stored choice between gateway passes and wakes the gateway.
-    pub(crate) async fn select_tunnel(&self, selected: Option<(Uuid, Option<TunnelCredentials>)>) {
+    pub(crate) async fn select_tunnel(&self, selected: Option<Selected>) {
         let _guard = self.update.lock().await;
         self.gateway_converged
             .store(false, std::sync::atomic::Ordering::SeqCst);
-        let selected = selected.map(|(id, credentials)| Selected { id, credentials });
         let mut health = self.health.write().await;
         *self.tunnel.write() = selected.map(Arc::new);
         health.public = self.public_pending();
@@ -185,12 +221,8 @@ impl Ingress {
         let selected = self
             .tunnel()
             .filter(|_| self.public_traffic() == PublicTraffic::Tunnel);
-        let Some(credentials) = selected
-            .as_ref()
-            .and_then(|tunnel| tunnel.credentials.as_ref())
-        else {
-            let removed = self.remove_stale_container(&name).await;
-            return removed.and(self.remove_tunnel_credentials().await);
+        let Some(credentials) = selected.as_ref().and_then(|tunnel| tunnel.credentials()) else {
+            return self.remove_tunnel().await;
         };
         if !tokio::fs::try_exists(self.tunnel_directory().join("credentials.json")).await? {
             self.write_tunnel_files(credentials).await?;
@@ -202,6 +234,13 @@ impl Ingress {
             self.prepare_tunnel(credentials),
         )
         .await
+    }
+
+    /// Removes the `cloudflared` container, if any, and its credentials,
+    /// which go even if the container can't be removed.
+    pub(super) async fn remove_tunnel(&self) -> Result<()> {
+        let removed = self.remove_stale_container(&self.tunnel_name()).await;
+        removed.and(self.remove_tunnel_credentials().await)
     }
 
     /// Removes the credentials written for `cloudflared`, whenever it is not
@@ -241,7 +280,7 @@ impl Ingress {
         let Some(selected) = self.tunnel() else {
             return PublicIngressStatus::Direct;
         };
-        if selected.credentials.is_none() {
+        if selected.credentials().is_none() {
             return selected.pending();
         }
         let (connected, message) = match self.tunnel_health().await {

@@ -15114,8 +15114,9 @@ impl Client {
     address once it runs
 
     Needs `system:read` or `settings:manage`. `source` is `configured` while
-    the configuration file's `[tailscale]` sets the node, which then can't be
-    connected or disconnected here.
+    the configuration file's `[tailscale]` sets the node or turns it off. It
+    then can't be connected here, and only a saved node that is off can be
+    disconnected.
 
     Sends a `GET` request to `/api/v1/system/tailnet`
 
@@ -15165,7 +15166,7 @@ impl Client {
     The node starts in the background: poll `GET /api/v1/system/tailnet`
     for the URL that logs it in, then for its address. Connecting again
     retries a node that failed. Fails with 409 `integration_pinned` while
-    the configuration file sets `[tailscale]`, or 409 `tailscale_missing`
+    the configuration file sets the node or turns it off, or 409 `tailscale_missing`
     if piqueld can't run `tailscale` or `tailscaled` from its `PATH`.
 
     Sends a `PUT` request to `/api/v1/system/tailnet`
@@ -15225,11 +15226,12 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
-    /*Disconnects piqueld's tailnet node and stops it
+    /*Disconnects piqueld's tailnet node and stops it, or forgets a saved node
+    the configuration file turns off
 
     Its login stays in the data directory, so connecting it again needs no
     new login. Fails with 404 when it isn't connected, and 409
-    `integration_pinned` while the configuration file sets `[tailscale]`.
+    `integration_pinned` while the configuration file sets the node.
 
     Sends a `DELETE` request to `/api/v1/system/tailnet`
 
@@ -15573,9 +15575,9 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
-    /*Disconnects Tailscale: stops the dashboard node the API connected and
-    removes the stored OAuth client. Existing Tailscale Services stay in
-    Tailscale
+    /*Disconnects Tailscale: stops the dashboard node the API connected, or
+    forgets a saved one the configuration file turns off, and removes the
+    stored OAuth client. Existing Tailscale Services stay in Tailscale
 
     Fails, changing nothing, with 409 `setting_unavailable` while the
     dashboard is in use at the node's address, and 404 when nothing is
@@ -15864,6 +15866,7 @@ impl Client {
         }
     }
     /*Gets the public route mode and connector status without credentials.
+    `off` tells that the configuration file turns every connector off.
     Needs `system:read` or `settings:manage`
 
     Sends a `GET` request to `/api/v1/system/tunnel`
@@ -15913,7 +15916,8 @@ impl Client {
     Removing a connector requires a stopped gateway or an explicit switch to ports.
     While the configuration file sets the tunnel, only `forget` is allowed, for
     the stored connector it overrides; other changes fail with 409
-    `integration_pinned`
+    `integration_pinned`. While the file turns connectors off, `create`,
+    `import` and `connect` fail the same way
 
     Sends a `POST` request to `/api/v1/system/tunnel`
 

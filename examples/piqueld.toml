@@ -27,7 +27,8 @@ allowed_hosts = []
 # CLI. Node state lives in <data_dir>/tailscale. The key is used only on first
 # login. Without one, run this from the repository root while startup waits:
 # piqueld --config examples/piqueld.toml tailnet-login-url
-enabled = false
+# Omit it to manage the node in the dashboard; false turns the node off.
+# enabled = true
 hostname = "piqueld-dev"
 # auth_key_file = "/tmp/piqueld-dev-ts-auth-key"
 # Node port serving HTTPS.
@@ -88,8 +89,9 @@ hostname = "piqueld-apps"
 # 80/443, which are then closed. The credentials file comes from
 # `cloudflared tunnel create piqueld`. Each public hostname needs a proxied CNAME
 # to <tunnel-id>.cfargotunnel.com. Restart to apply.
+# Omit it to manage the tunnel in the dashboard; false turns the tunnel off.
 [ingress.tunnel]
-enabled = false
+# enabled = true
 # credentials_file = "/tmp/piqueld-dev-cloudflared-tunnel.json"
 
 # ACME account for certificates piqueld issues itself through DNS-01.

@@ -1,11 +1,16 @@
 //! Moving the dashboard to another address once accounts exist, and rolling
 //! back a move no administrator finished.
-use super::{ApplicationError, ApplicationService, Author, PublicHostname};
+use super::{
+    AddressSources, ApplicationError, ApplicationService, Author, PublicHostname, StartupError,
+};
 use crate::auth::{Auth, AuthError, Identity};
 use piqueld_config::{AuthConfig, DaemonConfig};
-use piqueld_core::api::{
-    DashboardAddress, DashboardMoveDependency, DashboardMovePlan, DashboardMoveStarted,
-    DashboardRollback, PendingDashboardMove,
+use piqueld_core::{
+    ErrorChain as _,
+    api::{
+        DashboardAddress, DashboardMoveDependency, DashboardMovePlan, DashboardMoveStarted,
+        DashboardRollback, PendingDashboardMove,
+    },
 };
 use piqueld_store::{AuditRequest, Store};
 
@@ -93,14 +98,12 @@ impl ApplicationService {
     ) -> Result<DashboardRollback, ApplicationError> {
         let _applying = self.addresses_applying.lock().await;
         if let Some(previous) = self.rollback_address().await? {
-            let mut config = self.configuration()?.daemon.clone();
-            config.auth.public_url = previous.origin();
-            config.ingress.private.dashboard_hostname = previous.dashboard_hostname;
-            (config.ingress)
-                .check_dashboard(self.store.settings().ingress.private)
-                .and_then(|()| config.check_mcp_hostname())
-                .and_then(|()| config.served_origin())
-                .map_err(ApplicationError::RollbackAddress)?;
+            AddressSources::check_rollback(&self.store, &self.configuration()?.daemon, previous)
+                .await
+                .map_err(|error| match error {
+                    StartupError::Store(error) => error.into(),
+                    error => ApplicationError::RollbackAddress(Box::new(error)),
+                })?;
         }
         let moved = self
             .store
@@ -123,7 +126,9 @@ impl ApplicationService {
     /// Rolls back the pending dashboard move, if any, in `config`'s database
     /// after a start failed for `reason`, which the security event gives. The
     /// next start serves the previous address, unless the configuration file
-    /// sets one.
+    /// sets one. The move stays pending when that start would fail anyway.
+    /// `config` is the one [`Self::start`] was given, before it applied the
+    /// stored addresses.
     ///
     /// # Errors
     /// Returns storage errors.
@@ -132,6 +137,14 @@ impl ApplicationService {
         reason: &str,
     ) -> Result<(), piqueld_store::StoreError> {
         let store = Store::open(config.server.database_path()).await?;
+        store.configure_settings(config.settings.clone(), config.requirements());
+        if let Some(moved) = store.dashboard_move().await?
+            && let Err(error) =
+                AddressSources::serve_dashboard(&store, config, moved.previous).await
+        {
+            tracing::error!(error = %error.chain_line(), destination = %moved.destination, "keeping the pending dashboard move: piqueld wouldn't start after rolling it back either");
+            return Ok(());
+        }
         let reason = format!("piqueld failed to start there: {reason}");
         if let Some(moved) = store
             .roll_back_dashboard_move(piqueld_store::Actor::Daemon, &reason)

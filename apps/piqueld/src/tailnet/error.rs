@@ -56,6 +56,9 @@ pub enum CommandError {
 /// Why the daemon's tailnet node failed to start or keep running.
 #[derive(Debug, Error)]
 pub enum TailnetError {
+    /// The configuration file turns the node off.
+    #[error("tailscale.enabled = false in the configuration file turns the dashboard node off")]
+    Off,
     /// A program the node needs is missing.
     #[error(transparent)]
     MissingProgram(#[from] super::MissingProgram),

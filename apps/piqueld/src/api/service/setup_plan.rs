@@ -3,6 +3,7 @@
 //! taking the next one through the same operations onboarding uses.
 use super::{ApplicationError, ApplicationService, Author};
 use crate::auth::{Auth, AuthError};
+use crate::tailnet::TailnetControl;
 use piqueld_config::dns::ZoneError;
 use piqueld_core::api::{
     BackendState, CheckAction, CheckState, IngressStatus, SettingSource, SetupAdvance, SetupGoal,
@@ -135,11 +136,13 @@ impl ApplicationService {
     }
 
     /// Whether the dashboard's address was chosen during setup and names no
-    /// hostname, which only the tailnet node's address does.
+    /// hostname, which only the tailnet node's address does. With the node
+    /// turned off, a reverse proxy serves it instead.
     fn chose_tailnet_address(&self) -> bool {
         self.address_sources.public_url == SettingSource::Changed
             && self.local_origin().is_none()
             && self.dashboard_hostname().is_none()
+            && !self.tailnet_off()
     }
 
     /// Whether the dashboard's origin is `goal`'s: the running localhost
@@ -270,7 +273,7 @@ impl ApplicationService {
 
     /// Whether piqueld's tailnet node runs with HTTPS, what it waits for,
     /// or why it can't: a missing Tailscale program, a failed start, or a
-    /// node the configuration file sets. A node that failed is connected
+    /// node the configuration file sets or turns off. A node that failed is connected
     /// again, and a new one connects as `hostname`.
     fn tailnet_step(&self, hostname: Option<&TailnetHostname>) -> SetupStep {
         let status = self.tailnet_status();
@@ -282,6 +285,11 @@ impl ApplicationService {
             )
             .next_step(TailscaleProgram::INSTALL)
         };
+        if self.tailnet_off() {
+            return step(CheckState::Blocked, &format!("{}.", status.message))
+                .next_step(TailnetControl::TURN_ON)
+                .action(CheckAction::configure("tailscale.enabled"));
+        }
         if !status.enabled {
             return match status.missing_program {
                 Some(program) => missing(program),

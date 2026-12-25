@@ -71,8 +71,12 @@ impl Node {
     /// Returns the dedicated node's pending login link while startup waits.
     ///
     /// # Errors
-    /// Returns an error when the node is unreachable or has no login pending.
+    /// Returns an error when the configuration file turns the node off, or
+    /// the node is unreachable or has no login pending.
     pub async fn login_url(config: &DaemonConfig) -> Result<String, TailnetError> {
+        if config.tailscale.is_off() {
+            return Err(TailnetError::Off);
+        }
         let status = Tailscaled::dedicated(config).api.status().await?;
         if status.auth_url.is_empty() {
             return Err(TailnetError::NoLoginPending(status.backend_state));
@@ -80,7 +84,7 @@ impl Node {
         Ok(status.auth_url)
     }
 
-    /// Starts the node when `tailscale.enabled` is set and waits until it is
+    /// Starts the node when `tailscale.enabled` is `true` and waits until it is
     /// logged in, holds a certificate, and forwards `tailscale.https_port` to
     /// piqueld. An unset `auth.public_url` becomes the node's HTTPS origin.
     ///
@@ -91,7 +95,7 @@ impl Node {
     /// Returns state directory, tailscaled, login, certificate, or forwarding
     /// errors.
     pub async fn join(config: &mut DaemonConfig) -> Result<Option<Self>, TailnetError> {
-        if !config.tailscale.enabled {
+        if config.tailscale.enabled != Some(true) {
             return Ok(None);
         }
         let status = watch::Sender::new(TailnetStatus::default());

@@ -3932,8 +3932,9 @@ export interface paths {
          *     logs it in while it waits for one (`settings:manage` only), and its
          *     address once it runs.
          * @description Needs `system:read` or `settings:manage`. `source` is `configured` while
-         *     the configuration file's `[tailscale]` sets the node, which then can't be
-         *     connected or disconnected here.
+         *     the configuration file's `[tailscale]` sets the node or turns it off. It
+         *     then can't be connected here, and only a saved node that is off can be
+         *     disconnected.
          */
         get: operations["tailnet"];
         /**
@@ -3941,16 +3942,17 @@ export interface paths {
          * @description The node starts in the background: poll `GET /api/v1/system/tailnet`
          *     for the URL that logs it in, then for its address. Connecting again
          *     retries a node that failed. Fails with 409 `integration_pinned` while
-         *     the configuration file sets `[tailscale]`, or 409 `tailscale_missing`
+         *     the configuration file sets the node or turns it off, or 409 `tailscale_missing`
          *     if piqueld can't run `tailscale` or `tailscaled` from its `PATH`.
          */
         put: operations["connectTailnet"];
         post?: never;
         /**
-         * Disconnects piqueld's tailnet node and stops it.
+         * Disconnects piqueld's tailnet node and stops it, or forgets a saved node
+         *     the configuration file turns off.
          * @description Its login stays in the data directory, so connecting it again needs no
          *     new login. Fails with 404 when it isn't connected, and 409
-         *     `integration_pinned` while the configuration file sets `[tailscale]`.
+         *     `integration_pinned` while the configuration file sets the node.
          */
         delete: operations["disconnectTailnet"];
         options?: never;
@@ -4026,9 +4028,9 @@ export interface paths {
         put: operations["connectTailscale"];
         post?: never;
         /**
-         * Disconnects Tailscale: stops the dashboard node the API connected and
-         *     removes the stored OAuth client. Existing Tailscale Services stay in
-         *     Tailscale.
+         * Disconnects Tailscale: stops the dashboard node the API connected, or
+         *     forgets a saved one the configuration file turns off, and removes the
+         *     stored OAuth client. Existing Tailscale Services stay in Tailscale.
          * @description Fails, changing nothing, with 409 `setting_unavailable` while the
          *     dashboard is in use at the node's address, and 404 when nothing is
          *     connected.
@@ -4109,6 +4111,7 @@ export interface paths {
         };
         /**
          * Gets the public route mode and connector status without credentials.
+         *     `off` tells that the configuration file turns every connector off.
          *     Needs `system:read` or `settings:manage`.
          */
         get: operations["tunnelState"];
@@ -4118,7 +4121,8 @@ export interface paths {
          *     Removing a connector requires a stopped gateway or an explicit switch to ports.
          *     While the configuration file sets the tunnel, only `forget` is allowed, for
          *     the stored connector it overrides; other changes fail with 409
-         *     `integration_pinned`.
+         *     `integration_pinned`. While the file turns connectors off, `create`,
+         *     `import` and `connect` fail the same way.
          */
         post: operations["changeTunnel"];
         delete?: never;
@@ -8320,7 +8324,8 @@ export interface components {
                 public_url_matches: boolean;
                 /**
                  * @description Who sets the node: nobody, the API, or the configuration file's
-                 *     `[tailscale]`, which the API can't change.
+                 *     `[tailscale]`, which the API can't change. A node the file sets that
+                 *     isn't enabled is turned off by its `enabled = false`.
                  */
                 source?: components["schemas"]["SettingSource"];
                 /**
@@ -8474,6 +8479,12 @@ export interface components {
             data: {
                 /** @description How public routes arrive now. */
                 mode: components["schemas"]["PublicTraffic"];
+                /**
+                 * @description Whether the configuration file turns every tunnel off, with
+                 *     `[ingress.tunnel] enabled = false`. A saved one stays saved. While it is
+                 *     selected, public routes aren't served and the host's ports stay closed.
+                 */
+                off?: boolean;
                 overridden?: components["schemas"]["TunnelStatus"] | (null);
                 /**
                  * @description Whether public traffic, `ingress.public`, is on, and whether the
@@ -12634,7 +12645,8 @@ export interface components {
             public_url_matches: boolean;
             /**
              * @description Who sets the node: nobody, the API, or the configuration file's
-             *     `[tailscale]`, which the API can't change.
+             *     `[tailscale]`, which the API can't change. A node the file sets that
+             *     isn't enabled is turned off by its `enabled = false`.
              */
             source?: components["schemas"]["SettingSource"];
             /**
@@ -13068,6 +13080,12 @@ export interface components {
         TunnelState: {
             /** @description How public routes arrive now. */
             mode: components["schemas"]["PublicTraffic"];
+            /**
+             * @description Whether the configuration file turns every tunnel off, with
+             *     `[ingress.tunnel] enabled = false`. A saved one stays saved. While it is
+             *     selected, public routes aren't served and the host's ports stay closed.
+             */
+            off?: boolean;
             overridden?: components["schemas"]["TunnelStatus"] | (null);
             /**
              * @description Whether public traffic, `ingress.public`, is on, and whether the

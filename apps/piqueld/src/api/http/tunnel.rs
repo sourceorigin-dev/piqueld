@@ -11,6 +11,7 @@ use piqueld_core::{
 };
 
 /// Gets the public route mode and connector status without credentials.
+/// `off` tells that the configuration file turns every connector off.
 /// Needs `system:read` or `settings:manage`.
 #[utoipa::path(get,path="/api/v1/system/tunnel",operation_id="tunnelState",responses((status=200,body=Envelope<TunnelState>),ApiErrors<403,503>))]
 pub(super) async fn status(
@@ -48,7 +49,8 @@ pub(super) async fn setup_accounts(
 /// Removing a connector requires a stopped gateway or an explicit switch to ports.
 /// While the configuration file sets the tunnel, only `forget` is allowed, for
 /// the stored connector it overrides; other changes fail with 409
-/// `integration_pinned`.
+/// `integration_pinned`. While the file turns connectors off, `create`,
+/// `import` and `connect` fail the same way.
 #[utoipa::path(post,path="/api/v1/system/tunnel",operation_id="changeTunnel",request_body=TunnelChange,responses((status=200,body=Envelope<TunnelState>),ApiErrors<400,409,415,422,503>))]
 pub(super) async fn change(
     State(state): State<ApiState>,

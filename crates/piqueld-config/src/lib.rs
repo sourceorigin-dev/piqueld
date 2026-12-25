@@ -367,7 +367,7 @@ impl DaemonConfig {
         self.ingress.validate(&self.settings)?;
         self.check_mcp_hostname()?;
         ConfigError::require(
-            !self.tailscale.enabled
+            self.tailscale.enabled != Some(true)
                 || !self
                     .tailscale
                     .hostname
@@ -482,7 +482,7 @@ pub struct AuthConfig {
     /// `http://dev.localhost`, for development. When unset, it is
     /// `https://` followed by `ingress.private.dashboard_hostname` if that is
     /// set, otherwise the tailnet node's HTTPS URL if `tailscale.enabled` is
-    /// set, otherwise the address chosen during onboarding, otherwise
+    /// `true`, otherwise the address chosen during onboarding, otherwise
     /// `http://localhost:` followed by `server.port`.
     pub public_url: Option<String>,
 }
@@ -553,8 +553,11 @@ pub struct TailscaleConfig {
     /// Join the tailnet as a node and serve the website on its `https_port`.
     /// piqueld starts its own `tailscaled` and runs the `tailscale` CLI to
     /// log the node in and change its Serve configuration, so both must be
-    /// on `PATH`.
-    pub enabled: bool,
+    /// on `PATH`. `false` turns the node off: none connects, and one saved in
+    /// Settings or with `piquelctl tailnet connect` stays saved but stopped.
+    /// Omit it to manage the node there. With `false`, piqueld refuses to
+    /// start while nothing but the node serves the dashboard.
+    pub enabled: Option<bool>,
     /// The node's name, a single DNS label, which becomes
     /// `<hostname>.<tailnet>.ts.net`.
     pub hostname: String,
@@ -572,7 +575,7 @@ pub struct TailscaleConfig {
 impl Default for TailscaleConfig {
     fn default() -> Self {
         Self {
-            enabled: false,
+            enabled: None,
             hostname: "piqueld".into(),
             auth_key_file: None,
             https_port: const { NonZeroU16::new(443).expect("443 is not zero") },
@@ -581,6 +584,13 @@ impl Default for TailscaleConfig {
 }
 
 impl TailscaleConfig {
+    /// Whether the configuration file turns the node off, rather than
+    /// leaving it to Settings.
+    #[must_use]
+    pub fn is_off(&self) -> bool {
+        self.enabled == Some(false)
+    }
+
     /// Checks the node name.
     fn validate(&self) -> Result<(), ConfigError> {
         dns_label("tailscale.hostname", &self.hostname)

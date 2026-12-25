@@ -24,6 +24,11 @@ pub struct TunnelState {
     /// unused and can only be forgotten.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overridden: Option<TunnelStatus>,
+    /// Whether the configuration file turns every tunnel off, with
+    /// `[ingress.tunnel] enabled = false`. A saved one stays saved. While it is
+    /// selected, public routes aren't served and the host's ports stay closed.
+    #[serde(default)]
+    pub off: bool,
 }
 
 /// Where the connector gets its credentials.
@@ -93,4 +98,16 @@ pub enum TunnelChange {
         /// The tunnel ID confirmed for deletion.
         id: String,
     },
+}
+
+impl TunnelChange {
+    /// Whether it puts a tunnel in use, which the configuration file's
+    /// `[ingress.tunnel] enabled = false` refuses.
+    #[must_use]
+    pub const fn starts_tunnel(&self) -> bool {
+        matches!(
+            self,
+            Self::Create { .. } | Self::Import { .. } | Self::Connect { .. }
+        )
+    }
 }

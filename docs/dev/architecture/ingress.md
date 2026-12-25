@@ -321,14 +321,18 @@ tunnel mode, so a missing secret cannot publish host ports.
 
 At startup a configured credentials file takes precedence over stored
 credentials. The file pins the connector until the operator removes that
-override. The credentials file is read at startup only when `enabled = true`. It must be
+override. `enabled = false` (`TunnelConfig::Off`) keeps a selected tunnel
+selected without its connector, as lost credentials do, so the ports stay
+closed. The credentials file is read at startup only when `enabled = true`. It must be
 JSON with `AccountTag` and `TunnelSecret` present and `TunnelID` a UUID.
 piqueld writes it, mode 0600, to `<data_dir>/ingress/tunnel/credentials.json`
 beside the generated `config.json`, both mounted read-only at
 `/etc/cloudflared`. While the gateway runs but `cloudflared` isn't meant
-to, because public traffic is off or arrives on the host's ports, the
-credentials copy is deleted at the start of the gateway pass, even when
-Docker fails, and the connector container once that pass has converged.
+to, the credentials copy is deleted at the start of the gateway pass, even
+when Docker fails. When public traffic is off, or the selected tunnel is off
+or lost its credentials, the connector container goes then too, so a failing
+gateway can't keep it running. When public traffic arrives on the host's
+ports, the container goes once that pass has converged.
 With public and private traffic both off, the pass stops the gateway and
 `cloudflared` first, then deletes the copy whether or not that stop
 succeeded.

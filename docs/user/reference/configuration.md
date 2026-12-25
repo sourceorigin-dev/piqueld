@@ -588,6 +588,41 @@ A node connected this way differs from `[tailscale]` in a few ways:
 While `[tailscale] enabled = true`, piqueld uses that node, and
 refuses to connect or disconnect one with 409 `integration_pinned`.
 
+### Turning the node off
+
+`enabled = false` isn't the same as leaving it out. It turns the node off,
+even one connected in Settings, and refuses to connect one with 409
+`integration_pinned`. The saved name and login stay, so removing the line and
+restarting brings the node back, unless you forget the node with
+**Disconnect** in Settings or `piquelctl tailnet disconnect`.
+
+Once a node is saved or has run here, piqueld refuses to start with
+`enabled = false` if nothing else serves the dashboard, and names its address:
+
+- The address is a `ts.net` one, unless your
+  [own reverse proxy](../getting-started/install.md#your-own-reverse-proxy)
+  serves it. List its hostname in `server.allowed_hosts`, even if the proxy
+  changes the `Host` header, or piqueld can't tell that it serves the
+  dashboard.
+- No address is set, or a localhost one, and `server.listen_mode` is `off`.
+
+If the node is saved in Settings, remove the line, [move the
+dashboard](../networking/moving-the-dashboard.md), sign in at the new address
+as an administrator, then add it again. If only the file sets the node, set
+`server.listen_mode = "localhost"` along with `enabled = false`, or
+`ingress.private.dashboard_hostname` with `private = true` under
+`[settings.ingress]`. Remove an `auth.public_url` that names the node's
+address. An address chosen during onboarding, before the first account exists,
+is forgotten instead.
+
+With the localhost listener on and no address set, piqueld starts and serves
+the dashboard at localhost only, where passkeys for the node's address don't
+work.
+
+Check this line when you update piqueld from a version that read `false` as
+left out. If the file says `false` and you connected the node in Settings,
+remove the line before you update.
+
 ## Authentication origin
 
 `auth.public_url` is the canonical HTTPS website origin. It defaults to
@@ -778,7 +813,22 @@ credentials_file = "cloudflared-tunnel.json"   # from `cloudflared tunnel create
 The file is read once at startup. It pins how public traffic arrives, not
 whether it is on, which `ingress.public` decides, and overrides any selection
 saved in **Settings → Connections**. Remove the
-override and restart to restore that selection. Each public hostname needs a
+override and restart to restore that selection.
+
+`enabled = false` isn't the same as leaving it out. It turns every tunnel off,
+and refuses to create, import or connect one with 409 `integration_pinned`. A
+tunnel saved in Settings stays saved. If it is the selected one, public routes
+aren't served and ports 80 and 443 stay closed until you run
+`piquelctl tunnel ports <id>`, so turning a tunnel off never opens the ports by
+itself. A tunnel only the file describes isn't saved: changing its `true` to
+`false`, or removing it, serves public routes on the ports after a restart. Turn
+off `ingress.public` first to keep them closed.
+
+Check this line when you update piqueld from a version that read `false` as
+left out. If the file says `false` and you connected the tunnel in Settings,
+remove the line before you update.
+
+With a tunnel, each public hostname needs a
 proxied CNAME to
 `<tunnel-id>.cfargotunnel.com`, and Cloudflare sees public traffic in plaintext.
 See [Cloudflare Tunnel](../networking/cloudflare.md#serve-public-routes-through-a-cloudflare-tunnel).

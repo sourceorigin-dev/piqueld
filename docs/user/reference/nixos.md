@@ -207,6 +207,14 @@ services.piqueld.settings.tailscale = {
 `settings.auth.public_url` defaults to the node's HTTPS URL. See
 [the tailnet node](configuration.md#tailnet-node) for details.
 
+`settings.tailscale.enabled` and `settings.ingress.tunnel.enabled` default to
+`null`, which leaves the node and the tunnel to Settings and `piquelctl`.
+`true` sets them from your configuration, and `false` turns them off, even
+ones connected in Settings, which stay saved. See
+[turning the node off](configuration.md#turning-the-node-off) and
+[keeping tunnels off](../networking/cloudflare.md#keep-tunnels-off-from-the-configuration-file)
+before you set `false`.
+
 `settings` declares typed options for `server.listen_mode`, `server.port`,
 `server.allowed_hosts`, `auth.public_url`, `tailscale.enabled`,
 `tailscale.hostname`, `tailscale.auth_key_file`, `tailscale.https_port`,

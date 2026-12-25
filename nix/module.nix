@@ -251,12 +251,12 @@ in
             auth.public_url = lib.mkOption {
               type = lib.types.nullOr lib.types.str;
               default = null;
-              description = "Canonical HTTPS website origin for passkeys; HTTP localhost is allowed for development. Defaults to https://<ingress.private.dashboard_hostname> when one is set, then to the tailnet node's HTTPS URL when tailscale.enabled is set, then to the address chosen during onboarding, otherwise http://localhost:<server.port>.";
+              description = "Canonical HTTPS website origin for passkeys; HTTP localhost is allowed for development. Defaults to https://<ingress.private.dashboard_hostname> when one is set, then to the tailnet node's HTTPS URL when tailscale.enabled is true, then to the address chosen during onboarding, otherwise http://localhost:<server.port>.";
             };
             tailscale.enabled = lib.mkOption {
-              type = lib.types.bool;
-              default = false;
-              description = "Join the tailnet as a dedicated node and serve the website over HTTPS on its https_port, with a tailnet-issued certificate. Requires HTTPS certificates to be enabled for the tailnet.";
+              type = lib.types.nullOr lib.types.bool;
+              default = null;
+              description = "Join the tailnet as a dedicated node and serve the website over HTTPS on its https_port, with a tailnet-issued certificate. Requires HTTPS certificates to be enabled for the tailnet. false turns the node off, and keeps one saved in the dashboard or with `piquelctl tailnet connect` stopped; piqueld refuses to start while nothing but the node serves the dashboard. Leave null to manage the node there.";
             };
             tailscale.hostname = lib.mkOption {
               type = nodeName;
@@ -350,9 +350,9 @@ in
               description = "Tailscale ACL tag for Services piqueld creates and for the one-use key that registers the apps node. Omit to manage login yourself.";
             };
             ingress.tunnel.enabled = lib.mkOption {
-              type = lib.types.bool;
-              default = false;
-              description = "Serve public routes through a locally managed Cloudflare Tunnel instead of ports 80/443, which are then closed. Each public hostname needs a proxied CNAME to <tunnel-id>.cfargotunnel.com. Restart piqueld to apply.";
+              type = lib.types.nullOr lib.types.bool;
+              default = null;
+              description = "Serve public routes through a locally managed Cloudflare Tunnel instead of ports 80/443, which are then closed. Each public hostname needs a proxied CNAME to <tunnel-id>.cfargotunnel.com. false turns the tunnel off: one saved in the dashboard or with `piquelctl tunnel` stays saved, and while it is selected, public routes aren't served and the ports stay closed. Leave null to manage the tunnel there. Restart piqueld to apply.";
             };
             ingress.tunnel.credentials_file = credentialFile "Host file with the tunnel's credentials, from `cloudflared tunnel create`" " Required while the tunnel is enabled.";
             ingress.webhook_hostname = lib.mkOption {
@@ -633,7 +633,7 @@ in
         message = "services.piqueld.settings.build needs both builder and repository, or neither";
       }
       {
-        assertion = tunnel.enabled -> tunnel.credentials_file != null;
+        assertion = tunnel.enabled == true -> tunnel.credentials_file != null;
         message = "services.piqueld.settings.ingress.tunnel.credentials_file is required while the tunnel is enabled";
       }
       {

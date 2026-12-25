@@ -31,7 +31,7 @@
       "properties": {
         "public_url": {
           "default": null,
-          "description": "The website's canonical origin, such as `https://piqueld.example.com`.\nPasskeys only work on this origin, and API mutations and WebSocket\nupgrades that send an `Origin` header must match it. It must be HTTPS,\nexcept `http://localhost` or a subdomain of it, such as\n`http://dev.localhost`, for development. When unset, it is\n`https://` followed by `ingress.private.dashboard_hostname` if that is\nset, otherwise the tailnet node's HTTPS URL if `tailscale.enabled` is\nset, otherwise the address chosen during onboarding, otherwise\n`http://localhost:` followed by `server.port`.",
+          "description": "The website's canonical origin, such as `https://piqueld.example.com`.\nPasskeys only work on this origin, and API mutations and WebSocket\nupgrades that send an `Origin` header must match it. It must be HTTPS,\nexcept `http://localhost` or a subdomain of it, such as\n`http://dev.localhost`, for development. When unset, it is\n`https://` followed by `ingress.private.dashboard_hostname` if that is\nset, otherwise the tailnet node's HTTPS URL if `tailscale.enabled` is\n`true`, otherwise the address chosen during onboarding, otherwise\n`http://localhost:` followed by `server.port`.",
           "type": [
             "string",
             "null"
@@ -1021,9 +1021,12 @@
           ]
         },
         "enabled": {
-          "default": false,
-          "description": "Join the tailnet as a node and serve the website on its `https_port`.\npiqueld starts its own `tailscaled` and runs the `tailscale` CLI to\nlog the node in and change its Serve configuration, so both must be\non `PATH`.",
-          "type": "boolean"
+          "default": null,
+          "description": "Join the tailnet as a node and serve the website on its `https_port`.\npiqueld starts its own `tailscaled` and runs the `tailscale` CLI to\nlog the node in and change its Serve configuration, so both must be\non `PATH`. `false` turns the node off: none connects, and one saved in\nSettings or with `piquelctl tailnet connect` stays saved but stopped.\nOmit it to manage the node there. With `false`, piqueld refuses to\nstart while nothing but the node serves the dashboard.",
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "hostname": {
           "default": "piqueld",
@@ -1105,9 +1108,12 @@
           ]
         },
         "enabled": {
-          "default": false,
-          "description": "Serve public routes through the tunnel. Requires `credentials_file`.",
-          "type": "boolean"
+          "default": null,
+          "description": "Serve public routes through the tunnel. Requires `credentials_file`.\n`false` turns every tunnel off. One saved in Settings or with\n`piquelctl tunnel` stays saved, and while it is selected, public routes\naren't served and ports 80 and 443 stay closed until you switch to them.\nOmit it to manage the tunnel there.",
+          "type": [
+            "boolean",
+            "null"
+          ]
         }
       },
       "type": "object"

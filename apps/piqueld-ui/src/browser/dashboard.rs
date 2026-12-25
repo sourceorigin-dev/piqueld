@@ -19,7 +19,7 @@ use piqueld_client::{
     observability::Bytes,
     system::{
         CertificateStatus, DependencyStatus, DnsProviderStatus, ImageStatus, PublicIngressStatus,
-        ReadinessStatus, RegistryImageStatus, TelemetryStatus,
+        ReadinessStatus, RegistryImageStatus, TailnetStatus, TelemetryStatus,
     },
 };
 
@@ -389,14 +389,7 @@ pub(super) fn ReadinessPanel() -> impl IntoView {
                         signals
                             .system
                             .get()
-                            .filter(|system| system.tailscale.enabled)
-                            .map(|system| {
-                                health_row(
-                                    "Tailnet node",
-                                    system.tailscale.healthy,
-                                    system.tailscale.message,
-                                )
-                            })
+                            .and_then(|system| tailnet_row(system.tailscale))
                     }} {move || signals.readiness.get().map(|status| readiness_rows(&status))}
                     {move || {
                         signals
@@ -860,6 +853,17 @@ fn dependency_row(name: &'static str, status: &DependencyStatus) -> AnyView {
         DependencyStatus::Failed { message } => {
             status_row(name, Tone::Bad, "Failed", message.clone(), None)
         }
+    }
+}
+
+/// Row for the dashboard's tailnet node, while one is connected or the
+/// configuration file turns it off.
+fn tailnet_row(node: TailnetStatus) -> Option<AnyView> {
+    const NAME: &str = "Tailnet node";
+    if node.turned_off() {
+        Some(status_row(NAME, Tone::Neutral, "Off", node.message, None))
+    } else {
+        (node.enabled).then(|| health_row(NAME, node.healthy, node.message))
     }
 }
 

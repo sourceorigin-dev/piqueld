@@ -832,7 +832,7 @@ impl From<ApplicationError> for ApiError {
             E::DashboardInUse(why) | E::TunnelConflict(why) => {
                 conflict(ApiErrorCode::SettingUnavailable, why.into())
             }
-            error @ E::IntegrationPinned(_) => {
+            error @ (E::IntegrationPinned(_) | E::IntegrationOff { .. }) => {
                 conflict(ApiErrorCode::IntegrationPinned, error.to_string())
             }
             E::HostnameConflict(error) => {

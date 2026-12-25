@@ -9475,7 +9475,7 @@
                         "$ref": "#/components/schemas/TailnetHostname"
                       }
                     ],
-                    "description": "The name the API connected the node as, which a rename or a retry\nstarts from; `None` without one, or when the configuration file sets\nthe node."
+                    "description": "The name the API connected the node as, which a rename or a retry\nstarts from. It stays while the configuration file turns the node\noff. `None` without one, or when the file sets the node."
                   },
                   {
                     "enum": [
@@ -9520,7 +9520,7 @@
               },
               "source": {
                 "$ref": "#/components/schemas/SettingSource",
-                "description": "Who sets the node: nobody, the API, or the configuration file's\n`[tailscale]`, which the API can't change."
+                "description": "Who sets the node: nobody, the API, or the configuration file's\n`[tailscale]`, which the API can't change. A node the file sets that\nisn't enabled is turned off by its `enabled = false`."
               },
               "state": {
                 "description": "Tailscale backend state, such as `Running` or `NeedsLogin`, or\n`Failed` when piqueld couldn't start the node.",
@@ -9783,6 +9783,10 @@
               "mode": {
                 "$ref": "#/components/schemas/PublicTraffic",
                 "description": "How public routes arrive now."
+              },
+              "off": {
+                "description": "Whether the configuration file turns every tunnel off, with\n`[ingress.tunnel] enabled = false`. A saved one stays saved. While it is\nselected, public routes aren't served and the host's ports stay closed.",
+                "type": "boolean"
               },
               "overridden": {
                 "oneOf": [
@@ -19188,7 +19192,7 @@
                     "$ref": "#/components/schemas/TailnetHostname"
                   }
                 ],
-                "description": "The name the API connected the node as, which a rename or a retry\nstarts from; `None` without one, or when the configuration file sets\nthe node."
+                "description": "The name the API connected the node as, which a rename or a retry\nstarts from. It stays while the configuration file turns the node\noff. `None` without one, or when the file sets the node."
               },
               {
                 "enum": [
@@ -19233,7 +19237,7 @@
           },
           "source": {
             "$ref": "#/components/schemas/SettingSource",
-            "description": "Who sets the node: nobody, the API, or the configuration file's\n`[tailscale]`, which the API can't change."
+            "description": "Who sets the node: nobody, the API, or the configuration file's\n`[tailscale]`, which the API can't change. A node the file sets that\nisn't enabled is turned off by its `enabled = false`."
           },
           "state": {
             "description": "Tailscale backend state, such as `Running` or `NeedsLogin`, or\n`Failed` when piqueld couldn't start the node.",
@@ -20161,6 +20165,10 @@
           "mode": {
             "$ref": "#/components/schemas/PublicTraffic",
             "description": "How public routes arrive now."
+          },
+          "off": {
+            "description": "Whether the configuration file turns every tunnel off, with\n`[ingress.tunnel] enabled = false`. A saved one stays saved. While it is\nselected, public routes aren't served and the host's ports stay closed.",
+            "type": "boolean"
           },
           "overridden": {
             "oneOf": [
@@ -44706,7 +44714,7 @@
     },
     "/api/v1/system/tailnet": {
       "delete": {
-        "description": "Its login stays in the data directory, so connecting it again needs no\nnew login. Fails with 404 when it isn't connected, and 409\n`integration_pinned` while the configuration file sets `[tailscale]`.",
+        "description": "Its login stays in the data directory, so connecting it again needs no\nnew login. Fails with 404 when it isn't connected, and 409\n`integration_pinned` while the configuration file sets the node.",
         "operationId": "disconnectTailnet",
         "responses": {
           "200": {
@@ -44760,11 +44768,11 @@
             "description": "Structured, sanitized error"
           }
         },
-        "summary": "Disconnects piqueld's tailnet node and stops it.",
+        "summary": "Disconnects piqueld's tailnet node and stops it, or forgets a saved node\nthe configuration file turns off.",
         "x-piqueld-access": "settings:manage"
       },
       "get": {
-        "description": "Needs `system:read` or `settings:manage`. `source` is `configured` while\nthe configuration file's `[tailscale]` sets the node, which then can't be\nconnected or disconnected here.",
+        "description": "Needs `system:read` or `settings:manage`. `source` is `configured` while\nthe configuration file's `[tailscale]` sets the node or turns it off. It\nthen can't be connected here, and only a saved node that is off can be\ndisconnected.",
         "operationId": "tailnet",
         "responses": {
           "200": {
@@ -44802,7 +44810,7 @@
         "x-piqueld-access": "authenticated"
       },
       "put": {
-        "description": "The node starts in the background: poll `GET /api/v1/system/tailnet`\nfor the URL that logs it in, then for its address. Connecting again\nretries a node that failed. Fails with 409 `integration_pinned` while\nthe configuration file sets `[tailscale]`, or 409 `tailscale_missing`\nif piqueld can't run `tailscale` or `tailscaled` from its `PATH`.",
+        "description": "The node starts in the background: poll `GET /api/v1/system/tailnet`\nfor the URL that logs it in, then for its address. Connecting again\nretries a node that failed. Fails with 409 `integration_pinned` while\nthe configuration file sets the node or turns it off, or 409 `tailscale_missing`\nif piqueld can't run `tailscale` or `tailscaled` from its `PATH`.",
         "operationId": "connectTailnet",
         "requestBody": {
           "content": {
@@ -45132,7 +45140,7 @@
             "description": "Structured, sanitized error"
           }
         },
-        "summary": "Disconnects Tailscale: stops the dashboard node the API connected and\nremoves the stored OAuth client. Existing Tailscale Services stay in\nTailscale.",
+        "summary": "Disconnects Tailscale: stops the dashboard node the API connected, or\nforgets a saved one the configuration file turns off, and removes the\nstored OAuth client. Existing Tailscale Services stay in Tailscale.",
         "x-piqueld-access": "settings:manage"
       },
       "get": {
@@ -45573,7 +45581,7 @@
             "description": "Structured, sanitized error"
           }
         },
-        "summary": "Gets the public route mode and connector status without credentials.\nNeeds `system:read` or `settings:manage`.",
+        "summary": "Gets the public route mode and connector status without credentials.\n`off` tells that the configuration file turns every connector off.\nNeeds `system:read` or `settings:manage`.",
         "x-piqueld-access": "authenticated"
       },
       "post": {
@@ -45670,7 +45678,7 @@
             "description": "Structured, sanitized error"
           }
         },
-        "summary": "Creates, imports, selects or removes the public connector.\nRemoving a connector requires a stopped gateway or an explicit switch to ports.\nWhile the configuration file sets the tunnel, only `forget` is allowed, for\nthe stored connector it overrides; other changes fail with 409\n`integration_pinned`.",
+        "summary": "Creates, imports, selects or removes the public connector.\nRemoving a connector requires a stopped gateway or an explicit switch to ports.\nWhile the configuration file sets the tunnel, only `forget` is allowed, for\nthe stored connector it overrides; other changes fail with 409\n`integration_pinned`. While the file turns connectors off, `create`,\n`import` and `connect` fail the same way.",
         "x-piqueld-access": "settings:manage"
       }
     },

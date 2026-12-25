@@ -18,8 +18,30 @@ use tokio_util::sync::CancellationToken;
 pub struct TailnetControl {
     /// The node's latest status.
     status: watch::Receiver<TailnetStatus>,
-    /// Connects and disconnects the node; `None` while `[tailscale]` pins it.
-    connection: Option<Connection>,
+    /// Who decides whether the node runs.
+    mode: Mode,
+}
+
+/// Who decides whether the node runs.
+#[derive(Clone)]
+enum Mode {
+    /// `[tailscale] enabled = true`: the configuration file's node runs.
+    Pinned,
+    /// `[tailscale] enabled = false`: no node runs. Reports the saved one.
+    Off(watch::Sender<TailnetStatus>),
+    /// The file sets neither: the API connects and disconnects the node.
+    Connectable(Connection),
+}
+
+impl Mode {
+    /// Connects and disconnects the node, unless the configuration file
+    /// decides.
+    const fn connection(&self) -> Option<&Connection> {
+        match self {
+            Self::Connectable(connection) => Some(connection),
+            Self::Pinned | Self::Off(_) => None,
+        }
+    }
 }
 
 /// Where the API asks for the node it wants.
@@ -77,13 +99,28 @@ impl StatusSlot {
 }
 
 impl TailnetControl {
+    /// How to turn the node back on.
+    pub(crate) const TURN_ON: &str = "Remove tailscale.enabled = false from the configuration file and restart piqueld to manage the node in Settings.";
+
     /// A node the configuration file's `[tailscale]` sets, reporting on
     /// `status`.
     #[must_use]
     pub fn pinned(status: watch::Receiver<TailnetStatus>) -> Self {
         Self {
             status,
-            connection: None,
+            mode: Mode::Pinned,
+        }
+    }
+
+    /// No node: the configuration file's `[tailscale] enabled = false` turns
+    /// it off, and keeps the API from connecting one. [`Self::connect`] only
+    /// names the saved node in its status.
+    #[must_use]
+    pub fn off() -> Self {
+        let (saved, status) = watch::channel(Self::turned_off(None));
+        Self {
+            status,
+            mode: Mode::Off(saved),
         }
     }
 
@@ -97,7 +134,7 @@ impl TailnetControl {
         let enrollment = EnrollmentSlot::default();
         let control = Self {
             status: status_rx,
-            connection: Some(Connection {
+            mode: Mode::Connectable(Connection {
                 desired,
                 status: status.clone(),
                 programs,
@@ -117,20 +154,19 @@ impl TailnetControl {
     /// The node's latest status.
     #[must_use]
     pub fn status(&self) -> TailnetStatus {
-        let request = self
-            .connection
-            .as_ref()
-            .and_then(|connection| connection.desired.borrow().1.clone());
-        let source = match (&self.connection, &request) {
+        let connection = self.mode.connection();
+        let request = connection.and_then(|connection| connection.desired.borrow().1.clone());
+        let source = match (connection, &request) {
             (None, _) => SettingSource::Configured,
             (Some(_), Some(_)) => SettingSource::Changed,
             (Some(_), None) => SettingSource::Default,
         };
+        let status = self.status.borrow().clone();
         TailnetStatus {
             source,
-            hostname: request.map(|request| request.hostname),
+            hostname: request.map_or(status.hostname, |request| Some(request.hostname)),
             missing_program: self.missing_program(),
-            ..self.status.borrow().clone()
+            ..status
         }
     }
 
@@ -139,19 +175,23 @@ impl TailnetControl {
     /// the node.
     #[must_use]
     pub fn missing_program(&self) -> Option<TailscaleProgram> {
-        self.connection
-            .as_ref()
+        self.mode
+            .connection()
             .and_then(|connection| connection.programs.missing())
     }
 
     /// Whether the daemon can tell who a connection through the node came
-    /// from: a pinned node always can, and a node the API connects while it
-    /// runs and forwards HTTPS.
+    /// from: a pinned node always can, a node the API connects while it runs
+    /// and forwards HTTPS, and one turned off never.
     #[must_use]
     pub fn identifies_peers(&self) -> bool {
-        self.connection.is_none() || {
-            let status = self.status.borrow();
-            status.enabled && status.state == BackendState::Running && status.url.is_some()
+        match self.mode {
+            Mode::Pinned => true,
+            Mode::Off(_) => false,
+            Mode::Connectable(_) => {
+                let status = self.status.borrow();
+                status.enabled && status.state == BackendState::Running && status.url.is_some()
+            }
         }
     }
 
@@ -160,7 +200,7 @@ impl TailnetControl {
     /// dedicated node still starting or waiting for a login starts again to
     /// log in through a new `enrollment`, unless it has served before.
     pub fn enroll_with(&self, enrollment: Option<Enrollment>) {
-        let Some(connection) = &self.connection else {
+        let Some(connection) = self.mode.connection() else {
             return;
         };
         let enrolls = enrollment.is_some();
@@ -183,19 +223,30 @@ impl TailnetControl {
         }
     }
 
-    /// Whether the configuration file pins the node.
+    /// Whether the configuration file pins the node, on or off.
     #[must_use]
-    pub fn is_pinned(&self) -> bool {
-        self.connection.is_none()
+    pub const fn is_pinned(&self) -> bool {
+        self.mode.connection().is_none()
+    }
+
+    /// Whether the configuration file turns the node off.
+    #[must_use]
+    pub const fn is_off(&self) -> bool {
+        matches!(self.mode, Mode::Off(_))
     }
 
     /// Connects the node using `request`, or disconnects it with `None`. The
     /// node starts, renames or stops in the background; a pinned node is
-    /// left alone. Repeating the same connection while the node is already running
+    /// left alone, and one turned off stays off. Repeating the same connection while the node is already running
     /// or connecting leaves it alone; connecting again retries a failed node.
     pub fn connect(&self, request: Option<TailnetNodeRequest>) {
-        let Some(connection) = &self.connection else {
-            return;
+        let connection = match &self.mode {
+            Mode::Pinned => return,
+            Mode::Off(saved) => {
+                saved.send_replace(Self::turned_off(request));
+                return;
+            }
+            Mode::Connectable(connection) => connection,
         };
         if connection.desired.borrow().1 == request
             && (request.is_none() || self.status.borrow().state != BackendState::Failed)
@@ -218,6 +269,17 @@ impl TailnetControl {
                 ..TailnetStatus::default()
             },
             None => Self::disconnected(),
+        }
+    }
+
+    /// The status of a node the configuration file turns off, with the
+    /// `saved` one.
+    fn turned_off(saved: Option<TailnetNodeRequest>) -> TailnetStatus {
+        let kept = (saved.as_ref()).map_or_default(|saved| format!(", and {saved} stays saved"));
+        TailnetStatus {
+            hostname: saved.map(|saved| saved.hostname),
+            message: format!("The configuration file turns the dashboard node off{kept}"),
+            ..Self::disconnected()
         }
     }
 

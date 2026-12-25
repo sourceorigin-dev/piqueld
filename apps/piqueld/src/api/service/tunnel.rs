@@ -1,8 +1,8 @@
 //! Cloudflare Tunnel ownership, public transport selection and recovery.
 use super::{ApplicationError, ApplicationService, Author, setup::PUBLIC};
-use crate::ingress::Ingress;
+use crate::ingress::{Ingress, NotRunning, Selected};
 use piqueld_config::{
-    TunnelCredentials,
+    TunnelConfig, TunnelCredentials,
     dns::provider::{Cloudflare, DnsProvider},
 };
 use piqueld_core::access::GlobalPermission;
@@ -15,19 +15,30 @@ use piqueld_store::{
     tunnel::{StoredTunnel, TunnelWrite},
 };
 
+/// Why a connector that key recovery removed can't be replaced yet.
+const MISSING_AND_OFF: &str = "Key recovery removed the credentials, and the configuration file turns the tunnel off. Remove ingress.tunnel.enabled = false and restart piqueld before replacing the tunnel.";
 /// Why the stored connector beneath a file pin isn't in use.
 const OVERRIDDEN: &str = "Unused while the configuration file sets a tunnel.";
 
 impl ApplicationService {
-    /// The file pin, if any, always wins over a stored connector.
-    pub(super) fn pinned_tunnel(&self) -> Option<&TunnelCredentials> {
+    /// Refuses using a tunnel while the configuration file turns it off.
+    pub(super) const TUNNEL_OFF: ApplicationError = ApplicationError::IntegrationOff {
+        integration: "the Cloudflare Tunnel",
+        setting: "ingress.tunnel.enabled",
+    };
+
+    /// The configuration file's `[ingress.tunnel]`, which wins over a stored
+    /// connector when it sets one or turns the tunnel off.
+    pub(super) fn tunnel_config(&self) -> &TunnelConfig {
+        static SAVED: TunnelConfig = TunnelConfig::Saved;
         self.configuration
-            .as_ref()?
-            .daemon
-            .ingress
-            .tunnel
-            .credentials
             .as_ref()
+            .map_or(&SAVED, |config| &config.daemon.ingress.tunnel)
+    }
+
+    /// Whether the configuration file turns the tunnel off.
+    pub(super) fn tunnel_off(&self) -> bool {
+        *self.tunnel_config() == TunnelConfig::Off
     }
 
     /// The tunnel's route mode, redacted metadata and latest gateway
@@ -37,7 +48,7 @@ impl ApplicationService {
         enabled: bool,
         public: &PublicIngressStatus,
     ) -> Result<Option<TunnelStatus>, ApplicationError> {
-        let pinned = self.pinned_tunnel();
+        let pinned = self.tunnel_config().credentials();
         let (id, owner, selected, source) = if let Some(file) = pinned {
             (file.id, None, true, TunnelSource::Configured)
         } else if let Some(saved) = self.store.tunnel().await? {
@@ -47,7 +58,11 @@ impl ApplicationService {
             return Ok(None);
         };
         let id = id.to_string();
-        let (connected, message) = if source == TunnelSource::Missing {
+        let (connected, message) = if source == TunnelSource::Missing && self.tunnel_off() {
+            (false, MISSING_AND_OFF.into())
+        } else if selected && self.tunnel_off() {
+            (false, NotRunning::Off.message().into())
+        } else if source == TunnelSource::Missing {
             (false, "Key recovery removed the credentials. Import a backup or create a replacement tunnel.".into())
         } else if !selected {
             (false, "The gateway is set to use host ports.".into())
@@ -76,7 +91,7 @@ impl ApplicationService {
 
     /// The stored connector the file pin overrides, if both exist.
     async fn overridden_tunnel(&self) -> Result<Option<TunnelStatus>, StoreError> {
-        if self.pinned_tunnel().is_none() {
+        if self.tunnel_config().credentials().is_none() {
             return Ok(None);
         }
         Ok(self.store.tunnel().await?.map(|saved| TunnelStatus {
@@ -108,12 +123,27 @@ impl ApplicationService {
             mode: PublicTraffic::of(enabled, tunnel.as_ref().is_some_and(|t| t.selected)),
             tunnel,
             overridden: self.overridden_tunnel().await?,
+            off: self.tunnel_off(),
         })
     }
 
-    /// Restores the selected connector before starting the gateway or after key recovery.
-    pub(super) async fn restore_tunnel(ingress: &Ingress, store: &Store) -> Result<(), StoreError> {
+    /// Restores the selected connector before starting the gateway or after key
+    /// recovery, unless `config` sets another. A connector `config` turns off
+    /// stays selected without running, which keeps the host's ports closed.
+    pub(super) async fn restore_tunnel(
+        ingress: &Ingress,
+        store: &Store,
+        config: &TunnelConfig,
+    ) -> Result<(), StoreError> {
+        if config.credentials().is_some() {
+            return Ok(());
+        }
         if let Some(saved) = store.tunnel().await?.filter(|t| t.selected) {
+            if *config == TunnelConfig::Off {
+                let off = Selected::stopped(saved.id, NotRunning::Off);
+                ingress.select_tunnel(Some(off)).await;
+                return Ok(());
+            }
             let credentials = match store.tunnel_credentials(saved.id).await {
                 Ok(file) => file.map(|file| TunnelCredentials {
                     id: saved.id,
@@ -129,7 +159,11 @@ impl ApplicationService {
                 }
                 Err(error) => return Err(error),
             };
-            ingress.select_tunnel(Some((saved.id, credentials))).await;
+            let selected = credentials.map_or_else(
+                || Selected::stopped(saved.id, NotRunning::CredentialsLost),
+                Selected::from,
+            );
+            ingress.select_tunnel(Some(selected)).await;
         }
         Ok(())
     }
@@ -229,7 +263,7 @@ impl ApplicationService {
         saved: StoredTunnel,
         remote: bool,
     ) -> Result<(), ApplicationError> {
-        let overridden = self.pinned_tunnel().is_some();
+        let overridden = self.tunnel_config().credentials().is_some();
         if !overridden && saved.selected && self.store.settings().ingress.public {
             return Err(ApplicationError::TunnelConflict(
                 "Turn public traffic off or switch to ports before removing this tunnel.",
@@ -254,6 +288,8 @@ impl ApplicationService {
     /// Changes how the gateway serves public routes and returns its updated
     /// state. While the configuration file pins the tunnel, only forgetting
     /// the stored connector is allowed, which leaves the pinned one running.
+    /// While the file turns the tunnel off, only switching to the ports and
+    /// removing a saved tunnel work.
     ///
     /// # Errors
     /// Returns an error for a pending restart, a pinned or stale selection,
@@ -276,12 +312,15 @@ impl ApplicationService {
                 .as_ref()
                 .is_some_and(|s| s.id.to_string().eq_ignore_ascii_case(id))
         };
-        if self.pinned_tunnel().is_some()
-            && !matches!(&change, TunnelChange::Forget { id } if matches(id))
-        {
-            return Err(ApplicationError::IntegrationPinned(
-                "Cloudflare Tunnel credentials",
-            ));
+        match self.tunnel_config() {
+            TunnelConfig::Configured(_) if !matches!(&change, TunnelChange::Forget { id } if matches(id)) =>
+            {
+                return Err(ApplicationError::IntegrationPinned(
+                    "Cloudflare Tunnel credentials",
+                ));
+            }
+            TunnelConfig::Off if change.starts_tunnel() => return Err(Self::TUNNEL_OFF),
+            TunnelConfig::Configured(_) | TunnelConfig::Off | TunnelConfig::Saved => {}
         }
         let remove = matches!(change, TunnelChange::Delete { .. });
         if let TunnelChange::Delete { id } | TunnelChange::Forget { id } = &change
@@ -338,14 +377,101 @@ impl ApplicationService {
             }
         };
         if let Some(ingress) = &self.ingress {
-            ingress
-                .select_tunnel(selected.map(|file| (file.id, Some(file))))
-                .await;
+            ingress.select_tunnel(selected.map(Selected::from)).await;
         }
         if !public.enabled {
             self.apply_setting_locked(author, PUBLIC, Some(true.into()))
                 .await?;
         }
         self.tunnel_state().await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::Actor::Daemon;
+    use piqueld_config::DaemonConfig;
+
+    /// A saved tunnel stopped by the file never opens the host's ports,
+    /// only an explicit switch does, and it runs again once unpinned.
+    #[tokio::test]
+    async fn a_file_turning_the_tunnel_off_keeps_it_saved_and_the_ports_closed() {
+        const ID: &str = "49351d5a-055d-4c8f-bcb0-fc619a822341";
+        const FILE_ID: &str = "6ff42ae2-765d-4adf-8112-31c55c1551ef";
+        let credentials = |id| {
+            format!(r#"{{"AccountTag":"account","TunnelSecret":"c2VjcmV0","TunnelID":"{id}"}}"#)
+        };
+        let directory = tempfile::tempdir().expect("the temp dir is created");
+        let file = directory.path().join("tunnel.json");
+        std::fs::write(&file, credentials(FILE_ID)).expect("the file is written");
+        let (service, ingress) = super::super::dns::tests::service(directory.path(), true).await;
+        let saved = TunnelWrite::Save {
+            id: ID.parse().expect("the ID parses"),
+            owner: None,
+            credentials: &credentials(ID),
+        };
+        (service.store.write_tunnel(Daemon.into(), saved).await).expect("the tunnel is saved");
+
+        let id = || ID.to_owned();
+        let enabled = format!("enabled = true\ncredentials_file = '{}'", file.display());
+        for (pin, running, off) in [
+            ("", Some(ID), false),
+            ("enabled = false", None, true),
+            (enabled.as_str(), Some(FILE_ID), false),
+            ("", Some(ID), false),
+        ] {
+            let config = DaemonConfig::from_toml(&format!("[ingress.tunnel]\n{pin}"))
+                .expect("the configuration parses");
+            let ingress_config = &config.ingress.tunnel;
+            if let Some(file) = ingress_config.credentials() {
+                ingress
+                    .select_tunnel(Some(Selected::from(file.clone())))
+                    .await;
+            }
+            ApplicationService::restore_tunnel(&ingress, &service.store, ingress_config)
+                .await
+                .expect("the tunnel is restored");
+            let service = service.clone().with_configuration(&config);
+            let selected = ingress.tunnel().expect("a tunnel stays selected");
+            assert_eq!(
+                selected
+                    .credentials()
+                    .map(|file| file.id.to_string())
+                    .as_deref(),
+                running,
+                "{pin}"
+            );
+            assert_eq!(ingress.public_traffic(), PublicTraffic::Tunnel, "{pin}");
+            let state = service.tunnel_state().await.expect("the state reads");
+            assert_eq!(state.off, off, "{pin}");
+            if off {
+                let status = state.tunnel.expect("the saved tunnel shows");
+                assert_eq!(
+                    (status.id.as_str(), status.selected, status.message.as_str()),
+                    (ID, true, NotRunning::Off.message())
+                );
+                let connect =
+                    service.change_tunnel(Daemon.into(), TunnelChange::Connect { id: id() });
+                assert!(matches!(
+                    connect.await,
+                    Err(ApplicationError::IntegrationOff { .. })
+                ));
+            }
+        }
+
+        let off = DaemonConfig::from_toml("[ingress.tunnel]\nenabled = false")
+            .expect("the configuration parses");
+        ApplicationService::restore_tunnel(&ingress, &service.store, &off.ingress.tunnel)
+            .await
+            .expect("the tunnel is restored");
+        let service = service.with_configuration(&off);
+        let state = (service
+            .change_tunnel(Daemon.into(), TunnelChange::Ports { id: id() })
+            .await)
+            .expect("switching to the ports is allowed");
+        assert_eq!(state.mode, PublicTraffic::Direct);
+        assert!(ingress.tunnel().is_none());
+        assert!(state.tunnel.is_some_and(|tunnel| !tunnel.selected));
     }
 }

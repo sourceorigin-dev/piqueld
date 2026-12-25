@@ -17,13 +17,30 @@ use std::path::PathBuf;
 use thiserror::Error;
 use uuid::Uuid;
 
-/// The Cloudflare Tunnel public routes arrive through.
+/// What the file says about the Cloudflare Tunnel public routes arrive
+/// through.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
 #[serde(try_from = "RawTunnelConfig")]
-pub struct TunnelConfig {
-    /// The tunnel's credentials while it is enabled, `None` while disabled.
-    /// Disabled, public routes are served on ports 80 and 443.
-    pub credentials: Option<TunnelCredentials>,
+pub enum TunnelConfig {
+    /// `enabled` is omitted: the tunnel saved through the API applies.
+    #[default]
+    Saved,
+    /// `enabled = false`: no tunnel runs. While a saved one is selected,
+    /// public routes aren't served and ports 80 and 443 stay closed.
+    Off,
+    /// `enabled = true`: this tunnel runs, whatever is saved.
+    Configured(TunnelCredentials),
+}
+
+impl TunnelConfig {
+    /// The credentials the file sets, if any.
+    #[must_use]
+    pub const fn credentials(&self) -> Option<&TunnelCredentials> {
+        match self {
+            Self::Configured(credentials) => Some(credentials),
+            Self::Saved | Self::Off => None,
+        }
+    }
 }
 
 /// A tunnel's credentials file, as `cloudflared tunnel create` writes it.
@@ -93,7 +110,11 @@ impl TunnelCredentials {
 #[serde(default, deny_unknown_fields)]
 struct RawTunnelConfig {
     /// Serve public routes through the tunnel. Requires `credentials_file`.
-    enabled: bool,
+    /// `false` turns every tunnel off. One saved in Settings or with
+    /// `piquelctl tunnel` stays saved, and while it is selected, public routes
+    /// aren't served and ports 80 and 443 stay closed until you switch to them.
+    /// Omit it to manage the tunnel there.
+    enabled: Option<bool>,
     /// The tunnel's credentials file, which `cloudflared tunnel create`
     /// writes. piqueld reads it only while the tunnel is enabled.
     credentials_file: Option<CredentialFile>,
@@ -104,16 +125,18 @@ schema_from_raw!(TunnelConfig => RawTunnelConfig);
 impl TryFrom<RawTunnelConfig> for TunnelConfig {
     type Error = String;
     fn try_from(raw: RawTunnelConfig) -> Result<Self, Self::Error> {
-        if !raw.enabled {
-            return Ok(Self::default());
+        match raw.enabled {
+            None => return Ok(Self::Saved),
+            Some(false) => return Ok(Self::Off),
+            Some(true) => {}
         }
         let file = raw
             .credentials_file
             .ok_or(TunnelConfigError::MissingCredentials)
             .map_err(|error| error.chain())?;
-        Ok(Self {
-            credentials: Some(TunnelCredentials::read(file).map_err(|error| error.chain())?),
-        })
+        TunnelCredentials::read(file)
+            .map(Self::Configured)
+            .map_err(|error| error.chain())
     }
 }
 

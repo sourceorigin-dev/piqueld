@@ -23,6 +23,9 @@ host, even when nothing answers at the new address.
   `[tailscale] enabled = true`. Change the file instead, as
   [Serve the dashboard on your own domain](private-routes.md#serve-the-dashboard-on-your-own-domain)
   shows.
+- Don't set `[tailscale] enabled = false` until the dashboard has left the
+  tailnet node's address: piqueld refuses to start while the file turns off
+  the node that serves the dashboard.
 - The new address must work now:
   - **Localhost** needs `server.listen_mode = "localhost"`.
   - **Tailscale** needs [piqueld's tailnet node](tailscale.md) running with
@@ -180,6 +183,11 @@ unreachable, but piqueld must be running. If it stops at startup, such as on
 a port already in use, fix that and start it first. Only the host operator can
 roll a move back: the dashboard and other accounts can't.
 
+If the previous address needs the tailnet node and the configuration file
+[turns it off](../reference/configuration.md#turning-the-node-off), the
+rollback is refused. Remove `enabled = false` from `[tailscale]`, restart
+piqueld, then roll back.
+
 piqueld rolls a pending move back by itself when it can't serve the new
 address:
 
@@ -187,6 +195,8 @@ address:
   private routes are off. This holds even after the new address worked: an
   administrator signing in there is what makes it permanent. A start that
   fails earlier, such as on a port already in use, leaves the move pending.
+  A failed start also leaves it pending when piqueld wouldn't start at the
+  previous address either.
 - The configuration file sets another address for the dashboard. The file's
   address applies, and the previous one is saved again, so it returns once you
   remove the setting.

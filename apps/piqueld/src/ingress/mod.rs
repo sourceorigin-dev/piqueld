@@ -45,6 +45,7 @@ use std::{
 use tokio::sync::{Mutex, RwLock};
 use tokio_util::sync::CancellationToken;
 pub use traffic::Traffic;
+pub(crate) use tunnel::{NotRunning, Selected};
 use wire::CaddyApi;
 pub use wire::ResponseError;
 
@@ -167,7 +168,9 @@ pub struct Ingress {
     /// socket, `ingress.private.dashboard_hostname`.
     dashboard: Option<Hostname>,
     /// The tunnel selected for public routes, if any.
-    tunnel: parking_lot::RwLock<Option<Arc<tunnel::Selected>>>,
+    tunnel: parking_lot::RwLock<Option<Arc<Selected>>>,
+    /// Whether the configuration file turns the tunnel off.
+    tunnel_off: bool,
     /// Wakes the gateway after a public route mode change.
     tunnel_changed: tokio::sync::Notify,
     /// This server's public addresses, `ingress.public_addresses` or those
@@ -271,6 +274,7 @@ impl Ingress {
             tailnet_services: parking_lot::RwLock::new(None),
             dashboard: private.dashboard_hostname.clone(),
             tunnel: parking_lot::RwLock::default(),
+            tunnel_off: false,
             tunnel_changed: tokio::sync::Notify::new(),
             public_addresses: parking_lot::RwLock::default(),
             records: parking_lot::RwLock::default(),
@@ -354,7 +358,7 @@ impl Ingress {
 
     /// How the current gateway pass serves public routes: not at all, on
     /// the host's ports 80 and 443, or through the selected tunnel, even
-    /// one whose credentials are lost, which never falls back to the ports.
+    /// one that can't run, which never falls back to the ports.
     pub(crate) fn public_traffic(&self) -> PublicTraffic {
         if !self.listeners.read().public {
             PublicTraffic::Off
@@ -567,13 +571,14 @@ impl Ingress {
     }
 
     /// Serves public routes through a Cloudflare Tunnel, instead of ports
-    /// 80/443, when `[ingress.tunnel]` enables it.
+    /// 80/443, when `[ingress.tunnel]` sets one.
     #[must_use]
     pub fn with_tunnel(mut self, config: &TunnelConfig) -> Self {
+        self.tunnel_off = *config == TunnelConfig::Off;
         *self.tunnel.write() = config
-            .credentials
-            .clone()
-            .map(tunnel::Selected::configured)
+            .credentials()
+            .cloned()
+            .map(Selected::from)
             .map(Arc::new);
         self.health.get_mut().public = self.public_pending();
         self
@@ -808,9 +813,11 @@ impl Ingress {
 
     /// Converges the gateway with the durable routing table and updates health.
     ///
-    /// When enabled: verifies ingress networks, ensures the gateway container,
-    /// applies routes and attachments, acknowledges the applied table, then
-    /// ensures `cloudflared` and the apps node. When disabled: stops them and
+    /// When enabled: stops the tunnel if it can't run, the configuration file
+    /// turns it off or public traffic is off, whatever happens to the gateway,
+    /// verifies ingress networks, ensures the gateway container, applies routes
+    /// and attachments, acknowledges the applied table, then ensures
+    /// `cloudflared` and the apps node. When disabled: stops them and
     /// acknowledges the withdrawal. Callers must hold the writer lock. Network
     /// failures degrade health and fail the call only for `application` (or for
     /// any application when `None`). Tunnel and node failures degrade health
@@ -823,10 +830,13 @@ impl Ingress {
         let result: Result<()> = async {
             let table = self.store.served_table().await?;
             if self.enabled() {
-                let removed = if self.public_traffic() == PublicTraffic::Tunnel {
-                    Ok(())
-                } else {
-                    self.remove_tunnel_credentials().await
+                let connects = (self.tunnel()).is_some_and(|t| t.credentials().is_some());
+                let removed = match self.public_traffic() {
+                    PublicTraffic::Tunnel if connects => Ok(()),
+                    PublicTraffic::Direct if !self.tunnel_off => {
+                        self.remove_tunnel_credentials().await
+                    }
+                    _ => self.remove_tunnel().await,
                 };
                 stage = "verify application ingress networks";
                 let (routes, networks, rejected) = self.prepare_routes(&table).await?;
@@ -844,7 +854,7 @@ impl Ingress {
                 stage = "run cloudflared for the Cloudflare Tunnel";
                 let tunnel = self.ensure_tunnel().await;
                 if removed.is_err() {
-                    stage = "remove the Cloudflare Tunnel credentials";
+                    stage = "stop the Cloudflare Tunnel";
                 }
                 removed.and(tunnel)?;
             } else {

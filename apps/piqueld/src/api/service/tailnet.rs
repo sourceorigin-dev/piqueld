@@ -36,7 +36,7 @@ impl ApplicationService {
             ),
             Self::apps_capability(&ingress.private, self.apps_login(&services)),
             Self::services_capability(&services),
-            Self::bindings_capability(&dashboard, bindings),
+            self.bindings_capability(&dashboard, bindings),
         ];
         Ok(TailscaleOverview {
             capabilities,
@@ -84,10 +84,10 @@ impl ApplicationService {
         Ok(())
     }
 
-    /// Disconnects the dashboard node the API connected and removes the
-    /// stored OAuth client. Refuses, changing
-    /// nothing, while the dashboard is in use at the node's address. Holds
-    /// `addresses_applying` throughout.
+    /// Disconnects the dashboard node the API connected, or forgets a saved
+    /// one the configuration file turns off, and removes the stored OAuth
+    /// client. Refuses, changing nothing, while the dashboard is in use at
+    /// the node's address. Holds `addresses_applying` throughout.
     ///
     /// # Errors
     /// As [`Self::disconnect_tailnet`] and [`Self::delete_tailnet_services`];
@@ -95,8 +95,7 @@ impl ApplicationService {
     pub async fn disconnect_tailscale(&self, author: Author<'_>) -> Result<(), ApplicationError> {
         let _applying = self.addresses_applying.lock().await;
         let services = self.store.tailnet_services_api().await?.is_some();
-        if self.tailnet_status().source == SettingSource::Changed || !services {
-            let _ = self.connectable_tailnet()?;
+        if self.tailnet_status().hostname.is_some() || !services {
             self.remove_tailnet_node(author).await?;
         }
         if services {
@@ -135,7 +134,11 @@ impl ApplicationService {
 
     /// Whether tokens can be bound to a tailnet identity: ready once
     /// `bindings` allows it, pending while the dashboard node connects.
-    fn bindings_capability(dashboard: &TailnetStatus, bindings: bool) -> TailscaleCapability {
+    fn bindings_capability(
+        &self,
+        dashboard: &TailnetStatus,
+        bindings: bool,
+    ) -> TailscaleCapability {
         let capability = |state, message: &str, next_step: Option<&str>| TailscaleCapability {
             id: TailscaleCapabilityId::TokenBindings,
             state,
@@ -164,7 +167,11 @@ impl ApplicationService {
             capability(
                 CheckState::Unconfigured,
                 "Binding a token to a tailnet user or tag needs a serving dashboard node or a dashboard hostname",
-                Some(CONNECT_STEP),
+                Some(if self.tailnet_off() {
+                    TailnetControl::TURN_ON
+                } else {
+                    CONNECT_STEP
+                }),
             )
         }
     }
@@ -301,6 +308,11 @@ impl ApplicationService {
         }
     }
 
+    /// Whether the configuration file turns the node off.
+    pub(super) fn tailnet_off(&self) -> bool {
+        self.tailnet.as_ref().is_some_and(TailnetControl::is_off)
+    }
+
     /// The node's latest status, and whether the configuration file pins it.
     #[must_use]
     pub fn tailnet_status(&self) -> TailnetStatus {
@@ -314,10 +326,9 @@ impl ApplicationService {
     /// runs it in its own task so a stored change is always applied.
     ///
     /// # Errors
-    /// [`ApplicationError::IntegrationPinned`] while the configuration file
-    /// sets `[tailscale]`, [`ApplicationError::TailscaleMissing`] while a
-    /// program the node runs isn't on the daemon's `PATH`, or the store's
-    /// refusal.
+    /// A refusal while the configuration file sets the node or turns it off,
+    /// [`ApplicationError::TailscaleMissing`] while a program the node runs
+    /// isn't on the daemon's `PATH`, or the store's refusal.
     pub async fn connect_tailnet(
         &self,
         author: impl Into<Author<'_>>,
@@ -331,31 +342,35 @@ impl ApplicationService {
         Ok(self.tailnet_status())
     }
 
-    /// Disconnects the node and stops it. Its login stays in the data
+    /// Disconnects the node and stops it, or forgets a saved one the
+    /// configuration file turns off. Its login stays in the data
     /// directory, so connecting it again needs no new login. A caller that
     /// may be dropped runs it in its own task, as [`Self::connect_tailnet`]
     /// says.
     ///
     /// # Errors
     /// [`ApplicationError::IntegrationPinned`] while the configuration file
-    /// sets `[tailscale]`, or the store's refusal, or absence when it isn't
+    /// runs its own node, or the store's refusal, or absence when it isn't
     /// connected.
     pub async fn disconnect_tailnet(
         &self,
         author: impl Into<Author<'_>>,
     ) -> Result<TailnetStatus, ApplicationError> {
-        let _ = self.connectable_tailnet()?;
         let _applying = self.addresses_applying.lock().await;
         self.remove_tailnet_node(author).await?;
         Ok(self.tailnet_status())
     }
 
-    /// Removes the stored node and applies the change, unless the dashboard
-    /// is in use at its address. The caller holds `addresses_applying`.
+    /// Removes the stored node and applies the change, unless the
+    /// configuration file runs its own or the dashboard is in use at the
+    /// node's address. The caller holds `addresses_applying`.
     async fn remove_tailnet_node(
         &self,
         author: impl Into<Author<'_>>,
     ) -> Result<(), ApplicationError> {
+        if !self.tailnet_off() {
+            let _ = self.connectable_tailnet()?;
+        }
         self.check_tailnet_change(None).await?;
         self.store.delete_tailnet_node(author).await?;
         self.apply_tailnet_node().await;
@@ -374,8 +389,10 @@ impl ApplicationService {
         Ok(())
     }
 
-    /// Rejects removing or replacing the node serving the dashboard. Retrying
-    /// its existing connection is safe even while the node is offline.
+    /// Rejects removing or replacing the node serving the dashboard, or the
+    /// one a rollback of the pending dashboard move needs. Retrying its
+    /// existing connection is safe even while the node is offline. A node the
+    /// configuration file turns off serves nothing.
     async fn check_tailnet_change(
         &self,
         next: Option<&TailnetNodeRequest>,
@@ -388,7 +405,9 @@ impl ApplicationService {
         if next.is_some() && self.store.tailnet_node().await?.as_ref() == next {
             return Ok(());
         }
-        if stored || self.tailnet_status().url.as_deref() == Some(self.public_url.as_str()) {
+        let serving =
+            stored || self.tailnet_status().url.as_deref() == Some(self.public_url.as_str());
+        if serving && !self.tailnet_off() {
             return Err(ApplicationError::DashboardInUse(
                 "Move the dashboard to another address before changing or disconnecting its Tailscale node.",
             ));
@@ -399,15 +418,17 @@ impl ApplicationService {
         Ok(())
     }
 
-    /// Hands the stored node, if any, to the running supervisor, unless the
-    /// configuration file pins it. When it can't be read, it logs why and
-    /// leaves the node as it is.
+    /// Hands the stored node, if any, to the running supervisor, or to the
+    /// status alone while the configuration file turns it off. When it can't
+    /// be read, it logs why and leaves the node as it is.
     pub async fn apply_tailnet_node(&self) {
-        let Ok(control) = self.connectable_tailnet() else {
+        let Some(control) = &self.tailnet else {
             return;
         };
         let _applying = self.tailnet_applying.lock().await;
-        control.enroll_with(self.enrollment().await);
+        if !control.is_pinned() {
+            control.enroll_with(self.enrollment().await);
+        }
         match self.store.tailnet_node().await {
             Ok(connection) => control.connect(connection),
             Err(error) => log_error!(ERROR, error, "could not read the stored tailnet node"),
@@ -448,14 +469,18 @@ impl ApplicationService {
     }
 
     /// The node the API connects, refused while the configuration file sets
-    /// `[tailscale]`.
+    /// `[tailscale] enabled`.
     fn connectable_tailnet(&self) -> Result<&TailnetControl, ApplicationError> {
-        self.tailnet
-            .as_ref()
-            .filter(|control| !control.is_pinned())
-            .ok_or(ApplicationError::IntegrationPinned(
+        match &self.tailnet {
+            Some(control) if control.is_off() => Err(ApplicationError::IntegrationOff {
+                integration: "the tailnet node",
+                setting: "tailscale.enabled",
+            }),
+            Some(control) if !control.is_pinned() => Ok(control),
+            Some(_) | None => Err(ApplicationError::IntegrationPinned(
                 "the tailnet node's settings",
-            ))
+            )),
+        }
     }
 
     /// Reports the Tailscale Services API integration: whether it is

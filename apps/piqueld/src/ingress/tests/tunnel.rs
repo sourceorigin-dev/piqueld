@@ -5,7 +5,7 @@ use super::{
     Engine, Scenario, application, dns01::CURL_IMAGE, listener_table, private_config,
     request_deployment, routes,
 };
-use crate::ingress::Ingress;
+use crate::ingress::{Ingress, NotRunning, Selected};
 use piqueld_config::{Credential, TunnelConfig, TunnelCredentials};
 use piqueld_core::ErrorChain as _;
 use piqueld_core::{
@@ -21,14 +21,12 @@ const ID: &str = "6ff42ae2-765d-4adf-8112-31c55c1551ef";
 
 /// `[ingress.tunnel]` with credentials holding `secret`.
 pub(super) fn tunnel(secret: &str) -> TunnelConfig {
-    TunnelConfig {
-        credentials: Some(TunnelCredentials {
-            id: ID.parse().expect("the value parses"),
-            file: Credential::from(format!(
-                r#"{{"AccountTag":"account","TunnelSecret":"{secret}","TunnelID":"{ID}"}}"#
-            )),
-        }),
-    }
+    TunnelConfig::Configured(TunnelCredentials {
+        id: ID.parse().expect("the value parses"),
+        file: Credential::from(format!(
+            r#"{{"AccountTag":"account","TunnelSecret":"{secret}","TunnelID":"{ID}"}}"#
+        )),
+    })
 }
 
 /// An ingress in tunnel mode whose Docker Engine is never called.
@@ -48,16 +46,25 @@ fn owned_container(store: &Store, mut fields: Value) -> Value {
 }
 
 #[tokio::test]
-async fn only_an_explicit_switch_to_ports_publishes_the_gateway_after_key_loss() {
+async fn only_an_explicit_switch_to_ports_publishes_the_gateway_of_a_stopped_tunnel() {
     let (_engine, ingress) = tunnel_ingress().await;
-    ingress
-        .select_tunnel(Some((ID.parse().expect("tunnel ID"), None)))
-        .await;
-    assert!(
-        ingress.container_spec()["HostConfig"]
-            .get("PortBindings")
-            .is_none()
-    );
+    for reason in [NotRunning::CredentialsLost, NotRunning::Off] {
+        let stopped = Selected::stopped(ID.parse().expect("tunnel ID"), reason);
+        ingress.select_tunnel(Some(stopped)).await;
+        assert!(
+            ingress.container_spec()["HostConfig"]
+                .get("PortBindings")
+                .is_none()
+        );
+        assert_eq!(
+            ingress.status().await.public,
+            PublicIngressStatus::Tunnel {
+                id: ID.into(),
+                connected: false,
+                message: reason.message().into(),
+            }
+        );
+    }
     ingress.select_tunnel(None).await;
     assert!(
         ingress.container_spec()["HostConfig"]
@@ -71,10 +78,7 @@ async fn cloudflared_forwards_everything_to_the_tunnel_listener_without_privileg
     let (engine, ingress) = tunnel_ingress().await;
     let gateway = &ingress.name;
     let selected = ingress.tunnel().expect("tunnel selected");
-    let credentials = selected
-        .credentials
-        .as_ref()
-        .expect("the tunnel is configured");
+    let credentials = selected.credentials().expect("the tunnel is configured");
     assert_eq!(
         ingress.tunnel_configuration(credentials),
         json!({
@@ -123,12 +127,8 @@ async fn cloudflared_forwards_everything_to_the_tunnel_listener_without_privileg
     );
     let hash = |secret: &str| {
         let config = tunnel(secret);
-        ingress.tunnel_spec(
-            config
-                .credentials
-                .as_ref()
-                .expect("the tunnel is configured"),
-        )["Labels"][crate::ingress::gateway::CONFIGURATION_LABEL]
+        ingress.tunnel_spec(config.credentials().expect("the tunnel is configured"))["Labels"]
+            [crate::ingress::gateway::CONFIGURATION_LABEL]
             .clone()
     };
     assert_eq!(
@@ -379,6 +379,47 @@ async fn disabled_ingress_removes_the_tunnel_credentials_even_if_docker_fails() 
     assert!(!status.healthy, "{}", status.message);
 }
 
+/// A connector the configuration file turns off stops even while the gateway
+/// fails, whether or not a saved tunnel is selected and public traffic is on.
+#[tokio::test]
+async fn a_stopped_tunnel_is_removed_even_if_the_gateway_fails() {
+    use axum::response::IntoResponse as _;
+    let (removed, mut removals) = tokio::sync::mpsc::unbounded_channel();
+    let engine = Engine::serving(|store| {
+        let container = owned_container(store, json!({"Id":"old","State":{"Running":true}}));
+        axum::Router::new().fallback(move |method: http::Method, uri: http::Uri| {
+            let response = if uri.path().contains("cloudflared") {
+                axum::Json(container.clone()).into_response()
+            } else if method == http::Method::DELETE && uri.path().ends_with("/containers/old") {
+                removed.send(()).expect("the test listens");
+                http::StatusCode::NO_CONTENT.into_response()
+            } else {
+                http::StatusCode::INTERNAL_SERVER_ERROR.into_response()
+            };
+            async move { response }
+        })
+    })
+    .await;
+    let credentials = engine
+        .directory
+        .path()
+        .join("ingress/tunnel/credentials.json");
+    std::fs::create_dir_all(credentials.parent().expect("the path has a parent"))
+        .expect("the directory is created");
+    for (public, selected) in [(true, true), (true, false), (false, false)] {
+        std::fs::write(&credentials, "{}").expect("the file is written");
+        let ingress = engine
+            .ingress(public)
+            .with_private(&private_config())
+            .with_tunnel(&TunnelConfig::Off);
+        let off = Selected::stopped(ID.parse().expect("tunnel ID"), NotRunning::Off);
+        ingress.select_tunnel(selected.then_some(off)).await;
+        ingress.synchronize().await.expect_err("the gateway fails");
+        removals.try_recv().expect("cloudflared is removed");
+        assert!(!credentials.exists());
+    }
+}
+
 /// Public traffic off, on the host's ports or through the tunnel, each with
 /// private traffic off or on: the gateway runs while either is on, publishes
 /// the ports only for direct public traffic, and serves only the listeners
@@ -414,8 +455,8 @@ async fn each_traffic_combination_opens_only_its_own_listeners() {
             settings.ingress.private = private;
         });
         let selected = (mode != PublicTraffic::Direct).then(|| {
-            let credentials = tunnel("c2VjcmV0").credentials.expect("credentials");
-            (credentials.id, Some(credentials))
+            let config = tunnel("c2VjcmV0");
+            Selected::from(config.credentials().expect("credentials").clone())
         });
         ingress.select_tunnel(selected).await;
         ingress.refresh_listeners();

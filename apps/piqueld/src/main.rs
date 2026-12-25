@@ -133,7 +133,7 @@ async fn main() -> Result<()> {
             )
             .await
         }
-        None => run_daemon(&args).await,
+        None => Box::pin(run_daemon(&args)).await,
     }
 }
 
@@ -196,12 +196,15 @@ async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<Exit> {
     let (control, tailnet) = if let Some(node) = Node::join(&mut config).await? {
         let control = TailnetControl::pinned(node.status());
         (control, Tailnet::Pinned(Box::new(node)))
+    } else if config.tailscale.is_off() {
+        (TailnetControl::off(), Tailnet::Off)
     } else {
         let (control, supervisor) = TailnetControl::connectable(ProgramPath::from_env());
         (control, Tailnet::Connectable(supervisor))
     };
 
     let cancellation = CancellationToken::new();
+    let configured = config.clone();
     let started = async {
         let service = ApplicationService::start(
             &mut config,
@@ -219,7 +222,7 @@ async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<Exit> {
         Err(error) => {
             cancellation.cancel();
             if let Err(source) =
-                ApplicationService::abandon_dashboard_move(&config, &format!("{error:#}")).await
+                ApplicationService::abandon_dashboard_move(&configured, &format!("{error:#}")).await
             {
                 tracing::error!(error = %source.chain_line(), "could not roll back the pending dashboard move");
             }
@@ -310,6 +313,8 @@ async fn drain_tasks(
 enum Tailnet {
     /// The node `[tailscale]` sets, already logged in.
     Pinned(Box<Node>),
+    /// No node: `[tailscale] enabled = false`.
+    Off,
     /// The node the API connects, run by its supervisor.
     Connectable(Supervisor),
 }
@@ -419,6 +424,7 @@ impl Listeners {
                 ));
                 supervisor
             }
+            Tailnet::Off => tokio::spawn(std::future::ready(Ok(()))),
             Tailnet::Connectable(supervisor) => {
                 let serve = move |host, whois: Arc<Whois>, listener, token| {
                     spawn_api::<_, SocketAddr>(listener, tailnet_router(host, whois), token)
