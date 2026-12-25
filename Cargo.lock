@@ -2964,7 +2964,7 @@ checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 
 [[package]]
 name = "piquelctl"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anstream",
  "axum",
@@ -2991,7 +2991,7 @@ dependencies = [
 
 [[package]]
 name = "piqueld"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3060,7 +3060,7 @@ dependencies = [
 
 [[package]]
 name = "piqueld-build"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "tempfile",
  "thiserror 2.0.18",
@@ -3068,7 +3068,7 @@ dependencies = [
 
 [[package]]
 name = "piqueld-client"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "bytes",
@@ -3094,7 +3094,7 @@ dependencies = [
 
 [[package]]
 name = "piqueld-config"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -3125,7 +3125,7 @@ dependencies = [
 
 [[package]]
 name = "piqueld-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "http-body-util",
@@ -3150,7 +3150,7 @@ dependencies = [
 
 [[package]]
 name = "piqueld-docker"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -3182,7 +3182,7 @@ dependencies = [
 
 [[package]]
 name = "piqueld-generated"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "roff",
@@ -3191,14 +3191,14 @@ dependencies = [
 
 [[package]]
 name = "piqueld-probe"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "thiserror 2.0.18",
 ]
 
 [[package]]
 name = "piqueld-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
@@ -3224,7 +3224,7 @@ dependencies = [
 
 [[package]]
 name = "piqueld-ui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "futures-channel",
  "futures-util",
@@ -6106,7 +6106,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "bollard",
