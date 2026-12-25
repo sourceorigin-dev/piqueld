@@ -10,9 +10,9 @@ piqueld \- open\-source deployment for one Linux server
 \fBpiqueld\fR [OPTIONS] [COMMAND]
 .SH DESCRIPTION
 .PP
-Run the piqueld single\-node Docker control plane.
+Run the piqueld Docker control plane.
 .PP
-piqueld deploys applications to the Docker Engine of the host it runs on, as a single\-node Swarm. From each application\*(Aqs manifest, it pulls or builds the images, runs the services, routes HTTPS traffic to them, and keeps them running. You manage it through its dashboard, the \fBpiquelctl\fR CLI, or its HTTP API.
+piqueld deploys applications to the Docker Swarm of the host it runs on, which other machines can join. From each application\*(Aqs manifest, it pulls or builds the images, runs the services, routes HTTPS traffic to them, and keeps them running. You manage it through its dashboard, the \fBpiquelctl\fR CLI, or its HTTP API.
 .PP
 Without a command, \fBpiqueld\fR runs the daemon until it is stopped. It always serves the API on a Unix socket. To serve the dashboard and API over HTTP on loopback, set \fBserver.listen_mode\fR to \fBlocalhost\fR. For HTTPS on your tailnet, connect a tailnet node.
 .SH OPTIONS
@@ -54,6 +54,9 @@ Restore the newest backup this piqueld can open, when a newer piqueld updated th
 .TP
 \fBpiqueld update\fR
 Install a newer piqueld build on a host the install script set up, or with NixOS\*(Aqs managed updates, and restart the service on it; run it as root.
+.TP
+\fBpiqueld swarm\fR
+Manage the Docker Swarm the daemon deploys to.
 .SS
 piqueld check\-config
 .PP
@@ -141,6 +144,26 @@ That is the previous build when it is older and the backup is the newest, which 
 .TP
 \fI<BACKUP>\fR
 The backup, such as \fBpre\-41\-1796300897000\fR, from \fBpiquelctl update status\fR.
+.SS
+piqueld swarm
+.PP
+Manage the Docker Swarm the daemon deploys to.
+.PP
+\fBpiqueld swarm\fR <COMMAND>
+.TP
+\fBpiqueld swarm recreate\fR
+Re\-create the Swarm on \fBdocker.swarm_address\fR, so other machines can join it, then exit.
+.SS
+piqueld swarm recreate
+.PP
+Re\-create the Swarm on \fBdocker.swarm_address\fR, so other machines can join it, then exit.
+.PP
+Swarm can\*(Aqt move its manager to another address, such as from 127.0.0.1, where piqueld creates it without \fBdocker.swarm_address\fR, to the host\*(Aqs tailnet address. This leaves the Swarm, deleting every service, network, secret and config in it, and creates a new one on \fBdocker.swarm_address\fR. Volumes and images stay. Once piqueld starts again, it deploys every environment and preview again, so every application restarts. Run it as the daemon\*(Aqs user while it is stopped.
+.PP
+\fBpiqueld swarm recreate\fR [OPTIONS]
+.TP
+\fB\-\-yes\fR
+Re\-create the Swarm without being asked first.
 .SH SIGNALS
 .TP
 \fBSIGTERM, SIGINT\fR

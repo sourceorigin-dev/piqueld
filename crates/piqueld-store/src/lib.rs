@@ -29,6 +29,7 @@ pub use ingress::{HostnameConflict, RouteHolder};
 mod jobs;
 mod journal;
 mod links;
+mod machines;
 mod mutation;
 pub use mutation::{
     ListedHead, Mutation, MutationResponse, PreviewMutation, PromotionMutation, Restore,
@@ -201,6 +202,9 @@ pub enum StoreError {
     /// A daemon setting change was refused.
     #[error(transparent)]
     Setting(#[from] piqueld_core::settings::SettingError),
+    /// A machine change was refused.
+    #[error(transparent)]
+    Machine(#[from] piqueld_core::machines::MachineError),
     /// A delivery retry was refused.
     #[error(transparent)]
     Retry(#[from] RetryError),

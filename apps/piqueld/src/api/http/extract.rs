@@ -291,7 +291,8 @@ path_strings!(
     DestinationName,
     DnsProviderName,
     piqueld_core::api::SshHost,
-    piqueld_core::api::SshRepository
+    piqueld_core::api::SshRepository,
+    piqueld_core::machines::MachineName
 );
 
 /// Implements [`PathParam`] for tuples of parameters, parsed in order.

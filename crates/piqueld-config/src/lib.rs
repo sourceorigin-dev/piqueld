@@ -106,6 +106,19 @@ pub struct DaemonConfig {
     /// Notification destinations this file declares.
     #[serde(default)]
     pub notifications: NotificationsConfig,
+    /// Machines this file declares, by `<name>`, such as
+    /// `[machines.nixosbtw]` with `docker = "tcp://nixosbtw:2375"`, or
+    /// `[machines.host]` for the host's own settings. Settings a machine
+    /// omits take the defaults of a machine added in the dashboard, the
+    /// host's included: set `previews = {}` for the host to keep running
+    /// previews there. Each pins the machine of its name: the API,
+    /// `piquelctl machine` and the dashboard can't change it, and a machine
+    /// of that name set through them is kept, unused, until the file no
+    /// longer declares it.
+    #[serde(default)]
+    #[schema(value_type = BTreeMap<String, piqueld_core::machines::MachineSettings>)]
+    pub machines:
+        BTreeMap<piqueld_core::machines::MachineName, piqueld_core::machines::MachineSettings>,
     /// The former place of the daemon setting `checkouts.max_bytes`.
     #[serde(default)]
     pub checkouts: CheckoutsConfig,
@@ -333,6 +346,11 @@ impl DaemonConfig {
     fn validate(&self) -> Result<(), ConfigError> {
         self.telemetry.validate()?;
         self.notifications.validate()?;
+        for (name, machine) in &self.machines {
+            machine
+                .check(name)
+                .map_err(|error| ConfigError::Invalid(format!("machines.{name}: {error}")))?;
+        }
         self.dns.validate()?;
         self.checkouts.validate_ssh()?;
         self.settings
@@ -379,6 +397,7 @@ impl DaemonConfig {
             self.check_apps_hostname(&pinned.effective().ingress.apps_hostname)?;
         }
         absolute_file("docker.socket", &self.docker.socket)?;
+        self.docker.validate()?;
         ConfigError::require(
             self.server.allowed_hosts.iter().all(|host| {
                 host.len() <= 253 && host.split('.').all(|label| is_label(label, DNS_LABEL))
@@ -1091,16 +1110,23 @@ impl Default for ServerConfig {
 
 /// The Docker Engine piqueld deploys to. The daemon
 /// serves its API while Docker is down, and starts deploying once Docker
-/// answers as a single-node Swarm manager.
+/// answers as the only manager of its Swarm.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct DockerConfig {
     /// The absolute path of the Docker Engine's Unix socket.
     #[schema(value_type = String)]
     pub socket: PathBuf,
-    /// Initialize a Docker Engine that is not part of a Swarm as a
-    /// single-node Swarm.
+    /// Initialize a Docker Engine that is not part of a Swarm as a Swarm
+    /// manager, on `swarm_address`.
     pub auto_initialize_swarm: bool,
+    /// The IP address this host's Swarm listens on and advertises to the
+    /// other machines, such as the host's tailnet address. Without it, the
+    /// Swarm is initialized on 127.0.0.1, which no other machine can join.
+    /// Swarm can't move an existing manager to another address:
+    /// `piqueld swarm recreate` re-creates the Swarm on this one.
+    #[schema(value_type = Option<String>)]
+    pub swarm_address: Option<std::net::IpAddr>,
 }
 
 impl Default for DockerConfig {
@@ -1108,7 +1134,20 @@ impl Default for DockerConfig {
         Self {
             socket: PathBuf::from("/var/run/docker.sock"),
             auto_initialize_swarm: true,
+            swarm_address: None,
         }
+    }
+}
+
+impl DockerConfig {
+    /// Refuses a `swarm_address` no other machine reaches.
+    fn validate(&self) -> Result<(), ConfigError> {
+        ConfigError::require(
+            !self
+                .swarm_address
+                .is_some_and(|address| address.is_loopback() || address.is_unspecified()),
+            "docker.swarm_address must be an address other machines reach, not a loopback or unspecified one".to_owned(),
+        )
     }
 }
 

@@ -471,6 +471,7 @@ impl From<StoreError> for ApiError {
                 "A GitHub App is already connected; disconnect it first",
             ),
             StoreError::Setting(error) => error.into(),
+            StoreError::Machine(error) => error.into(),
             StoreError::Retry(error) => error.into(),
             StoreError::Denied(denied) => denied.into(),
             StoreError::CredentialRevoked => crate::auth::AuthError::Unauthorized.into(),
@@ -561,6 +562,17 @@ impl From<piqueld_store::TailnetServicesError> for ApiError {
             TailnetServicesError::CredentialEmpty => ApiErrorCode::TailnetServicesCredentialEmpty,
         };
         Self::new(StatusCode::BAD_REQUEST, code, error.to_string())
+    }
+}
+
+impl From<piqueld_core::machines::MachineError> for ApiError {
+    /// Refuses settings that don't fit the machine with 422.
+    fn from(error: piqueld_core::machines::MachineError) -> Self {
+        Self::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            ApiErrorCode::MachineInvalid,
+            error.to_string(),
+        )
     }
 }
 
@@ -695,6 +707,7 @@ invalid_input! {
     VolumeIdError => ApiErrorCode::VolumeIdInvalid, |_| "volume ID is invalid";
     VolumeNameError => ApiErrorCode::NameInvalid, |error| error.to_string();
     piqueld_core::observability::DestinationNameError => ApiErrorCode::DestinationNameInvalid, |error| error.to_string();
+    piqueld_core::machines::MachineNameError => ApiErrorCode::NameInvalid, |error| error.to_string();
     piqueld_core::api::DnsProviderNameError => ApiErrorCode::NameInvalid, |error| error.to_string();
     piqueld_core::api::SshRepositoryError => ApiErrorCode::SshHostInvalid, |error| error.to_string();
     piqueld_core::api::SshHostError => ApiErrorCode::SshHostInvalid, |error| error.to_string();

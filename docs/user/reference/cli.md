@@ -522,6 +522,13 @@ size of those it removed since the daemon started. With a
 repository and its latest check, with `system:read`. `piquelctl builder check`
 checks it now, with `system:operate`, and exits 6 if either check fails.
 
+`piquelctl machine` lists the [machines](../operations/machines.md), and
+`machine show <name>` one machine with how to join it to the Swarm, with
+`system:read` or `settings:manage`. `machine set <name>` adds a machine or
+changes only the options given, and `machine remove <name>` removes one or
+resets the host's settings, with `settings:manage`. A machine the
+configuration file declares can't be changed.
+
 Run `piquelctl overview` on your machine with `apps:read` for the
 [findings that need attention](../dashboard.md#what-needs-attention).
 It shows the total and up to 50 findings with the time and reason.

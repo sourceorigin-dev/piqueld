@@ -5,8 +5,8 @@
 [![crates.io](https://img.shields.io/crates/v/piqueld.svg)](https://crates.io/crates/piqueld)
 [![docs.rs](https://img.shields.io/docsrs/piqueld-client?label=piqueld-client)](https://docs.rs/piqueld-client)
 
-piqueld is a control plane for one Docker Engine running a single-node Swarm,
-written in Rust. You describe an application in a manifest; piqueld pulls or
+piqueld is a control plane for a Docker Swarm managed from one host, written
+in Rust. You describe an application in a manifest; piqueld pulls or
 builds its images, deploys it, routes HTTPS traffic to it, and keeps it
 running. The `piqueld` daemon is managed through its dashboard, the `piquelctl`
 CLI, or its HTTP API.

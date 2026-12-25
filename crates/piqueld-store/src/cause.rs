@@ -71,6 +71,8 @@ causes! {
         VolumeNameError(piqueld_core::VolumeNameError),
         DockerVolumeNameError(piqueld_core::DockerVolumeNameError),
         GithubLoginError(piqueld_core::github::GithubLoginError),
+        MachineNameError(piqueld_core::machines::MachineNameError),
+        InvalidEndpoint(piqueld_core::machines::InvalidEndpoint),
     }
 }
 

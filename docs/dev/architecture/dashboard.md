@@ -8,8 +8,8 @@ for what it does.
 
 Building the dashboard needs only Cargo and the `wasm32-unknown-unknown` target,
 which `rust-toolchain.toml` installs. `nix develop` provides the same toolchain
-plus `just` and Nextest. Docker must be accessible to your user and support
-a single-node Swarm. Start the development workflow:
+plus `just` and Nextest. Docker must be accessible to your user and able to
+run a Swarm. Start the development workflow:
 
 ```console
 just dev

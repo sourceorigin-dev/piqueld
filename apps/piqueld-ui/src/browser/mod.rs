@@ -13,6 +13,7 @@ mod dns;
 mod format;
 mod github;
 mod logs;
+mod machines;
 mod management;
 mod notifications;
 mod observability;
@@ -470,6 +471,7 @@ fn App() -> impl IntoView {
                     <Route path={path!("system")} view={observability::SystemPage} />
                     <Route path={path!("analytics")} view={observability::AnalyticsPage} />
                     <Route path={path!("notifications")} view={notifications::NotificationsPage} />
+                    <Route path={path!("machines")} view={machines::MachinesPage} />
                     <Route path={path!("audit")} view={observability::AuditPage} />
                     <Route path={path!("applications/:id")} view={ApplicationDetailPage} />
                     <Route

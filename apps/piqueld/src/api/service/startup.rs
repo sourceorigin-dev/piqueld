@@ -80,7 +80,7 @@ impl ApplicationService {
         .with_telemetry(telemetry.sockets().cloned());
         let service = Self::new(store, reconciler.runtime(Arc::clone(&wake)), sources)?
             .with_image_status(reconciler.image_status())
-            .with_build_machine(docker.build_machine().clone())
+            .with_docker(&docker)
             .with_configuration(config)
             .with_ingress(Arc::clone(&ingress))
             .with_webhook_hostname(config.ingress.webhook_hostname.clone())
@@ -98,6 +98,7 @@ impl ApplicationService {
         Box::pin(service.apply_build_machine(None)).await?;
         service.apply_telemetry_export().await;
         service.restore_dns_providers().await;
+        service.apply_machines().await;
         service.record_start(config).await?;
         if let Err(error) = service
             .store
@@ -151,7 +152,7 @@ impl ApplicationService {
         Ok((service, auth, controller))
     }
 
-    /// Waits until Docker Engine answers as a single-node Swarm manager,
+    /// Waits until Docker Engine answers as its Swarm's only manager,
     /// initializing one when `auto_initialize`, however long that takes.
     /// Attempts are journaled under one daemon-scoped `ensure_swarm` action,
     /// with failures recorded as retries backing off up to
@@ -181,8 +182,9 @@ impl ApplicationService {
                     self.store.finish_action(&action, None).await?;
                     info!(
                         auto_initialize_swarm = auto_initialize,
-                        "connected to Docker Engine as a single-node Swarm manager"
+                        "connected to Docker Engine as its Swarm's manager"
                     );
+                    Self::warn_swarm_address(docker).await;
                     return Ok(true);
                 }
                 Err(error) => OperationError::from(error).diagnostic(),
@@ -225,6 +227,20 @@ impl ApplicationService {
         Ok(())
     }
 
+    /// Warns when the Swarm advertises another address than
+    /// `docker.swarm_address`, where no other machine can stay joined, until
+    /// `piqueld swarm recreate` re-creates it.
+    async fn warn_swarm_address(docker: &BollardDocker) {
+        let (address, _) = docker.machine_health().await;
+        if address.needs_recreate() {
+            tracing::warn!(
+                advertised = address.advertised,
+                configured = address.configured,
+                "the Swarm advertises another address than docker.swarm_address, so other machines can't stay joined; stop piqueld and run `piqueld swarm recreate`"
+            );
+        }
+    }
+
     /// Configures the Docker Engine client, which builds on the build machine
     /// the configuration file pins, if any. Logs failures to remove stale
     /// Buildx registrations. The service applies a stored one instead (see
@@ -232,8 +248,11 @@ impl ApplicationService {
     /// `establish_swarm` waits for Docker and its socket, and registering the
     /// build machine only records its address.
     async fn connect_docker(config: &DaemonConfig) -> Result<BollardDocker, StartupError> {
-        let docker =
-            BollardDocker::connect(&config.docker.socket).map_err(StartupError::ConfigureDocker)?;
+        let docker = BollardDocker::connect(&config.docker.socket)
+            .map_err(StartupError::ConfigureDocker)?
+            .with_nodes(Arc::new(piqueld_docker::Nodes::new(
+                config.docker.swarm_address,
+            )));
         let data_dir = &config.server.data_dir;
         if let Err(error) = piqueld_docker::RemoteBuilder::remove_registrations(data_dir).await {
             log_error!(WARN, error, "could not remove stale Buildx registrations");
