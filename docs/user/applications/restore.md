@@ -15,11 +15,20 @@ on its own when a rollout fails.
   application, and a preview's `previews:deploy`. Choosing whether an
   environment rolls back on its own needs `apps:write`; see
   [permissions](../accounts/permissions.md#grants).
-- `piquelctl` is signed in. Run the commands on this page on the host, or on
-  any machine where `piquelctl` is
-  [signed in](../getting-started/first-account.md#sign-piquelctl-in).
+- For the terminal examples only, use a machine where you've
+  [signed in to piquelctl](../getting-started/first-account.md#sign-piquelctl-in).
 
 ## Restore a deployment
+
+> **Check the data first.** A restore reuses the old images and secret
+> versions. It skips jobs and leaves volumes and database migrations as
+> they are. Check that the old application can read today's data and that
+> its credentials still work.
+
+If the environment [follows a branch](deploy-on-push.md#deploy-every-push),
+a pending push can replace the version you restore. Check **Deploy on push**
+under **Settings** → **Source** first. If the manifest controls the source,
+coordinate a revert in Git before restoring.
 
 ### In the dashboard
 
@@ -33,7 +42,8 @@ on its own when a rollout fails.
 
    ![The page of hello's first production deployment: a Restore button beside its title, then its origin, revision, release and operation ID, and its progress](../../images/applications/restore.png)
 
-3. Select **Restore**, and confirm.
+3. Check the environment, release and deployment time. Select **Restore**
+   and confirm.
 
 The restore is a new deployment, and the dashboard opens its page. It reads
 "Restored from deployment" and the ID of the one it restored, and comes first
@@ -217,6 +227,11 @@ a promoted environment, in the plan that its **Promote from** button opens.
 `rollback_without_health_check`.
 
 ## Check that it works
+
+Repeat the request that failed. If the restored version works, correct the
+saved configuration or revert the bad commit before resuming automatic
+deployments. To undo the restore, restore the successful deployment you
+were running before it, subject to the same data checks.
 
 The restore appears at the top of the environment's **Deployments** tab, and
 of `piquelctl env history`:

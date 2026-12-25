@@ -5,15 +5,17 @@ An application can run several environments, such as `staging` and
 page adds environments, gives each its own settings, and promotes what staging
 runs to production without building it again.
 
+If production already takes releases from staging,
+[go straight to promotion](#promote-staging-to-production). To try a change
+without replacing staging, [create a preview](previews.md).
+
 ## Before you start
 
 - You have an application, such as `hello` from
   [deploying your first application](../getting-started/first-app.md). If you
   deleted it at the end of that page, create it again.
-- `piquelctl` is signed in. Run the commands on this page on the host, or on
-  any machine where `piquelctl` is signed in. On another machine, keep
-  `PIQUELD_URL` set, as when you
-  [signed it in](../getting-started/first-account.md#sign-piquelctl-in).
+- For the terminal examples only, use a machine where you've
+  [signed in to piquelctl](../getting-started/first-account.md#sign-piquelctl-in).
 - For an environment to follow its own branch, or to deploy on push, the
   application reads its manifest from Git. See
   [deploying on push](deploy-on-push.md).
@@ -387,13 +389,18 @@ staging     ready         main                   1         env-01a16d95dac072e2b
 
 ### Promote staging to production
 
-Test staging first, from a device on your tailnet. Then promote it.
-
-In the dashboard, production's row on the application's **Overview** tab, and
-its page, offer **Promote from staging**. Staging's page offers **Promote**, which
-lists the environments promoted from staging: select production's **Promote
-from staging** there. Each shows the plan first, then **Promote release**
-deploys it.
+1. Open the staging site from a device on your tailnet. Test the change and
+   note **Release** under **Runtime status** on staging's **Overview**.
+   A new push can change staging while you're testing.
+2. On the application's **Overview**, find **production** and select
+   **Promote from staging**. You can also start from staging's **Promote**
+   menu and choose the same destination.
+3. In the plan, match **Release** to the one you tested. Expand **Variable
+   values** to check the production hostname. If staging has moved, cancel and
+   [choose the tested release](#deploy-an-earlier-release).
+4. Select **Promote release**. When the deployment finishes, open
+   production's **Overview** and check **Release** against the ID you noted.
+   Visit the production URL and repeat your check there.
 
 ![The Overview tab of blog: production, promoted from staging, has a "Promote from staging" button, and staging, which follows branch main, has a "Deploy" button](../../images/applications/environments.png)
 
