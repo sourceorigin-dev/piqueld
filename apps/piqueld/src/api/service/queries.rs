@@ -156,12 +156,31 @@ impl ApplicationService {
             Some(sockets.iter().map(ToString::to_string).collect())
         };
         let mut environments = Vec::new();
+        let routes = self.store.applied_table().await?;
+        let mut private = Vec::new();
         for stored in self.store.every_environment().await? {
             let env = &stored.environment;
             if !readable.contains(&env.application_id) || stored.delete_intent() {
                 continue;
             }
             let application = stored.application.application.metadata().name.to_string();
+            for route in routes.get(&env.id).into_iter().flatten() {
+                let Some(service) = route.target.service() else {
+                    continue;
+                };
+                for endpoint in &route.tcp_ports {
+                    let (port, target, proxy_protocol) = endpoint.forwarding();
+                    private.push(piqueld_core::api::PrivatePort {
+                        application: application.clone(),
+                        environment: env.name.to_string(),
+                        hostname: route.hostname.clone(),
+                        port: port.get(),
+                        service: service.clone(),
+                        target: target.get(),
+                        proxy_protocol,
+                    });
+                }
+            }
             if env.preview().is_some() {
                 continue;
             }
@@ -183,7 +202,9 @@ impl ApplicationService {
                 ports,
             });
         }
+        private.sort_by(|a, b| (&a.hostname, a.port).cmp(&(&b.hostname, b.port)));
         Ok(HostPorts {
+            private,
             reserved: RESERVED_PORTS.to_vec(),
             ipv4: listeners("/proc/net/tcp").await,
             ipv6: listeners("/proc/net/tcp6").await,

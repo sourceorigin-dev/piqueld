@@ -117,6 +117,9 @@ impl PortsReport {
 /// A listening socket alone says nothing about firewall reachability.
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 pub struct HostPorts {
+    /// Applied private TCP routes for readable environments, including previews.
+    #[serde(default)]
+    pub private: Vec<PrivatePort>,
     /// Host ports reserved for the gateway and Swarm.
     pub reserved: Vec<u16>,
     /// Listening IPv4 sockets by local address and port, absent if unavailable.
@@ -142,4 +145,23 @@ pub struct HostEnvironmentPorts {
     pub ports: PortsReport,
     /// Whether Docker observation succeeded or no deployed target needed it.
     pub observed: bool,
+}
+
+/// One TCP listener in the applied routing table. Reachability depends on tailnet policy.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+pub struct PrivatePort {
+    /// Application name.
+    pub application: String,
+    /// Environment name or preview slug.
+    pub environment: String,
+    /// Private address clients connect to.
+    pub hostname: crate::manifest::RouteHostname,
+    /// Port clients connect to.
+    pub port: u16,
+    /// Destination service.
+    pub service: ServiceName,
+    /// Port on the destination service.
+    pub target: u16,
+    /// Whether the backend receives a PROXY v2 header.
+    pub proxy_protocol: bool,
 }
