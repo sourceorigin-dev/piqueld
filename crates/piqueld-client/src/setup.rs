@@ -4,10 +4,10 @@
 //! account. Also which items each account hides from the dashboard's setup
 //! checklist.
 pub use piqueld_core::api::{
-    CloudflareAccount, HiddenSetupItems, PublicTraffic, SetupAddress, SetupAddressRequest,
-    SetupAddressResult, SetupAdvance, SetupGoal, SetupItem, SetupPlan, SetupPlanRequest,
-    SetupRouteChange, SetupRoutes, SetupSessionRequest, SetupStatus, SetupStep, SetupStepId,
-    TunnelAccounts, TunnelChange, TunnelOwner, TunnelSource, TunnelState, TunnelStatus,
+    CloudflareAccount, HiddenSetupItems, PublicTraffic, SetupAdvance, SetupGoal, SetupItem,
+    SetupMove, SetupPlan, SetupPlanRequest, SetupRouteChange, SetupRoutes, SetupSessionRequest,
+    SetupStatus, SetupStep, SetupStepId, TunnelAccounts, TunnelChange, TunnelOwner, TunnelSource,
+    TunnelState, TunnelStatus,
 };
 
 use crate::{
@@ -120,19 +120,6 @@ impl Client {
         change: &SetupRouteChange,
     ) -> Result<SetupRoutes, ClientError> {
         self.generated.setup_set_routes(change).data().await
-    }
-
-    /// Chooses the dashboard's address, and the MCP hostname, during
-    /// onboarding.
-    ///
-    /// # Errors
-    /// Returns [`ClientError`] when transport, authorization, readiness, or API
-    /// response handling fails.
-    pub async fn setup_set_address(
-        &self,
-        request: &SetupAddressRequest,
-    ) -> Result<SetupAddressResult, ClientError> {
-        self.generated.setup_set_address(request).data().await
     }
 
     /// The setup checklist items `account`, the signed-in account's ID, hides.

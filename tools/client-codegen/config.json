@@ -986,16 +986,6 @@
       "rustType": "piqueld_core::api::Envelope<piqueld_core::api::SetupRoutes>"
     },
     {
-      "schema": "SetupAddressRequest",
-      "name": "SetupAddressRequest",
-      "rustType": "piqueld_core::api::SetupAddressRequest"
-    },
-    {
-      "schema": "Envelope_SetupAddressResult",
-      "name": "EnvelopeSetupAddressResult",
-      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::SetupAddressResult>"
-    },
-    {
       "schema": "SetupPlanRequest",
       "name": "SetupPlanRequest",
       "rustType": "piqueld_core::api::SetupPlanRequest"

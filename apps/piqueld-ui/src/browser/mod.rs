@@ -865,32 +865,32 @@ fn confirm_leave(message: &str) -> bool {
 #[wasm_bindgen::prelude::wasm_bindgen(inline_js = r#"
 export async function piqueldProbeOrigin(url) {
     try {
-        const response = await fetch(url, { mode: 'cors', cache: 'no-store', signal: AbortSignal.timeout(3000) });
-        return response.ok && (await response.json()).status === 'ok';
+        const response = await fetch(url, {
+            mode: 'cors', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(3000),
+        });
+        const health = response.ok ? await response.json() : null;
+        return health?.status === 'ok' ? String(health.setup_id ?? '') : null;
     } catch (_) {
-        return false;
+        return null;
     }
 }
 "#)]
 extern "C" {
-    /// Resolves to `true` when `url` answers a CORS `GET` with a 2xx status
-    /// and piqueld's `{"status":"ok"}`, and `false` otherwise.
+    /// Resolves to the `setup_id`, or an empty string without one, when `url`
+    /// answers a CORS `GET` itself with a 2xx status and piqueld's
+    /// `{"status":"ok"}`, and to `null` otherwise.
     #[wasm_bindgen(catch, js_name = piqueldProbeOrigin)]
     fn probe_origin(url: &str) -> Result<js_sys::Promise, wasm_bindgen::JsValue>;
 }
 
-/// Whether `url` answered piqueld's `{"status":"ok"}` on a CORS fetch within
-/// 3 seconds: a daemon's `/health` endpoint rather than a proxy's page or a
-/// dying listener.
-async fn reachable(url: &str) -> bool {
-    let Ok(promise) = probe_origin(url) else {
-        return false;
-    };
-    wasm_bindgen_futures::JsFuture::from(promise)
-        .await
-        .ok()
-        .and_then(|value| value.as_bool())
-        .unwrap_or(false)
+/// The `setup_id` `url` answered beside piqueld's `{"status":"ok"}` on a CORS
+/// fetch within 3 seconds: a daemon's `/health` endpoint rather than a
+/// proxy's page or a dying listener. Empty for a piqueld that is set up, and
+/// `None` when no piqueld answered.
+async fn probe(url: &str) -> Option<String> {
+    let promise = probe_origin(url).ok()?;
+    let answer = wasm_bindgen_futures::JsFuture::from(promise).await.ok()?;
+    answer.as_string()
 }
 
 /// Reloads the current page.

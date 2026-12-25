@@ -215,19 +215,20 @@ impl ApplicationService {
         })
     }
 
-    /// Checks the MCP hostname `mcp_hostname` against the installation's
-    /// other hostnames, with the dashboard at `public_url`.
-    pub(super) fn check_mcp_hostname(
-        &self,
-        public_url: &str,
-        mcp_hostname: Option<Hostname>,
-    ) -> Result<(), ApplicationError> {
-        self.check_hostname(public_url, PublicHostname::Mcp, mcp_hostname)
+    /// Checks the dashboard at `origin` against the MCP and webhook
+    /// hostnames.
+    pub(super) fn check_dashboard_origin(&self, origin: &str) -> Result<(), ApplicationError> {
+        let current = self.addresses();
+        for address in [PublicHostname::Mcp, PublicHostname::Webhooks] {
+            let (hostname, _) = address.read(&current);
+            self.check_hostname(origin, address, hostname.clone())?;
+        }
+        Ok(())
     }
 
     /// Checks `hostname` as `address` against the installation's other
     /// hostnames, with the dashboard at `public_url`.
-    pub(super) fn check_hostname(
+    fn check_hostname(
         &self,
         public_url: &str,
         address: PublicHostname,

@@ -444,14 +444,16 @@ export async function onboardingSteps(page: Page, link: string) {
     if (tailnet) data.tailnet = { ...data.tailnet, ...tailnet };
   });
   const plans = (route: Route) => plan ? route.fulfill({ json: { data: plan } }) : asLocalhost(route, origin);
-  const address = (route: Route) => route.fulfill({
-    json: { data: { url: TAILNET_ORIGIN, restart: true, onboarding_url: `${TAILNET_ORIGIN}/dashboard/auth#invite=rotated` } },
-  });
+  const advance = (route: Route) => route.fulfill({ json: { data: {
+    applied: 'address',
+    address: { url: TAILNET_ORIGIN, onboarding_url: `${TAILNET_ORIGIN}/dashboard/auth#invite=rotated`, setup_id: 'restarted' },
+    plan,
+  } } });
   const unreachable = (route: Route) => route.abort('connectionrefused');
   const card = page.locator('.onboarding-card');
   await page.route(/\/api\/v1\/setup(\/session)?$/, status);
   await page.route('**/api/v1/setup/plan', plans);
-  await page.route('**/api/v1/setup/address', address);
+  await page.route('**/api/v1/setup/advance', advance);
   await page.route(`${TAILNET_ORIGIN}/health`, unreachable);
   try {
     await page.goto(link);
@@ -504,7 +506,7 @@ export async function onboardingSteps(page: Page, link: string) {
   } finally {
     await page.unroute(/\/api\/v1\/setup(\/session)?$/, status);
     await page.unroute('**/api/v1/setup/plan', plans);
-    await page.unroute('**/api/v1/setup/address', address);
+    await page.unroute('**/api/v1/setup/advance', advance);
     await page.unroute(`${TAILNET_ORIGIN}/health`, unreachable);
   }
 }

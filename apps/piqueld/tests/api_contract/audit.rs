@@ -39,7 +39,7 @@ const BACKGROUND: [(&str, &str); 27] = [
 /// their record in the transaction committing them: acceptance, secrets,
 /// notifications, daemon settings, DNS providers, the tailnet node, the
 /// GitHub App, volumes, accounts and sign-ins.
-const COMMITTED: [(&str, &str); 85] = [
+const COMMITTED: [(&str, &str); 84] = [
     ("POST", "/api/v1/applications"),
     ("POST", "/api/v1/applications/apply"),
     ("DELETE", "/api/v1/applications/{id}"),
@@ -122,7 +122,6 @@ const COMMITTED: [(&str, &str); 85] = [
     ("PUT", "/api/v1/setup/routes"),
     ("POST", "/api/v1/setup/tunnel"),
     ("POST", "/api/v1/system/tunnel"),
-    ("POST", "/api/v1/setup/address"),
     ("POST", "/api/v1/setup/advance"),
     ("PUT", "/api/v1/system/addresses/mcp"),
     ("DELETE", "/api/v1/system/addresses/mcp"),

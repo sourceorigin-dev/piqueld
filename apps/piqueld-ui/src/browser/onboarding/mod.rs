@@ -7,7 +7,7 @@ mod plan;
 
 use super::auth::{brand, navigate, register};
 use super::observability::Refresh;
-use super::reachable;
+use super::probe;
 use super::ui::{Icon, Tone, copy_button, guide, text_field};
 use super::{BestEffort, ClientErrorExt as _};
 use crate::auth::OriginHost;
@@ -17,7 +17,7 @@ use leptos::task::spawn_local;
 use piqueld_client::{
     Client,
     auth::RegistrationStart,
-    setup::{SetupAddressRequest, SetupGoal, SetupPlan, SetupStatus, SetupStepId},
+    setup::{SetupGoal, SetupMove, SetupPlan, SetupStatus, SetupStepId},
     system::{CheckState, SettingSource},
 };
 use std::time::Duration;
@@ -54,10 +54,57 @@ enum Phase {
 struct Restarting {
     /// Target origin piqueld is restarting at.
     url: String,
-    /// Rotated onboarding link on the target origin.
+    /// Rotated onboarding link on the target origin, opened only once this
+    /// installation answers there: whoever serves it can read its secret.
     redirect_url: String,
-    /// Set once polling has waited long enough to offer a manual link.
+    /// The `setup_id` this installation answers there once it restarted.
+    setup_id: String,
+    /// Set once polling has waited long enough to say what to do.
     slow: RwSignal<bool>,
+    /// Whether the last probe reached a piqueld with another `setup_id`:
+    /// this one before it stops, or another installation.
+    stranger: RwSignal<bool>,
+}
+
+impl Restarting {
+    /// The restart moving the dashboard to `address`.
+    fn new(address: SetupMove) -> Self {
+        Self {
+            url: address.url,
+            redirect_url: (address.onboarding_url).replacen('#', &format!("{MOVED_QUERY}#"), 1),
+            setup_id: address.setup_id,
+            slow: RwSignal::new(false),
+            stranger: RwSignal::new(false),
+        }
+    }
+
+    /// Opens the rotated link once this installation, restarted, answers
+    /// `/health` at the target origin, polling every second until then or
+    /// until the page showing `phase` is gone.
+    fn follow(self, phase: RwSignal<Phase>) {
+        let slow = self.slow;
+        spawn_local(async move {
+            TimeoutFuture::new(15_000).await;
+            slow.try_set(true);
+        });
+        spawn_local(async move {
+            let health = format!("{}/health", self.url);
+            loop {
+                let answer = probe(&health).await;
+                if phase.is_disposed() {
+                    return;
+                }
+                if answer.as_ref() == Some(&self.setup_id) {
+                    navigate(&self.redirect_url);
+                    return;
+                }
+                self.stranger.maybe_update(|stranger| {
+                    std::mem::replace(stranger, answer.is_some()) != answer.is_some()
+                });
+                TimeoutFuture::new(1000).await;
+            }
+        });
+    }
 }
 
 /// Shared onboarding state.
@@ -166,109 +213,30 @@ impl Wizard {
         }
     }
 
-    /// Takes the plan's next step, `shown`, through `setup/advance`, then
-    /// shows the plan it returns with the status read after it. When the
-    /// next step changed since, such as to the address step, which
-    /// `move_dashboard` takes, it shows the new plan instead.
-    fn advance(self, shown: SetupStepId) {
+    /// Takes the plan's next step toward the guided goal and shows the plan
+    /// afterwards, with the status read after it. When piqueld moved the
+    /// dashboard, whichever step was shown, follows its restart there
+    /// instead. A refused step shows its error beside the refreshed plan.
+    fn advance(self) {
         let goal = self.goal();
         self.run(async move {
             let client = Client::browser();
-            let latest = client
-                .setup_plan(goal.clone())
-                .await
-                .map_err(|error| error.to_string())?;
-            if latest.next().map(|step| step.id) != Some(shown) {
-                return self.reload().await;
+            let advance = match client.setup_advance(goal).await {
+                Ok(advance) => advance,
+                Err(error) => return self.reload().await.and(Err(error.to_string())),
+            };
+            if let Some(restarting) = advance.address.map(Restarting::new) {
+                Self::forget();
+                self.phase.set(Phase::Restarting(restarting.clone()));
+                restarting.follow(self.phase);
+                return Ok(());
             }
-            let advance = client
-                .setup_advance(goal)
-                .await
-                .map_err(|error| error.to_string())?;
             let status = client.setup_status().await;
             if let Ok(status) = &status {
                 self.status.try_set(status.clone());
             }
             self.plan.try_set(Some(advance.plan));
             status.map(drop).map_err(|error| error.to_string())
-        });
-    }
-
-    /// Moves the dashboard to `goal`'s address, keeping the MCP
-    /// hostname, then follows piqueld's restart to the rotated setup link
-    /// `setup/address` returns. A refused move shows its error beside the
-    /// refreshed plan.
-    fn move_dashboard(self, goal: &SetupGoal) {
-        let (old, mcp_hostname) = self.status.with_untracked(|status| {
-            let addresses = &status.addresses;
-            (addresses.public_url.clone(), addresses.mcp_hostname.clone())
-        });
-        let request = SetupAddressRequest {
-            address: goal.address(),
-            mcp_hostname,
-        };
-        self.run(async move {
-            let result = match Client::browser().setup_set_address(&request).await {
-                Ok(result) => result,
-                Err(error) => return self.reload().await.and(Err(error.to_string())),
-            };
-            match result.onboarding_url.filter(|_| result.restart) {
-                Some(link) => {
-                    Self::forget();
-                    let link = match link.split_once('#') {
-                        Some((base, fragment)) => format!("{base}{MOVED_QUERY}#{fragment}"),
-                        None => format!("{link}{MOVED_QUERY}"),
-                    };
-                    self.begin_restart(old, result.url, link);
-                    Ok(())
-                }
-                None => self.reload().await,
-            }
-        });
-    }
-
-    /// Enters the restarting state, waits for the old daemon (on both origins)
-    /// to stop and the new origin's `/health` to answer `{"status":"ok"}`, then
-    /// redirects to `redirect_url`.
-    fn begin_restart(self, old_origin: String, url: String, redirect_url: String) {
-        let slow = RwSignal::new(false);
-        self.phase.set(Phase::Restarting(Restarting {
-            url: url.clone(),
-            redirect_url: redirect_url.clone(),
-            slow,
-        }));
-        spawn_local(async move {
-            TimeoutFuture::new(15_000).await;
-            slow.try_set(true);
-        });
-        spawn_local(async move {
-            let old_health = format!("{old_origin}/health");
-            let new_health = format!("{url}/health");
-            for _ in 0..48 {
-                if slow.try_get_untracked().is_none() {
-                    return;
-                }
-                let old_up = reachable(&old_health).await;
-                let new_up = if new_health == old_health {
-                    old_up
-                } else {
-                    reachable(&new_health).await
-                };
-                if !old_up && !new_up {
-                    break;
-                }
-                TimeoutFuture::new(250).await;
-            }
-            loop {
-                if slow.try_get_untracked().is_none() {
-                    return;
-                }
-                if reachable(&new_health).await {
-                    navigate(&redirect_url);
-                    return;
-                }
-                TimeoutFuture::new(1000).await;
-            }
         });
     }
 
@@ -414,41 +382,61 @@ impl Wizard {
 /// address.
 #[component]
 fn RestartingView(
-    /// Target origin and rotated onboarding link.
+    /// The restart to follow.
     state: Restarting,
 ) -> impl IntoView {
     let url = state.url;
-    let redirect_url = state.redirect_url;
-    let slow = state.slow;
+    let (slow, stranger) = (state.slow, state.stranger);
     let loopback = OriginHost::from(url.as_str()) == OriginHost::Loopback;
     let slow_hint = if loopback {
-        " yet. Make sure piqueld is running and any SSH port forward to this address is open, then open the new address or keep waiting."
+        " yet. Make sure piqueld is running and any SSH port forward to this address is open."
     } else {
-        " yet. Make sure this device is on your tailnet, then open the new address or keep waiting."
+        " yet. Make sure this device is on your tailnet."
     };
     view! {
         <h2>"Restarting…"</h2>
         <p class="hint" role="status">
             "piqueld is restarting at "
             <code>{url.clone()}</code>
-            ". This page will redirect as soon as the new address responds."
+            ". This page opens it as soon as piqueld answers there."
         </p>
         <Show when={move || slow.get()}>
-            {Tone::Warn.notice(view! {
-                <p>
-                    "Your browser hasn't reached "
-                    <code>{url.clone()}</code>
-                    {slow_hint}
-                    {(!loopback).then(|| view! {
-                        " If it never comes up, run "
-                        <code>"sudo piquelctl setup --localhost"</code>
-                        " on the host to move the dashboard back."
-                    })}
-                </p>
-                <a class="btn btn-sm btn-primary" href={redirect_url.clone()}>
-                    {format!("Open {url}")}
-                </a>
-            })}
+            {
+                let url = url.clone();
+                move || {
+                    let (problem, hint) = if stranger.get() {
+                        (
+                            "A piqueld answers at ",
+                            ", but it isn't this one restarted.",
+                        )
+                    } else {
+                        ("Your browser hasn't reached ", slow_hint)
+                    };
+                    Tone::Warn.notice(view! {
+                        <p>
+                            {problem}
+                            <code>{url.clone()}</code>
+                            {hint}
+                            " This page keeps your setup link to itself until this piqueld answers there."
+                            {(!loopback).then(|| view! {
+                                " If it never comes up, run "
+                                <code>"sudo piquelctl setup --localhost"</code>
+                                " on the host to move the dashboard back."
+                            })}
+                        </p>
+                        {(!stranger.get()).then(|| view! {
+                            <p>
+                                "If piqueld opens in a new tab but this page keeps waiting, run "
+                                <code>"sudo piquelctl setup"</code>
+                                " on the host and open the link it prints."
+                            </p>
+                            <a class="btn btn-sm" href={url.clone()} target="_blank" rel="noopener noreferrer">
+                                "Open the address in a new tab"
+                            </a>
+                        })}
+                    })
+                }
+            }
         </Show>
     }
 }

@@ -8884,44 +8884,31 @@
         ],
         "type": "object"
       },
-      "Envelope_SetupAddressResult": {
-        "description": "Successful API response envelope.",
-        "properties": {
-          "data": {
-            "description": "Result of choosing the addresses during onboarding.",
-            "properties": {
-              "onboarding_url": {
-                "description": "Fresh onboarding link on the new origin when `restart` is `true`.",
-                "nullable": true,
-                "type": "string"
-              },
-              "restart": {
-                "description": "Whether piqueld is restarting to apply the new addresses.",
-                "type": "boolean"
-              },
-              "url": {
-                "description": "The chosen dashboard origin.",
-                "type": "string"
-              }
-            },
-            "required": [
-              "url",
-              "restart"
-            ],
-            "type": "object"
-          }
-        },
-        "required": [
-          "data"
-        ],
-        "type": "object"
-      },
       "Envelope_SetupAdvance": {
         "description": "Successful API response envelope.",
         "properties": {
           "data": {
             "description": "The result of taking the next setup step.",
             "properties": {
+              "address": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/SetupMove"
+                      }
+                    ],
+                    "description": "The dashboard's new address and rotated onboarding link, when\n`applied` is `address`."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
               "applied": {
                 "oneOf": [
                   {
@@ -17707,94 +17694,18 @@
         ],
         "type": "string"
       },
-      "SetupAddress": {
-        "description": "Which address the dashboard should be reached from.",
-        "oneOf": [
-          {
-            "description": "Keep the dashboard's current address; no restart is needed.",
-            "properties": {
-              "kind": {
-                "enum": [
-                  "current"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "Serve the dashboard at piqueld's running tailnet node's HTTPS address\nand restart to apply it.",
-            "properties": {
-              "kind": {
-                "enum": [
-                  "tailnet"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "Reset a stored dashboard address back to the loopback HTTP\nlistener's origin, `http://localhost:<server.port>`, and restart to\napply it. Refused while `server.listen_mode` is `off`.",
-            "properties": {
-              "kind": {
-                "enum": [
-                  "localhost"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "description": "Serve the dashboard over HTTPS through the private gateway.",
-            "properties": {
-              "hostname": {
-                "$ref": "#/components/schemas/Hostname",
-                "description": "Exact hostname in a zone managed by a DNS provider."
-              },
-              "kind": {
-                "enum": [
-                  "custom"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "hostname",
-              "kind"
-            ],
-            "type": "object"
-          }
-        ]
-      },
-      "SetupAddressRequest": {
-        "additionalProperties": false,
-        "description": "Selects the dashboard's address, and the MCP hostname, during\nonboarding.",
+      "SetupAdvance": {
+        "description": "The result of taking the next setup step.",
         "properties": {
           "address": {
-            "$ref": "#/components/schemas/SetupAddress",
-            "description": "The chosen dashboard address."
-          },
-          "mcp_hostname": {
             "oneOf": [
               {
                 "allOf": [
                   {
-                    "$ref": "#/components/schemas/Hostname"
+                    "$ref": "#/components/schemas/SetupMove"
                   }
                 ],
-                "description": "The public hostname to serve the MCP endpoint on; none serves it only\nat the dashboard's address. Refused when the configuration file sets\na different one."
+                "description": "The dashboard's new address and rotated onboarding link, when\n`applied` is `address`."
               },
               {
                 "enum": [
@@ -17804,39 +17715,7 @@
                 "type": "string"
               }
             ]
-          }
-        },
-        "required": [
-          "address"
-        ],
-        "type": "object"
-      },
-      "SetupAddressResult": {
-        "description": "Result of choosing the addresses during onboarding.",
-        "properties": {
-          "onboarding_url": {
-            "description": "Fresh onboarding link on the new origin when `restart` is `true`.",
-            "nullable": true,
-            "type": "string"
           },
-          "restart": {
-            "description": "Whether piqueld is restarting to apply the new addresses.",
-            "type": "boolean"
-          },
-          "url": {
-            "description": "The chosen dashboard origin.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "url",
-          "restart"
-        ],
-        "type": "object"
-      },
-      "SetupAdvance": {
-        "description": "The result of taking the next setup step.",
-        "properties": {
           "applied": {
             "oneOf": [
               {
@@ -18048,6 +17927,29 @@
             "type": "object"
           }
         ]
+      },
+      "SetupMove": {
+        "description": "The dashboard's move to a new address, which restarts piqueld.",
+        "properties": {
+          "onboarding_url": {
+            "description": "Fresh onboarding link on the new origin, which replaces the earlier\none.",
+            "type": "string"
+          },
+          "setup_id": {
+            "description": "The `setup_id` that `/health` at `url` answers once this piqueld has\nrestarted there. Check it before opening `onboarding_url`. It isn't\nsecret.",
+            "type": "string"
+          },
+          "url": {
+            "description": "The new dashboard origin.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "onboarding_url",
+          "setup_id"
+        ],
+        "type": "object"
       },
       "SetupPlan": {
         "description": "The steps that remain to reach a dashboard address, derived from\npiqueld's effective state rather than stored progress.",
@@ -41619,109 +41521,9 @@
         "x-piqueld-access": "setup"
       }
     },
-    "/api/v1/setup/address": {
-      "post": {
-        "description": "Stores the new dashboard origin, its optional private hostname and\nthe MCP hostname when either address changes.\nA custom domain needs a running apps node and a matching DNS zone.\nThe daemon rotates the onboarding link for the dashboard's origin,\nreturns that link and triggers a graceful\nrestart so the daemon comes back serving them. Returns 409\n`hostname_conflict` for an MCP hostname another of the installation's\nhostnames uses, or an address an application route overlaps.",
-        "operationId": "setupSetAddress",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetupAddressRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope_SetupAddressResult"
-                }
-              }
-            },
-            "description": ""
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Structured, sanitized error"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Structured, sanitized error"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "TCP authority or browser origin is not trusted"
-          },
-          "408": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "The request body stopped arriving"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Structured, sanitized error"
-          },
-          "415": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Structured, sanitized error"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Structured, sanitized error"
-          }
-        },
-        "summary": "Chooses the dashboard's address, and the MCP hostname, during onboarding.",
-        "x-piqueld-access": "setup"
-      }
-    },
     "/api/v1/setup/advance": {
       "post": {
-        "description": "Returns the step taken, if any, and the steps afterwards. Calling it again\nretries a tailnet node that failed.",
+        "description": "Returns the step taken, if any, and the steps afterwards. When it moved\nthe dashboard, whatever step the caller expected, `address` carries the\nrotated onboarding link, which replaces the caller's setup session.\nCalling it again retries a tailnet node that failed.",
         "operationId": "setupAdvance",
         "requestBody": {
           "content": {
