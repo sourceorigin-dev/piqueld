@@ -10,6 +10,9 @@ piqueld, then deleting it. Every command runs in the worktree, against its
 - A Docker Engine on the host that your user can reach. The instance runs its
   own engine in a privileged container on it.
 
+Use `just ctl` throughout. Bare `piquelctl` can use your normal profile
+and change a different server.
+
 ## Start the instance
 
 ```console
@@ -55,7 +58,10 @@ The command prints a one-time link: open it in the browser.
    just ctl app show basic-website
    ```
 
-The dashboard's URL shows the same application. After you edit the daemon or
+Look for `ready` next to `production`. In the dashboard open
+**Applications** → **basic-website** → **production** and check **Observed
+services**. If the deployment fails, inspect the [logs](development.md#logs)
+and the [timeline](../user/dashboard.md#deployment-timelines). After you edit the daemon or
 the dashboard, run `just dev wait`, then reload the page.
 
 ## Operate it
@@ -82,7 +88,8 @@ previews and promotion.
 
 ## Clean up
 
-Delete the application and its environments:
+Deleting the example removes its services and history. If you skipped
+staging, omit `--environments production,staging`.
 
 ```console
 just ctl app delete basic-website --environments production,staging --yes
