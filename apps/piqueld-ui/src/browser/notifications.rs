@@ -1,6 +1,6 @@
 //! `/notifications` page: destinations, what each receives, and the delivery
 //! history.
-use super::observability::{Outcome, Refresh, older_page};
+use super::observability::{LoadForm, Outcome, Refresh, older_page};
 use super::ui::{
     Icon, Modal, PageHeader, Tone, checkbox, draft_form, empty, loaded, member_checkbox,
     text_field, when,

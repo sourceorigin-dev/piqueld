@@ -1,5 +1,5 @@
 //! DNS providers in Settings, their zones and the form for named accounts.
-use super::observability::{Outcome, Refresh};
+use super::observability::{FormDialog, LoadForm, Refresh};
 use super::ui::{Icon, Modal, Tone, checkbox, draft_form, loaded, text_field};
 use super::{UserError, access::can, confirm, dashboard_context};
 use crate::overview::DnsProviderDraft;
@@ -24,9 +24,7 @@ pub(super) fn DnsProviders() -> impl IntoView {
     let manage = can(Permission::Global(GlobalPermission::SettingsManage));
     let card = Card {
         refresh,
-        outcome: Outcome::new(),
-        form: DnsProviderForm::new(),
-        opened: RwSignal::new(false),
+        dialog: FormDialog::new(DnsProviderForm::new()),
         changeable: Signal::derive(move || manage.get() && matches!(data.get(), Some(Ok(_)))),
         names: Signal::derive(move || match data.get() {
             Some(Ok(providers)) => (providers.active_accounts())
@@ -47,7 +45,7 @@ pub(super) fn DnsProviders() -> impl IntoView {
                     <button
                         type="button"
                         class="btn btn-sm"
-                        on:click={move |_| card.edit(None)}
+                        on:click={move |_| card.dialog.edit(None)}
                     >
                         {Icon::Plus.view()}
                         "Add provider"
@@ -56,8 +54,8 @@ pub(super) fn DnsProviders() -> impl IntoView {
             </header>
             <div class="stack-sm">
                 {move || {
-                    (!card.opened.get())
-                        .then(|| card.outcome.message.get().map(|(tone, message)| tone.notice(message)))
+                    (!card.dialog.opened.get())
+                        .then(|| card.dialog.outcome.message.get().map(|(tone, message)| tone.notice(message)))
                 }}
                 {loaded(
                     data,
@@ -103,12 +101,8 @@ pub(super) fn DnsProviders() -> impl IntoView {
 struct Card {
     /// Reloads the accounts.
     refresh: Refresh,
-    /// The last change's result, and whether one is being sent.
-    outcome: Outcome,
-    /// The dialog's fields.
-    form: DnsProviderForm,
-    /// Whether the dialog is open.
-    opened: RwSignal<bool>,
+    /// The dialog adding or changing an account.
+    dialog: FormDialog<DnsProviderForm>,
     /// Whether accounts have loaded and the viewer can manage them.
     changeable: Signal<bool>,
     /// The names of the stored accounts in use, so adding one can't silently
@@ -117,51 +111,38 @@ struct Card {
 }
 
 impl Card {
-    /// Opens the dialog on `account`, or on a new one.
-    fn edit(self, account: Option<&DnsProviderAccount>) {
-        self.form.load(account);
-        self.outcome.message.set(None);
-        self.opened.set(true);
-    }
-
-    /// Forgets what the closed dialog showed and was typed in it, so a
-    /// refusal doesn't stay on the card.
-    fn close(self) {
-        self.form.load(None);
-        self.outcome.message.set(None);
-    }
-
     /// Sends the dialog's account, closing it once the daemon saved it. An
     /// invalid name is refused before sending.
     fn save(self) {
-        let (name, request) = match self.form.draft().request() {
+        let (name, request) = match self.dialog.form.draft().request() {
             Ok(request) => request,
             Err(error) => {
-                self.outcome
+                self.dialog
+                    .outcome
                     .message
                     .set(Some((Tone::Bad, error.to_string())));
                 return;
             }
         };
-        if !self.form.existing.get_untracked()
+        if !self.dialog.form.existing.get_untracked()
             && self.names.with_untracked(|names| names.contains(&name))
         {
-            self.outcome.message.set(Some((
+            self.dialog.outcome.message.set(Some((
                 Tone::Bad,
                 format!("An account named {name} already exists; edit it instead."),
             )));
             return;
         }
         let context = dashboard_context();
-        self.outcome.run(
+        self.dialog.outcome.run(
             async move {
                 Client::browser()
                     .put_dns_provider(name.as_str(), &request)
                     .await
             },
             move |account| {
-                self.opened.set(false);
-                self.form.load(None);
+                self.dialog.opened.set(false);
+                self.dialog.form.load(None);
                 context.refresh.run(());
                 format!("Saved {}. piqueld uses it now.", account.name)
             },
@@ -174,7 +155,7 @@ impl Card {
     fn delete(self, name: String, overridden: bool) {
         confirm_delete(name, overridden, move |name| {
             let context = dashboard_context();
-            self.outcome.run(
+            self.dialog.outcome.run(
                 async move { Client::browser().delete_dns_provider(&name).await },
                 move |()| {
                     context.refresh.run(());
@@ -233,8 +214,8 @@ impl Card {
                                     <button
                                         type="button"
                                         class="btn btn-sm"
-                                        disabled={move || self.outcome.busy.get()}
-                                        on:click={move |_| self.edit(Some(&account))}
+                                        disabled={move || self.dialog.outcome.busy.get()}
+                                        on:click={move |_| self.dialog.edit(Some(&account))}
                                     >
                                         "Edit"
                                     </button>
@@ -243,7 +224,7 @@ impl Card {
                             <button
                                 type="button"
                                 class="btn btn-ghost btn-sm"
-                                disabled={move || self.outcome.busy.get()}
+                                disabled={move || self.dialog.outcome.busy.get()}
                                 on:click={
                                     let name = name.clone();
                                     move |_| self.delete(name.clone(), overridden)
@@ -265,23 +246,23 @@ impl Card {
         view! {
             <Modal
                 title={Signal::derive(move || {
-                    if self.form.existing.get() { "Edit DNS provider" } else { "Add DNS provider" }
+                    if self.dialog.form.existing.get() { "Edit DNS provider" } else { "Add DNS provider" }
                 })}
-                opened={self.opened}
-                busy={self.outcome.busy}
-                on_close={Callback::new(move |()| self.close())}
+                opened={self.dialog.opened}
+                busy={self.dialog.outcome.busy}
+                on_close={Callback::new(move |()| self.dialog.close())}
             >
-                {move || self.opened.get().then(|| self.form.view())}
-                {move || self.outcome.message.get().map(|(tone, message)| tone.notice(message))}
+                {move || self.dialog.opened.get().then(|| self.dialog.form.view())}
+                {move || self.dialog.outcome.message.get().map(|(tone, message)| tone.notice(message))}
                 <div class="form-actions">
                     <button
                         type="button"
                         class="btn btn-primary"
-                        disabled={move || self.outcome.busy.get()}
+                        disabled={move || self.dialog.outcome.busy.get()}
                         on:click={move |_| self.save()}
                     >
                         {move || {
-                            match (self.outcome.busy.get(), self.form.replace_credentials.get()) {
+                            match (self.dialog.outcome.busy.get(), self.dialog.form.replace_credentials.get()) {
                                 (false, _) => "Save provider",
                                 (true, true) => "Checking with the provider…",
                                 (true, false) => "Saving…",

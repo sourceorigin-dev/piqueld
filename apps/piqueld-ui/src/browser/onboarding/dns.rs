@@ -3,6 +3,7 @@
 use super::super::dns::{
     DnsProviderForm, UNUSED, confirm_delete, file_label, kind_label, provider_kind,
 };
+use super::super::observability::LoadForm;
 use super::super::ui::Tone;
 use super::Wizard;
 use leptos::prelude::*;
