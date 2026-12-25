@@ -1,9 +1,9 @@
 # Connecting GitHub
 
-Connect piqueld to GitHub once, through a GitHub App that piqueld creates for
-you, and choose the repositories it may read. piqueld then builds from and
-deploys those repositories, private ones included, through their HTTPS URLs.
-You don't need to set up SSH keys or add webhooks to each repository.
+Give piqueld access to selected GitHub repositories, including private
+ones. Use the same HTTPS URL for a service's [Dockerfile](git-builds.md)
+or an application's [manifest](deploy-on-push.md). You can do both with
+one GitHub App.
 
 A daemon connects one GitHub App, on your GitHub account or on an
 organization. The app asks GitHub for read-only access to the contents of the
@@ -222,6 +222,18 @@ When the app's push delivery is on, GitHub reports each push to the
 repositories it is installed on. Applications whose **Deploy on push**
 is **GitHub App webhook** then deploy it within seconds. See
 [deploying on push with a GitHub webhook](deploy-on-push.md#deploy-on-push-with-a-github-webhook).
+
+### Check the first push
+
+Open the environment's **Settings** → **Source**. Check the branch and
+whether **Deploy on push** says **Following**. A new environment needs a
+first deployment before it follows pushes. If the manifest controls the
+source, check its environment declaration.
+
+After pushing a change to that branch, open **Deployments** and compare
+the revision with the commit you pushed. If nothing happened, first check
+[how the application learns about pushes](deploy-on-push.md#troubleshooting).
+A successful checkout only tells you piqueld can read the repository.
 
 ## Change the repositories it reads
 

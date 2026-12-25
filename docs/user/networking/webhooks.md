@@ -1,12 +1,13 @@
 # Receiving webhooks
 
-This page lets GitHub tell piqueld about each push, through the
-[GitHub App](../applications/github.md), so that applications that
-[deploy on push](../applications/deploy-on-push.md) with
-`sync = { mode = "webhook" }` deploy it right away. GitHub needs a public
-address to send these reports to, but piqueld's API and dashboard stay off the
-internet. So piqueld receives them on a webhook hostname: a public hostname on
-which it accepts the GitHub App's webhooks, and nothing else.
+Use a webhook when GitHub should tell piqueld about a push immediately.
+GitHub needs a public address for delivery. Only the GitHub App's webhooks
+reach piqueld there. The dashboard and API stay private.
+
+If you can't provide a public address, choose **Repository access only**
+when [connecting GitHub](../applications/github.md) and
+[poll the branch](../applications/deploy-on-push.md#deploy-every-push).
+You can skip the rest of this page.
 
 ## Before you start
 
