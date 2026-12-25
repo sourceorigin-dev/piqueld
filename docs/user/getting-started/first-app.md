@@ -1,47 +1,55 @@
 # Deploying your first application
 
-This page deploys a small website: one nginx container that piqueld checks
-over HTTP. You create it in the dashboard, with `piquelctl`, or from a
-manifest, then watch it run.
+Run nginx on your server and watch piqueld check that it answers an HTTP
+request. You can do the whole exercise in the dashboard. This example
+doesn't publish a [route](../networking/routes.md), so you can try it without a domain.
 
 ## Before you start
 
-- You have [an account](first-account.md), and `piquelctl` is signed in.
-  Run the commands on this page on the host, or on any machine where
-  `piquelctl` is signed in. On another machine, keep `PIQUELD_URL` set, as
-  when you [signed it in](first-account.md#sign-piquelctl-in).
-- The host can pull images from Docker Hub.
+- Sign in to the dashboard with [your account](first-account.md). The first
+  administrator has all the [permissions](../accounts/permissions.md#who-may-create-applications)
+  you need to create, edit and deploy an application.
+- Your server needs to pull `nginx:alpine` from Docker Hub.
+- Choose a new name if you already have an application called `hello`.
+  Use that name throughout, including when you clean up.
 
 ## Create and deploy it
 
-The application, `hello`, has one service, `web`, which runs the
-`nginx:alpine` image. Its health check tells piqueld that `web` is healthy
-once it answers on port 80. Create it in any of these three ways.
+Choose **one** method. All three create an application called `hello` with
+one service called `web`. Saving a change updates the configuration.
+Deploying it starts the container in the `production` environment.
 
 ### In the dashboard
 
-1. Open **Applications**, select **New application**, and fill in
-   **Application name** with `hello`. Select **Create application**.
+1. Open **Applications** and select **New application**. Enter `hello` in
+   **Application name** and select **Create application**.
 
-   ![The "Create application" dialog, with the application name hello](../../images/getting-started/new-application.png)
+   ![The new application form with hello as the name](../../images/getting-started/new-application.png)
 
-2. The application opens, empty. On its **Services** tab, select **Add
-   service**, fill in **Service name** with `web` and **Container image** with
-   `nginx:alpine`, then select **Add service**.
+2. On the **Services** tab, select **Add service**. Enter `web` in **Service
+   name** and `nginx:alpine` in **Container image**. Select **Add service**.
 
-   ![The "Add service" dialog, with the service name web and the container image nginx:alpine](../../images/getting-started/add-service.png)
+   ![The service form with web and its nginx image](../../images/getting-started/add-service.png)
 
-3. Select `web` in the list, then its **Rollout** tab. Select **Show** beside
-   **Health check**. Set **Check type** to **HTTP**, **Port** to `80` and **Path** to `/`, and
-   select **Save changes**.
+3. Open **web** → **Rollout**. Select **Show** beside **Health check**.
+   Set **Check type** to **HTTP**, **Port** to `80` and **Path** to `/`.
+   Select **Save changes**.
 
-   ![The Health check card on the Rollout tab of web: Check type is HTTP, on port 80 and path /](../../images/getting-started/health-check.png)
+   ![The health check that requests the nginx home page on port 80](../../images/getting-started/health-check.png)
 
-4. Saving changes the application's configuration, but not what runs. Go
-   back to the application's page, through **hello** above the service's
-   name, and select **Deploy to production**.
+4. Select **hello** above the service name to return to the application.
+   Select **Preview** and check that the image is `nginx:alpine`.
+
+   ![The deployment preview before starting nginx](../../images/getting-started/deployment-preview.png)
+
+5. In the preview, select **Deploy to production**. The **Deployments**
+   tab opens for **production**.
+   [Check the result](#check-that-it-works) once the deployment finishes.
 
 ### With piquelctl
+
+Run these commands on a machine where you’ve
+[signed in to the CLI](first-account.md#sign-piquelctl-in).
 
 ```console
 piquelctl app create hello
@@ -58,8 +66,8 @@ confirmations.
 
 ### From a manifest
 
-A manifest describes the whole application in a TOML file. Save this one as
-`hello.toml`:
+On a machine where you’ve [signed in to the CLI](first-account.md#sign-piquelctl-in),
+save this as `hello.toml`.
 
 ```toml
 api_version = "piqueld.dev/v1alpha1"
@@ -81,58 +89,41 @@ port = 80
 path = "/"
 ```
 
-Each `[[spec.services]]` entry is a service. Check the manifest, then save it
-and deploy it to `production`:
+Validate the file. If you see `Manifest is valid for application "hello".`,
+apply it and confirm the deployment to `production`.
 
 ```console
-$ piquelctl app validate --file hello.toml
-Manifest is valid for application "hello".
-$ piquelctl app apply --file hello.toml --deploy
+piquelctl app validate --file hello.toml
+piquelctl app apply --file hello.toml --deploy
 ```
 
-To see what saving and deploying a change would do before you run it, select
-**Preview** on the application's page in the dashboard, or run
-`piquelctl app plan --file hello.toml`. The [manifest reference](../reference/manifest.md) describes every
-setting. `piquelctl app manifest hello` prints the manifest of an application
-you created in the dashboard or with `piquelctl`.
+To review the changes first, run `piquelctl app plan --file hello.toml`
+before applying the file. To get the [manifest](../reference/manifest.md)
+of an application you created another way, run `piquelctl app manifest hello`.
 
 ## Check that it works
 
-In the dashboard, the **Overview** lists the deployment under **Recent
-deployments**.
+1. Switch to **Overview** in **production**. If you left the page,
+   open **Applications** → **hello** and select **production**.
+2. Look for **Ready** and check **Observed services**. When `web` has one
+   healthy replica, nginx has answered piqueld's request.
 
-![The dashboard's Overview: one healthy application, System status showing the database, Docker Engine and Swarm manager ready, and hello's deployment succeeded](../../images/getting-started/overview.png)
+   ![The production environment with one of one replicas healthy for web](../../images/getting-started/environment.png)
 
-Open **Applications**, then **hello**, then **production** on its
-**Overview** tab. **Observed services** lists `web` with one healthy
-replica.
+3. Open **Logs**. Look for requests to `/` from the health check. You can
+   see the same requests with `piquelctl app logs hello`.
 
-![The production environment of hello: its state is Ready, and web is Converged with 1 of 1 replicas healthy](../../images/getting-started/environment.png)
-
-With `piquelctl`:
-
-```console
-$ piquelctl app show hello
-hello (app-f11d73eef37c18041cd376261d46daa1)
-
-Configuration revision: 3
-Environment: production (env-f11d73eef37c18041cd376261d46daa2): ready, deploys from saved
-
-Service: web
-  Replicas: 1
-  Source: image nginx:alpine
-```
-
-Read the service's output on the environment's **Logs** tab, or with
-`piquelctl app logs hello`. piqueld's health checks show up there as requests
-to `/`.
+On the machine where you ran the CLI commands, run `piquelctl app show hello`.
+Check for `ready` beside `production`. The replica count under `Service: web`
+is the number you asked for.
 
 ## Change it
 
-To run two replicas of `web`:
+Try running two copies of `web`.
 
-- **In the dashboard,** select **Show** beside **Source & scaling** on
-  the service's **Image & process** tab. Set **Replicas** to `2` and select **Save changes**. Go back
+- **In the dashboard**, return to **hello** and open **Services** → **web**.
+  On **Image & process**, select **Show** beside **Source & scaling**. Set
+  **Replicas** to `2` and select **Save changes**. Go back
   to the application through the **hello** breadcrumb, then select **Deploy to
   production**.
 - **With `piquelctl`,** run
@@ -140,6 +131,9 @@ To run two replicas of `web`:
 - **From the manifest,** add `replicas = 2` to the existing
   `[[spec.services]]` entry, then run
   `piquelctl app apply --file hello.toml --deploy` again.
+
+Check **Observed services** on production's **Overview** again. Once both replicas are healthy, set
+the count back to `1` the same way and deploy again.
 
 ## Next steps
 
@@ -149,25 +143,35 @@ To run two replicas of `web`:
 - Build images from a Git repository, as in
   [building images from Git](../applications/git-builds.md).
 
-When you're done, delete the application. This removes its containers and
+## Remove the example
+
+Delete only the application you created for this exercise. This removes its containers and
 history, and deletes its previews with their volumes. Its environments' named
-volumes are kept, so that their data isn't lost by accident. In the
-dashboard, select **Delete application** on the application's **Settings**
-tab.
-Or run:
+volumes are kept, so that their data isn't lost by accident.
+
+Select **hello** above the environment name to return to the application.
+Open its **Settings** tab, select **Delete application** and confirm.
+
+Or run this on your signed-in machine and confirm.
 
 ```console
 piquelctl app delete hello
 ```
 
+If you saved `hello.toml`, you can remove your local copy too.
+
 ## Troubleshooting
 
-- **`piquelctl` times out.** It waits 15 minutes for a deployment, and
-  pulling a large image can take longer. The deployment carries on: follow it
-  in the dashboard, or give `piquelctl` longer, such as
-  `piquelctl --wait-timeout 30m app deploy hello`.
-- **The deployment fails.** `piquelctl` prints the error. The environment's
-  **Deployments** tab shows each step, and **Diagnostics** on its **Overview**
-  says what went wrong.
+- **The first attempt timed out.** Open the deployment and check
+  **Attempts**. A `convergence_timeout` means the service didn't reach
+  the requested replica count in time. If piqueld is retrying, follow
+  that attempt. You don't need to start another deployment.
+- **`piquelctl` stopped waiting.** Its default wait is 15 minutes. The
+  operation continues. To follow the same deployment for another
+  30 minutes, run `piquelctl --wait-timeout 30m operation <operation-id>`
+  with the ID the deploy command printed.
+- **The deployment fails.** Open the failed deployment on the
+  environment's **Deployments** tab. Follow the [diagnostic](../operations/history.md#find-out-why-something-failed)
+  for the failed step.
 - **The service never becomes healthy.** Check that the health check's port
   and path match what the container serves, and read its logs.
