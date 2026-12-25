@@ -1,9 +1,15 @@
 # Signing in from the CLI and automation
 
-Sign `piquelctl` in, keep several accounts signed in, and give scripts, CI
-jobs and agents an API token that can only do what they need. For an AI
-agent, such as Claude Code, create an [agent](agents.md) instead: its access
-is narrower, and it always expires.
+Choose who will run the command before signing in.
+
+| Who runs it | What to use | When you're done |
+| --- | --- | --- |
+| You, from your machine | [Sign in with your browser](#sign-piquelctl-in) | [Sign out of that profile](#saved-logins) |
+| A script or CI job | [Create a token](#create-an-api-token) limited to its applications | [Revoke the token](#revoke-a-token) |
+| An AI assistant | [Create an agent](agents.md) with its own expiry | Review its activity and revoke its access on **Agents** |
+
+If you only use the dashboard, you can skip CLI sign-in. You can also
+create and revoke a script's token there.
 
 ## Before you start
 
