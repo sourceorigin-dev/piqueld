@@ -29,14 +29,15 @@ struct Hidden {
 }
 
 impl Hidden {
-    /// The hidden items of whoever is signed in, being read.
-    fn new() -> Self {
+    /// The hidden items of whoever is signed in, being read, with their
+    /// errors in `feedback`.
+    fn new(feedback: Feedback) -> Self {
         let account =
             signed_in().with_untracked(|who| who.as_ref()?.user().map(|user| user.id.clone()));
         let hidden = Self {
             account: StoredValue::new(account),
             items: RwSignal::new(None),
-            feedback: Feedback::new(),
+            feedback,
         };
         hidden.load();
         hidden
@@ -144,7 +145,7 @@ pub(super) fn SetupChecklistCard() -> impl IntoView {
 #[component]
 fn Checklist() -> impl IntoView {
     let account = account_session();
-    let hidden = Hidden::new();
+    let hidden = Hidden::new(Feedback::new());
     let report = RwSignal::new(None);
     let failure = RwSignal::new(None::<String>);
     let running = RwSignal::new(false);
@@ -357,22 +358,27 @@ fn state_badge(task: &SetupTask) -> impl IntoView + use<> {
 /// the checklist again, then opening the Overview; nothing while none is
 /// hidden, or for accounts that can't see the checklist.
 #[component]
-pub(super) fn ShowHiddenSetup() -> impl IntoView {
+pub(super) fn ShowHiddenSetup(
+    /// Holds its errors, for the page to show below its header.
+    feedback: Feedback,
+) -> impl IntoView {
     let readable = can(Permission::Global(GlobalPermission::SystemRead));
     view! {
         <Show when={move || readable.get()}>
-            <ShowHidden />
+            <ShowHidden feedback={feedback} />
         </Show>
     }
 }
 
 /// [`ShowHiddenSetup`] once the account may read the checks.
 #[component]
-fn ShowHidden() -> impl IntoView {
-    let hidden = Hidden::new();
+fn ShowHidden(
+    /// Holds its errors.
+    feedback: Feedback,
+) -> impl IntoView {
+    let hidden = Hidden::new(feedback);
     let navigate = use_navigate();
     view! {
-        {hidden.feedback.error_view()}
         <Show when={move || hidden.any()}>
             <button
                 type="button"
