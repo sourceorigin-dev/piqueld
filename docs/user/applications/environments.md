@@ -5,6 +5,8 @@ An application can run several environments, such as `staging` and
 page adds environments, gives each its own settings, and promotes what staging
 runs to production without building it again.
 
+To practice on the first application without a Git repository or a domain,
+[add staging](#add-an-environment) and [promote it once](#try-a-promotion-with-hello).
 If production already takes releases from staging,
 [go straight to promotion](#promote-staging-to-production). To try a change
 without replacing staging, [create a preview](previews.md).
@@ -529,6 +531,54 @@ make it build its own source again:
 piquelctl env create blog production --promote-from staging
 piquelctl env source blog production --promote-from staging
 piquelctl env source blog production --tracking
+```
+
+## Try a promotion with hello
+
+Use the `hello` example after you've [added staging](#add-an-environment).
+Both environments should be ready and use the saved manifest. You need
+no public route for this exercise.
+
+### In the dashboard
+
+1. Open **staging** → **Overview**. Check **Observed services** and note
+   **Release** under **Runtime status**.
+2. Open **production** → **Settings** → **Source**. Set **Deploys** to
+   **Releases promoted from staging** and select **Save source**.
+3. Return to **hello** → **Overview**. Beside **production**, select
+   **Promote from staging**. Match the release to the one you noted and
+   select **Promote release**.
+
+### With piquelctl
+
+Run these commands on your signed-in machine. Review the release in the
+plan before confirming the promotion.
+
+```console
+piquelctl env show hello staging
+piquelctl env source hello production --promote-from staging
+piquelctl env promote hello production --plan
+piquelctl env promote hello production
+piquelctl env history hello production
+```
+
+## Check and undo the exercise
+
+On production's **Deployments** tab or in its history, check the newest
+deployment's origin. It should name staging's deployment. Both environments
+may already have had the same release ID before you promoted it.
+
+To let production deploy its own changes again, choose **Builds its own
+source** and **Save source** on its **Source** card, or run
+`piquelctl env source hello production --tracking`. This leaves the running
+release in place. You can now [delete staging](#delete-an-environment).
+
+If you want to delete the entire example instead, check both environments
+belong to the exercise. With more than one environment, the CLI requires
+every name even with `--yes`.
+
+```console
+piquelctl app delete hello --environments production,staging
 ```
 
 ## Rename an environment
