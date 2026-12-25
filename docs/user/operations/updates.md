@@ -37,6 +37,8 @@ from nightly to stable keeps the nightly you run until stable has a newer
 build: piqueld can't go back to an older version, as each version may update
 its database.
 
+### In the configuration file
+
 To pin the channel in the daemon's configuration file instead, set it under
 [`[settings.updates]`](settings.md):
 
@@ -45,7 +47,9 @@ To pin the channel in the daemon's configuration file instead, set it under
 channel = "nightly"
 ```
 
-On NixOS without [managed updates](../reference/nixos.md#update-without-rebuilding),
+### On NixOS
+
+Without [managed updates](../reference/nixos.md#update-without-rebuilding),
 the flake decides which builds the host gets: follow the channel's tag with the
 piqueld input, and pin the same channel in the module:
 

@@ -70,6 +70,19 @@ what is specific to piqueld:
 - `just docs` fails on a bare `<name>` placeholder, which the book would
   render as an HTML tag.
 
+## Offer alternative methods
+
+Use consecutive third-level headings for ways to do the same task. Start
+with **In the dashboard**, then **With piquelctl** and, when applicable,
+**In the manifest**. For host configuration, use **In the configuration
+file** followed by **On NixOS**. Put shared checks under the next heading.
+
+The book turns these groups into tabs. Left and Right move between methods.
+Home and End select the first and last. Linking to a method's heading opens
+that tab. The Markdown, printed book and pages without JavaScript show all
+methods in order. Keep the headings even when the methods are short so
+links and search results still reach them.
+
 ## Screenshots
 
 Regenerate the screenshots after changing a dashboard page they show:
