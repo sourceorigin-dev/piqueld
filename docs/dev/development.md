@@ -6,6 +6,25 @@ number of worktrees can run one at once. None of them touches another
 instance's state, and each uses the host's Docker Engine only for its own
 engine's container and volume.
 
+## Check which instance you're using
+
+Run these from the worktree you plan to change.
+
+```console
+just dev status
+just dev start
+just ctl status
+```
+
+If the instance is already running, skip the start command. After editing
+the daemon or dashboard, use `just dev wait` before checking the result.
+Open the URL it prints. A different worktree can be serving an older
+build at the same time.
+
+Use `just ctl` for every operation on this instance. Bare `piquelctl` or
+`just run` can reach a real installation. For a first exercise, follow the
+[worktree deployment](quickstart.md).
+
 ## Start
 
 ```console
@@ -138,8 +157,10 @@ Inspect it with:
 docker -H unix:///tmp/piqueld-dev-<uid>/<instance>/docker/docker.sock service ls
 ```
 
-Set `docker.socket = "/var/run/docker.sock"` to use the host engine instead;
-`just dev` then starts no engine.
+Use the Docker socket from `just dev status` in place of the example
+path. Keep `-H` even if you have a default context. Pointing
+`docker.socket` at the host engine disables the instance's private engine
+and puts other workloads on that machine in reach.
 
 ## Commands
 
