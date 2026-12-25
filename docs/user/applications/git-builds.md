@@ -5,13 +5,14 @@ of pulling one from a registry. Each time you deploy, piqueld checks the
 repository out and builds the image on the host, unless it already built that
 commit.
 
+Choose what belongs in Git. If you only need an image, follow this page.
+To keep service settings alongside the code and deploy changes automatically,
+[connect a repository manifest](deploy-on-push.md) instead.
+
 ## Before you start
 
-- You have [an account](../getting-started/first-account.md), and `piquelctl`
-  is signed in. Run the commands on this page on the host, or on any machine
-  where `piquelctl` is signed in, unless a section says otherwise. On another
-  machine, keep `PIQUELD_URL` set, as when you
-  [signed it in](../getting-started/first-account.md#sign-piquelctl-in).
+- For the terminal examples only, use a machine where you've
+  [signed in to piquelctl](../getting-started/first-account.md#sign-piquelctl-in).
 - Creating an application needs `apps:create`. Changing it needs
   `apps:write` on it, and deploying it needs `apps:deploy`. Reading its build
   output needs `logs:read`; see

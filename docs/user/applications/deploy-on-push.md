@@ -4,13 +4,15 @@ Keep an application's manifest in its Git repository, next to its code.
 piqueld then reads the manifest from there each time it deploys, and can
 deploy every push to a branch.
 
+For a first deployment, [commit the manifest](#keep-the-manifest-in-the-repository)
+and [deploy it once](#connect-the-application-to-the-repository).
+Already deploying from Git? [Turn on polling](#deploy-every-push) or
+[use GitHub push delivery](#deploy-on-push-with-a-github-webhook).
+
 ## Before you start
 
-- You have [an account](../getting-started/first-account.md), and `piquelctl`
-  is signed in. Run the commands on this page on the host, or on any machine
-  where `piquelctl` is signed in. On another machine, keep `PIQUELD_URL` set,
-  as when you
-  [signed it in](../getting-started/first-account.md#sign-piquelctl-in).
+- For the terminal examples only, use a machine where you've
+  [signed in to piquelctl](../getting-started/first-account.md#sign-piquelctl-in).
 - The host can read the repository. For a private one, install the
   [GitHub App](github.md) on it, or give the daemon's user an SSH key; see
   [building from a private repository](git-builds.md#build-from-a-private-repository).
@@ -216,6 +218,11 @@ branch when it deploys on push, returns to its own branch.
 
 ## Deploy every push
 
+Start with polling if the server can reach Git but GitHub can't reach the
+server. This example opts `blog`'s only environment, `production`, into
+automatic deployments. Use a test application. A push can replace the
+running version without another confirmation.
+
 Deploying on push is off by default. Turn it on for the application, then
 opt in each environment that should follow its branch. Every
 [preview](previews.md) follows its branch as soon as it is on.
@@ -238,7 +245,17 @@ instead.
 
    ![The Settings tab of blog's production environment. Its Source card builds the manifest on branch main, and Deploy on push says Not opted in, above a Deploy on push button](../../images/applications/environment-sync.png)
 
-   **Stop deploying on push** opts it out again.
+3. Push a small change to `index.html` on the branch that environment
+   follows. After the next poll, check **Last synced** on **Source**
+   against the commit you pushed. Check **Deployments** for the result.
+   If nothing starts, check the [sync status](#troubleshooting) before
+   pushing again.
+
+To stop automatic deployments for this environment, return to **Source**
+and select **Stop deploying on push**. If the manifest controls the source,
+[change it there](environments.md#declare-environments-in-the-manifest).
+Setting **Deploy on push** to **Off** on the application stops automatic
+deployments for all its environments and previews.
 
 ### With piquelctl
 
