@@ -1,27 +1,33 @@
 # Application manifest
 
-The supported document is a strict TOML or JSON
-`piqueld.dev/v1alpha1` `Application`. Unknown fields and unsupported source
-types are errors. Services explicitly select a prebuilt Docker/OCI image or a Git build source.
-Decode errors name the rejected field and its line and column, and may quote a
-mistyped value, e.g.
-``unknown field `routes`, expected ... at line 14 column 1``. For TOML requests,
-the API returns them, like validation errors, as `details.errors` entries with a
-path and message; JSON request bodies report only `json_malformed`.
+Use the manifest to describe an application in TOML or JSON. For a runnable
+example, [deploy nginx](../getting-started/first-app.md#from-a-manifest).
+For exact field names, types and defaults, see [Manifest settings](manifest-settings.md)
+or download the [JSON Schema](../../application-manifest.schema.json).
 
-The manifest is shared by the application's environments (for a
-repository-backed application, environments following another branch than the
-one `spec.manifest` names, and previews, read it from their own branch; a
-[promoted environment](#promoted-environments) deploys the manifest
-of the release it receives), including services,
-replica counts, limits, volumes, routes, jobs, repository settings and secret
-file references. Manually set secret values live in one store per application,
-shared by the environments their access lists allow; generated secret values
-and the deployed snapshot belong to each environment. Values that differ between environments, such as hostnames or replica
-counts, come from [variables](#variables). Which environments exist, and
-where each deploys from, can be [declared](#declared-environments) too.
-[Manifest settings](manifest-settings.md) lists every setting, with its type
-and default.
+## Which manifest runs?
+
+| Deployment source | Configuration used |
+| --- | --- |
+| Saved application | The configuration saved through the dashboard, CLI or API |
+| [Repository](#repository-backed-manifests) | The file at the selected revision, subject to [saved edits](#editing-repository-backed-applications) |
+| [Preview](#previews) | The preview's branch or [local snapshot](../applications/previews.md#preview-your-local-changes) |
+| [Promotion](#promoted-environments) | The release's manifest, rendered for the destination |
+
+The manifest describes services, jobs, volumes and routes. Use
+[variables](#variables) for values that differ by environment, such as a
+hostname or replica count. [Declare environments](#declared-environments)
+to manage which copies exist and where they deploy from.
+
+Store [secret values](../applications/secrets-and-variables.md) separately.
+Manually stored values can be shared across the environments you allow.
+Each environment gets its own generated values.
+
+## Document format
+
+Use `api_version = "piqueld.dev/v1alpha1"` and `kind = "Application"`.
+Each service specifies an image or a Git build. Unknown fields and
+unsupported sources fail validation.
 
 ```toml
 api_version = "piqueld.dev/v1alpha1"
@@ -48,6 +54,12 @@ target = "/var/lib/notes"
 [[spec.volumes]]
 name = "data"
 ```
+
+If decoding fails, look for a field, line and column such as
+``unknown field `routes`, expected ... at line 14 column 1``. The
+[API](api.md) reports TOML decoding and validation errors in
+`details.errors` with a path and message. A JSON decoding error returns
+`json_malformed`. Error text can quote the value you entered.
 
 Services support replicas, environment variables, command and argument arrays,
 health checks, startup dependencies, rollout settings, CPU/memory limits, mounts of declared
