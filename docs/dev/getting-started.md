@@ -1,5 +1,20 @@
 # Getting started
 
+Choose a task in your checkout. If you're here to run your own applications,
+start with [installation](../user/getting-started/install.md) instead.
+
+| Task | Start here | Check your change |
+| --- | --- | --- |
+| Edit this book | [Documentation](documentation.md) | `just docs` |
+| Try a deployment locally | [Worktree quickstart](quickstart.md) | `just ctl status` |
+| Change a command | [CLI contracts](contract-coverage.md) | `just test --package piquelctl` |
+| Change the dashboard | [Browser development](architecture/dashboard.md#development) | `just ui-check` |
+| Change a wire type | [Surfaces](surfaces.md) and [TypeScript packages](typescript.md) | `just generate`, then `just openapi-check` |
+| Change stored state | [Add a migration](architecture/persistence.md#adding-a-migration) | `just test --package piqueld-store` |
+| Add an MCP tool | [Tool recipe](architecture/agents.md#add-a-tool) | [Contract coverage](contract-coverage.md) |
+
+## Set up the toolchain
+
 Use the Rust toolchain pinned in `rust-toolchain.toml`, with its
 `wasm32-unknown-unknown` and `x86_64-unknown-linux-musl` targets: daemon
 builds with `embedded-ui` embed a dashboard built for the first, and every
@@ -19,46 +34,37 @@ connecting to a Linux daemon. `just lint` also runs the standard's Dylint
 lints, which need `cargo-dylint` and `dylint-link` and their nightly; see
 [recipe notes](validation.md#recipe-notes).
 
-Run CI's quick checks for what changed since `origin/main`:
+## Check a change
+
+Run this from the checkout root. It includes uncommitted changes since the
+merge base with `origin/main`.
 
 ```console
-just
+just check-changed
 ```
 
-`just validate` runs most of CI's checks on the whole workspace: formatting,
-lints, the TypeScript workspace's checks, the standard, compilation (for wasm32 too), tests, documentation tests,
-dependency audits and unused dependencies, crate boundaries, the freshness of the checked-in generated files, the
-Playwright browser tests (run `just setup-playwright` first) and the book.
-Neither modifies a file. Some checks run separately, such as the browser
-transport tests, the Docker test suites and the documentation screenshots;
-see [automated validation](validation.md).
-Regenerate the generated files in dependency order with:
+Read the summary for the [checks left to CI](validation.md#checking-a-change).
+For a workspace-wide change, run `just setup-playwright` once and then
+`just validate`. The [Docker suites](validation.md#docker-test-suites)
+run separately with `just docker-test` in an isolated engine.
 
-```console
-just generate
-```
+## Regenerate a contract
 
-See [automated validation](validation.md) for what each check runs and the CI
-jobs, [development instances](development.md) to run piqueld while you work,
-and [contract coverage](contract-coverage.md) for where tests live.
+1. Run `just setup-typescript` to install the workspace packages.
+2. Edit the source definition. [Module boundaries](architecture/dependency-flow.md)
+   shows which crate owns each part.
+3. Run `just generate` from the root and review the diff, including the
+   schemas and command help.
+4. Run `just openapi-check` to check the generated files. For Rust
+   transport and type mappings, see the
+   [client generator](https://github.com/sourceorigin-dev/piqueld/blob/main/tools/client-codegen/README.md).
 
-Client generation is implemented in Rust with Progenitor. Ordinary Cargo builds
-use the checked-in client without compiling the generator. See
-[client generation](https://github.com/sourceorigin-dev/piqueld/blob/main/tools/client-codegen/README.md) for the shared contract
-mappings and the handwritten requests.
+## Find test reports
 
-The optional privileged Docker qualification uses an isolated Docker-in-Docker
-daemon:
+`just test` and `just docker-test` write JUnit XML under
+`target/nextest/<profile>/`. The local profile is `default`. CI keeps the
+`ci` and `docker-ci` reports as artifacts, including on failure. Doc and
+browser tests have separate runners.
 
-```console
-just docker-test
-```
-
-Both `just test` and `just docker-test` use nextest and emit JUnit XML at
-`target/nextest/<profile>/junit.xml` (`default` locally). CI selects separate
-`ci` and `docker-ci` profiles, runs all selected tests even after failures,
-and preserves reports as workflow artifacts when tests fail. Doc and browser checks use
-separate runners and are not included in these nextest reports.
-
-The reproducible Nix package can be built with `nix build`; use `nix develop`
-for the development shell.
+Build the Nix package with `nix build`. For publishing, follow the
+[release procedure](releasing.md).
