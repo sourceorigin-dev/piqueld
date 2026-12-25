@@ -4,7 +4,7 @@ Choose who will run the command before signing in.
 
 | Who runs it | What to use | When you're done |
 | --- | --- | --- |
-| You, from your machine | [Sign in with your browser](#sign-piquelctl-in) | [Sign out of that profile](#saved-logins) |
+| You, from your machine | [Sign in with your browser](#sign-piquelctl-in) | [Sign out of that account](#saved-logins) |
 | A script or CI job | [Create a token](#create-an-api-token) limited to its applications | [Revoke the token](#revoke-a-token) |
 | An AI assistant | [Create an agent](agents.md) with its own expiry | Review its activity and revoke its access on **Agents** |
 
