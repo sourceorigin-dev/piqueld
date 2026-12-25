@@ -8,6 +8,7 @@
 use super::{Auth, AuthError, CredentialKind, DAY, Identity, Result, Secret, now_secs};
 use piqueld_core::access::GlobalPermission;
 use piqueld_core::access::Grants;
+use piqueld_core::api::{HiddenSetupItems, SetupItem};
 use piqueld_core::auth::{
     Directory, HostOperator, MAX_BEARER_NAME_BYTES, Manage, Managed, OperatorLink,
 };
@@ -199,6 +200,59 @@ impl Auth {
             }
         }
         Ok(result)
+    }
+    /// The setup checklist items `account` hides. Refuses a `viewer` signed
+    /// in as anyone else.
+    pub(crate) async fn hidden_setup_items(
+        &self,
+        viewer: &Identity,
+        account: &str,
+    ) -> Result<HiddenSetupItems> {
+        viewer.caller_as(account)?;
+        Ok(self.0.store.hidden_setup_items(account).await?)
+    }
+    /// Hides `item` from the setup checklist of `account`, returning every
+    /// item it hides. Refuses an `actor` signed in as anyone else.
+    pub(crate) async fn hide_setup_item(
+        &self,
+        actor: &Identity,
+        request: Option<&AuditRequest>,
+        account: &str,
+        item: SetupItem,
+    ) -> Result<HiddenSetupItems> {
+        let actor = actor.caller_as(account)?;
+        let author = Author { actor, request };
+        Ok(self.0.store.hide_setup_item(author, item).await?)
+    }
+    /// Hides the `items` a browser kept for `account` from before, returning
+    /// every item it hides; changes nothing once the account showed every
+    /// item again. Refuses an `actor` signed in as anyone else.
+    pub(crate) async fn import_setup_items(
+        &self,
+        actor: &Identity,
+        request: Option<&AuditRequest>,
+        account: &str,
+        items: &HiddenSetupItems,
+    ) -> Result<HiddenSetupItems> {
+        let actor = actor.caller_as(account)?;
+        let author = Author { actor, request };
+        Ok(self
+            .0
+            .store
+            .import_setup_items(author, &items.items)
+            .await?)
+    }
+    /// Shows every item on the setup checklist of `account` again. Refuses an
+    /// `actor` signed in as anyone else.
+    pub(crate) async fn show_setup_items(
+        &self,
+        actor: &Identity,
+        request: Option<&AuditRequest>,
+        account: &str,
+    ) -> Result<()> {
+        let actor = actor.caller_as(account)?;
+        let author = Author { actor, request };
+        Ok(self.0.store.show_setup_items(author).await?)
     }
     /// Creates an API token or agent for `author`'s own account, returning
     /// its secret. It needs a name of at most 200 bytes and a positive

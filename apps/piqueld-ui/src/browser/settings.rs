@@ -1,5 +1,6 @@
 //! The `/dashboard/settings` page: the installation's settings in General,
 //! Networking, Connections, Resources, Retention and Host tabs.
+use super::auth::Feedback;
 use super::github::{self, GithubCard};
 use super::management::remember_tab;
 use super::observability::Refresh;
@@ -49,13 +50,15 @@ pub(super) fn SettingsPage() -> impl IntoView {
     let system = can(Permission::Global(GlobalPermission::SystemRead));
     let readable = Memo::new(move |_| system.get());
     let manage = can(Permission::Global(GlobalPermission::SettingsManage));
+    let setup = Feedback::new();
     view! {
         <PageHeader
             title="Settings"
         >
-            <super::setup::ShowHiddenSetup />
+            <super::setup::ShowHiddenSetup feedback={setup} />
             {guide("operations/settings", "Settings guide")}
         </PageHeader>
+        {setup.error_view()}
         <Show when={move || readable.get() || manage.get()}>
             {move || {
                 let tabs = match SETTINGS_TABS.split_last() {

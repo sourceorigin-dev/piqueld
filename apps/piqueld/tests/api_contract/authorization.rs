@@ -737,3 +737,102 @@ async fn tailnet_login_url_is_only_returned_with_settings_manage() {
     assert_eq!(status, 200);
     assert_eq!(body["data"]["login_url"], login_url);
 }
+
+/// Each account reads and hides setup checklist items only of its own
+/// checklist, a limited credential can't hide any, and the host operator,
+/// who has no account, neither sees nor changes anyone's.
+#[tokio::test]
+async fn hidden_setup_items_belong_to_one_account() {
+    let f = GrantFixture::new().await;
+    let database = database(&f.temp);
+    let items = |account: &str| format!("/api/v1/auth/accounts/{account}/hidden-setup-items");
+    let hidden = async |token: &str, account: &str| {
+        let none = serde_json::Value::Null;
+        let (status, body) = f.router.call(token, "GET", &items(account), none).await;
+        assert_eq!(status, 200, "{body}");
+        body["items"].clone()
+    };
+    for (account, item, status) in [
+        ("lead", "telemetry", 200),
+        ("lead", "github_app", 200),
+        ("lead", "github_app", 200),
+        ("lead", "docker", 400),
+        ("auditor", "dns", 400),
+    ] {
+        let uri = format!("{}/{item}", items(account));
+        assert_eq!(f.router.status(&f.lead, "PUT", &uri).await, status, "{uri}");
+    }
+    let dns = format!("{}/dns", items("auditor"));
+    assert_eq!(f.router.status(&f.auditor, "PUT", &dns).await, 200);
+    let lead = serde_json::json!(["github_app", "telemetry"]);
+    assert_eq!(hidden(&f.lead, "lead").await, lead);
+
+    let (operator, _) = authentication::unix_peers();
+    let unix = f.state.clone().api_router(f.auth.clone());
+    for (method, uri) in [
+        ("GET", items("auditor")),
+        ("POST", items("auditor")),
+        ("PUT", format!("{}/builder", items("auditor"))),
+        ("DELETE", items("auditor")),
+    ] {
+        let import = (method == "POST").then(|| serde_json::json!({"items": ["builder"]}));
+        let sent = import.clone().unwrap_or_default();
+        assert_eq!(f.router.call(&f.lead, method, &uri, sent).await.0, 400);
+        let request = Request::builder().method(method).uri(&uri);
+        let (status, body, _) =
+            authentication::as_peer(&unix, request, Some(operator), import).await;
+        assert_eq!(status, 400, "{method} {uri}: {body}");
+    }
+
+    execute(
+        &database,
+        "UPDATE auth_credentials SET scoped=1 WHERE id='auditor'",
+    )
+    .await;
+    let builder = serde_json::json!({"items": ["builder"]});
+    for (method, uri) in [
+        ("POST", items("auditor")),
+        ("PUT", format!("{}/builder", items("auditor"))),
+        ("DELETE", items("auditor")),
+    ] {
+        let sent = f.router.call(&f.auditor, method, &uri, builder.clone());
+        assert_eq!(sent.await.0, 403);
+    }
+
+    assert_eq!(
+        f.router.status(&f.lead, "DELETE", &items("lead")).await,
+        200
+    );
+    assert_eq!(hidden(&f.lead, "lead").await, serde_json::json!([]));
+    assert_eq!(
+        hidden(&f.auditor, "auditor").await,
+        serde_json::json!(["dns"])
+    );
+}
+
+/// Items a browser kept are hidden until the account shows every item again,
+/// even with none hidden; from then on only a choice made since hides one.
+#[tokio::test]
+async fn showing_setup_items_ends_imports_but_not_hiding() {
+    let f = GrantFixture::new().await;
+    let kept = serde_json::json!({"items": ["builder", "telemetry"]});
+    let none = serde_json::json!({"items": []});
+    for (token, account, hidden) in [(&f.lead, "lead", &kept), (&f.auditor, "auditor", &none)] {
+        let items = format!("/api/v1/auth/accounts/{account}/hidden-setup-items");
+        let sent = async |method: &str, uri: &str, body: &serde_json::Value| {
+            let (status, body) = f.router.call(token, method, uri, body.clone()).await;
+            assert_eq!(status, 200, "{method} {uri}: {body}");
+            body
+        };
+        assert_eq!(&sent("POST", &items, hidden).await, hidden);
+        assert_eq!(sent("DELETE", &items, &serde_json::Value::Null).await, none);
+        assert_eq!(sent("POST", &items, &kept).await, none);
+        let telemetry = serde_json::json!({"items": ["telemetry"]});
+        let chosen = format!("{items}/telemetry");
+        assert_eq!(
+            sent("PUT", &chosen, &serde_json::Value::Null).await,
+            telemetry
+        );
+        assert_eq!(sent("POST", &items, &kept).await, telemetry);
+    }
+}

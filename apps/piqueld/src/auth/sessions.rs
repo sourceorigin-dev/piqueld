@@ -237,6 +237,22 @@ impl Identity {
             }
         }
     }
+    /// This caller as `account`, for requests that name the account they act
+    /// for, so one a page sends after another account signed in changes
+    /// nothing.
+    /// # Errors
+    /// Returns [`AuthError::Invalid`] for the host operator and any other
+    /// account.
+    pub fn caller_as(&self, account: &str) -> Result<Caller<'_>> {
+        let caller = self.caller()?;
+        if caller.user_id == account {
+            Ok(caller)
+        } else {
+            Err(AuthError::Invalid(
+                "the request is for another account than the one signed in; reload the page",
+            ))
+        }
+    }
 }
 /// A pending CLI device login, following the OAuth device authorization flow.
 pub(super) struct Device {

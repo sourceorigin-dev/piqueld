@@ -606,23 +606,34 @@ until nothing is left on it. It comes from the same
 [installation checks](reference/cli.md#installation-checks) as
 `piquelctl doctor`, so the two agree. It covers route traffic, public or
 private, a DNS provider, certificates, the GitHub App, the webhook
-hostname, the build machine and telemetry export. Features that are working, on their way, or
-turned off on purpose don't appear, wherever they were set, the
-configuration file and NixOS included. On its way means, for example, a GitHub App waiting for its first
-push since piqueld started.
+hostname, the build machine and telemetry export. Only working features count
+as done. Features turned off on purpose don't appear or count, wherever they
+were set, the configuration file and NixOS included.
 
 - **Not set up** lists the features nobody has set up yet. **Set up** opens
   the corresponding Settings tab. **Not needed** hides the feature from
   your checklist.
+- **In progress** lists the features that are set up but not confirmed to
+  work yet, with what each waits for and its next step. An example is a
+  GitHub App waiting for its first push. **View** opens the page to follow it
+  on, and **Hide** hides it from your checklist.
 - **Set up, not working** lists the features whose connection is degraded
   or blocked, with what the check found and its next step. **Repair** opens
-  the page that shows what failed, or where to fix it. You can't hide these.
+  the page that shows what failed, or where to fix it. You can't hide these,
+  and a hidden feature that fails appears here.
 
 The checks probe the network, so the checklist runs them when Overview opens
-and when you select **Check again**. Hiding an item is your own choice, kept
-in this browser for your account, and doesn't change the installation. To
+and when you select **Check again**.
+
+Hiding an item doesn't change the installation or what `piquelctl doctor`
+reports, and other accounts still see it. piqueld keeps your choice with your
+account, so it follows you to another browser or a new dashboard address. To
 see hidden items again, select **Show hidden setup items** at the top of
 **Settings**.
+
+You can't hide items while signed in as the
+[host operator](accounts/recovery.md#the-host-operator), which has no
+account, or with `piquelctl`.
 
 ## What needs attention
 

@@ -82,7 +82,10 @@ tailnet status (`GET /api/v1/system/tailnet`, `system:read` or
 `settings:manage`), the Tailscale Services status
 (`GET /api/v1/system/tailnet-services`, `system:read` or `settings:manage`), the
 audit trail, builds, and the account directory, management and device
-approval. Both tailnet endpoints reserve pending login links for
+approval. The hidden setup checklist items
+(`/api/v1/auth/accounts/{account}/hidden-setup-items`) need no permission, as each account
+reads and changes only its own, and a limited credential only reads them.
+Both tailnet endpoints reserve pending login links for
 `settings:manage`. The extension names a
 single permission, so it omits combined checks: granting telemetry also needs
 `apps:read`, and saving with `deploy=true` also needs `apps:deploy`.

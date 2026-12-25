@@ -1,4 +1,4 @@
-import { test, expect, apply, call, refusal, rewrite, webManifest } from '../fixtures.js';
+import { test, expect, apply, auth, call, invite, refusal, register, rewrite, webManifest, type Schemas } from '../fixtures.js';
 import type { Page, Route } from '@playwright/test';
 /** The value of the overview's `label` metric tile. */
 const metric = (page: Page, label: string) => page.locator('.metric', { hasText: label }).locator('strong');
@@ -125,3 +125,113 @@ test('a failed refresh keeps the last successful view, marked stale, until one s
   await expect(stale).toBeHidden();
   await expect(main.getByText('Daemon unreachable', { exact: true })).toHaveCount(0);
 });
+
+test('hidden setup items follow the account to another browser, not to another account', async ({ page, account, browser }) => {
+  const link = await invite(page, [{ permission: 'system:read' }]);
+  const checklist = (on: Page) => on.getByRole('region', { name: 'Finish setting up' });
+  const hidden = async (on: Page) => {
+    const session = await auth<Schemas['Session']>(on, 'me');
+    if (!('user' in session)) throw new Error('the host operator hides nothing');
+    return (await auth<Schemas['HiddenSetupItems']>(on, `accounts/${session.user.id}/hidden-setup-items`)).items;
+  };
+  const states: Record<string, string> = { telemetry: 'unconfigured', builder: 'unconfigured', github_app: 'pending' };
+  const checks = (on: Page) => rewrite(on, '/api/v1/system/checks', data => {
+    for (const check of data.features) check.state = states[check.id] ?? 'ready';
+  });
+  await checks(page);
+  // An earlier dashboard kept hidden items in the browser.
+  const key = `piqueld.setup.dismissed.${account.id}`;
+  await page.evaluate(key => localStorage.setItem(key, 'telemetry'), key);
+  await page.goto('/dashboard/');
+  await expect(checklist(page)).toContainText('4 of 6 done, 1 in progress.');
+  await expect(checklist(page)).not.toContainText('Telemetry export');
+  expect(await page.evaluate(key => localStorage.getItem(key), key)).toBeNull();
+  await checklist(page).getByRole('button', { name: 'Not needed: Build machine' }).click();
+  await expect(checklist(page)).toContainText('4 of 5 done, 1 in progress.');
+  await checklist(page).getByRole('button', { name: 'Hide: GitHub App' }).click();
+  await expect(checklist(page)).toHaveCount(0);
+
+  const { cookies } = await page.context().storageState();
+  const other = await browser.newContext({ baseURL: new URL(page.url()).origin });
+  try {
+    await other.addCookies(cookies);
+    const second = await other.newPage();
+    states.builder = 'degraded';
+    await checks(second);
+    await second.goto('/dashboard/');
+    // Only what fails comes back, and it can't be hidden.
+    await expect(checklist(second).getByRole('listitem')).toHaveText([/Build machine/]);
+    await expect(checklist(second).getByRole('button', { name: /^(Not needed|Hide)/ })).toHaveCount(0);
+    await second.goto('/dashboard/settings');
+    await second.getByRole('button', { name: 'Show hidden setup items' }).click();
+    await expect(checklist(second).getByRole('listitem')).toHaveCount(3);
+    await checklist(second).getByRole('button', { name: 'Not needed: Telemetry export' }).click();
+    await expect(checklist(second).getByRole('listitem')).toHaveCount(2);
+  } finally { await other.close(); }
+  expect(await hidden(page)).toEqual(['telemetry']);
+
+  await register(page, link, 'bob');
+  await expect(checklist(page).getByRole('listitem')).toHaveCount(3);
+  expect(await hidden(page)).toEqual([]);
+});
+
+for (const list of ['with items', 'already empty']) {
+  test(`showing every setup item again beats an import on its way from another browser, the daemon's list ${list}`, async ({ page, account, browser }) => {
+    const path = `/api/v1/auth/accounts/${account.id}/hidden-setup-items`;
+    const hidden = async () => (await auth<Schemas['HiddenSetupItems']>(page, `accounts/${account.id}/hidden-setup-items`)).items;
+    const checklist = (on: Page) => on.getByRole('region', { name: 'Finish setting up' });
+    const checks = (on: Page) => rewrite(on, '/api/v1/system/checks', data => {
+      for (const check of data.features) check.state = ['telemetry', 'builder'].includes(check.id) ? 'unconfigured' : 'ready';
+    });
+    await checks(page);
+    await page.goto('/dashboard/');
+    if (list === 'with items') {
+      await checklist(page).getByRole('button', { name: 'Not needed: Telemetry export' }).click();
+      await expect(checklist(page).getByRole('listitem')).toHaveText([/Build machine/]);
+    } else {
+      // Settings read the list before it was emptied.
+      await page.route(url => url.pathname === path, route => route.fulfill({ json: { items: ['telemetry'] } }), { times: 1 });
+    }
+    await page.goto('/dashboard/settings');
+    const show = page.getByRole('button', { name: 'Show hidden setup items' });
+    await expect(show).toBeVisible();
+    expect(await hidden()).toEqual(list === 'with items' ? ['telemetry'] : []);
+
+    const { cookies } = await page.context().storageState();
+    const old = await browser.newContext({ baseURL: new URL(page.url()).origin });
+    try {
+      await old.addCookies(cookies);
+      await old.addInitScript(([key, items]) => {
+        if (!sessionStorage.getItem('seeded')) localStorage.setItem(key, items);
+        sessionStorage.setItem('seeded', 'yes');
+      }, [`piqueld.setup.dismissed.${account.id}`, 'builder,telemetry'] as const);
+      const second = await old.newPage();
+      await checks(second);
+      // The import leaves the old browser, but reaches the daemon only once
+      // `arrive` is called.
+      let arrive = () => {};
+      const sent = new Promise<void>(resolve => {
+        void second.route(url => url.pathname.startsWith(path), async route => {
+          const arrives = new Promise<void>(release => { arrive = release; });
+          resolve();
+          await arrives;
+          await route.continue();
+        }, { times: 1 });
+      });
+      await second.goto('/dashboard/');
+      await sent;
+
+      await show.click();
+      await expect(checklist(page).getByRole('listitem')).toHaveCount(2);
+      expect(await hidden()).toEqual([]);
+      arrive();
+      await expect(checklist(second).getByRole('listitem')).toHaveCount(2);
+      expect(await hidden()).toEqual([]);
+      expect(await second.evaluate(key => localStorage.getItem(key), `piqueld.setup.dismissed.${account.id}`)).toBeNull();
+
+      await checklist(second).getByRole('button', { name: 'Not needed: Build machine' }).click();
+      await expect(checklist(second).getByRole('listitem')).toHaveText([/Telemetry export/]);
+      expect(await hidden()).toEqual(['builder']);
+    } finally { await old.close(); }
+  });
+}

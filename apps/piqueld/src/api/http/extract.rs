@@ -268,7 +268,7 @@ macro_rules! path_values {
         }
     )*};
 }
-path_values!(String, i64);
+path_values!(String, i64, piqueld_core::api::SetupItem);
 
 /// Implements [`PathParam`] for validated strings, refused with their parse
 /// error's `ApiError`.

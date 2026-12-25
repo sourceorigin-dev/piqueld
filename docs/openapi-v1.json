@@ -12653,6 +12653,22 @@
         ],
         "type": "object"
       },
+      "HiddenSetupItems": {
+        "description": "The setup items the signed-in account hides from its own checklist. An\nitem whose check fails shows anyway.",
+        "properties": {
+          "items": {
+            "description": "The hidden items.",
+            "items": {
+              "$ref": "#/components/schemas/SetupItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "HostConfiguration": {
         "description": "The daemon's settings: the host's, which only its configuration file\nchanges, and the daemon settings, which the API changes.",
         "properties": {
@@ -17893,6 +17909,19 @@
             "type": "object"
           }
         ]
+      },
+      "SetupItem": {
+        "description": "An optional feature the setup checklist follows, which one\ninstallation check reports: [`SetupItem::of`] finds it.",
+        "enum": [
+          "traffic",
+          "dns",
+          "certificates",
+          "github_app",
+          "webhook_hostname",
+          "builder",
+          "telemetry"
+        ],
+        "type": "string"
       },
       "SetupLink": {
         "description": "First-account setup link, served only over the daemon's Unix socket.",
@@ -34785,6 +34814,240 @@
         },
         "summary": "Verifies the audit trail's hash chain.",
         "x-piqueld-access": "audit:read"
+      }
+    },
+    "/api/v1/auth/accounts/{account}/hidden-setup-items": {
+      "delete": {
+        "description": "Returns the items still hidden: none. `importSetupItems` changes nothing\nfrom then on; `hideSetupItem` still hides. Refused like `hideSetupItem`.",
+        "operationId": "showSetupItems",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HiddenSetupItems"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          }
+        },
+        "summary": "Shows every item again on the signed-in account's setup checklist.",
+        "x-piqueld-access": "authenticated"
+      },
+      "get": {
+        "description": "The dashboard's checklist leaves them out unless they fail. `account` is\nthe signed-in account's own ID: any other, and the host operator, which\nhas no account, is refused with 400 `authentication_invalid`.",
+        "operationId": "hiddenSetupItems",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HiddenSetupItems"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          }
+        },
+        "summary": "Lists the setup checklist items the signed-in account hides.",
+        "x-piqueld-access": "authenticated"
+      },
+      "post": {
+        "description": "Dashboards before this endpoint kept them in the browser. Returns every\nitem the account hides. Once the account showed every item again with\n`showSetupItems`, what a browser still keeps is out of date, so this\nchanges nothing. Refused like `hideSetupItem`.",
+        "operationId": "importSetupItems",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HiddenSetupItems"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HiddenSetupItems"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Hides the items a browser kept for the signed-in account.",
+        "x-piqueld-access": "authenticated"
+      }
+    },
+    "/api/v1/auth/accounts/{account}/hidden-setup-items/{item}": {
+      "put": {
+        "description": "`item` is one of the `SetupItem` values, such as `telemetry`. Returns\nevery item the account hides. The choice is the account's own: it changes\nneither the installation nor what its checks report. Refused like\n`hiddenSetupItems`, and for limited credentials, such as API tokens, with\n403 `credential_scoped`.",
+        "operationId": "hideSetupItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HiddenSetupItems"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          }
+        },
+        "summary": "Hides an item from the signed-in account's setup checklist.",
+        "x-piqueld-access": "authenticated"
       }
     },
     "/api/v1/auth/device/approve": {

@@ -10,6 +10,7 @@ mod agents;
 mod lineage;
 mod oauth;
 mod security;
+mod setup_items;
 pub use agents::AgentState;
 pub use oauth::{AuthorizationCode, NewAuthorizationCode, NewTokens};
 pub use security::SecurityEvent;

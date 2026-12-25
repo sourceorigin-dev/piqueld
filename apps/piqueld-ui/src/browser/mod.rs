@@ -839,6 +839,14 @@ fn store(key: &str, value: &str) {
     }
 }
 
+/// Removes the `localStorage` value under `key`, if any.
+fn forget(key: &str) {
+    if let Some(storage) = browser_window().and_then(|window| window.local_storage().ok().flatten())
+    {
+        storage.remove_item(key).best_effort();
+    }
+}
+
 /// Returns whether the browser tab is currently hidden.
 fn document_hidden() -> bool {
     browser_window()
