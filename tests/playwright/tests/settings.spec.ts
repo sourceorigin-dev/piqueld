@@ -1,4 +1,4 @@
-import { test, expect, cancelDialog, confirmDialog, apiRequest, card, invite, register } from '../fixtures.js';
+import { test, expect, cancelDialog, confirmDialog, apiRequest, card, invite, register, rewrite } from '../fixtures.js';
 
 test('settings edit one value at a time and confirm shorter retention before saving', async ({ page, account }) => {
   void account;
@@ -231,6 +231,39 @@ test('Connect tunnel offers file and stored providers, hiding the previous accou
   failLookup();
   await expect(dialog.getByText('Beta lookup failed')).toBeVisible();
   await expect(create).toHaveCount(0);
+});
+
+test('the OAuth client can be removed while the dashboard uses the Tailscale node', async ({ page, account }) => {
+  void account;
+  await page.goto('/dashboard/settings?tab=connections');
+  const saved = await apiRequest(page, 'PUT', 'system/tailnet-services', {
+    oauth_client_id: 'k12345CNTRL', oauth_client_secret: 'tskey-client-example', tag: 'tag:piqueld',
+  });
+  expect(saved.status).toBe(200);
+  await rewrite(page, '/api/v1/system/tailscale', data => {
+    Object.assign(data.dashboard, {
+      enabled: true, source: 'changed', hostname: 'piqueld', state: 'Running', healthy: true,
+      dns_name: 'piqueld.tail1234.ts.net.', url: 'https://piqueld.tail1234.ts.net',
+      public_url_matches: true, message: 'Running',
+    });
+  });
+  await page.reload();
+  const removed: string[] = [];
+  page.on('request', request => {
+    if (request.method() === 'DELETE') removed.push(new URL(request.url()).pathname);
+  });
+  const tailscale = card(page, 'Tailscale');
+  await tailscale.getByRole('button', { name: 'Edit', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit Tailscale' });
+  await expect(dialog).toContainText("The dashboard is in use at this node's address.");
+  await expect(dialog.getByRole('button', { name: 'Disconnect dashboard node' })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Disconnect everything' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Remove OAuth client' }).click();
+  await confirmDialog(page, 'Remove OAuth client', 'Connected nodes stay connected.');
+  await expect(dialog).toBeHidden();
+  await expect(tailscale).toContainText('Removed the stored OAuth client.');
+  await expect(tailscale.getByRole('link', { name: 'https://piqueld.tail1234.ts.net' })).toBeVisible();
+  expect(removed).toEqual(['/api/v1/system/tailnet-services']);
 });
 
 test('settings:manage without system:read manages every setting but sees no host', async ({ page, account }) => {

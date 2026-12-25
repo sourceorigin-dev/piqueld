@@ -548,7 +548,7 @@ select **Connect** (**Save** when editing). Once the card shows **Log in the das
 node**, open it, log the node in, and approve it if your tailnet asks. With a
 tagged OAuth client, piqueld logs it in itself.
 The card then shows the node's address, `https://<hostname>.<tailnet>.ts.net`. **Edit** changes the
-name, and **Disconnect** stops the node and removes the stored OAuth client.
+name, and its **Disconnect dashboard node** stops the node.
 
 With `piquelctl`, wherever it reaches the daemon, such as on the host:
 
@@ -594,7 +594,7 @@ refuses to connect or disconnect one with 409 `integration_pinned`.
 even one connected in Settings, and refuses to connect one with 409
 `integration_pinned`. The saved name and login stay, so removing the line and
 restarting brings the node back, unless you forget the node with
-**Disconnect** in Settings or `piquelctl tailnet disconnect`.
+**Disconnect dashboard node** in Settings or `piquelctl tailnet disconnect`.
 
 Once a node is saved or has run here, piqueld refuses to start with
 `enabled = false` if nothing else serves the dashboard, and names its address:

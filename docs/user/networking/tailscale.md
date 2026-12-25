@@ -141,7 +141,7 @@ the address.
 | First login | The dashboard and CLI are already available | Startup waits for login and a certificate |
 | Passkey origin | Existing origin stays in effect | Defaults to the node unless you set `auth.public_url` or a private dashboard hostname |
 | If the dedicated process stops | The card reports the failure and offers **Connect again** | piqueld exits so its service manager can restart both |
-| Change or disconnect | **Edit** or **Disconnect**, applied live | Edit the file and restart |
+| Change or disconnect | **Edit**, applied live | Edit the file and restart |
 | Create tailnet-bound tokens | Available once the node serves | Available |
 
 1. On the host, set the following in the daemon configuration. On NixOS,
@@ -178,8 +178,9 @@ a new login. A spent key cannot enroll a replacement.
 
 ## Change or disconnect a node
 
-If the dashboard uses this node's address, move it first. During onboarding,
-select **Choose another address**. After setup,
+If the dashboard uses this node's address, move it before renaming or
+disconnecting the node. Changing or removing the OAuth client doesn't need
+that. During onboarding, select **Choose another address**. After setup,
 [move the dashboard](moving-the-dashboard.md) with
 `piquelctl addresses move-dashboard`, or, when the configuration file sets
 its address, set `auth.public_url` to a working replacement and restart
@@ -192,11 +193,24 @@ address unavailable.
 
 1. Select **Edit** to change the dedicated name or the OAuth client. With
    the CLI, repeat `tailnet connect` with the new name.
-2. To stop serving the dashboard address, run
-   `piquelctl tailnet disconnect`. To also remove the stored OAuth client,
-   select **Disconnect** in Settings or run
-   `piquelctl tailnet disconnect --all`. The device keeps its login under
-   `<data_dir>/tailscale`.
+2. To disconnect, select **Edit**, then one of these under **Disconnect**, or
+   run its command:
+
+   | Button | Command | What it stops |
+   | --- | --- | --- |
+   | **Remove OAuth client** | `piquelctl tailnet services remove` | piqueld forgets the stored OAuth client. Both nodes stay connected, so this works while you use the dashboard at the node's address. |
+   | **Disconnect dashboard node** | `piquelctl tailnet disconnect` | The dashboard node's address. The OAuth client stays. |
+   | **Disconnect everything** | `piquelctl tailnet disconnect --all` | Both. |
+
+   The dashboard node keeps its login under `<data_dir>/tailscale`. While
+   the dashboard uses the node's address, piqueld refuses the last two. What
+   the configuration file sets has no button, but a saved node it
+   [turns off](#keep-the-node-off-from-the-configuration-file) does. If the
+   file runs its own node, `disconnect --all` leaves that node running and
+   removes only the stored OAuth client.
+
+   ![Edit Tailscale while the dashboard uses the node: only Remove OAuth client is available](../../images/networking/tailnet-disconnect.png)
+
 3. To retire the dedicated device permanently, also remove it from the
    Tailscale admin console. Disconnecting the dashboard leaves the apps
    node and private routes alone.
@@ -238,8 +252,9 @@ choice active again.
    running.
 
 To use the saved node again, remove the line and restart or rebuild. It needs
-no new login. To forget it instead, select **Disconnect** or run
-`piquelctl tailnet disconnect`. Both work while the node is off.
+no new login. To forget it instead, select **Edit**, then
+**Disconnect dashboard node**, or run `piquelctl tailnet disconnect`. Both
+work while the node is off.
 
 ## Check that it works
 

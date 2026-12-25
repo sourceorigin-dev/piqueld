@@ -53,8 +53,9 @@ pub(crate) enum TailnetCommand {
     /// `[tailscale]` sets the node, or while the dashboard is in use at its
     /// address. Needs `settings:manage`.
     Disconnect {
-        /// Also remove the stored Tailscale OAuth client, as Settings'
-        /// Disconnect does. Existing Tailscale Services stay in Tailscale.
+        /// Also remove the stored Tailscale OAuth client, as "Disconnect
+        /// everything" in Settings does. To remove only the client, use
+        /// `tailnet services remove`. Existing Tailscale Services stay in Tailscale.
         #[arg(long)]
         all: bool,
         /// Skip the confirmation prompt.

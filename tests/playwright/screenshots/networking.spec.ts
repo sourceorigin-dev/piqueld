@@ -126,6 +126,10 @@ test('tailnet connections', async ({ page, account }) => {
   await page.reload();
   await tailscale.getByRole('link', { name: 'https://piqueld.tail1234.ts.net' }).waitFor();
   await shoot(page, 'networking/tailnet-connected', tailscale, tailscale);
+  await tailscale.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Edit Tailscale' }).getByRole('button', { name: 'Remove OAuth client' }).waitFor();
+  await shoot(page, 'networking/tailnet-disconnect');
+  await page.keyboard.press('Escape');
 
   await rewrite(page, '/api/v1/system/tailscale', data => {
     Object.assign(data.dashboard, {
