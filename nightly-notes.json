@@ -1,6 +1,36 @@
 [
   {
     "version": {
+      "number": "0.2.0-nightly.20261224T230858",
+      "commit": "4623977e641e8f52108ff5540f0a691e3a2dda9c",
+      "committed_at_ms": 1798153738000,
+      "channel": "nightly"
+    },
+    "sections": [
+      {
+        "heading": "Highlights",
+        "changes": [
+          "Unlimited token lifetimes: Set auth.max_token_days to \"none\" in configuration to pin no lifetime limit.",
+          "Cloudflare tunnels: Use named DNS providers from configuration files for tunnels without storing duplicate credentials.",
+          "Settings access: Accounts with settings:manage can manage daemon settings without system:read.",
+          "Safer dashboard moves: Confirm a new dashboard address with a passkey or roll back from the host.",
+          "Consistent readiness: Doctor, setup and integration cards now agree on readiness and require verification.",
+          "Long data paths: The daemon now starts when its data directory has a long path."
+        ]
+      }
+    ],
+    "changelog": [
+      "feat(config): pin auth.max_token_days to no limit with \"none\" (#1153)",
+      "feat(dns): use named file providers for Cloudflare Tunnel (#1142)",
+      "chore(lints): pass Clippy on Rust 1.101 (#1155)",
+      "feat(server): manage daemon settings without system:read (#1146)",
+      "feat(ingress): confirm dashboard moves and let the host operator roll them back (#1147)",
+      "fix(server): report readiness only once it is verified (#1148)",
+      "fix(daemon): start when the data directory's path is long (#1154)"
+    ]
+  },
+  {
+    "version": {
       "number": "0.2.0-nightly.20261223T225034",
       "commit": "3c2195fd291fccff120c0fd3bd4c1f44f8be0597",
       "committed_at_ms": 1798066234000,
