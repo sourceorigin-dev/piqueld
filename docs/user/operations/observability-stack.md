@@ -190,13 +190,14 @@ between restarts, so the password stays the generated one. Add a volume at
 
 1. If other applications send telemetry to this stack, change their
    endpoints and redeploy them before stopping the collector.
-2. Open **observability** → **production** → **Settings** and select
-   **Revoke telemetry**. Export to this receiver stops immediately. The
-   collector restarts as piqueld removes its socket mount.
-3. Check the **Telemetry** card. Other receivers and a separately configured
-   [collector endpoint](telemetry.md) can still receive data.
-4. To keep the example for later, [stop the environment](../applications/environments.md#stop-an-environment).
-   If you created the application just for this exercise, you can instead
+2. [Stop the environment](../applications/environments.md#stop-an-environment)
+   before revoking access. The example collector needs the socket mount
+   to start. Grant telemetry again before starting it another time.
+3. Open **observability** → **production** → **Settings** and select
+   **Revoke telemetry**. Check that the **Telemetry** card says **Not
+   granted**. On **Daemon status**, check **Telemetry export** for other
+   receivers and a separately configured [collector endpoint](telemetry.md).
+4. If you created the application just for this exercise, you can
    delete it from its application **Settings**. Its named volumes remain.
    Check what you need to keep before [removing stored data](../applications/volumes-and-files.md#delete-a-detached-volume).
 
