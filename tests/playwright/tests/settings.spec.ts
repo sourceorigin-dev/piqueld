@@ -293,3 +293,37 @@ test('settings:manage without system:read manages every setting but sees no host
   await expect(card(page, 'GitHub')).toBeVisible();
   expect(host).toEqual([]);
 });
+
+test('registry logins are added, changed keeping their password, and deleted unless configured', async ({ page, account }) => {
+  void account;
+  await page.goto('/dashboard/settings?tab=connections');
+  const logins = card(page, 'Container registries');
+  const row = (host: string) => logins.getByRole('row').filter({ hasText: host });
+
+  await expect(row('docker.io')).toContainText('example-hub');
+  await expect(row('docker.io')).toContainText('Configuration file');
+  await expect(row('docker.io').getByRole('button')).toHaveCount(0);
+
+  await logins.getByRole('button', { name: 'Add login', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add registry login' });
+  await dialog.getByLabel('Registry', { exact: true }).fill('ghcr.io');
+  await dialog.getByLabel('Username', { exact: true }).fill('example-bot');
+  await dialog.getByLabel('Password or access token', { exact: true }).fill('hunter2-token');
+  await dialog.getByRole('button', { name: 'Save login', exact: true }).click();
+  await expect(logins).toContainText('Saved the login for ghcr.io.');
+  await expect(row('ghcr.io')).toContainText('Stored');
+
+  await row('ghcr.io').getByRole('button', { name: 'Edit', exact: true }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit registry login' });
+  await expect(edit.getByLabel('Registry', { exact: true })).toBeDisabled();
+  await expect(edit.getByLabel('Password or access token', { exact: true })).toHaveValue('');
+  await edit.getByLabel('Username', { exact: true }).fill('example-ci');
+  await edit.getByRole('button', { name: 'Save login', exact: true }).click();
+  await expect(row('ghcr.io')).toContainText('example-ci');
+  await expect(page.locator('body')).not.toContainText('hunter2');
+
+  await row('ghcr.io').getByRole('button', { name: 'Delete', exact: true }).click();
+  await confirmDialog(page, 'Delete login', 'Delete the login for ghcr.io?');
+  await expect(logins).toContainText('Login deleted.');
+  await expect(row('ghcr.io')).toHaveCount(0);
+});

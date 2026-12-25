@@ -110,6 +110,8 @@ export const routes = {
   deleteNotificationDestination: { method: "delete", path: "/api/v1/notifications/destinations/{name}" },
   /** `DELETE /api/v1/previews/{id}` */
   deletePreview: { method: "delete", path: "/api/v1/previews/{id}" },
+  /** `DELETE /api/v1/system/registries/{host}` */
+  deleteRegistryLogin: { method: "delete", path: "/api/v1/system/registries/{host}" },
   /** `DELETE /api/v1/system/ssh-repositories/{repository}` */
   deleteSshRepository: { method: "delete", path: "/api/v1/system/ssh-repositories/{repository}" },
   /** `DELETE /api/v1/system/tailnet-services` */
@@ -230,6 +232,8 @@ export const routes = {
   putDnsProvider: { method: "put", path: "/api/v1/system/dns/providers/{name}" },
   /** `PUT /api/v1/notifications/destinations/{name}` */
   putNotificationDestination: { method: "put", path: "/api/v1/notifications/destinations/{name}" },
+  /** `PUT /api/v1/system/registries/{host}` */
+  putRegistryLogin: { method: "put", path: "/api/v1/system/registries/{host}" },
   /** `PUT /api/v1/system/settings/{key}` */
   putSetting: { method: "put", path: "/api/v1/system/settings/{key}" },
   /** `PUT /api/v1/system/ssh-repositories/{repository}` */
@@ -246,6 +250,8 @@ export const routes = {
   refreshDns: { method: "post", path: "/api/v1/system/dns/refresh" },
   /** `POST /api/v1/environments/{id}/secrets/{name}/regenerate` */
   regenerateEnvironmentSecret: { method: "post", path: "/api/v1/environments/{id}/secrets/{name}/regenerate" },
+  /** `GET /api/v1/system/registries` */
+  registryLogins: { method: "get", path: "/api/v1/system/registries" },
   /** `DELETE /api/v1/applications/{id}/services/{service}` */
   removeApplicationService: { method: "delete", path: "/api/v1/applications/{id}/services/{service}" },
   /** `DELETE /api/v1/applications/{id}/volumes/{volume}` */

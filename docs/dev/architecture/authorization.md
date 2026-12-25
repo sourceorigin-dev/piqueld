@@ -78,6 +78,8 @@ diagnostics, notification destinations, the daemon settings
 (`GET /api/v1/system/settings`, `system:read` or `settings:manage`), the dashboard and MCP addresses and the tunnel status
 (`GET /api/v1/system/addresses` and `GET /api/v1/system/tunnel`, `system:read` or `settings:manage`), the DNS provider listing
 (`GET /api/v1/system/dns/providers`, `system:read` or `settings:manage`), the
+registry logins (`GET /api/v1/system/registries`, `system:read` or
+`settings:manage`), the
 tailnet status (`GET /api/v1/system/tailnet`, `system:read` or
 `settings:manage`), the Tailscale Services status
 (`GET /api/v1/system/tailnet-services`, `system:read` or `settings:manage`), the
@@ -113,7 +115,7 @@ destinations, and a destination may select any application ID.
 
 Grants are read at every authentication. Every write (account changes,
 passkeys, tokens, application mutations, secrets, key recovery, notification
-destinations and retries, DNS provider accounts, the tailnet node) also re-reads the caller's credential and grants
+destinations and retries, DNS provider accounts, registry logins, the tailnet node) also re-reads the caller's credential and grants
 inside its transaction, so a request that authenticated just before a
 demotion, revocation, or expiry cannot use the access it lost. Revoking a
 credential, setting grants, pausing, resuming or changing an agent, removing

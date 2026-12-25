@@ -21,6 +21,7 @@ mod notifications;
 mod output;
 mod previews;
 mod profiles;
+mod registry;
 mod secrets;
 mod settings;
 mod setup;

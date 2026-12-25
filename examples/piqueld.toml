@@ -116,6 +116,13 @@ directory = "https://acme-v02.api.letsencrypt.org/directory"
 # application_secret_file = "/tmp/piqueld-dev-ovh-application-secret"
 # consumer_key_file = "/tmp/piqueld-dev-ovh-consumer-key"
 
+# Logins application image pulls send to private container registries, one
+# per host: ghcr.io, registry.example.com:5000, or docker.io for Docker Hub.
+# [[registries]]
+# host = "ghcr.io"
+# username = "example-bot"
+# password_file = "/tmp/piqueld-dev-ghcr-token"
+
 [checkouts]
 # The most bytes all Git checkouts may take at once is the daemon setting
 # checkouts.max_bytes, which the dashboard and `piquelctl settings` change.

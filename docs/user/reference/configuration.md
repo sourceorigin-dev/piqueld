@@ -715,7 +715,9 @@ Recovery deletes a saved [telemetry collector](../operations/telemetry.md)
 only if it has encrypted headers.
 Recovery deletes the [SSH repositories](../applications/git-builds.md#read-private-repositories-over-ssh)
 saved in the dashboard, whose keys are encrypted with it; save them again
-with new keys. Recovery also removes the stored Tailscale Services OAuth client. Reconnect it
+with new keys. It deletes the stored
+[registry logins](../applications/private-registries.md), whose passwords
+are encrypted with it; set them again. Those in the configuration file stay. Recovery also removes the stored Tailscale Services OAuth client. Reconnect it
 to resume Service management. Existing Services and file pins remain.
 Recovery discards stored Cloudflare Tunnel credentials but keeps the selected
 public route mode. A disconnected tunnel never switches to ports 80 and 443
@@ -1014,3 +1016,39 @@ Previously unused accounts become active, including any with
 A hostname belongs to the provider with the longest matching
 zone; a zone claimed by two providers is a conflict and is not used. See
 [DNS-01 certificates](../networking/wildcards.md#dns-01-certificates) for issuance and renewal.
+
+## Registry logins
+
+Each `[[registries]]` table sets the login that pulls of application images
+from one container registry send, so deployments, promotions, restores and
+automatic rollbacks can pull private images, and Swarm can start their
+services' tasks:
+
+```toml
+[[registries]]
+host = "ghcr.io"
+username = "example-bot"
+password_file = "ghcr-token"
+```
+
+`host` is the registry's host as image references name it, lowercase, with
+its port if it has one: `ghcr.io`, `registry.example.com:5000`, or
+`docker.io` for Docker Hub, which images without a registry pull from. Each
+host takes one table. `password_file` is a [credential file](#credential-files)
+holding the password or, better, a read-only access token. piqueld reads it
+at startup; replacing it needs a restart. Builds don't use these logins.
+
+piqueld uses these logins alongside any you add under **Settings →
+Connections → Container registries**, with `piquelctl registry set` or
+through `PUT /api/v1/system/registries/{host}`, which it checks with the
+registry, encrypts, and applies at once. A host in the file takes
+precedence:
+
+- piqueld uses only the file's login for that host. A stored login for it
+  is kept, unused.
+- You can't create or change a login for that host in the dashboard, with
+  `piquelctl` or over the API, which answers 409 `integration_pinned`.
+- You can still delete the stored login. The file's stays in use.
+
+Removing the table and restarting brings the stored login back into use, if
+you kept it. See [pulling from a private registry](../applications/private-registries.md).

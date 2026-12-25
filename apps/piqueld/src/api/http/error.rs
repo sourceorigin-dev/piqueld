@@ -460,6 +460,11 @@ impl From<StoreError> for ApiError {
                 ApiErrorCode::TelemetryExportInvalid,
                 value.to_string(),
             ),
+            StoreError::RegistryPasswordRequired => Self::new(
+                StatusCode::BAD_REQUEST,
+                ApiErrorCode::RegistryPasswordRequired,
+                value.to_string(),
+            ),
             StoreError::SshHostKeysMissing => Self::new(
                 StatusCode::BAD_REQUEST,
                 ApiErrorCode::SshHostInvalid,
@@ -698,6 +703,7 @@ invalid_input! {
     piqueld_core::api::DnsProviderNameError => ApiErrorCode::NameInvalid, |error| error.to_string();
     piqueld_core::api::SshRepositoryError => ApiErrorCode::SshHostInvalid, |error| error.to_string();
     piqueld_core::api::SshHostError => ApiErrorCode::SshHostInvalid, |error| error.to_string();
+    piqueld_core::api::RegistryHostError => ApiErrorCode::RegistryHostInvalid, |error| error.to_string();
 }
 
 impl From<piqueld_core::ValidationErrors> for ApiError {
@@ -873,6 +879,14 @@ impl From<ApplicationError> for ApiError {
                 "the DNS provider could not list the account's zones",
                 &error,
             ),
+            E::RegistryLoginCheck(error) => Self::provider_check(
+                ApiErrorCode::RegistryLoginCheckFailed,
+                "the registry refused the login, or couldn't be reached",
+                &error,
+            ),
+            error @ E::RegistryLoginChange(_) => {
+                Self::internal_kind(&error, InternalKind::RegistryLogin)
+            }
             E::BuildMachineCheck(error) => {
                 log_error!(WARN, error, "build machine check failed");
                 Self::new(
@@ -941,6 +955,8 @@ enum InternalKind {
     Manifest,
     /// Detached DNS provider change stopped before finishing.
     Dns,
+    /// Detached registry login change stopped before finishing.
+    RegistryLogin,
     /// Detached tunnel change stopped before finishing.
     Tunnel,
     /// Detached tailnet change stopped before finishing.
@@ -989,6 +1005,11 @@ impl ApiError {
                 "DNS provider change failed",
                 ApiErrorCode::DnsProviderChangeFailed,
                 "the DNS provider change stopped before it finished; see the daemon's log",
+            ),
+            InternalKind::RegistryLogin => (
+                "registry login change failed",
+                ApiErrorCode::RegistryLoginChangeFailed,
+                "the registry login change stopped before it finished; see the daemon's log",
             ),
             InternalKind::Tunnel => (
                 "tunnel change failed",

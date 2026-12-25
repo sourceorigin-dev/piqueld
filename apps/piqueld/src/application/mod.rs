@@ -131,6 +131,13 @@ pub trait RuntimeBoundary: Send + Sync + 'static {
     ) -> Result<ImagesInUse, BoundaryError>;
     /// Checks Docker availability without preparing images or changing runtime resources.
     async fn check_available(&self) -> Result<(), BoundaryError>;
+    /// Checks `login` with the registry `host` through Docker, as `docker
+    /// login` does, without storing it.
+    async fn check_registry_login(
+        &self,
+        host: &piqueld_core::api::RegistryHost,
+        login: &piqueld_core::RegistryLogin,
+    ) -> Result<(), BoundaryError>;
     /// Captures current runtime state for a stored environment.
     async fn observe(
         &self,

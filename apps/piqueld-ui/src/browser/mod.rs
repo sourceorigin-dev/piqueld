@@ -18,6 +18,7 @@ mod notifications;
 mod observability;
 mod onboarding;
 mod public_dns;
+mod registries;
 mod runtime;
 mod settings;
 mod setup;

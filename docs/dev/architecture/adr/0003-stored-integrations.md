@@ -2,7 +2,8 @@
 
 Status: accepted, 2026-12-10. The shared rules (point 5) were adopted
 2026-12-13. Amended 2026-12-18 for DNS providers (PQD-308), and 2026-12-24
-for named file providers and the tunnel beneath a pin (PQD-261). The build
+for named file providers and the tunnel beneath a pin (PQD-261), and
+2026-12-25 for registry logins (PQD-208). The build
 machine moved onto the shared rules 2026-12-21: it holds no credentials, so
 it uses the precedence, pinning, removal, auditing and applying rules, and
 checks a new pair by connecting to its BuildKit daemon and registry before
@@ -125,6 +126,20 @@ destination of its name. The queue uses a global event cursor and a fingerprint
 on each file delivery to resume pending work without sending them to a
 replacement webhook. The file supplies the settings and URL at
 startup. A stored destination with the same name resumes on unpin.
+
+Registry logins are a list keyed by registry host, pinned one host at a
+time, as notification destinations and named DNS providers are: each
+`[[registries]]` entry pins the login of its `host`. A stored login for a
+pinned host is kept, unused, and can only be deleted; logins for other hosts
+can still be stored. The per-host pin fits because a login applies to one
+registry and the two sources never compete for the same pull. A new or
+changed login is checked with the Docker Engine's `/auth` before it is
+stored. The running subsystem is the Docker boundary: `RegistryLogins`, a
+snapshot shared by the API service and the Docker adapter, which
+`Integration::apply` replaces with the file's logins, then the stored ones
+the file doesn't pin. An image pull and a Swarm service create or update
+read the login of their image's registry host as they start. Builds never
+read it.
 
 Git SSH trust is shared by host and port. Each repository has a separate
 deploy key sealed with its repository identifier. Configuration can pin

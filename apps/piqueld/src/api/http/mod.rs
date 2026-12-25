@@ -51,6 +51,7 @@ mod openapi;
 mod operations;
 mod previews;
 mod public_dns;
+mod registries;
 mod secrets;
 mod setup;
 mod ssh_hosts;
@@ -379,6 +380,8 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
         .routes(authenticated!(tunnel::status))
         .routes(granted!(Global(SettingsManage) => tunnel::accounts))
         .routes(granted!(Global(SettingsManage) => tunnel::change))
+        .routes(authenticated!(registries::logins))
+        .routes(granted!(Global(SettingsManage) => registries::put_login, registries::delete_login))
         .routes(authenticated!(dns::providers))
         .routes(granted!(Global(SettingsManage) => dns::put_provider, dns::delete_provider))
         .routes(authenticated!(addresses::status))

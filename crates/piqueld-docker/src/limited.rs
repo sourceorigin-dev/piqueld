@@ -163,6 +163,13 @@ impl<D: DockerApi> DockerApi for LimitedDocker<D> {
             })
             .await
     }
+    async fn check_registry_login(
+        &self,
+        host: &piqueld_core::api::RegistryHost,
+        login: &piqueld_core::RegistryLogin,
+    ) -> Result<(), DockerError> {
+        self.inner.check_registry_login(host, login).await
+    }
     async fn build_image(
         &self,
         build: &super::ImageBuild<'_>,

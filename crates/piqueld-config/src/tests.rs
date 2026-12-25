@@ -766,3 +766,50 @@ fn a_github_app_reads_its_credentials_from_files() {
     let refused = parse(b"not a key", false).expect_err("a key must be PEM");
     assert!(!format!("{refused:?}").contains("not a key"), "{refused:?}");
 }
+
+/// `[[registries]]` logins read their password from a credential file,
+/// which `Debug` never shows, and take one login a host; `check-config`
+/// only locates the file.
+#[test]
+fn registry_logins_read_their_password_file() {
+    let directory = tempfile::tempdir().expect("the directory is created");
+    let file = directory.path().join("ghcr-token");
+    std::fs::write(&file, "hunter2-token\n").expect("the file is written");
+    let entry = |host: &str| {
+        format!(
+            "[[registries]]\nhost = '{host}'\nusername = 'bot'\npassword_file = '{}'\n",
+            file.display()
+        )
+    };
+    let config = DaemonConfig::from_toml(&entry("ghcr.io")).expect("the logins parse");
+    let [registry] = config.registries.as_slice() else {
+        panic!("one login is set")
+    };
+    let login = registry.login().expect("the password is read");
+    assert_eq!(
+        (
+            registry.host.as_str(),
+            login.username.as_str(),
+            login.password.expose()
+        ),
+        ("ghcr.io", "bot", "hunter2-token")
+    );
+    assert!(!format!("{config:?} {login:?}").contains("hunter2"));
+
+    let twice = DaemonConfig::from_toml(&format!("{}{}", entry("ghcr.io"), entry("ghcr.io")))
+        .expect_err("a host takes one login");
+    assert!(
+        twice
+            .to_string()
+            .contains("ghcr.io has more than one login"),
+        "{twice}"
+    );
+    for host in ["GHCR.io", "https://ghcr.io", "index.docker.io"] {
+        assert!(DaemonConfig::from_toml(&entry(host)).is_err(), "{host}");
+    }
+    let unread = "[[registries]]\nhost = 'docker.io'\nusername = 'bot'\npassword_file = '/run/credentials/missing'";
+    DaemonConfig::from_toml(unread).expect_err("a missing password file fails the file");
+    Resolution::Structural
+        .during(|| DaemonConfig::from_toml(unread))
+        .expect("check-config only locates the file");
+}
