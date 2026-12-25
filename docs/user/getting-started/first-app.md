@@ -162,10 +162,14 @@ If you saved `hello.toml`, you can remove your local copy too.
 
 ## Troubleshooting
 
-- **`piquelctl` times out.** It waits 15 minutes for a deployment, and
-  pulling a large image can take longer. The deployment carries on: follow it
-  in the dashboard, or give `piquelctl` longer, such as
-  `piquelctl --wait-timeout 30m app deploy hello`.
+- **The first attempt timed out.** Open the deployment and check
+  **Attempts**. A `convergence_timeout` means the service didn't reach
+  the requested replica count in time. If piqueld is retrying, follow
+  that attempt. You don't need to start another deployment.
+- **`piquelctl` stopped waiting.** Its default wait is 15 minutes. The
+  operation continues. To follow the same deployment for another
+  30 minutes, run `piquelctl --wait-timeout 30m operation <operation-id>`
+  with the ID the deploy command printed.
 - **The deployment fails.** Open the failed deployment on the
   environment's **Deployments** tab. Follow the [diagnostic](../operations/history.md#find-out-why-something-failed)
   for the failed step.
