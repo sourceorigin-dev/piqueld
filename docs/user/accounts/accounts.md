@@ -4,6 +4,18 @@ Invite people to piqueld, help them add passkeys, and remove their access when
 they leave. You do this on the dashboard's **Accounts** page or with
 `piquelctl account`.
 
+## Choose how to grant access
+
+| Who needs access? | Give them | When they're done |
+| --- | --- | --- |
+| A teammate | [An invitation](#invite-someone) with [grants](permissions.md#presets) for the applications they work on | [Revoke a pending invitation](#revoke-an-invitation) or [change their grants](permissions.md#give-an-account-access) |
+| You, from your terminal | [A CLI login](cli-and-tokens.md#sign-piquelctl-in) | [Sign out](cli-and-tokens.md#saved-logins) |
+| A script or CI job | [An API token](cli-and-tokens.md#create-an-api-token) | [Revoke the token](cli-and-tokens.md#revoke-a-token) |
+| An MCP client | [An agent](agents.md#create-an-agent) | [Pause](agents.md#pause-or-resume-an-agent) or [revoke](agents.md#revoke-an-agent) it |
+
+If someone already has an account but can't sign in, [recover their
+access](recovery.md#someone-lost-their-passkey) so they keep their grants.
+
 ## Before you start
 
 - You have [an account](../getting-started/first-account.md). Everyone can

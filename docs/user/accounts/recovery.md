@@ -1,8 +1,22 @@
 # Recovering access
 
-Get back into piqueld when someone loses their passkey, or when no
-administrator can sign in at all. The last resort is the host operator, who
-controls the daemon's host.
+Choose the first case that fits. You can usually keep the original account.
+
+- **You have another passkey.** Sign in with it and
+  [register a replacement](accounts.md#to-your-own-account).
+- **An administrator can still sign in.** Ask them for an
+  [enrollment link](#someone-lost-their-passkey). Remove the lost passkey
+  once you've checked the new one.
+- **The dashboard stopped responding after a move.** If the move is still
+  pending, [roll it back](../networking/moving-the-dashboard.md#roll-back-a-move)
+  from the host.
+- **No administrator can sign in.** Ask the host operator to
+  [create a recovery administrator](#no-administrator-can-sign-in).
+  A [host operator browser session](#sign-a-browser-in-as-the-host-operator)
+  alone can't issue enrollment links.
+- **The daemon lost its encryption key.** Follow the
+  [secret key recovery procedure](#a-lost-secret-key). A new passkey
+  won't recover encrypted values.
 
 ## The host operator
 
