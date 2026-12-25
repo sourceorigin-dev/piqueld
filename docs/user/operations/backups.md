@@ -1,7 +1,16 @@
 # Backups and upgrades
 
-Back up piqueld's state, so you can recover from a lost disk or roll back an
-upgrade.
+Choose what needs to go back in time before restoring anything.
+
+| What went wrong | What to recover |
+| --- | --- |
+| An application rollout broke the service | [Restore a deployment](../applications/restore.md). Its volumes keep their current contents. |
+| An application lost data | Use that application's own backup. [Volume backups](../applications/volumes-and-files.md#back-up-a-volume) are separate from daemon state. |
+| A daemon upgrade went wrong | [Go back to the previous version](updates.md#go-back-to-the-previous-version) or [roll back by hand](#roll-back-by-hand). First check [which changes you'll lose](#what-a-roll-back-undoes). |
+| You need a copy that survives disk loss | [Back up the data directory](#back-up), configuration and external files. Keep them off the host and [check the copy](#check-that-it-works). |
+
+The automatic copy piqueld makes before upgrading its database lives on
+the same disk. Keep an independent backup even if you use managed updates.
 
 ## Before you start
 
@@ -39,7 +48,11 @@ them up separately.
 
 ## Back up
 
-With the daemon stopped:
+Choose one procedure. Stop the daemon for a consistent copy of the
+whole directory. If it must keep running, [use SQLite's backup command](#with-the-daemon-running)
+and read the warning about key changes first.
+
+### With the daemon stopped
 
 1. Stop it:
 
@@ -73,6 +86,8 @@ With the daemon stopped:
    ```
 
 5. [Check the backup](#check-that-it-works).
+
+### With the daemon running
 
 While the daemon runs, the database must be copied with SQLite's backup
 command, which includes changes still in its write-ahead log. Copy the
