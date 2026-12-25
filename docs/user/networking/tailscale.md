@@ -204,9 +204,10 @@ address unavailable.
 
    The dashboard node keeps its login under `<data_dir>/tailscale`. While
    the dashboard uses the node's address, piqueld refuses the last two. What
-   the configuration file sets has no button. If it sets the node,
-   `disconnect --all` leaves the node running and removes only the stored
-   OAuth client.
+   the configuration file sets has no button, but a saved node it
+   [turns off](#keep-the-node-off-from-the-configuration-file) does. If the
+   file runs its own node, `disconnect --all` leaves that node running and
+   removes only the stored OAuth client.
 
    ![Edit Tailscale while the dashboard uses the node: only Remove OAuth client is available](../../images/networking/tailnet-disconnect.png)
 
@@ -251,8 +252,9 @@ choice active again.
    running.
 
 To use the saved node again, remove the line and restart or rebuild. It needs
-no new login. To forget it instead, select **Disconnect** or run
-`piquelctl tailnet disconnect`. Both work while the node is off.
+no new login. To forget it instead, select **Edit**, then
+**Disconnect dashboard node**, or run `piquelctl tailnet disconnect`. Both
+work while the node is off.
 
 ## Check that it works
 

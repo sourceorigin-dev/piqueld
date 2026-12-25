@@ -594,7 +594,7 @@ refuses to connect or disconnect one with 409 `integration_pinned`.
 even one connected in Settings, and refuses to connect one with 409
 `integration_pinned`. The saved name and login stay, so removing the line and
 restarting brings the node back, unless you forget the node with
-**Disconnect** in Settings or `piquelctl tailnet disconnect`.
+**Disconnect dashboard node** in Settings or `piquelctl tailnet disconnect`.
 
 Once a node is saved or has run here, piqueld refuses to start with
 `enabled = false` if nothing else serves the dashboard, and names its address:
