@@ -4,6 +4,17 @@ The dashboard is a Leptos application compiled to WebAssembly and embedded in th
 daemon binary. See the [dashboard](../../user/dashboard.md) page of the user guide
 for what it does.
 
+## Choose a feedback loop
+
+- For a component or browser transport change, run `just ui-check`.
+  It compiles the wasm32 target. Then try the interaction in the
+  [worktree dashboard](../development.md#browser).
+- If an edit doesn't appear after a rebuild, check which daemon serves
+  the page and how it [embeds the assets](#production-assets).
+- For a flow that crosses sign-in or navigation, use the
+  [browser tests](#browser-tests). For a changed illustration, follow
+  the [screenshot procedure](../documentation.md#screenshots).
+
 ## Development
 
 Building the dashboard needs only Cargo and the `wasm32-unknown-unknown` target,

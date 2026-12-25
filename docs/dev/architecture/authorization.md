@@ -5,6 +5,21 @@ user guide's [permissions](../../user/accounts/permissions.md) page lists what
 each permission allows; [authentication](authentication.md) covers how callers
 sign in.
 
+## Trace a permission change
+
+Follow a request that starts before an administrator revokes access.
+The point at which the change matters depends on what the request does.
+
+- For a read, check the [request decision](#checking-a-request) and
+  [which resources the response may reveal](#what-callers-see).
+- For a write, find the [second check in the transaction](#writes-re-read-access-in-their-transaction).
+- For an open stream or terminal, follow the [lease](#long-lived-connections)
+  through the next recheck. Ending the connection can leave the command
+  running inside its container.
+
+For a token, also trace [what issued it](authentication.md#issuance-lineage)
+and [which credentials revocation reaches](#revocation-reaches-what-was-issued).
+
 ## Grants
 
 `piqueld_core::access` holds the model, shared by the daemon, the dashboard

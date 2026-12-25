@@ -1,8 +1,18 @@
 # Agents and MCP
 
-This page describes how AI agents manage piqueld over MCP, and how to give
-them a new tool. An agent is a credential of its own kind, limited to the
-grants [authorization](authorization.md#agents) allows agents.
+Follow a tool call through the same permission checks as the HTTP API.
+An agent has its own credential, limited to the
+[grants an agent can hold](authorization.md#agents).
+
+1. [The endpoint](#the-endpoint) authenticates the agent.
+2. [The tool definition](#tools-are-api-operations) names the API operation
+   and determines its input schema.
+3. [The inner request](#a-tool-call-is-an-api-request) runs through the API.
+   Follow its [audit record](#the-audit-trail-names-the-tool) to identify
+   the calling tool.
+
+To expose an existing operation, [add a tool](#add-a-tool). To diagnose
+an open subscription, start with [history resources](#history-resources).
 
 ## The endpoint
 
