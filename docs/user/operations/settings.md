@@ -106,6 +106,13 @@ address restarts piqueld.
 
 ## Change a setting
 
+> Before shortening retention, save any history you still need. The next
+> pruning pass can delete older records. Raising the limit again can't
+> bring them back.
+
+Note the current value and its source. To undo a change to a custom value,
+enter that value again. [Reset](#reset-a-setting) returns to the default.
+
 In the dashboard, select a value to open **Edit setting**. Enter a number
 or choose an option and select **Save**. You can also press Enter in a
 number field. Escape or **Cancel** discards your edit. A switch saves as
@@ -258,8 +265,12 @@ To keep a setting at one value, so that nobody changes it from the dashboard,
 audit_days = 730
 ```
 
-On NixOS, set `services.piqueld.daemonSettings.retention.audit_days = 730;`
-instead (see the [NixOS module](../reference/nixos.md)).
+On NixOS, set the same value in the [module](../reference/nixos.md) and
+rebuild the system.
+
+```nix
+services.piqueld.daemonSettings.retention.audit_days = 730;
+```
 
 In the dashboard, the setting shows its value without a field, with **Set in
 the configuration file** under it. `piquelctl settings` shows its source as

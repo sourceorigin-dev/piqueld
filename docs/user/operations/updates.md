@@ -3,6 +3,21 @@
 piqueld checks for newer versions of itself and tells you when one is out. It
 never updates itself: you choose when to install the update.
 
+## Plan the update
+
+1. Open **Daemon status** → **Updates**. [Compare the running and available
+   versions](#see-whether-an-update-is-out) and read the upgrade instructions.
+2. [Back up the daemon](backups.md#back-up) and [check the copy](backups.md#check-that-it-works).
+   Back up [application volumes](../applications/volumes-and-files.md#back-up-a-volume)
+   separately.
+3. [Install the update](#install-the-update). After the restart, compare
+   **Running** with the version you chose. Open **Daemon status** and select
+   **Run checks**.
+
+If you need to [go back](#go-back-to-the-previous-version), check first
+whether the update changed the database. [Restoring a database backup](#restore-a-backup)
+discards later changes.
+
 ## Before you start
 
 Reading the update status needs `system:read`, checking now and installing
