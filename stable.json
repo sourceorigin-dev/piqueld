@@ -1,0 +1,11 @@
+{
+  "version": {
+    "number": "0.2.0",
+    "commit": "ef724be8e89a422b8bcd56a5e6713a7996518105",
+    "committed_at_ms": 1798224202000,
+    "channel": "stable"
+  },
+  "notes_url": "https://github.com/sourceorigin-dev/piqueld/releases/tag/v0.2.0",
+  "archive_url": "https://github.com/sourceorigin-dev/piqueld/releases/download/v0.2.0/piqueld-0.2.0-x86_64-linux.tar.gz",
+  "archive_sha256": "e5ecce1bfb20b02ea96442fa3bd54e51885898a3f19307d236d6bcb51d04557e"
+}
