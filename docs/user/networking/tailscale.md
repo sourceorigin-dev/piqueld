@@ -297,7 +297,11 @@ work while the node is off.
 
 ## Check that it works
 
-- Run `piquelctl tailnet status`. It lists the dashboard node, the apps
+- Start in **Settings** → **Connections** → **Tailscale**. Check the node
+  that serves the address you chose. A working dashboard node tells you
+  nothing about the apps node. If the device is still waiting for login,
+  finish signing it in before testing a route.
+- With the CLI, run `piquelctl tailnet status`. It lists the dashboard node, the apps
   node, Tailscale Services and tailnet-bound tokens, each as `ready`,
   `pending`, `blocked`, `degraded`, `disabled` or `unconfigured`, with
   what to do next:

@@ -12,6 +12,17 @@ The move stays pending until an administrator proves a passkey at the new
 address. Until then, you can [roll it back](#roll-back-a-move) from the
 host, even when nothing answers at the new address.
 
+## Plan the handover
+
+1. Keep a way to reach the host while you move. If the new address doesn't
+   open, [roll back the pending move](#roll-back-a-move) from there.
+2. Arrange for an administrator to sign in at the new address. Once an
+   administrator proves a passkey there, returning to the old address
+   requires [another move](#move-back).
+3. Tell everyone who uses the dashboard which address to open and how
+   they'll register a new passkey. [Check the address](#check-that-it-works)
+   before retiring the old connection.
+
 ## Before you start
 
 - You need the [`settings:manage`](../accounts/permissions.md) permission,
