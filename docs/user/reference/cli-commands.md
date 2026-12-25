@@ -1812,7 +1812,7 @@ piquelctl tailnet disconnect [OPTIONS]
 
 Options:
 
-- `--all`: Also remove the stored Tailscale OAuth client, as Settings' Disconnect everything does. To remove only the client, use `tailnet services remove`. Existing Tailscale Services stay in Tailscale.
+- `--all`: Also remove the stored Tailscale OAuth client, as "Disconnect everything" in Settings does. To remove only the client, use `tailnet services remove`. Existing Tailscale Services stay in Tailscale.
 - `-y, --yes`: Skip the confirmation prompt.
 
 ## `piquelctl tailnet services`

@@ -153,7 +153,8 @@ impl Disconnection {
         matches!(self, Self::DashboardNode | Self::Everything)
     }
 
-    /// What happens to the nodes, the login and the routes of `overview`.
+    /// The question that confirms it, saying what stops and what stays, given
+    /// `overview`.
     fn question(self, overview: &TailscaleOverview) -> String {
         let node = if overview.dashboard.turned_off() {
             "The node is already off, so no address stops answering. piqueld forgets the node, which keeps its login."
