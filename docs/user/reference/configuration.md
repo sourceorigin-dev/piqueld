@@ -1,5 +1,19 @@
 # Configuration
 
+## Where to make a change
+
+| What you want to set | Where it lives | When it takes effect |
+| --- | --- | --- |
+| Host paths, socket or listener | [Configuration file](configuration-settings.md) | Restart the daemon |
+| Policy such as history retention | [Daemon settings](daemon-settings.md) | [Save the setting](../operations/settings.md#change-a-setting) |
+| A policy users can't override | [Pin it in the file](../operations/settings.md#pin-a-setting-in-the-configuration-file) | Restart the daemon |
+| An application's services and routes | [Application manifest](manifest.md) | Deploy to an environment |
+
+On NixOS, use the [module](nixos.md) to manage the host configuration.
+For editor support, download the [configuration schema](../../piqueld-config.schema.json).
+
+## Select a configuration file
+
 `piqueld` reads `/etc/piqueld/config.toml` when no option is supplied. An
 explicit file is selected with:
 

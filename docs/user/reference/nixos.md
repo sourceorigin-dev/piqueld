@@ -1,6 +1,15 @@
 # NixOS module
 
-Import the flake module and enable the service:
+Use the module to run the daemon or install the CLI with
+[connection profiles](cli.md#connection-profiles). For a new host, follow
+[Install on NixOS](../getting-started/install.md#install-on-nixos) to set
+the input and choose a dashboard address. Enabling the service alone
+leaves the localhost listener off.
+
+## Enable the daemon
+
+Import the module in your system configuration. Replace `alice` with the
+user who needs access to the socket.
 
 ```nix
 {
