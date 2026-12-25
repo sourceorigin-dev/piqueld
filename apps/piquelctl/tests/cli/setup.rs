@@ -123,8 +123,11 @@ fn setup_without_waiting_hands_over_the_link_of_a_move() {
         assert_json_success(&run(&server, &setup)),
         json!({ "state": "waiting", "plan": restarting, "address": address })
     );
-    let quiet = run(&server, &[&["--quiet"][..], &setup].concat());
-    assert_eq!(assert_json_success(&quiet)["address"], address);
+    let quiet = run_human(&server, &[&["--quiet"][..], &setup].concat());
+    assert!(
+        String::from_utf8_lossy(&quiet.stdout).contains("#invite=rotated"),
+        "{quiet:?}"
+    );
     let _ = server.finish();
 }
 

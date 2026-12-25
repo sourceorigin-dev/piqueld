@@ -80,8 +80,8 @@ impl Restarting {
 
     /// Opens the rotated link once this installation, restarted, answers
     /// `/health` at the target origin, polling every second until then or
-    /// until the page leaves the restart.
-    fn follow(self) {
+    /// until the page showing `phase` is gone.
+    fn follow(self, phase: RwSignal<Phase>) {
         let slow = self.slow;
         spawn_local(async move {
             TimeoutFuture::new(15_000).await;
@@ -91,13 +91,16 @@ impl Restarting {
             let health = format!("{}/health", self.url);
             loop {
                 let answer = probe(&health).await;
+                if phase.is_disposed() {
+                    return;
+                }
                 if answer.as_ref() == Some(&self.setup_id) {
                     navigate(&self.redirect_url);
                     return;
                 }
-                if self.stranger.try_set(answer.is_some()).is_some() {
-                    return;
-                }
+                self.stranger.maybe_update(|stranger| {
+                    std::mem::replace(stranger, answer.is_some()) != answer.is_some()
+                });
                 TimeoutFuture::new(1000).await;
             }
         });
@@ -225,7 +228,7 @@ impl Wizard {
             if let Some(restarting) = advance.address.map(Restarting::new) {
                 Self::forget();
                 self.phase.set(Phase::Restarting(restarting.clone()));
-                restarting.follow();
+                restarting.follow(self.phase);
                 return Ok(());
             }
             let status = client.setup_status().await;

@@ -223,7 +223,10 @@ impl CheckSettings {
                 Ok(Some(_)) | Err(_) => return false,
             }
         }
-        serde_json::from_slice::<serde_json::Value>(&body).is_ok_and(|body| body["status"] == "ok")
+        serde_json::from_slice::<serde_json::Map<_, _>>(&body).is_ok_and(|mut body| {
+            body.remove("setup_id");
+            serde_json::Value::Object(body) == serde_json::json!({"status": "ok"})
+        })
     }
 
     /// Whether a request failed because rustls rejected the server's
@@ -1041,6 +1044,7 @@ mod tests {
         for (body, expected) in [
             (r#"{"status":"ok"}"#.to_owned(), true),
             (r#"{"status":"ok","setup_id":"id"}"#.into(), true),
+            (r#"{"status":"ok","service":"billing"}"#.into(), false),
             ("<!doctype html><title>Welcome</title>".into(), false),
             (
                 format!(r#"{{"status":"ok","padding":"{}"}}"#, "x".repeat(2048)),
