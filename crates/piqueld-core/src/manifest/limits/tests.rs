@@ -85,3 +85,50 @@ fn previews_get_default_limits_and_capped_replicas_with_warnings_and_environment
         "web asks for 3 replicas; previews run at most 1 (previews.max_replicas)"
     );
 }
+
+#[test]
+fn preview_tcp_needs_permission_and_its_own_name() {
+    let kind = preview();
+    let EnvironmentKind::Preview(ref preview) = kind else {
+        panic!("preview")
+    };
+    let slug = &preview.slug;
+    let app = parse_toml(&format!(
+        "api_version='piqueld.dev/v1alpha1'
+kind='Application'
+[metadata]
+name='notes'
+[[spec.services]]
+name='web'
+[spec.services.source]
+type='image'
+image='nginx:alpine'
+[[spec.routes]]
+hostname='{slug}.tail1234.ts.net'
+service='web'
+tcp_ports=[993]
+[[spec.routes]]
+hostname='shared.tail1234.ts.net'
+service='web'
+port=8080
+tcp_ports=[587]
+"
+    ))
+    .expect("manifest")
+    .normalize(ApplicationId::parse("app-notes-01").expect("application"));
+    let mut disabled = app.clone();
+    let mut limits = PreviewLimits::default();
+    let _warnings = kind.bound(&mut disabled, &limits);
+    assert_eq!(disabled.spec().routes.len(), 1);
+    assert!(disabled.spec().routes[0].tcp_ports.is_empty());
+    let mut enabled = app;
+    limits.private_tcp = true;
+    let _warnings = kind.bound(&mut enabled, &limits);
+    assert_eq!(enabled.spec().routes.len(), 2);
+    for route in &enabled.spec().routes {
+        assert_eq!(
+            !route.tcp_ports.is_empty(),
+            route.hostname.as_str().starts_with(slug.as_str())
+        );
+    }
+}
