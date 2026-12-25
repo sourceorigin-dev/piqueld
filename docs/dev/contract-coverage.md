@@ -4,6 +4,12 @@ Each contract's tests live in the suites below: add focused cases there when
 you change its behaviour. To see which code they run, use
 [`just coverage`](validation.md#test-coverage).
 
+For example, a new manifest field can affect several contracts. Start
+with validation and defaults in the manifest suite. If the field changes
+what Docker should run, check the resource plan too. Exercise a real
+Swarm only for behavior that depends on the engine. Follow the
+[surfaces checklist](surfaces.md) for each way to set and inspect it.
+
 | Contract | Tests |
 | --- | --- |
 | Manifest formats, defaults, rejection, canonical hashing | `piqueld-core/tests/manifests.rs` and manifest fixtures |

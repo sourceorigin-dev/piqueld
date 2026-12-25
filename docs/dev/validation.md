@@ -1,5 +1,20 @@
 # Automated validation
 
+Start with the smallest check that exercises your edit, then run
+`just check-changed` from the repository root before handing it back.
+It includes uncommitted changes. Read the skipped jobs in its summary
+to see which checks still need CI.
+
+| You changed | While editing |
+| --- | --- |
+| An mdBook chapter or theme | Run `just docs` and open the [rendered book](documentation.md). |
+| Rust behavior | Choose a [contract suite](contract-coverage.md) and run `just test --package <crate>` with a filter for the affected behavior. |
+| The browser dashboard | Run `just ui-check` and try the changed flow on a [development instance](development.md). |
+| The TypeScript client | Run [`just ts-check`](typescript.md#check-a-change). |
+| A Docker interaction | Pick the affected [Docker suite](#docker-test-suites). |
+
+## How CI chooses jobs
+
 CI runs on GitHub-hosted runners. Jobs group the recipes that compile the same
 code, so each job builds the workspace once, and run in parallel. Pull requests
 run only the jobs whose inputs changed, as the path filters in
