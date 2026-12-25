@@ -148,14 +148,15 @@ remembered goal.
 
 The plan can change between reading it and advancing, so either caller may
 move the dashboard while taking another step. The answer to `advance` says
-so: its `address` is what `POST /setup/address` returns, with the rotated
-setup link, which the plan never contains. Both callers follow it.
+so: its `address` holds the new address and the rotated setup link, which the
+plan never contains. Both callers follow it.
 
 Before opening that link, the browser checks that this installation serves
 the new address: it polls `/health` there until its `setup_id` is the one
 `address` names. While setup is open, `/health` answers with a hash derived
 from the setup secret the process started with. Another installation answers
-another one, and so does this one until it restarts. The browser adds
+another one, and so does this one until it restarts. The page never offers
+the link itself, since whoever serves it can read its secret. The browser adds
 `?moved` to the link, so onboarding at the new origin follows the inferred
 plan instead of asking for an address again.
 

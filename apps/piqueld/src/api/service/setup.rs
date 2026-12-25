@@ -1,11 +1,11 @@
 //! First-run onboarding service logic: inspecting onboarding state and
-//! choosing the dashboard's and the MCP endpoint's addresses (saving them and
-//! restarting when they change).
+//! moving the dashboard to its address, which restarts piqueld.
+use super::addresses::PublicHostname;
 use super::{ApplicationError, ApplicationService, Author};
 use crate::auth::{Auth, AuthError, RotatedSetupLink};
 use piqueld_core::api::{
-    BackendState, DashboardAddress, PublicTraffic, SettingSource, SetupAddress, SetupAddressResult,
-    SetupRouteChange, SetupRouteSwitch, SetupRoutes, SetupStatus,
+    BackendState, DashboardAddress, PublicTraffic, SettingSource, SetupMove, SetupRouteChange,
+    SetupRouteSwitch, SetupRoutes, SetupStatus,
 };
 use piqueld_core::auth::SetupLinkAccess;
 use piqueld_core::manifest::Hostname;
@@ -194,22 +194,20 @@ impl ApplicationService {
         self.setup_routes().await
     }
 
-    /// Applies the chosen onboarding `address` and `mcp_hostname`. When
-    /// either differs from what piqueld serves, stores them, rotates the
-    /// setup secret and `setup-link`, clears setup sessions, and requests a
-    /// graceful restart. Refuses a hostname an application route uses,
-    /// changing nothing.
+    /// Moves the dashboard to `address`: stores it, rotates the setup secret
+    /// and `setup-link`, clears setup sessions, and requests a graceful
+    /// restart. Refuses a hostname the MCP endpoint or an application route
+    /// uses, changing nothing.
     ///
     /// # Errors
-    /// Returns setup-completed, restarting, pinned, hostname-conflict or
+    /// Returns setup-completed, restarting, hostname-conflict or
     /// address-not-ready conflicts, or storage and setup-link I/O errors.
-    pub async fn apply_setup_address(
+    pub(super) async fn apply_setup_address(
         &self,
-        author: impl Into<Author<'_>>,
+        author: Author<'_>,
         auth: &Auth,
-        address: SetupAddress,
-        mcp_hostname: Option<Hostname>,
-    ) -> Result<SetupAddressResult, ApplicationError> {
+        address: DashboardAddress,
+    ) -> Result<SetupMove, ApplicationError> {
         let _applying = self.addresses_applying.lock().await;
         if self.restart_requested() {
             return Err(ApplicationError::SetupRestarting);
@@ -217,49 +215,10 @@ impl ApplicationService {
         if self.store.auth_initialized().await? {
             return Err(AuthError::SetupCompleted.into());
         }
-        let current = self.addresses();
         let mut stored = self.store.addresses().await?;
-        if address != SetupAddress::Current && current.public_url_pinned() {
-            return Err(ApplicationError::IntegrationPinned("auth.public_url"));
-        }
-        let chosen = match address {
-            SetupAddress::Current => None,
-            SetupAddress::Localhost => Some(DashboardAddress::Localhost),
-            SetupAddress::Tailnet => Some(DashboardAddress::Tailnet),
-            SetupAddress::Custom { hostname } => Some(DashboardAddress::Custom { hostname }),
-        };
-        if let Some(chosen) = chosen {
-            self.choose_dashboard(chosen, &mut stored).await?;
-        }
-        if mcp_hostname != current.mcp_hostname {
-            if current.mcp_hostname_pinned() {
-                return Err(ApplicationError::IntegrationPinned("ingress.mcp_hostname"));
-            }
-            stored.mcp_hostname = mcp_hostname.clone();
-        }
-        let url = if current.public_url_pinned() {
-            current.public_url.clone()
-        } else {
-            stored.origin().unwrap_or_else(|| self.localhost_url())
-        };
-        if url == current.public_url && mcp_hostname == current.mcp_hostname {
-            return Ok(SetupAddressResult {
-                url,
-                restart: false,
-                onboarding_url: None,
-                setup_id: None,
-            });
-        }
-        self.check_mcp_hostname(&url, mcp_hostname.clone())?;
-        if mcp_hostname.is_some()
-            && mcp_hostname != current.mcp_hostname
-            && !self.store.settings().ingress.public
-        {
-            return Err(ApplicationError::SetupAddressNotReady(
-                "Turn public traffic on in Routes before setting a public MCP hostname.",
-            ));
-        }
-        let author = author.into();
+        self.choose_dashboard(address, &mut stored).await?;
+        let url = stored.origin().unwrap_or_else(|| self.localhost_url());
+        self.check_hostname(&url, PublicHostname::Mcp, self.mcp_hostname.clone())?;
         self.store.check_addresses(author.actor, &stored).await?;
         self.switch_addresses(author, auth, &stored, url).await
     }
@@ -336,7 +295,7 @@ impl ApplicationService {
         auth: &Auth,
         addresses: &piqueld_store::Addresses,
         url: String,
-    ) -> Result<SetupAddressResult, ApplicationError> {
+    ) -> Result<SetupMove, ApplicationError> {
         let rotated = RotatedSetupLink::generate(&url)?;
         let staged = auth.stage_setup_link(rotated.url.clone()).await?;
         let committed = self
@@ -348,11 +307,10 @@ impl ApplicationService {
                 staged.commit().await;
                 auth.clear_setup_sessions();
                 self.request_restart();
-                Ok(SetupAddressResult {
+                Ok(SetupMove {
                     url,
-                    restart: true,
-                    onboarding_url: Some(rotated.url),
-                    setup_id: Some(rotated.setup_id),
+                    onboarding_url: rotated.url,
+                    setup_id: rotated.setup_id,
                 })
             }
             Ok(false) => {

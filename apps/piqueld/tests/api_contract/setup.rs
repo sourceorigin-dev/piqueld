@@ -400,122 +400,53 @@ async fn private_traffic_cannot_stop_while_it_serves_the_dashboard() {
     assert!(!ingress.public && ingress.private);
 }
 
-/// Choosing the tailnet address checks readiness, saves the new URL, rotates
-/// the setup link for the new origin, clears setup sessions, and requests a
-/// daemon restart.
+/// Advancing to an address the MCP endpoint's hostname uses is refused, and
+/// changes nothing.
 #[tokio::test]
-async fn choosing_tailnet_address_saves_url_rotates_setup_link_and_requests_restart() {
+async fn setup_refuses_an_address_the_mcp_hostname_uses() {
+    const TAILNET: &str = "https://piqueld.tail.ts.net";
     let temp = tempfile::tempdir().expect("tempdir");
-    let (tx, rx) = tokio::sync::watch::channel(TailnetStatus {
-        enabled: true,
-        source: SettingSource::Changed,
-        healthy: false,
-        state: BackendState::NeedsLogin,
-        ..TailnetStatus::default()
-    });
-    let (router, state, secret, link_path) =
-        onboarding_fixture(&temp, TailnetControl::pinned(rx), AddressSources::default()).await;
-    let (_, cookie) = start_setup_cookie(&router, &secret).await;
-
-    let current = send_json(
-        &router,
-        Method::POST,
-        "/api/v1/setup/address",
-        Some(&cookie),
-        Some(SETUP_ORIGIN),
-        json!({ "address": { "kind": "current" } }),
-    )
-    .await;
-    assert_eq!(current.status, StatusCode::OK);
-    assert_eq!(current.json()["data"]["restart"], false);
-    assert!(!state.restart_requested());
-
-    let not_ready = send_json(
-        &router,
-        Method::POST,
-        "/api/v1/setup/address",
-        Some(&cookie),
-        Some(SETUP_ORIGIN),
-        json!({ "address": { "kind": "tailnet" } }),
-    )
-    .await;
-    not_ready.assert_error(StatusCode::CONFLICT, "setup_address_not_ready");
-
-    tx.send_replace(TailnetStatus {
+    let (_tx, rx) = tokio::sync::watch::channel(TailnetStatus {
         enabled: true,
         source: SettingSource::Changed,
         healthy: true,
         state: BackendState::Running,
-        dns_name: Some("piqueld.tail.ts.net.".into()),
-        url: Some("https://piqueld.tail.ts.net".into()),
+        url: Some(TAILNET.into()),
         ..TailnetStatus::default()
     });
-    let colliding = send_json(
-        &router,
-        Method::POST,
-        "/api/v1/setup/address",
-        Some(&cookie),
-        Some(SETUP_ORIGIN),
-        json!({ "address": { "kind": "tailnet" }, "mcp_hostname": "piqueld.tail.ts.net" }),
+    let (_, state) = socket_fixture(
+        &temp,
+        "",
+        TailnetControl::pinned(rx),
+        AddressSources::default(),
     )
     .await;
-    colliding.assert_error(StatusCode::CONFLICT, "hostname_conflict");
-    let enabled = change_routes(&router, &cookie, json!({"kind":"ports"})).await;
+    let mcp = Hostname::parse("piqueld.tail.ts.net").expect("hostname");
+    let state = state.with_mcp_hostname(Some(mcp));
+    let store = open_store(&temp).await;
+    let auth = Auth::new(&store, SETUP_ORIGIN).expect("auth builds");
+    let unix = state.clone().api_router(auth);
+    let (operator, _) = unix_peers();
+    let tailscale = json!({ "goal": { "kind": "tailscale" } });
+    let (status, refused) = post_as(&unix, operator, "/api/v1/setup/advance", tailscale).await;
     assert_eq!(
-        enabled.json()["data"]["public"]["enabled"],
-        true,
-        "{}",
-        enabled.text()
+        (status, &refused["code"]),
+        (409, &json!("hostname_conflict")),
+        "{refused}"
     );
-    let switched = send_json(
-        &router,
-        Method::POST,
-        "/api/v1/setup/address",
-        Some(&cookie),
-        Some(SETUP_ORIGIN),
-        json!({ "address": { "kind": "tailnet" }, "mcp_hostname": "mcp.example.com" }),
-    )
-    .await;
-    assert_eq!(switched.status, StatusCode::OK, "{}", switched.text());
-    let data = &switched.json()["data"];
-    assert_eq!(data["url"], "https://piqueld.tail.ts.net");
-    assert_eq!(data["restart"], true);
-    let onboarding_url = data["onboarding_url"]
-        .as_str()
-        .expect("fresh onboarding URL returned");
-    assert!(onboarding_url.starts_with("https://piqueld.tail.ts.net/dashboard/auth#invite="));
-    assert_ne!(
-        onboarding_url.split_once("#invite=").map(|(_, s)| s),
-        Some(secret.as_str())
-    );
-    assert_eq!(
-        std::fs::read_to_string(&link_path)
-            .expect("setup-link")
-            .trim(),
-        onboarding_url
-    );
-    assert!(state.restart_requested());
+    assert!(!state.restart_requested());
     assert_eq!(
         open_store(&temp).await.addresses().await.expect("read"),
-        piqueld_store::Addresses {
-            dashboard_hostname: None,
-            public_url: Some("https://piqueld.tail.ts.net".into()),
-            mcp_hostname: Some(Hostname::parse("mcp.example.com").expect("hostname")),
-            webhook_hostname: None,
-        }
-    );
-    assert_eq!(
-        get_setup(&router, Some(&cookie)).await.status,
-        StatusCode::UNAUTHORIZED
+        piqueld_store::Addresses::default()
     );
 }
 
 /// The setup link says how a browser reaches it: the loopback listener when it
 /// serves the dashboard's origin, nothing when the origin is on localhost and
 /// the listener is off, and the origin itself when the configuration file sets
-/// it or it is HTTPS. Choosing localhost is refused while the listener is off.
+/// it or it is HTTPS.
 #[tokio::test]
-async fn the_setup_link_follows_the_listener_and_localhost_needs_it() {
+async fn the_setup_link_follows_the_listener() {
     use piqueld_core::auth::SetupLinkAccess::{ListenerOff, Localhost, Origin};
     let temp = tempfile::tempdir().expect("tempdir");
     let store = open_store(&temp).await;
@@ -563,24 +494,6 @@ async fn the_setup_link_follows_the_listener_and_localhost_needs_it() {
             config.server
         );
     }
-
-    let temp = tempfile::tempdir().expect("tempdir");
-    let (_tx, rx) = tokio::sync::watch::channel(TailnetStatus::default());
-    let (router, state, secret, _) =
-        onboarding_fixture(&temp, TailnetControl::pinned(rx), AddressSources::default()).await;
-    let (status, cookie) = start_setup_cookie(&router, &secret).await;
-    assert!(status.json()["data"].get("localhost").is_none());
-    let refused = send_json(
-        &router,
-        Method::POST,
-        "/api/v1/setup/address",
-        Some(&cookie),
-        Some(SETUP_ORIGIN),
-        json!({ "address": { "kind": "localhost" } }),
-    )
-    .await;
-    refused.assert_error(StatusCode::CONFLICT, "setup_address_not_ready");
-    assert!(!state.restart_requested());
 }
 
 /// Before the first account exists, the setup link says a chosen tailnet
@@ -635,14 +548,15 @@ async fn the_host_operator_moves_a_pending_address_back_to_localhost() {
         json!({ "kind": "pending", "listener": 7845 })
     );
 
-    let localhost = || json!({ "address": { "kind": "localhost" } });
-    let address = || Request::post("/api/v1/setup/address");
-    let (status, moved, _) = as_peer(&unix, address(), Some(operator), Some(localhost())).await;
+    let advance = async || {
+        let localhost = json!({ "goal": { "kind": "localhost" } });
+        post_as(&unix, operator, "/api/v1/setup/advance", localhost).await
+    };
+    let (status, moved) = advance().await;
     assert_eq!(status, 200, "{moved}");
-    assert_eq!(moved["data"]["url"], "http://localhost:7845");
-    assert_eq!(moved["data"]["restart"], true);
+    assert_eq!(moved["address"]["url"], "http://localhost:7845");
     assert!(
-        moved["data"]["onboarding_url"]
+        moved["address"]["onboarding_url"]
             .as_str()
             .is_some_and(|url| url.starts_with("http://localhost:7845/dashboard/auth#invite="))
     );
@@ -657,49 +571,13 @@ async fn the_host_operator_moves_a_pending_address_back_to_localhost() {
         "UPDATE auth_setup SET initialized=1 WHERE singleton=1",
     )
     .await;
-    let (status, done, _) = as_peer(&unix, address(), Some(operator), Some(localhost())).await;
+    let (status, done) = advance().await;
     assert_eq!(
         (status, &done["code"]),
         (409, &json!("setup_completed")),
         "{done}"
     );
     assert_eq!(as_peer(&unix, link(), Some(operator), None).await.0, 409);
-}
-
-/// When the configuration file pins `auth.public_url` and
-/// `ingress.mcp_hostname`, changing either is refused with 409
-/// `integration_pinned`.
-#[tokio::test]
-async fn pinned_addresses_refuse_changes() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let (_tx, rx) = tokio::sync::watch::channel(TailnetStatus {
-        enabled: true,
-        source: SettingSource::Configured,
-        healthy: true,
-        state: BackendState::Running,
-        dns_name: Some("piqueld.tail.ts.net.".into()),
-        url: Some("https://piqueld.tail.ts.net".into()),
-        ..TailnetStatus::default()
-    });
-    let (router, _state, secret, _) =
-        onboarding_fixture(&temp, TailnetControl::pinned(rx), CONFIGURED).await;
-    let (_, cookie) = start_setup_cookie(&router, &secret).await;
-    for request in [
-        json!({ "address": { "kind": "tailnet" } }),
-        json!({ "address": { "kind": "custom", "hostname": "dashboard.example.com" } }),
-        json!({ "address": { "kind": "current" }, "mcp_hostname": "mcp.example.com" }),
-    ] {
-        let pinned = send_json(
-            &router,
-            Method::POST,
-            "/api/v1/setup/address",
-            Some(&cookie),
-            Some(SETUP_ORIGIN),
-            request,
-        )
-        .await;
-        pinned.assert_error(StatusCode::CONFLICT, "integration_pinned");
-    }
 }
 
 /// An invalid `Authorization: Bearer` header keeps its precedence and must
@@ -743,19 +621,19 @@ async fn bearer_header_does_not_fall_back_to_setup_cookie_or_bypass_csrf() {
         .send(
             Request::builder()
                 .method(Method::POST)
-                .uri("/api/v1/setup/address")
+                .uri("/api/v1/setup/advance")
                 .header("host", "localhost:7845")
                 .header("cookie", &cookie)
                 .header("authorization", "Bearer bogus")
                 .header("content-type", "application/json")
-                .body(Body::from(r#"{"address":{"kind":"current"}}"#))
+                .body(Body::from("{}"))
                 .expect("request"),
         )
         .await;
     assert_eq!(response.status, StatusCode::UNAUTHORIZED);
 }
 
-/// If writing the rotated `setup-link` file fails, `apply_setup_address` must
+/// If writing the rotated `setup-link` file fails, moving the dashboard must
 /// leave SQLite (`public_url` and `auth_setup.secret_hash`) untouched so the
 /// existing setup secret keeps working and no split-brain URL is committed.
 #[tokio::test]
@@ -780,10 +658,10 @@ async fn setup_link_write_failure_does_not_commit_public_url_or_rotate_secret() 
     let failed = send_json(
         &router,
         Method::POST,
-        "/api/v1/setup/address",
+        "/api/v1/setup/advance",
         Some(&cookie),
         Some(SETUP_ORIGIN),
-        json!({ "address": { "kind": "tailnet" } }),
+        json!({ "goal": { "kind": "tailscale" } }),
     )
     .await;
     assert_eq!(failed.status, StatusCode::INTERNAL_SERVER_ERROR);
@@ -1086,10 +964,7 @@ async fn advancing_a_plan_that_changed_hands_over_the_rotated_link() {
     let data = &advanced.json()["data"];
     assert_eq!(data["applied"], "address");
     let address = &data["address"];
-    assert_eq!(
-        (&address["url"], &address["restart"]),
-        (&json!(TAILNET), &json!(true))
-    );
+    assert_eq!(address["url"], TAILNET);
     let link = address["onboarding_url"].as_str().expect("rotated link");
     let rotated = link
         .strip_prefix(&format!("{TAILNET}/dashboard/auth#invite="))

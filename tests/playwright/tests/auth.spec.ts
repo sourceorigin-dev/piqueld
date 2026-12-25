@@ -127,7 +127,7 @@ test('onboarding names the setting that blocks a step instead of asking for cred
 
 test('onboarding follows a move it did not ask for to the rotated link, once this piqueld answers there', async ({ page, daemon }) => {
   const targetOrigin = 'https://piqueld.tail1234.ts.net';
-  let targetHealthHits = 0;
+  let answering: 'nothing' | 'another' | 'this-one' = 'nothing';
   let redirectedTo: string | null = null;
   let plans = 0;
   const goal = { goal: { kind: 'tailscale' } };
@@ -170,7 +170,6 @@ test('onboarding follows a move it did not ask for to the rotated link, once thi
       applied: 'address',
       address: {
         url: targetOrigin,
-        restart: true,
         onboarding_url: `${targetOrigin}/dashboard/auth#invite=rotated`,
         setup_id: 'this-one',
       },
@@ -178,15 +177,13 @@ test('onboarding follows a move it did not ask for to the rotated link, once thi
     } } });
   });
   await page.route(`${targetOrigin}/health`, async route => {
-    targetHealthHits += 1;
     // Neither a proxy's 503 nor another piqueld opens the link.
-    const ready = targetHealthHits > 1;
-    const setup_id = targetHealthHits > 2 ? 'this-one' : 'another';
+    const ready = answering !== 'nothing';
     await route.fulfill({
       status: ready ? 200 : 503,
       headers: { 'access-control-allow-origin': '*' },
       contentType: ready ? 'application/json' : 'text/plain',
-      body: ready ? JSON.stringify({ status: 'ok', setup_id }) : 'starting',
+      body: ready ? JSON.stringify({ status: 'ok', setup_id: answering }) : 'starting',
     });
   });
   await page.route(`${targetOrigin}/dashboard/auth**`, async route => {
@@ -203,9 +200,17 @@ test('onboarding follows a move it did not ask for to the rotated link, once thi
   await page.getByRole('button', { name: 'Connect again', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Restarting…', exact: true })).toBeVisible();
   expect(plans).toBe(1);
+  // The address the page offers to open meanwhile carries no setup secret.
+  const open = page.getByRole('link', { name: 'Open the address in a new tab', exact: true });
+  await expect(open).toHaveAttribute('href', targetOrigin, { timeout: 20_000 });
+  expect(await page.content()).not.toContain('rotated');
+  answering = 'another';
+  await expect(page.getByText("but it isn't this one restarted")).toBeVisible();
+  await expect(open).toHaveCount(0);
+  expect(redirectedTo).toBeNull();
+  answering = 'this-one';
   await expect.poll(() => redirectedTo).toBe(`${targetOrigin}/dashboard/auth?moved`);
   expect(new URL(page.url()).hash).toBe('#invite=rotated');
-  expect(targetHealthHits).toBe(3);
 });
 
 test('rejects assertion replay, substituted user handles, and downgraded user verification', async ({ page, account, passkeys }) => {

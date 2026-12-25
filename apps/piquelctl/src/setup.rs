@@ -10,7 +10,7 @@ use clap::{Args, Subcommand};
 use piqueld_client::{
     Client, ClientError, Hostname,
     auth::{SetupLink, SetupLinkAccess},
-    setup::{SetupAddressResult, SetupGoal, SetupPlan, SetupStep, SetupStepId},
+    setup::{SetupGoal, SetupMove, SetupPlan, SetupStep, SetupStepId},
     system::TailnetHostname,
 };
 use piqueld_core::api::{ApiErrorCode, CheckState};
@@ -166,7 +166,7 @@ struct SetupMoving {
     #[serde(flatten)]
     waiting: SetupWaiting,
     /// The new address, with the setup link that replaces the earlier one.
-    address: SetupAddressResult,
+    address: SetupMove,
 }
 
 report!(once SetupOpen, self, out, { out.line(&self.url) });
@@ -178,11 +178,8 @@ report!(SetupDone, self, out, {
 report!(SetupPlan, self, out, { render_plan(self, out) });
 report!(once SetupMoving, self, out, {
     self.waiting.render_human(out)?;
-    if let Some(link) = &self.address.onboarding_url {
-        out.line("Once piqueld restarts, open its new setup link:")?;
-        out.line(link)?;
-    }
-    Ok(())
+    out.line("Once piqueld restarts, open its new setup link:")?;
+    out.line(&self.address.onboarding_url)
 });
 report!(SetupWaiting, self, out, {
     render_plan(&self.plan, out)?;
@@ -327,7 +324,7 @@ impl Cli {
                 if next.automatic && !taken.contains(&next.id) {
                     let advance = client.setup_advance(goal.clone()).await?;
                     taken.extend(advance.applied);
-                    if let Some(moved) = advance.address.filter(|address| address.restart) {
+                    if let Some(moved) = advance.address {
                         console.info(format_args!("piqueld is restarting at {}", moved.url))?;
                         address = Some(moved);
                     }

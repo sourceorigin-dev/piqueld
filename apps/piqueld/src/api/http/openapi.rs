@@ -229,7 +229,7 @@ fn openapi_30_document(document: &utoipa::openapi::OpenApi) -> Value {
         }
     });
     document["security"] = serde_json::json!([{"bearerAuth":[]},{"browserSession":[]}]);
-    for name in ["SetupRouteChange", "SetupAddress", "TunnelChange"] {
+    for name in ["SetupRouteChange", "TunnelChange"] {
         if let Some(variants) = document["components"]["schemas"][name]["oneOf"].as_array_mut() {
             for variant in variants {
                 if variant["properties"]

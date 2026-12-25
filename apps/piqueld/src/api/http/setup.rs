@@ -8,9 +8,9 @@ use crate::api::{Actor, ApplicationError};
 use crate::auth::{Auth, AuthCookie, Identity, SETUP_SESSION_LIFETIME};
 use axum::{Extension, extract::State, response::IntoResponse};
 use piqueld_core::api::{
-    DnsProviderAccount, DnsProviderName, DnsProviderRequest, Envelope, SetupAddressRequest,
-    SetupAddressResult, SetupAdvance, SetupPlan, SetupPlanRequest, SetupRouteChange, SetupRoutes,
-    SetupSessionRequest, SetupStatus, TailnetNodeRequest, TailnetStatus,
+    DnsProviderAccount, DnsProviderName, DnsProviderRequest, Envelope, SetupAdvance, SetupPlan,
+    SetupPlanRequest, SetupRouteChange, SetupRoutes, SetupSessionRequest, SetupStatus,
+    TailnetNodeRequest, TailnetStatus,
 };
 use piqueld_store::Author;
 use utoipa_axum::router::OpenApiRouter;
@@ -29,7 +29,6 @@ pub(super) fn mount(router: OpenApiRouter<ApiState>) -> OpenApiRouter<ApiState> 
         .routes(setup!(super::tunnel::setup_accounts))
         .routes(setup!(super::tunnel::setup_change))
         .routes(setup!(set_routes))
-        .routes(setup!(set_address))
         .routes(setup!(plan))
         .routes(setup!(advance))
 }
@@ -145,45 +144,6 @@ pub(super) async fn set_routes(
     Ok(ok(detached(change, ApplicationError::SetupChange).await?))
 }
 
-/// Chooses the dashboard's address, and the MCP hostname, during onboarding.
-///
-/// Stores the new dashboard origin, its optional private hostname and
-/// the MCP hostname when either address changes.
-/// A custom domain needs a running apps node and a matching DNS zone.
-/// The daemon rotates the onboarding link for the dashboard's origin,
-/// returns that link and triggers a graceful
-/// restart so the daemon comes back serving them. Returns 409
-/// `hostname_conflict` for an MCP hostname another of the installation's
-/// hostnames uses, or an address an application route overlaps.
-#[utoipa::path(post,path="/api/v1/setup/address",operation_id="setupSetAddress",request_body=SetupAddressRequest,responses((status=200,body=Envelope<SetupAddressResult>),ApiErrors<400, 401, 409, 415, 503>))]
-pub(super) async fn set_address(
-    State(state): State<ApiState>,
-    Extension(auth): Extension<Auth>,
-    identity: Option<Extension<Identity>>,
-    audited: Audited,
-    ApiJson(request): ApiJson<SetupAddressRequest>,
-) -> Result<impl IntoResponse, ApiError> {
-    let auth_for_change = auth.clone();
-    let change = async move {
-        let author = setup_author(&audited, identity.as_ref().map(|Extension(id)| id));
-        state
-            .apply_setup_address(
-                author,
-                &auth_for_change,
-                request.address,
-                request.mcp_hostname,
-            )
-            .await
-    };
-    let result = detached(change, ApplicationError::SetupChange).await?;
-    let restart = result.restart;
-    let mut response = ok(result);
-    if restart {
-        set_cookie(&mut response, &auth, AuthCookie::Setup, None, 0);
-    }
-    Ok(response)
-}
-
 /// Gets the steps that remain to reach a dashboard address: its goal, or
 /// the one inferred from where the dashboard is.
 ///
@@ -223,12 +183,9 @@ pub(super) async fn advance(
             .await
     };
     let result = detached(change, ApplicationError::SetupChange).await?;
-    let restart = result
-        .address
-        .as_ref()
-        .is_some_and(|address| address.restart);
+    let moved = result.address.is_some();
     let mut response = ok(result);
-    if restart {
+    if moved {
         set_cookie(&mut response, &auth, AuthCookie::Setup, None, 0);
     }
     Ok(response)

@@ -17,7 +17,7 @@ use leptos::task::spawn_local;
 use piqueld_client::{
     Client,
     auth::RegistrationStart,
-    setup::{SetupAddressResult, SetupGoal, SetupPlan, SetupStatus, SetupStepId},
+    setup::{SetupGoal, SetupMove, SetupPlan, SetupStatus, SetupStepId},
     system::{CheckState, SettingSource},
 };
 use std::time::Duration;
@@ -54,10 +54,11 @@ enum Phase {
 struct Restarting {
     /// Target origin piqueld is restarting at.
     url: String,
-    /// Rotated onboarding link on the target origin.
+    /// Rotated onboarding link on the target origin, opened only once this
+    /// installation answers there: whoever serves it can read its secret.
     redirect_url: String,
     /// The `setup_id` this installation answers there once it restarted.
-    setup_id: Option<String>,
+    setup_id: String,
     /// Set once polling has waited long enough to say what to do.
     slow: RwSignal<bool>,
     /// Whether the last probe reached a piqueld with another `setup_id`:
@@ -66,21 +67,15 @@ struct Restarting {
 }
 
 impl Restarting {
-    /// The restart moving the dashboard to `address`, or `None` when it
-    /// needs none.
-    fn new(address: SetupAddressResult) -> Option<Self> {
-        let link = address.onboarding_url.filter(|_| address.restart)?;
-        let redirect_url = match link.split_once('#') {
-            Some((base, fragment)) => format!("{base}{MOVED_QUERY}#{fragment}"),
-            None => format!("{link}{MOVED_QUERY}"),
-        };
-        Some(Self {
+    /// The restart moving the dashboard to `address`.
+    fn new(address: SetupMove) -> Self {
+        Self {
             url: address.url,
-            redirect_url,
+            redirect_url: (address.onboarding_url).replacen('#', &format!("{MOVED_QUERY}#"), 1),
             setup_id: address.setup_id,
             slow: RwSignal::new(false),
             stranger: RwSignal::new(false),
-        })
+        }
     }
 
     /// Opens the rotated link once this installation, restarted, answers
@@ -96,7 +91,7 @@ impl Restarting {
             let health = format!("{}/health", self.url);
             loop {
                 let answer = probe(&health).await;
-                if self.setup_id.is_some() && answer == self.setup_id {
+                if answer.as_ref() == Some(&self.setup_id) {
                     navigate(&self.redirect_url);
                     return;
                 }
@@ -227,7 +222,7 @@ impl Wizard {
                 Ok(advance) => advance,
                 Err(error) => return self.reload().await.and(Err(error.to_string())),
             };
-            if let Some(restarting) = advance.address.and_then(Restarting::new) {
+            if let Some(restarting) = advance.address.map(Restarting::new) {
                 Self::forget();
                 self.phase.set(Phase::Restarting(restarting.clone()));
                 restarting.follow();
@@ -384,17 +379,16 @@ impl Wizard {
 /// address.
 #[component]
 fn RestartingView(
-    /// Target origin and rotated onboarding link.
+    /// The restart to follow.
     state: Restarting,
 ) -> impl IntoView {
     let url = state.url;
-    let redirect_url = state.redirect_url;
     let (slow, stranger) = (state.slow, state.stranger);
     let loopback = OriginHost::from(url.as_str()) == OriginHost::Loopback;
     let slow_hint = if loopback {
-        " yet. Make sure piqueld is running and any SSH port forward to this address is open, then open the new address or keep waiting."
+        " yet. Make sure piqueld is running and any SSH port forward to this address is open."
     } else {
-        " yet. Make sure this device is on your tailnet, then open the new address or keep waiting."
+        " yet. Make sure this device is on your tailnet."
     };
     view! {
         <h2>"Restarting…"</h2>
@@ -405,12 +399,12 @@ fn RestartingView(
         </p>
         <Show when={move || slow.get()}>
             {
-                let (url, redirect_url) = (url.clone(), redirect_url.clone());
+                let url = url.clone();
                 move || {
                     let (problem, hint) = if stranger.get() {
                         (
                             "A piqueld answers at ",
-                            ", but it isn't this one restarted. This page keeps your setup link until this one answers.",
+                            ", but it isn't this one restarted.",
                         )
                     } else {
                         ("Your browser hasn't reached ", slow_hint)
@@ -420,6 +414,7 @@ fn RestartingView(
                             {problem}
                             <code>{url.clone()}</code>
                             {hint}
+                            " This page keeps your setup link to itself until this piqueld answers there."
                             {(!loopback).then(|| view! {
                                 " If it never comes up, run "
                                 <code>"sudo piquelctl setup --localhost"</code>
@@ -427,8 +422,13 @@ fn RestartingView(
                             })}
                         </p>
                         {(!stranger.get()).then(|| view! {
-                            <a class="btn btn-sm btn-primary" href={redirect_url.clone()}>
-                                {format!("Open {url}")}
+                            <p>
+                                "If piqueld opens in a new tab but this page keeps waiting, run "
+                                <code>"sudo piquelctl setup"</code>
+                                " on the host and open the link it prints."
+                            </p>
+                            <a class="btn btn-sm" href={url.clone()} target="_blank" rel="noopener noreferrer">
+                                "Open the address in a new tab"
                             </a>
                         })}
                     })

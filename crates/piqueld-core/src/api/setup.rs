@@ -1,8 +1,10 @@
 //! First-run onboarding requests and responses: starting a setup session,
-//! inspecting onboarding state, choosing the dashboard's and the MCP
-//! endpoint's addresses, and the steps that remain to reach a dashboard
-//! address.
-use super::{Addresses, CheckAction, CheckState, DnsProviders, TailnetHostname, TailnetStatus};
+//! inspecting onboarding state, and the steps that remain to reach a
+//! dashboard address.
+use super::{
+    Addresses, CheckAction, CheckState, DashboardAddress, DnsProviders, TailnetHostname,
+    TailnetStatus,
+};
 use crate::auth::redacted_debug;
 use crate::manifest::Hostname;
 use serde::{Deserialize, Serialize};
@@ -86,58 +88,21 @@ pub enum SetupRouteChange {
     },
 }
 
-/// Which address the dashboard should be reached from.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum SetupAddress {
-    /// Keep the dashboard's current address; no restart is needed.
-    Current,
-    /// Serve the dashboard at piqueld's running tailnet node's HTTPS address
-    /// and restart to apply it.
-    Tailnet,
-    /// Reset a stored dashboard address back to the loopback HTTP
-    /// listener's origin, `http://localhost:<server.port>`, and restart to
-    /// apply it. Refused while `server.listen_mode` is `off`.
-    Localhost,
-    /// Serve the dashboard over HTTPS through the private gateway.
-    Custom {
-        /// Exact hostname in a zone managed by a DNS provider.
-        hostname: Hostname,
-    },
-}
-
-/// Selects the dashboard's address, and the MCP hostname, during
-/// onboarding.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SetupAddressRequest {
-    /// The chosen dashboard address.
-    pub address: SetupAddress,
-    /// The public hostname to serve the MCP endpoint on; none serves it only
-    /// at the dashboard's address. Refused when the configuration file sets
-    /// a different one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mcp_hostname: Option<Hostname>,
-}
-
-/// Result of choosing the addresses during onboarding.
+/// The dashboard's move to a new address, which restarts piqueld.
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
-pub struct SetupAddressResult {
-    /// The chosen dashboard origin.
+pub struct SetupMove {
+    /// The new dashboard origin.
     pub url: String,
-    /// Whether piqueld is restarting to apply the new addresses.
-    pub restart: bool,
-    /// Fresh onboarding link on the new origin when `restart` is `true`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub onboarding_url: Option<String>,
+    /// Fresh onboarding link on the new origin, which replaces the earlier
+    /// one.
+    pub onboarding_url: String,
     /// The `setup_id` that `/health` at `url` answers once this piqueld has
-    /// restarted there, when `restart` is `true`. Check it before opening
-    /// `onboarding_url`. It isn't secret.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub setup_id: Option<String>,
+    /// restarted there. Check it before opening `onboarding_url`. It isn't
+    /// secret.
+    pub setup_id: String,
 }
 
-redacted_debug!(SetupAddressResult { url, restart, setup_id } secret { onboarding_url });
+redacted_debug!(SetupMove { url, setup_id } secret { onboarding_url });
 
 /// The dashboard address first-run setup works toward.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -164,11 +129,11 @@ pub enum SetupGoal {
 impl SetupGoal {
     /// The address setup chooses to reach the goal.
     #[must_use]
-    pub fn address(&self) -> SetupAddress {
+    pub fn address(&self) -> DashboardAddress {
         match self {
-            Self::Localhost => SetupAddress::Localhost,
-            Self::Tailscale { .. } => SetupAddress::Tailnet,
-            Self::Domain { hostname } => SetupAddress::Custom {
+            Self::Localhost => DashboardAddress::Localhost,
+            Self::Tailscale { .. } => DashboardAddress::Tailnet,
+            Self::Domain { hostname } => DashboardAddress::Custom {
                 hostname: hostname.clone(),
             },
         }
@@ -340,11 +305,10 @@ pub struct SetupAdvance {
     /// The step piqueld took; none when the next one isn't automatic.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub applied: Option<SetupStepId>,
-    /// The dashboard's new address and rotated onboarding link, as
-    /// `POST /api/v1/setup/address` returns them, when `applied` is
-    /// `address`.
+    /// The dashboard's new address and rotated onboarding link, when
+    /// `applied` is `address`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub address: Option<SetupAddressResult>,
+    pub address: Option<SetupMove>,
     /// The steps afterwards.
     pub plan: SetupPlan,
 }

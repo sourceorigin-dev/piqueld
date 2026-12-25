@@ -317,6 +317,10 @@ Next, [deploy your first application](first-app.md).
   longer, and check which machine the address points at. The page goes on
   once the right one answers. You can also move the dashboard back, as
   above.
+- **Onboarding keeps waiting, but the new address works in another tab.**
+  Your browser can open the address, but doesn't let the page check it. Make
+  sure the address points at this host, then run `sudo piquelctl setup` there
+  and open the link it prints.
 - **Your setup session expired, or piqueld restarted.** Run `piquelctl setup`
   again and open the link it prints. The link keeps working until the
   first account exists or the dashboard's address changes.

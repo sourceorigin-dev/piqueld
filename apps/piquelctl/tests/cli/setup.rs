@@ -106,7 +106,6 @@ fn setup_retries_a_failed_node_and_waits_through_the_restart() {
 fn setup_without_waiting_hands_over_the_link_of_a_move() {
     let address = json!({
         "url": "https://home.tail.ts.net",
-        "restart": true,
         "onboarding_url": "https://home.tail.ts.net/dashboard/auth#invite=rotated",
         "setup_id": "id",
     });

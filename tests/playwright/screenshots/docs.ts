@@ -446,7 +446,7 @@ export async function onboardingSteps(page: Page, link: string) {
   const plans = (route: Route) => plan ? route.fulfill({ json: { data: plan } }) : asLocalhost(route, origin);
   const advance = (route: Route) => route.fulfill({ json: { data: {
     applied: 'address',
-    address: { url: TAILNET_ORIGIN, restart: true, onboarding_url: `${TAILNET_ORIGIN}/dashboard/auth#invite=rotated`, setup_id: 'restarted' },
+    address: { url: TAILNET_ORIGIN, onboarding_url: `${TAILNET_ORIGIN}/dashboard/auth#invite=rotated`, setup_id: 'restarted' },
     plan,
   } } });
   const unreachable = (route: Route) => route.abort('connectionrefused');

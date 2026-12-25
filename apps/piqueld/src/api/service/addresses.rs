@@ -215,16 +215,6 @@ impl ApplicationService {
         })
     }
 
-    /// Checks the MCP hostname `mcp_hostname` against the installation's
-    /// other hostnames, with the dashboard at `public_url`.
-    pub(super) fn check_mcp_hostname(
-        &self,
-        public_url: &str,
-        mcp_hostname: Option<Hostname>,
-    ) -> Result<(), ApplicationError> {
-        self.check_hostname(public_url, PublicHostname::Mcp, mcp_hostname)
-    }
-
     /// Checks `hostname` as `address` against the installation's other
     /// hostnames, with the dashboard at `public_url`.
     pub(super) fn check_hostname(

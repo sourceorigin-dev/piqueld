@@ -93,9 +93,8 @@ impl ApplicationService {
                 id
             }
             (Some(goal), Some(id @ Id::Address)) => {
-                let mcp_hostname = self.addresses().mcp_hostname;
                 address = Some(
-                    self.apply_setup_address(author, auth, goal.address(), mcp_hostname)
+                    self.apply_setup_address(author, auth, goal.address())
                         .await?,
                 );
                 id

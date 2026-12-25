@@ -3045,33 +3045,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/setup/address": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Chooses the dashboard's address, and the MCP hostname, during onboarding.
-         * @description Stores the new dashboard origin, its optional private hostname and
-         *     the MCP hostname when either address changes.
-         *     A custom domain needs a running apps node and a matching DNS zone.
-         *     The daemon rotates the onboarding link for the dashboard's origin,
-         *     returns that link and triggers a graceful
-         *     restart so the daemon comes back serving them. Returns 409
-         *     `hostname_conflict` for an MCP hostname another of the installation's
-         *     hostnames uses, or an address an application route overlaps.
-         */
-        post: operations["setupSetAddress"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/setup/advance": {
         parameters: {
             query?: never;
@@ -8173,28 +8146,10 @@ export interface components {
             };
         };
         /** @description Successful API response envelope. */
-        Envelope_SetupAddressResult: {
-            /** @description Result of choosing the addresses during onboarding. */
-            data: {
-                /** @description Fresh onboarding link on the new origin when `restart` is `true`. */
-                onboarding_url?: string | null;
-                /** @description Whether piqueld is restarting to apply the new addresses. */
-                restart: boolean;
-                /**
-                 * @description The `setup_id` that `/health` at `url` answers once this piqueld has
-                 *     restarted there, when `restart` is `true`. Check it before opening
-                 *     `onboarding_url`. It isn't secret.
-                 */
-                setup_id?: string | null;
-                /** @description The chosen dashboard origin. */
-                url: string;
-            };
-        };
-        /** @description Successful API response envelope. */
         Envelope_SetupAdvance: {
             /** @description The result of taking the next setup step. */
             data: {
-                address?: components["schemas"]["SetupAddressResult"] | (null);
+                address?: components["schemas"]["SetupMove"] | (null);
                 applied?: components["schemas"]["SetupStepId"] | (null);
                 /** @description The steps afterwards. */
                 plan: components["schemas"]["SetupPlan"];
@@ -12150,49 +12105,9 @@ export interface components {
          * @enum {string}
          */
         SettingSource: "default" | "changed" | "configured";
-        /** @description Which address the dashboard should be reached from. */
-        SetupAddress: {
-            /** @enum {string} */
-            kind: "current";
-        } | {
-            /** @enum {string} */
-            kind: "tailnet";
-        } | {
-            /** @enum {string} */
-            kind: "localhost";
-        } | {
-            /** @description Exact hostname in a zone managed by a DNS provider. */
-            hostname: components["schemas"]["Hostname"];
-            /** @enum {string} */
-            kind: "custom";
-        };
-        /**
-         * @description Selects the dashboard's address, and the MCP hostname, during
-         *     onboarding.
-         */
-        SetupAddressRequest: {
-            /** @description The chosen dashboard address. */
-            address: components["schemas"]["SetupAddress"];
-            mcp_hostname?: components["schemas"]["Hostname"] | (null);
-        };
-        /** @description Result of choosing the addresses during onboarding. */
-        SetupAddressResult: {
-            /** @description Fresh onboarding link on the new origin when `restart` is `true`. */
-            onboarding_url?: string | null;
-            /** @description Whether piqueld is restarting to apply the new addresses. */
-            restart: boolean;
-            /**
-             * @description The `setup_id` that `/health` at `url` answers once this piqueld has
-             *     restarted there, when `restart` is `true`. Check it before opening
-             *     `onboarding_url`. It isn't secret.
-             */
-            setup_id?: string | null;
-            /** @description The chosen dashboard origin. */
-            url: string;
-        };
         /** @description The result of taking the next setup step. */
         SetupAdvance: {
-            address?: components["schemas"]["SetupAddressResult"] | (null);
+            address?: components["schemas"]["SetupMove"] | (null);
             applied?: components["schemas"]["SetupStepId"] | (null);
             /** @description The steps afterwards. */
             plan: components["schemas"]["SetupPlan"];
@@ -12251,6 +12166,22 @@ export interface components {
              *     `server.listen_mode` is `off`.
              */
             listener?: number | null;
+        };
+        /** @description The dashboard's move to a new address, which restarts piqueld. */
+        SetupMove: {
+            /**
+             * @description Fresh onboarding link on the new origin, which replaces the earlier
+             *     one.
+             */
+            onboarding_url: string;
+            /**
+             * @description The `setup_id` that `/health` at `url` answers once this piqueld has
+             *     restarted there. Check it before opening `onboarding_url`. It isn't
+             *     secret.
+             */
+            setup_id: string;
+            /** @description The new dashboard origin. */
+            url: string;
         };
         /**
          * @description The steps that remain to reach a dashboard address, derived from
@@ -28593,92 +28524,6 @@ export interface operations {
             };
             /** @description Structured, sanitized error */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    setupSetAddress: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetupAddressRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Envelope_SetupAddressResult"];
-                };
-            };
-            /** @description Structured, sanitized error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Structured, sanitized error */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description TCP authority or browser origin is not trusted */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description The request body stopped arriving */
-            408: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Structured, sanitized error */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Structured, sanitized error */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Structured, sanitized error */
-            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -414,8 +414,6 @@ export const routes = {
   setupPlan: { method: "post", path: "/api/v1/setup/plan" },
   /** `PUT /api/v1/setup/dns/providers/{name}` */
   setupPutDnsProvider: { method: "put", path: "/api/v1/setup/dns/providers/{name}" },
-  /** `POST /api/v1/setup/address` */
-  setupSetAddress: { method: "post", path: "/api/v1/setup/address" },
   /** `PUT /api/v1/setup/routes` */
   setupSetRoutes: { method: "put", path: "/api/v1/setup/routes" },
   /** `POST /api/v1/setup/session` */
