@@ -7,6 +7,18 @@ guide's operations pages: [history](../../user/operations/history.md),
 [notifications](../../user/operations/notifications.md) and
 [telemetry](../../user/operations/telemetry.md).
 
+## Trace a report across records
+
+| Question | Evidence |
+| --- | --- |
+| Who requested the change? | The [audit record](#audit-trail) and the operation ID the request produced |
+| Which attempt failed? | The [event and diagnostic](#history-and-diagnostics) for that operation, attempt and phase |
+| Why has a record disappeared? | The owning resource and its [retention policy](#ownership-and-retention) |
+| Did the message leave the daemon? | The [notification delivery](#notifications) or [telemetry export](#telemetry-export) path |
+
+A request can succeed before the controller starts the rollout. Match the
+operation ID before comparing request and deployment outcomes.
+
 ## History and diagnostics
 
 Saved typed edits record their field (in the event's `detail`) and resource

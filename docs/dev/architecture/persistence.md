@@ -16,6 +16,13 @@ connections don't set it. Switching a new database syncs the disk several
 times, so the store waits up to 60 s for it, longer than the pool's 5 s wait
 for a connection. A disk slower than that fails the daemon's start.
 
+## Follow a deployment across a restart
+
+Check three records separately. The saved manifest can already include
+an edit that nobody deployed. The deployment snapshot tells you what
+the operation accepted. The active target tells you what the controller
+should maintain while [preparing the next rollout](docker-reconciliation.md#configuration-and-targets).
+
 Accepted manifests may have no resolved target yet; operation preparation
 publishes the target after planning checks. Operation promotion is durable, so
 restart recovery knows whether to maintain the old target during preparation or
@@ -34,6 +41,8 @@ history expires. Prepared image
 resolutions remain attached to that operation during retries. A new deployment
 resolves image tags again. Empty applications are valid and deploy without
 services or networks.
+
+## Retention and deletion
 
 Deployment history prunes a finished deployment, with its snapshot, execution
 records and attempt outcomes, once it is both older than
