@@ -553,6 +553,16 @@ updates take. That covers revoked and deleted environments, and a renamed
 receiver's old directory once its service is removed. At startup, it removes
 those of environments that no longer exist.
 
+## Published ports
+
+A service that declares TCP ports joins the environment's ingress network
+when ingress is enabled. Its Swarm endpoint has no published ports. The
+[gateway](ingress.md#public-tcp-listeners) owns the host listeners and
+forwards to the service on that network. The `published_ports` table grants
+each host port to at most one environment. Grant changes refresh the gateway
+without a service update. Port declarations leave rollout order and replica
+counts alone.
+
 ## Security settings
 
 A service's [`security`](../../user/reference/manifest.md#security) settings
@@ -575,14 +585,14 @@ Docker gateway priority, avoiding gateway replacement during application additio
 
 Route additions/repoints happen after desired-resource convergence and before
 obsolete backend cleanup. Existing destinations retain their network attachments
-until Caddy accepts the replacement. Removals are journaled and withdrawn at rollout
+until HAProxy accepts the replacement. Removals are journaled and withdrawn at rollout
 promotion (or deletion execution), independently of replacement readiness. Failed
 proxy configuration blocks cleanup and retries; it never silently declares success.
 Saving alone does not alter public traffic. Swarm services still update in place;
 retaining a route is not a blue-green deployment or an automatic application rollback.
 
 Gateway startup/configuration drift repair runs independently from application jobs.
-Piqueld shutdown leaves Caddy running with its persistent configuration and restart
+Piqueld shutdown leaves HAProxy running with its persistent configuration and restart
 policy. Disabling via TOML requires restart and explicitly removes the gateway, the
 apps tailnet node, and `cloudflared` with its credentials.
 Public HTTPS probes do not block deployment convergence and are shown separately.

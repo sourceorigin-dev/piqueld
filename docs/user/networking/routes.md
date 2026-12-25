@@ -70,7 +70,7 @@ Check that the gateway runs. In the dashboard, **System status** on the
 ```console
 $ sudo piquelctl status
 ...
-Ingress: healthy: Caddy is running and routing configuration is applied
+Ingress: healthy: HAProxy is running and routing configuration is applied
 Public traffic: ports 80/443
 ...
 ```
@@ -89,11 +89,11 @@ Public traffic: ports 80/443
    Without that, the route is [private](private-routes.md).
 
 Saving a route doesn't change what's served; deploying does. piqueld starts
-serving the route once its service is ready. The gateway then gets the
-hostname's certificate from Let's Encrypt, and renews it by itself. Each
-certificate it gets or renews has an ECDSA P-384 key; one it already holds
-keeps its key until it renews. The gateway redirects plain HTTP requests to
-HTTPS.
+serving the route once its service is ready. piqueld gets the certificate from your
+[certificate authority](wildcards.md#choose-the-certificate-authority)
+and renews it with a new ECDSA P-384 key. For an exact public name, the
+authority must reach port 80 to check the HTTP-01 challenge. The gateway
+redirects other HTTP requests to HTTPS.
 
 ### In the dashboard
 
@@ -356,10 +356,10 @@ While the gateway is off, piqueld deletes the DNS records it
 once they expire.
 
 Stopping the daemon, on the other hand, leaves the gateway running, so your
-routes stay up. The gateway keeps renewing the certificates it got itself.
-[DNS-01 certificates](wildcards.md#dns-01-certificates), for wildcards,
-private routes and the dashboard, wait for the daemon to renew them. The
-webhook and dashboard hostnames stop answering, since the daemon serves them.
+routes stay up with the last saved certificates. **Issuance and renewal
+pause until piqueld starts again.** Restart piqueld before a certificate
+expires or clients will reject it. Webhooks, MCP and the dashboard need
+the daemon to answer requests.
 
 ### Move the dashboard off the gateway
 
@@ -455,8 +455,8 @@ Then check that the gateway stopped, as [above](#turn-the-gateway-off).
   unless public routes use a
   [Cloudflare Tunnel](cloudflare.md#serve-public-routes-through-a-cloudflare-tunnel),
   free ports 80 and 443. When one of these is missing, the message names it,
-  such as `Ingress unavailable: could not prepare the Caddy gateway: another
-  program uses port 80 or 443, which the gateway publishes`. If you run your
+  such as `Ingress unavailable: could not prepare the HAProxy gateway: another
+  program holds a gateway port (80, 443 or a granted TCP port)`. If you run your
   own reverse proxy for the dashboard, move it to other ports or another
   server. For any other failure, such as a Docker network error, the daemon
   logs have the details. To check both requirements, select **Run checks**
@@ -478,5 +478,11 @@ Then check that the gateway stopped, as [above](#turn-the-gateway-off).
   used it itself. Give the route, or piqueld's website, dashboard, webhook or
   MCP hostname, another hostname; see [Limits](#limits).
 - **Your service sees the same client address for every IPv6 request.** Docker
-  forwards IPv6 to an IPv4-only network through a proxy, which hides the
-  client. Serve the route over IPv4 only, by removing its AAAA record.
+  relays IPv6 connections to an IPv4-only bridge through a proxy that hides
+  the client. New gateway bridges use both address families. piqueld keeps
+  an existing bridge to avoid disrupting traffic. To recreate one, schedule
+  downtime. If you use a private dashboard hostname, first
+  [move the dashboard off the gateway](#move-the-dashboard-off-the-gateway).
+  Turn off both public and private ingress, wait for the gateway
+  to stop and its bridge to disappear, then restore the previous settings.
+  Verify the address from an external IPv6 client before relying on it.

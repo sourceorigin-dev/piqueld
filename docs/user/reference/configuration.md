@@ -749,12 +749,12 @@ startup, port conflicts, and version failures through ingress health without
 stopping application management. Application images' own ports remain private.
 
 Restart after changing the TOML. While the gateway runs, stopping piqueld leaves
-Caddy serving independently and renewing the certificates it obtains itself.
+the gateway serving saved certificates. Renewal pauses until piqueld restarts.
 The gateway publishes ports 80 and 443 only while public traffic is on without a
 tunnel; private traffic alone opens no host port. Turning both off removes the
 managed gateway container and its restart policy, and its network, while
-retaining route intent, reservations, and Caddy's certificates. While both are
-off, DNS-01 certificates are not renewed and are deleted once expired, and
+retaining route intent and reservations. While both are
+off, ACME certificates are not renewed and are deleted once expired, and
 managed DNS records are deleted. Turning traffic back on restores deployed
 routes, including deployments made while it was off, without activating
 saved-but-undeployed changes.
@@ -857,7 +857,7 @@ seconds. See [seeing who visits an application](../operations/traffic.md).
 
 Gateway certificates, accepted configuration, and the private administration socket
 live below `<data_dir>/ingress`. Only dedicated subdirectories are mounted into
-Caddy; it receives neither the Docker socket nor the daemon API socket/database.
+HAProxy; it receives neither the Docker socket nor the daemon API socket/database.
 The control mount also holds the webhook socket, which serves only webhook
 deliveries, the MCP socket, which serves only the MCP endpoint and its OAuth
 discovery, and the traffic socket the gateway writes its access log to.
