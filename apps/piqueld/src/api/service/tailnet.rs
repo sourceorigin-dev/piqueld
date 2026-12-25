@@ -7,9 +7,9 @@ use crate::auth::TokenPolicy;
 use crate::tailnet::{Enrollment, MissingProgram, TailnetControl};
 use piqueld_config::{Credential, TailscaleApiConfig};
 use piqueld_core::api::{
-    BackendState, CheckState, PrivateIngressStatus, SettingSource, SystemCheck, TailnetNodeRequest,
-    TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus, TailscaleCapability,
-    TailscaleCapabilityId, TailscaleOverview, TailscaleRequest,
+    AppsHostname, BackendState, CheckState, PrivateIngressStatus, SettingSource, SystemCheck,
+    TailnetNodeRequest, TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus,
+    TailscaleCapability, TailscaleCapabilityId, TailscaleOverview, TailscaleRequest,
 };
 use piqueld_store::{StoreError, StoredTailnetServices, TailnetServicesError};
 
@@ -64,8 +64,8 @@ impl ApplicationService {
         if node.is_none() && oauth.is_none() {
             return Err(ApplicationError::EmptyTailscaleRequest);
         }
-        if let Some(node) = &node {
-            self.check_tailnet_node(node)?;
+        if node.is_some() {
+            self.check_tailnet_connectable()?;
         }
         if oauth.is_some() {
             self.tailnet_services.require_unpinned()?;
@@ -334,7 +334,7 @@ impl ApplicationService {
         author: impl Into<Author<'_>>,
         connection: TailnetNodeRequest,
     ) -> Result<TailnetStatus, ApplicationError> {
-        self.check_tailnet_node(&connection)?;
+        self.check_tailnet_connectable()?;
         let _applying = self.addresses_applying.lock().await;
         self.check_tailnet_change(Some(&connection)).await?;
         self.store.put_tailnet_node(author, &connection).await?;
@@ -377,22 +377,45 @@ impl ApplicationService {
         Ok(())
     }
 
-    /// Rejects `connection` while the configuration file sets the node, its
-    /// program isn't installed, or its name is the apps node's.
-    fn check_tailnet_node(&self, connection: &TailnetNodeRequest) -> Result<(), ApplicationError> {
-        if let Some(program) = self.connectable_tailnet()?.missing_program() {
-            return Err(ApplicationError::TailscaleMissing(MissingProgram(program)));
+    /// Rejects connecting a node while the configuration file sets it, or a
+    /// program it runs isn't installed.
+    fn check_tailnet_connectable(&self) -> Result<(), ApplicationError> {
+        match self.connectable_tailnet()?.missing_program() {
+            Some(program) => Err(ApplicationError::TailscaleMissing(MissingProgram(program))),
+            None => Ok(()),
         }
-        if let Some(config) = &self.configuration {
-            connection.check_name(&config.apps_hostname)?;
+    }
+
+    /// The apps node's name in effect now, whether or not private traffic is
+    /// on.
+    pub(super) fn apps_hostname(&self) -> AppsHostname {
+        self.store.settings().ingress.apps_hostname
+    }
+
+    /// Rejects naming the apps node `name` while a dashboard node, pinned or
+    /// stored, has that name. A caller that then saves `name` holds
+    /// `addresses_applying`.
+    pub(super) async fn check_apps_hostname(
+        &self,
+        name: &AppsHostname,
+    ) -> Result<(), ApplicationError> {
+        let config = self.configuration.as_ref().map(|config| &config.daemon);
+        if let Some(config) = config.filter(|config| config.tailscale.enabled == Some(true)) {
+            name.check_dashboard_node(&config.tailscale.hostname)?;
+        }
+        if let Some(node) = self.store.tailnet_node().await? {
+            node.check_name(name)?;
         }
         Ok(())
     }
 
-    /// Rejects removing or replacing the node serving the dashboard, or the
-    /// one a rollback of the pending dashboard move needs. Retrying its
-    /// existing connection is safe even while the node is offline. A node the
-    /// configuration file turns off serves nothing.
+    /// Rejects any change while a restart is pending; a name the apps node
+    /// has, or would take once the configuration file no longer pins it; and
+    /// removing or replacing the node while it serves the dashboard, or did
+    /// before a pending dashboard move. Connecting the stored node again
+    /// passes, even while it is offline, unless the apps node has its name.
+    /// A node the configuration file turns off serves nothing. The caller
+    /// holds `addresses_applying`.
     async fn check_tailnet_change(
         &self,
         next: Option<&TailnetNodeRequest>,
@@ -400,10 +423,16 @@ impl ApplicationService {
         if self.restart_requested() {
             return Err(ApplicationError::SetupRestarting);
         }
+        if let Some(next) = next {
+            next.check_name(&self.apps_hostname())?;
+        }
         let stored = self.address_sources.public_url == SettingSource::Changed
             && self.store.addresses().await?.public_url.is_some();
         if next.is_some() && self.store.tailnet_node().await?.as_ref() == next {
             return Ok(());
+        }
+        if let Some(next) = next {
+            next.check_name(&self.store.unpinned_settings().ingress.apps_hostname)?;
         }
         let serving =
             stored || self.tailnet_status().url.as_deref() == Some(self.public_url.as_str());

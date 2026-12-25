@@ -158,7 +158,7 @@ impl Store {
         }
         self.pin_secrets_on(&mut tx, operation, application, &generated)
             .await?;
-        Self::commit_environment_changes(tx, [id]).await
+        self.commit_environment_changes(tx, [id]).await
     }
 
     /// Records a fetched repository manifest, under the application's current

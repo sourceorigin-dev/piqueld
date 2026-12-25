@@ -25,6 +25,10 @@
       },
       "type": "object"
     },
+    "AppsHostname": {
+      "description": "The name the apps tailnet node takes, such as `piqueld-apps`, which\nbecomes `<name>.<tailnet>.ts.net`.",
+      "type": "string"
+    },
     "AuthConfig": {
       "additionalProperties": false,
       "description": "The website's origin.",
@@ -553,6 +557,15 @@
       "additionalProperties": false,
       "description": "How applications' routes are served. Public and private traffic are\nindependent: piqueld runs its gateway while either is on.",
       "properties": {
+        "apps_hostname": {
+          "default": "piqueld-apps",
+          "oneOf": [
+            {
+              "$ref": "#/definitions/AppsHostname",
+              "description": "The apps node's name on your tailnet, a single DNS label, which\nbecomes `<name>.<tailnet>.ts.net`. It must differ from the names\nof the dashboard node and of every private route's Tailscale\nService, even while private traffic is off. Renaming restarts the\napps node: private routes, and a dashboard on a private hostname,\nstop for a few seconds, then answer at the same addresses. The\nnode keeps its login. If another device already has the name,\nTailscale adds a number to it. The configuration file can pin it\nunder `[settings.ingress]` or as `hostname` under\n`[ingress.private]`, but not both."
+            }
+          ]
+        },
         "private": {
           "default": false,
           "description": "Serve private routes, and the private dashboard hostname, on your\ntailnet through the apps node, whether or not public traffic is on.\nTurning this off stops private routes and removes Tailscale Services\nmanaged by this installation. Formerly `ingress.private_enabled`.",
@@ -710,9 +723,15 @@
           ]
         },
         "hostname": {
-          "default": "piqueld-apps",
-          "description": "The apps node's name, a single DNS label, which becomes\n`<hostname>.<tailnet>.ts.net`. It must differ from\na dedicated dashboard node's name, even with private ingress off.",
-          "type": "string"
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/AppsHostname",
+              "description": "Pins the apps node's name, a single DNS label, which becomes\n`<hostname>.<tailnet>.ts.net`: the daemon setting\n`ingress.apps_hostname`. It must differ from the dashboard node's\nname, even with private traffic off. Omit to manage it in Settings,\nwhere it starts as `piqueld-apps`. Setting\n`[settings.ingress] apps_hostname` too is refused."
+            }
+          ]
         },
         "services": {
           "$ref": "#/definitions/TailnetServicesConfig",

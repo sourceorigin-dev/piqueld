@@ -334,7 +334,9 @@ pub(super) async fn settings(
 /// in the audit trail. Fails with 404 `setting_unknown`, 409
 /// `setting_configured` for a setting the configuration file sets or
 /// `setting_unavailable` for one the installation lacks what it needs for,
-/// or 422 `setting_invalid` for a value the setting doesn't take.
+/// or 422 `setting_invalid` for a value the setting doesn't take. Naming the
+/// apps node, `ingress.apps_hostname`, like the dashboard node or a private
+/// route's Tailscale Service fails with 400 `name_invalid`.
 #[utoipa::path(put,path="/api/v1/system/settings/{key}",operation_id="putSetting",
     params(("key"=String,Path,description="The setting's key, such as `retention.event_days`")),
     request_body=piqueld_core::api::SettingChange,
@@ -356,8 +358,9 @@ pub(super) async fn put_setting(
 ///
 /// The default applies at once, and the reset is recorded in the audit
 /// trail, even while the installation lacks what the setting needs. Fails
-/// with 404 `setting_unknown`, or 409 `setting_configured` for a setting
-/// the configuration file sets.
+/// with 404 `setting_unknown`, 409 `setting_configured` for a setting the
+/// configuration file sets, or 400 `name_invalid` when the dashboard node or a
+/// private route's Tailscale Service has the apps node's default name.
 #[utoipa::path(delete,path="/api/v1/system/settings/{key}",operation_id="resetSetting",
     params(("key"=String,Path,description="The setting's key, such as `retention.event_days`")),
     responses((status=200,description="The setting, reset",body=Envelope<piqueld_core::api::Setting>),

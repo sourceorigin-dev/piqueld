@@ -143,7 +143,6 @@ impl Node {
         status: watch::Sender<TailnetStatus>,
         cancellation: &CancellationToken,
     ) -> Result<Option<Self>, TailnetError> {
-        request.check_name(&config.ingress.private.hostname)?;
         let Some((daemon, tailscaled)) = Self::start(
             config,
             request.hostname.as_str(),

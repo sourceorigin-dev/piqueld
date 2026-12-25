@@ -386,8 +386,6 @@ pub struct ApplicationService {
 /// Effective host settings, as attached by
 /// [`ApplicationService::with_configuration`].
 struct Configuration {
-    /// Name reserved for the apps node, even while private ingress is off.
-    apps_hostname: String,
     /// Read-only settings for the API.
     view: piqueld_core::api::HostConfiguration,
     /// What installation checks inspect.
@@ -649,7 +647,6 @@ impl ApplicationService {
     #[must_use]
     pub fn with_configuration(mut self, config: &piqueld_config::DaemonConfig) -> Self {
         self.configuration = Some(Arc::new(Configuration {
-            apps_hostname: config.ingress.private.hostname.clone(),
             view: config.view(),
             checks: checks::CheckSettings::from(config),
             daemon: config.clone(),

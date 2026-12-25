@@ -51,13 +51,10 @@ impl DaemonConfig {
                 ),
                 (
                     "Tailscale".into(),
-                    group([
-                        (
-                            "Dashboard node HTTPS port",
-                            self.tailscale.https_port.to_string(),
-                        ),
-                        ("Apps node name", self.ingress.private.hostname.clone()),
-                    ]),
+                    group([(
+                        "Dashboard node HTTPS port",
+                        self.tailscale.https_port.to_string(),
+                    )]),
                 ),
                 (
                     "Updates".into(),

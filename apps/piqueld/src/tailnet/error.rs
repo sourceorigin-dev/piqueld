@@ -62,9 +62,6 @@ pub enum TailnetError {
     /// A program the node needs is missing.
     #[error(transparent)]
     MissingProgram(#[from] super::MissingProgram),
-    /// A stored dedicated node name now belongs to the apps node.
-    #[error(transparent)]
-    AppsNodeName(#[from] piqueld_core::api::AppsNodeNameConflict),
     /// The `LocalAPI` could not be read.
     #[error(transparent)]
     LocalApi(#[from] LocalApiError),

@@ -92,6 +92,34 @@ private = true",
     }
 }
 
+/// `[ingress.private] hostname` pins the apps node's name only when it is
+/// set, and can't pin the name `[tailscale]` gives the dashboard node.
+#[test]
+fn the_apps_node_name_is_pinned_only_when_set() {
+    const KEY: &str = "ingress.apps_hostname";
+    let load = |document: &str| DaemonConfig::from_toml(document);
+    let pinned = |document: &str| {
+        load(document)
+            .expect("the configuration is valid")
+            .settings
+            .take(KEY)
+    };
+    let node = "[tailscale]\nenabled = true\nhostname = 'Home'\n";
+    assert_eq!(pinned(""), None);
+    assert_eq!(pinned(node), None);
+    for (path, name) in [
+        ("[ingress.private]\nhostname", "Team-Apps"),
+        ("[settings.ingress]\napps_hostname", "2apps"),
+    ] {
+        assert_eq!(pinned(&format!("{path} = '{name}'")), Some(name.into()));
+        for refused in ["home", "two.labels", ""] {
+            load(&format!("{node}{path} = '{refused}'")).expect_err("the name is refused");
+        }
+    }
+    load("[ingress.private]\nhostname = 'a'\n[settings.ingress]\napps_hostname = 'a'")
+        .expect_err("the name is pinned twice");
+}
+
 /// A setting's older path outside `[settings]`, such as `[build] parallel`
 /// for `build.parallel`, pins it; an omitted one leaves it to the API, and
 /// setting both is refused.
@@ -607,7 +635,7 @@ fn pinned_settings_refuse_numbers_that_arent_finite() {
 fn none_pins_no_limit_over_a_stored_one() {
     let config = DaemonConfig::from_toml("[settings.auth]\nmax_token_days = 'none'")
         .expect("the daemon settings parse");
-    let layers = piqueld_core::settings::SettingLayers {
+    let layers = SettingLayers {
         configured: config.settings,
         stored: BTreeMap::from([("auth.max_token_days".to_owned(), 30.into())]),
         ..Default::default()

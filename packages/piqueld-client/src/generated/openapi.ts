@@ -3856,7 +3856,9 @@ export interface paths {
          *     in the audit trail. Fails with 404 `setting_unknown`, 409
          *     `setting_configured` for a setting the configuration file sets or
          *     `setting_unavailable` for one the installation lacks what it needs for,
-         *     or 422 `setting_invalid` for a value the setting doesn't take.
+         *     or 422 `setting_invalid` for a value the setting doesn't take. Naming the
+         *     apps node, `ingress.apps_hostname`, like the dashboard node or a private
+         *     route's Tailscale Service fails with 400 `name_invalid`.
          */
         put: operations["putSetting"];
         post?: never;
@@ -3864,8 +3866,9 @@ export interface paths {
          * Resets a daemon setting to its default.
          * @description The default applies at once, and the reset is recorded in the audit
          *     trail, even while the installation lacks what the setting needs. Fails
-         *     with 404 `setting_unknown`, or 409 `setting_configured` for a setting
-         *     the configuration file sets.
+         *     with 404 `setting_unknown`, 409 `setting_configured` for a setting the
+         *     configuration file sets, or 400 `name_invalid` when the dashboard node or a
+         *     private route's Tailscale Service has the apps node's default name.
          */
         delete: operations["resetSetting"];
         options?: never;
@@ -8135,6 +8138,11 @@ export interface components {
                  *     stored while it had it.
                  */
                 editable?: boolean;
+                /**
+                 * @description What changing it interrupts, to confirm first; absent when a change
+                 *     interrupts nothing.
+                 */
+                interrupts?: string | null;
                 /** @description Its key, `section.field`, such as `retention.event_days`. */
                 key: string;
                 /** @description The values it takes. */
@@ -8735,6 +8743,11 @@ export interface components {
                  *     stored while it had it.
                  */
                 editable?: boolean;
+                /**
+                 * @description What changing it interrupts, to confirm first; absent when a change
+                 *     interrupts nothing.
+                 */
+                interrupts?: string | null;
                 /** @description Its key, `section.field`, such as `retention.event_days`. */
                 key: string;
                 /** @description The values it takes. */
@@ -12054,6 +12067,11 @@ export interface components {
              *     stored while it had it.
              */
             editable?: boolean;
+            /**
+             * @description What changing it interrupts, to confirm first; absent when a change
+             *     interrupts nothing.
+             */
+            interrupts?: string | null;
             /** @description Its key, `section.field`, such as `retention.event_days`. */
             key: string;
             /** @description The values it takes. */
@@ -12114,6 +12132,9 @@ export interface components {
             type: "choice";
             /** @description Every value it takes. */
             values: string[];
+        } | {
+            /** @enum {string} */
+            type: "dns_label";
         };
         /**
          * @description Where a daemon setting's value comes from.

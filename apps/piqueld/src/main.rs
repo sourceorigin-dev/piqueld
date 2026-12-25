@@ -147,7 +147,7 @@ async fn run_daemon(args: &Args) -> Result<()> {
     telemetry
         .init_tracing(args.open_log_file()?)
         .context("failed to initialize tracing")?;
-    let result = serve(config, telemetry.clone()).await;
+    let result = Box::pin(serve(config, telemetry.clone())).await;
     telemetry.shutdown(TELEMETRY_GRACE).await;
     match result {
         Ok(Exit::Stopped) => Ok(()),
@@ -162,7 +162,8 @@ async fn run_daemon(args: &Args) -> Result<()> {
 /// 1. Prepares and locks the data directory and runtime directory and binds every
 ///    listener, then refuses a data directory an unfinished restore left, and
 ///    backs it up if its database needs migrating ([`Backups::before_migration`]).
-/// 2. Starts the application service and reconciliation controller.
+/// 2. Opens the database, joins the tailnet if the configuration file says so,
+///    and starts the application service and reconciliation controller.
 /// 3. Serves the dashboard/API over TCP and the Unix API socket.
 /// 4. After cancellation, waits up to `SHUTDOWN_DEADLINE` for every task, then
 ///    exits the process; a second shutdown signal exits at once.
@@ -193,6 +194,7 @@ async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<Exit> {
     )? {
         info!(backup = %backup.display(), "backed up the data directory before migrating its database");
     }
+    let state = ApplicationService::open_store(&config, &telemetry).await?;
     let (control, tailnet) = if let Some(node) = Node::join(&mut config).await? {
         let control = TailnetControl::pinned(node.status());
         (control, Tailnet::Pinned(Box::new(node)))
@@ -208,6 +210,7 @@ async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<Exit> {
     let started = async {
         let service = ApplicationService::start(
             &mut config,
+            state,
             telemetry.clone(),
             control,
             cancellation.clone(),

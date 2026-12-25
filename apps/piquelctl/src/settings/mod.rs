@@ -11,6 +11,7 @@ use piqueld_client::{
     access::GlobalPermission,
     system::{HostConfiguration, Setting, SettingApplies},
 };
+use piqueld_core::settings::{SettingSpec, Values};
 use std::collections::BTreeMap;
 
 /// `piquelctl settings` subcommands.
@@ -36,22 +37,30 @@ pub(crate) enum SettingsCommand {
     ///
     /// A setting the daemon's configuration file sets, or one that needs
     /// what the installation lacks, such as `build.unavailable` without a
-    /// build machine, can't be changed. Needs `settings:manage`.
+    /// build machine, can't be changed. A change that interrupts something,
+    /// such as renaming the apps node, asks first. Needs `settings:manage`.
     Set {
         /// The setting's key, such as `retention.event_days`.
         key: String,
         /// Its new value, as `settings get` says it takes: a whole number,
         /// `none` for no limit where the setting allows it, `true` or
-        /// `false`, or one of its choices, such as `local`.
+        /// `false`, a name, or one of its choices, such as `local`.
         value: String,
+        /// Skip the confirmation prompt.
+        #[arg(long, short)]
+        yes: bool,
     },
     /// Reset a daemon setting to its default, at once. A setting the
-    /// daemon's configuration file sets can't be reset.
+    /// daemon's configuration file sets can't be reset. A reset that
+    /// interrupts something asks first.
     ///
     /// Needs `settings:manage`.
     Reset {
         /// The setting's key, such as `retention.event_days`.
         key: String,
+        /// Skip the confirmation prompt.
+        #[arg(long, short)]
+        yes: bool,
     },
 }
 
@@ -65,8 +74,7 @@ impl SettingsCommand {
         match command.unwrap_or(&Self::List) {
             Self::List => console.emit(&Self::list(client).await?),
             Self::Get { key } => {
-                let key = piqueld_core::settings::SettingSpec::find(key)
-                    .map_or(key.as_str(), |spec| spec.key);
+                let key = SettingSpec::find(key).map_or(key.as_str(), |spec| spec.key);
                 let setting = client
                     .settings()
                     .await?
@@ -82,10 +90,28 @@ impl SettingsCommand {
                     })?;
                 console.emit(&setting)
             }
-            Self::Set { key, value } => {
-                console.emit(&client.put_setting(key, parse_value(value)).await?)
+            Self::Set { key, value, yes } => {
+                let value = parse_value(key, value);
+                Self::confirm(console, key, &display_value(&value), *yes).await?;
+                console.emit(&client.put_setting(key, value).await?)
             }
-            Self::Reset { key } => console.emit(&client.reset_setting(key).await?),
+            Self::Reset { key, yes } => {
+                Self::confirm(console, key, "its default", *yes).await?;
+                console.emit(&client.reset_setting(key).await?)
+            }
+        }
+    }
+
+    /// Asks before changing `key` to `to` when that interrupts something,
+    /// saying what, unless `yes`.
+    async fn confirm(console: &mut Console, key: &str, to: &str, yes: bool) -> Result<()> {
+        match SettingSpec::find(key).ok().and_then(|spec| spec.interrupts) {
+            Some(effect) => {
+                console
+                    .confirm(yes, &format!("Change {key} to {to}? {effect}"))
+                    .await
+            }
+            None => Ok(()),
         }
     }
 
@@ -103,17 +129,21 @@ impl SettingsCommand {
     }
 }
 
-/// Reads a setting's value from the command line: `none` (or `null`) is no
-/// limit, `true` and `false` themselves, a number itself, and anything else
-/// a string, which the daemon checks against the setting.
+/// Reads the value of the setting `key` from the command line: a name is a
+/// string, whatever it looks like. For other settings, `none` (or `null`) is
+/// no limit, `true` and `false` themselves, a number itself, and anything
+/// else a string, which the daemon checks against the setting.
 ///
 /// ```text
-/// "30"    -> 30
+/// "30"    -> 30, or "30" for a name
 /// "none"  -> null
 /// "false" -> false
 /// "local" -> "local"
 /// ```
-fn parse_value(value: &str) -> serde_json::Value {
+fn parse_value(key: &str, value: &str) -> serde_json::Value {
+    if SettingSpec::find(key).is_ok_and(|spec| spec.values == Values::DnsLabel) {
+        return value.into();
+    }
     match value {
         "none" | "null" => serde_json::Value::Null,
         "true" => serde_json::Value::Bool(true),
@@ -173,6 +203,9 @@ report!(Setting, self, out, {
     out.label("  Default", display_value(&self.default))?;
     out.label("  Applies", self.applies.label())?;
     out.label("  Takes", &self.kind)?;
+    if let Some(effect) = &self.interrupts {
+        out.label("  Interrupts", effect)?;
+    }
     if let Some(needs) = &self.needs {
         out.label("  Applies only with", needs)?;
     }

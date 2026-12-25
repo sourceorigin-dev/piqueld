@@ -363,6 +363,29 @@ impl TailnetHostname {
     }
 }
 validated_string!(
+    /// The name the apps tailnet node takes, such as `piqueld-apps`, which
+    /// becomes `<name>.<tailnet>.ts.net`.
+    AppsHostname,
+    AppsHostnameError,
+    "apps node names must be a single DNS label: 1-63 letters, digits, or hyphens, starting and ending with a letter or digit",
+    |value: &str| is_label(value, DNS_LABEL)
+);
+
+impl Default for AppsHostname {
+    /// `piqueld-apps`.
+    fn default() -> Self {
+        Self("piqueld-apps".to_owned())
+    }
+}
+
+impl AppsHostname {
+    /// Whether `name` is this name to `MagicDNS`, which ignores ASCII case.
+    #[must_use]
+    pub fn matches(&self, name: &str) -> bool {
+        self.0.eq_ignore_ascii_case(name)
+    }
+}
+validated_string!(
     /// A Tailscale ACL tag such as `tag:piqueld`, attached to Tailscale
     /// Services piqueld creates and auth keys it mints for the apps node.
     TailnetTag,

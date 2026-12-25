@@ -122,7 +122,8 @@ impl Store {
             now,
         )
         .await?;
-        Self::commit_environment_changes(tx, [environment.as_str()]).await?;
+        self.commit_environment_changes(tx, [environment.as_str()])
+            .await?;
         Ok(operation)
     }
 

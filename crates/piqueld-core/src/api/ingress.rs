@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::EnvironmentId;
-pub use crate::names::{TailnetHostname, TailnetHostnameError, TailnetTag, TailnetTagError};
+pub use crate::names::{
+    AppsHostname, TailnetHostname, TailnetHostnameError, TailnetTag, TailnetTagError,
+};
 use crate::names::{compared_as_string, string_enum};
 pub use crate::tailnet::BackendState;
 
@@ -393,21 +395,42 @@ pub struct TailnetNodeRequest {
     pub hostname: TailnetHostname,
 }
 
-/// A dedicated dashboard node would take the apps node's name.
+/// The apps node would share its name on the tailnet.
 #[derive(Debug, thiserror::Error)]
-#[error("Choose a dedicated node name different from ingress.private.hostname")]
-pub struct AppsNodeNameConflict;
+pub enum AppsNodeNameConflict {
+    /// A dedicated dashboard node has it, or would take it.
+    #[error(
+        "The dashboard node and the apps node can't both be named {0}: choose different names. The daemon setting ingress.apps_hostname names the apps node"
+    )]
+    DashboardNode(AppsHostname),
+    /// The Tailscale Service of a private route has it. The route isn't named,
+    /// since the caller may not be allowed to read its application.
+    #[error(
+        "A private route's Tailscale Service is already named {0}: choose another apps node name"
+    )]
+    Service(AppsHostname),
+}
+
+impl AppsHostname {
+    /// Checks this name against `dashboard`, the dashboard node's.
+    ///
+    /// # Errors
+    /// Returns an error when the two names match, ignoring ASCII case.
+    pub fn check_dashboard_node(&self, dashboard: &str) -> Result<(), AppsNodeNameConflict> {
+        if self.matches(dashboard) {
+            return Err(AppsNodeNameConflict::DashboardNode(self.clone()));
+        }
+        Ok(())
+    }
+}
 
 impl TailnetNodeRequest {
     /// Checks a dedicated name against the reserved apps node name.
     ///
     /// # Errors
     /// Returns an error when the two names match, ignoring ASCII case.
-    pub fn check_name(&self, apps_hostname: &str) -> Result<(), AppsNodeNameConflict> {
-        if self.hostname.as_str().eq_ignore_ascii_case(apps_hostname) {
-            return Err(AppsNodeNameConflict);
-        }
-        Ok(())
+    pub fn check_name(&self, apps_hostname: &AppsHostname) -> Result<(), AppsNodeNameConflict> {
+        apps_hostname.check_dashboard_node(self.hostname.as_str())
     }
 }
 

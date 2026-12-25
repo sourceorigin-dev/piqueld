@@ -70,7 +70,8 @@ also pin daemon settings.
 needs of the installation (a `Requirement`, such as a build machine, which
 the daemon updates as one is connected or disconnected) and doc
 comment. A type implementing `SettingType` says which values it takes: whole
-numbers, switches or choices. The macro generates:
+numbers, switches, choices or a DNS label. `interrupts` says what a change
+interrupts, which the dashboard and `piquelctl` confirm first. The macro generates:
 
 - the section types the daemon reads, such as `RetentionConfig`, gathered in
   `Settings`, whose schema the

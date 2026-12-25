@@ -5,7 +5,7 @@ use super::{
 use piqueld_core::{
     EnvironmentId,
     access::{AppPermission, Scope},
-    api::RouteStatus,
+    api::{AppsHostname, AppsNodeNameConflict, RouteStatus},
     manifest::{Hostname, RouteHostname, TailnetService, ValidatedRoute},
 };
 use sqlx::SqliteConnection;
@@ -44,6 +44,14 @@ pub enum HostnameConflict {
         hostname: String,
         /// Sibling environment holding the reservation.
         environment: piqueld_core::EnvironmentName,
+    },
+    /// The hostname's Tailscale Service would take the apps node's name.
+    #[error(
+        "hostname {hostname} would give its Tailscale Service the name reserved for the apps node; choose another hostname, or rename the apps node: its name is the daemon setting ingress.apps_hostname, which the configuration file may pin"
+    )]
+    AppsNode {
+        /// The route hostname refused.
+        hostname: RouteHostname,
     },
     /// An installation hostname that an application route
     /// [overlaps](RouteHostname::overlaps).
@@ -156,11 +164,12 @@ impl Store {
     /// Write helpers must leave this to their transaction owner rather than checking
     /// intermediate state (a save can also replace the pending deployment).
     pub(super) async fn commit_environment_changes<'a>(
+        &self,
         mut tx: crate::WriteTransaction<'_>,
         environments: impl IntoIterator<Item = &'a str>,
     ) -> Result<(), StoreError> {
         for id in environments {
-            Self::reserve_hostnames_on(&mut tx, id).await?;
+            self.reserve_hostnames_on(&mut tx, id).await?;
         }
         tx.commit().await.map_err(StoreError::database)
     }
@@ -317,6 +326,42 @@ impl Store {
         Ok(Self::installation_hostnames(&mut db).await?.0)
     }
 
+    /// Rejects `name` for the apps node while the Tailscale Service of a
+    /// route has it, whether that route is saved, deploying or served.
+    ///
+    /// # Errors
+    /// Returns [`AppsNodeNameConflict::Service`] or a storage error.
+    pub async fn check_apps_routes(&self, name: &AppsHostname) -> Result<(), StoreError> {
+        let mut db = self.pool.acquire().await.map_err(StoreError::database)?;
+        Self::check_apps_routes_on(&mut db, name).await
+    }
+
+    /// [`Self::check_apps_routes`] on the caller's connection.
+    pub(crate) async fn check_apps_routes_on(
+        connection: &mut SqliteConnection,
+        name: &AppsHostname,
+    ) -> Result<(), StoreError> {
+        let routed = sqlx::query_scalar!("SELECT hostname FROM hostname_reservations")
+            .fetch_all(connection)
+            .await
+            .map_err(StoreError::database)?;
+        for hostname in routed {
+            let hostname = RouteHostname::parse(hostname).map_err(StoreError::corrupt)?;
+            if hostname.takes_apps_name(name) {
+                return Err(AppsNodeNameConflict::Service(name.clone()).into());
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether the Tailscale Service of `hostname` has the apps node's name,
+    /// or the one it takes once the configuration file no longer pins it.
+    fn takes_apps_name(&self, hostname: &RouteHostname) -> bool {
+        [self.settings(), self.unpinned_settings()]
+            .iter()
+            .any(|settings| hostname.takes_apps_name(&settings.ingress.apps_hostname))
+    }
+
     /// Loads the hostnames reserved for the installation itself, and the one
     /// a rollback of the pending dashboard move restores.
     async fn installation_hostnames(
@@ -370,14 +415,15 @@ impl Store {
     /// Recomputes reservations inside the transaction changing their source.
     /// Captured deployments also reserve names while a newer save is pending.
     /// Collects every hostname the environment could still serve, rejects any
-    /// newly within an installation hostname or exactly below another
-    /// application's wildcard, then replaces the environment's
-    /// `hostname_reservations` rows. Names reserved before the installation
-    /// claimed them stay reserved, though never routed. A unique violation means
-    /// another environment owns the name; sibling conflicts identify that
-    /// environment of the same application, unless [`Self::hand_over_hostnames_on`]
-    /// settles it.
+    /// newly within an installation hostname, exactly below another
+    /// application's wildcard or taking the apps node's name, then replaces the
+    /// environment's `hostname_reservations` rows. Names reserved before the
+    /// installation claimed them stay reserved, though never routed. A unique
+    /// violation means another environment owns the name; sibling conflicts
+    /// identify that environment of the same application, unless
+    /// [`Self::hand_over_hostnames_on`] settles it.
     async fn reserve_hostnames_on(
+        &self,
         connection: &mut SqliteConnection,
         environment_id: &str,
     ) -> Result<(), StoreError> {
@@ -422,6 +468,9 @@ impl Store {
                 return Err(StoreError::Hostname(HostnameConflict::Reserved {
                     hostname: hostname.clone(),
                 }));
+            }
+            if self.takes_apps_name(&parsed) {
+                return Err(HostnameConflict::AppsNode { hostname: parsed }.into());
             }
         }
         sqlx::query!(
@@ -570,7 +619,7 @@ impl Store {
         let json = serde_json::to_string(&desired).map_err(StoreError::corrupt)?;
         sqlx::query!("INSERT INTO environment_routes(environment_id,desired_json) VALUES(?1,?2) ON CONFLICT(environment_id) DO UPDATE SET desired_json=excluded.desired_json",id,json)
             .execute(&mut *tx).await.map_err(StoreError::database)?;
-        Self::commit_environment_changes(tx, [id]).await
+        self.commit_environment_changes(tx, [id]).await
     }
 
     /// Every environment's desired routes, stopped ones' included, so their
@@ -691,7 +740,7 @@ impl Store {
             .map_err(StoreError::database)?;
         }
         let changed: Vec<&str> = changed.iter().map(|(id, _)| id.as_str()).collect();
-        Self::commit_environment_changes(tx, changed).await?;
+        self.commit_environment_changes(tx, changed).await?;
         Ok(true)
     }
 

@@ -5,6 +5,7 @@ use piqueld_core::access::Scope;
 use piqueld_core::api::{
     DependencyStatus, DnsStatus, HostConfiguration, IngressStatus, ReadinessStatus, SystemStatus,
 };
+use piqueld_core::settings::{APPS_HOSTNAME, SettingSpec};
 use std::time::Duration;
 
 /// Bounds the storage probe of a readiness check.
@@ -86,7 +87,9 @@ impl ApplicationService {
     /// when `None`; it applies at once (see `Store::set_setting`).
     /// # Errors
     /// Refusal, a restart in progress, an unknown setting, a value it doesn't
-    /// take or one that doesn't apply here, or storage errors.
+    /// take or one that doesn't apply here, an apps node name that the
+    /// dashboard node or a private route's Tailscale Service has, or storage
+    /// errors.
     pub async fn set_setting(
         &self,
         author: impl Into<piqueld_store::Author<'_>>,
@@ -107,8 +110,7 @@ impl ApplicationService {
         if self.restart_requested() {
             return Err(ApplicationError::SetupRestarting);
         }
-        if piqueld_core::settings::SettingSpec::find(key)
-            .is_ok_and(|spec| spec.key == super::setup::PRIVATE)
+        if SettingSpec::find(key).is_ok_and(|spec| spec.key == super::setup::PRIVATE)
             && value.as_ref().and_then(serde_json::Value::as_bool) != Some(true)
         {
             if self
@@ -125,6 +127,15 @@ impl ApplicationService {
             {
                 return Err(ApplicationError::DashboardMovePending);
             }
+        }
+        if let Ok(spec) = SettingSpec::find(key)
+            && spec.key == APPS_HOSTNAME
+            && !self
+                .configuration()
+                .is_ok_and(|config| config.daemon.settings.pins(APPS_HOSTNAME))
+            && let Ok(name) = serde_json::from_value(value.clone().unwrap_or(spec.default_value()))
+        {
+            self.check_apps_hostname(&name).await?;
         }
         let setting = self.store.set_setting(author, key, value).await?;
         let limit = self.store.settings().checkouts.max_bytes();

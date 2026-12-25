@@ -510,7 +510,7 @@ impl Store {
         let mut tx = self.begin_immediate().await?;
         let environment = Self::existing_environment_on(&mut tx, id).await?;
         let result = Self::delete_environment_on(&mut tx, &environment).await?;
-        Self::commit_environment_changes(tx, [id.as_str()]).await?;
+        self.commit_environment_changes(tx, [id.as_str()]).await?;
         Ok(result)
     }
 
@@ -526,7 +526,7 @@ impl Store {
         let environment = Self::existing_environment_on(&mut tx, id).await?;
         Self::check_generation(expected, environment.application.generation)?;
         let result = Self::request_deploy_on(&mut tx, &environment).await?;
-        Self::commit_environment_changes(tx, [id.as_str()]).await?;
+        self.commit_environment_changes(tx, [id.as_str()]).await?;
         Ok(result)
     }
 
@@ -631,7 +631,8 @@ impl Store {
         )
         .await?;
         Self::operation_event(&mut tx, &operation.id, EventKind::TargetResolved, None, now).await?;
-        Self::commit_environment_changes(tx, [operation.environment_id.as_str()]).await?;
+        self.commit_environment_changes(tx, [operation.environment_id.as_str()])
+            .await?;
         Ok(resolved.clone())
     }
 
@@ -666,7 +667,7 @@ impl Store {
             )
             .await?;
         }
-        Self::commit_environment_changes(tx, [environment_id]).await
+        self.commit_environment_changes(tx, [environment_id]).await
     }
 
     /// Reads a live environment with its application's configuration.

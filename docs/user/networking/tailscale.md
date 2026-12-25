@@ -47,8 +47,8 @@ its own tailnet name, leave ingress off.
 1. Open **Settings** → **Connections** → **Tailscale** and select
    **Connect**, or **Edit** if an OAuth client is already stored.
 2. Enter a single label in **Dashboard node name**, such as `piqueld`. The
-   apps node's name (`piqueld-apps` by default) is reserved even while
-   private traffic is off. To skip the login link, also
+   [apps node's name](#rename-the-apps-node) (`piqueld-apps` by default)
+   is reserved even while private traffic is off. To skip the login link, also
    [connect an OAuth client](#log-nodes-in-without-a-link). Select
    **Connect** (**Save** when editing).
 
@@ -214,6 +214,45 @@ address unavailable.
 3. To retire the dedicated device permanently, also remove it from the
    Tailscale admin console. Disconnecting the dashboard leaves the apps
    node and private routes alone.
+
+### Rename the apps node
+
+The apps node joins your tailnet as `piqueld-apps`. The daemon setting
+`ingress.apps_hostname` changes that name:
+
+1. Open **Settings** → **Networking** → **Ingress** and edit **Apps node
+   name**. On your machine, run:
+
+   ```console
+   piquelctl settings set ingress.apps_hostname team-apps
+   ```
+
+2. Confirm. piqueld restarts the apps node with its new name, so private
+   routes, and a [dashboard on your own domain](private-routes.md#serve-the-dashboard-on-your-own-domain),
+   stop for a few seconds. The node keeps its login and its addresses, so
+   routes, DNS records and Tailscale Services stay as they are.
+3. Run `piquelctl tailnet status` to see the name Tailscale gave the node.
+   If another device already has the name, Tailscale adds a number to it. If
+   you renamed the machine in the Tailscale admin console, that name stays:
+   turn on **Auto-generate from OS hostname** there.
+
+The name is one DNS label. piqueld refuses the dashboard node's name, and a
+name that a private route's
+[Tailscale Service](private-routes.md#use-a-tailscale-service-instead-of-a-domain)
+uses, before anything changes. In the same way, neither the dashboard node nor
+a new route's Service can take the apps node's name. While private traffic is
+off, a new name applies once you turn it on. To go back to `piqueld-apps`,
+[reset the setting](../operations/settings.md#reset-a-setting).
+
+To fix the name in the configuration file, set `hostname` under
+`[ingress.private]`, or, on NixOS,
+`services.piqueld.settings.ingress.private.hostname`. The name it replaces
+stays reserved, since removing the pin brings it back; so does the name of a
+dashboard node that `[tailscale]` replaces or turns off. piqueld doesn't start
+with the dashboard node's name. With a name a private route's Tailscale Service
+uses, it starts and logs an error.
+
+### Automate with the API
 
 For automation, [the HTTP API](../reference/api.md) connects both parts with
 `PUT /api/v1/system/tailscale`, such as

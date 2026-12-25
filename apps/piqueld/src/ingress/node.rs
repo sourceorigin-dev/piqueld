@@ -55,8 +55,6 @@ const AUTH_KEY_LABEL: &str = "io.piqueld.ingress-auth-key";
 
 /// The configured apps node.
 pub(super) struct Node {
-    /// Node name, which becomes `<hostname>.<tailnet>.ts.net`.
-    hostname: String,
     /// Auth key for the first login.
     auth_key: Option<Credential>,
     /// The node's `LocalAPI`, over the socket in its `run` directory.
@@ -79,7 +77,6 @@ impl Node {
     /// `directory` is the ingress directory.
     pub(super) fn new(config: &PrivateIngressConfig, directory: &std::path::Path) -> Self {
         Self {
-            hostname: config.hostname.clone(),
             auth_key: config.auth_key.clone(),
             api: LocalApi::new(
                 Self::socket(directory),
@@ -231,7 +228,7 @@ impl Ingress {
             "TS_STATE_DIR=/state".to_owned(),
             "TS_SOCKET=/run/tailscaled.sock".to_owned(),
             "TS_USERSPACE=true".to_owned(),
-            format!("TS_HOSTNAME={}", node.hostname),
+            format!("TS_HOSTNAME={}", self.listeners.read().apps_hostname),
             "TS_SERVE_CONFIG=/config/serve.json".to_owned(),
             "TS_ACCEPT_DNS=false".to_owned(),
             "TS_AUTH_ONCE=true".to_owned(),

@@ -242,6 +242,10 @@ pub struct Setting {
     /// kept, for good.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prunes: Option<Pruning>,
+    /// What changing it interrupts, to confirm first; absent when a change
+    /// interrupts nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interrupts: Option<String>,
 }
 
 /// What a daemon setting keeps, so that a lower value deletes the rest.
@@ -346,6 +350,8 @@ pub enum SettingKind {
         /// Every value it takes.
         values: Vec<String>,
     },
+    /// A name that is a single DNS label.
+    DnsLabel,
 }
 
 impl std::fmt::Display for SettingKind {
@@ -356,11 +362,15 @@ impl std::fmt::Display for SettingKind {
     /// a whole number of at least 1, or none for no limit
     /// true or false
     /// one of fail or local
+    /// a single DNS label: 1 to 63 letters, digits or hyphens, starting and ending with a letter or digit
     /// ```
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Boolean => f.write_str("true or false"),
             Self::Choice { values } => write!(f, "one of {}", values.join(" or ")),
+            Self::DnsLabel => f.write_str(
+                "a single DNS label: 1 to 63 letters, digits or hyphens, starting and ending with a letter or digit",
+            ),
             &Self::Integer {
                 minimum,
                 maximum,

@@ -551,7 +551,7 @@ status and Settings pages do:
   to has its own commands, such as `dns provider list`, `tunnel status`,
   `tailnet status` and `builder status`.
   `piquelctl settings set` and `reset` change a daemon setting at once, with
-  `settings:manage`.
+  `settings:manage`. They ask first when the change interrupts something.
 
 Global `--timeout DURATION` defaults to `30s`. Durations are positive integer
 milliseconds (`ms`), seconds (`s`), minutes (`m`), hours (`h`), or days (`d`); a
@@ -1125,7 +1125,9 @@ that delete something, ask for confirmation on a terminal unless `--yes` is
 supplied; `env sync`, `env telemetry`, `app secret access`, `preview create`,
 `preview deploy` and `account invitation revoke` don't ask. `account access`,
 `token revoke --all` and `secrets recover-key` ask too. Other changes, such as
-`volume attach`, `notification set` and `settings set`, never ask. Apply,
+`volume attach` and `notification set`, never ask. `settings set` and
+`settings reset` ask only for a setting whose change interrupts something, such as
+`ingress.apps_hostname`. Apply,
 delete, rename, field edits, and `env create`, `rename`, `branch` and `source`
 accept `--force` independently of confirmation. Every explicit
 deployment creates a new snapshot, refreshes image references and supersedes pending

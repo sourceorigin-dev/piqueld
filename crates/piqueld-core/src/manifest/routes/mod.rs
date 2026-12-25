@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     RouteName, ServiceName,
-    names::{DNS_LABEL, is_lowercase_label, string_enum, validated_string},
+    names::{AppsHostname, DNS_LABEL, is_lowercase_label, string_enum, validated_string},
 };
 use serde::{Deserialize, Serialize};
 use std::{fmt, num::NonZeroU16};
@@ -251,6 +251,14 @@ impl RouteHostname {
             name: name.to_owned(),
             tailnet,
         })
+    }
+
+    /// Whether this hostname names a Tailscale Service called `apps`, the
+    /// apps node's name, which one tailnet can't give both.
+    #[must_use]
+    pub fn takes_apps_name(&self, apps: &AppsHostname) -> bool {
+        self.tailnet_service()
+            .is_some_and(|service| apps.matches(service.name()))
     }
 
     /// Whether requests for `hostname` reach this route, unless an exact

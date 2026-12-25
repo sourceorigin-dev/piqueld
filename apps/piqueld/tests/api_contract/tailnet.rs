@@ -199,6 +199,103 @@ async fn the_node_is_connected_renamed_and_disconnected() {
     assert_eq!(again.status, 404);
 }
 
+/// The apps node is renamed and reset at once, and piqueld refuses a name
+/// the dashboard node or a private route's Tailscale Service has, its default
+/// included. Neither the dashboard node nor another route's Service can take
+/// the apps node's name either, nor the one a pin overrides.
+#[tokio::test]
+async fn the_apps_node_is_renamed_unless_its_name_is_taken() {
+    const KEY: &str = "ingress.apps_hostname";
+    let temp = tempfile::tempdir().expect("the temporary directory is created");
+    let store = open_store(&temp).await;
+    let (_runtime, state) = contract_state(&temp, Arc::clone(&store)).await;
+    let (control, _supervisor) =
+        TailnetControl::connectable(programs(temp.path(), &TailscaleProgram::ALL));
+    let server = Server::tcp(
+        state
+            .with_configuration(&DaemonConfig::default())
+            .with_tailnet(control)
+            .router(FakeAuth),
+    )
+    .await;
+    let client = server.client();
+    let routed = |name: &str, service: &str| {
+        let mut application = new_application();
+        let mut manifest =
+            serde_json::to_value(&application.manifest).expect("the manifest serializes");
+        manifest["metadata"]["name"] = name.into();
+        manifest["spec"]["routes"] = serde_json::json!([
+            {"hostname": format!("{service}.tail1234.ts.net"), "service": "web", "port": 3000}
+        ]);
+        application.manifest = serde_json::from_value(manifest).expect("the manifest parses");
+        application
+    };
+    client
+        .apply_and_deploy(&routed("notes", "notes"))
+        .await
+        .expect("the route deploys");
+
+    let renamed = client
+        .put_setting(KEY, "team-apps".into())
+        .await
+        .expect("the apps node is renamed");
+    assert_eq!(
+        (renamed.value, renamed.source, renamed.default),
+        (
+            "team-apps".into(),
+            SettingSource::Changed,
+            "piqueld-apps".into()
+        )
+    );
+    let reserved = client.connect_tailnet(&node("team-apps")).await;
+    assert_eq!(
+        api_error(reserved.expect_err("the apps node has the name")).status,
+        400
+    );
+    client
+        .connect_tailnet(&node("piqueld-apps"))
+        .await
+        .expect("the former name is free");
+    for refused in [
+        client.put_setting(KEY, "Piqueld-Apps".into()).await,
+        client.put_setting(KEY, "notes".into()).await,
+        client.reset_setting(KEY).await,
+    ] {
+        let error = api_error(refused.expect_err("the name is taken"));
+        assert_eq!((error.status, error.code.as_str()), (400, "name_invalid"));
+    }
+    assert_eq!(store.settings().ingress.apps_hostname.as_str(), "team-apps");
+    let deployed = client.apply_and_deploy(&routed("other", "team-apps")).await;
+    let error = api_error(deployed.expect_err("the apps node has the Service's name"));
+    assert_eq!(
+        (error.status, error.code.as_str()),
+        (409, "hostname_conflict")
+    );
+
+    client
+        .disconnect_tailnet()
+        .await
+        .expect("the dashboard node disconnects");
+    let reset = client.reset_setting(KEY).await.expect("the name resets");
+    assert_eq!(reset.source, SettingSource::Default);
+
+    let pinned = DaemonConfig::from_toml("[settings.ingress]\napps_hostname = \"team-apps\"")
+        .expect("the configuration parses");
+    store.configure_settings(pinned.settings.clone(), pinned.requirements());
+    let hidden = client.connect_tailnet(&node("piqueld-apps")).await;
+    assert_eq!(
+        api_error(hidden.expect_err("the apps node takes the name back without its pin")).status,
+        400
+    );
+    let hidden = client
+        .apply_and_deploy(&routed("other", "piqueld-apps"))
+        .await;
+    assert_eq!(
+        api_error(hidden.expect_err("the Service can't take it either")).status,
+        409
+    );
+}
+
 /// Without a Tailscale program on the daemon's `PATH`, the status names it
 /// and connecting is refused with `tailscale_missing`, storing nothing.
 #[tokio::test]
