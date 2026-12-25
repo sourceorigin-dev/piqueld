@@ -26,6 +26,7 @@ pub(super) fn mount(router: OpenApiRouter<ApiState>) -> OpenApiRouter<ApiState> 
         .routes(setup!(status))
         .routes(setup!(connect_tailnet, disconnect_tailnet))
         .routes(setup!(put_dns_provider, delete_dns_provider))
+        .routes(setup!(refresh_dns))
         .routes(setup!(super::tunnel::setup_accounts))
         .routes(setup!(super::tunnel::setup_change))
         .routes(setup!(set_routes))
@@ -61,7 +62,7 @@ pub(super) async fn start_session(
 
 /// Gets the current onboarding state: dashboard address, whether it is pinned,
 /// tailnet node status (including login URL while waiting), and DNS
-/// providers.
+/// providers with their last checks.
 #[utoipa::path(get,path="/api/v1/setup",operation_id="setupStatus",responses((status=200,body=Envelope<SetupStatus>),ApiErrors<401, 409>))]
 pub(super) async fn status(State(state): State<ApiState>) -> Result<impl IntoResponse, ApiError> {
     Ok(ok(state.setup_status().await?))
@@ -126,6 +127,16 @@ pub(super) async fn delete_dns_provider(
     };
     detached(change, ApplicationError::SetupChange).await?;
     Ok(ok(true))
+}
+
+/// Checks every DNS provider's credentials and zones now during onboarding,
+/// and returns the onboarding state with the result in `dns_checks`.
+#[utoipa::path(post,path="/api/v1/setup/dns/refresh",operation_id="setupRefreshDns",responses((status=200,body=Envelope<SetupStatus>),ApiErrors<401, 409>))]
+pub(super) async fn refresh_dns(
+    State(state): State<ApiState>,
+) -> Result<impl IntoResponse, ApiError> {
+    state.refresh_dns().await;
+    Ok(ok(state.setup_status().await?))
 }
 
 /// Changes the gateway or apps node before the first account exists.

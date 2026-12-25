@@ -219,3 +219,60 @@ async fn an_overridden_tunnel_is_forgotten_beneath_the_pin() {
     assert!(service.store.tunnel().await.expect("it reads").is_none());
     assert_eq!(service.ingress_status().await.public, selected);
 }
+
+/// A stored account claiming a file provider's zone blocks the dashboard's
+/// zone step until setup deletes it, which leaves the file provider in use.
+#[tokio::test]
+async fn setup_repairs_a_zone_two_providers_claim() {
+    use piqueld_config::dns::provider::{DnsProvider, test_provider::TestProvider};
+    use piqueld_core::api::{CheckState, SetupGoal, SetupStepId};
+
+    let directory = tempfile::tempdir().expect("the temp dir is created");
+    let (service, ingress) = service(directory.path(), true).await;
+    let provider =
+        || DnsProviderConfig::from(DnsProvider::Test(TestProvider::new(&["example.com"])));
+    let mut config = piqueld_config::DaemonConfig::default();
+    config.dns.providers.push(provider());
+    let service = service.with_configuration(&config);
+    let name = DnsProviderName::parse("main").expect("the name parses");
+    let request = DnsProviderRequest {
+        credentials: Some(DnsCredentials::Cloudflare {
+            api_token: "stored".into(),
+        }),
+        manage_records: None,
+    };
+    (service.store.put_dns_provider(Daemon, &name, request).await).expect("the account is stored");
+    let duplicate = DnsProviderConfig {
+        name: Some(name.clone()),
+        ..provider()
+    };
+    ingress.replace_dns(vec![provider(), duplicate], None).await;
+    service.refresh_dns().await;
+    let zone_step = async || {
+        let goal = SetupGoal::Domain {
+            hostname: "dashboard.example.com"
+                .parse()
+                .expect("the hostname parses"),
+        };
+        let plan = service.setup_plan(Some(goal)).await.expect("the plan");
+        (plan.steps.into_iter())
+            .find(|step| step.id == SetupStepId::DnsZone)
+            .expect("the zone step")
+            .state
+    };
+
+    assert_eq!(zone_step().await, CheckState::Blocked);
+    let status = service.setup_status().await.expect("the status");
+    let [file, stored] = status.dns_checks.as_slice() else {
+        panic!("expected both checks, got {:?}", status.dns_checks);
+    };
+    assert_eq!((&file.name, &stored.name), (&None, &Some(name.clone())));
+    assert!(!stored.healthy, "{}", stored.message);
+
+    (service
+        .delete_dns_provider(crate::api::Actor::Setup, &name)
+        .await)
+        .expect("the account is deleted");
+    service.refresh_dns().await;
+    assert_eq!(zone_step().await, CheckState::Ready);
+}

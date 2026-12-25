@@ -3034,7 +3034,7 @@ export interface paths {
         /**
          * Gets the current onboarding state: dashboard address, whether it is pinned,
          *     tailnet node status (including login URL while waiting), and DNS
-         *     providers.
+         *     providers with their last checks.
          */
         get: operations["setupStatus"];
         put?: never;
@@ -3084,6 +3084,26 @@ export interface paths {
         post?: never;
         /** Deletes a stored DNS provider account during onboarding. */
         delete: operations["setupDeleteDnsProvider"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/setup/dns/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Checks every DNS provider's credentials and zones now during onboarding,
+         *     and returns the onboarding state with the result in `dns_checks`.
+         */
+        post: operations["setupRefreshDns"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -8201,6 +8221,12 @@ export interface components {
             data: {
                 /** @description The dashboard's and the MCP endpoint's addresses. */
                 addresses: components["schemas"]["Addresses"];
+                /**
+                 * @description Each DNS provider's zones as of its last check, or why it failed:
+                 *     configuration file providers in order, then the stored accounts in use
+                 *     by name. Empty until piqueld loads them.
+                 */
+                dns_checks?: components["schemas"]["DnsProviderStatus"][];
                 /** @description Read-only DNS providers from the configuration file and stored accounts. */
                 dns_providers: components["schemas"]["DnsProviders"];
                 /**
@@ -12259,6 +12285,12 @@ export interface components {
         SetupStatus: {
             /** @description The dashboard's and the MCP endpoint's addresses. */
             addresses: components["schemas"]["Addresses"];
+            /**
+             * @description Each DNS provider's zones as of its last check, or why it failed:
+             *     configuration file providers in order, then the stored accounts in use
+             *     by name. Empty until piqueld loads them.
+             */
+            dns_checks?: components["schemas"]["DnsProviderStatus"][];
             /** @description Read-only DNS providers from the configuration file and stored accounts. */
             dns_providers: components["schemas"]["DnsProviders"];
             /**
@@ -28782,6 +28814,52 @@ export interface operations {
             };
             /** @description Structured, sanitized error */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setupRefreshDns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_SetupStatus"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

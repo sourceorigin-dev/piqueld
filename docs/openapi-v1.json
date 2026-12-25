@@ -9080,6 +9080,13 @@
                 "$ref": "#/components/schemas/Addresses",
                 "description": "The dashboard's and the MCP endpoint's addresses."
               },
+              "dns_checks": {
+                "description": "Each DNS provider's zones as of its last check, or why it failed:\nconfiguration file providers in order, then the stored accounts in use\nby name. Empty until piqueld loads them.",
+                "items": {
+                  "$ref": "#/components/schemas/DnsProviderStatus"
+                },
+                "type": "array"
+              },
               "dns_providers": {
                 "$ref": "#/components/schemas/DnsProviders",
                 "description": "Read-only DNS providers from the configuration file and stored accounts."
@@ -18194,6 +18201,13 @@
           "addresses": {
             "$ref": "#/components/schemas/Addresses",
             "description": "The dashboard's and the MCP endpoint's addresses."
+          },
+          "dns_checks": {
+            "description": "Each DNS provider's zones as of its last check, or why it failed:\nconfiguration file providers in order, then the stored accounts in use\nby name. Empty until piqueld loads them.",
+            "items": {
+              "$ref": "#/components/schemas/DnsProviderStatus"
+            },
+            "type": "array"
           },
           "dns_providers": {
             "$ref": "#/components/schemas/DnsProviders",
@@ -41517,7 +41531,7 @@
             "description": "Structured, sanitized error"
           }
         },
-        "summary": "Gets the current onboarding state: dashboard address, whether it is pinned,\ntailnet node status (including login URL while waiting), and DNS\nproviders.",
+        "summary": "Gets the current onboarding state: dashboard address, whether it is pinned,\ntailnet node status (including login URL while waiting), and DNS\nproviders with their last checks.",
         "x-piqueld-access": "setup"
       }
     },
@@ -41824,6 +41838,55 @@
           }
         },
         "summary": "Creates or changes a stored DNS provider account during onboarding.",
+        "x-piqueld-access": "setup"
+      }
+    },
+    "/api/v1/setup/dns/refresh": {
+      "post": {
+        "operationId": "setupRefreshDns",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_SetupStatus"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Checks every DNS provider's credentials and zones now during onboarding,\nand returns the onboarding state with the result in `dns_checks`.",
         "x-piqueld-access": "setup"
       }
     },

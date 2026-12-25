@@ -3,6 +3,7 @@
 //! address (restarting there when it moves), creates the first
 //! administrator account at it, then suggests what to do next.
 mod choose;
+mod dns;
 mod plan;
 
 use super::auth::{brand, navigate, register};
@@ -154,14 +155,9 @@ impl Wizard {
     /// least as new.
     async fn reload(self) -> Result<(), String> {
         let client = Client::browser();
-        let plan = client
-            .setup_plan(self.goal())
-            .await
-            .map_err(|error| error.to_string())?;
-        let status = client
-            .setup_status()
-            .await
-            .map_err(|error| error.to_string())?;
+        let unread = |error| format!("Could not read the setup steps: {error}");
+        let plan = client.setup_plan(self.goal()).await.map_err(unread)?;
+        let status = client.setup_status().await.map_err(unread)?;
         self.status.try_set(status);
         self.plan.try_set(Some(plan));
         Ok(())

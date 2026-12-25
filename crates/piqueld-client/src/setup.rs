@@ -111,6 +111,16 @@ impl Client {
             .map(|_| ())
     }
 
+    /// Checks every DNS provider's credentials and zones now during
+    /// onboarding, and returns the onboarding state afterwards.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, or API response
+    /// handling fails.
+    pub async fn setup_refresh_dns(&self) -> Result<SetupStatus, ClientError> {
+        self.generated.setup_refresh_dns().data().await
+    }
+
     /// Changes the gateway or apps node during onboarding.
     ///
     /// # Errors

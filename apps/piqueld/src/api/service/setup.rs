@@ -36,7 +36,7 @@ impl ApplicationService {
     }
 
     /// Current onboarding state: the addresses and where each comes from,
-    /// unredacted tailnet status, and DNS providers.
+    /// unredacted tailnet status, and DNS providers with their last checks.
     ///
     /// # Errors
     /// Returns storage errors when listing stored DNS providers fails.
@@ -46,6 +46,10 @@ impl ApplicationService {
             localhost: self.listener().map(|_| self.localhost_url()),
             tailnet: self.tailnet_status(),
             dns_providers: self.dns_providers().await?,
+            dns_checks: match &self.ingress {
+                Some(ingress) => ingress.dns_status().await.providers,
+                None => Vec::new(),
+            },
             routes: self.setup_routes().await?,
         })
     }
