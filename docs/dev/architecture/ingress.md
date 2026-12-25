@@ -10,6 +10,19 @@ or team. Applications own routes by hostname, exact or wildcard; the
 installation owns the listeners, the certificate storage, and the containers
 below.
 
+## Follow a hostname
+
+1. Check [which application owns the name](#hostname-reservations) and
+   the [DNS records](#managed-dns-records) piqueld manages for it.
+2. Identify the [listener](#listeners) and, for private routes, the
+   [apps node](#the-apps-tailnet-node). Dashboard, webhook and MCP traffic
+   have [separate sockets](#webhook-mcp-and-dashboard-sockets).
+3. Compare the [route probe](#route-status-and-probes) with
+   [gateway status](#status-and-recovery). A listener can be up while
+   one hostname fails.
+4. For a service that sees the wrong peer, trace the
+   [client address](#client-addresses) through the proxy.
+
 ## Components
 
 `Ingress` (`ingress/mod.rs`) serializes every gateway change behind one writer

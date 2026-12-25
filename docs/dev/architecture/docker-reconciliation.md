@@ -1,5 +1,18 @@
 # Docker reconciliation
 
+Start with the operation ID and environment ID. A deployment can take
+several attempts under the same operation ID. A later deployment has
+another ID even if the manifest didn't change.
+
+| Question | Where to follow it |
+| --- | --- |
+| What did the request save? | [Configuration and targets](#configuration-and-targets) and [the store](persistence.md) |
+| What will run? | [Source resolution](#source-resolution) and [jobs](#jobs-before-rollout) |
+| Which change comes next? | [Resource planning](resource-planning.md) and [the controller](#controller-and-retries) |
+| What is running now? | [Runtime observations](#intent-and-runtime-status) and [rollback](#automatic-rollback) |
+
+## Swarm and ownership
+
 The daemon controls one local Docker Engine running a single-node Swarm. It
 manages private overlay networks, named volumes, Swarm secrets and configs, and
 replicated services and jobs, verifies ownership before mutations, and retains
@@ -35,6 +48,8 @@ environments in `other_volumes`, where the planner finds a volume attached from
 one. Environments are reconciled independently; an operation, its status, and
 its prepared target belong to one environment.
 
+## Configuration and targets
+
 Apply validates and persists the entire normalized manifest. Save-only Apply
 returns the saved configuration without an operation ID or scheduling work.
 Apply with deployment and explicit Deploy prepare all sources, check a fresh
@@ -47,6 +62,8 @@ prerequisites may roll out before promotion. Promotion and active repair share t
 lock, so old-target repair cannot continue after promotion. A failed rollout
 is rolled back by restoring a deployment (below), by hand or, in an environment
 with automatic rollback, by the controller ([automatic rollback](#automatic-rollback)).
+
+## Promotion and restore
 
 Promoting a release into a
 [promoted environment](../../user/reference/manifest.md#promoted-environments) (`env
@@ -83,6 +100,8 @@ application has the same build inputs (the repository, the commit, and the
 rendered build settings) and its image is still in the engine. That build's
 image is then reused, and the build record names it. A deployment requested
 with `rebuild` builds every Git source regardless.
+
+## Source resolution
 
 A hosting provider verifies a delivery and identifies the repository to
 recheck. Sync lists the configured repository and submits the head it sees
@@ -122,6 +141,8 @@ starting deletions and discards the old registry's status. A deletion
 already in flight finishes against its original repository.
 Maintaining the active target during preparation does not replace the requested
 candidate or report it as successfully deployed.
+
+## Jobs before rollout
 
 Before promotion, each deployment except a restore runs its `before-rollout` jobs as Swarm
 replicated jobs pinned to the local node, without restarts, health checks, or
@@ -181,6 +202,8 @@ prerequisites. Observation never
 reports job services, so planning, repair, and health ignore them; deletion
 removes leftovers before the network.
 
+## Controller and retries
+
 Explicit `deploy` captures the latest saved configuration and resolves its sources
 again without advancing its generation. Each deployment supersedes pending work;
 retries with the same idempotency key return the original operation. Deployment
@@ -235,6 +258,8 @@ remove. After 30 seconds, each refusal counts against the attempts like any
 other failure, so with the default policy the request gets a few more tries,
 about 6 seconds, before it fails as a Docker request failure.
 
+## Deletion
+
 Deletion remains running until a fresh observation confirms services and
 networks are absent. Failed deletion attempts record diagnostics and follow the
 same retry policy. Deletion removes the environment's Swarm secrets. Its volumes
@@ -244,6 +269,8 @@ instance manages by its labels every 15 minutes, and before each deployment
 saves its target, adopting those the store has no record of as detached; the
 periodic passes also measure sizes with Docker's `df`, which may fail without
 failing adoption.
+
+## Intent and runtime status
 
 Operation state describes progress toward intent. Runtime health is recorded
 separately, so a failed replacement can coexist with healthy existing services.
@@ -269,6 +296,8 @@ retries and outcomes retain sanitized diagnostics. Unchanged successful
 observations and raw Docker response bodies are not logged as events. See
 [observability](observability.md#history-and-diagnostics) for crash recovery and
 [notification semantics](observability.md#notifications).
+
+## Deadlines and logs
 
 Docker requests have deadlines, image resolution checks tag stability, and
 service observation inspects complete specifications. Raw engine error sources

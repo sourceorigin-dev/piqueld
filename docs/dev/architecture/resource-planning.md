@@ -11,6 +11,22 @@ manifest + resolved image digests -> desired resources
                    desired resources + observation -> plan
 ```
 
+## Trace an unexpected action
+
+1. Check the environment ID and resolved image digest in the desired
+   resources. Two environments can share a manifest and have different
+   targets.
+2. Compare the observed resource's identity and ownership labels before
+   checking individual fields. A name match alone doesn't authorize a write.
+3. Recompute the plan after the action. If an obsolete resource remains,
+   check convergence first. Cleanup waits for the replacement to be ready.
+
+The [controller](docker-reconciliation.md#controller-and-retries) applies
+these decisions. The [contract suites](../contract-coverage.md) exercise
+planning separately from the Docker adapter.
+
+## Ownership and cleanup
+
 Desired resources carry ownership labels and deterministic names based on the
 internal environment ID. Services also carry their logical service name.
 The manifest remains portable; runtime names and resolved image references are
