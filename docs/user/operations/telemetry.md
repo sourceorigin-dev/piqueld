@@ -5,7 +5,7 @@ you want to read them.
 
 | Where the collector runs | How to connect it | How to stop |
 | --- | --- | --- |
-| An existing endpoint the host can reach | [Send a test record](#set-the-collector-from-the-dashboard) | Remove the saved collector, or change the file if it sets the endpoint |
+| An existing endpoint the host can reach | Set the endpoint in the [dashboard](#set-the-collector-from-the-dashboard) or [configuration file](#set-the-collector-in-the-configuration-file) | [Remove the endpoint](#stop-export-to-an-external-collector) |
 | A service in this installation | [Grant its environment access](#receive-telemetry-in-an-application) | Revoke telemetry on that environment |
 | You still need a collector | [Deploy the example Grafana stack](observability-stack.md) | [Disconnect the example](observability-stack.md#disconnect-the-example) |
 
@@ -104,6 +104,18 @@ with **Delete saved** or `piquelctl telemetry remove`.
    sudo systemctl daemon-reload
    sudo systemctl restart piqueld
    ```
+
+## Stop export to an external collector
+
+On **Settings** → **Connections** → **Telemetry collector**, select
+**Remove** for a saved endpoint. If the file sets the endpoint, check
+for **Delete saved** first. An older saved collector becomes active
+again when you remove the file setting and restart piqueld. Delete the
+saved collector too if you want neither destination.
+
+Remove the endpoint from the configuration file if present and restart
+piqueld after editing the file. Check **Daemon status** → **Telemetry
+export**. Applications with a telemetry grant can still receive data.
 
 ## Choose whether to export container telemetry
 
