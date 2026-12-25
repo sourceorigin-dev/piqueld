@@ -6,6 +6,20 @@ This page describes how piqueld signs callers in. The user guide covers
 [recovering access](../../user/accounts/recovery.md); what callers may do
 once signed in is described in [authorization](authorization.md).
 
+## Find the sign-in flow
+
+| Entry point | Code path to follow |
+| --- | --- |
+| An installation with no account | [First-account setup](#first-account-setup) |
+| A browser returning after a move | [Origin and passkeys](#origin-and-passkeys), then [reauthentication](#dashboard-reauthentication) |
+| A terminal waiting for browser approval | [Device login](#cli-device-login), then [credential storage](#the-clis-credentials-file) |
+| A request over the local socket | [Host operator](#the-host-operator) |
+| A client requesting agent access | [MCP and OAuth](agents.md#oauth) |
+
+Once a request has a caller, follow the [authorization checks](authorization.md#checking-a-request).
+
+## API entry points
+
 The generated [OpenAPI contract](../../openapi-v1.json) documents
 `/api/v1/auth`: status, current account and its grants, registration and login
 ceremonies, logout, the account directory, management commands, passkey
