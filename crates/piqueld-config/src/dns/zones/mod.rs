@@ -13,6 +13,15 @@ pub enum ZoneError {
     /// The hostname's longest matching zone is claimed by several providers.
     #[error("zone {0} is claimed by more than one DNS provider")]
     Conflict(Hostname),
+    /// The zone's provider failed its latest check, whose zones are the ones
+    /// an earlier check found.
+    #[error("the DNS provider for zone {zone} failed its last check: {error}")]
+    CheckFailed {
+        /// The hostname's longest matching zone.
+        zone: Hostname,
+        /// The failure and its causes.
+        error: String,
+    },
 }
 
 /// Each provider's zones, in configuration order.

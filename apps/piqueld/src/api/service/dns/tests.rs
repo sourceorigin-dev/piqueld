@@ -276,3 +276,96 @@ async fn setup_repairs_a_zone_two_providers_claim() {
     service.refresh_dns().await;
     assert_eq!(zone_step().await, CheckState::Ready);
 }
+
+/// A failed check of the zone's provider, whose old zones stay in use, keeps
+/// setup from moving the dashboard until a check succeeds, but blocks nothing
+/// once the dashboard is there.
+#[tokio::test]
+async fn setup_moves_to_a_domain_only_after_its_provider_passes_a_check() {
+    use piqueld_config::dns::{
+        ZoneError,
+        provider::{
+            DnsProvider,
+            test_provider::{Outage, TestProvider},
+        },
+    };
+    use piqueld_core::api::{
+        CheckState, DashboardAddress, SetupGoal, SetupRouteChange, SetupStep, SetupStepId,
+    };
+
+    let directory = tempfile::tempdir().expect("the temp dir is created");
+    let (service, ingress) = service(directory.path(), true).await;
+    let test = TestProvider::new(&["example.com"]);
+    let provider = DnsProviderConfig::from(DnsProvider::Test(test.clone()));
+    let mut config = piqueld_config::DaemonConfig::default();
+    config.dns.providers.push(provider.clone());
+    let service = service
+        .with_configuration(&config)
+        .with_public_url("http://localhost:7845");
+    let auth =
+        crate::auth::Auth::new(&service.store, "http://localhost:7845").expect("auth builds");
+    (auth
+        .prepare_setup(&directory.path().join("setup-link"))
+        .await)
+        .expect("setup opens");
+    (service
+        .set_setup_routes(Daemon.into(), SetupRouteChange::Private { enabled: true })
+        .await)
+        .expect("private routes turn on");
+    ingress.serve_private().await;
+    ingress.replace_dns(vec![provider], None).await;
+    service.refresh_dns().await;
+    test.fail(Some(Outage::All));
+    service.refresh_dns().await;
+
+    let hostname = piqueld_core::manifest::Hostname::parse("dashboard.example.com")
+        .expect("the hostname parses");
+    let goal = SetupGoal::Domain {
+        hostname: hostname.clone(),
+    };
+    let zone_step = async |service: &ApplicationService| -> SetupStep {
+        let plan = (service.setup_plan(Some(goal.clone())).await).expect("the plan");
+        (plan.steps.into_iter())
+            .find(|step| step.id == SetupStepId::DnsZone)
+            .expect("the zone step")
+    };
+    let step = zone_step(&service).await;
+    assert_eq!(step.state, CheckState::Blocked);
+    assert!(
+        step.message.contains("provider unavailable"),
+        "{}",
+        step.message
+    );
+    let advanced = service
+        .advance_setup(Daemon.into(), &auth, Some(goal.clone()))
+        .await
+        .expect("nothing to take");
+    assert_eq!(advanced.applied, None);
+    let apply = async || {
+        let address = DashboardAddress::Custom {
+            hostname: hostname.clone(),
+        };
+        service
+            .apply_setup_address(Daemon.into(), &auth, address)
+            .await
+    };
+    assert!(matches!(
+        apply().await,
+        Err(ApplicationError::DashboardZone(
+            ZoneError::CheckFailed { .. }
+        ))
+    ));
+    assert!(!service.restart_requested());
+
+    config.ingress.private.dashboard_hostname = Some(hostname.clone());
+    let moved = (service.clone())
+        .with_configuration(&config)
+        .with_public_url("https://dashboard.example.com");
+    assert_eq!(zone_step(&moved).await.state, CheckState::Ready);
+
+    test.fail(None);
+    service.refresh_dns().await;
+    assert_eq!(zone_step(&service).await.state, CheckState::Ready);
+    let moved = apply().await.expect("the dashboard moves");
+    assert_eq!(moved.url, format!("https://{hostname}"));
+}

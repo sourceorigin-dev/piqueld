@@ -200,7 +200,8 @@ impl ApplicationService {
     /// Moves the dashboard to `address`: stores it, rotates the setup secret
     /// and `setup-link`, clears setup sessions, and requests a graceful
     /// restart. Refuses a hostname the MCP endpoint, webhooks or an application
-    /// route use, changing nothing.
+    /// route use, and one whose DNS provider failed its last check, changing
+    /// nothing.
     ///
     /// # Errors
     /// Returns setup-completed, restarting, hostname-conflict or
@@ -220,6 +221,9 @@ impl ApplicationService {
         }
         let mut stored = self.store.addresses().await?;
         self.choose_dashboard(address, &mut stored).await?;
+        if let (Some(hostname), Some(ingress)) = (&stored.dashboard_hostname, &self.ingress) {
+            (ingress.check_setup_zone(hostname).await).map_err(ApplicationError::DashboardZone)?;
+        }
         let url = stored.origin().unwrap_or_else(|| self.localhost_url());
         self.check_dashboard_origin(&url)?;
         self.store.check_addresses(author.actor, &stored).await?;

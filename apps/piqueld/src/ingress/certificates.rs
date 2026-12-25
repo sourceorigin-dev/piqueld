@@ -699,6 +699,16 @@ impl Ingress {
         self.certificates.dns.zone_for(hostname).await.map(|_| ())
     }
 
+    /// Checks what [`Self::check_dashboard_zone`] does, and that the owning
+    /// account passed its last check, before setup moves the dashboard.
+    pub(crate) async fn check_setup_zone(
+        &self,
+        hostname: &Hostname,
+    ) -> std::result::Result<(), ZoneError> {
+        self.certificates.dns.refresh().await;
+        self.certificates.dns.check_owner(hostname).await
+    }
+
     /// Whether `hostname`, if any, can still renew its certificate after
     /// changing the named DNS account or removing it with `None`.
     pub(crate) async fn preserves_dns(

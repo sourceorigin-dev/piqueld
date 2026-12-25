@@ -271,6 +271,23 @@ impl Dns {
             .map(|(index, zone)| (Arc::clone(&accounts[index].config), zone.clone()))
     }
 
+    /// Checks that `hostname` has an owner, as [`Self::zone_for`] does, whose
+    /// latest discovery succeeded.
+    ///
+    /// # Errors
+    /// [`Self::zone_for`]'s errors, or the owner's discovery failure.
+    pub async fn check_owner(&self, hostname: &Hostname) -> Result<(), ZoneError> {
+        let accounts = self.accounts.read().await;
+        let (index, zone) = Account::zones(&accounts).owner(hostname)?;
+        match &accounts[index].discovery.error {
+            None => Ok(()),
+            Some(error) => Err(ZoneError::CheckFailed {
+                zone: zone.name.clone(),
+                error: error.clone(),
+            }),
+        }
+    }
+
     /// Whether replacing account `name` with `checked` (or deleting it with
     /// `None`) keeps a unique owner for `hostname` in the same or a more
     /// specific zone. An already broken configuration can still be repaired.
