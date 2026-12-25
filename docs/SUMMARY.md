@@ -63,6 +63,7 @@
 - [piquelctl](user/reference/cli.md)
 - [piquelctl commands](user/reference/cli-commands.md)
 - [HTTP API](user/reference/api.md)
+- [Documentation versions](user/reference/versions.md)
 
 # Developer guide
 

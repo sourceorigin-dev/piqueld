@@ -6,6 +6,7 @@ use crate::state::ApplicationHealth;
 use leptos::ev;
 use leptos::prelude::*;
 use leptos::wasm_bindgen::JsCast;
+use piqueld_client::version::{Channel, Version};
 use piqueld_client::{
     BuildState, OperationState, RouteName, TelemetryDestinationStatus, system::CheckState,
 };
@@ -659,14 +660,34 @@ pub(super) fn sentence_case(text: &str) -> String {
 }
 
 /// The address of `page` of the user guide, such as `operations/settings`.
-fn guide_url(page: &str) -> String {
-    format!("https://docs.piqueld.dev/user/{page}.html")
+fn guide_url(page: &str, version: Option<&Version>) -> String {
+    let edition = version
+        .and_then(|version| {
+            let channel = Channel::parse(version.channel.as_deref()?)?;
+            Some(match channel {
+                Channel::Stable => format!("v{}/", version.number),
+                Channel::Nightly => "nightly/".to_owned(),
+            })
+        })
+        .unwrap_or_default();
+    format!("https://docs.piqueld.dev/{edition}user/{page}.html")
 }
 
 /// Opens a page of the user guide in a new tab.
 pub(super) fn guide(page: &'static str, label: &'static str) -> AnyView {
+    let system = use_context::<super::DashboardContext>().map(|context| context.signals.system);
+    let href = move || {
+        system.map_or_else(
+            || guide_url(page, None),
+            |system| {
+                system.with(|status| {
+                    guide_url(page, status.as_ref().and_then(|s| s.version.as_ref()))
+                })
+            },
+        )
+    };
     view! {
-        <a class="guide" href={guide_url(page)} target="_blank" rel="noreferrer">
+        <a class="guide" href=href target="_blank" rel="noreferrer">
             {Icon::Book.view()} {label}
         </a>
     }
