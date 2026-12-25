@@ -186,6 +186,21 @@ defaults. Loki keeps logs until you delete its volume. Grafana keeps nothing
 between restarts, so the password stays the generated one. Add a volume at
 `/var/lib/grafana` to keep the dashboards you create.
 
+## Disconnect the example
+
+1. If other applications send telemetry to this stack, change their
+   endpoints and redeploy them before stopping the collector.
+2. [Stop the environment](../applications/environments.md#stop-an-environment)
+   before revoking access. The example collector needs the socket mount
+   to start. Grant telemetry again before starting it another time.
+3. Open **observability** → **production** → **Settings** and select
+   **Revoke telemetry**. Check that the **Telemetry** card says **Not
+   granted**. On **Daemon status**, check **Telemetry export** for other
+   receivers and a separately configured [collector endpoint](telemetry.md).
+4. If you created the application just for this exercise, you can
+   delete it from its application **Settings**. Its named volumes remain.
+   Check what you need to keep before [removing stored data](../applications/volumes-and-files.md#delete-a-detached-volume).
+
 ## Troubleshooting
 
 - **The deployment fails because the collector can't start.** The environment
