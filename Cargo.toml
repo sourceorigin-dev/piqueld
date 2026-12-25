@@ -18,7 +18,7 @@ members = [
 # Every crate shares one version, released together; see
 # docs/dev/releasing.md.
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 # The oldest Rust the crates build with, checked by the `msrv` CI job. Raise it
 # when code needs a newer Rust.
@@ -35,14 +35,14 @@ keywords = ["docker", "swarm", "deployment", "paas", "self-hosted"]
 chacha20poly1305 = "0.10.1"
 zeroize = "1.8"
 # Internal, at the version each publishes with: see docs/dev/releasing.md.
-piqueld-build     = { version = "0.1.0", path = "crates/piqueld-build"  }
-piqueld-client    = { version = "0.1.0", path = "crates/piqueld-client" }
-piqueld-config    = { version = "0.1.0", path = "crates/piqueld-config" }
-piqueld-core      = { version = "0.1.0", path = "crates/piqueld-core"   }
-piqueld-docker    = { version = "0.1.0", path = "crates/piqueld-docker" }
+piqueld-build     = { version = "0.2.0", path = "crates/piqueld-build"  }
+piqueld-client    = { version = "0.2.0", path = "crates/piqueld-client" }
+piqueld-config    = { version = "0.2.0", path = "crates/piqueld-config" }
+piqueld-core      = { version = "0.2.0", path = "crates/piqueld-core"   }
+piqueld-docker    = { version = "0.2.0", path = "crates/piqueld-docker" }
 piqueld-generated = { path = "crates/piqueld-generated" }
-piqueld-probe     = { version = "0.1.0", path = "crates/piqueld-probe"  }
-piqueld-store     = { version = "0.1.0", path = "crates/piqueld-store"  }
+piqueld-probe     = { version = "0.2.0", path = "crates/piqueld-probe"  }
+piqueld-store     = { version = "0.2.0", path = "crates/piqueld-store"  }
 
 # External
 anstream = "1.0.0"
