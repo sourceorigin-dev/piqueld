@@ -1,12 +1,20 @@
 # Serving an application over HTTPS
 
-This page puts an application's service on a public HTTPS address, such as
-`https://hello.example.com`. piqueld runs a gateway in front of your
-applications: it receives requests on ports 80 and 443, gets a certificate for
-each hostname, and forwards each request to its service.
+Give a service an address such as `https://hello.example.com`. Before
+changing DNS, decide who should be able to open it.
 
-A route can also be private, so that only devices on your tailnet reach it;
-see [private routes](private-routes.md).
+| Who needs to connect? | What to set up |
+| --- | --- |
+| Anyone on the internet | [Public gateway](#enable-the-gateway) and [a route](#add-a-route) |
+| Public visitors, but the server is behind NAT | [Cloudflare Tunnel](cloudflare.md#serve-public-routes-through-a-cloudflare-tunnel) |
+| Devices on your tailnet | [A private route](private-routes.md) or [a Tailscale Service](private-routes.md#use-a-tailscale-service-instead-of-a-domain) |
+| Another application on this server | [A private link](../applications/links.md) |
+| You, to administer piqueld | [A dashboard address](moving-the-dashboard.md) |
+
+For a public gateway, piqueld listens on ports 80 and 443, gets the
+certificate and forwards requests to the service. If the gateway is
+already running, [add the hostname](#add-a-route) and
+[check it over HTTPS](#check-that-it-works).
 
 ## Before you start
 

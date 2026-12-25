@@ -5,6 +5,19 @@ right place, and delete them when you remove a route. This page turns that on.
 Without it, you create each route's records by hand, as the other networking
 pages describe.
 
+## Choose what piqueld should manage
+
+- To point a hostname at a service, [connect Cloudflare](cloudflare.md#use-cloudflare-as-a-dns-provider)
+  or [OVH](ovh.md#set-it-up), then [set the public addresses](#set-the-public-addresses)
+  for public routes. Check [which records piqueld owns](#records-piqueld-owns)
+  before changing an existing zone.
+- To prove control of a domain for a certificate, follow
+  [DNS-01](wildcards.md#dns-01-certificates). This is also how you get a
+  certificate for a [wildcard](wildcards.md#add-a-wildcard-route).
+
+After setup, [check the records](#check-that-it-works). Before you
+[turn management off](#turn-it-off), decide who will keep them up to date.
+
 ## Before you start
 
 - A [Cloudflare](cloudflare.md) or [OVH](ovh.md) account hosting the zone,
