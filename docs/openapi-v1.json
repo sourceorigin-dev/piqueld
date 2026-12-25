@@ -8810,6 +8810,11 @@
                 "description": "Whether the API takes a new value: the configuration file doesn't\nset it, and the installation has what it needs. A setting the file\ndoesn't set can be reset even without what it needs, to clear a value\nstored while it had it.",
                 "type": "boolean"
               },
+              "interrupts": {
+                "description": "What changing it interrupts, to confirm first; absent when a change\ninterrupts nothing.",
+                "nullable": true,
+                "type": "string"
+              },
               "key": {
                 "description": "Its key, `section.field`, such as `retention.event_days`.",
                 "type": "string"
@@ -10218,6 +10223,11 @@
                 "editable": {
                   "description": "Whether the API takes a new value: the configuration file doesn't\nset it, and the installation has what it needs. A setting the file\ndoesn't set can be reset even without what it needs, to clear a value\nstored while it had it.",
                   "type": "boolean"
+                },
+                "interrupts": {
+                  "description": "What changing it interrupts, to confirm first; absent when a change\ninterrupts nothing.",
+                  "nullable": true,
+                  "type": "string"
                 },
                 "key": {
                   "description": "Its key, `section.field`, such as `retention.event_days`.",
@@ -17507,6 +17517,11 @@
             "description": "Whether the API takes a new value: the configuration file doesn't\nset it, and the installation has what it needs. A setting the file\ndoesn't set can be reset even without what it needs, to clear a value\nstored while it had it.",
             "type": "boolean"
           },
+          "interrupts": {
+            "description": "What changing it interrupts, to confirm first; absent when a change\ninterrupts nothing.",
+            "nullable": true,
+            "type": "string"
+          },
           "key": {
             "description": "Its key, `section.field`, such as `retention.event_days`.",
             "type": "string"
@@ -17662,6 +17677,21 @@
             },
             "required": [
               "values",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A name that is a single DNS label.",
+            "properties": {
+              "type": {
+                "enum": [
+                  "dns_label"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
               "type"
             ],
             "type": "object"
@@ -44384,7 +44414,7 @@
     },
     "/api/v1/system/settings/{key}": {
       "delete": {
-        "description": "The default applies at once, and the reset is recorded in the audit\ntrail, even while the installation lacks what the setting needs. Fails\nwith 404 `setting_unknown`, or 409 `setting_configured` for a setting\nthe configuration file sets.",
+        "description": "The default applies at once, and the reset is recorded in the audit\ntrail, even while the installation lacks what the setting needs. Fails\nwith 404 `setting_unknown`, 409 `setting_configured` for a setting the\nconfiguration file sets, or 400 `name_invalid` when the dashboard node or a\nprivate route's Tailscale Service has the apps node's default name.",
         "operationId": "resetSetting",
         "parameters": [
           {
@@ -44463,7 +44493,7 @@
         "x-piqueld-access": "settings:manage"
       },
       "put": {
-        "description": "The value applies at once, without a restart, and the change is recorded\nin the audit trail. Fails with 404 `setting_unknown`, 409\n`setting_configured` for a setting the configuration file sets or\n`setting_unavailable` for one the installation lacks what it needs for,\nor 422 `setting_invalid` for a value the setting doesn't take.",
+        "description": "The value applies at once, without a restart, and the change is recorded\nin the audit trail. Fails with 404 `setting_unknown`, 409\n`setting_configured` for a setting the configuration file sets or\n`setting_unavailable` for one the installation lacks what it needs for,\nor 422 `setting_invalid` for a value the setting doesn't take. Naming the\napps node, `ingress.apps_hostname`, like the dashboard node or a private\nroute's Tailscale Service fails with 400 `name_invalid`.",
         "operationId": "putSetting",
         "parameters": [
           {

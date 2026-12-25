@@ -1222,7 +1222,7 @@ Commands:
 - [`piquelctl settings list`](#piquelctl-settings-list): List the host's settings, read-only, and every daemon setting with its value and where it comes from: its default, set with `settings set`, or pinned in the daemon's configuration file.
 - [`piquelctl settings get`](#piquelctl-settings-get): Show one daemon setting: its value, default, range and what it does.
 - [`piquelctl settings set`](#piquelctl-settings-set): Change a daemon setting. It applies at once, without a restart, and the change is recorded in the audit trail.
-- [`piquelctl settings reset`](#piquelctl-settings-reset): Reset a daemon setting to its default, at once. A setting the daemon's configuration file sets can't be reset.
+- [`piquelctl settings reset`](#piquelctl-settings-reset): Reset a daemon setting to its default, at once. A setting the daemon's configuration file sets can't be reset. A reset that interrupts something asks first.
 
 ## `piquelctl settings list`
 
@@ -1252,7 +1252,7 @@ Arguments:
 
 Change a daemon setting. It applies at once, without a restart, and the change is recorded in the audit trail.
 
-A setting the daemon's configuration file sets, or one that needs what the installation lacks, such as `build.unavailable` without a build machine, can't be changed. Needs `settings:manage`.
+A setting the daemon's configuration file sets, or one that needs what the installation lacks, such as `build.unavailable` without a build machine, can't be changed. A change that interrupts something, such as renaming the apps node, asks first. Needs `settings:manage`.
 
 ```text
 piquelctl settings set [OPTIONS] <KEY> <VALUE>
@@ -1261,11 +1261,15 @@ piquelctl settings set [OPTIONS] <KEY> <VALUE>
 Arguments:
 
 - `<KEY>`: The setting's key, such as `retention.event_days`.
-- `<VALUE>`: Its new value, as `settings get` says it takes: a whole number, `none` for no limit where the setting allows it, `true` or `false`, or one of its choices, such as `local`.
+- `<VALUE>`: Its new value, as `settings get` says it takes: a whole number, `none` for no limit where the setting allows it, `true` or `false`, a name, or one of its choices, such as `local`.
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
 
 ## `piquelctl settings reset`
 
-Reset a daemon setting to its default, at once. A setting the daemon's configuration file sets can't be reset.
+Reset a daemon setting to its default, at once. A setting the daemon's configuration file sets can't be reset. A reset that interrupts something asks first.
 
 Needs `settings:manage`.
 
@@ -1276,6 +1280,10 @@ piquelctl settings reset [OPTIONS] <KEY>
 Arguments:
 
 - `<KEY>`: The setting's key, such as `retention.event_days`.
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
 
 ## `piquelctl doctor`
 

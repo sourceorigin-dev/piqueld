@@ -30,8 +30,8 @@ pub use tunnel::{TunnelConfig, TunnelConfigError, TunnelCredentials};
 
 use piqueld_core::ErrorChain as _;
 use piqueld_core::TomlDiagnostic;
-use piqueld_core::names::{DNS_LABEL, is_label};
-use piqueld_core::settings::{ConfiguredSettings, Requirement};
+use piqueld_core::names::{AppsHostname, DNS_LABEL, is_label};
+use piqueld_core::settings::{APPS_HOSTNAME, ConfiguredSettings, Requirement, SettingLayers};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -264,6 +264,11 @@ impl DaemonConfig {
                 self.ingress.private.enabled.map(Value::from),
             ),
             (
+                APPS_HOSTNAME,
+                "[ingress.private] hostname",
+                (self.ingress.private.hostname.as_ref()).map(|name| Value::from(name.as_str())),
+            ),
+            (
                 "telemetry.containers",
                 "[telemetry] containers",
                 self.telemetry.containers.map(Value::from),
@@ -366,14 +371,13 @@ impl DaemonConfig {
         self.tailscale.validate()?;
         self.ingress.validate(&self.settings)?;
         self.check_mcp_hostname()?;
-        ConfigError::require(
-            self.tailscale.enabled != Some(true)
-                || !self
-                    .tailscale
-                    .hostname
-                    .eq_ignore_ascii_case(&self.ingress.private.hostname),
-            "ingress.private.hostname must differ from tailscale.hostname",
-        )?;
+        if self.settings.pins(APPS_HOSTNAME) {
+            let pinned = SettingLayers {
+                configured: self.settings.clone(),
+                ..SettingLayers::default()
+            };
+            self.check_apps_hostname(&pinned.effective().ingress.apps_hostname)?;
+        }
         absolute_file("docker.socket", &self.docker.socket)?;
         ConfigError::require(
             self.server.allowed_hosts.iter().all(|host| {
@@ -384,6 +388,20 @@ impl DaemonConfig {
         ConfigError::require(
             self.server.port != 0,
             "server.port must be greater than zero",
+        )
+    }
+
+    /// Checks that `apps`, the apps node's name, isn't the one `[tailscale]`
+    /// gives the dashboard node.
+    ///
+    /// # Errors
+    /// [`ConfigError::Invalid`] when the two names match, ignoring ASCII case.
+    pub fn check_apps_hostname(&self, apps: &AppsHostname) -> Result<(), ConfigError> {
+        ConfigError::require(
+            self.tailscale.enabled != Some(true) || !apps.matches(&self.tailscale.hostname),
+            format!(
+                "tailscale.hostname and the apps node's name can't both be {apps}: change tailscale.hostname, or pin another name for the apps node as settings.ingress.apps_hostname or ingress.private.hostname"
+            ),
         )
     }
 
@@ -653,12 +671,11 @@ pub struct IngressConfig {
 }
 
 impl IngressConfig {
-    /// Checks the ACME account, the apps node's name, that the dashboard
-    /// hostname has private ingress to serve it, and that the webhook and
-    /// dashboard hostnames differ.
+    /// Checks the ACME account, that the dashboard hostname has private
+    /// ingress to serve it, and that the webhook and dashboard hostnames
+    /// differ.
     fn validate(&self, settings: &ConfiguredSettings) -> Result<(), ConfigError> {
         self.acme.validate()?;
-        dns_label("ingress.private.hostname", &self.private.hostname)?;
         self.check_dashboard(settings.enabled("ingress.private"))
     }
 
@@ -684,13 +701,13 @@ impl IngressConfig {
 
 /// The `[ingress.private]` settings, with the auth key read. Its schema, and
 /// its documentation, are those of its TOML form, `RawPrivateIngressConfig`.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
 #[serde(try_from = "RawPrivateIngressConfig")]
 pub struct PrivateIngressConfig {
     /// Pins private traffic on or off.
     pub enabled: Option<bool>,
-    /// Node name, which becomes `<hostname>.<tailnet>.ts.net`.
-    pub hostname: String,
+    /// Pins the node's name, the daemon setting `ingress.apps_hostname`.
+    pub hostname: Option<AppsHostname>,
     /// Auth key for the first login, read from `auth_key_file`.
     pub auth_key: Option<Credential>,
     /// Private hostname serving the website to the tailnet. The private
@@ -700,18 +717,6 @@ pub struct PrivateIngressConfig {
     /// Tailscale API credentials for creating and deleting Tailscale Services
     /// automatically for `ts.net` routes.
     pub services: TailnetServicesConfig,
-}
-
-impl Default for PrivateIngressConfig {
-    fn default() -> Self {
-        Self {
-            enabled: None,
-            hostname: "piqueld-apps".into(),
-            auth_key: None,
-            dashboard_hostname: None,
-            services: TailnetServicesConfig::default(),
-        }
-    }
 }
 
 /// The apps tailnet node: a second tailnet node, a Tailscale container
@@ -725,12 +730,14 @@ struct RawPrivateIngressConfig {
     /// traffic on or off. Omit to manage it in Settings.
     #[serde(default)]
     enabled: Option<bool>,
-    /// The apps node's name, a single DNS label, which becomes
-    /// `<hostname>.<tailnet>.ts.net`. It must differ from
-    /// a dedicated dashboard node's name, even with private ingress off.
-    #[serde(default = "RawPrivateIngressConfig::default_hostname")]
-    #[schema(default = "piqueld-apps")]
-    hostname: String,
+    /// Pins the apps node's name, a single DNS label, which becomes
+    /// `<hostname>.<tailnet>.ts.net`: the daemon setting
+    /// `ingress.apps_hostname`. It must differ from the dashboard node's
+    /// name, even with private traffic off. Omit to manage it in Settings,
+    /// where it starts as `piqueld-apps`. Setting
+    /// `[settings.ingress] apps_hostname` too is refused.
+    #[serde(default)]
+    hostname: Option<AppsHostname>,
     /// Auth key used only for the apps node's first login. Leave unset
     /// for automatic tagged login or use the login link in Settings.
     /// While configured the file must remain readable at startup.
@@ -752,13 +759,6 @@ struct RawPrivateIngressConfig {
     /// Tailscale admin console.
     #[serde(default)]
     services: TailnetServicesConfig,
-}
-
-impl RawPrivateIngressConfig {
-    /// Default apps node hostname.
-    fn default_hostname() -> String {
-        PrivateIngressConfig::default().hostname
-    }
 }
 
 impl TryFrom<RawPrivateIngressConfig> for PrivateIngressConfig {

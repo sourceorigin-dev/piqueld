@@ -69,7 +69,6 @@ Then choose how to sign in the apps node.
    services.piqueld.daemonSettings.ingress.private = true;
    services.piqueld.settings = {
      ingress.private = {
-       hostname = "piqueld-apps";   # piqueld-apps.<tailnet>.ts.net
        auth_key_file = "/run/secrets/piqueld-apps-ts-auth-key";
      };
    };
@@ -84,12 +83,12 @@ Then choose how to sign in the apps node.
    private = true
 
    [ingress.private]
-   hostname = "piqueld-apps"
    auth_key_file = "ts-apps-auth-key"
    ```
 
-   `hostname` is the node's name on the tailnet: one DNS label, different
-   from the name of piqueld's own node. The
+   The node is named `piqueld-apps`. To use another name,
+   [rename it in Settings](tailscale.md#rename-the-apps-node), or pin it with
+   `hostname` in this section. The
    [`[ingress.private]` settings](../reference/configuration-settings.md#ingressprivate-table)
    describe each one.
 
@@ -268,10 +267,11 @@ approvals alone. Ask its owner to [approve the apps node](#manage-services-by-ha
      port = 3000
      ```
 
-Use one label below your tailnet's domain. piqueld rejects public routes
-and wildcards in `ts.net`. If an older version saved a public `ts.net`
-route, choose **Edit** on that route. The editor sets **Visibility** to
-**Private**. Save and redeploy. You can also run
+Use one label below your tailnet's domain, other than the
+[apps node's name](tailscale.md#rename-the-apps-node), `piqueld-apps` by
+default. piqueld rejects public routes and wildcards in `ts.net`. If an older
+version saved a public `ts.net` route, choose **Edit** on that route. The
+editor sets **Visibility** to **Private**. Save and redeploy. You can also run
 `piquelctl app route visibility notes notes.tail1234.ts.net private --deploy`.
 
 Saving any edit validates the whole application. If several routes need
@@ -597,6 +597,13 @@ It prints the protocol and key exchange it negotiated, such as
 - **A route on a `ts.net` hostname is `failed` with `is not in the apps
   node's tailnet`.** The hostname names another tailnet's domain. Use the one
   `piquelctl status` shows for the apps node.
+- **Saving a route on a `ts.net` hostname fails with `hostname_conflict` and
+  `the name reserved for the apps node`.** The Service would share its name
+  with the apps node. Choose another hostname, or
+  [rename the apps node](tailscale.md#rename-the-apps-node). A name that a
+  configuration file pin replaces stays reserved too. If the route had the
+  name first, piqueld keeps serving it and logs `the apps node's name failed
+  its check` when it starts.
 - **Devices can't resolve or reach a Tailscale Service.** Linux devices
   running Tailscale 1.93 or earlier only reach Services after
   `sudo tailscale set --accept-routes`. Check that your access rules let the

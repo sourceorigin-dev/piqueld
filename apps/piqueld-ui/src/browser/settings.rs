@@ -18,7 +18,7 @@ use piqueld_client::{
     Client, ClientError,
     access::{GlobalPermission, Permission},
     observability::Bytes,
-    system::{Pruning, Setting, SettingApplies, SettingKind, SettingSource},
+    system::{AppsHostname, Pruning, Setting, SettingApplies, SettingKind, SettingSource},
 };
 use serde_json::Value;
 use std::time::Duration;
@@ -551,6 +551,10 @@ impl Field {
             match self.setting.with_untracked(|setting| setting.kind.clone()) {
                 SettingKind::Boolean => Value::Bool(draft == "true"),
                 SettingKind::Choice { .. } => Value::String(draft),
+                SettingKind::DnsLabel => match AppsHostname::parse(draft.trim()) {
+                    Ok(name) => Value::from(name.as_str()),
+                    Err(_) => return Err(format!("Enter {}.", SettingKind::DnsLabel)),
+                },
                 SettingKind::Integer { nullable: true, .. } if draft.trim().is_empty() => {
                     Value::Null
                 }
@@ -606,33 +610,36 @@ impl Field {
 
     /// Runs `then`, the change to `value`, at once, or once confirmed in the
     /// dashboard's dialog when it keeps less than now, which deletes the
-    /// rest for good. Declined, a number stays in its field, not saved.
+    /// rest for good, or interrupts something. Declined, the draft stays in
+    /// its field, not saved.
     fn confirmed(self, value: &Value, then: impl FnOnce() + 'static) {
-        let (keeps_less, action, message) = self.setting.with_untracked(|setting| {
-            let (action, deletes) = match setting.prunes {
-                Some(Pruning::Images) => (
+        let (ask, action, message) = self.setting.with_untracked(|setting| {
+            let (action, effect) = match (&setting.interrupts, setting.prunes) {
+                (Some(effect), _) => ("Change setting", effect.as_str()),
+                (None, Some(Pruning::Images)) => (
                     "Keep fewer images",
                     "That keeps fewer images, and fewer deployments in history: the next cleanup deletes the rest, from a build registry for good.",
                 ),
-                _ => (
+                (None, _) => (
                     "Keep less history",
                     "That keeps less history: piqueld deletes the rest for good.",
                 ),
             };
             let message = format!(
-                "Change {} from {} to {}? {deletes}",
+                "Change {} from {} to {}? {effect}",
                 setting.label,
                 display(setting, &setting.value),
                 display(setting, value),
             );
-            (setting.keeps_less(value), action, message)
+            let ask = setting.interrupts.is_some() || setting.keeps_less(value);
+            (ask, action, message)
         });
-        confirm_if(keeps_less, action, message, then);
+        confirm_if(ask, action, message, then);
     }
 
-    /// Resets the setting to its default, once confirmed if it keeps less
-    /// history; the note then says what it was. Pressed with the keyboard,
-    /// `click` gives the field the focus, as the button goes away.
+    /// Resets the setting to its default, once confirmed as
+    /// [`Self::confirmed`] says; the note then says what it was. Pressed
+    /// with the keyboard, `click` gives the field the focus.
     fn reset(self, click: &web_sys::MouseEvent) {
         let default = self
             .setting
@@ -687,7 +694,7 @@ impl Field {
         }
     }
 
-    /// Opens a draft of one setting. Save submits the draft. Enter also submits a numeric value.
+    /// Opens a draft of one setting. Save submits the draft. Enter also submits a typed value.
     fn editor(
         self,
         label: String,
@@ -826,8 +833,8 @@ impl Field {
         }
     }
 
-    /// The field itself, by what the setting takes: a switch, a choice or
-    /// a number.
+    /// The field itself, by what the setting takes: a switch, a choice, a
+    /// number or a name.
     fn control(self) -> AnyView {
         let (key, kind) = self
             .setting
@@ -835,9 +842,11 @@ impl Field {
         match kind {
             SettingKind::Boolean => self.switch().into_any(),
             SettingKind::Choice { values } => self.choice(values).into_any(),
+            SettingKind::DnsLabel => self.input("text", None, false).into_any(),
             SettingKind::Integer { nullable, .. } => {
                 let size = key.ends_with("_bytes");
-                self.number(nullable, size).into_any()
+                self.input("numeric", nullable.then_some("No limit"), size)
+                    .into_any()
             }
         }
     }
@@ -901,8 +910,14 @@ impl Field {
         }
     }
 
-    /// A number, empty for no limit when `nullable`, with a size preview for bytes.
-    fn number(self, nullable: bool, bytes: bool) -> impl IntoView {
+    /// A typed value, for the on-screen keyboard `inputmode`, with what an
+    /// empty field means as `placeholder`, and a size preview for bytes.
+    fn input(
+        self,
+        inputmode: &'static str,
+        placeholder: Option<&'static str>,
+        bytes: bool,
+    ) -> impl IntoView {
         view! {
             {bytes
                 .then(|| {
@@ -919,12 +934,13 @@ impl Field {
             <span class="field">
                 <input
                     type="text"
-                    inputmode="numeric"
+                    inputmode={inputmode}
                     autocomplete="off"
+                    spellcheck="false"
                     id={self.id("input")}
                     aria-describedby={self.id("about")}
                     aria-invalid={move || self.refused.with(Option::is_some).then_some("true")}
-                    placeholder={nullable.then_some("No limit")}
+                    placeholder={placeholder}
                     readonly={move || self.saving.get()}
                     prop:value={move || self.draft.get()}
                     on:input={move |event| {

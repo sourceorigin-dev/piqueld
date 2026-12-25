@@ -115,7 +115,9 @@ first to use the shared rules. The Tailscale Services API credentials
 follow, as a single integration. The tailnet node, the gateway, the tunnel,
 the apps node, the webhook hostname, the build machine and telemetry follow
 the same pattern, and adopt the shared rules as they move onto them. Until
-then, an integration may differ.
+then, an integration may differ. The apps node's name holds no secret and is
+one value, so it is a daemon setting, `ingress.apps_hostname`, which
+`[ingress.private] hostname` pins.
 
 Notification destinations were stored from the start, and the file pins
 them one at a time: each `[[notifications.destinations]]` pins the

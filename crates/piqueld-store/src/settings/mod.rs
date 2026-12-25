@@ -6,7 +6,7 @@ use piqueld_core::ErrorChain as _;
 use piqueld_core::access::{GlobalPermission, Permission};
 use piqueld_core::api::Setting;
 use piqueld_core::settings::{
-    ConfiguredSettings, Requirement, SettingLayers, SettingSpec, Settings,
+    APPS_HOSTNAME, ConfiguredSettings, Requirement, SettingLayers, SettingSpec, Settings,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -190,6 +190,17 @@ impl Store {
         self.settings.borrow().effective.clone()
     }
 
+    /// The settings that would be in effect without the configuration file's
+    /// pins: the values set through the API, and the defaults.
+    #[must_use]
+    pub fn unpinned_settings(&self) -> Settings {
+        SettingLayers {
+            configured: ConfiguredSettings::default(),
+            ..self.settings.borrow().layers.clone()
+        }
+        .effective()
+    }
+
     /// Notifies after every settings change, for work scheduled by them,
     /// such as the reconciliation scan.
     #[must_use]
@@ -211,7 +222,8 @@ impl Store {
     ///
     /// # Errors
     /// Refusal, an unknown setting, a value it doesn't take or one that
-    /// doesn't apply here, or storage errors.
+    /// doesn't apply here, an apps node name that a route's Tailscale Service
+    /// has, or storage errors.
     pub async fn set_setting(
         &self,
         author: impl Into<Author<'_>>,
@@ -227,6 +239,11 @@ impl Store {
             state.layers.check(spec, value.as_ref())?;
             state.layers.view(spec).value
         };
+        if spec.key == APPS_HOSTNAME {
+            let name = value.clone().unwrap_or(spec.default_value());
+            let name = serde_json::from_value(name).map_err(StoreError::corrupt)?;
+            Self::check_apps_routes_on(&mut tx, &name).await?;
+        }
         let change = if let Some(value) = &value {
             let json = value.to_string();
             sqlx::query!(

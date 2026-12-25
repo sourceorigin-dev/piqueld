@@ -137,7 +137,8 @@ impl Store {
             now_ms(),
         )
         .await?;
-        Self::commit_environment_changes(tx, [operation.environment_id.as_str()]).await?;
+        self.commit_environment_changes(tx, [operation.environment_id.as_str()])
+            .await?;
         Ok(rollback)
     }
 

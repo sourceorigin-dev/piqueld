@@ -185,7 +185,7 @@ impl Store {
                 response.target(),
             )
             .await?;
-        Self::commit_environment_changes(
+        self.commit_environment_changes(
             tx,
             accepted.environments.iter().map(EnvironmentId::as_str),
         )

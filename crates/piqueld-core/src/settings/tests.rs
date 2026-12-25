@@ -52,7 +52,7 @@ fn every_choice_and_switch_value_applies() {
         let values: Vec<Value> = match spec.values {
             Values::Choice(choices) => choices.iter().map(|&choice| json!(choice)).collect(),
             Values::Boolean => vec![json!(true), json!(false)],
-            Values::Integer { .. } => continue,
+            Values::Integer { .. } | Values::DnsLabel => continue,
         };
         let mut settings = Settings::default();
         for value in values {

@@ -33,6 +33,11 @@ pub enum StartupError {
     /// Whether a tailnet node has run here is unknown.
     #[error("failed to look for the tailnet node's state")]
     NodeState(#[source] std::io::Error),
+    /// The stored dashboard node has the apps node's name.
+    #[error(
+        "the apps node's name is taken: pin another as settings.ingress.apps_hostname or ingress.private.hostname in the configuration file"
+    )]
+    AppsNodeName(#[from] piqueld_core::api::AppsNodeNameConflict),
     /// Ingress could not be configured.
     #[error("{0}")]
     Ingress(#[from] IngressError),

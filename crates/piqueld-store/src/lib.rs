@@ -142,6 +142,9 @@ pub enum StoreError {
     /// A public hostname is reserved elsewhere.
     #[error(transparent)]
     Hostname(#[from] HostnameConflict),
+    /// The apps node can't take a name already in use.
+    #[error(transparent)]
+    AppsNodeName(#[from] piqueld_core::api::AppsNodeNameConflict),
     /// An environment or preview could not be selected, renamed or created.
     #[error(transparent)]
     Environment(#[from] EnvironmentError),

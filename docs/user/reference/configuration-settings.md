@@ -405,9 +405,9 @@ Former form of `[settings.ingress] private`, which pins private traffic on or of
 
 ### `ingress.private.hostname`
 
-Type: string. Default: `"piqueld-apps"`.
+Type: [apps hostname](#apps-hostname). Optional.
 
-The apps node's name, a single DNS label, which becomes `<hostname>.<tailnet>.ts.net`. It must differ from a dedicated dashboard node's name, even with private ingress off.
+Pins the apps node's name, a single DNS label, which becomes `<hostname>.<tailnet>.ts.net`: the daemon setting `ingress.apps_hostname`. It must differ from the dashboard node's name, even with private traffic off. Omit to manage it in Settings, where it starts as `piqueld-apps`. Setting `[settings.ingress] apps_hostname` too is refused.
 
 ### `ingress.private.services`
 
@@ -716,6 +716,12 @@ How many of each environment's latest successful deployments keep their images i
 
 How applications' routes are served. Public and private traffic are independent: piqueld runs its gateway while either is on.
 
+### `settings.ingress.apps_hostname`
+
+Type: [apps hostname](#apps-hostname). Default: `"piqueld-apps"`.
+
+The apps node's name on your tailnet, a single DNS label, which becomes `<name>.<tailnet>.ts.net`. It must differ from the names of the dashboard node and of every private route's Tailscale Service, even while private traffic is off. Renaming restarts the apps node: private routes, and a dashboard on a private hostname, stop for a few seconds, then answer at the same addresses. The node keeps its login. If another device already has the name, Tailscale adds a number to it. The configuration file can pin it under `[settings.ingress]` or as `hostname` under `[ingress.private]`, but not both.
+
 ### `settings.ingress.private`
 
 Type: boolean. Default: `false`.
@@ -941,6 +947,12 @@ Type: string. Default: `"https://raw.githubusercontent.com/sourceorigin-dev/piqu
 The HTTP(S) URL of the directory holding the channels' feeds, `stable.json` and `nightly.json`, such as a mirror's, without a user name or password, which the settings would show.
 
 ## Value types
+
+### Apps hostname
+
+Type: string.
+
+The name the apps tailnet node takes, such as `piqueld-apps`, which becomes `<name>.<tailnet>.ts.net`.
 
 ### Credential file
 

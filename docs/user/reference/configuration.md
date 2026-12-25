@@ -782,12 +782,16 @@ node, the apps node, run as a container beside the gateway:
 
 ```toml
 [ingress.private]
-hostname = "piqueld-apps"            # piqueld-apps.<tailnet>.ts.net
+hostname = "piqueld-apps"            # optional: pins piqueld-apps.<tailnet>.ts.net
 auth_key_file = "ts-apps-auth-key"   # $CREDENTIALS_DIRECTORY/ts-apps-auth-key
 ```
 
-`hostname` must be a single DNS label, different from `tailscale.hostname` when
-both nodes run. The apps node uses a key only for its first login. While
+`hostname` pins the apps node's name, the daemon setting
+`ingress.apps_hostname`. It must be a single DNS label, different from
+`tailscale.hostname` while `[tailscale]` is enabled. Without it, the name is
+`piqueld-apps` until you
+[rename the node in Settings](../networking/tailscale.md#rename-the-apps-node).
+The apps node uses a key only for its first login. While
 `auth_key_file` is set, piqueld reads it on every start. Without one, use
 a tagged OAuth client or open **Log in the apps node** under **Settings**
 → **Connections** → **Tailscale**. While private traffic,

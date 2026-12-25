@@ -8,7 +8,7 @@ use axum::{
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
-use piqueld_core::api::{ApiErrorCode, ErrorBody};
+use piqueld_core::api::{ApiErrorCode, AppsNodeNameConflict, ErrorBody};
 use piqueld_core::{
     ApplicationIdError, EnvironmentIdError, EnvironmentNameError, GitBranchError, PreviewSlotError,
     VolumeIdError, VolumeNameError,
@@ -361,6 +361,10 @@ impl ApiError {
                 ref environment,
             }) => Self::new(StatusCode::CONFLICT, ApiErrorCode::HostnameConflict, error.to_string())
                 .details(json!({"hostname": hostname, "environment": environment})),
+            ref error @ HostnameConflict::AppsNode { ref hostname } => {
+                Self::new(StatusCode::CONFLICT, ApiErrorCode::HostnameConflict, error.to_string())
+                    .details(json!({"hostname": hostname}))
+            }
             ref error @ HostnameConflict::Routed {
                 ref hostname,
                 ref route,
@@ -385,6 +389,17 @@ impl ApiError {
     }
 }
 
+impl From<AppsNodeNameConflict> for ApiError {
+    /// Reports a name the apps node can't have, or can't share, as invalid.
+    fn from(error: AppsNodeNameConflict) -> Self {
+        Self::new(
+            StatusCode::BAD_REQUEST,
+            ApiErrorCode::NameInvalid,
+            error.to_string(),
+        )
+    }
+}
+
 impl From<StoreError> for ApiError {
     /// Classifies storage failures into HTTP status codes and stable error
     /// codes, logging server-side faults first.
@@ -395,6 +410,7 @@ impl From<StoreError> for ApiError {
             StoreError::Edit(error) => error.into(),
             StoreError::Secret(error) => Self::from_secret_error(error),
             StoreError::Hostname(error) => Self::from_hostname_conflict(error),
+            StoreError::AppsNodeName(error) => error.into(),
             StoreError::Environment(error) => Self::from_environment_error(error),
             StoreError::Promotion(error) => Self::from_promotion_error(&error),
             StoreError::Restore(error) => Self::from_restore_error(&error),
@@ -762,11 +778,7 @@ impl From<ApplicationError> for ApiError {
                 ApiErrorCode::PreconditionRequired,
                 "Supply the inspected revision and application identity, or explicitly set force=true",
             ),
-            error @ E::AppsNodeName(_) => Self::new(
-                StatusCode::BAD_REQUEST,
-                ApiErrorCode::NameInvalid,
-                error.to_string(),
-            ),
+            E::AppsNodeName(error) => error.into(),
             E::InvalidPagination => bad(
                 ApiErrorCode::PaginationInvalid,
                 "pagination parameters are invalid",

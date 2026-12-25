@@ -221,7 +221,8 @@ before you set `false`.
 `docker.socket`, `docker.auto_initialize_swarm`,
 `build.parallel`, `build.builder`, `build.repository` (set both, which pins the build machine, or neither),
 `ingress.enabled`, `ingress.public_addresses`, `ingress.acme.directory`,
-`ingress.acme.email`, `ingress.private.enabled`, `ingress.private.hostname`,
+`ingress.acme.email`, `ingress.private.enabled`, `ingress.private.hostname`
+(pins the apps node's name; unset, you rename it in Settings),
 `ingress.private.auth_key_file` (passed as a systemd credential, like the
 other `_file` settings), `ingress.private.dashboard_hostname`,
 `ingress.tunnel.enabled`, `ingress.tunnel.credentials_file` (also a systemd

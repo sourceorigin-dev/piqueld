@@ -279,6 +279,21 @@ async fn the_apps_node_forwards_to_the_private_listener_without_privileges() {
         hash("tskey-auth-old"),
         spec["Labels"][gateway::CONFIGURATION_LABEL]
     );
+    ingress.store.assume_settings(|settings| {
+        settings.ingress.apps_hostname =
+            piqueld_core::names::AppsHostname::parse("team-apps").expect("the name parses");
+    });
+    ingress.refresh_listeners();
+    let renamed = ingress.node_spec(&ingress.node);
+    assert!(
+        (renamed["Env"].as_array())
+            .is_some_and(|environment| environment.contains(&json!("TS_HOSTNAME=team-apps")))
+    );
+    assert_ne!(
+        renamed["Labels"][gateway::CONFIGURATION_LABEL],
+        spec["Labels"][gateway::CONFIGURATION_LABEL],
+        "a rename replaces the node's container"
+    );
 }
 
 #[tokio::test]

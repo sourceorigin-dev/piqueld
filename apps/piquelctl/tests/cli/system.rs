@@ -135,6 +135,23 @@ fn settings_are_read_with_settings_manage_alone_and_from_older_daemons() {
     assert_eq!(older.finish().len(), 2);
 }
 
+/// Renaming the apps node interrupts private routes, so it needs `--yes`
+/// without a terminal, and sends nothing before.
+#[test]
+fn a_setting_that_interrupts_is_confirmed_first() {
+    let server = start_server(true, 0, |_| panic!("nothing is sent"));
+    for command in [
+        &["settings", "set", "ingress.apps_hostname", "team-apps"][..],
+        &["settings", "reset", "ingress.apps_hostname"],
+    ] {
+        let output = run_human(&server, command);
+        assert!(!output.status.success(), "{output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("pass --yes"), "{stderr}");
+    }
+    assert!(server.finish().is_empty());
+}
+
 #[test]
 fn doctor_reports_the_connection_and_exits_6_on_a_failed_check() {
     for (status, code) in [("warn", 0), ("fail", 6)] {

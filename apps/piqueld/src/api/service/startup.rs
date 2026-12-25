@@ -26,8 +26,8 @@ const INITIAL_SWARM_RETRY_DELAY: Duration = Duration::from_secs(1);
 const MAX_SWARM_RETRY_DELAY: Duration = Duration::from_secs(10);
 
 impl ApplicationService {
-    /// Opens persistence, initializes authentication, and starts reconciliation and
-    /// ingress once Docker is a Swarm manager, serving without it until then.
+    /// Initializes authentication on the state [`Self::open_store`] opened, and
+    /// starts reconciliation and ingress once Docker is a Swarm manager, serving without it until then.
     ///
     /// The process must hold its data-directory lock and bind its listeners first.
     /// Cancelling the token stops both workers; join the returned task before
@@ -38,11 +38,11 @@ impl ApplicationService {
     /// Returns contextual storage, authentication, or client initialization errors.
     pub async fn start(
         config: &mut DaemonConfig,
+        (store, journaled): (Arc<Store>, piqueld_store::JournalPosition),
         telemetry: crate::telemetry::Telemetry,
         tailnet: crate::tailnet::TailnetControl,
         cancellation: CancellationToken,
     ) -> Result<(Self, crate::auth::Auth, JoinHandle<Result<(), StoreError>>), StartupError> {
-        let (store, journaled) = Self::open_store(config, &telemetry).await?;
         let address_sources = AddressSources::resolve(&store, config).await?;
         let tokens = crate::auth::TokenPolicy::new(config, Some(tailnet.clone()));
         let auth = crate::auth::Auth::initialize(&store, config, tokens).await?;
@@ -99,6 +99,13 @@ impl ApplicationService {
         service.apply_telemetry_export().await;
         service.restore_dns_providers().await;
         service.record_start(config).await?;
+        if let Err(error) = service
+            .store
+            .check_apps_routes(&service.apps_hostname())
+            .await
+        {
+            log_error!(ERROR, error, "the apps node's name failed its check");
+        }
         let auto_initialize_swarm = config.docker.auto_initialize_swarm;
         let background = service.clone();
         let controller = tokio::spawn(async move {
@@ -240,13 +247,16 @@ impl ApplicationService {
         Ok(docker)
     }
 
-    /// Opens the control-plane state, records the daemon settings the
-    /// configuration file sets and what the installation offers those that
-    /// need it, starts `telemetry` export now that
-    /// it names the installation, so even a start that fails later is
-    /// exported, and reads where the journal stands before this start
-    /// changes it.
-    async fn open_store(
+    /// Opens the control-plane state with the configuration file's settings,
+    /// starts `telemetry` export, so even a start that fails later is
+    /// exported, and reads where the journal stands before this start changes
+    /// it. Call it before the dashboard node joins the tailnet. A stored node
+    /// this version can't read is left to [`Self::apply_tailnet_node`].
+    ///
+    /// # Errors
+    /// Storage errors, or a dashboard node that would run, set by
+    /// `[tailscale]` or stored, named like the apps node.
+    pub async fn open_store(
         config: &DaemonConfig,
         telemetry: &crate::telemetry::Telemetry,
     ) -> Result<(Arc<Store>, piqueld_store::JournalPosition), StartupError> {
@@ -279,6 +289,17 @@ impl ApplicationService {
             }
         }
         telemetry.receive(store.telemetry_receivers()).await?;
+        let apps = store.settings().ingress.apps_hostname;
+        config.check_apps_hostname(&apps)?;
+        if config.tailscale.enabled.is_none() {
+            let node = match store.tailnet_node().await {
+                Err(StoreError::CorruptSource(_)) => None,
+                node => node?,
+            };
+            if let Some(node) = node {
+                node.check_name(&apps)?;
+            }
+        }
         Ok((Arc::new(store), journaled))
     }
 

@@ -77,7 +77,7 @@ piquelctl settings get retention.event_days
 | **Connections** | The services piqueld uses, listed below |
 | **Resources** | **Builds**, **Previews**, **Git checkouts** and **Local snapshots** |
 | **Retention** | The settings that keep history and images, which keeping less deletes: **History**, **Build output** and **Images** |
-| **Host** | What only the configuration file sets, read-only: the state directory, API socket, HTTP listener and allowed hosts, the Docker socket, the dashboard node's HTTPS port, the apps node's name, and where update feeds come from |
+| **Host** | What only the configuration file sets, read-only: the state directory, API socket, HTTP listener and allowed hosts, the Docker socket, the dashboard node's HTTPS port, and where update feeds come from |
 
 **Connections** has a card for each service. The card shows the one in use,
 whether you connected it here or the configuration file sets it:
@@ -153,6 +153,10 @@ from its registry for good. A deployment whose images are gone can't be
 restored from this host, or, once the registry has deleted them, at all.
 Lowering `images.keep_deployments` also lets history keep fewer
 deployments. The dashboard asks you to confirm these changes too.
+
+[Renaming the apps node](../networking/tailscale.md#rename-the-apps-node)
+interrupts private routes for a few seconds. The dashboard and `piquelctl`
+both ask you to confirm it, and a reset. In a script, pass `--yes`.
 
 Every change is recorded in the [audit trail](audit.md), with the old and the
 new value.

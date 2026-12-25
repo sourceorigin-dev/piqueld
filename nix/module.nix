@@ -326,9 +326,10 @@ in
               description = "Former form of daemonSettings.ingress.private: pin private traffic on or off. Leave unset to manage it in the dashboard or with piquelctl settings. Setting daemonSettings.ingress.private too is refused.";
             };
             ingress.private.hostname = lib.mkOption {
-              type = nodeName;
-              default = "piqueld-apps";
-              description = "Apps node name, which becomes <hostname>.<tailnet>.ts.net. Must differ from tailscale.hostname.";
+              type = lib.types.nullOr nodeName;
+              default = null;
+              example = "piqueld-apps";
+              description = "Pin the apps node's name, which becomes <hostname>.<tailnet>.ts.net: the daemon setting ingress.apps_hostname. Must differ from tailscale.hostname. Leave unset to change it in the dashboard or with piquelctl settings, where it starts as piqueld-apps. Setting daemonSettings.ingress.apps_hostname too is refused.";
             };
             ingress.private.dashboard_hostname = lib.mkOption {
               type = lib.types.nullOr lib.types.str;

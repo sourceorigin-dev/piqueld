@@ -98,6 +98,12 @@ How many of each environment's latest successful deployments keep their images i
 
 How applications' routes are served. Public and private traffic are independent: piqueld runs its gateway while either is on.
 
+### `ingress.apps_hostname`
+
+Type: [apps hostname](#apps-hostname). Default: `"piqueld-apps"`.
+
+The apps node's name on your tailnet, a single DNS label, which becomes `<name>.<tailnet>.ts.net`. It must differ from the names of the dashboard node and of every private route's Tailscale Service, even while private traffic is off. Renaming restarts the apps node: private routes, and a dashboard on a private hostname, stop for a few seconds, then answer at the same addresses. The node keeps its login. If another device already has the name, Tailscale adds a number to it. The configuration file can pin it under `[settings.ingress]` or as `hostname` under `[ingress.private]`, but not both.
+
 ### `ingress.private`
 
 Type: boolean. Default: `false`.
@@ -261,3 +267,11 @@ Check the release channel for a newer build every `check_interval_minutes` minut
 Type: integer from 1 to 10080. Default: `60`.
 
 Minutes between checks of the release channel while `check` is on. After a failed check, the next comes after ten minutes, doubling with each failure in a row, and never later than this.
+
+## Value types
+
+### Apps hostname
+
+Type: string.
+
+The name the apps tailnet node takes, such as `piqueld-apps`, which becomes `<name>.<tailnet>.ts.net`.

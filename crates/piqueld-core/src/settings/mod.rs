@@ -8,11 +8,15 @@
 
 use crate::api::{Pruning, Setting, SettingApplies, SettingKind, SettingSource};
 use crate::build_machine::WhenUnavailable;
+use crate::names::{AppsHostname, DNS_LABEL, is_label};
 use crate::version::Channel;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use utoipa::ToSchema;
+
+/// The key of the setting naming the apps node.
+pub const APPS_HOSTNAME: &str = "ingress.apps_hostname";
 
 #[cfg(test)]
 mod tests;
@@ -33,6 +37,8 @@ pub enum Values {
     Boolean,
     /// One of these strings.
     Choice(&'static [&'static str]),
+    /// A single DNS label.
+    DnsLabel,
 }
 
 impl Values {
@@ -51,7 +57,7 @@ impl Values {
                 },
                 nullable,
             },
-            other @ (Values::Boolean | Values::Choice(_)) => other,
+            other @ (Values::Boolean | Values::Choice(_) | Values::DnsLabel) => other,
         }
     }
 
@@ -69,6 +75,7 @@ impl Values {
                 .is_some_and(|number| (minimum..=maximum).contains(&number)),
             (Self::Boolean, Value::Bool(_)) => true,
             (Self::Choice(choices), Value::String(choice)) => choices.contains(&choice.as_str()),
+            (Self::DnsLabel, Value::String(label)) => is_label(label, DNS_LABEL),
             _ => false,
         }
     }
@@ -90,6 +97,7 @@ impl Values {
             Self::Choice(choices) => SettingKind::Choice {
                 values: choices.iter().map(|&choice| choice.to_owned()).collect(),
             },
+            Self::DnsLabel => SettingKind::DnsLabel,
         }
     }
 }
@@ -150,6 +158,13 @@ impl SettingType for WhenUnavailable {
 
 impl SettingType for Channel {
     const VALUES: Values = Values::Choice(&["stable", "nightly"]);
+    fn to_json(&self) -> Value {
+        Value::from(self.as_str())
+    }
+}
+
+impl SettingType for AppsHostname {
+    const VALUES: Values = Values::DnsLabel;
     fn to_json(&self) -> Value {
         Value::from(self.as_str())
     }
@@ -224,6 +239,16 @@ macro_rules! keeps {
     };
 }
 
+/// What changing a setting interrupts, if it declares it.
+macro_rules! interrupts {
+    () => {
+        None
+    };
+    ($effect:literal) => {
+        Some($effect)
+    };
+}
+
 /// Declares every daemon setting, grouped in sections, whose keys are
 /// `section.field`:
 ///
@@ -232,7 +257,7 @@ macro_rules! keeps {
 /// section("Title") SectionType {
 ///     /// The setting's description.
 ///     field("Label"): type = default, from min to max, needs Requirement, keeps history,
-///         applies OnRestart;
+///         applies OnRestart, interrupts "What a change interrupts.";
 /// }
 /// ```
 ///
@@ -241,8 +266,9 @@ macro_rules! keeps {
 /// one beyond `i32` needs a suffix, such as `_u64`. `needs` names a
 /// [`Requirement`]. `keeps history` or `keeps images` marks a setting whose
 /// lower value deletes what a higher one kept (see [`Pruning`]). `applies
-/// OnRestart` marks a setting the daemon reads only when it starts; without
-/// it, a change applies at once. The type implements [`SettingType`].
+/// OnRestart` marks a setting the daemon reads only when it starts;
+/// without it, a change applies at once. `interrupts` says what a change
+/// interrupts, to confirm first. The type implements [`SettingType`].
 macro_rules! settings {
     ($(
         $(#[doc = $section_doc:literal])*
@@ -252,7 +278,7 @@ macro_rules! settings {
                 $field:ident($label:literal): $type:ty = $default:expr
                     $(, from $min:tt to $max:tt)? $(, at least $least:tt)?
                     $(, needs $requirement:ident)? $(, keeps $kept:ident)?
-                    $(, applies $applies:ident)?;
+                    $(, applies $applies:ident)? $(, interrupts $effect:literal)?;
             )*
         }
     )*) => {
@@ -301,6 +327,7 @@ macro_rules! settings {
                 requires: requirement!($($requirement)?),
                 prunes: keeps!($($kept)?),
                 applies: applies!($($applies)?),
+                interrupts: interrupts!($($effect)?),
                 value: |settings| settings.$section.$field.to_json(),
                 apply: |settings, value| {
                     settings.$section.$field = serde_json::from_value(value.clone())?;
@@ -461,6 +488,18 @@ settings! {
         /// Turning this off stops private routes and removes Tailscale Services
         /// managed by this installation. Formerly `ingress.private_enabled`.
         private("Private traffic"): bool = false;
+        /// The apps node's name on your tailnet, a single DNS label, which
+        /// becomes `<name>.<tailnet>.ts.net`. It must differ from the names
+        /// of the dashboard node and of every private route's Tailscale
+        /// Service, even while private traffic is off. Renaming restarts the
+        /// apps node: private routes, and a dashboard on a private hostname,
+        /// stop for a few seconds, then answer at the same addresses. The
+        /// node keeps its login. If another device already has the name,
+        /// Tailscale adds a number to it. The configuration file can pin it
+        /// under `[settings.ingress]` or as `hostname` under
+        /// `[ingress.private]`, but not both.
+        apps_hostname("Apps node name"): AppsHostname = AppsHostname::default(),
+            interrupts "Renaming restarts the apps node: private routes, and a dashboard on a private hostname, stop for a few seconds. They keep their addresses, and the node keeps its login.";
         /// Count the requests each route serves, for each environment's
         /// traffic page, while public or private traffic is on. piqueld stores
         /// hourly totals, not the requests themselves or visitors' addresses.
@@ -543,6 +582,8 @@ pub struct SettingSpec {
     pub prunes: Option<Pruning>,
     /// When a change applies.
     pub applies: SettingApplies,
+    /// What a change interrupts, if anything.
+    pub interrupts: Option<&'static str>,
     /// Reads its value.
     value: fn(&Settings) -> Value,
     /// Sets its value, already [`Self::check`]ed.
@@ -909,6 +950,7 @@ impl SettingLayers {
             kind: spec.kind(),
             needs: self.unmet(spec).map(|needs| needs.to_string()),
             prunes: spec.prunes,
+            interrupts: spec.interrupts.map(str::to_owned),
         }
     }
 
