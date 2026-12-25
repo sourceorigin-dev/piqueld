@@ -37,6 +37,9 @@ while read -r version commit; do
     git -C "$work/source" archive "$commit" book.toml docs apps/piqueld/piqueld.service apps/piqueld-ui/assets |
         tar -x -C "$work/$version"
     sed -i '/^edit-url-template =/d' "$work/$version/book.toml"
+    find "$work/$version/docs" -name '*.md' -exec sed -E -i \
+        -e "s#(https://github[.]com/sourceorigin-dev/piqueld/(blob|tree)/)main/#\\1$commit/#g" \
+        -e "s#(https://raw[.]githubusercontent[.]com/sourceorigin-dev/piqueld/)main/#\\1$commit/#g" {} +
     if [[ $version == "$stable" ]]; then
         build_book "$work/$version" / "Stable $version" "$nightly_link$editions"
     fi

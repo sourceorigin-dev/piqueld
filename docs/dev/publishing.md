@@ -53,7 +53,9 @@ To add another site, add its service, route and hostname variables to
 The site root serves the current stable release. Each stable release also
 has a permanent path such as `/v0.2.0/`. The book under `/nightly/` follows
 the deployed commit and can run ahead of the latest nightly binary.
-Each edition has its own search index, screenshots and schemas.
+Each edition has its own search index, screenshots and schemas. In release
+books, links to source files, examples and raw schemas on `main` use the
+reviewed commit so an older setup doesn't pick up newer settings.
 
 1. After publishing a stable release, fetch its tag in your checkout and
    check the commit against the release. For example, for 0.2.0 run
