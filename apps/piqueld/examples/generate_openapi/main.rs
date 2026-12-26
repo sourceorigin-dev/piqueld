@@ -30,11 +30,39 @@ use std::{
     process::{Command, Stdio},
 };
 
-/// The `piqueld-core` module of each wire type outside `piqueld_core::api`,
-/// from `tools/client-codegen/config.json`, which lists type names by module.
-struct TypeModules(BTreeMap<String, BTreeSet<String>>);
+/// What each name stands for.
+struct Names(BTreeMap<String, String>);
+
+impl Names {
+    /// Collects pairs of a name and what it stands for, refusing a second pair
+    /// for a name.
+    fn collect(pairs: impl IntoIterator<Item = (String, String)>) -> Result<Self> {
+        let mut names = BTreeMap::new();
+        for (name, meaning) in pairs {
+            if let Some(earlier) = names.insert(name.clone(), meaning.clone()) {
+                bail!("{name} stands for both {earlier} and {meaning}");
+            }
+        }
+        Ok(Self(names))
+    }
+}
+
+/// The `piqueld-core` module of each wire type outside `piqueld_core::api`.
+struct TypeModules(Names);
 
 impl TypeModules {
+    /// Parses `config`, `tools/client-codegen/config.json`, which lists type
+    /// names by module, refusing a name listed twice.
+    fn parse(config: &[u8]) -> Result<Self> {
+        let modules: BTreeMap<String, Vec<String>> = serde_json::from_slice(config)?;
+        Names::collect(
+            modules.into_iter().flat_map(|(module, names)| {
+                names.into_iter().map(move |name| (name, module.clone()))
+            }),
+        )
+        .map(Self)
+    }
+
     /// The path of the type `name`: `bool` and `Vec` as they are, and any other
     /// in its listed module, else in `piqueld_core::api`.
     fn path(&self, name: &str) -> String {
@@ -43,9 +71,9 @@ impl TypeModules {
         }
         let module = self
             .0
-            .iter()
-            .find(|(_, names)| names.contains(name))
-            .map_or("piqueld_core::api", |(module, _)| module);
+            .0
+            .get(name)
+            .map_or("piqueld_core::api", |module| module);
         format!("{module}::{name}")
     }
 
@@ -64,7 +92,7 @@ impl TypeModules {
     /// Checks that `schemas`, component schemas' names, use every listed type.
     fn ensure_used(&self, schemas: &BTreeSet<String>) -> Result<()> {
         let used: BTreeSet<_> = schemas.iter().flat_map(|name| name.split('_')).collect();
-        for name in self.0.values().flatten() {
+        for name in self.0.0.keys() {
             ensure!(
                 used.contains(name.as_str()),
                 "tools/client-codegen/config.json lists {name}, which no operation uses"
@@ -99,17 +127,15 @@ impl Generator {
             );
         }
 
-        let modules = TypeModules(
-            serde_json::from_slice(
-                &fs::read(
-                    self.artifacts
-                        .root()
-                        .join("tools/client-codegen/config.json"),
-                )
-                .context("read the wire types' modules")?,
+        let modules = TypeModules::parse(
+            &fs::read(
+                self.artifacts
+                    .root()
+                    .join("tools/client-codegen/config.json"),
             )
-            .context("parse the wire types' modules")?,
-        );
+            .context("read the wire types' modules")?,
+        )
+        .context("parse the wire types' modules")?;
         let operations = Operation::all(paths)?;
         let client = self.generate_client(document.clone(), &modules)?;
         let document = format!("{}\n", serde_json::to_string_pretty(&document)?);
@@ -168,12 +194,14 @@ impl Generator {
         settings
             .with_inner_type(inner)
             .with_hooks(progenitor::HooksMode::Expected);
-        for schema in &schemas {
-            settings.with_replacement(
-                schema.to_upper_camel_case(),
-                modules.rust_type(schema),
-                std::iter::empty(),
-            );
+        let replaced = schemas
+            .iter()
+            .map(|schema| (schema.to_upper_camel_case(), schema.clone()));
+        for (name, schema) in Names::collect(replaced)
+            .context("name the client's types")?
+            .0
+        {
+            settings.with_replacement(name, modules.rust_type(&schema), std::iter::empty());
         }
 
         let tokens = progenitor::Generator::build(&settings, &spec)

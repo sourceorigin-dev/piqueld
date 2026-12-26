@@ -32,13 +32,15 @@ packages (`just setup-typescript`).
 They refuse, rather than install them, when the packages are missing.
 
 Requests and responses use their existing `piqueld-core` types, in place of
-duplicate model definitions. The generator derives each type's name from its
-schema's name, and takes it from `piqueld_core::api` unless `config.json` lists
-it under another module. A new endpoint therefore needs no entry; only a new
-parameter, request or response type outside `piqueld_core::api` does. The
-generated client doesn't compile while one is missing, and generation fails on a
-name no operation uses. The client-specific copy keeps only the schemas its
-operations refer to.
+duplicate model definitions. The generator derives each type from its schema's
+name. A type in `piqueld_core::api` works by itself, and so does a generic one
+with a single argument, such as `Envelope_Page_Event` for
+`Envelope<Page<Event>>`; one with more arguments isn't supported. A type in any
+other module needs its name listed under that module in `config.json`; until
+then the generated client doesn't compile. Generation fails on a name listed
+twice, on one no operation uses, and on two schemas whose names give the same
+Rust name. The client-specific copy keeps only the schemas its operations refer
+to.
 Parameter constraints are also removed from that private copy so generated
 methods keep primitive argument types; public wrappers and the server retain the
 existing validation behavior. The copy also drops the readiness endpoint's 403
