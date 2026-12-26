@@ -214,6 +214,7 @@ macro_rules! compared_as_string {
 }
 pub(crate) use compared_as_string;
 
+use std::num::NonZeroU16;
 use std::ops::RangeInclusive;
 
 /// Byte lengths of one DNS label.
@@ -245,6 +246,13 @@ pub fn is_request_id(value: &str) -> bool {
         && value
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"-_.:".contains(&byte))
+}
+
+/// The port `value` spells: 1 to 65535, in decimal digits without leading
+/// zeros.
+pub(crate) fn parse_port(value: &str) -> Option<NonZeroU16> {
+    let digits = !value.starts_with('0') && value.bytes().all(|byte| byte.is_ascii_digit());
+    value.parse().ok().filter(|_| digits)
 }
 
 /// [`is_label`] without uppercase letters: the form of piqueld's IDs, names,
@@ -612,12 +620,7 @@ fn valid_ssh_host(value: &str) -> bool {
         Some((name, port)) => (name, Some(port)),
         None => (value, None),
     };
-    let port_valid = port.is_none_or(|port| {
-        !port.starts_with('0')
-            && port.bytes().all(|byte| byte.is_ascii_digit())
-            && port.parse::<u16>().is_ok_and(|port| port > 0 && port != 22)
-    });
-    port_valid
+    port.is_none_or(|port| parse_port(port).is_some_and(|port| port.get() != 22))
         && (1..=253).contains(&name.len())
         && name
             .split('.')
