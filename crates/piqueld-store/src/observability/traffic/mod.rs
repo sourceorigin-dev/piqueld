@@ -318,8 +318,8 @@ impl Store {
                 page_views: row.page_views,
             };
             match row.kind.as_str() {
-                "page" => pages.push(rank),
-                "referrer" => referrers.push(rank),
+                kind if kind == RankKind::Page.as_str() => pages.push(rank),
+                kind if kind == RankKind::Referrer.as_str() => referrers.push(rank),
                 _ => return Err(StoreError::Corrupt),
             }
         }
