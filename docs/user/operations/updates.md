@@ -304,6 +304,20 @@ back to them, run the install script again to go forward.
   one can't read the database. Read why with `journalctl -u piqueld` and fix
   the cause, then run `sudo piqueld update restore <backup>` with the backup
   it names, which restores it and goes back to the previous version.
+- **A run shows as running, then as failed after 30 minutes.** The updater
+  couldn't record how the run ended, such as on a full disk. The update,
+  rollback or restore may have succeeded, even though you get a failure
+  notification and `piquelctl` exits with code 6.
+
+  Check which version runs before you retry. A second rollback switches back
+  to the version you just left.
+
+  1. Run `piquelctl update status`, or read **Running** in the **Updates**
+     dialog.
+  2. On the host, see how the run ended. For a run you started from the
+     dashboard or with `piquelctl`, read `journalctl -u piqueld-update`. For
+     `sudo piqueld update`, read the command's own output and exit code.
+  3. Free up disk space before the next run.
 - **You want no checks**, such as on a host without internet access. Turn off
   the daemon setting `updates.check`, on **Settings** or with
   `piquelctl settings set updates.check false`. **Check now** and
