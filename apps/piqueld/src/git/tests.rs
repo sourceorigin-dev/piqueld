@@ -262,12 +262,16 @@ async fn checkouts_wait_for_room_and_refuse_trees_that_never_fit() {
         .err()
         .expect("the checkout is refused");
     assert!(matches!(error, GitError::TooLarge(_)), "{error:#}");
-    assert_eq!(
-        std::fs::read_dir(&checkouts.root)
-            .expect("read dir succeeds")
-            .count(),
-        0
-    );
+    wait::poll_until(
+        Duration::from_secs(5),
+        Duration::from_millis(10),
+        async || {
+            let mut left = std::fs::read_dir(&checkouts.root).expect("read dir succeeds");
+            left.next().is_none().then_some(())
+        },
+    )
+    .await
+    .expect("the stopped clone is removed");
 }
 
 /// Reads that arrive while a repository is being listed share that

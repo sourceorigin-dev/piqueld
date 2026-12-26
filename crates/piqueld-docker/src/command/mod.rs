@@ -1,11 +1,6 @@
 //! Shared process execution for Git and Docker, retaining only diagnostic tails.
 use piqueld_core::ErrorChain as _;
-use std::{
-    collections::VecDeque,
-    io,
-    os::fd::{AsFd as _, OwnedFd},
-    process::Stdio,
-};
+use std::{collections::VecDeque, io, process::Stdio};
 use tokio::{
     io::{AsyncRead, AsyncReadExt},
     process::Command,
@@ -13,44 +8,18 @@ use tokio::{
 
 /// Each command owns a process group, so cancellation also stops helpers such
 /// as Git transports and Docker build plugins before the caller releases its slot.
-/// Dropping the guard kills the group, unless it was disarmed by clearing the
-/// PID, and blocks until the processes holding its standard error have exited,
-/// at most [`Self::EXIT`].
-struct ProcessGroup {
-    /// The group's PID, or `None` once the command exited.
-    id: Option<rustix::process::Pid>,
-    /// The read end of the group's standard error.
-    stderr: OwnedFd,
-}
-
-impl ProcessGroup {
-    /// Longest that dropping the guard waits for a killed group to exit.
-    const EXIT: rustix::event::Timespec = rustix::event::Timespec {
-        tv_sec: 5,
-        tv_nsec: 0,
-    };
-}
+/// Dropping the guard kills the group unless it was disarmed by clearing the PID.
+struct ProcessGroup(Option<rustix::process::Pid>);
 
 impl Drop for ProcessGroup {
     fn drop(&mut self) {
-        use rustix::event::{PollFd, PollFlags, poll};
-
-        let Some(id) = self.id else {
+        let Some(id) = self.0 else {
             return;
         };
         if let Err(error) = rustix::process::kill_process_group(id, rustix::process::Signal::KILL)
             && error != rustix::io::Errno::SRCH
         {
             tracing::warn!(error = %error.chain_line(), "failed to stop command process group");
-            return;
-        }
-        let mut closed = [PollFd::new(&self.stderr, PollFlags::empty())];
-        match rustix::io::retry_on_intr(|| poll(&mut closed, Some(&Self::EXIT))) {
-            Ok(0) => tracing::warn!("a killed command process group is still running"),
-            Ok(_) => {}
-            Err(error) => {
-                tracing::warn!(error = %error.chain_line(), "failed to await a killed command process group");
-            }
         }
     }
 }
@@ -224,8 +193,7 @@ impl LoggedCommand {
     /// Drain both streams concurrently with a fixed memory bound, streaming them
     /// into `log` when supplied. A non-zero exit returns a [`CommandFailure`] with
     /// the last `TAIL_BYTES` of each stream. The command runs in its own process
-    /// group. Dropping this future before the command exits kills the group and
-    /// blocks the thread until it has exited, for at most five seconds.
+    /// group, which is killed if this future is dropped before the command exits.
     /// Error tails stay in internal diagnostics, never the public API response.
     ///
     /// # Errors
@@ -285,22 +253,15 @@ impl LoggedCommand {
             .process_group(0)
             .spawn()
             .map_err(|source| CommandError::Spawn { operation, source })?;
-        let id = child
-            .id()
-            .and_then(|id| i32::try_from(id).ok())
-            .and_then(rustix::process::Pid::from_raw)
-            .ok_or(CommandError::Capture("process group"))?;
+        let mut group = ProcessGroup(Some(
+            child
+                .id()
+                .and_then(|id| i32::try_from(id).ok())
+                .and_then(rustix::process::Pid::from_raw)
+                .ok_or(CommandError::Capture("process group"))?,
+        ));
         let stdout = child.stdout.take().ok_or(CommandError::Capture("stdout"))?;
         let stderr = child.stderr.take().ok_or(CommandError::Capture("stderr"))?;
-        let mut group = ProcessGroup {
-            id: Some(id),
-            stderr: (stderr.as_fd().try_clone_to_owned()).map_err(|source| {
-                CommandError::Output {
-                    operation,
-                    source: source.into(),
-                }
-            })?,
-        };
         let (stdout, stderr) = tokio::try_join!(
             read_stdout(stdout),
             Self::tail_recorded(stderr, log, piqueld_core::api::LogStream::Stderr),
@@ -310,7 +271,7 @@ impl LoggedCommand {
             .wait()
             .await
             .map_err(|source| CommandError::Wait { operation, source })?;
-        group.id = None;
+        group.0 = None;
         if !status.success() {
             return Err(CommandFailure {
                 operation,
