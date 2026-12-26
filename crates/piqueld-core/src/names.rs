@@ -248,8 +248,8 @@ pub fn is_request_id(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"-_.:".contains(&byte))
 }
 
-/// The port `value` spells: 1 to 65535, in decimal digits without leading
-/// zeros.
+/// The port `value` spells, if it is 1 to 65535 in decimal digits without
+/// leading zeros.
 pub(crate) fn parse_port(value: &str) -> Option<NonZeroU16> {
     let digits = !value.starts_with('0') && value.bytes().all(|byte| byte.is_ascii_digit());
     value.parse().ok().filter(|_| digits)
