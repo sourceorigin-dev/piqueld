@@ -401,13 +401,9 @@ struct AuthState {
 }
 
 impl AuthState {
-    /// The state `Gate` provides.
-    #[expect(
-        clippy::expect_used,
-        reason = "`Gate` provides the auth state before rendering its children."
-    )]
+    /// The state `Gate` provides. Panics when called outside it.
     fn get() -> Self {
-        use_context().expect("Gate provides AuthState before rendering its children")
+        expect_context()
     }
 
     /// Whether a session is established, so the dashboard may show.
