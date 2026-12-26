@@ -1,6 +1,7 @@
 //! Authenticate the database's key before accepting any new ciphertext.
 use super::{Envelope, SecretCipher, SecretOwner, Store, StoreError};
 use crate::SecretFailure;
+use crate::integration::Sealed;
 use crate::secrets::{KeyFailure, SecretError};
 use futures_util::TryStreamExt;
 use piqueld_core::api::{CheckState, SecretKeyRecovery, SystemCheck, SystemCheckId};
@@ -26,6 +27,162 @@ enum Ciphertext {
     Decrypts,
     /// It decrypts none of them.
     Undecryptable,
+}
+
+/// A table holding an integration's encrypted credentials.
+#[derive(Clone, Copy)]
+enum CredentialTable {
+    /// DNS provider accounts' credentials.
+    DnsProviders,
+    /// The GitHub App's private key and webhook secret.
+    GithubApp,
+    /// The Tailscale Services OAuth client secret.
+    TailnetServicesApi,
+    /// SSH repositories' private keys.
+    SshRepositories,
+    /// The telemetry collector's headers.
+    TelemetryExport,
+    /// The Cloudflare Tunnel's connector credentials.
+    CloudflareTunnel,
+}
+
+/// One encrypted value of a [`CredentialTable`].
+struct CredentialRow {
+    /// The ID its encryption binds, or empty when it binds none.
+    id: String,
+    /// The value's nonce.
+    nonce: Vec<u8>,
+    /// The encrypted value.
+    ciphertext: Vec<u8>,
+}
+
+impl CredentialTable {
+    /// Every table.
+    const ALL: [Self; 6] = [
+        Self::DnsProviders,
+        Self::GithubApp,
+        Self::TailnetServicesApi,
+        Self::SshRepositories,
+        Self::TelemetryExport,
+        Self::CloudflareTunnel,
+    ];
+
+    /// The table's name.
+    const fn name(self) -> &'static str {
+        match self {
+            Self::DnsProviders => "dns_providers",
+            Self::GithubApp => "github_app",
+            Self::TailnetServicesApi => "tailnet_services_api",
+            Self::SshRepositories => "ssh_repositories",
+            Self::TelemetryExport => "telemetry_export",
+            Self::CloudflareTunnel => "cloudflare_tunnel",
+        }
+    }
+
+    /// Where the value [`Self::rows_on`] returns for the row `id` is encrypted.
+    const fn sealed(self, id: &str) -> Sealed<'_> {
+        match self {
+            Self::DnsProviders => crate::dns::Credentials::sealed(id),
+            Self::GithubApp => crate::github::PRIVATE_KEY,
+            Self::TailnetServicesApi => crate::tailnet::SERVICES_SECRET,
+            Self::SshRepositories => crate::ssh_hosts::sealed(id),
+            Self::TelemetryExport => crate::telemetry_export::HEADERS,
+            Self::CloudflareTunnel => crate::tunnel::StoredTunnel::sealed(id),
+        }
+    }
+
+    /// One encrypted value from each row that has any, the private key for the
+    /// GitHub App; none when the database, such as an older backup, lacks the
+    /// table.
+    async fn rows_on(self, tx: &mut SqliteConnection) -> Result<Vec<CredentialRow>, StoreError> {
+        let name = self.name();
+        let exists = sqlx::query_scalar!(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+            name
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
+        if exists == 0 {
+            return Ok(Vec::new());
+        }
+        match self {
+            Self::DnsProviders => {
+                sqlx::query_as!(
+                    CredentialRow,
+                    "SELECT id,nonce,ciphertext FROM dns_providers"
+                )
+                .fetch_all(tx)
+                .await
+            }
+            Self::GithubApp => {
+                sqlx::query_as!(
+                    CredentialRow,
+                    r#"SELECT '' AS "id!: String",key_nonce AS nonce,key_ciphertext AS ciphertext FROM github_app"#
+                )
+                .fetch_all(tx)
+                .await
+            }
+            Self::TailnetServicesApi => {
+                sqlx::query_as!(
+                    CredentialRow,
+                    r#"SELECT '' AS "id!: String",nonce,ciphertext FROM tailnet_services_api"#
+                )
+                .fetch_all(tx)
+                .await
+            }
+            Self::SshRepositories => {
+                sqlx::query_as!(
+                    CredentialRow,
+                    "SELECT id,nonce,ciphertext FROM ssh_repositories"
+                )
+                .fetch_all(tx)
+                .await
+            }
+            Self::TelemetryExport => {
+                sqlx::query_as!(
+                    CredentialRow,
+                    r#"SELECT '' AS "id!: String",nonce AS "nonce!",ciphertext AS "ciphertext!" FROM telemetry_export WHERE nonce IS NOT NULL"#
+                )
+                .fetch_all(tx)
+                .await
+            }
+            Self::CloudflareTunnel => {
+                sqlx::query_as!(
+                    CredentialRow,
+                    r#"SELECT tunnel_id AS id,nonce AS "nonce!",ciphertext AS "ciphertext!" FROM cloudflare_tunnel WHERE nonce IS NOT NULL"#
+                )
+                .fetch_all(tx)
+                .await
+            }
+        }
+        .map_err(StoreError::database)
+    }
+
+    /// Discards every table's encrypted values, with the rows holding them
+    /// except the Cloudflare Tunnel's, which keeps its route mode. Returns
+    /// how many rows of each table held values, in the order of [`Self::ALL`].
+    async fn discard_on(tx: &mut SqliteConnection) -> Result<[u64; Self::ALL.len()], StoreError> {
+        let mut discarded = [0; Self::ALL.len()];
+        for (count, table) in discarded.iter_mut().zip(Self::ALL) {
+            let query = match table {
+                Self::DnsProviders => sqlx::query!("DELETE FROM dns_providers"),
+                Self::GithubApp => sqlx::query!("DELETE FROM github_app"),
+                Self::TailnetServicesApi => sqlx::query!("DELETE FROM tailnet_services_api"),
+                Self::SshRepositories => sqlx::query!("DELETE FROM ssh_repositories"),
+                Self::TelemetryExport => {
+                    sqlx::query!("DELETE FROM telemetry_export WHERE nonce IS NOT NULL")
+                }
+                Self::CloudflareTunnel => sqlx::query!(
+                    "UPDATE cloudflare_tunnel SET nonce=NULL,ciphertext=NULL WHERE nonce IS NOT NULL"
+                ),
+            };
+            *count = (query.execute(&mut *tx).await)
+                .map_err(StoreError::database)?
+                .rows_affected();
+        }
+        Ok(discarded)
+    }
 }
 
 impl Store {
@@ -260,226 +417,27 @@ impl Store {
             probed = Ciphertext::Undecryptable;
         }
         drop(rows);
-        for extra in [
-            Self::probe_dns_providers_on(tx, cipher).await?,
-            Self::probe_github_app_on(tx, cipher).await?,
-            Self::probe_tailnet_services_api_on(tx, cipher).await?,
-            Self::probe_ssh_hosts_on(tx, cipher).await?,
-            Self::probe_telemetry_export_on(tx, cipher).await?,
-            Self::probe_tunnel_on(tx, cipher).await?,
-        ] {
-            match extra {
-                Ciphertext::Decrypts => return Ok(Ciphertext::Decrypts),
-                Ciphertext::Undecryptable => probed = Ciphertext::Undecryptable,
-                Ciphertext::None => {}
+        for table in CredentialTable::ALL {
+            for row in table.rows_on(tx).await? {
+                let Some(cipher) = cipher else {
+                    return Ok(Ciphertext::Undecryptable);
+                };
+                let envelope = Envelope {
+                    nonce: row.nonce,
+                    ciphertext: row.ciphertext,
+                };
+                if table.sealed(&row.id).opens(cipher, &envelope) {
+                    return Ok(Ciphertext::Decrypts);
+                }
+                probed = Ciphertext::Undecryptable;
             }
-        }
-        Ok(probed)
-    }
-
-    /// Checks the connector when the backup contains a stored tunnel.
-    async fn probe_tunnel_on(
-        tx: &mut SqliteConnection,
-        cipher: Option<&SecretCipher>,
-    ) -> Result<Ciphertext, StoreError> {
-        let exists = sqlx::query_scalar!("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='cloudflare_tunnel')")
-            .fetch_one(&mut *tx).await.map_err(StoreError::database)?;
-        if exists == 0 {
-            return Ok(Ciphertext::None);
-        }
-        let Some(row) = sqlx::query!(r#"SELECT tunnel_id,nonce AS "nonce!",ciphertext AS "ciphertext!" FROM cloudflare_tunnel WHERE nonce IS NOT NULL"#)
-            .fetch_optional(&mut *tx).await.map_err(StoreError::database)? else {return Ok(Ciphertext::None)};
-        let envelope = Envelope {
-            nonce: row.nonce,
-            ciphertext: row.ciphertext,
-        };
-        let sealed = crate::tunnel::StoredTunnel::sealed(&row.tunnel_id);
-        if cipher.is_some_and(|cipher| sealed.opens(cipher, &envelope)) {
-            Ok(Ciphertext::Decrypts)
-        } else {
-            Ok(Ciphertext::Undecryptable)
-        }
-    }
-
-    /// Probes `tailnet_services_api` when the table exists, so pre-migration
-    /// backups and older snapshots that predate migration 0022 still verify
-    /// their key.
-    async fn probe_tailnet_services_api_on(
-        tx: &mut SqliteConnection,
-        cipher: Option<&SecretCipher>,
-    ) -> Result<Ciphertext, StoreError> {
-        let exists = sqlx::query_scalar!(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='tailnet_services_api')"
-        )
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(StoreError::database)?;
-        if exists == 0 {
-            return Ok(Ciphertext::None);
-        }
-        let Some(row) = sqlx::query!("SELECT nonce,ciphertext FROM tailnet_services_api")
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(StoreError::database)?
-        else {
-            return Ok(Ciphertext::None);
-        };
-        let Some(cipher) = cipher else {
-            return Ok(Ciphertext::Undecryptable);
-        };
-        let envelope = Envelope {
-            nonce: row.nonce,
-            ciphertext: row.ciphertext,
-        };
-        if crate::tailnet::SERVICES_SECRET.opens(cipher, &envelope) {
-            Ok(Ciphertext::Decrypts)
-        } else {
-            Ok(Ciphertext::Undecryptable)
-        }
-    }
-
-    /// Checks whether the key decrypts the saved collector's headers.
-    /// Returns `Ciphertext::None` if the table or encrypted headers are absent.
-    async fn probe_telemetry_export_on(
-        tx: &mut SqliteConnection,
-        cipher: Option<&SecretCipher>,
-    ) -> Result<Ciphertext, StoreError> {
-        let exists = sqlx::query_scalar!(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='telemetry_export')"
-        )
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(StoreError::database)?;
-        if exists == 0 {
-            return Ok(Ciphertext::None);
-        }
-        let Some(row) = sqlx::query!(
-            r#"SELECT nonce AS "nonce!",ciphertext AS "ciphertext!" FROM telemetry_export WHERE nonce IS NOT NULL"#
-        )
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(StoreError::database)?
-        else {
-            return Ok(Ciphertext::None);
-        };
-        let envelope = Envelope {
-            nonce: row.nonce,
-            ciphertext: row.ciphertext,
-        };
-        if cipher.is_some_and(|cipher| crate::telemetry_export::HEADERS.opens(cipher, &envelope)) {
-            Ok(Ciphertext::Decrypts)
-        } else {
-            Ok(Ciphertext::Undecryptable)
-        }
-    }
-
-    /// Probes a saved SSH repository's key when the table exists, so backups that
-    /// predate migration 0037 still verify their key.
-    async fn probe_ssh_hosts_on(
-        tx: &mut SqliteConnection,
-        cipher: Option<&SecretCipher>,
-    ) -> Result<Ciphertext, StoreError> {
-        let exists = sqlx::query_scalar!(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='ssh_repositories')"
-        )
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(StoreError::database)?;
-        if exists == 0 {
-            return Ok(Ciphertext::None);
-        }
-        let mut rows =
-            sqlx::query!("SELECT id,nonce,ciphertext FROM ssh_repositories").fetch(&mut *tx);
-        let mut probed = Ciphertext::None;
-        while let Some(row) = rows.try_next().await.map_err(StoreError::database)? {
-            let Some(cipher) = cipher else {
-                return Ok(Ciphertext::Undecryptable);
-            };
-            let envelope = Envelope {
-                nonce: row.nonce,
-                ciphertext: row.ciphertext,
-            };
-            if Store::ssh_host_opens(cipher, &row.id, &envelope) {
-                return Ok(Ciphertext::Decrypts);
-            }
-            probed = Ciphertext::Undecryptable;
-        }
-        Ok(probed)
-    }
-
-    /// Probes `github_app` when the table exists, so pre-migration backups
-    /// and older snapshots that predate migration 0016 still verify their key.
-    async fn probe_github_app_on(
-        tx: &mut SqliteConnection,
-        cipher: Option<&SecretCipher>,
-    ) -> Result<Ciphertext, StoreError> {
-        let exists = sqlx::query_scalar!(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='github_app')"
-        )
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(StoreError::database)?;
-        if exists == 0 {
-            return Ok(Ciphertext::None);
-        }
-        let Some(row) = sqlx::query!("SELECT key_nonce,key_ciphertext FROM github_app")
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(StoreError::database)?
-        else {
-            return Ok(Ciphertext::None);
-        };
-        let Some(cipher) = cipher else {
-            return Ok(Ciphertext::Undecryptable);
-        };
-        let envelope = Envelope {
-            nonce: row.key_nonce,
-            ciphertext: row.key_ciphertext,
-        };
-        if crate::github::PRIVATE_KEY.opens(cipher, &envelope) {
-            Ok(Ciphertext::Decrypts)
-        } else {
-            Ok(Ciphertext::Undecryptable)
-        }
-    }
-
-    /// Probes `dns_providers` when the table exists, so pre-migration backups
-    /// and older snapshots that predate migration 0014 still verify their key.
-    async fn probe_dns_providers_on(
-        tx: &mut SqliteConnection,
-        cipher: Option<&SecretCipher>,
-    ) -> Result<Ciphertext, StoreError> {
-        let exists = sqlx::query_scalar!(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='dns_providers')"
-        )
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(StoreError::database)?;
-        if exists == 0 {
-            return Ok(Ciphertext::None);
-        }
-        let mut rows =
-            sqlx::query!("SELECT id,nonce,ciphertext FROM dns_providers").fetch(&mut *tx);
-        let mut probed = Ciphertext::None;
-        while let Some(row) = rows.try_next().await.map_err(StoreError::database)? {
-            let Some(cipher) = cipher else {
-                return Ok(Ciphertext::Undecryptable);
-            };
-            let envelope = Envelope {
-                nonce: row.nonce,
-                ciphertext: row.ciphertext,
-            };
-            if crate::dns::Credentials::sealed(&row.id).opens(cipher, &envelope) {
-                return Ok(Ciphertext::Decrypts);
-            }
-            probed = Ciphertext::Undecryptable;
         }
         Ok(probed)
     }
 
     /// Recovers from a lost master key: discards stored secrets, notification
-    /// destinations (cancelling pending deliveries), stored DNS providers and
-    /// the GitHub App, moving the old key aside. Needs `system:operate` and a
+    /// destinations (cancelling pending deliveries) and every integration's
+    /// credentials, moving the old key aside. Needs `system:operate` and a
     /// recent passkey sign-in ([`crate::Actor::require_fresh`]).
     ///
     /// # Errors
@@ -586,53 +544,26 @@ impl Store {
         .await
         .map_err(StoreError::database)?;
         let destinations = Self::discard_destinations(&mut tx, now).await?;
-        let dns_providers = sqlx::query!("DELETE FROM dns_providers")
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::database)?
-            .rows_affected();
-        let github_apps = sqlx::query!("DELETE FROM github_app")
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::database)?
-            .rows_affected();
-        let tailnet_services_api = sqlx::query!("DELETE FROM tailnet_services_api")
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::database)?
-            .rows_affected();
-        let telemetry_export = sqlx::query!("DELETE FROM telemetry_export WHERE nonce IS NOT NULL")
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::database)?
-            .rows_affected();
-        let ssh_hosts = sqlx::query!("DELETE FROM ssh_repositories")
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::database)?
-            .rows_affected();
+        let [
+            dns_providers,
+            github_apps,
+            tailnet_services_api,
+            ssh_repositories,
+            telemetry_export,
+            tunnels,
+        ] = CredentialTable::discard_on(&mut tx).await?;
         sqlx::query!("DELETE FROM ssh_hosts")
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
-        let disconnected_tunnel = sqlx::query!(
-            "UPDATE cloudflare_tunnel SET nonce=NULL,ciphertext=NULL WHERE nonce IS NOT NULL"
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(StoreError::database)?
-        .rows_affected()
-            > 0;
         sqlx::query!("DELETE FROM secret_key_verification")
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
         let discarded = usage.versions + stored.versions;
         let counts = format!(
-            "{discarded} values across {} environments and {} applications, {destinations} notification destinations, {dns_providers} DNS provider accounts, {github_apps} GitHub Apps, {tailnet_services_api} Tailscale Services credentials, {ssh_hosts} SSH repositories, {telemetry_export} telemetry collectors, and {} Cloudflare Tunnel credentials",
-            usage.environments,
-            stored.applications,
-            u8::from(disconnected_tunnel)
+            "{discarded} values across {} environments and {} applications, {destinations} notification destinations, {dns_providers} DNS provider accounts, {github_apps} GitHub Apps, {tailnet_services_api} Tailscale Services credentials, {ssh_repositories} SSH repositories, {telemetry_export} telemetry collectors, and {tunnels} Cloudflare Tunnel credentials",
+            usage.environments, stored.applications
         );
         let message = format!("Recovered the secret master key; discarded {counts}");
         let recovered = crate::SecurityEvent::SecretKeyRecovered;
@@ -651,13 +582,14 @@ impl Store {
             affected_secrets: usage.secrets + stored.secrets,
             discarded_versions: discarded,
             deleted_destinations: destinations,
-            deleted_ssh_repositories: i64::try_from(ssh_hosts).map_err(StoreError::corrupt)?,
+            deleted_ssh_repositories: i64::try_from(ssh_repositories)
+                .map_err(StoreError::corrupt)?,
             deleted_dns_providers: i64::try_from(dns_providers).map_err(StoreError::corrupt)?,
             deleted_telemetry_collectors: i64::try_from(telemetry_export)
                 .map_err(StoreError::corrupt)?,
             disconnected_github_app: github_apps > 0,
             disconnected_tailnet_services: tailnet_services_api > 0,
-            disconnected_tunnel,
+            disconnected_tunnel: tunnels > 0,
         })
     }
 }
