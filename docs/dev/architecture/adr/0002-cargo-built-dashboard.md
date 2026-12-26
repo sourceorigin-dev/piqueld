@@ -90,8 +90,9 @@ The build script then reads the module path from Cargo's
   `NestedCargo` with its environment scrubbing, once the health probe's musl
   build, which shares it, moves too;
 - the `target-ui` and `target-probe` directories;
-- the manual `rerun-if-changed` tracking, because Cargo tracks the dependency
-  itself.
+- the manual `rerun-if-changed` tracking of the Rust sources, because Cargo
+  tracks the dependency itself. The build script still tracks the files it reads:
+  `index.html`, the stylesheets and the assets.
 
 When doing this, check how the stabilised feature selects the profile for
 artifact dependencies. The size settings in `[profile.dashboard]` may need to

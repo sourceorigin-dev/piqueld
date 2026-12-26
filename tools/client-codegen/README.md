@@ -47,8 +47,9 @@ existing validation behavior. The copy also drops the readiness endpoint's 403
 response, since Progenitor cannot type it beside the readiness 503 body, and two
 operations. The exec WebSocket's generated methods would need an upgraded
 connection that WASM builds lack, so `piqueld_client::exec` implements it by
-hand for native targets. The MCP endpoint speaks its own protocol, which MCP
-clients implement.
+hand: over a connection reqwest upgrades in native builds, and over the
+browser's `WebSocket` in WASM ones. The MCP endpoint speaks its own protocol,
+which MCP clients implement.
 
 Progenitor currently accepts one request media type per operation. The generator
 selects `application/json`; the public client implements the apply and plan TOML
