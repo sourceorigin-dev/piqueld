@@ -141,6 +141,35 @@ impl Store {
         });
     }
 
+    /// Stores `value` under `key` or, with `None`, removes what is stored
+    /// there.
+    async fn store_setting_on(
+        tx: &mut sqlx::SqliteConnection,
+        key: &str,
+        value: Option<&Value>,
+    ) -> Result<(), StoreError> {
+        match value {
+            Some(value) => {
+                let json = value.to_string();
+                sqlx::query!(
+                    "INSERT INTO daemon_settings(key,value_json) VALUES(?1,?2)
+                    ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json",
+                    key,
+                    json
+                )
+                .execute(tx)
+                .await
+            }
+            None => {
+                sqlx::query!("DELETE FROM daemon_settings WHERE key=?1", key)
+                    .execute(tx)
+                    .await
+            }
+        }
+        .map(drop)
+        .map_err(StoreError::database)
+    }
+
     /// Moves the values stored under renamed settings' former keys to their
     /// keys now (see [`SettingLayers::upgrade_renamed`]). Call it once, at
     /// startup, after [`Self::configure_settings`].
@@ -156,21 +185,10 @@ impl Store {
         let mut tx = self.begin_immediate().await?;
         for former in moved {
             let spec = SettingSpec::find(former)?;
-            if let Some(json) = layers.stored.get(spec.key).map(Value::to_string) {
-                sqlx::query!(
-                    "INSERT INTO daemon_settings(key,value_json) VALUES(?1,?2)
-                    ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json",
-                    spec.key,
-                    json
-                )
-                .execute(&mut *tx)
-                .await
-                .map_err(StoreError::database)?;
+            if let Some(value) = layers.stored.get(spec.key) {
+                Self::store_setting_on(&mut tx, spec.key, Some(value)).await?;
             }
-            sqlx::query!("DELETE FROM daemon_settings WHERE key=?1", former)
-                .execute(&mut *tx)
-                .await
-                .map_err(StoreError::database)?;
+            Self::store_setting_on(&mut tx, former, None).await?;
             tracing::info!(
                 former,
                 key = spec.key,
@@ -244,23 +262,10 @@ impl Store {
             let name = serde_json::from_value(name).map_err(StoreError::corrupt)?;
             Self::check_apps_routes_on(&mut tx, &name).await?;
         }
+        Self::store_setting_on(&mut tx, spec.key, value.as_ref()).await?;
         let change = if let Some(value) = &value {
-            let json = value.to_string();
-            sqlx::query!(
-                "INSERT INTO daemon_settings(key,value_json) VALUES(?1,?2)
-                ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json",
-                spec.key,
-                json
-            )
-            .execute(&mut *tx)
-            .await
-            .map_err(StoreError::database)?;
             format!("setting {} changed from {before} to {value}", spec.key)
         } else {
-            sqlx::query!("DELETE FROM daemon_settings WHERE key=?1", spec.key)
-                .execute(&mut *tx)
-                .await
-                .map_err(StoreError::database)?;
             format!(
                 "setting {} reset from {before} to its default {}",
                 spec.key,

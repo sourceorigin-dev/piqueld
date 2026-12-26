@@ -773,18 +773,7 @@ impl Store {
         if skip {
             return Ok(false);
         }
-        let now = now_ms();
-        sqlx::query!(
-            "INSERT INTO events(scope,kind,message,resource,created_at_ms)
-            VALUES('daemon',?1,?2,?3,?4)",
-            kind,
-            message,
-            resource,
-            now,
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(StoreError::database)?;
+        Self::daemon_event_on(&mut tx, kind, message, resource).await?;
         tx.commit().await.map_err(StoreError::database)?;
         Ok(true)
     }
@@ -1041,6 +1030,12 @@ impl EventRow {
     /// Converts raw columns into an `Event`, reporting out-of-range values or
     /// unknown scopes as corruption.
     fn into_event(self) -> Result<Event, StoreError> {
+        let count = |stored: Option<i64>| {
+            stored
+                .map(u64::try_from)
+                .transpose()
+                .map_err(StoreError::corrupt)
+        };
         Ok(Event {
             id: self.id,
             application_id: self
@@ -1054,16 +1049,8 @@ impl EventRow {
                 .transpose()
                 .map_err(StoreError::corrupt)?,
             operation_id: self.operation_id,
-            generation: self
-                .generation
-                .map(u64::try_from)
-                .transpose()
-                .map_err(StoreError::corrupt)?,
-            attempt: self
-                .attempt
-                .map(u64::try_from)
-                .transpose()
-                .map_err(StoreError::corrupt)?,
+            generation: count(self.generation)?,
+            attempt: count(self.attempt)?,
             kind: self.kind,
             message: self.message,
             error_code: self.error_code,
@@ -1072,21 +1059,9 @@ impl EventRow {
             created_at_ms: self.created_at_ms,
             scope: decode_name(&self.scope)?,
             action_id: self.action_id,
-            retry: self
-                .retry
-                .map(u64::try_from)
-                .transpose()
-                .map_err(StoreError::corrupt)?,
-            retry_delay_ms: self
-                .retry_delay_ms
-                .map(u64::try_from)
-                .transpose()
-                .map_err(StoreError::corrupt)?,
-            duration_ms: self
-                .duration_ms
-                .map(u64::try_from)
-                .transpose()
-                .map_err(StoreError::corrupt)?,
+            retry: count(self.retry)?,
+            retry_delay_ms: count(self.retry_delay_ms)?,
+            duration_ms: count(self.duration_ms)?,
             request_id: self.request_id,
             actor: Self::actor(
                 self.actor_user_id,
