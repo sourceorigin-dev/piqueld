@@ -64,7 +64,7 @@ in
     virtualisation.docker.daemon.settings.tls = false;
     virtualisation.docker.listenOptions = [
       "/run/docker.sock"
-      "tcp://127.0.0.1:${toString cfg.port}"
+      "127.0.0.1:${toString cfg.port}"
     ];
     networking.firewall.interfaces.${cfg.interface} = {
       allowedTCPPorts = [ gossipPort ];
