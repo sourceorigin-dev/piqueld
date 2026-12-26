@@ -40,7 +40,7 @@ causes! {
         Uuid(uuid::Error),
         Json(serde_json::Error),
         Int(std::num::TryFromIntError),
-        Utf8(std::string::FromUtf8Error),
+        Utf8(std::str::Utf8Error),
         Serde(serde::de::value::Error),
         EnvironmentIdError(piqueld_core::EnvironmentIdError),
         ApplicationIdError(piqueld_core::ApplicationIdError),

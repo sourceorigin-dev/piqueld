@@ -84,9 +84,7 @@ impl Store {
             nonce: row.nonce,
             ciphertext: row.ciphertext,
         };
-        let private = sealed(id).open(self, &envelope)?;
-        let private =
-            Zeroizing::new(String::from_utf8(private.to_vec()).map_err(StoreError::corrupt)?);
+        let private = sealed(id).open_text(self, &envelope)?;
         let keys = row
             .host_keys
             .map(|text| repo.host().host_keys(&text))

@@ -99,13 +99,13 @@ impl<R, C> Replacement<R, C> {
     }
 }
 
-/// Where an integration's credentials are encrypted: their owner and field.
+/// Where a stored credential is encrypted: its owner and field.
 /// The encryption context binds both, so a ciphertext can't move to another
 /// row or field.
 pub(crate) struct Sealed<'a> {
-    /// The integration row they belong to.
+    /// The row it belongs to.
     pub(crate) owner: SecretOwner<'a>,
-    /// The field they are encrypted as.
+    /// The field it is encrypted as.
     pub(crate) field: &'static str,
 }
 
@@ -141,6 +141,21 @@ impl Sealed<'_> {
         envelope: &Envelope,
     ) -> Result<Zeroizing<Vec<u8>>, StoreError> {
         store.decrypt(self.owner, self.field, 1, envelope)
+    }
+
+    /// Decrypts `envelope`, which holds text.
+    ///
+    /// # Errors
+    /// Returns the errors of [`Self::open`], or [`StoreError::CorruptSource`]
+    /// when the plaintext isn't UTF-8.
+    pub(crate) fn open_text(
+        &self,
+        store: &Store,
+        envelope: &Envelope,
+    ) -> Result<Zeroizing<String>, StoreError> {
+        let bytes = self.open(store, envelope)?;
+        let text = std::str::from_utf8(&bytes).map_err(StoreError::corrupt)?;
+        Ok(Zeroizing::new(text.to_owned()))
     }
 }
 
