@@ -3,8 +3,8 @@
 use super::{ApplicationError, ApplicationService, Author};
 use crate::auth::{Auth, AuthError, RotatedSetupLink};
 use piqueld_core::api::{
-    BackendState, DashboardAddress, PublicTraffic, SettingSource, SetupMove, SetupRouteSwitch,
-    SetupRoutes, SetupStatus,
+    DashboardAddress, PublicTraffic, SettingSource, SetupMove, SetupRouteSwitch, SetupRoutes,
+    SetupStatus,
 };
 use piqueld_core::auth::SetupLinkAccess;
 use piqueld_core::manifest::Hostname;
@@ -113,12 +113,7 @@ impl ApplicationService {
     /// dashboard hostname or, while the configuration file turns the node off,
     /// the reverse proxy startup requires serves the dashboard's address.
     async fn serves_chosen_address(&self) -> Result<bool, ApplicationError> {
-        let tailnet = self.tailnet_status();
-        if tailnet.enabled
-            && tailnet.healthy
-            && tailnet.state == BackendState::Running
-            && tailnet.url.as_deref() == Some(self.public_url.as_str())
-        {
+        if self.tailnet_status().serving_url() == Some(self.public_url.as_str()) {
             return Ok(true);
         }
         let dashboard = self
@@ -264,14 +259,12 @@ impl ApplicationService {
     /// The running tailnet node's HTTPS origin.
     fn tailnet_origin(&self) -> Result<String, ApplicationError> {
         let tailnet = self.tailnet_status();
-        let Some(url) = tailnet.url.filter(|_| {
-            tailnet.enabled && tailnet.healthy && tailnet.state == BackendState::Running
-        }) else {
+        let Some(url) = tailnet.serving_url() else {
             return Err(ApplicationError::SetupAddressNotReady(
                 "the tailnet node must be running with HTTPS before using its address",
             ));
         };
-        Ok(piqueld_config::AuthConfig::canonical_origin(&url).map_err(AuthError::from)?)
+        Ok(piqueld_config::AuthConfig::canonical_origin(url).map_err(AuthError::from)?)
     }
 
     /// Stages the rotated `setup-link` file for the dashboard at `url` before
