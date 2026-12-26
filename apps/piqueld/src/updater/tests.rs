@@ -1,6 +1,6 @@
 use super::*;
 use crate::backup::Manifest;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 
 /// A layout in a temporary directory.
 fn layout(root: &Path) -> Layout {
@@ -122,12 +122,6 @@ daemon-reload) ;;
     ;;
 *) exit 1 ;;
 esac"#;
-/// The script of [`Host`]'s `setpriv`. It runs the command as the current
-/// user, and fails unless the arguments name the data directory's owner.
-const SETPRIV: &str = r#"cd "$(dirname "$0")" || exit 1
-[ "$1 $2 $3 $4" = "$(stat -c '--reuid=%u --regid=%g --init-groups --' data)" ] || exit 1
-shift 4
-exec "$@""#;
 /// The name of a backup dated later than any run, as one that a build takes
 /// when it updates the database.
 const MIGRATION_BACKUP: &str = "pre-1-99999999999999";
@@ -149,7 +143,9 @@ impl Host {
         }
         fs::write(root.path().join("calls.log"), "").expect("the log is created");
         Self::write_script(&layout.systemctl, SYSTEMCTL);
-        Self::write_script(&layout.setpriv, SETPRIV);
+        let owner =
+            fs::metadata(root.path().join("data")).expect("the data directory has an owner");
+        Self::write_script(&layout.setpriv, &Self::setpriv(owner.uid(), owner.gid()));
         for version in ["0.1.0", "0.2.0"] {
             Self::write_build(&layout.build(version), version, ":", "exit 1");
         }
@@ -188,6 +184,17 @@ impl Host {
         tokio::spawn(async move { axum::serve(listener, daemon).await });
         let updater = updater(layout, root.path());
         Self { root, updater }
+    }
+
+    /// The script of a `setpriv` that runs the command as the current user,
+    /// and fails unless the arguments name the user `uid` and the group `gid`.
+    fn setpriv(uid: u32, gid: u32) -> String {
+        format!(
+            r#"cd "$(dirname "$0")" || exit 1
+[ "$1 $2 $3 $4" = "--reuid={uid} --regid={gid} --init-groups --" ] || exit 1
+shift 4
+exec "$@""#
+        )
     }
 
     /// Writes an executable shell script to `path`.
