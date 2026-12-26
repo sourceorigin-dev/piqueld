@@ -82,6 +82,7 @@ pub use variables::{
     SystemVariable, Template, TemplateError, Typed, VariableValue,
 };
 
+use crate::json::contract_json;
 use crate::{ApplicationId, ApplicationName, Sha256Digest};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -308,10 +309,6 @@ impl NormalizedApplication {
 ///
 /// Panics only if the specification cannot be serialized, which indicates a
 /// bug in the manifest types.
-#[expect(
-    clippy::expect_used,
-    reason = "Validated specs with string-keyed maps always serialize to JSON."
-)]
 fn hash_spec(spec: &impl Serialize, files: &RepositoryFiles) -> String {
     #[derive(Serialize)]
     struct HashEnvelope<'a, S> {
@@ -320,13 +317,12 @@ fn hash_spec(spec: &impl Serialize, files: &RepositoryFiles) -> String {
         #[serde(skip_serializing_if = "RepositoryFiles::is_empty")]
         files: &'a RepositoryFiles,
     }
-    let bytes = serde_json::to_vec(&HashEnvelope {
+    let json = contract_json(&HashEnvelope {
         hash_version: SPEC_HASH_VERSION,
         spec,
         files,
-    })
-    .expect("manifest fields and string-keyed maps are JSON-compatible");
-    Sha256Digest::of(bytes).into()
+    });
+    Sha256Digest::of(json).into()
 }
 
 /// Deserialization re-runs full manifest validation and normalization, so
