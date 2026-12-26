@@ -8,7 +8,7 @@ use leptos::prelude::*;
 use piqueld_client::{
     Client,
     access::{GlobalPermission, Permission},
-    system::{AcmeAccount, AcmeSettings, SettingSource},
+    system::{AcmeAccount, SettingSource},
 };
 
 /// The ACME account's directory and email, where each comes from, and how
@@ -90,12 +90,11 @@ impl Card {
             return;
         };
         let directory = self.directory.get_untracked().trim().to_owned();
-        let settings = AcmeSettings {
-            directory: (directory != account.directory
-                || account.directory_source != SettingSource::Default)
-                .then_some(directory),
-            email: Some(self.email.get_untracked().trim().to_owned()),
-        };
+        let mut settings = account.settings();
+        if directory != account.directory {
+            settings.directory = Some(directory);
+        }
+        settings.email = Some(self.email.get_untracked().trim().to_owned());
         self.outcome.run(
             async move { Client::browser().set_acme_account(&settings).await },
             move |saved| {

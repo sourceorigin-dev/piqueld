@@ -8,8 +8,8 @@ use piqueld_client::{
     Client,
     access::{GlobalPermission, Permission},
     system::{
-        DnsProviderAccount, DnsProviderKind, DnsProviderName, DnsProviderStatus, FileDnsProvider,
-        OvhEndpoint,
+        DnsProviderAccount, DnsProviderKind, DnsProviderName, DnsProviderRequest,
+        DnsProviderStatus, FileDnsProvider, OvhEndpoint,
     },
 };
 
@@ -119,23 +119,13 @@ impl Card {
     }
 
     /// Sends the dialog's account, closing it once the daemon saved it. An
-    /// invalid name is refused before sending.
+    /// invalid or taken name is refused before sending.
     fn save(self) {
-        let (name, request) = match self.form.draft().request() {
+        let taken = |name: &_| self.names.with_untracked(|names| names.contains(name));
+        let (name, request) = match self.form.request(taken) {
             Ok(request) => request,
-            Err(error) => {
-                self.dialog.outcome.refuse(error.to_string());
-                return;
-            }
+            Err(reason) => return self.dialog.outcome.refuse(reason),
         };
-        if !self.form.existing.get_untracked()
-            && self.names.with_untracked(|names| names.contains(&name))
-        {
-            self.dialog.outcome.refuse(format!(
-                "An account named {name} already exists; edit it instead."
-            ));
-            return;
-        }
         let context = dashboard_context();
         self.dialog.submit(
             async move {
@@ -384,6 +374,23 @@ draft_form! {
 }
 
 impl DnsProviderForm {
+    /// The account's name and the request saving it, or why it can't be
+    /// saved: its name isn't valid, or a new account's is one that `taken`
+    /// says another account has.
+    pub(super) fn request(
+        self,
+        taken: impl FnOnce(&DnsProviderName) -> bool,
+    ) -> Result<(DnsProviderName, DnsProviderRequest), String> {
+        let draft = self.draft();
+        let (name, request) = draft.request().map_err(|error| error.to_string())?;
+        if !draft.existing && taken(&name) {
+            return Err(format!(
+                "An account named {name} already exists; edit it instead."
+            ));
+        }
+        Ok((name, request))
+    }
+
     /// The link to the provider's page creating credentials, following the
     /// provider, region and records choice.
     fn link(self, tunnel: RwSignal<bool>) -> impl IntoView {
