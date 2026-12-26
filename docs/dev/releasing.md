@@ -57,7 +57,7 @@ systemd unit and license.
 
 Before running `just dist` on Debian or Ubuntu, install `musl-tools`
 and make the kernel headers available to `musl-gcc`. Follow
-[the musl setup](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/actions/musl/action.yml)
+[the musl setup](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/actions/dist/action.yml)
 for the include paths AWS-LC needs.
 
 A stable tag starts [the release workflow](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/workflows/release.yml).
