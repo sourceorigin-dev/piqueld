@@ -199,15 +199,6 @@ impl Resolved {
     /// `tools/list` shows only those.
     pub(super) fn offered_to(&self, grants: &Grants) -> bool {
         match (self.access, self.tool) {
-            (
-                Access::Authenticated,
-                McpTool::GetAddresses
-                | McpTool::GetTailscale
-                | McpTool::GetGithub
-                | McpTool::CheckGithubApp,
-            ) => grants
-                .require_global_or_read(GlobalPermission::SettingsManage)
-                .is_ok(),
             (Access::Authenticated, McpTool::ListEvents | McpTool::GetDiagnostic) => {
                 history(grants).is_ok()
             }
@@ -224,6 +215,9 @@ impl Resolved {
                         .is_some_and(|preview| !grants.app_scope(preview).is_empty())
             }
             (Access::Granted(permission), _) => grants.require(permission).is_ok(),
+            (Access::GrantedOrRead(permission), _) => {
+                grants.require_global_or_read(permission).is_ok()
+            }
         }
     }
 

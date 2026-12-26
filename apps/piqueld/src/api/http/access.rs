@@ -1,8 +1,9 @@
 //! Per-route access requirements and their enforcement.
 //!
-//! Every API route is registered through `public!`, `authenticated!`, or
-//! `granted!`, which record the requirement on its `OpenAPI` operation as
-//! `x-piqueld-access`. Building the router fails for any operation without one.
+//! Every API route is registered through `public!`, `setup!`,
+//! `authenticated!`, `granted!` or `granted_or_read!`, which record the
+//! requirement on its `OpenAPI` operation as `x-piqueld-access`. Building the
+//! router fails for any operation without one.
 //! [`enforce`] checks every API request against that table after authentication.
 //!
 //! Application permissions are checked on the application a route names, or
@@ -107,16 +108,25 @@ pub(super) enum Access {
     Authenticated,
     /// Callers holding this permission.
     Granted(Permission),
+    /// Callers holding this permission or `system:read`.
+    GrantedOrRead(GlobalPermission),
 }
 
 impl Access {
-    /// Wire value of the `x-piqueld-access` extension.
-    fn as_str(self) -> &'static str {
+    /// What follows the permission in [`Self::GrantedOrRead`]'s wire value.
+    const OR_READ: &str = "|system:read";
+
+    /// Wire value of the `x-piqueld-access` extension, such as `setup`,
+    /// `apps:read` or `settings:manage|system:read`.
+    fn wire(self) -> String {
         match self {
-            Self::Public => "public",
-            Self::Setup => "setup",
-            Self::Authenticated => "authenticated",
-            Self::Granted(permission) => permission.as_str(),
+            Self::Public => "public".to_owned(),
+            Self::Setup => "setup".to_owned(),
+            Self::Authenticated => "authenticated".to_owned(),
+            Self::Granted(permission) => permission.as_str().to_owned(),
+            Self::GrantedOrRead(permission) => {
+                format!("{}{}", permission.as_str(), Self::OR_READ)
+            }
         }
     }
 
@@ -126,7 +136,10 @@ impl Access {
             "public" => Some(Self::Public),
             "setup" => Some(Self::Setup),
             "authenticated" => Some(Self::Authenticated),
-            permission => Permission::parse(permission).map(Self::Granted),
+            granted => match granted.strip_suffix(Self::OR_READ) {
+                Some(permission) => GlobalPermission::parse(permission).map(Self::GrantedOrRead),
+                None => Permission::parse(granted).map(Self::Granted),
+            },
         }
     }
 
@@ -141,7 +154,7 @@ impl Access {
                 operation
                     .extensions
                     .get_or_insert_default()
-                    .insert(EXTENSION.into(), self.as_str().into());
+                    .insert(EXTENSION.into(), self.wire().into());
                 if self == Self::Public {
                     operation.security = Some(Vec::new());
                 }
@@ -188,6 +201,17 @@ macro_rules! granted {
     (@permission Global $permission:ident) => { piqueld_core::access::GlobalPermission::$permission };
 }
 
+/// Registers routes requiring a global permission or `system:read`, e.g.
+/// `granted_or_read!(SettingsManage => dns::providers)`.
+macro_rules! granted_or_read {
+    ($permission:ident => $($handler:path),+ $(,)?) => {
+        $crate::api::http::access::Access::GrantedOrRead(
+            piqueld_core::access::GlobalPermission::$permission,
+        )
+        .declare(utoipa_axum::routes!($($handler),+))
+    };
+}
+
 /// The requirement of every documented operation, by path template and method.
 pub(super) struct RouteAccess(HashMap<(String, Method), Access>);
 
@@ -195,9 +219,8 @@ impl RouteAccess {
     /// Indexes the requirement of every documented operation.
     ///
     /// # Panics
-    /// Panics when an operation was registered without `public!`,
-    /// `authenticated!`, or `granted!`, or names an unknown permission, so
-    /// an undeclared route can never be served.
+    /// Panics when an operation was registered without one of this module's
+    /// macros, or names an unknown permission.
     #[expect(
         clippy::panic,
         reason = "A route without a declared requirement must never be served, so the router refuses to build."
@@ -213,7 +236,7 @@ impl RouteAccess {
                     .and_then(|value| value.as_str())
                     .and_then(Access::parse)
                     .unwrap_or_else(|| {
-                        panic!("{method} {path} must be registered with public!, authenticated!, or granted!")
+                        panic!("{method} {path} must be registered with one of the access macros, such as granted!")
                     });
                 routes.insert((path.clone(), method), access);
             }
@@ -306,8 +329,14 @@ impl ApiState {
         let Some(identity) = identity else {
             return Some(ApiError::from(AuthError::Unauthorized).into_response());
         };
-        let Access::Granted(permission) = access else {
-            return None;
+        let permission = match access {
+            Access::Granted(permission) => permission,
+            Access::GrantedOrRead(permission) => {
+                return (identity.grants.require_global_or_read(permission))
+                    .err()
+                    .map(|denied| ApiError::from(denied).into_response());
+            }
+            Access::Public | Access::Setup | Access::Authenticated => return None,
         };
         let owner = match owner {
             Some((owner, id)) => match owner.owner(self, &id).await {

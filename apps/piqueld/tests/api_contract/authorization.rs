@@ -531,24 +531,48 @@ async fn notification_destinations_need_their_permissions_and_hide_urls() {
     assert_eq!(f.router.status(&manager, "DELETE", uri).await, 404);
 }
 
-/// Stored DNS providers are listed with `settings:manage`, which changes
-/// them, or `system:read`.
+/// What a global permission manages is read with that permission alone or
+/// with `system:read` alone. Another caller is refused, naming `system:read`.
 #[tokio::test]
-async fn dns_providers_are_listed_by_their_managers_and_readers() {
+async fn managers_and_system_readers_read_what_a_permission_manages() {
     let f = GrantFixture::new().await;
     let database = database(&f.temp);
     let manager = seed_account(&database, "manager", &[("settings:manage", None)]).await;
     let reader = seed_account(&database, "reader", &[("system:read", None)]).await;
     let notifier = seed_account(&database, "notifier", &[("notifications:manage", None)]).await;
-    for path in [
-        "/api/v1/system/addresses",
-        "/api/v1/system/tunnel",
-        "/api/v1/system/dns/providers",
-        "/api/v1/system/tailnet-services",
-        "/api/v1/github",
+    for (holder, other, paths) in [
+        (
+            &manager,
+            &notifier,
+            &[
+                "/api/v1/system/settings",
+                "/api/v1/system/tunnel",
+                "/api/v1/system/dns/providers",
+                "/api/v1/system/addresses",
+                "/api/v1/system/public-dns",
+                "/api/v1/system/acme",
+                "/api/v1/system/tailscale",
+                "/api/v1/system/tailnet",
+                "/api/v1/system/tailnet-services",
+                "/api/v1/system/ssh-repositories",
+                "/api/v1/system/telemetry/export",
+                "/api/v1/system/build-machine",
+                "/api/v1/github",
+                "/api/v1/github/check",
+            ] as &[&str],
+        ),
+        (&notifier, &manager, &["/api/v1/notifications/destinations"]),
     ] {
-        for (token, status) in [(&manager, 200), (&reader, 200), (&notifier, 403)] {
-            assert_eq!(f.router.status(token, "GET", path).await, status, "{path}");
+        for path in paths {
+            for token in [holder, &reader] {
+                let status = f.router.status(token, "GET", path).await;
+                let unmet = [401, 403].contains(&status);
+                assert!(!unmet, "{path} answered {status}");
+            }
+            let (status, body) = (f.router.call(other, "GET", path, serde_json::Value::Null)).await;
+            assert_eq!(status, 403, "{path}: {body}");
+            assert_eq!(body["code"], "permission_denied", "{path}");
+            assert_eq!(body["details"]["permission"], "system:read", "{path}");
         }
     }
 }

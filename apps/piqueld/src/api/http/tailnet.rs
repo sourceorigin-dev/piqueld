@@ -23,9 +23,6 @@ pub(super) async fn overview(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,
 ) -> Result<impl IntoResponse, ApiError> {
-    identity
-        .grants
-        .require_global_or_read(GlobalPermission::SettingsManage)?;
     let overview = state.tailscale_overview().await?;
     Ok(ok(identity.redact_tailscale(overview)))
 }
@@ -89,9 +86,6 @@ pub(super) async fn status(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,
 ) -> Result<impl IntoResponse, ApiError> {
-    identity
-        .grants
-        .require_global_or_read(GlobalPermission::SettingsManage)?;
     let mut status = state.tailnet_status();
     identity.redact_tailnet(&mut status);
     Ok(ok(status))
@@ -142,9 +136,6 @@ pub(super) async fn services_status(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,
 ) -> Result<impl IntoResponse, ApiError> {
-    identity
-        .grants
-        .require_global_or_read(GlobalPermission::SettingsManage)?;
     let mut integration = state.tailnet_services_integration().await?;
     if !identity.grants.has_global(GlobalPermission::SettingsManage) {
         integration.login_url = None;

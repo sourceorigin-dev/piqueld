@@ -4,22 +4,13 @@ use super::{
 };
 use crate::{api::ApplicationError, auth::Identity};
 use axum::{Extension, extract::State, response::IntoResponse};
-use piqueld_core::{
-    access::GlobalPermission,
-    api::{DnsProviderName, Envelope, TunnelAccounts, TunnelChange, TunnelState},
-};
+use piqueld_core::api::{DnsProviderName, Envelope, TunnelAccounts, TunnelChange, TunnelState};
 
 /// Gets the public route mode and connector status without credentials.
 /// `off` tells that the configuration file turns every connector off.
 /// Needs `system:read` or `settings:manage`.
 #[utoipa::path(get,path="/api/v1/system/tunnel",operation_id="tunnelState",responses((status=200,body=Envelope<TunnelState>),ApiErrors<403,503>))]
-pub(super) async fn status(
-    State(state): State<ApiState>,
-    Extension(identity): Extension<Identity>,
-) -> Result<impl IntoResponse, ApiError> {
-    identity
-        .grants
-        .require_global_or_read(GlobalPermission::SettingsManage)?;
+pub(super) async fn status(State(state): State<ApiState>) -> Result<impl IntoResponse, ApiError> {
     Ok(ok(state.tunnel_state().await?))
 }
 

@@ -5,7 +5,6 @@ use super::{ApiError, ApiJson, ApiState, detached, ok, openapi::ApiErrors};
 use crate::api::ApplicationError;
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
-use piqueld_core::access::GlobalPermission;
 use piqueld_core::api::{AcmeAccount, AcmeSettings, Envelope};
 
 /// Reports the ACME account in effect: the certificate authority's
@@ -14,13 +13,7 @@ use piqueld_core::api::{AcmeAccount, AcmeSettings, Envelope};
 /// configuration file sets the field, so the API can't change it. Needs
 /// `system:read` or `settings:manage`.
 #[utoipa::path(get,path="/api/v1/system/acme",operation_id="acmeAccount",responses((status=200,body=Envelope<AcmeAccount>),ApiErrors<403>))]
-pub(super) async fn status(
-    State(state): State<ApiState>,
-    Extension(identity): Extension<Identity>,
-) -> Result<impl IntoResponse, ApiError> {
-    identity
-        .grants
-        .require_global_or_read(GlobalPermission::SettingsManage)?;
+pub(super) async fn status(State(state): State<ApiState>) -> Result<impl IntoResponse, ApiError> {
     Ok(ok(state.acme().await?))
 }
 

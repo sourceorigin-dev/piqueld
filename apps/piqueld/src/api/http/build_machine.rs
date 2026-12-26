@@ -3,7 +3,6 @@
 use crate::api::ApplicationError;
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
-use piqueld_core::access::GlobalPermission;
 use piqueld_core::api::{BuildMachine, Envelope};
 use piqueld_core::build_machine::RemoteBuild;
 
@@ -27,13 +26,7 @@ use super::{ApiError, ApiJson, ApiState, detached, ok, openapi::ApiErrors};
         ApiErrors<403, 503>,
     )
 )]
-pub(super) async fn status(
-    State(state): State<ApiState>,
-    Extension(identity): Extension<Identity>,
-) -> Result<impl IntoResponse, ApiError> {
-    identity
-        .grants
-        .require_global_or_read(GlobalPermission::SettingsManage)?;
+pub(super) async fn status(State(state): State<ApiState>) -> Result<impl IntoResponse, ApiError> {
     Ok(ok(state.build_machine().await?))
 }
 

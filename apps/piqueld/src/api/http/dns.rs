@@ -3,7 +3,6 @@
 use crate::api::ApplicationError;
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
-use piqueld_core::access::GlobalPermission;
 use piqueld_core::api::{
     DnsProviderAccount, DnsProviderName, DnsProviderRequest, DnsProviders, Envelope,
 };
@@ -20,11 +19,7 @@ use super::{ApiError, ApiJson, ApiPath, ApiState, detached, ok, openapi::ApiErro
 #[utoipa::path(get,path="/api/v1/system/dns/providers",operation_id="dnsProviders",responses((status=200,body=Envelope<DnsProviders>),ApiErrors<403, 503>))]
 pub(super) async fn providers(
     State(state): State<ApiState>,
-    Extension(identity): Extension<Identity>,
 ) -> Result<impl IntoResponse, ApiError> {
-    identity
-        .grants
-        .require_global_or_read(GlobalPermission::SettingsManage)?;
     Ok(ok(state.dns_providers().await?))
 }
 

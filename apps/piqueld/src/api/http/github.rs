@@ -6,7 +6,6 @@ use super::{ApiError, ApiJson, ApiState, detached, ok, openapi::ApiErrors};
 use crate::api::ApplicationError;
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
-use piqueld_core::access::GlobalPermission;
 use piqueld_core::api::Envelope;
 use piqueld_core::github::{
     GithubApp, GithubAppCode, GithubAppForm, GithubAppStart, GithubCheck, GithubStatus,
@@ -21,13 +20,7 @@ use piqueld_core::github::{
 /// piqueld last accepted a signed delivery.
 #[utoipa::path(get,path="/api/v1/github",operation_id="github",
     responses((status=200,body=Envelope<GithubStatus>),ApiErrors<403, 503>))]
-pub(super) async fn status(
-    State(state): State<ApiState>,
-    Extension(identity): Extension<Identity>,
-) -> Result<impl IntoResponse, ApiError> {
-    identity
-        .grants
-        .require_global_or_read(GlobalPermission::SettingsManage)?;
+pub(super) async fn status(State(state): State<ApiState>) -> Result<impl IntoResponse, ApiError> {
     Ok(ok(state.github().await?))
 }
 
@@ -100,13 +93,7 @@ pub(super) async fn disconnect(
 /// a different app or owner from the configuration file.
 #[utoipa::path(get,path="/api/v1/github/check",operation_id="checkGithubApp",
     responses((status=200,body=Envelope<GithubCheck>),ApiErrors<403, 404, 502, 503>))]
-pub(super) async fn check(
-    State(state): State<ApiState>,
-    Extension(identity): Extension<Identity>,
-) -> Result<impl IntoResponse, ApiError> {
-    identity
-        .grants
-        .require_global_or_read(GlobalPermission::SettingsManage)?;
+pub(super) async fn check(State(state): State<ApiState>) -> Result<impl IntoResponse, ApiError> {
     Ok(ok(state.check_github_app().await?))
 }
 
