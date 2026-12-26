@@ -201,8 +201,8 @@ catalog's unit test fails on it.
 
 `tools/list` filters by the route permission, including grants that apply
 only to previews. For authenticated routes, `Resolved::offered_to` also
-checks which agents can read host settings or history, or plan or apply a
-manifest. The API checks each call against its target.
+checks which agents can read history, or plan or apply a manifest. The API
+checks each call against its target.
 
 ## A tool call is an API request
 

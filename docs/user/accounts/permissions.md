@@ -128,8 +128,8 @@ These permissions always apply to the whole installation.
 
 Every signed-in account may read the daemon's status and readiness, and the
 [OpenAPI document](../../openapi-v1.json), which names what each operation
-needs in its `x-piqueld-access` extension: `public`, `authenticated`, or a
-permission.
+needs in its `x-piqueld-access` extension: `public`, `setup`, `authenticated`,
+a permission, or two permissions separated by `|`, either of which is enough.
 
 ## Let agents and CI manage previews
 

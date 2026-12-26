@@ -3,7 +3,6 @@
 use crate::api::ApplicationError;
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
-use piqueld_core::access::GlobalPermission;
 use piqueld_core::api::{Envelope, TelemetryExport, TelemetryExportRequest};
 
 use super::access::Audited;
@@ -16,13 +15,7 @@ use super::{ApiError, ApiJson, ApiState, detached, ok, openapi::ApiErrors};
 /// `[telemetry] endpoint` is set in the configuration file, which then can't
 /// be changed here.
 #[utoipa::path(get,path="/api/v1/system/telemetry/export",operation_id="telemetryExport",responses((status=200,body=Envelope<TelemetryExport>),ApiErrors<403, 503>))]
-pub(super) async fn export(
-    State(state): State<ApiState>,
-    Extension(identity): Extension<Identity>,
-) -> Result<impl IntoResponse, ApiError> {
-    identity
-        .grants
-        .require_global_or_read(GlobalPermission::SettingsManage)?;
+pub(super) async fn export(State(state): State<ApiState>) -> Result<impl IntoResponse, ApiError> {
     Ok(ok(state.telemetry_export().await?))
 }
 

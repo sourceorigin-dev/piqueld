@@ -3,7 +3,6 @@
 use crate::api::{ApplicationError, HostnameChange, PublicHostname};
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
-use piqueld_core::access::GlobalPermission;
 use piqueld_core::api::{
     Addresses, AddressesChange, DashboardMovePlan, DashboardMoveRequest, DashboardMoveStarted,
     DashboardRollback, Envelope, McpHostnameRequest, WebhookHostnameRequest,
@@ -20,13 +19,7 @@ use super::{ApiError, ApiJson, ApiState, detached, ok, openapi::ApiErrors};
 /// `dashboard_move` is a move no administrator has finished yet by signing in
 /// at the new address.
 #[utoipa::path(get,path="/api/v1/system/addresses",operation_id="addresses",responses((status=200,body=Envelope<Addresses>),ApiErrors<403>))]
-pub(super) async fn status(
-    State(state): State<ApiState>,
-    Extension(identity): Extension<Identity>,
-) -> Result<impl IntoResponse, ApiError> {
-    identity
-        .grants
-        .require_global_or_read(GlobalPermission::SettingsManage)?;
+pub(super) async fn status(State(state): State<ApiState>) -> Result<impl IntoResponse, ApiError> {
     Ok(ok(state.addresses_status().await?))
 }
 

@@ -330,13 +330,7 @@ pub(super) async fn configuration(
     summary="List the daemon settings",
     responses((status=200,description="Every daemon setting",body=Envelope<Vec<piqueld_core::api::Setting>>),
     ApiErrors<403>))]
-pub(super) async fn settings(
-    State(state): State<ApiState>,
-    Extension(identity): Extension<Identity>,
-) -> Result<impl IntoResponse, ApiError> {
-    identity
-        .grants
-        .require_global_or_read(GlobalPermission::SettingsManage)?;
+pub(super) async fn settings(State(state): State<ApiState>) -> Result<impl IntoResponse, ApiError> {
     Ok(ok(state.settings()))
 }
 

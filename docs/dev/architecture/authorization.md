@@ -72,22 +72,19 @@ one (analytics, operations, overview) need the permission on some application an
 narrow their results to `Grants::app_scope`. The OpenAPI document names each
 operation's requirement in its `x-piqueld-access` extension: `public`, `setup`
 (first-run onboarding routes, accepting only a setup session cookie or the host
-operator while no account exists), `authenticated`, or one permission. `authenticated` operations check
+operator while no account exists), `authenticated`, one permission, or a global
+permission and `system:read`, either of which is enough. The last, such as
+`settings:manage|system:read`, reads what the permission manages: the daemon
+settings, addresses, integrations and notification destinations. A caller with
+neither is told that `system:read` is missing. `authenticated` operations check
 permissions in their handlers: apply and plan, events and the event stream,
-diagnostics, notification destinations, the daemon settings
-(`GET /api/v1/system/settings`, `system:read` or `settings:manage`), the dashboard and MCP addresses and the tunnel status
-(`GET /api/v1/system/addresses` and `GET /api/v1/system/tunnel`, `system:read` or `settings:manage`), the DNS provider listing
-(`GET /api/v1/system/dns/providers`, `system:read` or `settings:manage`), the
-tailnet status (`GET /api/v1/system/tailnet`, `system:read` or
-`settings:manage`), the Tailscale Services status
-(`GET /api/v1/system/tailnet-services`, `system:read` or `settings:manage`), the
-audit trail, builds, and the account directory, management and device
-approval. The hidden setup checklist items
+diagnostics, the audit trail, builds, and the account directory, management and
+device approval. The hidden setup checklist items
 (`/api/v1/auth/accounts/{account}/hidden-setup-items`) need no permission, as each account
 reads and changes only its own, and a limited credential only reads them.
 Both tailnet endpoints reserve pending login links for
-`settings:manage`. The extension names a
-single permission, so it omits combined checks: granting telemetry also needs
+`settings:manage`. The extension omits checks that need two permissions
+together: granting telemetry also needs
 `apps:read`, and saving with `deploy=true` also needs `apps:deploy`.
 
 ## What callers see
