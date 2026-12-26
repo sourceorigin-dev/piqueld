@@ -7,7 +7,7 @@ use super::ui::{
     member_checkbox, text_field, when,
 };
 use super::{ClientErrorExt, UserError, access::can, confirm, dashboard_context};
-use crate::overview::{DestinationDraft, Receives};
+use crate::overview::{ApplicationRow, DestinationDraft, Receives};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use piqueld_client::{
@@ -63,6 +63,7 @@ fn Destinations(
         form: DestinationForm::new(),
         invalid: RwSignal::new(None),
         opened: RwSignal::new(false),
+        applications: dashboard_context().signals.applications,
         manage: can(Permission::Global(GlobalPermission::NotificationsManage)),
     };
     let data = LocalResource::new(move || {
@@ -146,6 +147,8 @@ struct Card {
     invalid: RwSignal<Option<String>>,
     /// Whether the dialog is open.
     opened: RwSignal<bool>,
+    /// The dashboard's applications, which name those a destination receives.
+    applications: RwSignal<Vec<ApplicationRow>>,
     /// Whether the account may change destinations.
     manage: Signal<bool>,
 }
@@ -218,16 +221,13 @@ impl Card {
             "Configuration file"
         };
         let kind = settings.kind.to_string();
-        let receives = dashboard_context()
-            .signals
-            .applications
-            .with_untracked(|applications| {
-                Receives {
-                    settings,
-                    applications,
-                }
-                .to_string()
-            });
+        let receives = self.applications.with_untracked(|applications| {
+            Receives {
+                settings,
+                applications,
+            }
+            .to_string()
+        });
         let status = if settings.enabled {
             Tone::Ok.badge("enabled")
         } else {

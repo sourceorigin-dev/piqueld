@@ -209,6 +209,8 @@ impl OperationFilter {
 struct EventFilters {
     /// The application and the environment the list is scoped to, if any.
     owner: StoredValue<(Option<String>, Option<String>)>,
+    /// Whether the list is scoped to an application or environment.
+    owned: bool,
     /// The operation it is narrowed to.
     operation: OperationFilter,
     /// The days of history.
@@ -230,7 +232,8 @@ impl EventFilters {
     /// `environment` if any, with only errors when `errors_only`. Another
     /// operation restarts at the newest page.
     fn new(application: Option<String>, environment: Option<String>, errors_only: bool) -> Self {
-        let operation = OperationFilter::new(application.is_some() || environment.is_some());
+        let owned = application.is_some() || environment.is_some();
+        let operation = OperationFilter::new(owned);
         let cursor = RwSignal::new(None::<String>);
         Effect::new(move |previous: Option<Option<String>>| {
             let operation = operation.get();
@@ -241,6 +244,7 @@ impl EventFilters {
         });
         Self {
             owner: StoredValue::new((application, environment)),
+            owned,
             operation,
             period: Period::new(),
             kind: RwSignal::new(String::new()),
@@ -249,12 +253,6 @@ impl EventFilters {
             failures: RwSignal::new(errors_only),
             cursor,
         }
-    }
-
-    /// Whether the list is scoped to an application or environment.
-    fn owned(self) -> bool {
-        self.owner
-            .with_value(|(application, environment)| application.is_some() || environment.is_some())
     }
 
     /// The daemon's filter for what the list shows. Tracked.
@@ -298,7 +296,7 @@ impl EventFilters {
         });
         view! {
             <div class="toolbar">
-                {self.period.select(true, move || self.newest())} <Show when={move || !self.owned()}>
+                {self.period.select(true, move || self.newest())} <Show when={move || !self.owned}>
                     <label class="field">
                         <span>"Scope"</span>
                         <select on:change={self.change(self.scope)}>
