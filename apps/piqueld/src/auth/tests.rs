@@ -97,7 +97,7 @@ impl Fixture {
     async fn manage(&self, by: &Identity, change: Manage) -> piqueld_core::auth::Managed {
         let made = format!("{change:?}");
         let result = self.auth.manage(by, None, change).await;
-        result.unwrap_or_else(|error| panic!("{made} is allowed: {error}"))
+        result.unwrap_or_else(|error| panic!("{made} is allowed: {error:?}"))
     }
 
     /// Has `by` attempt `change`, returning why it was denied. Panics if it
