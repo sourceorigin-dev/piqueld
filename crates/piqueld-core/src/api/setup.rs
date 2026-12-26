@@ -42,7 +42,7 @@ pub struct SetupStatus {
     pub routes: SetupRoutes,
 }
 
-/// A route switch and whether setup can change it.
+/// A route switch and whether the configuration file controls it.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct SetupRouteSwitch {
     /// Whether the switch is on.

@@ -12131,7 +12131,7 @@ export interface components {
         SetupPlanRequest: {
             goal?: components["schemas"]["SetupGoal"] | (null);
         };
-        /** @description A route switch and whether setup can change it. */
+        /** @description A route switch and whether the configuration file controls it. */
         SetupRouteSwitch: {
             /** @description Whether the switch is on. */
             enabled: boolean;

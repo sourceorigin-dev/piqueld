@@ -17958,7 +17958,7 @@
         "type": "object"
       },
       "SetupRouteSwitch": {
-        "description": "A route switch and whether setup can change it.",
+        "description": "A route switch and whether the configuration file controls it.",
         "properties": {
           "enabled": {
             "description": "Whether the switch is on.",

@@ -22,34 +22,41 @@ async fn lost_credentials_are_replaced_without_stopping_the_gateway() {
     let credentials =
         serde_json::json!({"AccountTag": "a".repeat(32), "TunnelID": ID, "TunnelSecret": KEY})
             .to_string();
-    let refused = async |change: TunnelChange, status: u16, code: &str| {
-        let error = (client.change_tunnel(&change).await).expect_err("the change is refused");
-        assert!(!format!("{error:?}").contains(KEY));
-        assert_eq!(api_error(error), ApiError::new(status, code));
+    let change = async |change: TunnelChange| -> Received {
+        let body = serde_json::to_vec(&change).expect("the change serializes");
+        let headers = [("content-type", "application/json")];
+        let response = server
+            .send(Method::POST, "/api/v1/system/tunnel", &headers, body)
+            .await;
+        assert!(!response.text().contains(KEY), "{}", response.text());
+        response
+    };
+    let changed = async |request: TunnelChange| -> TunnelState {
+        let response = change(request).await;
+        assert_eq!(response.status, StatusCode::OK, "{}", response.text());
+        serde_json::from_value(response.json()["data"].take()).expect("the state parses")
     };
     let imported = async || -> TunnelState {
-        let state = (client.change_tunnel(&import(credentials.clone())).await)
-            .expect("the credentials are imported");
-        assert!(!format!("{state:?}").contains(KEY));
+        let state = changed(import(credentials.clone())).await;
         assert!(state.public.enabled);
         assert_eq!(state.mode, PublicTraffic::Tunnel);
         state
     };
 
-    refused(import(KEY.into()), 422, "tunnel_change_failed").await;
+    (change(import(KEY.into())).await)
+        .assert_error(StatusCode::UNPROCESSABLE_ENTITY, "tunnel_change_failed");
     assert!(
         imported()
             .await
             .tunnel
             .is_some_and(|tunnel| tunnel.selected)
     );
-    refused(
+    for used in [
         TunnelChange::Forget { id: ID.into() },
-        409,
-        "setting_unavailable",
-    )
-    .await;
-    refused(import(credentials.clone()), 409, "setting_unavailable").await;
+        import(credentials.clone()),
+    ] {
+        (change(used).await).assert_error(StatusCode::CONFLICT, "setting_unavailable");
+    }
 
     std::fs::write(temp.path().join("secrets.key"), [42; 32]).expect("the key is lost");
     (state.recover_secret_key(Daemon).await).expect("the key is replaced");
@@ -60,15 +67,8 @@ async fn lost_credentials_are_replaced_without_stopping_the_gateway() {
     assert_eq!(restored.source, TunnelSource::Stored);
 
     (client.put_setting("ingress.public", false.into()).await).expect("public traffic stops");
-    refused(
-        TunnelChange::Delete { id: ID.into() },
-        409,
-        "setting_unavailable",
-    )
-    .await;
-    let removed = (client
-        .change_tunnel(&TunnelChange::Forget { id: ID.into() })
-        .await)
-        .expect("a stopped tunnel is forgotten");
+    (change(TunnelChange::Delete { id: ID.into() }).await)
+        .assert_error(StatusCode::CONFLICT, "setting_unavailable");
+    let removed = changed(TunnelChange::Forget { id: ID.into() }).await;
     assert!(removed.tunnel.is_none() && !removed.public.enabled);
 }

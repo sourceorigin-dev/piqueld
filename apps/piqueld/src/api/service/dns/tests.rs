@@ -277,9 +277,10 @@ async fn setup_repairs_a_zone_two_providers_claim() {
     assert_eq!(zone_step().await, CheckState::Ready);
 }
 
-/// A failed check of the zone's provider, whose old zones stay in use, keeps
-/// setup from moving the dashboard until a check succeeds, but blocks nothing
-/// once the dashboard is there.
+/// Setup turns private routes on without opening public ones. A failed check
+/// of the zone's provider, whose old zones stay in use, then keeps setup from
+/// moving the dashboard until a check succeeds, but blocks nothing once the
+/// dashboard is there.
 #[tokio::test]
 async fn setup_moves_to_a_domain_only_after_its_provider_passes_a_check() {
     use piqueld_config::dns::{
@@ -289,10 +290,12 @@ async fn setup_moves_to_a_domain_only_after_its_provider_passes_a_check() {
             test_provider::{Outage, TestProvider},
         },
     };
-    use piqueld_core::api::{CheckState, DashboardAddress, SetupGoal, SetupStep, SetupStepId};
+    use piqueld_core::api::{
+        CheckState, DashboardAddress, PublicTraffic, SetupGoal, SetupStep, SetupStepId,
+    };
 
     let directory = tempfile::tempdir().expect("the temp dir is created");
-    let (service, ingress) = service(directory.path(), true).await;
+    let (service, ingress) = service(directory.path(), false).await;
     let test = TestProvider::new(&["example.com"]);
     let provider = DnsProviderConfig::from(DnsProvider::Test(test.clone()));
     let mut config = piqueld_config::DaemonConfig::default();
@@ -306,11 +309,7 @@ async fn setup_moves_to_a_domain_only_after_its_provider_passes_a_check() {
         .prepare_setup(&directory.path().join("setup-link"))
         .await)
         .expect("setup opens");
-    (service.enable_private_routes(Daemon.into()).await).expect("private routes turn on");
-    ingress.serve_private().await;
     ingress.replace_dns(vec![provider], None).await;
-    service.refresh_dns().await;
-    test.fail(Some(Outage::All));
     service.refresh_dns().await;
 
     let hostname = piqueld_core::manifest::Hostname::parse("dashboard.example.com")
@@ -318,6 +317,18 @@ async fn setup_moves_to_a_domain_only_after_its_provider_passes_a_check() {
     let goal = SetupGoal::Domain {
         hostname: hostname.clone(),
     };
+    let advanced = service
+        .advance_setup(Daemon.into(), &auth, Some(goal.clone()))
+        .await
+        .expect("private routes turn on");
+    assert_eq!(advanced.applied, Some(SetupStepId::PrivateRoutes));
+    let routes = service.setup_routes().await.expect("the routes read");
+    assert!(routes.private.enabled && !routes.public.enabled);
+    assert_eq!(routes.mode, PublicTraffic::Off);
+    ingress.serve_private().await;
+    test.fail(Some(Outage::All));
+    service.refresh_dns().await;
+
     let zone_step = async |service: &ApplicationService| -> SetupStep {
         let plan = (service.setup_plan(Some(goal.clone())).await).expect("the plan");
         (plan.steps.into_iter())
