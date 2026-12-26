@@ -69,13 +69,13 @@ struct LogFollower {
     records: RwSignal<VecDeque<LogRecord>>,
     /// Lines received but not shown yet; shown within a [`FLUSH`].
     pending: StoredValue<VecDeque<LogRecord>, LocalStorage>,
-    /// Whether the snapshot left out older lines.
+    /// Whether the snapshot omitted some output.
     truncated: RwSignal<bool>,
     /// Why following failed; `None` otherwise.
     error: RwSignal<Option<String>>,
     /// Where following stands.
     follow: RwSignal<Follow>,
-    /// The stream last opened, which dropping closes; `None` once closed.
+    /// The last opened stream. Dropping it closes the connection.
     live: StoredValue<Option<EventStream>, LocalStorage>,
     /// The current generation, raised by each start and disconnect. A snapshot
     /// read for an earlier one is dropped.
