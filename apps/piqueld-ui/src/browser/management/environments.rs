@@ -833,7 +833,7 @@ impl EditorContext {
     }
 
     /// Whether the shown environment receives promoted releases.
-    fn selected_promoted(self) -> bool {
+    pub(super) fn selected_promoted(self) -> bool {
         self.selected_environment()
             .is_some_and(|environment| environment.source.promoted_from().is_some())
     }
