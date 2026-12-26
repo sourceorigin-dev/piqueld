@@ -808,7 +808,8 @@ promote_from = "staging"
 
 ```console
 piquelctl env promote notes production --plan
-piquelctl env promote notes production [--deployment ID | --release ID]
+piquelctl env promote notes production --deployment ID
+piquelctl env promote notes production --release ID
 ```
 
 [Declare](#declared-environments) the source with `promote_from`, or, for an

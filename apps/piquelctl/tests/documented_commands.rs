@@ -5,9 +5,9 @@
 //!
 //! `just ctl` counts as `piquelctl`, and inline code may leave the program out,
 //! as in `env show`. A command in a code block must be complete; one in inline
-//! code or a sentence may leave out required arguments. `<name>`, `NAME`,
-//! `{name}` and `$name` stand for any value, `a|b` for either word, and `[…]`
-//! for optional arguments.
+//! code, or without backticks in a string literal, may leave out required
+//! arguments. `<name>`, `NAME`, `{name}` and `$name` stand for any value,
+//! `a|b` for either word, and `[…]` for optional arguments.
 
 #![expect(
     clippy::expect_used,
@@ -26,20 +26,17 @@ const GENERATED_REFERENCE: &str = "docs/user/reference/cli-commands.md";
 /// The groups of commands whose name is also a `piqueld` command.
 const ALSO_PIQUELD: [&str; 1] = ["update"];
 
-/// The words that follow "piquelctl" where a sentence names the program.
-const PROSE: [&str; 13] = [
-    "commands",
+/// The words that follow "piquelctl" where a string literal only names the
+/// program.
+const PROSE: [&str; 9] = [
     "comes",
+    "commands",
     "connects",
     "continues",
-    "in",
     "logins",
-    "modules",
     "on",
-    "opens",
     "printed",
     "snapshot",
-    "stops",
     "waits",
 ];
 
@@ -47,14 +44,22 @@ const PROSE: [&str; 13] = [
 fn every_command_shown_exists() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut shown = Shown::new();
-    for file in files(&root) {
-        let source = std::fs::read_to_string(root.join(&file)).expect("the file is read");
-        shown.read(file, &source);
+    for (path, least) in [("*.md", 1000), ("apps/*.rs", 200), ("crates/*.rs", 50)] {
+        let before = shown.checked;
+        for file in files(&root, path) {
+            let source = std::fs::read_to_string(root.join(&file)).expect("the file is read");
+            shown.read(file, &source);
+        }
+        let found = shown.checked - before;
+        println!("{found} commands checked in {path}");
+        assert!(
+            found >= least,
+            "found {found} commands in {path}, not {least} or more"
+        );
     }
-    println!("{} commands checked", shown.checked);
     assert!(
         shown.wrong.is_empty(),
-        "{} of the {} `piquelctl` commands shown are wrong. Correct each one. Where a sentence only \
+        "{} of the {} `piquelctl` commands shown are wrong. Correct each one. Where a string only \
          names the program, put it in backticks, or add the word after it to `PROSE`.\n\n{}",
         shown.wrong.len(),
         shown.checked,
@@ -69,11 +74,14 @@ fn wrong_commands_are_reported_where_they_are() {
         "guide.md".to_owned(),
         r"
 Run `piquelctl app
-lst`, `env shw` or piquelctl tokens. Not `piquelctl` reads, `piquelctl app` or `env show`.
+lst`, `env shw` or `token create|revkoe`. Not `piquelctl` reads, `piquelctl app` or `env show`.
+
+| piquelctl command | a |
+| --- | --- |
+| piquelctl version | b |
 
 ```console
-$ sudo piquelctl app list | piquelctl app show
-piquelctl app lst
+$ sudo piquelctl app list 2>/dev/null | piquelctl app show
 $ piquelctl app logs notes \
   --srvice web
 $ just ctl app show <name> # comment
@@ -99,22 +107,21 @@ fn hint() { view! { <p>{format!("piquelctl setup{flag}, then piquelctl login --u
         [
             "guide.md:2: `piquelctl app lst`",
             "guide.md:3: `piquelctl env shw`",
-            "guide.md:3: `piquelctl tokens`",
-            "guide.md:6: `piquelctl app show`",
-            "guide.md:7: `piquelctl app lst`",
-            "guide.md:8: `piquelctl app logs notes --srvice web`",
-            "guide.md:11: `piquelctl preview wait <app> <preview> --ready route`",
+            "guide.md:3: `piquelctl token revkoe`",
+            "guide.md:10: `piquelctl app show`",
+            "guide.md:11: `piquelctl app logs notes --srvice web`",
+            "guide.md:14: `piquelctl preview wait <app> <preview> --ready route`",
             "hint.rs:3: `piquelctl dns refrsh`",
             "hint.rs:4: `piquelctl login --urll {}`",
         ]
     );
 }
 
-/// The Markdown and Rust files to read, relative to the repository's `root`.
-fn files(root: &Path) -> Vec<String> {
+/// The files to read of those matching `path`, relative to the repository's
+/// `root`.
+fn files(root: &Path, path: &str) -> Vec<String> {
     let output = Command::new("git")
-        .args(["grep", "--untracked", "-lz", "-e", "", "--"])
-        .args(["*.md", "apps/*.rs", "crates/*.rs"])
+        .args(["grep", "--untracked", "-lz", "-e", "", "--", path])
         .args([":!*/tests/*", &format!(":!{GENERATED_REFERENCE}")])
         .current_dir(root)
         .output()
@@ -185,7 +192,8 @@ impl Shown {
         }
     }
 
-    /// Reads the string literals and doc comments of `tokens`.
+    /// Reads the string literals and doc comments of `tokens`. A command in a
+    /// literal is reported at the line the literal starts on.
     fn rust(&mut self, tokens: TokenStream) {
         let mut docs: Vec<(String, usize)> = Vec::new();
         for token in tokens {
@@ -208,7 +216,11 @@ impl Shown {
                 }
                 TokenTree::Literal(literal) => {
                     if let Ok(text) = syn::parse2::<syn::LitStr>(TokenTree::from(literal).into()) {
-                        self.markdown(text.value().lines().map(|text| (text, line)));
+                        let text = text.value();
+                        self.markdown(text.lines().map(|text| (text, line)));
+                        for (_, rest) in text.split('`').step_by(2).flat_map(named) {
+                            self.sentence(rest, line);
+                        }
                     }
                 }
                 _ => {}
@@ -247,50 +259,36 @@ impl Shown {
         self.code(&code);
     }
 
-    /// Reads a code block. The lines that run `piquelctl` are complete commands;
-    /// in a block with `$ ` prompts, only those after one are. The others are
-    /// read as prose.
+    /// Reads a code block: the complete commands its lines run, and the inline
+    /// code in it, as in a comment.
     fn code(&mut self, block: &Text) {
-        let prompted = block
-            .text
-            .lines()
-            .any(|line| line.trim_start().starts_with("$ "));
-        let joined = block.text.replace("\\\n", "  ");
+        self.prose(block);
         let mut start = 0;
-        for text in joined.split_inclusive('\n') {
-            let line = block.line(start);
+        for text in block.text.replace("\\\n", "  ").split_inclusive('\n') {
+            self.shell(text, block.line(start), true);
             start += text.len();
-            let command = text.trim();
-            if (!prompted || command.starts_with("$ ")) && named(command).any(|found| found.runs) {
-                self.shell(command, line, true);
-            } else {
-                let mut prose = Text::default();
-                prose.push(text, line);
-                self.prose(&prose);
-            }
         }
     }
 
-    /// Reads prose: the inline code in it, and the commands its sentences name.
+    /// Reads the inline code of `prose`.
     fn prose(&mut self, prose: &Text) {
         let mut start = 0;
         for (index, text) in prose.text.split('`').enumerate() {
             if index % 2 == 1 {
-                if self.omits_program(text) {
-                    self.shell(&format!("piquelctl {text}"), prose.line(start), false);
-                }
-                self.shell(text, prose.line(start), false);
-            } else {
-                for found in named(text) {
-                    self.sentence(found.rest, prose.line(start + found.at));
-                }
+                let program = if self.omits_program(text) {
+                    "piquelctl "
+                } else {
+                    ""
+                };
+                self.shell(&format!("{program}{text}"), prose.line(start), false);
             }
             start += text.len() + 1;
         }
     }
 
     /// Whether inline code is a command without its `piquelctl`, such as
-    /// `env show`: the name of a group of commands, then a lowercase word.
+    /// `env show`: the name of a group of commands, then a lowercase word or a
+    /// choice of them.
     fn omits_program(&self, code: &str) -> bool {
         let mut words = code.split_whitespace();
         words
@@ -300,47 +298,53 @@ impl Shown {
             .is_some_and(clap::Command::is_subcommand_required_set)
             && words
                 .next()
-                .is_some_and(|word| word.chars().all(|c| c.is_ascii_lowercase() || c == '-'))
+                .is_some_and(|word| word.split('|').all(lowercase))
     }
 
-    /// Checks the commands that shell `text` runs, each up to a pipe,
-    /// redirection or separator, and as [`Self::parse`] takes `complete`.
-    /// `piquelctl` as another command's argument is read as in a sentence.
+    /// Checks the commands that shell `text` runs, each up to a pipe or
+    /// redirection, and once for each word of its first `a|b`. `complete` is as
+    /// for [`Self::parse`].
     fn shell(&mut self, text: &str, line: usize, complete: bool) {
-        for found in named(text) {
-            if !found.runs {
-                self.sentence(found.rest, line);
-                continue;
-            }
-            let Some(words) = shlex::split(found.rest) else {
-                self.report(found.rest, line, "its quotes don't match");
+        for (_, rest) in named(text).filter(|&(before, _)| runs(before)) {
+            let Some(words) = shlex::split(rest) else {
+                self.report(rest, line, "its quotes don't match");
                 continue;
             };
             let mut arguments = Vec::new();
             for word in words {
-                if ["|", "||", "&&", ";", "<", ">", "&"].contains(&word.as_str())
+                let redirection = word.trim_start_matches(|c: char| c.is_ascii_digit());
+                if word == "|"
+                    || word == "<"
                     || word.starts_with("<<")
+                    || redirection.starts_with('>')
                 {
                     break;
                 }
-                let last = word.ends_with(';') || (word.ends_with(')') && !word.contains('('));
-                arguments.push(if last {
-                    word[..word.len() - 1].to_owned()
-                } else {
-                    word
-                });
+                let last = word.ends_with(')') && !word.contains('(');
+                let word = if last { &word[..word.len() - 1] } else { &word };
+                arguments.push(word.trim_matches(['[', ']']).to_owned());
                 if last {
                     break;
                 }
             }
-            self.command(&arguments, line, complete);
+            let choice = arguments
+                .iter()
+                .position(|word| word.contains('|') && word.split('|').all(lowercase));
+            if let Some(choice) = choice {
+                for word in arguments[choice].clone().split('|') {
+                    word.clone_into(&mut arguments[choice]);
+                    self.command(&arguments, line, complete);
+                }
+            } else {
+                self.command(&arguments, line, complete);
+            }
         }
     }
 
-    /// Checks the command a sentence names, where `rest` is the text after the
-    /// program: the words that name commands, then options and placeholders, up
-    /// to punctuation. Checks nothing if the first word is in [`PROSE`] or
-    /// starts with anything but a lowercase letter.
+    /// Checks the command a string literal names in a sentence, where `rest` is
+    /// the text after the program: the words that name commands, then options
+    /// and placeholders, up to punctuation. Checks nothing if the first word is
+    /// in [`PROSE`] or starts with anything but a lowercase letter.
     fn sentence(&mut self, rest: &str, line: usize) {
         let mut command = &self.tree;
         let mut arguments = Vec::new();
@@ -370,40 +374,22 @@ impl Shown {
         self.command(&arguments, line, false);
     }
 
-    /// Parses `piquelctl` with `arguments`, once for each choice of `a|b`, and
-    /// reports each wrong one at `line`. `complete` is as for [`Self::parse`].
+    /// Parses `piquelctl` with `arguments`, and reports it at `line` if it is
+    /// wrong. An argument that ends in a `format!` hole, as in `--local{slot}`,
+    /// is read without it. `complete` is as for [`Self::parse`].
     fn command(&mut self, arguments: &[String], line: usize, complete: bool) {
-        let mut commands = vec![vec!["piquelctl".to_owned()]];
-        for argument in arguments {
-            let argument = argument
-                .trim_start_matches('[')
-                .trim_end_matches(']')
-                .trim_end_matches("...");
-            let choices: Vec<_> = match argument.split_once('{') {
-                Some((name, _))
-                    if name.starts_with(|c: char| c.is_ascii_lowercase() || c == '-') =>
-                {
-                    vec![name]
-                }
-                _ if placeholder(argument) => vec![argument],
-                _ => argument.split('|').collect(),
-            };
-            commands = commands
+        let mut command = vec!["piquelctl"];
+        command.extend(
+            arguments
                 .iter()
-                .flat_map(|command| {
-                    choices.iter().map(|choice| {
-                        let mut command = command.clone();
-                        command.push((*choice).to_owned());
-                        command
-                    })
-                })
-                .collect();
-        }
-        for command in commands {
-            self.checked += 1;
-            if let Err(error) = self.parse(&command, complete) {
-                self.report(&command[1..].join(" "), line, &error);
-            }
+                .map(|argument| match argument.split_once('{') {
+                    Some((name, _)) if lowercase(name) => name,
+                    _ => argument,
+                }),
+        );
+        self.checked += 1;
+        if let Err(error) = self.parse(&command, complete) {
+            self.report(&command[1..].join(" "), line, &error);
         }
     }
 
@@ -419,7 +405,7 @@ impl Shown {
     /// Parses `command`, which starts with the program, or returns clap's report
     /// of what is wrong with it. A placeholder is accepted as any value or
     /// subcommand, and, unless `complete`, a missing argument or subcommand too.
-    fn parse(&mut self, command: &[String], complete: bool) -> Result<(), String> {
+    fn parse(&mut self, command: &[&str], complete: bool) -> Result<(), String> {
         let mut relaxed: Option<clap::Command> = None;
         let mut refused = String::new();
         loop {
@@ -435,7 +421,6 @@ impl Shown {
             match error.kind() {
                 ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => return Ok(()),
                 ErrorKind::MissingRequiredArgument
-                | ErrorKind::MissingSubcommand
                 | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
                     if !complete =>
                 {
@@ -469,37 +454,34 @@ impl Shown {
     }
 }
 
-/// One of [`PROGRAMS`] in a text, with something after it.
-struct Found<'a> {
-    /// Where it is.
-    at: usize,
-    /// What follows it.
-    rest: &'a str,
-    /// Whether a shell would run it there, rather than pass it as an argument.
-    runs: bool,
-}
-
-/// Finds [`PROGRAMS`] in `text`, as whole words with something after them.
-fn named(text: &str) -> impl Iterator<Item = Found<'_>> {
+/// Finds [`PROGRAMS`] in `text`, as whole words with something after them, and
+/// returns what is before and after each.
+fn named(text: &str) -> impl Iterator<Item = (&str, &str)> {
     let programs = PROGRAMS
         .into_iter()
         .flat_map(|name| text.match_indices(name));
-    programs.filter_map(|(at, name)| {
-        let before = &text[..at];
-        let rest = &text[at + name.len()..];
-        let before_command = before.trim_end().trim_end_matches("sudo").trim_end();
-        (!before.ends_with(|c: char| c.is_alphanumeric() || "-_/.".contains(c))
-            && rest.starts_with(char::is_whitespace)
-            && !rest.trim().is_empty())
-        .then_some(Found {
-            at,
-            rest,
-            runs: ["", "$"].contains(&before_command)
-                || ["|", "$(", "&&", ";"]
-                    .iter()
-                    .any(|end| before_command.ends_with(end)),
+    programs
+        .map(|(at, name)| (&text[..at], &text[at + name.len()..]))
+        .filter(|(before, rest)| {
+            !before.ends_with(|c: char| c.is_alphanumeric() || "-_/.".contains(c))
+                && rest.starts_with(char::is_whitespace)
+                && !rest.trim().is_empty()
         })
-    })
+}
+
+/// Whether a shell runs the command that follows `before`, rather than pass it
+/// as an argument.
+fn runs(before: &str) -> bool {
+    let before = before.trim_end().trim_end_matches("sudo").trim_end();
+    ["", "$"].contains(&before)
+        || ["|", "$(", "&&", ";"]
+            .iter()
+            .any(|end| before.ends_with(end))
+}
+
+/// Whether `word` is one of lowercase letters and hyphens.
+fn lowercase(word: &str) -> bool {
+    !word.is_empty() && word.chars().all(|c| c.is_ascii_lowercase() || c == '-')
 }
 
 /// Whether `word` stands for a value: `<name>`, `NAME`, `{name}`, `$name` or `…`.
