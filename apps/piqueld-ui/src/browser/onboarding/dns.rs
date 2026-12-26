@@ -165,24 +165,16 @@ impl Wizard {
     /// Stores the account in `form`, whose credentials piqueld checks first,
     /// then reads the plan again. A refusal keeps what was typed.
     fn save_dns_provider(self, form: DnsProviderForm) {
-        let (name, request) = match form.draft().request() {
-            Ok(built) => built,
-            Err(error) => {
-                self.error.set(error.to_string());
-                return;
-            }
-        };
-        let taken = !form.existing.get_untracked()
-            && self.status.with_untracked(|status| {
+        let taken = |name: &_| {
+            self.status.with_untracked(|status| {
                 let mut accounts = status.dns_providers.active_accounts();
-                accounts.any(|account| account.name == name)
-            });
-        if taken {
-            self.error.set(format!(
-                "An account named {name} already exists; edit it instead."
-            ));
-            return;
-        }
+                accounts.any(|account| account.name == *name)
+            })
+        };
+        let (name, request) = match form.request(taken) {
+            Ok(built) => built,
+            Err(reason) => return self.error.set(reason),
+        };
         self.run(async move {
             Client::browser()
                 .setup_put_dns_provider(name.as_str(), &request)
