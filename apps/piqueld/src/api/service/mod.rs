@@ -301,6 +301,10 @@ pub struct ApplicationService {
     /// and tag of `[ingress.private.services]` while the configuration file
     /// sets it.
     tailnet_services: integration::Integration<piqueld_store::TailnetServicesSettings>,
+    /// Held from reading the stored Tailscale Services secret until the checked
+    /// credentials are stored and applied, so a client ID is never stored with
+    /// a secret it wasn't checked with.
+    tailnet_services_changing: Arc<tokio::sync::Mutex<()>>,
     /// The GitHub App, pinned while the configuration file sets
     /// `[github.app]`.
     github_app: integration::Integration,
@@ -441,6 +445,7 @@ impl ApplicationService {
             tailnet: None,
             tailnet_applying: Arc::default(),
             tailnet_services: integration::Integration::new("Tailscale Services settings"),
+            tailnet_services_changing: Arc::default(),
             github_app: integration::Integration::new("GitHub App credentials"),
             telemetry_export: integration::Integration::new("Telemetry export settings"),
             images: None,

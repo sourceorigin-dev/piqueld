@@ -538,6 +538,7 @@ impl ApplicationService {
 
     /// Stores or updates the Tailscale Services OAuth credentials, checks
     /// them against Tailscale first, and applies them live without a restart.
+    /// Concurrent calls run one at a time, holding `tailnet_services_changing`.
     /// A caller that may be dropped runs this in its own task so a stored
     /// change is always applied.
     ///
@@ -554,6 +555,7 @@ impl ApplicationService {
         self.tailnet_services.require_unpinned()?;
         let request = (request.trimmed())
             .ok_or_else(|| StoreError::from(TailnetServicesError::CredentialEmpty))?;
+        let _changing = self.tailnet_services_changing.lock().await;
         let secret = if let Some(secret) = &request.oauth_client_secret {
             Credential::from(secret.as_str())
         } else {
