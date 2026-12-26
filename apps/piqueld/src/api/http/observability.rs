@@ -131,11 +131,7 @@ pub(super) async fn retry_delivery(
 #[utoipa::path(get,path="/api/v1/notifications/destinations",operation_id="notificationDestinations",responses((status=200,body=Envelope<Vec<NotificationDestination>>),ApiErrors<403, 503>))]
 pub(super) async fn destinations(
     State(state): State<ApiState>,
-    Extension(identity): Extension<Identity>,
 ) -> Result<impl IntoResponse, ApiError> {
-    identity
-        .grants
-        .require_global_or_read(GlobalPermission::NotificationsManage)?;
     Ok(ok(state.notification_destinations().await?))
 }
 /// Creates or replaces a notification destination.

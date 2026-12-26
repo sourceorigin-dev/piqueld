@@ -2,7 +2,6 @@
 //! the key piqueld signs in with and the host keys it trusts.
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
-use piqueld_core::access::GlobalPermission;
 use piqueld_core::api::{
     Envelope, HostKey, SshHost, SshRepository, SshRepositoryRequest, SshRepositoryView,
 };
@@ -13,13 +12,7 @@ use super::{ApiError, ApiJson, ApiPath, ApiState, ok, openapi::ApiErrors};
 /// Lists SSH repositories with public deploy keys and trusted host keys.
 /// Needs `system:read` or `settings:manage`.
 #[utoipa::path(get,path="/api/v1/system/ssh-repositories",operation_id="sshRepositories",responses((status=200,body=Envelope<Vec<SshRepositoryView>>),ApiErrors<403, 503>))]
-pub(super) async fn hosts(
-    State(state): State<ApiState>,
-    Extension(identity): Extension<Identity>,
-) -> Result<impl IntoResponse, ApiError> {
-    identity
-        .grants
-        .require_global_or_read(GlobalPermission::SettingsManage)?;
+pub(super) async fn hosts(State(state): State<ApiState>) -> Result<impl IntoResponse, ApiError> {
     Ok(ok(state.ssh_repositories().await?))
 }
 

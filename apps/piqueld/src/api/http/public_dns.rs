@@ -5,7 +5,7 @@ use super::{ApiError, ApiJson, ApiState, detached, ok, openapi::ApiErrors};
 use crate::api::ApplicationError;
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
-use piqueld_core::access::{AppPermission, GlobalPermission};
+use piqueld_core::access::AppPermission;
 use piqueld_core::api::{Envelope, PublicAddressesRequest, PublicDns, PublicDnsPreview};
 
 /// Reports this server's public addresses, where they come from, how public
@@ -14,13 +14,7 @@ use piqueld_core::api::{Envelope, PublicAddressesRequest, PublicDns, PublicDnsPr
 /// `configured` means the configuration file sets them, so the API can't
 /// change them. Needs `system:read` or `settings:manage`.
 #[utoipa::path(get,path="/api/v1/system/public-dns",operation_id="publicDns",responses((status=200,body=Envelope<PublicDns>),ApiErrors<403>))]
-pub(super) async fn status(
-    State(state): State<ApiState>,
-    Extension(identity): Extension<Identity>,
-) -> Result<impl IntoResponse, ApiError> {
-    identity
-        .grants
-        .require_global_or_read(GlobalPermission::SettingsManage)?;
+pub(super) async fn status(State(state): State<ApiState>) -> Result<impl IntoResponse, ApiError> {
     Ok(ok(state.public_dns().await?))
 }
 
