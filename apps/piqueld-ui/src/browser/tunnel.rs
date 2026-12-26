@@ -1,6 +1,6 @@
 //! Cloudflare Tunnel setup in Settings.
-use super::observability::{Outcome, Refresh};
-use super::ui::{Modal, Tone, loaded, text_field};
+use super::card::{CardDialog, CardModal, Refresh};
+use super::ui::{Tone, loaded, text_field};
 use super::{UserError, access::can, confirm};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -195,8 +195,7 @@ pub(super) fn Tunnel() -> impl IntoView {
     });
     let card = Card {
         refresh,
-        outcome: Outcome::new(),
-        opened: RwSignal::new(false),
+        dialog: CardDialog::new(|| ()),
         manage: can(Permission::Global(GlobalPermission::SettingsManage)),
     };
     view! {
@@ -206,18 +205,17 @@ pub(super) fn Tunnel() -> impl IntoView {
                 <p>"Receive public traffic over an outbound connection without opening host ports."</p>
             </div></header>
             <div class="stack-sm">
-                {move || (!card.opened.get()).then(|| card.notice())}
+                {move || card.dialog.card_notice()}
                 {loaded(data, "Loading Cloudflare Tunnel…", move |state| card.body(&state))}
             </div>
-            <Modal title="Connect Cloudflare Tunnel" opened={card.opened} busy={card.outcome.busy}
-                on_close={move |()| card.outcome.message.set(None)}>
-                <Show when={move || card.opened.get()}>
-                    <fieldset disabled={move || card.outcome.busy.get()}>
+            <CardModal title="Connect Cloudflare Tunnel" dialog={card.dialog}>
+                <Show when={move || card.dialog.is_open()}>
+                    <fieldset disabled={move || card.dialog.outcome.busy.get()}>
                         {move || card.setup()}
                     </fieldset>
-                    {move || card.notice()}
+                    {move || card.dialog.outcome.notice()}
                 </Show>
-            </Modal>
+            </CardModal>
         </section>
     }
 }
@@ -227,23 +225,13 @@ pub(super) fn Tunnel() -> impl IntoView {
 struct Card {
     /// Reload the connector after a change.
     refresh: Refresh,
-    /// Last action and pending state.
-    outcome: Outcome,
-    /// Whether to show setup.
-    opened: RwSignal<bool>,
+    /// The connection dialog, with the last action and pending state.
+    dialog: CardDialog,
     /// Access to change public routes.
     manage: Signal<bool>,
 }
 
 impl Card {
-    /// The last operation's result.
-    fn notice(self) -> Option<AnyView> {
-        self.outcome
-            .message
-            .get()
-            .map(|(tone, message)| tone.notice(message))
-    }
-
     /// Fetches the latest providers only when the user opens the dialog.
     fn setup(self) -> impl IntoView {
         let providers =
@@ -258,20 +246,11 @@ impl Card {
         })
     }
 
-    /// Opens a fresh setup dialog.
-    fn open(self) {
-        self.outcome.message.set(None);
-        self.opened.set(true);
-    }
-
     /// Applies one change and refreshes the gateway state.
     fn change(self, change: TunnelChange) {
-        self.outcome.run(
+        self.dialog.submit(
             async move { Client::browser().change_tunnel(&change).await },
-            move |_| {
-                self.opened.set(false);
-                "Saved. piqueld is applying the change.".into()
-            },
+            |_| "Saved. piqueld is applying the change.".into(),
             self.refresh,
         );
     }
@@ -282,7 +261,7 @@ impl Card {
             "Turn off public traffic",
             "Stop serving public routes? Private routes keep running, and the tunnel stays saved.",
             move || {
-                self.outcome.run(
+                self.dialog.outcome.run(
                     async move {
                         Client::browser()
                             .put_setting("ingress.public", false.into())
@@ -320,7 +299,7 @@ impl Card {
                 } else {
                     editable.then(|| view! {
                         <div class="btn-group">
-                            <button class="btn btn-primary btn-sm" type="button" on:click={move |_| self.open()}>"Connect tunnel"</button>
+                            <button class="btn btn-primary btn-sm" type="button" on:click={move |_| self.dialog.open()}>"Connect tunnel"</button>
                         </div>
                     }.into_any())
                 }}
@@ -351,7 +330,7 @@ impl Card {
             </p>
             {editable.then(|| view! {
                 <div class="btn-group">
-                    <button class="btn btn-sm" type="button" disabled={move || self.outcome.busy.get()} on:click={move |_| {
+                    <button class="btn btn-sm" type="button" disabled={move || self.dialog.outcome.busy.get()} on:click={move |_| {
                         let id = id.clone();
                         confirm("Forget saved tunnel", format!("Remove credentials for {id} from piqueld? It stays in Cloudflare, and the configured tunnel is unchanged. If the configuration file later stops setting a tunnel, public routes use ports 80 and 443 while public traffic is on."), move || self.change(TunnelChange::Forget { id }));
                     }}>"Forget saved tunnel"</button>
@@ -370,12 +349,12 @@ impl Card {
         let ports = id.clone();
         let forget = id.clone();
         let delete = id.clone();
-        let busy = move || self.outcome.busy.get();
+        let busy = move || self.dialog.outcome.busy.get();
         view! {
             <div class="btn-group">
                 {(connectable && tunnel.source == TunnelSource::Missing).then(|| view! {
                     <button class="btn btn-sm btn-primary" type="button" disabled={busy}
-                        on:click={move |_| self.open()}>"Replace tunnel"</button>
+                        on:click={move |_| self.dialog.open()}>"Replace tunnel"</button>
                 })}
                 {(connectable && tunnel.source == TunnelSource::Stored && !tunnel.connected).then(|| view! {
                     <button class="btn btn-sm" type="button" disabled={busy}

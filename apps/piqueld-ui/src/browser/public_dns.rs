@@ -1,7 +1,7 @@
 //! The public addresses card on `/settings`: where direct public routes'
 //! A and AAAA records point, a check of the records in place, and the
 //! dialog that previews new addresses before saving them.
-use super::observability::{Outcome, Refresh};
+use super::card::{Outcome, Refresh};
 use super::ui::{Modal, Tone, loaded, text_field};
 use super::{UserError, access::can, confirm};
 use leptos::prelude::*;

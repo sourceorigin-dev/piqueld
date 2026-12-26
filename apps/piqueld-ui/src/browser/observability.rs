@@ -1,5 +1,6 @@
 //! Event history, diagnostics, daemon statistics, analytics, and the audit
 //! trail.
+use super::card::Refresh;
 use super::format::{duration, now_ms, timestamp};
 use super::ui::{Icon, PageHeader, Tone, empty, key_values, loaded, metric, when};
 use super::{ClientErrorExt, UserError, access::can, dashboard_context, operation_events};
@@ -11,7 +12,7 @@ use leptos_router::NavigateOptions;
 use leptos_router::components::A;
 use leptos_router::hooks::{use_location, use_navigate, use_params_map, use_query_map};
 use piqueld_client::{
-    Client, ClientError, DEFAULT_PAGE_SIZE, Event,
+    Client, DEFAULT_PAGE_SIZE, Event,
     access::{GlobalPermission, Permission},
     audit::{AuditEvent, AuditFilter, AuditLink, AuditOutcome},
     auth::CredentialKind,
@@ -23,107 +24,6 @@ use piqueld_client::{
 };
 use std::collections::BTreeSet;
 use std::time::Duration;
-
-/// How often [`Refresh::new`] bumps the revision.
-const REFRESH_PERIOD: Duration = Duration::from_secs(5);
-
-/// Outcome of the last action of a list's rows, such as deleting one: an
-/// error or a success notice.
-#[derive(Clone, Copy)]
-pub(super) struct Outcome {
-    /// Whether an action is running, which disables the others.
-    pub(super) busy: RwSignal<bool>,
-    /// The notice to show.
-    pub(super) message: RwSignal<Option<(Tone, String)>>,
-}
-
-impl Outcome {
-    /// No action yet.
-    pub(super) fn new() -> Self {
-        Self {
-            busy: RwSignal::new(false),
-            message: RwSignal::new(None),
-        }
-    }
-
-    /// Runs `request` unless another is running, then shows `success` or
-    /// its error and runs `refresh`.
-    pub(super) fn run<T: 'static>(
-        self,
-        request: impl Future<Output = Result<T, ClientError>> + 'static,
-        success: impl FnOnce(T) -> String + 'static,
-        refresh: Refresh,
-    ) {
-        if self.busy.get_untracked() {
-            return;
-        }
-        self.busy.set(true);
-        self.message.set(None);
-        spawn_local(async move {
-            let message = match request.await {
-                Ok(value) => (Tone::Ok, success(value)),
-                Err(error) => (Tone::Bad, error.user_message()),
-            };
-            self.message.set(Some(message));
-            self.busy.set(false);
-            refresh.request();
-        });
-    }
-}
-
-/// Revision counter that observability resources track to refetch.
-/// Bumped every 5 seconds while the tab is visible and no update or restart
-/// stops the daemon, once one ends, or on demand.
-#[derive(Clone, Copy)]
-pub(super) struct Refresh(RwSignal<u64>);
-
-impl Refresh {
-    /// Starts the 5-second interval, cleared when the owning view unmounts.
-    pub(super) fn new() -> Self {
-        Self::every(REFRESH_PERIOD)
-    }
-
-    /// Starts an interval of `period`, cleared when the owning view unmounts.
-    /// Under `DashboardLayout`, it pauses while an update or restart stops
-    /// the daemon, and refetches once it ends.
-    pub(super) fn every(period: Duration) -> Self {
-        let revision = RwSignal::new(0_u64);
-        let updating =
-            use_context::<super::DashboardContext>().map(|context| context.signals.updating);
-        if let Some(updating) = updating {
-            Effect::new(move |was: Option<bool>| {
-                let now = updating.get();
-                if was == Some(true) && !now {
-                    revision.update(|r| *r = r.wrapping_add(1));
-                }
-                now
-            });
-        }
-        if let Ok(handle) = set_interval_with_handle(
-            move || {
-                if !super::document_hidden()
-                    && !updating.is_some_and(|updating| updating.get_untracked())
-                {
-                    revision.update(|r| *r = r.wrapping_add(1));
-                }
-            },
-            period,
-        ) {
-            on_cleanup(move || handle.clear());
-        }
-        Self(revision)
-    }
-
-    /// Subscribes the running resource to every refresh.
-    pub(super) fn track(self) {
-        self.0.track();
-    }
-
-    /// Triggers an immediate refetch.
-    pub(super) fn request(self) {
-        self.0.update(|r| *r = r.wrapping_add(1));
-    }
-}
 
 /// How many days of history a page reads, from its period picker; `0` reads
 /// all retained history.

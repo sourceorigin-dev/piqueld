@@ -1,8 +1,8 @@
 //! Build metadata and bounded output pages, independent of application runtime logs.
 use super::access::can;
+use super::card::Outcome;
 use super::format::{relative, timestamp};
 use super::logs::{LogKind, LogViewer, StreamFilter};
-use super::observability::Outcome;
 use super::ui::{
     Icon, PageHeader, Tone, build_badge, code_or, empty, expander_summary, load_older, when,
 };

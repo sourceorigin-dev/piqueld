@@ -1,8 +1,8 @@
 //! The addresses card on `/settings`: where piqueld serves the dashboard,
 //! its MCP endpoint and GitHub webhooks, the button moving the dashboard,
 //! and the dialog setting the public MCP and webhook hostnames.
-use super::observability::{Outcome, Refresh};
-use super::ui::{Modal, Tone, loaded, text_field};
+use super::card::{CardDialog, CardModal, Refresh};
+use super::ui::{Tone, loaded, text_field};
 use super::{DashboardSignals, UserError, access::can, confirm, dashboard_context};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -142,9 +142,8 @@ pub(super) fn Addresses() -> impl IntoView {
     });
     let card = Card {
         refresh,
-        outcome: Outcome::new(),
+        dialog: CardDialog::new(|| ()),
         hostname: RwSignal::new(String::new()),
-        opened: RwSignal::new(false),
         editing: RwSignal::new(Public::Mcp),
         checking: RwSignal::new(false),
         manage: can(Permission::Global(GlobalPermission::SettingsManage)),
@@ -165,10 +164,7 @@ pub(super) fn Addresses() -> impl IntoView {
                 </div>
             </header>
             <div class="stack-sm">
-                {move || {
-                    (!card.opened.get())
-                        .then(|| card.outcome.message.get().map(|(tone, message)| tone.notice(message)))
-                }}
+                {move || card.dialog.card_notice()}
                 {loaded(data, "Loading the addresses…", move |addresses| card.body(&addresses))}
             </div>
             {card.dialog()}
@@ -182,12 +178,10 @@ pub(super) fn Addresses() -> impl IntoView {
 struct Card {
     /// Reloads the addresses.
     refresh: Refresh,
-    /// The last change's result, and whether one is being sent.
-    outcome: Outcome,
+    /// The dialog, and the last change's result.
+    dialog: CardDialog,
     /// The dialog's hostname field.
     hostname: RwSignal<String>,
-    /// Whether the dialog is open.
-    opened: RwSignal<bool>,
     /// The hostname the dialog sets.
     editing: RwSignal<Public>,
     /// Whether the last request sent is a check rather than a change.
@@ -206,19 +200,14 @@ impl Card {
     fn edit(self, public: Public, hostname: Option<Hostname>) {
         self.hostname
             .set(hostname.map_or_default(|hostname| hostname.to_string()));
-        self.outcome.message.set(None);
         self.editing.set(public);
-        self.opened.set(true);
+        self.dialog.open();
     }
 
     /// The dialog's hostname, or why it is invalid, which it shows.
     fn parsed(self) -> Option<Hostname> {
         Hostname::parse_canonical(self.hostname.get_untracked().trim())
-            .map_err(|error| {
-                self.outcome
-                    .message
-                    .set(Some((Tone::Bad, error.to_string())));
-            })
+            .map_err(|error| self.dialog.outcome.refuse(error.to_string()))
             .ok()
     }
 
@@ -227,12 +216,9 @@ impl Card {
     fn save(self, public: Public) {
         if let Some(hostname) = self.parsed() {
             self.checking.set(false);
-            self.outcome.run(
+            self.dialog.submit(
                 public.send(Some(hostname)),
-                move |change| {
-                    self.opened.set(false);
-                    self.applied(&change)
-                },
+                move |change| self.applied(&change),
                 self.refresh,
             );
         }
@@ -243,7 +229,7 @@ impl Card {
     fn check(self) {
         if let Some(hostname) = self.parsed() {
             self.checking.set(true);
-            self.outcome.run(
+            self.dialog.outcome.run(
                 async move {
                     Client::browser()
                         .check_webhook_hostname(&WebhookHostnameRequest { hostname })
@@ -258,7 +244,7 @@ impl Card {
     /// Asks, then removes `public`'s hostname.
     fn remove(self, public: Public) {
         confirm("Remove", public.removal(), move || {
-            self.outcome.run(
+            self.dialog.outcome.run(
                 public.send(None),
                 move |change| self.applied(&change),
                 self.refresh,
@@ -272,8 +258,9 @@ impl Card {
     fn applied(self, change: &AddressesChange) -> String {
         if change.restart && !change.checked {
             let restarted = change.restarted_summary();
-            self.signals
-                .follow_restart(move || self.outcome.message.set(Some((Tone::Ok, restarted))));
+            self.signals.follow_restart(move || {
+                self.dialog.outcome.message.set(Some((Tone::Ok, restarted)));
+            });
         }
         change.summary()
     }
@@ -281,7 +268,7 @@ impl Card {
     /// The buttons changing `public`'s `hostname`, for accounts that may
     /// while the configuration file doesn't set it.
     fn actions(self, public: Public, hostname: Option<Hostname>, pinned: bool) -> impl IntoView {
-        let busy = move || self.outcome.busy.get();
+        let busy = move || self.dialog.outcome.busy.get();
         let set = hostname.is_none();
         move || {
             let hostname = hostname.clone();
@@ -376,18 +363,13 @@ impl Card {
         let public = move || self.editing.get();
         Effect::new(move |_| {
             self.hostname.track();
-            self.outcome.message.set(None);
+            self.dialog.outcome.message.set(None);
         });
         let sending =
-            move |checking: bool| self.outcome.busy.get() && self.checking.get() == checking;
+            move |checking: bool| self.dialog.outcome.busy.get() && self.checking.get() == checking;
         view! {
-            <Modal
-                title={Signal::derive(move || public().title())}
-                opened={self.opened}
-                busy={self.outcome.busy}
-                on_close={move |()| self.outcome.message.set(None)}
-            >
-                <fieldset class="stack-sm" disabled={move || self.outcome.busy.get()}>
+            <CardModal title={Signal::derive(move || public().title())} dialog={self.dialog}>
+                <fieldset class="stack-sm" disabled={move || self.dialog.outcome.busy.get()}>
                     {move || text_field(public().field(), self.hostname)}
                 </fieldset>
                 <p class="muted">
@@ -403,13 +385,13 @@ impl Card {
                     ". "
                     {move || public().dns()}
                 </p>
-                {move || self.outcome.message.get().map(|(tone, message)| tone.notice(message))}
+                {move || self.dialog.outcome.notice()}
                 <div class="form-actions">
                     <Show when={move || public() == Public::Webhooks}>
                         <button
                             type="button"
                             class="btn"
-                            disabled={move || self.outcome.busy.get()}
+                            disabled={move || self.dialog.outcome.busy.get()}
                             on:click={move |_| self.check()}
                         >
                             {move || if sending(true) { "Checking…" } else { "Check" }}
@@ -418,13 +400,13 @@ impl Card {
                     <button
                         type="button"
                         class="btn btn-primary"
-                        disabled={move || self.outcome.busy.get()}
+                        disabled={move || self.dialog.outcome.busy.get()}
                         on:click={move |_| self.save(public())}
                     >
                         {move || if sending(false) { "Saving…" } else { "Save and restart" }}
                     </button>
                 </div>
-            </Modal>
+            </CardModal>
         }
     }
 }

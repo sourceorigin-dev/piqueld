@@ -1,7 +1,7 @@
 //! The telemetry collector card on `/settings`: where the daemon exports its
 //! own traces, metrics and logs, and the dialog changing it.
-use super::observability::{Outcome, Refresh};
-use super::ui::{Modal, checkbox, loaded, text_field};
+use super::card::{CardDialog, CardModal, Refresh};
+use super::ui::{checkbox, loaded, text_field};
 use super::{UserError, access::can, confirm};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -19,14 +19,14 @@ pub(super) fn TelemetryCollector() -> impl IntoView {
         refresh.track();
         async move { Client::browser().telemetry_export().await.user_error() }
     });
+    let headers = RwSignal::new(String::new());
     let card = Card {
         refresh,
-        outcome: Outcome::new(),
+        dialog: CardDialog::new(move || headers.set(String::new())),
         endpoint: RwSignal::new(String::new()),
-        headers: RwSignal::new(String::new()),
+        headers,
         no_headers: RwSignal::new(false),
         saved_headers: RwSignal::new(false),
-        opened: RwSignal::new(false),
         manage: can(Permission::Global(GlobalPermission::SettingsManage)),
     };
     view! {
@@ -39,10 +39,7 @@ pub(super) fn TelemetryCollector() -> impl IntoView {
                 </div>
             </header>
             <div class="stack-sm">
-                {move || {
-                    (!card.opened.get())
-                        .then(|| card.outcome.message.get().map(|(tone, message)| tone.notice(message)))
-                }}
+                {move || card.dialog.card_notice()}
                 {loaded(data, "Loading the telemetry collector…", move |export| card.body(export))}
             </div>
             {card.dialog()}
@@ -55,8 +52,8 @@ pub(super) fn TelemetryCollector() -> impl IntoView {
 struct Card {
     /// Reloads the collector.
     refresh: Refresh,
-    /// The last request's result, and whether one is being sent.
-    outcome: Outcome,
+    /// The dialog, and the last request's result.
+    dialog: CardDialog,
     /// The dialog's endpoint, as typed.
     endpoint: RwSignal<String>,
     /// The dialog's new headers, as typed; empty keeps the saved ones.
@@ -65,8 +62,6 @@ struct Card {
     no_headers: RwSignal<bool>,
     /// Whether headers are saved, from when the dialog last opened.
     saved_headers: RwSignal<bool>,
-    /// Whether the dialog is open.
-    opened: RwSignal<bool>,
     /// Whether the account may change the collector.
     manage: Signal<bool>,
 }
@@ -79,8 +74,7 @@ impl Card {
         self.headers.set(String::new());
         self.no_headers.set(false);
         self.saved_headers.set(export.headers);
-        self.outcome.message.set(None);
-        self.opened.set(true);
+        self.dialog.open();
     }
 
     /// Saves the dialog's collector, closing it once the collector accepted
@@ -95,20 +89,16 @@ impl Card {
                 Some(headers).filter(|headers| !headers.trim().is_empty())
             },
         };
-        self.outcome.run(
+        self.dialog.submit(
             async move { Client::browser().put_telemetry_export(&request).await },
-            move |saved| {
-                self.headers.set(String::new());
-                self.opened.set(false);
-                format!("Telemetry goes to {}.", saved.endpoint.unwrap_or_default())
-            },
+            |saved| format!("Telemetry goes to {}.", saved.endpoint.unwrap_or_default()),
             self.refresh,
         );
     }
 
     /// Sends a test record to the collector in use.
     fn test(self) {
-        self.outcome.run(
+        self.dialog.outcome.run(
             async move { Client::browser().test_telemetry_export().await },
             |_| "The collector accepted a test log record.".to_owned(),
             self.refresh,
@@ -123,7 +113,7 @@ impl Card {
             "Remove the saved collector? piqueld stops exporting its own telemetry. Environments granted telemetry still receive it."
         };
         confirm("Remove", message, move || {
-            self.outcome.run(
+            self.dialog.outcome.run(
                 async move { Client::browser().delete_telemetry_export().await },
                 |_| "The saved collector was removed.".to_owned(),
                 self.refresh,
@@ -157,7 +147,7 @@ impl Card {
                 <dd class="muted">"A collector saved here waits until the file's endpoint is removed."</dd>
             }
         });
-        let busy = move || self.outcome.busy.get();
+        let busy = move || self.dialog.outcome.busy.get();
         let has_endpoint = export.endpoint.is_some();
         let stored = export.stored;
         let label = if has_endpoint {
@@ -225,7 +215,7 @@ impl Card {
 
     /// The dialog setting the endpoint and headers.
     fn dialog(self) -> impl IntoView {
-        let busy = move || self.outcome.busy.get();
+        let busy = move || self.dialog.outcome.busy.get();
         let placeholder = move || {
             if self.saved_headers.get() {
                 "Leave empty to keep headers for this endpoint"
@@ -234,11 +224,7 @@ impl Card {
             }
         };
         view! {
-            <Modal title="Telemetry collector" opened={self.opened} busy={self.outcome.busy}
-                on_close={move |()| {
-                    self.outcome.message.set(None);
-                    self.headers.set(String::new());
-                }}>
+            <CardModal title="Telemetry collector" dialog={self.dialog}>
                 <fieldset class="stack-sm" disabled={busy}>
                     {text_field("Endpoint", self.endpoint)}
                     <p class="hint">
@@ -269,7 +255,7 @@ impl Card {
                 <p class="hint">
                     "Saving sends the collector a test log record first. Nothing is saved if it's refused."
                 </p>
-                {move || self.outcome.message.get().map(|(tone, message)| tone.notice(message))}
+                {move || self.dialog.outcome.notice()}
                 <div class="form-actions">
                     <button
                         type="button"
@@ -280,7 +266,7 @@ impl Card {
                         "Save"
                     </button>
                 </div>
-            </Modal>
+            </CardModal>
         }
     }
 }

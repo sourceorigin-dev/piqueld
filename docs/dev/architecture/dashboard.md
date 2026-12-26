@@ -29,7 +29,8 @@ just ui-check
 The browser modules separate dashboard navigation and lists, editor state,
 configuration forms, deployment history, navigation guards, and shared
 presentation primitives (`browser/ui.rs` for icons, badges, notices, dialogs,
-and tabs; `browser/format.rs` for relative times, durations, and sizes).
+and tabs; `browser/card.rs` for a settings card's refreshes, dialog and last
+action; `browser/format.rs` for relative times, durations, and sizes).
 Logic that needs no browser, such as form drafts and the changes they save,
 lives in crate-root modules (`application`, `deployments`, `editor`,
 `environments`, `overview`, `secrets`, `state`, `terminal`, and others) that

@@ -7,7 +7,7 @@ mod dns;
 mod plan;
 
 use super::auth::{brand, navigate, register};
-use super::observability::Refresh;
+use super::card::Refresh;
 use super::probe;
 use super::ui::{Icon, Tone, copy_button, guide, text_field};
 use super::{BestEffort, ClientErrorExt as _};
