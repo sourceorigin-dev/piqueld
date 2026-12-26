@@ -53,7 +53,7 @@ impl Outcome {
         });
     }
 
-    /// Shows `reason`, why an action wasn't sent.
+    /// Shows `reason` as an error notice, in place of the last one.
     pub(super) fn refuse(self, reason: impl Into<String>) {
         self.message.set(Some((Tone::Bad, reason.into())));
     }
@@ -149,8 +149,9 @@ impl CardDialog {
     }
 
     /// Runs `request` unless another action is running. On success, closes
-    /// the dialog and shows `success` on the card; on failure, keeps the
-    /// dialog open and shows the error in it. Runs `refresh` either way.
+    /// the dialog and shows `success` on the card; on failure, leaves the
+    /// dialog as it is, open or closed, and shows the error. Runs `refresh`
+    /// either way.
     pub(super) fn submit<T: 'static>(
         self,
         request: impl Future<Output = Result<T, ClientError>> + 'static,
