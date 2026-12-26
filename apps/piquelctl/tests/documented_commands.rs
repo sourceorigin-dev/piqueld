@@ -44,7 +44,7 @@ const PROSE: [&str; 9] = [
 fn every_command_shown_exists() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut shown = Shown::new();
-    for (path, least) in [("*.md", 1000), ("apps/*.rs", 200), ("crates/*.rs", 50)] {
+    for (path, least) in [("*.md", 700), ("apps/*.rs", 200), ("crates/*.rs", 50)] {
         let before = shown.checked;
         for file in files(&root, path) {
             let source = std::fs::read_to_string(root.join(&file)).expect("the file is read");
@@ -80,12 +80,20 @@ lst`, `env shw` or `token create|revkoe`. Not `piquelctl` reads, `piquelctl app`
 | --- | --- |
 | piquelctl version | b |
 
+1. Print the version:
+
+   ```console
+   $ piquelctl verson
+   piquelctl 0.2.0
+   ```
+
 ```console
 $ sudo piquelctl app list 2>/dev/null | piquelctl app show
 $ piquelctl app logs notes \
   --srvice web
 $ just ctl app show <name> # comment
 $ piquelctl preview wait <app> <preview> --ready runtime|route
+$ piquelctl app list && piquelctl app lst; echo done
 ```
 ",
     );
@@ -94,6 +102,7 @@ $ piquelctl preview wait <app> <preview> --ready runtime|route
         r#"
 /// Run
 /// `piquelctl dns refrsh`.
+const HINT: &str = "Use piquelctl account list|acess to see who can sign in.";
 fn hint() { view! { <p>{format!("piquelctl setup{flag}, then piquelctl login --urll {}", url)}</p> } }
 "#,
     );
@@ -108,11 +117,14 @@ fn hint() { view! { <p>{format!("piquelctl setup{flag}, then piquelctl login --u
             "guide.md:2: `piquelctl app lst`",
             "guide.md:3: `piquelctl env shw`",
             "guide.md:3: `piquelctl token revkoe`",
-            "guide.md:10: `piquelctl app show`",
-            "guide.md:11: `piquelctl app logs notes --srvice web`",
-            "guide.md:14: `piquelctl preview wait <app> <preview> --ready route`",
+            "guide.md:12: `piquelctl verson`",
+            "guide.md:17: `piquelctl app show`",
+            "guide.md:18: `piquelctl app logs notes --srvice web`",
+            "guide.md:21: `piquelctl preview wait <app> <preview> --ready route`",
+            "guide.md:22: `piquelctl app lst`",
             "hint.rs:3: `piquelctl dns refrsh`",
-            "hint.rs:4: `piquelctl login --urll {}`",
+            "hint.rs:4: `piquelctl account acess`",
+            "hint.rs:5: `piquelctl login --urll {}`",
         ]
     );
 }
@@ -173,7 +185,7 @@ struct Shown {
 impl Shown {
     fn new() -> Self {
         Self {
-            tree: piquelctl::command(),
+            tree: piquelctl::command().no_binary_name(true),
             file: String::new(),
             checked: 0,
             wrong: Vec::new(),
@@ -260,12 +272,18 @@ impl Shown {
     }
 
     /// Reads a code block: the complete commands its lines run, and the inline
-    /// code in it, as in a comment.
+    /// code in it, as in a comment. In a block with `$ ` prompts, the lines
+    /// without one are output.
     fn code(&mut self, block: &Text) {
         self.prose(block);
+        let joined = block.text.replace("\\\n", "  ");
+        let prompt = |line: &str| line.trim_start().starts_with("$ ");
+        let prompted = joined.lines().any(prompt);
         let mut start = 0;
-        for text in block.text.replace("\\\n", "  ").split_inclusive('\n') {
-            self.shell(text, block.line(start), true);
+        for text in joined.split_inclusive('\n') {
+            if !prompted || prompt(text) {
+                self.shell(text, block.line(start), true);
+            }
             start += text.len();
         }
     }
@@ -301,9 +319,8 @@ impl Shown {
                 .is_some_and(|word| word.split('|').all(lowercase))
     }
 
-    /// Checks the commands that shell `text` runs, each up to a pipe or
-    /// redirection, and once for each word of its first `a|b`. `complete` is as
-    /// for [`Self::parse`].
+    /// Checks the commands that shell `text` runs, each up to a pipe,
+    /// redirection or separator. `complete` is as for [`Self::parse`].
     fn shell(&mut self, text: &str, line: usize, complete: bool) {
         for (_, rest) in named(text).filter(|&(before, _)| runs(before)) {
             let Some(words) = shlex::split(rest) else {
@@ -311,33 +328,22 @@ impl Shown {
                 continue;
             };
             let mut arguments = Vec::new();
-            for word in words {
+            for word in &words {
                 let redirection = word.trim_start_matches(|c: char| c.is_ascii_digit());
-                if word == "|"
-                    || word == "<"
+                if ["|", "||", "&&", ";", "&", "<"].contains(&word.as_str())
                     || word.starts_with("<<")
                     || redirection.starts_with('>')
                 {
                     break;
                 }
-                let last = word.ends_with(')') && !word.contains('(');
-                let word = if last { &word[..word.len() - 1] } else { &word };
-                arguments.push(word.trim_matches(['[', ']']).to_owned());
+                let last = word.ends_with(';') || (word.ends_with(')') && !word.contains('('));
+                let word = if last { &word[..word.len() - 1] } else { word };
+                arguments.push(word.trim_matches(['[', ']']));
                 if last {
                     break;
                 }
             }
-            let choice = arguments
-                .iter()
-                .position(|word| word.contains('|') && word.split('|').all(lowercase));
-            if let Some(choice) = choice {
-                for word in arguments[choice].clone().split('|') {
-                    word.clone_into(&mut arguments[choice]);
-                    self.command(&arguments, line, complete);
-                }
-            } else {
-                self.command(&arguments, line, complete);
-            }
+            self.command(arguments, line, complete);
         }
     }
 
@@ -358,7 +364,8 @@ impl Shown {
             {
                 return;
             }
-            if let Some(subcommand) = command.find_subcommand(name) {
+            let first = name.split('|').next().unwrap_or(name);
+            if let Some(subcommand) = command.find_subcommand(first) {
                 command = subcommand;
             } else if !command.is_subcommand_required_set()
                 && !name.starts_with('-')
@@ -366,30 +373,37 @@ impl Shown {
             {
                 break;
             }
-            arguments.push(name.to_owned());
+            arguments.push(name);
             if name != word {
                 break;
             }
         }
-        self.command(&arguments, line, false);
+        self.command(arguments, line, false);
     }
 
-    /// Parses `piquelctl` with `arguments`, and reports it at `line` if it is
-    /// wrong. An argument that ends in a `format!` hole, as in `--local{slot}`,
-    /// is read without it. `complete` is as for [`Self::parse`].
-    fn command(&mut self, arguments: &[String], line: usize, complete: bool) {
-        let mut command = vec!["piquelctl"];
-        command.extend(
-            arguments
-                .iter()
-                .map(|argument| match argument.split_once('{') {
-                    Some((name, _)) if lowercase(name) => name,
-                    _ => argument,
-                }),
-        );
-        self.checked += 1;
-        if let Err(error) = self.parse(&command, complete) {
-            self.report(&command[1..].join(" "), line, &error);
+    /// Parses `piquelctl` with `arguments`, once for each word of the first
+    /// `a|b`, and reports each wrong command at `line`. An argument that ends in
+    /// a `format!` hole, as in `--local{slot}`, is read without it. `complete` is
+    /// as for [`Self::parse`].
+    fn command(&mut self, mut arguments: Vec<&str>, line: usize, complete: bool) {
+        for argument in &mut arguments {
+            if let Some((name, _)) = argument.split_once('{')
+                && lowercase(name)
+            {
+                *argument = name;
+            }
+        }
+        let choice = arguments
+            .iter()
+            .position(|word| word.contains('|') && word.split('|').all(lowercase));
+        for word in choice.map_or("", |at| arguments[at]).split('|') {
+            if let Some(at) = choice {
+                arguments[at] = word;
+            }
+            self.checked += 1;
+            if let Err(error) = self.parse(&arguments, complete) {
+                self.report(&arguments.join(" "), line, &error);
+            }
         }
     }
 
@@ -402,15 +416,15 @@ impl Shown {
         self.wrong.push(report);
     }
 
-    /// Parses `command`, which starts with the program, or returns clap's report
-    /// of what is wrong with it. A placeholder is accepted as any value or
-    /// subcommand, and, unless `complete`, a missing argument or subcommand too.
-    fn parse(&mut self, command: &[&str], complete: bool) -> Result<(), String> {
+    /// Parses `piquelctl` with `arguments`, or returns clap's report of what is
+    /// wrong with them. A placeholder is accepted as any value or subcommand,
+    /// and, unless `complete`, a missing argument or subcommand too.
+    fn parse(&mut self, arguments: &[&str], complete: bool) -> Result<(), String> {
         let mut relaxed: Option<clap::Command> = None;
         let mut refused = String::new();
         loop {
             let tree = relaxed.as_mut().unwrap_or(&mut self.tree);
-            let Err(error) = tree.try_get_matches_from_mut(command) else {
+            let Err(error) = tree.try_get_matches_from_mut(arguments) else {
                 return Ok(());
             };
             let report = error.to_string();
@@ -439,7 +453,7 @@ impl Shown {
                 ErrorKind::InvalidValue | ErrorKind::ValueValidation
                     if report != refused
                         && value(ContextKind::InvalidValue).map_or_else(
-                            || command.iter().any(|word| placeholder(word)),
+                            || arguments.iter().any(|word| placeholder(word)),
                             placeholder,
                         ) =>
                 {
@@ -472,7 +486,7 @@ fn named(text: &str) -> impl Iterator<Item = (&str, &str)> {
 /// Whether a shell runs the command that follows `before`, rather than pass it
 /// as an argument.
 fn runs(before: &str) -> bool {
-    let before = before.trim_end().trim_end_matches("sudo").trim_end();
+    let before = before.trim_end().trim_end_matches("sudo").trim();
     ["", "$"].contains(&before)
         || ["|", "$(", "&&", ";"]
             .iter()

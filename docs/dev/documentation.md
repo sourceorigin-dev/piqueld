@@ -73,9 +73,8 @@ what is specific to piqueld:
   literals and doc comments of `apps/` and `crates/`, with the real command
   tree. It leaves out the generated command reference and `tests` directories.
   In Markdown it reads only backticks and code blocks, so put commands there,
-  and write a value the reader chooses as `<name>`. A pull request
-  that changes only Markdown first runs the test in the merge queue, so run it
-  yourself:
+  and write a value the reader chooses as `<name>`. CI doesn't run the test for
+  most guide-only changes until the merge queue, so run it yourself:
   `just test --package piquelctl --test documented_commands`.
 
 ## Offer alternative methods
