@@ -2,7 +2,7 @@
 //! its MCP endpoint and GitHub webhooks, the button moving the dashboard,
 //! and the dialog setting the public MCP and webhook hostnames.
 use super::card::{CardDialog, CardModal, Refresh};
-use super::ui::{Tone, loaded, text_field};
+use super::ui::{Tone, code_or, loaded, set_by_file, text_field};
 use super::{DashboardSignals, UserError, access::can, confirm, dashboard_context};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -307,16 +307,15 @@ impl Card {
     fn row(self, public: Public, addresses: &Addresses) -> impl IntoView {
         let (hostname, pinned) = public.current(addresses);
         let (path, _) = public.path_and_example();
-        let url = hostname.as_ref().map_or_else(
-            || view! { <span class="muted">"None"</span> }.into_any(),
-            |hostname| view! { <code>{format!("https://{hostname}{path}")}</code> }.into_any(),
-        );
+        let url = hostname
+            .as_ref()
+            .map(|hostname| format!("https://{hostname}{path}"));
         view! {
             <dt>{public.label()}</dt>
             <dd>
                 <span class="btn-group">
-                    {url}
-                    {configured(pinned)}
+                    {code_or(url, "None")}
+                    {set_by_file(pinned)}
                     {self.actions(public, hostname, pinned)}
                 </span>
             </dd>
@@ -339,7 +338,7 @@ impl Card {
                         <a href={dashboard.clone()} target="_blank" rel="noopener noreferrer">
                             {dashboard.clone()}
                         </a>
-                        {configured(pinned)}
+                        {set_by_file(pinned)}
                         <Show when={move || self.manage.get() && !pinned}>
                             {self.mover.button()}
                         </Show>
@@ -409,9 +408,4 @@ impl Card {
             </CardModal>
         }
     }
-}
-
-/// Says the configuration file sets an address, when `pinned`.
-fn configured(pinned: bool) -> Option<impl IntoView> {
-    pinned.then(|| view! { <span class="muted">" (set by the configuration file)"</span> })
 }

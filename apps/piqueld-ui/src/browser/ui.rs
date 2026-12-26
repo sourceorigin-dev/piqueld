@@ -845,6 +845,140 @@ pub(super) fn text_field(label: &'static str, value: RwSignal<String>) -> AnyVie
     text_input(label, value, String::clone, |value, input| *value = input)
 }
 
+/// Labelled password input for a secret, bound to a whole string signal.
+#[component]
+pub(super) fn SecretField(
+    /// The field's label.
+    label: &'static str,
+    /// The secret, as typed.
+    value: RwSignal<String>,
+    /// What the empty field shows.
+    #[prop(optional, into)]
+    placeholder: Option<Signal<&'static str>>,
+) -> impl IntoView {
+    view! {
+        <label class="field">
+            <span>{label}</span>
+            <input
+                type="password"
+                autocomplete="off"
+                placeholder={placeholder}
+                prop:value={move || value.get()}
+                on:input={move |event| value.set(event_target_value(&event))}
+            />
+        </label>
+    }
+}
+
+/// Text area for keys or headers, one a line, bound to a whole string
+/// signal. The caller labels it.
+#[component]
+pub(super) fn LinesInput(
+    /// The lines, as typed.
+    value: RwSignal<String>,
+    /// What the empty field shows.
+    #[prop(into)]
+    placeholder: Signal<&'static str>,
+    /// Whether it can't be edited.
+    #[prop(optional, into)]
+    disabled: Signal<bool>,
+) -> impl IntoView {
+    view! {
+        <textarea
+            autocomplete="off"
+            spellcheck="false"
+            rows="3"
+            placeholder={move || placeholder.get()}
+            disabled={move || disabled.get()}
+            prop:value={move || value.get()}
+            on:input={move |event| value.set(event_target_value(&event))}
+        ></textarea>
+    }
+}
+
+/// A button of a `.segmented` radio group, choosing `choice` as `value`.
+/// Every button of a group shares its `name`.
+pub(super) fn segment<T: Copy + PartialEq + Send + Sync + 'static>(
+    name: &'static str,
+    label: &'static str,
+    value: RwSignal<T>,
+    choice: T,
+) -> impl IntoView {
+    view! {
+        <label>
+            <input
+                type="radio"
+                name={name}
+                prop:checked={move || value.get() == choice}
+                on:change={move |_| value.set(choice)}
+            />
+            {label}
+        </label>
+    }
+}
+
+/// A card of an `.address-choices` radio group: `title`, with a note below
+/// saying what choosing it means. Every card of a group shares its `name`.
+#[component]
+pub(super) fn ChoiceCard(
+    /// The radio group's name.
+    name: &'static str,
+    /// What the card chooses.
+    title: &'static str,
+    /// Whether it is chosen.
+    #[prop(into)]
+    checked: Signal<bool>,
+    /// Chooses it.
+    choose: impl Fn() + 'static,
+    /// Whether it can't be chosen.
+    #[prop(optional, into)]
+    disabled: Signal<bool>,
+    /// The note.
+    children: Children,
+) -> impl IntoView {
+    view! {
+        <label class="address-choice">
+            <span class="address-choice-head">
+                <input
+                    type="radio"
+                    name={name}
+                    disabled={move || disabled.get()}
+                    prop:checked={move || checked.get()}
+                    on:change={move |_| choose()}
+                />
+                {title}
+            </span>
+            <span class="address-choice-note">{children()}</span>
+        </label>
+    }
+}
+
+/// Labelled input for a number of days from 1, to `max` if any, bound to
+/// its text.
+pub(super) fn days_field(
+    label: impl Into<String>,
+    days: RwSignal<String>,
+    max: Option<u32>,
+) -> impl IntoView {
+    view! {
+        <label class="field">
+            <span>{label.into()}</span>
+            <input
+                type="number"
+                min="1"
+                max={max}
+                prop:value={days}
+                on:input={move |event| days.set(event_target_value(&event))}
+            />
+        </label>
+    }
+}
+
+/// Says the configuration file sets the value before it, when `pinned`.
+pub(super) fn set_by_file(pinned: bool) -> impl IntoView {
+    pinned.then(|| view! { <span class="muted">" (set by the configuration file)"</span> })
+}
+
 /// Moves the focus to `element`, when it is one that takes it.
 pub(super) fn focus(element: &web_sys::Element) {
     if let Some(element) = element.dyn_ref::<web_sys::HtmlElement>() {

@@ -3,8 +3,8 @@
 use super::access::{GrantEditor, can, short_summary, summary};
 use super::management::remember_tab;
 use super::ui::{
-    FormModal, Icon, Modal, PageHeader, TabSet, Tone, checkbox, empty, loaded, loading, logo,
-    one_time_secret, row_actions, text_field, when,
+    FormModal, Icon, Modal, PageHeader, TabSet, Tone, checkbox, days_field, empty, loaded, loading,
+    logo, one_time_secret, row_actions, text_field, when,
 };
 use super::{BestEffort, ClientErrorExt, UserError as _, reload};
 use crate::application::{Tab, named_tab};
@@ -2401,15 +2401,8 @@ fn NewToken(
                     })
             }}
             <div class="form-grid">
-                {text_field("New token name", token_name)} <label class="field">
-                    <span>"Expires in days (blank: never)"</span>
-                    <input
-                        type="number"
-                        min="1"
-                        prop:value={days}
-                        on:input={move |e| days.set(event_target_value(&e))}
-                    />
-                </label> {text_field("Tailnet user or tag (optional, e.g. tag:ci)", tailnet)}
+                {text_field("New token name", token_name)} {days_field("Expires in days (blank: never)", days, None)}
+                {text_field("Tailnet user or tag (optional, e.g. tag:ci)", tailnet)}
             </div>
         </FormModal>
     }
@@ -2548,16 +2541,8 @@ fn OAuthConsent(
             {feedback.error_view()}
             <fieldset class="stack-sm" disabled={move || feedback.busy.get()}>
                 <div class="form-grid">
-                    {text_field("Agent name", name)} <label class="field">
-                        <span>{format!("Expires in days (at most {max_days})")}</span>
-                        <input
-                            type="number"
-                            min="1"
-                            max={max_days}
-                            prop:value={days}
-                            on:input={move |e| days.set(event_target_value(&e))}
-                        />
-                    </label>
+                    {text_field("Agent name", name)}
+                    {days_field(format!("Expires in days (at most {max_days})"), days, Some(max_days))}
                 </div>
                 <GrantEditor initial={initial} value={grants} limit={Some(limit)} agent=true />
                 <div class="form-actions">
