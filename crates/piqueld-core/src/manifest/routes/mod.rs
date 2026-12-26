@@ -578,9 +578,8 @@ impl ValidatedRoute {
     }
 
     /// Converts input already checked by manifest validation.
-    pub(super) fn from_input(route: input::Route, index: usize) -> Result<Self, ValidationErrors> {
-        let path = format!("spec.routes[{index}]");
-        let invalid = |error: &dyn fmt::Display| ValidationErrors::invalid_name(&path, error);
+    pub(super) fn from_input(route: input::Route, path: &str) -> Result<Self, ValidationErrors> {
+        let invalid = |error: &dyn fmt::Display| ValidationErrors::invalid_name(path, error);
         let literal = |template: Template| {
             template
                 .as_literal()

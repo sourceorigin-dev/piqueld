@@ -97,8 +97,7 @@ impl ServiceName {
 
 impl Export {
     /// Converts input already checked by [`ApplicationSpec::validate_links`].
-    pub(super) fn into_validated(self, index: usize) -> Result<ValidatedExport, ValidationErrors> {
-        let path = format!("spec.exports[{index}]");
+    pub(super) fn into_validated(self, path: &str) -> Result<ValidatedExport, ValidationErrors> {
         Ok(ValidatedExport {
             service: ValidationErrors::parse_name(&self.service, format!("{path}.service"))?,
             applications: self
@@ -127,8 +126,7 @@ impl ValidatedExport {
 
 impl Import {
     /// Converts input already checked by [`ApplicationSpec::validate_links`] and rendered.
-    pub(super) fn into_validated(self, index: usize) -> Result<ValidatedImport, ValidationErrors> {
-        let path = format!("spec.imports[{index}]");
+    pub(super) fn into_validated(self, path: &str) -> Result<ValidatedImport, ValidationErrors> {
         Ok(ValidatedImport {
             application: ValidationErrors::parse_name(
                 &self.application,
