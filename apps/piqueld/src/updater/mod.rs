@@ -69,6 +69,8 @@ pub struct Layout {
     package: Option<PathBuf>,
     /// The `systemctl` that controls the service and its units.
     systemctl: PathBuf,
+    /// The `setpriv` that restores a backup as the daemon's user.
+    setpriv: PathBuf,
 }
 
 /// The build the managed mode's launcher runs, from [`Layout::launched`].
@@ -103,6 +105,7 @@ impl Layout {
             }),
             package: None,
             systemctl: PathBuf::from("systemctl"),
+            setpriv: PathBuf::from("setpriv"),
         }
     }
 
@@ -116,6 +119,7 @@ impl Layout {
             host: None,
             package,
             systemctl: PathBuf::from("systemctl"),
+            setpriv: PathBuf::from("setpriv"),
         }
     }
 
@@ -1265,7 +1269,7 @@ impl Updater {
         let data_dir = &self.config.server.data_dir;
         let owner =
             fs::metadata(data_dir).with_context(|| format!("read {}", data_dir.display()))?;
-        run(Command::new("setpriv")
+        run(Command::new(&self.layout.setpriv)
             .arg(format!("--reuid={}", owner.uid()))
             .arg(format!("--regid={}", owner.gid()))
             .arg("--init-groups")

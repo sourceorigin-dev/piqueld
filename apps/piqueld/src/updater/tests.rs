@@ -12,6 +12,7 @@ fn layout(root: &Path) -> Layout {
         }),
         package: None,
         systemctl: root.join("systemctl"),
+        setpriv: root.join("setpriv"),
     };
     fs::create_dir_all(&layout.builds).expect("the builds directory is created");
     fs::create_dir_all(root.join("bin")).expect("the bin directory is created");
@@ -106,51 +107,83 @@ async fn a_status_that_cannot_be_written_does_not_stop_a_rollback() {
     );
 }
 
+/// The script of [`Host`]'s `systemctl`, which fails for an unknown command or
+/// service. Starting the service runs `bin/piqueld`, and links the socket the
+/// daemon answers on only if that succeeds. It succeeds either way, as for a
+/// `Type=simple` unit.
+const SYSTEMCTL: &str = r#"cd "$(dirname "$0")" || exit 1
+echo "systemctl $*" >>calls.log
+case "$*" in
+daemon-reload) ;;
+"stop piqueld") rm -f run/piqueld.sock ;;
+"start piqueld" | "restart piqueld")
+    rm -f run/piqueld.sock
+    if bin/piqueld --config piqueld.toml; then ln -s daemon.sock run/piqueld.sock; fi
+    ;;
+*) exit 1 ;;
+esac"#;
+/// The script of [`Host`]'s `setpriv`. It runs the command as the current
+/// user, and fails unless the arguments name the data directory's owner.
+const SETPRIV: &str = r#"cd "$(dirname "$0")" || exit 1
+[ "$1 $2 $3 $4" = "$(stat -c '--reuid=%u --regid=%g --init-groups --' data)" ] || exit 1
+shift 4
+exec "$@""#;
+/// The name of a backup dated later than any run, as one that a build takes
+/// when it updates the database.
+const MIGRATION_BACKUP: &str = "pre-1-99999999999999";
+
 /// A host in a temporary directory that runs piqueld 0.2.0, which replaced
-/// 0.1.0.
+/// 0.1.0. Its `bin` holds copies of the binaries, as an older install script
+/// left them, not links.
 struct Host {
     root: tempfile::TempDir,
     updater: Updater,
 }
 
 impl Host {
-    /// Its `systemctl` logs each call to `systemctl.log`. Starting the
-    /// service runs the current build's `piqueld`, and the daemon answers on
-    /// its socket only if that succeeds.
     fn new() -> Self {
         let root = tempfile::tempdir().expect("a temporary directory");
         let layout = layout(root.path());
         for directory in ["units", "data", "run"] {
             fs::create_dir(root.path().join(directory)).expect("the directory is created");
         }
+        fs::write(root.path().join("calls.log"), "").expect("the log is created");
+        Self::write_script(&layout.systemctl, SYSTEMCTL);
+        Self::write_script(&layout.setpriv, SETPRIV);
         for version in ["0.1.0", "0.2.0"] {
-            Self::write_build(&layout.build(version), version, "");
+            Self::write_build(&layout.build(version), version, ":", "exit 1");
         }
         layout
             .link("previous", "0.1.0")
             .expect("previous is linked");
         layout.link("current", "0.2.0").expect("current is linked");
-        Self::write_script(
-            &layout.systemctl,
-            r#"cd "$(dirname "$0")" || exit 1
-echo "$*" >>systemctl.log
-case $1 in
-start | restart)
-    if lib/current/piqueld; then ln -sf daemon.sock run/piqueld.sock; else rm -f run/piqueld.sock; fi
-    ;;
-stop) rm -f run/piqueld.sock ;;
-esac"#,
-        );
+        for (file, installed) in [
+            ("piqueld", "bin/piqueld"),
+            ("piquelctl", "bin/piquelctl"),
+            ("piqueld.service", "units/piqueld.service"),
+        ] {
+            fs::copy(
+                layout.build("0.2.0").join(file),
+                root.path().join(installed),
+            )
+            .expect("the file is installed");
+        }
+        symlink("daemon.sock", root.path().join("run/piqueld.sock")).expect("the daemon answers");
         let listener = tokio::net::UnixListener::bind(root.path().join("run/daemon.sock"))
             .expect("the daemon's socket binds");
-        symlink("daemon.sock", root.path().join("run/piqueld.sock")).expect("the daemon runs");
-        let daemon = axum::Router::new().fallback(|| async {
-            axum::Json(serde_json::json!({"data": {
+        let log = root.path().join("calls.log");
+        let daemon = axum::Router::new().fallback(move || {
+            let calls = fs::read_to_string(&log).expect("the log reads");
+            let version = calls
+                .lines()
+                .rev()
+                .find_map(|call| call.strip_suffix(" starts"));
+            std::future::ready(axum::Json(serde_json::json!({"data": {
                 "status": "running",
                 "api_version": "v1",
-                "daemon_version": "0.2.0",
+                "daemon_version": version.expect("a build started"),
                 "instance_id": "instance-test",
-            }}))
+            }})))
         });
         tokio::spawn(async move { axum::serve(listener, daemon).await });
         let updater = updater(layout, root.path());
@@ -165,18 +198,54 @@ esac"#,
     }
 
     /// Writes the build `version` to `directory`. Its `piqueld` accepts every
-    /// configuration, fails to restore a backup, and runs `start` when the
-    /// service starts it.
-    fn write_build(directory: &Path, version: &str, start: &str) {
+    /// configuration, runs the shell command `start` when the service starts
+    /// it and `restore` to restore a backup, and exits as that command does.
+    fn write_build(directory: &Path, version: &str, start: &str, restore: &str) {
         fs::create_dir_all(directory).expect("the build is created");
         Self::write_script(
             &directory.join("piqueld"),
             &format!(
-                "case $1 in\n--version) echo piqueld {version} ;;\ncheck-config) ;;\n--config) exit 1 ;;\n*) {start} ;;\nesac"
+                r#"case "$*" in
+--version) echo "piqueld {version}" ;;
+"check-config --config "*) ;;
+"--config piqueld.toml")
+    echo "{version} starts" >>calls.log
+    {start}
+    ;;
+"--config "*" restore-compatible --backup="*)
+    echo "{version} restores ${{4#--backup=}}" >>calls.log
+    {restore}
+    ;;
+*) exit 1 ;;
+esac"#
             ),
         );
         Self::write_script(&directory.join("piquelctl"), "");
         fs::write(directory.join("piqueld.service"), version).expect("the unit is written");
+    }
+
+    /// Writes the pre-migration backup `name`, which piqueld `taken_by` took.
+    /// Panics unless `name` ends in a time in Unix milliseconds.
+    fn write_backup(&self, name: &str, taken_by: &str) {
+        let backup = self.root.path().join("data/backups").join(name);
+        fs::create_dir_all(&backup).expect("the backup is created");
+        let created_at_ms = name
+            .rsplit('-')
+            .next()
+            .and_then(|created| created.parse().ok())
+            .expect("the name holds when it was taken");
+        let manifest = Manifest {
+            format: 1,
+            schema_version: 1,
+            daemon_version: taken_by.to_owned(),
+            instance_id: "instance-test".to_owned(),
+            created_at_ms,
+        };
+        fs::write(
+            backup.join("backup.json"),
+            serde_json::to_vec(&manifest).expect("the manifest serializes"),
+        )
+        .expect("the manifest is written");
     }
 
     /// The archive that [`Self::update`] installs `version` from.
@@ -186,11 +255,11 @@ esac"#,
             .join(format!("piqueld-{version}-x86_64-linux.tar.gz"))
     }
 
-    /// Publishes the build `version`, whose `piqueld` runs `start` when the
-    /// service starts it, for [`Self::update`].
-    fn publish(&self, version: &str, start: &str) {
+    /// Publishes the build `version` for [`Self::update`], with `start` and
+    /// `restore` as [`Self::write_build`] takes them.
+    fn publish(&self, version: &str, start: &str, restore: &str) {
         let files = self.root.path().join("files");
-        Self::write_build(&files, version, start);
+        Self::write_build(&files, version, start, restore);
         let archive = self.archive(version);
         run(Command::new("tar")
             .args(["--create", "--gzip", "--file"])
@@ -214,6 +283,11 @@ esac"#,
             .await
     }
 
+    /// Rolls back to the previous build.
+    async fn rollback(&self) -> Result<()> {
+        self.updater.run(UpdateAction::Rollback, None, None).await
+    }
+
     /// The builds `current` and `previous` name.
     fn links(&self) -> [Option<String>; 2] {
         ["current", "previous"].map(|link| self.updater.layout.linked(link))
@@ -225,9 +299,21 @@ esac"#,
         serde_json::from_slice(&run).expect("the run parses")
     }
 
-    /// The calls to `systemctl`, one per line.
-    fn systemctl_calls(&self) -> String {
-        fs::read_to_string(self.root.path().join("systemctl.log")).unwrap_or_default()
+    /// The calls to `systemctl`, and which build started or restored a backup,
+    /// in order.
+    fn calls(&self) -> Vec<String> {
+        fs::read_to_string(self.root.path().join("calls.log"))
+            .expect("the log reads")
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// The version of the daemon that answers.
+    async fn answering(&self) -> String {
+        let daemon = self.updater.daemon().expect("the client is built");
+        let status = daemon.system_status().await.expect("the daemon answers");
+        status.daemon_version
     }
 }
 
@@ -239,51 +325,121 @@ fn links(current: &str, previous: &str) -> [Option<String>; 2] {
 #[tokio::test]
 async fn a_damaged_download_changes_nothing() {
     let host = Host::new();
-    host.publish("0.3.0", "");
+    host.publish("0.3.0", ":", "exit 1");
     fs::write(host.archive("0.3.0"), "half an archive").expect("the archive is damaged");
 
     let error = host.update("0.3.0").await.expect_err("the checksum fails");
 
-    assert!(
-        error.to_string().contains("doesn't match its SHA-256"),
-        "{error:#}"
-    );
+    let why = "doesn't match its SHA-256";
+    assert!(error.to_string().contains(why), "{error:#}");
     assert_eq!(host.links(), links("0.2.0", "0.1.0"));
     assert!(!host.updater.layout.build("0.3.0").exists());
-    assert_eq!(host.systemctl_calls(), "");
+    assert!(host.calls().is_empty(), "{:?}", host.calls());
     let recorded = host.recorded();
     assert_eq!(recorded.state, UpdateRunState::Failed);
-    assert_eq!(recorded.message, Some(format!("{error:#}")));
+    assert!(
+        recorded
+            .message
+            .as_ref()
+            .is_some_and(|message| message.contains(why)),
+        "{recorded:?}"
+    );
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_build_that_does_not_start_is_rolled_back() {
     let host = Host::new();
-    host.publish("0.3.0", "exit 1");
+    host.publish("0.3.0", "exit 1", "exit 1");
 
     let error = host
         .update("0.3.0")
         .await
         .expect_err("the build doesn't start");
 
+    let why = "piqueld 0.3.0 didn't start, so piqueld 0.2.0 runs again; see: journalctl -u piqueld";
+    assert_eq!(error.to_string(), why);
     assert_eq!(
-        error.to_string(),
-        "piqueld 0.3.0 didn't start, so piqueld 0.2.0 runs again; see: journalctl -u piqueld"
+        host.calls(),
+        [
+            "systemctl daemon-reload",
+            "systemctl restart piqueld",
+            "0.3.0 starts",
+            "systemctl daemon-reload",
+            "systemctl restart piqueld",
+            "0.2.0 starts",
+        ]
     );
     assert_eq!(host.links(), links("0.2.0", "0.1.0"));
-    assert!(host.updater.answers().await, "piqueld 0.2.0 answers");
+    assert_eq!(host.answering().await, "0.2.0");
     let recorded = host.recorded();
     assert_eq!(recorded.state, UpdateRunState::Failed);
-    assert_eq!(recorded.message, Some(error.to_string()));
+    assert_eq!(recorded.message.as_deref(), Some(why));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_backup_from_an_earlier_update_is_never_restored() {
+    let host = Host::new();
+    host.write_backup("pre-1-1", "0.2.0");
+    host.publish("0.3.0", "exit 1", ":");
+
+    host.update("0.3.0")
+        .await
+        .expect_err("the build doesn't start");
+
+    assert_eq!(
+        host.calls(),
+        [
+            "systemctl daemon-reload",
+            "systemctl restart piqueld",
+            "0.3.0 starts",
+            "systemctl daemon-reload",
+            "systemctl restart piqueld",
+            "0.2.0 starts",
+        ]
+    );
+    assert_eq!(host.answering().await, "0.2.0");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_updated_database_is_restored_for_the_build_that_ran() {
+    let host = Host::new();
+    host.write_backup("pre-1-1", "0.2.0");
+    host.write_backup(MIGRATION_BACKUP, "0.3.0");
+    host.publish("0.3.0", "exit 1", ":");
+
+    let error = host
+        .update("0.3.0")
+        .await
+        .expect_err("the build doesn't start");
+
+    assert!(
+        error
+            .to_string()
+            .contains("so piqueld 0.2.0 runs again on the backup taken before"),
+        "{error:#}"
+    );
+    assert_eq!(
+        host.calls(),
+        [
+            "systemctl daemon-reload",
+            "systemctl restart piqueld",
+            "0.3.0 starts",
+            "systemctl stop piqueld",
+            &format!("0.3.0 restores {MIGRATION_BACKUP}"),
+            "systemctl daemon-reload",
+            "systemctl restart piqueld",
+            "0.2.0 starts",
+        ]
+    );
+    assert_eq!(host.links(), links("0.2.0", "0.1.0"));
+    assert_eq!(host.answering().await, "0.2.0");
 }
 
 #[tokio::test(start_paused = true)]
 async fn an_updated_database_that_cannot_be_restored_keeps_its_build() {
     let host = Host::new();
-    host.publish(
-        "0.3.0",
-        "mkdir -p data/backups/pre-1-99999999999999; exit 1",
-    );
+    host.write_backup(MIGRATION_BACKUP, "0.3.0");
+    host.publish("0.3.0", "exit 1", "exit 1");
 
     let error = host
         .update("0.3.0")
@@ -291,41 +447,43 @@ async fn an_updated_database_that_cannot_be_restored_keeps_its_build() {
         .expect_err("the build doesn't start");
 
     assert!(
-        error.to_string().contains(
-            "sudo piqueld update restore pre-1-99999999999999 restores it and goes back to piqueld 0.2.0"
-        ),
+        error.to_string().contains(&format!(
+            "sudo piqueld update restore {MIGRATION_BACKUP} restores it and goes back to piqueld 0.2.0"
+        )),
         "{error:#}"
     );
-    assert_eq!(host.links(), links("0.3.0", "0.2.0"));
-    assert!(host.updater.layout.build("0.2.0").exists());
-    assert!(
-        host.systemctl_calls().ends_with("stop piqueld\n"),
-        "{}",
-        host.systemctl_calls()
+    assert_eq!(
+        host.calls(),
+        [
+            "systemctl daemon-reload",
+            "systemctl restart piqueld",
+            "0.3.0 starts",
+            "systemctl stop piqueld",
+            &format!("0.3.0 restores {MIGRATION_BACKUP}"),
+        ]
     );
+    assert_eq!(host.links(), links("0.3.0", "0.2.0"));
+    assert_eq!(
+        host.updater
+            .restore_target(MIGRATION_BACKUP)
+            .expect("the backup is listed"),
+        "0.2.0"
+    );
+    for version in ["0.2.0", "0.3.0"] {
+        assert!(
+            host.updater.layout.build(version).join("piqueld").exists(),
+            "{version}"
+        );
+    }
 }
 
 #[tokio::test]
 async fn a_rollback_across_a_database_update_is_refused() {
     let host = Host::new();
-    let backup = host.root.path().join("data/backups/pre-1-1");
-    fs::create_dir_all(&backup).expect("the backup is created");
-    let manifest = Manifest {
-        format: 1,
-        schema_version: 1,
-        daemon_version: "0.2.0".to_owned(),
-        instance_id: "instance-test".to_owned(),
-        created_at_ms: 1,
-    };
-    fs::write(
-        backup.join("backup.json"),
-        serde_json::to_vec(&manifest).expect("the manifest serializes"),
-    )
-    .expect("the manifest is written");
+    host.write_backup("pre-1-1", "0.2.0");
 
     let error = host
-        .updater
-        .run(UpdateAction::Rollback, None, None)
+        .rollback()
         .await
         .expect_err("piqueld 0.1.0 can't read the database");
 
@@ -334,7 +492,7 @@ async fn a_rollback_across_a_database_update_is_refused() {
         "{error:#}"
     );
     assert_eq!(host.links(), links("0.2.0", "0.1.0"));
-    assert_eq!(host.systemctl_calls(), "");
+    assert!(host.calls().is_empty(), "{:?}", host.calls());
 }
 
 #[tokio::test]
@@ -344,11 +502,20 @@ async fn an_interrupted_download_is_replaced_by_the_next_update() {
     let partial = layout.builds.join(".0.3.0.partial");
     fs::create_dir_all(partial.join("files")).expect("the partial download is created");
     build(layout, "0.3.0");
-    host.publish("0.3.0", "");
+    host.publish("0.3.0", ":", "exit 1");
 
     host.update("0.3.0").await.expect("the update succeeds");
 
+    assert_eq!(
+        host.calls(),
+        [
+            "systemctl daemon-reload",
+            "systemctl restart piqueld",
+            "0.3.0 starts",
+        ]
+    );
     assert_eq!(host.links(), links("0.3.0", "0.2.0"));
+    assert_eq!(host.answering().await, "0.3.0");
     assert!(!partial.exists());
     assert_eq!(host.recorded().state, UpdateRunState::Succeeded);
 }
@@ -361,8 +528,7 @@ async fn a_second_updater_leaves_the_first_ones_status() {
     let _first = host.updater.layout.lock().expect("the first updater locks");
 
     let error = host
-        .updater
-        .run(UpdateAction::Rollback, None, None)
+        .rollback()
         .await
         .expect_err("the first updater still runs");
 
