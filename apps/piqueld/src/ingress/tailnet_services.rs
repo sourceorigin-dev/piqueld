@@ -413,7 +413,7 @@ impl Ingress {
         service: &TailnetService,
     ) -> Result<Option<()>> {
         let name = service.to_string();
-        let existing = manager.api.get_service(service).await?;
+        let mut current = manager.api.get_service(service).await?;
         if manager.retired.is_cancelled() {
             return Ok(None);
         }
@@ -428,51 +428,29 @@ impl Ingress {
             ports: TailnetServices::desired_ports(),
             tags: manager.desired_tags(),
         };
-        let mut changed = existing.is_none();
-        match existing {
-            None => {
-                self.store.track_tailnet_service(service).await?;
-                let journal = self
-                    .journal_as(
-                        DiagnosticCode::TailnetServicesFailed,
-                        Phase::IngressTailnetServiceCreate,
-                        &name,
-                    )
-                    .await?;
-                let result = async {
-                    journal.request().await?;
-                    manager.api.upsert_service(&desired).await?;
-                    tracing::info!(service=%service, "created Tailscale Service");
-                    Ok(())
-                }
-                .await;
-                journal.finish(result).await?;
-            }
-            Some(mut current) if self.owns_tailnet_service(&current) => {
-                self.store.track_tailnet_service(service).await?;
+        let (phase, done) = match &mut current {
+            None => (Phase::IngressTailnetServiceCreate, "created"),
+            Some(current) if self.owns_tailnet_service(current) => {
                 desired.addrs.clone_from(&current.addrs);
                 desired.annotations.clone_from(&current.annotations);
                 current.ports.sort_unstable();
-                if current != desired {
-                    changed = true;
-                    let journal = self
-                        .journal_as(
-                            DiagnosticCode::TailnetServicesFailed,
-                            Phase::IngressTailnetServiceUpdate,
-                            &name,
-                        )
-                        .await?;
-                    let result = async {
-                        journal.request().await?;
-                        manager.api.upsert_service(&desired).await?;
-                        tracing::info!(service=%service, "updated Tailscale Service");
-                        Ok(())
-                    }
-                    .await;
-                    journal.finish(result).await?;
-                }
+                (Phase::IngressTailnetServiceUpdate, "updated")
             }
             Some(_) => return Ok(Some(())),
+        };
+        self.store.track_tailnet_service(service).await?;
+        let changed = current.as_ref() != Some(&desired);
+        if changed {
+            let journal = self
+                .journal_as(DiagnosticCode::TailnetServicesFailed, phase, &name)
+                .await?;
+            journal
+                .run(async {
+                    journal.send(manager.api.upsert_service(&desired)).await?;
+                    tracing::info!(service=%service, "{done} Tailscale Service");
+                    Ok(())
+                })
+                .await?;
         }
         let Some(device_id) = self.node().and_then(Node::node_id) else {
             return Ok(None);
@@ -517,14 +495,13 @@ impl Ingress {
                 &name,
             )
             .await?;
-        let result = async {
-            journal.request().await?;
-            manager.api.delete_service(service).await?;
-            tracing::info!(service=%service, "deleted Tailscale Service");
-            Ok(())
-        }
-        .await;
-        journal.finish(result).await?;
+        journal
+            .run(async {
+                journal.send(manager.api.delete_service(service)).await?;
+                tracing::info!(service=%service, "deleted Tailscale Service");
+                Ok(())
+            })
+            .await?;
         self.store.release_tailnet_service(service).await?;
         Ok(())
     }

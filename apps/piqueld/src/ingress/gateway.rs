@@ -157,13 +157,15 @@ impl Ingress {
         }
         if !existing.is_empty() {
             let journal = self.journal(Phase::IngressStopGateway, &self.name).await?;
-            let mut result = Ok(());
-            for name in &existing {
-                if let Err(error) = self.remove_container(&journal, name).await {
-                    result = result.and(Err(error));
-                }
-            }
-            journal.finish(result).await?;
+            journal
+                .run(async {
+                    let mut result = Ok(());
+                    for name in &existing {
+                        result = result.and(self.remove_container(&journal, name).await);
+                    }
+                    result
+                })
+                .await?;
         }
         if let Some(failure) = failure {
             return Err(failure);
@@ -188,8 +190,9 @@ impl Ingress {
         let journal = self
             .journal(Phase::IngressRemoveNetwork, &self.name)
             .await?;
-        let result = journal.change(|docker| docker.remove_network(id)).await;
-        journal.finish(result).await?;
+        journal
+            .run(journal.change(|docker| docker.remove_network(id)))
+            .await?;
         tracing::info!(network=%self.name,"removed managed ingress edge network");
         Ok(())
     }
@@ -200,8 +203,7 @@ impl Ingress {
             return Ok(());
         }
         let journal = self.journal(Phase::IngressRemoveContainer, name).await?;
-        let result = self.remove_container(&journal, name).await;
-        journal.finish(result).await
+        journal.run(self.remove_container(&journal, name)).await
     }
 
     /// Force-removes a container by name if it exists.
@@ -285,10 +287,9 @@ impl Ingress {
                 .journal(Phase::IngressCreateNetwork, &self.name)
                 .await?;
             let labels = self.labels();
-            let result = journal
-                .change(|docker| docker.create_bridge_network(&self.name, &labels))
-                .await;
-            journal.finish(result).await?;
+            journal
+                .run(journal.change(|docker| docker.create_bridge_network(&self.name, &labels)))
+                .await?;
         }
         Ok(())
     }
@@ -548,20 +549,20 @@ impl Ingress {
             return self.replace_gateway(table, networks, &spec).await;
         }
         let journal = self.journal(Phase::IngressStartGateway, &self.name).await?;
-        let result = async {
-            match &current {
-                None => self.create_container(&journal, &self.name, &spec).await?,
-                Some(container) => {
-                    for network in self.exposing_networks(container, networks).await? {
-                        self.detach(&journal, &network).await?;
+        journal
+            .run(async {
+                match &current {
+                    None => self.create_container(&journal, &self.name, &spec).await?,
+                    Some(container) => {
+                        for network in self.exposing_networks(container, networks).await? {
+                            self.detach(&journal, &network).await?;
+                        }
                     }
                 }
-            }
-            self.attach_networks(&journal, &self.name, networks).await?;
-            self.start_gateway(&journal, table).await
-        }
-        .await;
-        journal.finish(result).await
+                self.attach_networks(&journal, &self.name, networks).await?;
+                self.start_gateway(&journal, table).await
+            })
+            .await
     }
 
     /// Ensures a running managed container `name` built from `spec`, such as
@@ -585,17 +586,17 @@ impl Ingress {
             .is_some_and(|current| Self::built_from(current, spec));
         prepare.await?;
         let journal = self.journal(phase, name).await?;
-        let result = async {
-            if !matches {
-                self.remove_container(&journal, name).await?;
-                self.create_container(&journal, name, spec).await?;
-            }
-            self.start_named(&journal, name).await?;
-            tracing::info!(container=%name, image=%spec["Image"], "started managed ingress container");
-            Ok(())
-        }
-        .await;
-        journal.finish(result).await
+        journal
+            .run(async {
+                if !matches {
+                    self.remove_container(&journal, name).await?;
+                    self.create_container(&journal, name, spec).await?;
+                }
+                self.start_named(&journal, name).await?;
+                tracing::info!(container=%name, image=%spec["Image"], "started managed ingress container");
+                Ok(())
+            })
+            .await
     }
 
     /// Pulls a pinned image unless Docker already has it.
@@ -609,8 +610,8 @@ impl Ingress {
     /// Pulls a pinned image in its own action, bounded to three minutes.
     async fn pull_image(&self, image: &str) -> Result<()> {
         let journal = self.journal(Phase::IngressPullImage, image).await?;
-        let result = journal
-            .change(|docker| async move {
+        journal
+            .run(journal.change(|docker| async move {
                 let pulled = tokio::time::timeout(PULL_TIMEOUT, docker.pull_image(image));
                 Ok::<_, IngressError>(pulled.await.map_err(|source| {
                     IngressError::PullTimedOut {
@@ -618,9 +619,8 @@ impl Ingress {
                         source,
                     }
                 })??)
-            })
-            .await;
-        journal.finish(result).await
+            }))
+            .await
     }
 
     /// Starts the container `name`.
@@ -674,8 +674,9 @@ impl Ingress {
         let journal = self
             .journal(Phase::IngressReplaceGateway, &self.name)
             .await?;
-        let result = self.cut_over(&journal, table, networks, spec).await;
-        journal.finish(result).await?;
+        journal
+            .run(self.cut_over(&journal, table, networks, spec))
+            .await?;
         if let Err(error) = self.remove_stale_container(&self.previous_name()).await {
             log_error!(
                 WARN,
@@ -843,8 +844,7 @@ impl Ingress {
         let journal = self
             .journal(Phase::IngressRecoverGateway, &self.name)
             .await?;
-        let result = self.restore_gateway(&journal).await;
-        journal.finish(result).await
+        journal.run(self.restore_gateway(&journal)).await
     }
 
     /// Restores the gateway that an unfinished replacement stopped.
@@ -1116,33 +1116,33 @@ impl Ingress {
         let journal = self
             .journal(Phase::IngressConfigureRoutes, &self.name)
             .await?;
-        let result = async {
-            for network in &exposing {
-                self.detach(&journal, network).await?;
-            }
-            let attach = || self.attach_networks(&journal, &self.name, networks);
-            if !removing_private {
-                attach().await?;
-            }
-            if reload {
-                self.caddy
-                    .send(&journal, hyper::Method::POST, "/load", Some(&desired))
-                    .await?;
-                tracing::info!(
-                    applications = table.len(),
-                    "applied ingress routing configuration"
-                );
-            }
-            if removing_private {
-                attach().await?;
-            }
-            for network in stale.iter().filter(|name| !exposing.contains(name)) {
-                self.detach(&journal, network).await?;
-            }
-            Ok(())
-        }
-        .await;
-        journal.finish(result).await
+        journal
+            .run(async {
+                for network in &exposing {
+                    self.detach(&journal, network).await?;
+                }
+                let attach = || self.attach_networks(&journal, &self.name, networks);
+                if !removing_private {
+                    attach().await?;
+                }
+                if reload {
+                    self.caddy
+                        .send(&journal, hyper::Method::POST, "/load", Some(&desired))
+                        .await?;
+                    tracing::info!(
+                        applications = table.len(),
+                        "applied ingress routing configuration"
+                    );
+                }
+                if removing_private {
+                    attach().await?;
+                }
+                for network in stale.iter().filter(|name| !exposing.contains(name)) {
+                    self.detach(&journal, network).await?;
+                }
+                Ok(())
+            })
+            .await
     }
 
     /// The containers the next log relay reads, starting with a different one
@@ -1228,9 +1228,8 @@ mod tests {
             .journal(piqueld_core::Phase::IngressStartGateway, "gateway")
             .await
             .expect("the journal records the phase");
-        let result = ingress.start_container(&journal).await;
         let error = journal
-            .finish(result)
+            .run(ingress.start_container(&journal))
             .await
             .expect_err("the journal rejects a failing phase");
         assert!(
