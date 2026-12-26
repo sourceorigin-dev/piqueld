@@ -28,11 +28,7 @@ pub(in crate::browser::management) fn DeploymentActions() -> impl IntoView {
     let context = editor();
     let preview = RwSignal::new(None::<PlanView>);
     let navigate = StoredValue::new(use_navigate());
-    let promoted = Memo::new(move |_| {
-        context
-            .selected_environment()
-            .is_some_and(|environment| environment.source.promoted_from().is_some())
-    });
+    let promoted = Memo::new(move |_| context.selected_promoted());
     let dependents = Signal::derive(move || {
         let current = context.environment.get();
         context.saved.with(|saved| {
