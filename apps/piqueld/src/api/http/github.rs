@@ -2,8 +2,7 @@
 //! manifest flow, checking it on GitHub, and turning its push delivery on
 //! or off.
 use super::access::Audited;
-use super::{ApiError, ApiJson, ApiState, detached, ok, openapi::ApiErrors};
-use crate::api::ApplicationError;
+use super::{ApiError, ApiJson, ApiState, detached::DetachedChange, ok, openapi::ApiErrors};
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
 use piqueld_core::api::Envelope;
@@ -115,7 +114,7 @@ pub(super) async fn enable_webhook(
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
     let change = async move { state.enable_github_webhook(audited.author(&identity)).await };
-    Ok(ok(detached(change, ApplicationError::GithubChange).await?))
+    Ok(ok(DetachedChange::Github.run(change).await?))
 }
 
 /// Turns the GitHub App's push delivery off, and returns the app.

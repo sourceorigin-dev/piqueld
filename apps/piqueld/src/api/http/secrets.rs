@@ -3,7 +3,8 @@
 use super::access::Audited;
 use super::extract::{body_timeout, single_header};
 use super::{
-    ApiError, ApiJson, ApiPath, ApiQuery, ApiState, QueryParams, detached, ok, openapi::ApiErrors,
+    ApiError, ApiJson, ApiPath, ApiQuery, ApiState, QueryParams, detached::DetachedChange, ok,
+    openapi::ApiErrors,
 };
 use axum::{
     body::Bytes,
@@ -330,9 +331,5 @@ pub(super) async fn recover_key(
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
     let change = async move { state.recover_secret_key(audited.author(&identity)).await };
-    Ok(ok(detached(
-        change,
-        crate::api::ApplicationError::SecretKeyRecovery,
-    )
-    .await?))
+    Ok(ok(DetachedChange::SecretKey.run(change).await?))
 }

@@ -139,13 +139,6 @@ pub enum ApplicationError {
     /// `BuildKit` daemon or its build registry didn't answer.
     #[error("the build machine could not be connected")]
     BuildMachineCheck(#[source] piqueld_docker::ConnectError),
-    /// The task changing the build machine panicked, or the daemon stopped
-    /// it while shutting down.
-    #[error("the build machine change stopped before it finished")]
-    BuildMachineChange(#[source] tokio::task::JoinError),
-    /// The task changing public routing stopped unexpectedly.
-    #[error("the tunnel change stopped before it finished")]
-    TunnelChange(#[source] tokio::task::JoinError),
     /// The DNS provider refused the credentials, or couldn't be reached to
     /// check them.
     #[error("the DNS provider's credentials could not be checked")]
@@ -153,18 +146,10 @@ pub enum ApplicationError {
     /// The account change committed, but ingress still uses its previous providers.
     #[error("could not reload the saved DNS providers")]
     DnsProviderApply(#[source] StoreError),
-    /// The task changing a DNS provider account panicked, or the daemon
-    /// stopped it while shutting down.
-    #[error("the DNS provider change stopped before it finished")]
-    DnsProviderChange(#[source] tokio::task::JoinError),
     /// A public address no other machine reaches, such as a loopback or
     /// unspecified one.
     #[error("{0} can't be a public address: no other machine reaches it")]
     PublicAddressLocal(std::net::IpAddr),
-    /// The task changing the webhook or MCP hostname, or the public
-    /// addresses, panicked, or the daemon stopped it while shutting down.
-    #[error("the address change stopped before it finished")]
-    AddressesChange(#[source] tokio::task::JoinError),
     /// The ACME settings name a directory that isn't an HTTPS URL, or an
     /// email that isn't an email address.
     #[error(transparent)]
@@ -173,18 +158,6 @@ pub enum ApplicationError {
     /// reached to open it.
     #[error("the certificate authority could not open the ACME account")]
     AcmeCheck(#[source] crate::ingress::IngressError),
-    /// The task changing the ACME account panicked, or the daemon stopped
-    /// it while shutting down.
-    #[error("the ACME account change stopped before it finished")]
-    AcmeChange(#[source] tokio::task::JoinError),
-    /// The task changing the tailnet node panicked, or the daemon stopped it
-    /// while shutting down.
-    #[error("the tailnet change stopped before it finished")]
-    TailnetChange(#[source] tokio::task::JoinError),
-    /// The task turning the GitHub App's push delivery on or off panicked,
-    /// or the daemon stopped it while shutting down.
-    #[error("the GitHub App change stopped before it finished")]
-    GithubChange(#[source] tokio::task::JoinError),
     /// A Tailscale program the tailnet node runs isn't on the daemon's
     /// `PATH`, so the node can't connect.
     #[error(transparent)]
@@ -209,13 +182,6 @@ pub enum ApplicationError {
     /// The collector refused a test export, or couldn't be reached.
     #[error("the telemetry collector could not be checked")]
     TelemetryExportCheck(#[source] crate::telemetry::TelemetryError),
-    /// The task changing the telemetry collector panicked, or the daemon
-    /// stopped it while shutting down.
-    #[error("the telemetry collector change stopped before it finished")]
-    TelemetryExportChange(#[source] tokio::task::JoinError),
-    /// The task recovering the secret master key stopped before finishing.
-    #[error("secret key recovery stopped before it finished")]
-    SecretKeyRecovery(#[source] tokio::task::JoinError),
     /// A requested change would stop serving the dashboard's active origin.
     #[error("{0}")]
     DashboardInUse(&'static str),
@@ -252,10 +218,6 @@ pub enum ApplicationError {
     /// A chosen address conflicts with another installation hostname.
     #[error(transparent)]
     HostnameConflict(piqueld_config::ConfigError),
-    /// The task applying a setup change panicked, or the daemon stopped it
-    /// while shutting down.
-    #[error("the setup change stopped before it finished")]
-    SetupChange(#[source] tokio::task::JoinError),
     /// Authentication or setup-link failure while applying a setup change.
     #[error(transparent)]
     Auth(#[from] crate::auth::AuthError),

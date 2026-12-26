@@ -1,6 +1,5 @@
 //! System endpoints: status, configuration, checks, DNS refresh, health and
 //! readiness.
-use crate::api::ApplicationError;
 use crate::auth::{Auth, Identity};
 use axum::{
     Extension,
@@ -16,7 +15,9 @@ use piqueld_core::api::{
 };
 
 use super::access::Audited;
-use super::{ApiError, ApiJson, ApiPath, ApiState, detached, ok, openapi::ApiErrors};
+use super::{
+    ApiError, ApiJson, ApiPath, ApiState, detached::DetachedChange, ok, openapi::ApiErrors,
+};
 
 /// Counts visible applications, environments, previews and fresh replica
 /// observations, with active changes and unresolved problems. Requires `apps:read`.
@@ -393,7 +394,7 @@ impl ApiState {
             self.set_setting(audited.author(&identity), &key, value)
                 .await
         };
-        Ok(ok(detached(change, ApplicationError::SetupChange).await?))
+        Ok(ok(DetachedChange::Setup.run(change).await?))
     }
 }
 

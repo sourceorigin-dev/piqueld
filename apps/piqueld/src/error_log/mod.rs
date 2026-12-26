@@ -251,13 +251,9 @@ impl Carrier for ApplicationError {
             | Self::IntegrationPinned(_)
             | Self::IntegrationOff { .. }
             | Self::BuildMachineCheck(_)
-            | Self::BuildMachineChange(_)
             | Self::DnsProviderCheck(_)
-            | Self::DnsProviderChange(_)
             | Self::TunnelConflict(_)
             | Self::Tunnel(_)
-            | Self::TunnelChange(_)
-            | Self::TailnetChange(_)
             | Self::TailscaleMissing(_)
             | Self::TailnetServicesCheck(_)
             | Self::SshHostInvalid(_)
@@ -265,14 +261,9 @@ impl Carrier for ApplicationError {
             | Self::SshHostCheck(_)
             | Self::TelemetryExportInvalid(_)
             | Self::TelemetryExportCheck(_)
-            | Self::TelemetryExportChange(_)
-            | Self::SecretKeyRecovery(_)
-            | Self::AddressesChange(_)
-            | Self::GithubChange(_)
             | Self::PublicAddressLocal(_)
             | Self::AcmeSettings(_)
             | Self::AcmeCheck(_)
-            | Self::AcmeChange(_)
             | Self::DashboardZone(_)
             | Self::DashboardInUse(_)
             | Self::DashboardMove(_)
@@ -282,7 +273,6 @@ impl Carrier for ApplicationError {
             | Self::SetupRestarting
             | Self::WebhookHostnameMissing
             | Self::HostnameConflict(_)
-            | Self::SetupChange(_)
             | Self::Auth(_)
             | Self::UpdateFile { .. }
             | Self::Github(_) => FreeText::NONE,
