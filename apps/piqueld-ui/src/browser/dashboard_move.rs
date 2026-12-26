@@ -3,7 +3,7 @@
 //! enrollment link at the new address, and the notice finishing the move
 //! there.
 use super::auth::{ActionError, Feedback, Shown, account_session, confirmed, reauthenticate};
-use super::ui::{Icon, Modal, Tone, text_field};
+use super::ui::{Icon, Modal, Tone, segment, text_field};
 use super::{access::grants, card::Refresh};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -245,28 +245,18 @@ impl Mover {
             }
         });
         let busy = move || self.feedback.busy.get();
-        let choices = Choice::ALL
-            .into_iter()
-            .map(|choice| {
-                view! {
-                    <label>
-                        <input
-                            type="radio"
-                            name="dashboard-address"
-                            prop:checked={move || self.choice.get() == choice}
-                            on:change={move |_| self.choice.set(choice)}
-                        />
-                        {choice.label()}
-                    </label>
-                }
-            })
-            .collect_view();
+        let choices = move || {
+            Choice::ALL
+                .into_iter()
+                .map(|choice| segment("dashboard-address", choice.label(), self.choice, choice))
+                .collect_view()
+        };
         view! {
             <Modal title="Move the dashboard" opened={self.opened} busy={self.feedback.busy}>
                 <Show when={move || !self.moved()}>
                     <fieldset class="stack-sm" disabled={busy}>
                         <div class="segmented" role="radiogroup" aria-label="New address">
-                            {choices.clone()}
+                            {choices()}
                         </div>
                         <p class="hint">{move || self.choice.get().note()}</p>
                         <Show when={move || self.choice.get() == Choice::Custom}>

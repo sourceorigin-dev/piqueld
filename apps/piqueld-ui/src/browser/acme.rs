@@ -2,7 +2,7 @@
 //! certificates are ordered with, and the dialog changing its directory or
 //! email.
 use super::card::{Outcome, Refresh};
-use super::ui::{Modal, Tone, loaded, text_field};
+use super::ui::{Modal, Tone, code_or, loaded, set_by_file, text_field};
 use super::{UserError, access::can, confirm};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -121,14 +121,7 @@ impl Card {
     /// The directory, the email, where each comes from, and the
     /// certificates' state.
     fn body(self, account: AcmeAccount) -> AnyView {
-        let source = |source: SettingSource| {
-            (source == SettingSource::Configured)
-                .then(|| view! { <span class="muted">" (set by the configuration file)"</span> })
-        };
-        let email = match &account.email {
-            Some(email) => view! { <code>{email.clone()}</code> }.into_any(),
-            None => view! { <span class="muted">"None"</span> }.into_any(),
-        };
+        let source = |source| set_by_file(source == SettingSource::Configured);
         let certificates = match (account.certificates, account.failing) {
             (0, _) => view! { <span class="muted">"None yet"</span> }.into_any(),
             (total, 0) => Tone::Ok.badge(format!("{total} ready or ordering")),
@@ -153,7 +146,7 @@ impl Card {
                     {source(account.directory_source)}
                 </dd>
                 <dt>"Email"</dt>
-                <dd>{email} {source(account.email_source)}</dd>
+                <dd>{code_or(account.email.clone(), "None")} {source(account.email_source)}</dd>
                 {overridden}
                 <dt>"Certificates"</dt>
                 <dd>{certificates}</dd>

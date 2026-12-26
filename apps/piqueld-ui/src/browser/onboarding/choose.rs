@@ -1,6 +1,6 @@
 //! Where the owner will open piqueld: its localhost address, their tailnet, or
 //! their own domain on it.
-use super::super::ui::{guide, text_field};
+use super::super::ui::{ChoiceCard, guide, text_field};
 use super::Wizard;
 use leptos::prelude::*;
 use piqueld_client::{Hostname, setup::SetupGoal, system::TailnetHostname};
@@ -67,18 +67,14 @@ impl Wizard {
         };
         let option = move |value: Choice, title: &'static str, note: String| {
             view! {
-                <label class="address-choice">
-                    <span class="address-choice-head">
-                        <input
-                            type="radio"
-                            name="dashboard-address"
-                            prop:checked={move || choice.get() == Some(value)}
-                            on:change={move |_| choice.set(Some(value))}
-                        />
-                        {title}
-                    </span>
-                    <span class="address-choice-note">{note}</span>
-                </label>
+                <ChoiceCard
+                    name="dashboard-address"
+                    title={title}
+                    checked={Signal::derive(move || choice.get() == Some(value))}
+                    choose={move || choice.set(Some(value))}
+                >
+                    {note}
+                </ChoiceCard>
             }
         };
         view! {

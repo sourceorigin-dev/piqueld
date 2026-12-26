@@ -3,8 +3,8 @@
 use super::card::{Outcome, Refresh};
 use super::observability::older_page;
 use super::ui::{
-    Icon, Modal, PageHeader, Tone, checkbox, draft_form, empty, loaded, member_checkbox,
-    text_field, when,
+    Icon, Modal, PageHeader, SecretField, Tone, checkbox, draft_form, empty, loaded,
+    member_checkbox, text_field, when,
 };
 use super::{ClientErrorExt, UserError, access::can, confirm, dashboard_context};
 use crate::overview::{DestinationDraft, Receives};
@@ -339,18 +339,13 @@ impl DestinationForm {
                         <option value="json">"JSON webhook"</option>
                     </select>
                 </label>
-                <label class="field">
-                    <span>"Webhook URL"</span>
-                    <input
-                        type="password"
-                        autocomplete="off"
-                        placeholder={move || {
-                            if self.existing.get() { "Unchanged" } else { "https://…" }
-                        }}
-                        prop:value={move || self.url.get()}
-                        on:input={move |event| self.url.set(event_target_value(&event))}
-                    />
-                </label>
+                <SecretField
+                    label="Webhook URL"
+                    value={self.url}
+                    placeholder={Signal::derive(move || {
+                        if self.existing.get() { "Unchanged" } else { "https://…" }
+                    })}
+                />
                 <p class="hint">
                     "Stored encrypted and never shown again. A new URL or kind makes it a new receiver: pending deliveries are cancelled."
                 </p>
