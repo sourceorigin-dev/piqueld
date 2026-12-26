@@ -30,10 +30,13 @@ impl Workspace {
         let mount =
             |path: &str| format!("{}:/workspace/{path}:ro", self.root().join(path).display());
         let image = format!("mcr.microsoft.com/playwright:v{version}-noble");
-        engine
-            .inspect_image(&image, None::<InspectImageOptions>)
-            .await
-            .context("find the browser's image; `just setup-playwright` pulls it")?;
+        Engine::found(
+            engine
+                .inspect_image(&image, None::<InspectImageOptions>)
+                .await,
+        )
+        .context("inspect the browser's image")?
+        .with_context(|| format!("no image {image}: `just setup-playwright` pulls it"))?;
         let browser = ContainerCreateBody {
             image: Some(image),
             cmd: Some(
