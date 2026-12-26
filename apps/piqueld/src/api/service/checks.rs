@@ -193,12 +193,12 @@ impl CheckSettings {
             }
             Err(error) if Self::untrusted_certificate(&error) => check(
                 CheckState::Blocked,
-                format!("{origin} serves a certificate this host does not trust: {}", Self::causes(&error)),
+                format!("{origin} serves a certificate this host does not trust: {}", error.chain()),
             )
             .next_step("Serve a certificate from a publicly trusted CA for this hostname; browsers reject it too."),
             Err(error) => check(
                 CheckState::Degraded,
-                format!("{origin} is not reachable from this host: {}", Self::causes(&error)),
+                format!("{origin} is not reachable from this host: {}", error.chain()),
             )
             .next_step("Check its DNS records and firewall. Browsers may still reach it when this host cannot, such as without NAT hairpinning."),
         }
@@ -254,14 +254,6 @@ impl CheckSettings {
                 )
             )
         })
-    }
-
-    /// The error and its causes, as one line.
-    fn causes(error: &(dyn std::error::Error + 'static)) -> String {
-        std::iter::successors(Some(error), |error| error.source())
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join(": ")
     }
 
     /// Checks the runtime directory as startup does, and that the API socket
@@ -1137,7 +1129,7 @@ mod tests {
             .await
             .expect_err("the peer hangs up mid-handshake");
         server.join().expect("the server finishes");
-        assert!(CheckSettings::causes(&error).contains("certificate"));
+        assert!(error.chain().contains("certificate"));
         assert!(!CheckSettings::untrusted_certificate(&error));
     }
 
