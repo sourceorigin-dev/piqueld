@@ -105,10 +105,9 @@ impl Store {
             nonce: row.nonce,
             ciphertext: row.ciphertext,
         };
-        let bytes = StoredTunnel::sealed(&id).open(self, &envelope)?;
-        Ok(Some(Zeroizing::new(
-            String::from_utf8(bytes.to_vec()).map_err(StoreError::corrupt)?,
-        )))
+        StoredTunnel::sealed(&id)
+            .open_text(self, &envelope)
+            .map(Some)
     }
 
     /// Applies `write` and records the actor and action without credentials.

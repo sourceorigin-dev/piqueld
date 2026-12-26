@@ -1,6 +1,7 @@
 //! Notification destinations: where notifications go, what each receives,
 //! and the webhook URL read from the host or decrypted from storage.
 mod file;
+use crate::integration::Sealed;
 use crate::secrets::{Envelope, SecretCipher, SecretOwner};
 use crate::{Actor, Author, SecurityEvent, Store, StoreError, new_id, now_ms};
 pub(crate) use file::FileReceiver;
@@ -636,15 +637,14 @@ impl Store {
         &self,
         destination: &DestinationRow,
     ) -> Result<Zeroizing<String>, StoreError> {
-        let url = match &destination.url {
-            DeliveryUrl::File(url) => return Ok(url.clone()),
-            DeliveryUrl::Stored(id, envelope) => {
-                self.decrypt(SecretOwner::NotificationDestination(id), "url", 1, envelope)?
+        match &destination.url {
+            DeliveryUrl::File(url) => Ok(url.clone()),
+            DeliveryUrl::Stored(id, envelope) => Sealed {
+                owner: SecretOwner::NotificationDestination(id),
+                field: "url",
             }
-        };
-        String::from_utf8(url.to_vec())
-            .map(Zeroizing::new)
-            .map_err(StoreError::corrupt)
+            .open_text(self, envelope),
+        }
     }
 
     /// Encrypts `url` for the destination `id`.
