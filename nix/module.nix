@@ -26,16 +26,6 @@ let
     && lib.all (part: part != "" && part != "." && part != "..") (
       lib.splitString "/" (lib.removePrefix parent dir)
     );
-  # Asserts that no two entries of the list setting `path` share a `field`,
-  # unless it is null.
-  unique = path: field: {
-    assertion = lib.allUnique (
-      lib.filter (value: value != null) (
-        lib.catAttrs field (lib.getAttrFromPath (lib.splitString "." path) cfg.settings)
-      )
-    );
-    message = "services.piqueld.settings.${path}: each ${field} may appear once";
-  };
   tunnel = cfg.settings.ingress.tunnel;
   # `_file` settings name host files. systemd copies each into the unit's
   # private $CREDENTIALS_DIRECTORY, so the files may stay root-only, and the
@@ -70,6 +60,7 @@ let
   dnsCredential = index: setting: "dns-${toString index}-${lib.removeSuffix "_file" setting}";
   destinations = cfg.settings.notifications.destinations;
   destinationCredential = destination: "notification-${destination.name}";
+  sshHosts = cfg.settings.checkouts.ssh_hosts;
   sshRepositories = cfg.settings.checkouts.ssh_repositories;
   sshHostCredential = index: "ssh-repo-${toString index}";
   generatedConfiguration = (pkgs.formats.toml { }).generate "piqueld.toml" (
@@ -559,9 +550,18 @@ in
   };
   config = lib.mkIf cfg.enable {
     assertions = [
-      (unique "checkouts.ssh_repositories" "repository")
-      (unique "checkouts.ssh_hosts" "host")
-      (unique "notifications.destinations" "name")
+      {
+        assertion = lib.allUnique (map (entry: entry.repository) sshRepositories);
+        message = "services.piqueld.settings.checkouts.ssh_repositories: each repository may appear once";
+      }
+      {
+        assertion = lib.allUnique (map (entry: entry.host) sshHosts);
+        message = "services.piqueld.settings.checkouts.ssh_hosts: each host may appear once";
+      }
+      {
+        assertion = lib.allUnique (map (destination: destination.name) destinations);
+        message = "services.piqueld.settings.notifications.destinations: each name may appear once";
+      }
       {
         assertion = dedicatedBelow "/var/lib/" cfg.dataDir;
         message = "services.piqueld.dataDir must be a dedicated directory below /var/lib";
@@ -612,7 +612,12 @@ in
           -> cfg.settings.ingress.private.services.oauth_client_id != null;
         message = "services.piqueld.settings.ingress.private.services.tag requires oauth_client_id and oauth_client_secret_file";
       }
-      (unique "dns.providers" "name")
+      {
+        assertion = lib.allUnique (
+          lib.filter (name: name != null) (map (provider: provider.name) providers)
+        );
+        message = "services.piqueld.settings.dns.providers: each name may appear once";
+      }
       {
         assertion = lib.all (
           provider:
