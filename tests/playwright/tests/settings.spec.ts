@@ -233,6 +233,26 @@ test('Connect tunnel offers file and stored providers, hiding the previous accou
   await expect(create).toHaveCount(0);
 });
 
+test('closing the SSH repository dialog forgets a refused private key and its error', async ({ page, account }) => {
+  void account;
+  await page.goto('/dashboard/settings?tab=connections');
+  const ssh = card(page, 'SSH repositories');
+  await ssh.getByRole('button', { name: 'Add repository' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add SSH repository' });
+  await dialog.getByRole('textbox', { name: 'Repository', exact: true }).fill('git@github.com:example/notes.git');
+  const key = ssh.getByLabel('Private key', { exact: true });
+  await key.fill('not a key');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  const refusal = ssh.getByText('the private key must be readable by OpenSSH');
+  await expect(refusal).toBeVisible();
+  await expect(key).toHaveValue('not a key');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  // Opening the dialog clears the key too, so it has to be empty before that.
+  await expect(key).toHaveValue('');
+  await expect(refusal).toHaveCount(0);
+});
+
 test('the OAuth client can be removed while the dashboard uses the Tailscale node', async ({ page, account }) => {
   void account;
   await page.goto('/dashboard/settings?tab=connections');
