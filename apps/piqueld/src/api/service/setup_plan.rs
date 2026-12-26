@@ -7,8 +7,8 @@ use crate::tailnet::TailnetControl;
 use piqueld_config::dns::ZoneError;
 use piqueld_core::api::{
     BackendState, CheckAction, CheckState, IngressStatus, SettingSource, SetupAdvance, SetupGoal,
-    SetupPlan, SetupRouteChange, SetupRoutes, SetupStep, SetupStepId as Id, TailnetHostname,
-    TailnetNodeRequest, TailscaleProgram,
+    SetupPlan, SetupRoutes, SetupStep, SetupStepId as Id, TailnetHostname, TailnetNodeRequest,
+    TailscaleProgram,
 };
 use piqueld_core::auth::SetupLinkAccess;
 use piqueld_core::manifest::Hostname;
@@ -88,8 +88,7 @@ impl ApplicationService {
                 id
             }
             (_, Some(id @ Id::PrivateRoutes)) => {
-                self.set_setup_routes(author, SetupRouteChange::Private { enabled: true })
-                    .await?;
+                self.enable_private_routes(author).await?;
                 id
             }
             (Some(goal), Some(id @ Id::Address)) => {

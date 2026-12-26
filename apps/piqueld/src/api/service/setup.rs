@@ -3,8 +3,8 @@
 use super::{ApplicationError, ApplicationService, Author};
 use crate::auth::{Auth, AuthError, RotatedSetupLink};
 use piqueld_core::api::{
-    BackendState, DashboardAddress, PublicTraffic, SettingSource, SetupMove, SetupRouteChange,
-    SetupRouteSwitch, SetupRoutes, SetupStatus,
+    BackendState, DashboardAddress, PublicTraffic, SettingSource, SetupMove, SetupRouteSwitch,
+    SetupRoutes, SetupStatus,
 };
 use piqueld_core::auth::SetupLinkAccess;
 use piqueld_core::manifest::Hostname;
@@ -161,40 +161,22 @@ impl ApplicationService {
         })
     }
 
-    /// Applies one route switch and returns the new setup state.
+    /// Turns private routes on, starting the apps node. Holds the address
+    /// update lock while storing and applying the change.
     ///
     /// # Errors
-    /// Returns configuration conflicts or the store's refusal.
-    pub async fn set_setup_routes(
+    /// Returns a restarting or configuration conflict, or the store's refusal.
+    pub(super) async fn enable_private_routes(
         &self,
         author: Author<'_>,
-        change: SetupRouteChange,
-    ) -> Result<SetupRoutes, ApplicationError> {
+    ) -> Result<(), ApplicationError> {
         let _applying = self.addresses_applying.lock().await;
         if self.restart_requested() {
             return Err(ApplicationError::SetupRestarting);
         }
-        let (key, enabled) = match change {
-            SetupRouteChange::Off => (PUBLIC, false),
-            SetupRouteChange::Tunnel if self.tunnel_off() => {
-                return Err(Self::TUNNEL_OFF);
-            }
-            SetupRouteChange::Ports | SetupRouteChange::Tunnel => {
-                let tunnel = self.setup_routes().await?.cloudflare;
-                if tunnel.is_some_and(|tunnel| tunnel.selected)
-                    != (change == SetupRouteChange::Tunnel)
-                {
-                    return Err(ApplicationError::SetupAddressNotReady(
-                        "Select the public route mode before turning public traffic on.",
-                    ));
-                }
-                (PUBLIC, true)
-            }
-            SetupRouteChange::Private { enabled } => (PRIVATE, enabled),
-        };
-        self.apply_setting_locked(author, key, Some(enabled.into()))
+        self.apply_setting_locked(author, PRIVATE, Some(true.into()))
             .await?;
-        self.setup_routes().await
+        Ok(())
     }
 
     /// Moves the dashboard to `address`: stores it, rotates the setup secret

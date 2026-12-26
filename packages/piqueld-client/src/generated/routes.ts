@@ -402,28 +402,18 @@ export const routes = {
   settings: { method: "get", path: "/api/v1/system/settings" },
   /** `POST /api/v1/setup/advance` */
   setupAdvance: { method: "post", path: "/api/v1/setup/advance" },
-  /** `POST /api/v1/setup/tunnel` */
-  setupChangeTunnel: { method: "post", path: "/api/v1/setup/tunnel" },
-  /** `PUT /api/v1/setup/tailnet` */
-  setupConnectTailnet: { method: "put", path: "/api/v1/setup/tailnet" },
   /** `DELETE /api/v1/setup/dns/providers/{name}` */
   setupDeleteDnsProvider: { method: "delete", path: "/api/v1/setup/dns/providers/{name}" },
-  /** `DELETE /api/v1/setup/tailnet` */
-  setupDisconnectTailnet: { method: "delete", path: "/api/v1/setup/tailnet" },
   /** `POST /api/v1/setup/plan` */
   setupPlan: { method: "post", path: "/api/v1/setup/plan" },
   /** `PUT /api/v1/setup/dns/providers/{name}` */
   setupPutDnsProvider: { method: "put", path: "/api/v1/setup/dns/providers/{name}" },
   /** `POST /api/v1/setup/dns/refresh` */
   setupRefreshDns: { method: "post", path: "/api/v1/setup/dns/refresh" },
-  /** `PUT /api/v1/setup/routes` */
-  setupSetRoutes: { method: "put", path: "/api/v1/setup/routes" },
   /** `POST /api/v1/setup/session` */
   setupStartSession: { method: "post", path: "/api/v1/setup/session" },
   /** `GET /api/v1/setup` */
   setupStatus: { method: "get", path: "/api/v1/setup" },
-  /** `GET /api/v1/setup/tunnel/accounts/{provider}` */
-  setupTunnelAccounts: { method: "get", path: "/api/v1/setup/tunnel/accounts/{provider}" },
   /** `DELETE /api/v1/auth/accounts/{account}/hidden-setup-items` */
   showSetupItems: { method: "delete", path: "/api/v1/auth/accounts/{account}/hidden-setup-items" },
   /** `GET /api/v1/system/ssh-repositories` */

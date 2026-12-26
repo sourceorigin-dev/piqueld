@@ -289,9 +289,7 @@ async fn setup_moves_to_a_domain_only_after_its_provider_passes_a_check() {
             test_provider::{Outage, TestProvider},
         },
     };
-    use piqueld_core::api::{
-        CheckState, DashboardAddress, SetupGoal, SetupRouteChange, SetupStep, SetupStepId,
-    };
+    use piqueld_core::api::{CheckState, DashboardAddress, SetupGoal, SetupStep, SetupStepId};
 
     let directory = tempfile::tempdir().expect("the temp dir is created");
     let (service, ingress) = service(directory.path(), true).await;
@@ -308,10 +306,7 @@ async fn setup_moves_to_a_domain_only_after_its_provider_passes_a_check() {
         .prepare_setup(&directory.path().join("setup-link"))
         .await)
         .expect("setup opens");
-    (service
-        .set_setup_routes(Daemon.into(), SetupRouteChange::Private { enabled: true })
-        .await)
-        .expect("private routes turn on");
+    (service.enable_private_routes(Daemon.into()).await).expect("private routes turn on");
     ingress.serve_private().await;
     ingress.replace_dns(vec![provider], None).await;
     service.refresh_dns().await;
