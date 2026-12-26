@@ -593,26 +593,26 @@ impl Updater {
             finished_at_ms: None,
             backup: target.filter(|_| restore).map(str::to_owned),
         };
-        self.record(&run)?;
+        self.record(&run);
         let result = match action {
             UpdateAction::Update => match self.target(target, from).await {
                 Ok(build) => {
                     run.version = Some(build.version.clone());
-                    self.record(&run)?;
+                    self.record(&run);
                     self.update(&build, &mut run).await
                 }
                 Err(error) => Err(error),
             },
             UpdateAction::Rollback => {
                 run.version = self.layout.previous();
-                self.record(&run)?;
+                self.record(&run);
                 self.rollback(&mut run).await
             }
             UpdateAction::Restore => match target.context("a restore names its backup") {
                 Ok(backup) => match self.restore_target(backup) {
                     Ok(build) => {
                         run.version = Some(build.clone());
-                        self.record(&run)?;
+                        self.record(&run);
                         self.restore(backup, &build, &mut run).await
                     }
                     Err(error) => Err(error),
@@ -629,7 +629,7 @@ impl Updater {
                 run.message = Some(format!("{error:#}"));
             }
         }
-        self.record(&run)?;
+        self.record(&run);
         result
     }
 
@@ -691,7 +691,7 @@ impl Updater {
                         started_at_ms: piqueld_store::now_ms(),
                         finished_at_ms: Some(piqueld_store::now_ms()),
                         backup: None,
-                    })?;
+                    });
                     return Err(error);
                 }
                 drop(lock);
@@ -715,13 +715,17 @@ impl Updater {
         Ok(())
     }
 
-    /// Advances `run` to `phase` and records it to [`RUN_FILE`] for the
-    /// dashboard to show. A failed write is only logged: progress never
-    /// decides how the run goes.
+    /// Advances `run` to `phase` and records it, as [`Self::record`] does.
     fn set_phase(&self, run: &mut UpdateRun, phase: UpdateRunPhase) {
         run.phase = Some(phase.into());
-        if let Err(error) = self.record(run) {
-            tracing::warn!("couldn't record the update's phase: {error:#}");
+        self.record(run);
+    }
+
+    /// Records `run` to [`RUN_FILE`] for the daemon to report. A failed
+    /// write is only logged.
+    fn record(&self, run: &UpdateRun) {
+        if let Err(error) = self.write_run(run) {
+            log_error!(WARN, *error, "couldn't record the updater's run");
         }
     }
 
@@ -729,7 +733,7 @@ impl Updater {
     /// the daemon's user, which reads and replaces it. The directory is the
     /// daemon's, so the staged file is created anew, never through a link,
     /// and given away through its descriptor.
-    fn record(&self, run: &UpdateRun) -> Result<()> {
+    fn write_run(&self, run: &UpdateRun) -> Result<()> {
         use std::io::Write;
         use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
         let data_dir = &self.config.server.data_dir;
