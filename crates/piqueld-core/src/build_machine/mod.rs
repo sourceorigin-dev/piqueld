@@ -141,6 +141,13 @@ impl TryFrom<String> for BuilderEndpoint {
     }
 }
 
+impl std::str::FromStr for BuilderEndpoint {
+    type Err = InvalidBuilderEndpoint;
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        value.to_owned().try_into()
+    }
+}
+
 impl BuilderEndpoint {
     /// The scheme of a daemon reached over TLS.
     const TLS: &str = "tls://";
@@ -225,6 +232,13 @@ impl TryFrom<String> for BuildRepository {
     }
 }
 
+impl std::str::FromStr for BuildRepository {
+    type Err = &'static str;
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        value.to_owned().try_into()
+    }
+}
+
 impl BuildRepository {
     /// The registry holding it, as `host[:port]`.
     #[must_use]
@@ -254,17 +268,9 @@ impl BuildRepository {
     }
 
     /// The image this repository holds under `digest`.
-    ///
-    /// # Panics
-    /// Never: a validated repository and a digest form a repository digest.
     #[must_use]
-    #[expect(
-        clippy::expect_used,
-        reason = "A validated repository and a digest always form a repository digest."
-    )]
     pub fn image(&self, digest: &Sha256Digest) -> RepositoryDigest {
-        RepositoryDigest::parse(format!("{}@{digest}", self.0))
-            .expect("a validated repository and a digest form a repository digest")
+        RepositoryDigest::of(&self.0, digest)
     }
 }
 
