@@ -3,7 +3,7 @@
 Status: accepted. Originally recorded 2026-07-11; updated for the simplified
 application and operation model.
 
-The prototype uses SQLx's integrated SQLite driver as its sole database runtime.
+piqueld uses SQLx's integrated SQLite driver as its sole database runtime.
 SQLx owns the pool, transactions, and query execution; the store applies the
 embedded migrations itself, tracking `PRAGMA user_version`. Production
 queries use compile-time checking against a disposable database created by the
