@@ -1,3 +1,5 @@
+set positional-arguments
+
 # CI's quick checks for only what changed; `validate` runs everything.
 default: check-changed
 
@@ -16,11 +18,9 @@ validate-cli:
 build-cli:
     @cargo build --release --locked --package piquelctl
 
-[positional-arguments]
 run *ARGS:
     @cargo run --locked --package piquelctl -- "$@"
 
-[positional-arguments]
 daemon *ARGS:
     @cargo run --locked --package piqueld --bin piqueld -- "$@"
 
@@ -41,15 +41,17 @@ lint *ARGS:
     #!/usr/bin/env bash
     set -euo pipefail
     packages=() wasm=false
-    set -- {{ARGS}}
-    while (( $# > 0 )); do
-        case $1 in
-            --package=*) packages+=("${1#--package=}") ;;
-            --package | -p) packages+=("${2:?$1 needs a crate}"); shift ;;
-            *) echo "lint takes only --package <crate> arguments, not $1" >&2; exit 2 ;;
-        esac
-        shift
-    done
+    parse() {
+        while (( $# > 0 )); do
+            case $1 in
+                --package=*) packages+=("${1#--package=}") ;;
+                --package | -p) packages+=("${2:?$1 needs a crate}"); shift ;;
+                *) echo "lint takes only --package <crate> arguments, not $1" >&2; exit 2 ;;
+            esac
+            shift
+        done
+    }
+    parse "$@"
     if (( ${#packages[@]} == 0 )); then
         together=(--workspace) wasm=true
     else
@@ -62,7 +64,7 @@ lint *ARGS:
     if $wasm; then
         cargo clippy --locked --target wasm32-unknown-unknown --package piqueld-ui --package piqueld-client -- -D warnings
     fi
-    cargo xtask standard lint-crates {{ARGS}}
+    cargo xtask standard lint-crates "$@"
     export CARGO_NET_GIT_FETCH_WITH_CLI=true DYLINT_RUSTFLAGS='-D warnings'
     cargo dylint --all -- --locked "${together[@]}" --all-targets --all-features
     if $wasm; then
@@ -84,14 +86,13 @@ test-wasm:
 
 # Runs nextest; ARGS, such as `--package piquelctl`, replace `--workspace`.
 test *ARGS='--workspace':
-    @cargo nextest run --locked --all-features {{ARGS}}
+    @cargo nextest run --locked --all-features "$@"
 
 # ARGS, such as `--package piqueld-core`, replace `--workspace`.
 doc-test *ARGS='--workspace':
-    @cargo test --locked --doc --all-features {{ARGS}}
+    @cargo test --locked --doc --all-features "$@"
 
 # Runs `test` under coverage, reporting to target/llvm-cov/html.
-[positional-arguments]
 coverage *ARGS:
     @cargo xtask coverage "$@"
 
@@ -105,7 +106,7 @@ unused:
 
 # Rustdoc, private items included, which public ones may link to; ARGS replace `--workspace`.
 doc *ARGS='--workspace':
-    @RUSTDOCFLAGS='-D warnings -A rustdoc::private_intra_doc_links' cargo doc --locked --no-deps --all-features --document-private-items {{ARGS}}
+    @RUSTDOCFLAGS='-D warnings -A rustdoc::private_intra_doc_links' cargo doc --locked --no-deps --all-features --document-private-items "$@"
 
 # Checks the generated artifacts against freshly generated ones.
 openapi-check:
@@ -122,14 +123,12 @@ standard:
 
 # CI's quick checks for what changed since the merge base with origin/main, or
 # the branch given.
-[positional-arguments]
 check-changed *ARGS:
     @cargo xtask check-changed "$@"
 
 # Publishes the crates to crates.io, with the prebuilt dashboard the published
 # daemon embeds; see docs/dev/releasing.md. ARGS go on to `cargo publish`,
 # such as `--dry-run`.
-[positional-arguments]
 publish *ARGS:
     @cargo xtask publish "$@"
 
@@ -141,7 +140,6 @@ dist:
 # Releases a version from the latest main, by default the next minor one, such
 # as `just release 0.2.1`, from its version pull request to its tag; see
 # docs/dev/releasing.md. `--dry-run` packages the crates and prints the rest.
-[positional-arguments]
 release *ARGS:
     @cargo xtask release "$@"
 
@@ -156,12 +154,10 @@ ui-check:
 build-embedded:
     @cargo build --release --package piqueld --package piquelctl --bin piqueld --bin piquelctl --features embedded-ui --locked
 
-[positional-arguments]
 daemon-embedded *ARGS:
     @cargo run --locked --package piqueld --bin piqueld --features embedded-ui -- "$@"
 
 # Isolated development instance for this worktree (docs/dev/development.md).
-[positional-arguments]
 dev *ARGS:
     @cargo xtask dev "$@"
 
@@ -178,7 +174,6 @@ setup-worktree:
     nice -n 10 just build
 
 # piquelctl from this worktree, connected to its development instance.
-[positional-arguments]
 ctl *ARGS:
     @cargo xtask dev ctl "$@"
 
@@ -192,12 +187,10 @@ docs:
     @cargo xtask standard docs
 
 # Serves the documentation book on localhost, rebuilding it on every change.
-[positional-arguments]
 docs-serve *ARGS:
     @mdbook serve "$@"
 
 # Docker integration tests on a throwaway engine; see `docker-test --help`.
-[positional-arguments]
 docker-test *ARGS:
     @cargo xtask docker-test "$@"
 
@@ -217,12 +210,10 @@ ts-audit:
 setup-playwright: setup-typescript
     @docker pull "mcr.microsoft.com/playwright:v$(node -p 'require("./tests/playwright/package.json").devDependencies["@playwright/test"]')-noble"
 
-[positional-arguments]
 test-playwright *ARGS: build-playwright
     @cargo xtask playwright "$@"
 
 # Regenerates the dashboard screenshots in docs/images and apps/site.
-[positional-arguments]
 docs-screenshots *ARGS: build-playwright
     @cargo xtask playwright --config screenshots.config.ts "$@"
 
