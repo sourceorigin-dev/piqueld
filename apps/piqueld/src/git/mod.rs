@@ -107,6 +107,13 @@ impl Sources {
         &self.ssh
     }
 
+    /// The same sources, with `github` as [`Self::github`]. Checkouts keep the
+    /// client they were opened with.
+    #[cfg(test)]
+    pub(crate) fn with_github(self, github: Arc<crate::github::Github>) -> Self {
+        Self { github, ..self }
+    }
+
     /// The GitHub App.
     pub(crate) const fn github(&self) -> &Arc<crate::github::Github> {
         &self.github

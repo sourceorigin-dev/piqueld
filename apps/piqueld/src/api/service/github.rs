@@ -146,7 +146,9 @@ impl ApplicationService {
 
     /// Connects the app GitHub created in the flow `code` returns from. While
     /// an app is connected, the flow and its code are left to finish once it
-    /// is disconnected.
+    /// is disconnected. Dropping this midway can lose the app's private key,
+    /// as GitHub exchanges a code once: a caller that may be dropped, such as
+    /// a request handler, runs it in its own task.
     ///
     /// # Errors
     /// [`StoreError::GithubAppConnected`] while an app is connected, an
@@ -352,5 +354,77 @@ impl ApplicationService {
             Some(_) => Err(StoreError::GithubAppConnected.into()),
             None => Ok(()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::http::UnixPeer;
+    use axum::{Json, Router, body::Body, extract::ConnectInfo, routing::post};
+    use std::sync::Arc;
+    use std::time::Duration;
+    use tokio::sync::Notify;
+    use tower::ServiceExt as _;
+
+    /// The app is connected even when the client disconnects before GitHub
+    /// answers.
+    #[tokio::test]
+    async fn an_app_connects_after_its_client_disconnects() {
+        let (asked, answer) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+        let conversion = {
+            let (asked, answer) = (Arc::clone(&asked), Arc::clone(&answer));
+            async move || {
+                asked.notify_one();
+                answer.notified().await;
+                Json(serde_json::json!({
+                    "id": 7,
+                    "slug": "piqueld-test",
+                    "name": "piqueld-test",
+                    "owner": { "login": "example", "type": "User" },
+                    "pem": "private key",
+                    "webhook_secret": null,
+                }))
+            }
+        };
+        let api = Router::new().route("/app-manifests/abc123/conversions", post(conversion));
+        let listener = (tokio::net::TcpListener::bind("127.0.0.1:0").await).expect("the API binds");
+        let url = format!("http://{}", listener.local_addr().expect("the address"));
+        tokio::spawn(axum::serve(listener, api).into_future());
+
+        let directory = tempfile::tempdir().expect("the temp dir is created");
+        let (mut service, _) = super::super::dns::tests::service(directory.path(), false).await;
+        let store = Arc::clone(&service.store);
+        let github = crate::github::Github::with_api(reqwest::Client::new(), url, store.clone());
+        let sources = (crate::git::Sources::open(directory.path(), store.clone()).await)
+            .expect("the sources open");
+        service.sources = Arc::new(sources.with_github(Arc::new(github)));
+        let form =
+            (service.start_github_app(&GithubAppStart::default()).await).expect("the flow starts");
+        let (_, state) = form.url.split_once("?state=").expect("the URL has a state");
+        let auth = crate::auth::Auth::new(&store, "http://localhost:7845").expect("auth builds");
+        let request = http::Request::post("/api/v1/github/app")
+            .header("content-type", "application/json")
+            .extension(ConnectInfo(UnixPeer { uid: Some(0) }))
+            .body(Body::from(
+                serde_json::json!({ "code": "abc123", "state": state }).to_string(),
+            ))
+            .expect("the request builds");
+
+        tokio::select! {
+            response = service.api_router(auth).oneshot(request) => {
+                panic!("answered before GitHub did: {response:?}")
+            }
+            () = asked.notified() => {}
+        }
+        answer.notify_one();
+        let app = piqueld_core::wait::poll_until(
+            Duration::from_secs(5),
+            Duration::from_millis(10),
+            async || store.github_app().await.expect("the store reads"),
+        )
+        .await
+        .expect("the app is connected");
+        assert_eq!(app.id, 7);
     }
 }
