@@ -27,6 +27,7 @@ pub mod exec;
 pub mod github;
 mod identity;
 mod images;
+mod json;
 pub mod json_schema;
 pub mod links;
 pub mod manifest;
