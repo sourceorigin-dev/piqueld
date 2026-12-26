@@ -1,8 +1,8 @@
 //! The certificate authority card on `/settings`: the ACME account DNS-01
 //! certificates are ordered with, and the dialog changing its directory or
 //! email.
-use super::card::{Outcome, Refresh};
-use super::ui::{Modal, Tone, code_or, loaded, set_by_file, text_field};
+use super::card::{CardDialog, CardModal, Refresh};
+use super::ui::{Tone, code_or, loaded, set_by_file, text_field};
 use super::{UserError, access::can, confirm};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -24,11 +24,10 @@ pub(super) fn CertificateAuthority() -> impl IntoView {
     });
     let card = Card {
         refresh,
-        outcome: Outcome::new(),
+        dialog: CardDialog::new(|| ()),
         directory: RwSignal::new(String::new()),
         email: RwSignal::new(String::new()),
         editing: RwSignal::new(None),
-        opened: RwSignal::new(false),
         manage: can(Permission::Global(GlobalPermission::SettingsManage)),
     };
     view! {
@@ -43,10 +42,7 @@ pub(super) fn CertificateAuthority() -> impl IntoView {
                 </div>
             </header>
             <div class="stack-sm">
-                {move || {
-                    (!card.opened.get())
-                        .then(|| card.outcome.message.get().map(|(tone, message)| tone.notice(message)))
-                }}
+                {move || card.dialog.card_notice()}
                 {loaded(data, "Loading the certificate authority…", move |account| card.body(account))}
             </div>
             {card.dialog()}
@@ -59,16 +55,14 @@ pub(super) fn CertificateAuthority() -> impl IntoView {
 struct Card {
     /// Reloads the account.
     refresh: Refresh,
-    /// The last request's result, and whether one is being sent.
-    outcome: Outcome,
+    /// The dialog, and the last request's result.
+    dialog: CardDialog,
     /// The dialog's directory URL, as typed.
     directory: RwSignal<String>,
     /// The dialog's email, as typed; empty for none.
     email: RwSignal<String>,
     /// The account the dialog changes, from when it last opened.
     editing: RwSignal<Option<AcmeAccount>>,
-    /// Whether the dialog is open.
-    opened: RwSignal<bool>,
     /// Whether the account may change the settings.
     manage: Signal<bool>,
 }
@@ -78,9 +72,8 @@ impl Card {
     fn edit(self, account: AcmeAccount) {
         self.directory.set(account.directory.clone());
         self.email.set(account.email.clone().unwrap_or_default());
-        self.outcome.message.set(None);
         self.editing.set(Some(account));
-        self.opened.set(true);
+        self.dialog.open();
     }
 
     /// Saves the dialog's settings, closing it once the certificate
@@ -95,12 +88,9 @@ impl Card {
             settings.directory = Some(directory);
         }
         settings.email = Some(self.email.get_untracked().trim().to_owned());
-        self.outcome.run(
+        self.dialog.submit(
             async move { Client::browser().set_acme_account(&settings).await },
-            move |saved| {
-                self.opened.set(false);
-                saved_message(&saved)
-            },
+            |saved| saved_message(&saved),
             self.refresh,
         );
     }
@@ -109,7 +99,7 @@ impl Card {
     fn reset(self) {
         let message = "Forget the saved certificate authority settings? The configuration file's and the defaults apply: Let's Encrypt, without an email. piqueld opens that account first.";
         confirm("Reset", message, move || {
-            self.outcome.run(
+            self.dialog.outcome.run(
                 async move { Client::browser().reset_acme_account().await },
                 |saved| saved_message(&saved),
                 self.refresh,
@@ -128,7 +118,7 @@ impl Card {
                 Tone::Bad.badge(format!("{failing} of {total} failing: see System status"))
             }
         };
-        let busy = move || self.outcome.busy.get();
+        let busy = move || self.dialog.outcome.busy.get();
         let changeable = !account.pinned();
         let reset = account.saved();
         let overridden = account.overridden.as_ref().map(|saved| {
@@ -188,7 +178,7 @@ impl Card {
     /// The dialog changing the directory and email: a field for each that
     /// the configuration file leaves, and what saving does.
     fn dialog(self) -> impl IntoView {
-        let busy = move || self.outcome.busy.get();
+        let busy = move || self.dialog.outcome.busy.get();
         let field = move |label, value, source: fn(&AcmeAccount) -> SettingSource| {
             move || {
                 self.editing.with(|account| {
@@ -200,7 +190,7 @@ impl Card {
             }
         };
         view! {
-            <Modal title="Certificate authority" opened={self.opened} busy={self.outcome.busy}>
+            <CardModal title="Certificate authority" dialog={self.dialog}>
                 <fieldset class="stack-sm" disabled={busy}>
                     {field("Directory URL", self.directory, |account| account.directory_source)}
                     {field("Email", self.email, |account| account.email_source)}
@@ -211,7 +201,7 @@ impl Card {
                 <p class="hint">
                     "Saving opens the account with the certificate authority first: piqueld updates the account it registered there, or registers a new one and accepts the authority's terms of service. Nothing is saved if that fails. Issued certificates stay, and renew with the new account when due."
                 </p>
-                {move || self.outcome.message.get().map(|(tone, message)| tone.notice(message))}
+                {move || self.dialog.outcome.notice()}
                 <div class="form-actions">
                     <button
                         type="button"
@@ -222,7 +212,7 @@ impl Card {
                         "Save"
                     </button>
                 </div>
-            </Modal>
+            </CardModal>
         }
     }
 }

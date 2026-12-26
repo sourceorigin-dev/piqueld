@@ -1,8 +1,8 @@
 //! The SSH repositories card on `/settings`: hosts Git reads private repositories
 //! from with a key of piqueld's own, the host keys it trusts there, and the
 //! dialogs adding, changing and checking one.
-use super::card::{Outcome, Refresh};
-use super::ui::{Icon, LinesInput, Modal, Tone, checkbox, copy_button, loaded, text_input};
+use super::card::{CardDialog, CardModal, Refresh};
+use super::ui::{Icon, LinesInput, Tone, checkbox, copy_button, loaded, text_input};
 use super::{UserError, access::can, confirm};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -22,17 +22,17 @@ pub(super) fn SshHosts() -> impl IntoView {
         refresh.track();
         async move { Client::browser().ssh_repositories().await.user_error() }
     });
+    let private_key = RwSignal::new(String::new());
     let card = Card {
         refresh,
-        outcome: Outcome::new(),
+        dialog: CardDialog::new(move || private_key.set(String::new())),
         repository: RwSignal::new(String::new()),
         host_keys: RwSignal::new(String::new()),
         trusted: RwSignal::new(false),
-        private_key: RwSignal::new(String::new()),
+        private_key,
         expanded: RwSignal::new(None),
         editing: RwSignal::new(false),
         trust_configured: RwSignal::new(false),
-        opened: RwSignal::new(false),
         manage: can(Permission::Global(GlobalPermission::SettingsManage)),
     };
     view! {
@@ -54,10 +54,7 @@ pub(super) fn SshHosts() -> impl IntoView {
                 </Show>
             </header>
             <div class="stack-sm">
-                {move || {
-                    (!card.opened.get())
-                        .then(|| card.outcome.message.get().map(|(tone, message)| tone.notice(message)))
-                }}
+                {move || card.dialog.card_notice()}
                 {loaded(data, "Loading SSH repositories…", move |hosts| card.hosts(hosts))}
             </div>
             {card.dialog()}
@@ -70,8 +67,8 @@ pub(super) fn SshHosts() -> impl IntoView {
 struct Card {
     /// Reloads the hosts.
     refresh: Refresh,
-    /// The last request's result, and whether one is being sent.
-    outcome: Outcome,
+    /// The dialog, and the last request's result.
+    dialog: CardDialog,
     /// The dialog's repository, as typed.
     repository: RwSignal<String>,
     /// The dialog's trusted host keys, one a line.
@@ -86,8 +83,6 @@ struct Card {
     editing: RwSignal<bool>,
     /// Whether the configuration file sets the edited repository's host keys.
     trust_configured: RwSignal<bool>,
-    /// Whether the dialog is open.
-    opened: RwSignal<bool>,
     /// Whether the account may change hosts.
     manage: Signal<bool>,
 }
@@ -113,17 +108,14 @@ impl Card {
         self.editing.set(saved.is_some());
         self.trust_configured
             .set(saved.is_some_and(|row| row.trust_configured));
-        self.outcome.message.set(None);
-        self.opened.set(true);
+        self.dialog.open();
     }
 
     /// The dialog's repository, or an error notice.
     fn parsed_repository(self) -> Option<SshRepository> {
         let parsed = SshRepository::parse(self.repository.get_untracked().trim().to_owned());
         if let Err(error) = &parsed {
-            self.outcome
-                .message
-                .set(Some((Tone::Bad, error.to_string())));
+            self.dialog.outcome.refuse(error.to_string());
         }
         parsed.ok()
     }
@@ -135,7 +127,7 @@ impl Card {
             return;
         };
         self.trusted.set(false);
-        self.outcome.run(
+        self.dialog.outcome.run(
             async move { Client::browser().scan_ssh_host(host.host()).await },
             move |keys| {
                 self.trusted.set(false);
@@ -156,11 +148,9 @@ impl Card {
             host_keys: (!host_keys.is_empty()).then_some(host_keys),
             private_key: Some(private_key).filter(|key| !key.trim().is_empty()),
         };
-        self.outcome.run(
+        self.dialog.submit(
             async move { Client::browser().put_ssh_repository(&host, &request).await },
             move |saved| {
-                self.private_key.set(String::new());
-                self.opened.set(false);
                 self.expanded.set(Some(saved.repository.clone()));
                 format!(
                     "Saved {}. Grant its public key read access to this repository.",
@@ -180,7 +170,7 @@ impl Card {
         };
         confirm("Remove", message, move || {
             let removed = host.clone();
-            self.outcome.run(
+            self.dialog.outcome.run(
                 async move { Client::browser().delete_ssh_repository(&host).await },
                 move |()| format!("Removed {removed}."),
                 self.refresh,
@@ -191,7 +181,7 @@ impl Card {
     /// Checks access with the selected deploy key.
     fn check(self, repository: SshRepository) {
         let checked = repository.clone();
-        self.outcome.run(
+        self.dialog.outcome.run(
             async move { Client::browser().check_ssh_repository(&repository).await },
             move |()| format!("The deploy key reads {checked}."),
             self.refresh,
@@ -263,7 +253,7 @@ impl Card {
 
     /// Public credentials and the actions available to this account.
     fn details(self, repo: SshRepositoryView, pinned: bool) -> impl IntoView {
-        let busy = move || self.outcome.busy.get();
+        let busy = move || self.dialog.outcome.busy.get();
         let removable = !pinned || repo.overrides_stored;
         let name = repo.repository.clone();
         let missing = repo.host_keys.is_empty();
@@ -327,7 +317,7 @@ impl Card {
 
     /// The dialog adding or changing a host.
     fn dialog(self) -> impl IntoView {
-        let busy = move || self.outcome.busy.get();
+        let busy = move || self.dialog.outcome.busy.get();
         let key_placeholder = move || {
             if self.editing.get() {
                 "Leave empty to keep the current key"
@@ -368,10 +358,11 @@ impl Card {
             })
         };
         view! {
-            <Modal
-                title={move || if self.editing.get() { "Change SSH repository" } else { "Add SSH repository" }}
-                opened={self.opened}
-                busy={self.outcome.busy}
+            <CardModal
+                title={Signal::derive(move || {
+                    if self.editing.get() { "Change SSH repository" } else { "Add SSH repository" }
+                })}
+                dialog={self.dialog}
             >
                 <fieldset class="stack-sm" disabled={busy}>
                     <fieldset class="stack-sm" disabled={move || self.editing.get()}>
@@ -418,7 +409,7 @@ impl Card {
                         "An OpenSSH key without a passphrase. It's stored encrypted and never shown again."
                     </p>
                 </fieldset>
-                {move || self.outcome.message.get().map(|(tone, message)| tone.notice(message))}
+                {move || self.dialog.outcome.notice()}
                 <div class="form-actions">
                     <button
                         type="button"
@@ -429,7 +420,7 @@ impl Card {
                         "Save"
                     </button>
                 </div>
-            </Modal>
+            </CardModal>
         }
     }
 }

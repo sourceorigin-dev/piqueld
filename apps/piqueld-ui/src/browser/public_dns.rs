@@ -1,8 +1,8 @@
 //! The public addresses card on `/settings`: where direct public routes'
 //! A and AAAA records point, a check of the records in place, and the
 //! dialog that previews new addresses before saving them.
-use super::card::{Outcome, Refresh};
-use super::ui::{Modal, Tone, code_or, loaded, set_by_file, text_field};
+use super::card::{CardDialog, CardModal, Refresh};
+use super::ui::{Tone, code_or, loaded, set_by_file, text_field};
 use super::{UserError, access::can, confirm};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -27,9 +27,8 @@ pub(super) fn PublicAddresses() -> impl IntoView {
     });
     let card = Card {
         refresh,
-        outcome: Outcome::new(),
+        dialog: CardDialog::new(|| ()),
         input: RwSignal::new(String::new()),
-        opened: RwSignal::new(false),
         previewed: RwSignal::new(None),
         checked: RwSignal::new(None),
         manage: can(Permission::Global(GlobalPermission::SettingsManage)),
@@ -44,10 +43,7 @@ pub(super) fn PublicAddresses() -> impl IntoView {
                 </div>
             </header>
             <div class="stack-sm">
-                {move || {
-                    (!card.opened.get())
-                        .then(|| card.outcome.message.get().map(|(tone, message)| tone.notice(message)))
-                }}
+                {move || card.dialog.card_notice()}
                 {loaded(data, "Loading the public addresses…", move |dns| card.body(dns))}
                 {move || card.checked.get().map(preview)}
             </div>
@@ -61,12 +57,10 @@ pub(super) fn PublicAddresses() -> impl IntoView {
 struct Card {
     /// Reloads the addresses.
     refresh: Refresh,
-    /// The last request's result, and whether one is being sent.
-    outcome: Outcome,
+    /// The dialog, and the last request's result.
+    dialog: CardDialog,
     /// The dialog's addresses, as typed.
     input: RwSignal<String>,
-    /// Whether the dialog is open.
-    opened: RwSignal<bool>,
     /// The dialog's last preview, with the text it previewed: saving needs
     /// one of exactly what is typed.
     previewed: RwSignal<Option<(String, PublicDnsPreview)>>,
@@ -87,9 +81,8 @@ impl Card {
                 .collect::<Vec<_>>()
                 .join(", "),
         );
-        self.outcome.message.set(None);
         self.previewed.set(None);
-        self.opened.set(true);
+        self.dialog.open();
     }
 
     /// The dialog's addresses, or why they don't parse, which it shows.
@@ -101,7 +94,7 @@ impl Card {
                 let message = format!(
                     "Enter IPv4 and IPv6 addresses separated by spaces or commas: {error}."
                 );
-                self.outcome.message.set(Some((Tone::Bad, message)));
+                self.dialog.outcome.refuse(message);
             })
             .ok()
     }
@@ -111,7 +104,7 @@ impl Card {
     fn preview(self) {
         let Some(request) = self.parsed() else { return };
         let text = self.input.get_untracked();
-        self.outcome.run(
+        self.dialog.outcome.run(
             async move { Client::browser().check_public_addresses(&request).await },
             move |preview| {
                 let summary = preview.summary();
@@ -125,10 +118,9 @@ impl Card {
     /// Saves the previewed addresses, closing the dialog once saved.
     fn save(self) {
         let Some(request) = self.parsed() else { return };
-        self.outcome.run(
+        self.dialog.submit(
             async move { Client::browser().set_public_addresses(&request).await },
             move |saved| {
-                self.opened.set(false);
                 self.checked.set(None);
                 saved_message(&saved)
             },
@@ -138,7 +130,7 @@ impl Card {
 
     /// Checks the records in place against the current addresses.
     fn check(self, addresses: Vec<std::net::IpAddr>) {
-        self.outcome.run(
+        self.dialog.outcome.run(
             async move {
                 Client::browser()
                     .check_public_addresses(&PublicAddressesRequest { addresses })
@@ -157,7 +149,7 @@ impl Card {
     fn reset(self) {
         let message = "Forget the saved public addresses? piqueld stops keeping direct public routes' DNS records current and leaves them as they are.";
         confirm("Reset", message, move || {
-            self.outcome.run(
+            self.dialog.outcome.run(
                 async move { Client::browser().reset_public_addresses().await },
                 move |saved| {
                     self.checked.set(None);
@@ -189,7 +181,7 @@ impl Card {
             }
             PublicTraffic::Off => "Off: no public record is published.",
         };
-        let busy = move || self.outcome.busy.get();
+        let busy = move || self.dialog.outcome.busy.get();
         let changeable = move || self.manage.get() && !pinned;
         let reset = dns.source == SettingSource::Changed;
         let current = dns.addresses.clone();
@@ -257,7 +249,7 @@ impl Card {
     fn dialog(self, data: LocalResource<Result<PublicDns, String>>) -> impl IntoView {
         Effect::new(move |_| {
             self.input.track();
-            self.outcome.message.set(None);
+            self.dialog.outcome.message.set(None);
             self.previewed.set(None);
         });
         let previewed = move || {
@@ -267,12 +259,12 @@ impl Card {
                 .map(|(_, preview)| preview)
         };
         let candidates = move || match data.get() {
-            Some(Ok(dns)) if self.opened.get() => dns.candidates,
+            Some(Ok(dns)) if self.dialog.is_open() => dns.candidates,
             _ => Vec::new(),
         };
-        let busy = move || self.outcome.busy.get();
+        let busy = move || self.dialog.outcome.busy.get();
         view! {
-            <Modal title="Public addresses" opened={self.opened} busy={self.outcome.busy} wide=true>
+            <CardModal title="Public addresses" dialog={self.dialog} wide=true>
                 <fieldset class="stack-sm" disabled={busy}>
                     {text_field("Addresses", self.input)}
                 </fieldset>
@@ -285,7 +277,7 @@ impl Card {
                         .map(|candidate| self.suggestion(&candidate))
                         .collect_view()
                 }}
-                {move || self.outcome.message.get().map(|(tone, message)| tone.notice(message))}
+                {move || self.dialog.outcome.notice()}
                 {move || previewed().map(preview)}
                 <div class="form-actions">
                     <button
@@ -306,7 +298,7 @@ impl Card {
                         "Save addresses"
                     </button>
                 </div>
-            </Modal>
+            </CardModal>
         }
     }
 

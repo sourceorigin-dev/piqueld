@@ -195,6 +195,9 @@ pub(super) fn CardModal(
     title: Signal<&'static str>,
     /// The card's dialog.
     dialog: CardDialog,
+    /// Whether it is wide, for tables and previews.
+    #[prop(optional)]
+    wide: bool,
     /// The dialog's content.
     children: Children,
 ) -> impl IntoView {
@@ -204,6 +207,7 @@ pub(super) fn CardModal(
             opened={dialog.opened}
             busy={dialog.outcome.busy}
             on_close={move |()| dialog.close()}
+            wide={wide}
         >
             {children()}
         </Modal>
