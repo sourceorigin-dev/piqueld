@@ -11,6 +11,7 @@ use leptos::task::spawn_local;
 use leptos_router::NavigateOptions;
 use leptos_router::components::A;
 use leptos_router::hooks::{use_location, use_navigate, use_params_map, use_query_map};
+use leptos_router::params::ParamsMap;
 use piqueld_client::{
     Client, DEFAULT_PAGE_SIZE, Event,
     access::{GlobalPermission, Permission},
@@ -117,6 +118,247 @@ pub(super) fn ErrorsPage() -> impl IntoView {
     }
 }
 
+/// The operation an event list is narrowed to: the one picked in the list,
+/// else the page's `?operation=`.
+#[derive(Clone, Copy)]
+struct OperationFilter {
+    /// The operation picked in a scoped list.
+    picked: RwSignal<Option<String>>,
+    /// The page's query.
+    query: Memo<ParamsMap>,
+    /// Narrows to the operation with this ID.
+    follow: Callback<String>,
+    /// Removes the picked operation, or without one, the page's
+    /// `?operation=`.
+    unfollow: Callback<()>,
+}
+
+impl OperationFilter {
+    /// The filter of a list, which narrows in place when `scoped` to an
+    /// application or environment, and else opens the Events page.
+    fn new(scoped: bool) -> Self {
+        let query = use_query_map();
+        let picked = RwSignal::new(None::<String>);
+        let navigate = use_navigate();
+        let follow = {
+            let navigate = navigate.clone();
+            Callback::new(move |id: String| {
+                if scoped {
+                    picked.set(Some(id));
+                } else {
+                    navigate(&operation_events(&id), NavigateOptions::default());
+                }
+            })
+        };
+        let location = use_location();
+        let unfollow = Callback::new(move |()| {
+            if picked.get_untracked().is_some() {
+                picked.set(None);
+            } else {
+                let mut rest = query.get_untracked();
+                rest.remove("operation");
+                let path = location.pathname.get_untracked();
+                navigate(
+                    &format!("{path}{}", rest.to_query_string()),
+                    NavigateOptions::default(),
+                );
+            }
+        });
+        Self {
+            picked,
+            query,
+            follow,
+            unfollow,
+        }
+    }
+
+    /// The operation's ID; `None` for every operation. Tracked.
+    fn get(self) -> Option<String> {
+        self.picked
+            .get()
+            .or_else(|| self.query.with(|query| query.get("operation")))
+    }
+
+    /// The toolbar's field naming the operation, with a button removing the
+    /// filter; nothing without one. Tracked.
+    fn chip(self) -> Option<impl IntoView> {
+        self.get().map(|id| {
+            view! {
+                <div class="field">
+                    <span>"Operation"</span>
+                    <div class="filter-chip">
+                        <code title={id.clone()}>{shortened(&id)}</code>
+                        <button
+                            type="button"
+                            class="btn btn-ghost btn-icon"
+                            aria-label="Show every operation's events"
+                            title="Show every operation's events"
+                            on:click={move |_| self.unfollow.run(())}
+                        >
+                            {Icon::Close.view()}
+                        </button>
+                    </div>
+                </div>
+            }
+        })
+    }
+}
+
+/// What an event list shows: its scope, its toolbar's filters, and the page.
+#[derive(Clone, Copy)]
+struct EventFilters {
+    /// The application and the environment the list is scoped to, if any.
+    owner: StoredValue<(Option<String>, Option<String>)>,
+    /// The operation it is narrowed to.
+    operation: OperationFilter,
+    /// The days of history.
+    period: Period,
+    /// The event kind; empty for all.
+    kind: RwSignal<String>,
+    /// The error code; empty for all.
+    code: RwSignal<String>,
+    /// The scope's name; empty for all.
+    scope: RwSignal<String>,
+    /// Whether only errors show.
+    failures: RwSignal<bool>,
+    /// Where the page starts; `None` for the newest.
+    cursor: RwSignal<Option<String>>,
+}
+
+impl EventFilters {
+    /// The newest page of the last 30 days, scoped to `application` or
+    /// `environment` if any, with only errors when `errors_only`. Another
+    /// operation restarts at the newest page.
+    fn new(application: Option<String>, environment: Option<String>, errors_only: bool) -> Self {
+        let operation = OperationFilter::new(application.is_some() || environment.is_some());
+        let cursor = RwSignal::new(None::<String>);
+        Effect::new(move |previous: Option<Option<String>>| {
+            let operation = operation.get();
+            if previous.as_ref() != Some(&operation) {
+                cursor.set(None);
+            }
+            operation
+        });
+        Self {
+            owner: StoredValue::new((application, environment)),
+            operation,
+            period: Period::new(),
+            kind: RwSignal::new(String::new()),
+            code: RwSignal::new(String::new()),
+            scope: RwSignal::new(String::new()),
+            failures: RwSignal::new(errors_only),
+            cursor,
+        }
+    }
+
+    /// Whether the list is scoped to an application or environment.
+    fn owned(self) -> bool {
+        self.owner
+            .with_value(|(application, environment)| application.is_some() || environment.is_some())
+    }
+
+    /// The daemon's filter for what the list shows. Tracked.
+    fn request(self) -> EventFilter {
+        let (application_id, environment_id) = self.owner.get_value();
+        EventFilter {
+            application_id,
+            environment_id,
+            operation_id: self.operation.get(),
+            kind: Some(self.kind.get()).filter(|kind| !kind.is_empty()),
+            error_code: Some(self.code.get()).filter(|code| !code.is_empty()),
+            scope: EventScope::parse(&self.scope.get()),
+            errors_only: self.failures.get(),
+            since_ms: self.period.since(),
+            descending: true,
+            ..EventFilter::default()
+        }
+    }
+
+    /// Restarts at the newest page.
+    fn newest(self) {
+        self.cursor.set(None);
+    }
+
+    /// The handler setting `value`, one of the filters, to a field's choice
+    /// and restarting at the newest page.
+    fn change(self, value: RwSignal<String>) -> impl Fn(leptos::ev::Event) + Copy + 'static {
+        move |event| {
+            value.set(event_target_value(&event));
+            self.newest();
+        }
+    }
+
+    /// The toolbar, with the filter for errors unless `errors_only`, and a
+    /// button showing the newest events, which also runs `refresh`.
+    fn toolbar(self, errors_only: bool, refresh: impl Fn() + 'static) -> impl IntoView {
+        let revision = RwSignal::new(0_u32);
+        let kinds = LocalResource::new(move || {
+            revision.track();
+            async move { Client::browser().event_kinds().await.user_error() }
+        });
+        view! {
+            <div class="toolbar">
+                {self.period.select(true, move || self.newest())} <Show when={move || !self.owned()}>
+                    <label class="field">
+                        <span>"Scope"</span>
+                        <select on:change={self.change(self.scope)}>
+                            <option value="">"All"</option>
+                            <option value="application">"Application"</option>
+                            <option value="daemon">"Daemon"</option>
+                        </select>
+                    </label>
+                </Show> <label class="field">
+                    <span>"Event kind"</span>
+                    <select prop:value={move || self.kind.get()} on:change={self.change(self.kind)}>
+                        <option value="">"All kinds"</option>
+                        {move || {
+                            kinds
+                                .get()
+                                .and_then(Result::ok)
+                                .unwrap_or_default()
+                                .into_iter()
+                                .map(|name| {
+                                    view! { <option value={name.clone()}>{words(&name)}</option> }
+                                })
+                                .collect_view()
+                        }}
+                    </select>
+                </label> <label class="field">
+                    <span>"Error code"</span>
+                    <input placeholder="All codes" on:change={self.change(self.code)} />
+                </label>
+                {move || self.operation.chip()}
+                <Show when={move || !errors_only}>
+                    <label class="checkbox toolbar-check">
+                        <input
+                            type="checkbox"
+                            prop:checked={move || self.failures.get()}
+                            on:change={move |e| {
+                                self.failures.set(event_target_checked(&e));
+                                self.newest();
+                            }}
+                        />
+                        "Errors only"
+                    </label>
+                </Show> <div class="toolbar-end">
+                    <button
+                        type="button"
+                        class="btn"
+                        on:click={move |_| {
+                            self.newest();
+                            revision.update(|revision| *revision = revision.wrapping_add(1));
+                            refresh();
+                        }}
+                    >
+                        {Icon::Refresh.view()}
+                        "Newest"
+                    </button>
+                </div>
+            </div>
+        }
+    }
+}
+
 /// Filterable, paginated event list (`DEFAULT_PAGE_SIZE` per page), optionally
 /// scoped to one application (with all its environments) or one environment.
 /// It can also be narrowed to one operation: by an event's "Events of this
@@ -139,78 +381,12 @@ pub(super) fn EventHistory(
 ) -> impl IntoView {
     let refresh = Refresh::new();
     let scoped = environment.is_some();
-    let owned = scoped || application.is_some();
-    let scope_filter = StoredValue::new((application, environment));
-    let query = use_query_map();
-    let picked = RwSignal::new(None::<String>);
-    let operation = move || {
-        picked
-            .get()
-            .or_else(|| query.with(|query| query.get("operation")))
-    };
-    let navigate = use_navigate();
-    let follow = {
-        let navigate = navigate.clone();
-        Callback::new(move |id: String| {
-            if owned {
-                picked.set(Some(id));
-            } else {
-                navigate(&operation_events(&id), NavigateOptions::default());
-            }
-        })
-    };
-    let location = use_location();
-    let unfollow = move |_| {
-        if picked.get_untracked().is_some() {
-            picked.set(None);
-        } else {
-            let mut rest = query.get_untracked();
-            rest.remove("operation");
-            navigate(
-                &format!(
-                    "{}{}",
-                    location.pathname.get_untracked(),
-                    rest.to_query_string()
-                ),
-                NavigateOptions::default(),
-            );
-        }
-    };
-    let cursor = RwSignal::new(None::<String>);
+    let filters = EventFilters::new(application, environment, errors_only);
     let expanded = RwSignal::new(BTreeSet::new());
-    Effect::new(move |previous: Option<Option<String>>| {
-        let operation = operation();
-        if previous.as_ref() != Some(&operation) {
-            cursor.set(None);
-        }
-        operation
-    });
-    let kind = RwSignal::new(String::new());
-    let code = RwSignal::new(String::new());
-    let scope = RwSignal::new(String::new());
-    let period = Period::new();
-    let failures = RwSignal::new(errors_only);
-    let kinds_revision = RwSignal::new(0_u32);
-    let kinds = LocalResource::new(move || {
-        kinds_revision.track();
-        async move { Client::browser().event_kinds().await.user_error() }
-    });
     let data = LocalResource::new(move || {
         refresh.track();
-        let (application_id, environment_id) = scope_filter.get_value();
-        let filter = EventFilter {
-            application_id,
-            environment_id,
-            operation_id: operation(),
-            kind: Some(kind.get()).filter(|kind| !kind.is_empty()),
-            error_code: Some(code.get()).filter(|code| !code.is_empty()),
-            scope: EventScope::parse(&scope.get()),
-            errors_only: failures.get(),
-            since_ms: period.since(),
-            descending: true,
-            ..EventFilter::default()
-        };
-        let cursor = cursor.get();
+        let filter = filters.request();
+        let cursor = filters.cursor.get();
         async move {
             Client::browser()
                 .filtered_events(&filter, cursor.as_deref(), DEFAULT_PAGE_SIZE)
@@ -218,93 +394,8 @@ pub(super) fn EventHistory(
                 .user_error()
         }
     });
-    let reset = move || cursor.set(None);
-    let filter = move |value: RwSignal<String>| {
-        move |event: leptos::ev::Event| {
-            value.set(event_target_value(&event));
-            reset();
-        }
-    };
     view! {
-        <div class="toolbar">
-            {period.select(true, reset)} <Show when={move || !owned}>
-                <label class="field">
-                    <span>"Scope"</span>
-                    <select on:change={filter(scope)}>
-                        <option value="">"All"</option>
-                        <option value="application">"Application"</option>
-                        <option value="daemon">"Daemon"</option>
-                    </select>
-                </label>
-            </Show> <label class="field">
-                <span>"Event kind"</span>
-                <select prop:value={move || kind.get()} on:change={filter(kind)}>
-                    <option value="">"All kinds"</option>
-                    {move || {
-                        kinds
-                            .get()
-                            .and_then(Result::ok)
-                            .unwrap_or_default()
-                            .into_iter()
-                            .map(|name| {
-                                view! { <option value={name.clone()}>{words(&name)}</option> }
-                            })
-                            .collect_view()
-                    }}
-                </select>
-            </label> <label class="field">
-                <span>"Error code"</span>
-                <input placeholder="All codes" on:change={filter(code)} />
-            </label>
-            {move || {
-                operation()
-                    .map(|id| {
-                        view! {
-                            <div class="field">
-                                <span>"Operation"</span>
-                                <div class="filter-chip">
-                                    <code title={id.clone()}>{shortened(&id)}</code>
-                                    <button
-                                        type="button"
-                                        class="btn btn-ghost btn-icon"
-                                        aria-label="Show every operation's events"
-                                        title="Show every operation's events"
-                                        on:click={unfollow.clone()}
-                                    >
-                                        {Icon::Close.view()}
-                                    </button>
-                                </div>
-                            </div>
-                        }
-                    })
-            }}
-            <Show when={move || !errors_only}>
-                <label class="checkbox toolbar-check">
-                    <input
-                        type="checkbox"
-                        prop:checked={move || failures.get()}
-                        on:change={move |e| {
-                            failures.set(event_target_checked(&e));
-                            reset();
-                        }}
-                    />
-                    "Errors only"
-                </label>
-            </Show> <div class="toolbar-end">
-                <button
-                    type="button"
-                    class="btn"
-                    on:click={move |_| {
-                        reset();
-                        kinds_revision.update(|revision| *revision = revision.wrapping_add(1));
-                        refresh.request();
-                    }}
-                >
-                    {Icon::Refresh.view()}
-                    "Newest"
-                </button>
-            </div>
-        </div>
+        {filters.toolbar(errors_only, move || refresh.request())}
         {loaded(
             data,
             "Loading history…",
@@ -314,11 +405,12 @@ pub(super) fn EventHistory(
                         {if page.items.is_empty() {
                             empty("No events match these filters.")
                         } else {
-                            let shown = operation();
+                            let shown = filters.operation.get();
                             page.items
                                 .into_iter()
                                 .map(|event| {
-                                    let follow = (event.operation_id != shown).then_some(follow);
+                                    let follow = (event.operation_id != shown)
+                                        .then_some(filters.operation.follow);
                                     view! {
                                         <EventCard
                                             event={event}
@@ -332,7 +424,7 @@ pub(super) fn EventHistory(
                                 .into_any()
                         }}
                     </div>
-                    {older_page(cursor, page.next_cursor, "Older events")}
+                    {older_page(filters.cursor, page.next_cursor, "Older events")}
                 }
                     .into_any()
             },
