@@ -261,7 +261,7 @@ async fn deleting_an_application_expires_tokens_left_without_grants() {
     let (_temp, store) = Store::temporary().await;
     let blog = application(&store, "blog").await;
     let shop = application(&store, "shop").await;
-    store.seed_auth_user(&user("alice"), &Grants::admin()).await;
+    store.seed_admin("alice").await;
     let deploy_blog = Preset::Deploy.grants(&Scope::one(blog.clone()));
     let mut both = deploy_blog.clone();
     both.extend(&Preset::ReadOnly.grants(&Scope::one(shop.clone())));
