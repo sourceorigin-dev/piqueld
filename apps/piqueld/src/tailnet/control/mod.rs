@@ -308,8 +308,8 @@ impl Supervisor {
     /// Runs the node the API asks for until `cancellation`, stopping it
     /// before starting another. `serve` serves the website on a running
     /// node's listener, given its `MagicDNS` name and peer lookup, until
-    /// the token it gets is cancelled. A node that fails publishes why and
-    /// stays down until the API asks again.
+    /// the token it gets is cancelled. A node that fails, or whose server does,
+    /// is published as failed and stays down until the API asks again.
     pub async fn run(
         self,
         config: DaemonConfig,
@@ -341,19 +341,17 @@ impl Supervisor {
                     result
                 };
                 let server = async {
-                    match api.await {
-                        Ok(Ok(())) => {}
-                        Ok(Err(error)) => {
-                            log_error!(ERROR, error, %request, "the tailnet node's HTTP API failed");
-                        }
-                        Err(error) if error.is_cancelled() => {}
-                        Err(error) => {
-                            log_error!(ERROR, error, %request, "the tailnet node's HTTP API task failed");
-                        }
-                    }
+                    let result = api.await;
+                    run.cancel();
+                    result
                 };
-                let (result, ()) = tokio::join!(monitor, server);
-                result.unwrap_or_else(|error| Err(TailnetError::Supervisor(error)))
+                let (supervised, api) = tokio::join!(monitor, server);
+                match api {
+                    Ok(result) => result.map_err(TailnetError::Server)?,
+                    Err(error) if error.is_cancelled() => {}
+                    Err(error) => return Err(TailnetError::ServerTask(error)),
+                }
+                supervised.unwrap_or_else(|error| Err(TailnetError::Supervisor(error)))
             }
         })
         .await;
@@ -395,8 +393,9 @@ impl Supervisor {
     }
 
     /// Runs the node using `request` until `stop` is cancelled or it fails,
-    /// then waits for it to stop. A failure while `stop` is not cancelled is
-    /// published on `status`. No node runs for `None`.
+    /// then waits for it to stop. A failure is logged and published on
+    /// `status`. Once `stop` is cancelled, nothing is published, and only a
+    /// failure of the node's HTTP server is logged. No node runs for `None`.
     async fn node<F, Fut>(
         status: &StatusSlot,
         generation: u64,
@@ -422,11 +421,14 @@ impl Supervisor {
         let result = run_node(request.clone(), node_status, run.clone()).await;
         run.cancel();
         drop(relay.await);
-        if stop.is_cancelled() {
+        let Err(error) = result else {
             return;
-        }
-        if let Err(error) = result {
+        };
+        let stopping = stop.is_cancelled();
+        if !stopping || matches!(error, TailnetError::Server(_) | TailnetError::ServerTask(_)) {
             log_error!(ERROR, error, %request, "the tailnet node failed");
+        }
+        if !stopping {
             status.publish(
                 generation,
                 TailnetStatus {

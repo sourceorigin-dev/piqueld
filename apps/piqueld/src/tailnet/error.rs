@@ -140,4 +140,10 @@ pub enum TailnetError {
     /// The task supervising the node panicked.
     #[error("the tailnet node's supervisor failed")]
     Supervisor(#[source] tokio::task::JoinError),
+    /// The HTTP server on the node's listener failed.
+    #[error("the tailnet node's HTTP server failed")]
+    Server(#[source] io::Error),
+    /// The task of the HTTP server on the node's listener panicked.
+    #[error("the tailnet node's HTTP server panicked")]
+    ServerTask(#[source] tokio::task::JoinError),
 }
