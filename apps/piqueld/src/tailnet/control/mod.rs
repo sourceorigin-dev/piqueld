@@ -335,18 +335,24 @@ impl Supervisor {
                 let (dns_name, whois) = (node.dns_name().to_owned(), node.whois());
                 let (listener, monitor) = node.listener(run.clone());
                 let api = serve(dns_name, whois, listener, run.clone());
-                let result = monitor.await;
-                run.cancel();
-                match api.await {
-                    Ok(Ok(())) => {}
-                    Ok(Err(error)) => {
-                        log_error!(ERROR, error, %request, "the tailnet node's HTTP API failed");
+                let monitor = async {
+                    let result = monitor.await;
+                    run.cancel();
+                    result
+                };
+                let server = async {
+                    match api.await {
+                        Ok(Ok(())) => {}
+                        Ok(Err(error)) => {
+                            log_error!(ERROR, error, %request, "the tailnet node's HTTP API failed");
+                        }
+                        Err(error) if error.is_cancelled() => {}
+                        Err(error) => {
+                            log_error!(ERROR, error, %request, "the tailnet node's HTTP API task failed");
+                        }
                     }
-                    Err(error) if error.is_cancelled() => {}
-                    Err(error) => {
-                        log_error!(ERROR, error, %request, "the tailnet node's HTTP API task failed");
-                    }
-                }
+                };
+                let (result, ()) = tokio::join!(monitor, server);
                 result.unwrap_or_else(|error| Err(TailnetError::Supervisor(error)))
             }
         })
