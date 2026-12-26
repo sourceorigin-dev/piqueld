@@ -8,6 +8,7 @@ use piqueld_config::DaemonConfig;
 use piqueld_core::api::{SettingSource, TailnetNodeRequest, TailnetStatus, TailscaleProgram};
 use piqueld_core::tailnet::BackendState;
 use std::future::Future;
+use std::io;
 use std::sync::Arc;
 use tokio::{sync::watch, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
@@ -309,11 +310,16 @@ impl Supervisor {
     /// node's listener, given its `MagicDNS` name and peer lookup, until
     /// the token it gets is cancelled. A node that fails publishes why and
     /// stays down until the API asks again.
-    pub async fn run<R>(
+    pub async fn run(
         self,
         config: DaemonConfig,
         cancellation: CancellationToken,
-        serve: impl Fn(String, Arc<Whois>, NodeListener, CancellationToken) -> JoinHandle<R>,
+        serve: impl Fn(
+            String,
+            Arc<Whois>,
+            NodeListener,
+            CancellationToken,
+        ) -> JoinHandle<io::Result<()>>,
     ) {
         let enrollment = Arc::clone(&self.enrollment);
         self.run_with(cancellation, |request, status, run| {
@@ -331,7 +337,16 @@ impl Supervisor {
                 let api = serve(dns_name, whois, listener, run.clone());
                 let result = monitor.await;
                 run.cancel();
-                drop(api.await);
+                match api.await {
+                    Ok(Ok(())) => {}
+                    Ok(Err(error)) => {
+                        log_error!(ERROR, error, %request, "the tailnet node's HTTP API failed");
+                    }
+                    Err(error) if error.is_cancelled() => {}
+                    Err(error) => {
+                        log_error!(ERROR, error, %request, "the tailnet node's HTTP API task failed");
+                    }
+                }
                 result.unwrap_or_else(|error| Err(TailnetError::Supervisor(error)))
             }
         })
