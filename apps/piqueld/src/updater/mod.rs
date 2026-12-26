@@ -901,8 +901,10 @@ impl Updater {
                 }
             };
         }
-        if layout.linked("previous").as_deref() == Some(replaced) {
-            layout.prune()?;
+        if layout.linked("previous").as_deref() == Some(replaced)
+            && let Err(error) = layout.prune()
+        {
+            log_error!(WARN, *error, "couldn't delete old builds");
         }
         tracing::info!("piqueld {} is running", build.version);
         Ok(())
