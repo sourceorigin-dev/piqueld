@@ -1,6 +1,7 @@
 //! `/notifications` page: destinations, what each receives, and the delivery
 //! history.
-use super::observability::{Outcome, Refresh, older_page};
+use super::card::{Outcome, Refresh};
+use super::observability::older_page;
 use super::ui::{
     Icon, Modal, PageHeader, Tone, checkbox, draft_form, empty, loaded, member_checkbox,
     text_field, when,
@@ -219,7 +220,7 @@ fn Destinations(
                 </Show>
             </header>
             <div class="stack-sm">
-                {move || outcome.message.get().map(|(tone, message)| tone.notice(message))}
+                {move || outcome.notice()}
                 {loaded(
                     data,
                     "Loading destinations…",

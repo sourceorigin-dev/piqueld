@@ -6,8 +6,8 @@
 //! `installation_id` once the app was installed. `piquelctl github connect
 //! --dashboard` opens it with `github=connect`, and its `mode` and
 //! `organization`.
-use super::observability::{Outcome, Refresh};
-use super::ui::{Icon, Modal, Tone, confirm, loaded, when};
+use super::card::{CardDialog, CardModal, Outcome, Refresh};
+use super::ui::{Icon, Tone, confirm, loaded, when};
 use super::{ClientErrorExt, UserError, access::can};
 use leptos::prelude::*;
 use leptos_router::NavigateOptions;
@@ -81,7 +81,6 @@ impl Return {
 pub(super) fn GithubCard() -> impl IntoView {
     let refresh = Refresh::every(REFRESH);
     let manage = can(Permission::Global(GlobalPermission::SettingsManage));
-    let outcome = Outcome::new();
     let data = LocalResource::new(move || {
         refresh.track();
         async move { Client::browser().github().await.user_error() }
@@ -107,10 +106,15 @@ pub(super) fn GithubCard() -> impl IntoView {
         (app()? == checked_app).then_some(result)
     });
     let unusable = Signal::derive(move || matches!(checked.get().flatten(), Some((.., true))));
-    let opened = RwSignal::new(false);
     let in_organization = RwSignal::new(false);
     let organization = RwSignal::new(String::new());
     let mode = RwSignal::new(None::<GithubAppMode>);
+    let dialog = CardDialog::new(move || {
+        in_organization.set(false);
+        organization.set(String::new());
+        mode.set(None);
+    });
+    let outcome = dialog.outcome;
     let query = use_query_map().get_untracked();
     if let Some(returned) = Return::parse(&query) {
         use_navigate()(
@@ -144,42 +148,28 @@ pub(super) fn GithubCard() -> impl IntoView {
                     in_organization.set(true);
                     organization.set(named);
                 }
-                opened.set(true);
+                dialog.open();
             }
         }
     }
 
     view! {
         <section class="card card-flush" id="github">
-            <CardHeader data={data} check={check} unusable={unusable} manage={manage} connect={Callback::new(move |()| {
-                outcome.message.set(None);
-                opened.set(true);
-            })} />
-            <Modal title="Connect GitHub" opened={opened} busy={outcome.busy}
-                on_close={Callback::new(move |()| {
-                    in_organization.set(false);
-                    organization.set(String::new());
-                    mode.set(None);
-                    outcome.message.set(None);
-                })}
-            >
-                <Show when={move || opened.get()}>
+            <CardHeader data={data} check={check} unusable={unusable} manage={manage} connect={Callback::new(move |()| dialog.open())} />
+            <CardModal title="Connect GitHub" dialog={dialog}>
+                <Show when={move || dialog.is_open()}>
                     <Create in_organization={in_organization} organization={organization} mode={mode}
                         webhook_url={Signal::derive(move || {
                             data.get().and_then(Result::ok).and_then(|status| status.webhook_url)
                         })}
                         outcome={outcome} />
-                    {move || outcome.message.get().map(|(tone, message)| tone.notice(message))}
+                    {move || outcome.notice()}
                 </Show>
-            </Modal>
+            </CardModal>
             {move || {
-                if opened.get() { return None; }
-                outcome
-                    .message
-                    .get()
-                    .map(|(tone, message)| {
-                        view! { <div class="integration-notice">{tone.notice(message)}</div> }
-                    })
+                dialog
+                    .card_notice()
+                    .map(|notice| view! { <div class="integration-notice">{notice}</div> })
             }}
             {loaded(
                 data,
@@ -652,17 +642,13 @@ fn Create(
             let name = organization.get_untracked();
             let name = name.trim();
             if name.is_empty() {
-                outcome.message.set(Some((
-                    Tone::Bad,
-                    "Enter a GitHub organization name.".into(),
-                )));
+                outcome.refuse("Enter a GitHub organization name.");
                 return;
             }
             if let Ok(login) = GithubLogin::parse(name) {
                 Some(login)
             } else {
-                let message = format!("{name:?} isn't a GitHub organization name.");
-                outcome.message.set(Some((Tone::Bad, message)));
+                outcome.refuse(format!("{name:?} isn't a GitHub organization name."));
                 return;
             }
         } else {
@@ -681,7 +667,7 @@ fn Create(
                 .await
                 .map_err(|error| error.user_message());
             if let Err(message) = started.and_then(|form| post(&form)) {
-                outcome.message.set(Some((Tone::Bad, message)));
+                outcome.refuse(message);
                 outcome.busy.set(false);
             }
         });

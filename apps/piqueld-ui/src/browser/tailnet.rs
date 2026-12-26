@@ -1,8 +1,8 @@
 //! The Tailscale card on `/settings`: how ready each capability Tailscale
 //! gives piqueld is, the logins it waits for, and one dialog connecting,
 //! editing or disconnecting the dashboard node and the OAuth client.
-use super::observability::{Outcome, Refresh};
-use super::ui::{Modal, Tone, checkbox, loaded, status_row, text_field, when};
+use super::card::{CardDialog, CardModal, Refresh};
+use super::ui::{Tone, checkbox, loaded, status_row, text_field, when};
 use super::{UserError, access::can, confirm, dashboard_context, settings};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -43,17 +43,17 @@ pub(super) fn Tailscale() -> impl IntoView {
         _ => None,
     });
     let manage = can(Permission::Global(GlobalPermission::SettingsManage));
+    let client_secret = RwSignal::new(String::new());
     let card = Card {
         refresh,
-        outcome: Outcome::new(),
+        dialog: CardDialog::new(move || client_secret.set(String::new())),
         overview: RwSignal::new(None),
         hostname: RwSignal::new(String::new()),
         oauth: RwSignal::new(false),
         client_id: RwSignal::new(String::new()),
-        client_secret: RwSignal::new(String::new()),
+        client_secret,
         replace_secret: RwSignal::new(true),
         tag: RwSignal::new(String::new()),
-        opened: RwSignal::new(false),
     };
     let changeable = move || {
         manage.get()
@@ -78,7 +78,7 @@ pub(super) fn Tailscale() -> impl IntoView {
                     <button
                         type="button"
                         class="btn btn-sm"
-                        disabled={move || card.outcome.busy.get()}
+                        disabled={move || card.dialog.outcome.busy.get()}
                         on:click={move |_| card.edit(overview.get())}
                     >
                         {move || if connected() { "Edit" } else { "Connect" }}
@@ -86,10 +86,7 @@ pub(super) fn Tailscale() -> impl IntoView {
                 </Show>
             </header>
             <div class="stack-sm">
-                {move || {
-                    (!card.opened.get())
-                        .then(|| card.outcome.message.get().map(|(tone, message)| tone.notice(message)))
-                }}
+                {move || card.dialog.card_notice()}
                 {loaded(data, "Loading Tailscale…", move |overview| card.body(overview, manage))}
             </div>
             {card.dialog()}
@@ -193,8 +190,8 @@ impl Disconnection {
 struct Card {
     /// Reloads the overview.
     refresh: Refresh,
-    /// The last change's result, and whether one is being sent.
-    outcome: Outcome,
+    /// The dialog, and the last change's result.
+    dialog: CardDialog,
     /// The overview the dialog opened on.
     overview: RwSignal<Option<TailscaleOverview>>,
     /// The dashboard node's name.
@@ -209,8 +206,6 @@ struct Card {
     replace_secret: RwSignal<bool>,
     /// The OAuth client's tag.
     tag: RwSignal<String>,
-    /// Whether the dialog is open.
-    opened: RwSignal<bool>,
 }
 
 impl Card {
@@ -241,14 +236,7 @@ impl Card {
         };
         self.tag.set(tag);
         self.overview.set(Some(overview));
-        self.outcome.message.set(None);
-        self.opened.set(true);
-    }
-
-    /// Clears the secret and the dialog's notice.
-    fn close(self) {
-        self.client_secret.set(String::new());
-        self.outcome.message.set(None);
+        self.dialog.open();
     }
 
     /// The node name the dialog sends, if any.
@@ -306,23 +294,21 @@ impl Card {
             Ok(TailscaleRequest {
                 hostname: None,
                 oauth: None,
-            }) => self.outcome.message.set(Some((
-                Tone::Bad,
-                "Enter a node name or an OAuth client.".into(),
-            ))),
+            }) => self
+                .dialog
+                .outcome
+                .refuse("Enter a node name or an OAuth client."),
             Ok(request) => self.connect(request),
-            Err(error) => self.outcome.message.set(Some((Tone::Bad, error))),
+            Err(error) => self.dialog.outcome.refuse(error),
         }
     }
 
     /// Connects `request`.
     fn connect(self, request: TailscaleRequest) {
         let context = dashboard_context();
-        self.outcome.run(
+        self.dialog.submit(
             async move { Client::browser().connect_tailscale(&request).await },
             move |_| {
-                self.opened.set(false);
-                self.client_secret.set(String::new());
                 context.refresh.run(());
                 "Saved. piqueld is connecting to Tailscale.".into()
             },
@@ -332,7 +318,7 @@ impl Card {
 
     /// Connects the dashboard node again with its failed `request`.
     fn retry(self, request: TailnetNodeRequest) {
-        self.outcome.run(
+        self.dialog.outcome.run(
             async move { Client::browser().connect_tailnet(&request).await },
             |_| "piqueld is connecting the dashboard node again.".into(),
             self.refresh,
@@ -350,11 +336,9 @@ impl Card {
         };
         confirm(what.action(), question, move || {
             let context = dashboard_context();
-            self.outcome.run(
+            self.dialog.submit(
                 what.send(),
                 move |()| {
-                    self.opened.set(false);
-                    self.client_secret.set(String::new());
                     context.refresh.run(());
                     what.done().into()
                 },
@@ -382,7 +366,7 @@ impl Card {
                 <button
                     type="button"
                     class="btn btn-sm"
-                    disabled={move || blocked || self.outcome.busy.get()}
+                    disabled={move || blocked || self.dialog.outcome.busy.get()}
                     on:click={move |_| self.disconnect(what)}
                 >
                     {what.action()}
@@ -503,7 +487,7 @@ impl Card {
                     <button
                         type="button"
                         class="btn btn-sm"
-                        disabled={move || self.outcome.busy.get()}
+                        disabled={move || self.dialog.outcome.busy.get()}
                         on:click={
                             let request = request.clone();
                             move |_| self.retry(request.clone())
@@ -539,11 +523,9 @@ impl Card {
             missing.filter(|_| !self.hostname.with(|name| name.trim().is_empty()))
         };
         view! {
-            <Modal
+            <CardModal
                 title={Signal::derive(move || if connected() { "Edit Tailscale" } else { "Connect Tailscale" })}
-                opened={self.opened}
-                busy={self.outcome.busy}
-                on_close={Callback::new(move |()| self.close())}
+                dialog={self.dialog}
             >
                 <Show when={move || !node_pinned()}>
                     {text_field("Dashboard node name", self.hostname)}
@@ -600,16 +582,16 @@ impl Card {
                     </div>
                 </Show>
                 {move || unavailable().map(missing)}
-                {move || self.outcome.message.get().map(|(tone, message)| tone.notice(message))}
+                {move || self.dialog.outcome.notice()}
                 <Show when={move || !(node_pinned() && client_pinned())}>
                     <div class="form-actions">
                         <button
                             type="button"
                             class="btn btn-primary"
-                            disabled={move || self.outcome.busy.get() || unavailable().is_some()}
+                            disabled={move || self.dialog.outcome.busy.get() || unavailable().is_some()}
                             on:click={move |_| self.save()}
                         >
-                            {move || match (self.outcome.busy.get(), connected()) {
+                            {move || match (self.dialog.outcome.busy.get(), connected()) {
                                 (true, _) => "Applying…",
                                 (false, true) => "Save",
                                 (false, false) => "Connect",
@@ -622,7 +604,7 @@ impl Card {
                         .filter(|overview| connected_here(overview))
                         .map(|overview| self.disconnections(overview))
                 })}
-            </Modal>
+            </CardModal>
         }
     }
 }

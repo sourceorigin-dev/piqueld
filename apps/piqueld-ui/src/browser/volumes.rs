@@ -1,6 +1,6 @@
 //! Detached volumes, which no environment binds, on the daemon status page:
 //! where each came from and its size, with a button to delete it.
-use super::observability::{Outcome, Refresh};
+use super::card::{Outcome, Refresh};
 use super::ui::{empty, loaded, when};
 use super::{UserError, access::can, confirm};
 use leptos::prelude::*;
@@ -73,7 +73,7 @@ impl Refresh {
                         </p>
                     </div>
                 </header>
-                {move || outcome.message.get().map(|(tone, message)| tone.notice(message))}
+                {move || outcome.notice()}
                 {loaded(
                     data,
                     "Loading detached volumes…",

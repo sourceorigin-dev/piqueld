@@ -4,7 +4,7 @@
 //! there.
 use super::auth::{ActionError, Feedback, Shown, account_session, confirmed, reauthenticate};
 use super::ui::{Icon, Modal, Tone, text_field};
-use super::{access::grants, observability::Refresh};
+use super::{access::grants, card::Refresh};
 use leptos::prelude::*;
 use piqueld_client::{
     Client, Hostname,
