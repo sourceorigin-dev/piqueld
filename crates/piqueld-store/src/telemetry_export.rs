@@ -56,10 +56,7 @@ impl Store {
         };
         let headers = match (row.nonce.clone(), row.ciphertext) {
             (Some(nonce), Some(ciphertext)) => {
-                let bytes = HEADERS.open(self, &Envelope { nonce, ciphertext })?;
-                Some(Zeroizing::new(
-                    String::from_utf8(bytes.to_vec()).map_err(StoreError::corrupt)?,
-                ))
+                Some(HEADERS.open_text(self, &Envelope { nonce, ciphertext })?)
             }
             _ => None,
         };
