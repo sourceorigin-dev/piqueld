@@ -694,3 +694,21 @@ async fn reinstalling_after_a_rollback_keeps_the_build_that_ran() {
     assert!(layout.build("0.1.0").exists(), "piqueld 0.1.0 is kept");
     assert_eq!(host.links(), links("0.2.0", "0.1.0"));
 }
+
+#[tokio::test]
+async fn an_update_succeeds_when_an_old_build_cannot_be_deleted() {
+    let host = Host::new();
+    host.publish("0.3.0", ":", "exit 1");
+    let old = host.updater.layout.build("0.1.0");
+    let set_mode = |mode| {
+        fs::set_permissions(&old, fs::Permissions::from_mode(mode)).expect("the mode changes");
+    };
+    set_mode(0o555);
+
+    let updated = host.update("0.3.0").await;
+
+    set_mode(0o755);
+    updated.expect("piqueld 0.3.0 runs");
+    assert!(old.exists(), "piqueld 0.1.0 couldn't be deleted");
+    assert_eq!(host.recorded().state, UpdateRunState::Succeeded);
+}
