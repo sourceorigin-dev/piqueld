@@ -1,6 +1,21 @@
 [
   {
     "version": {
+      "number": "0.3.0-nightly.20261225T195914",
+      "commit": "89712eb09885b3825efe5eeac835200d227dc663",
+      "committed_at_ms": 1798228754000,
+      "channel": "nightly"
+    },
+    "sections": [
+      {
+        "changes": [
+          "chore: remove the published 0.2.0 release notes from main (#1160)"
+        ]
+      }
+    ]
+  },
+  {
+    "version": {
       "number": "0.3.0-nightly.20261225T184322",
       "commit": "ef724be8e89a422b8bcd56a5e6713a7996518105",
       "committed_at_ms": 1798224202000,
