@@ -1,9 +1,9 @@
 //! The `/dashboard/settings` page: the installation's settings in General,
 //! Networking, Connections, Resources, Retention and Host tabs.
 use super::auth::Feedback;
+use super::card::Refresh;
 use super::github::{self, GithubCard};
 use super::management::remember_tab;
-use super::observability::Refresh;
 use super::ui::{
     Icon, Modal, PageHeader, TabSet, Tone, confirm_if, empty, focus, guide, help, key_values,
     loaded, loading, prose,

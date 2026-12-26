@@ -1,7 +1,7 @@
 //! The SSH repositories card on `/settings`: hosts Git reads private repositories
 //! from with a key of piqueld's own, the host keys it trusts there, and the
 //! dialogs adding, changing and checking one.
-use super::observability::{Outcome, Refresh};
+use super::card::{Outcome, Refresh};
 use super::ui::{Icon, Modal, Tone, checkbox, copy_button, loaded, text_input};
 use super::{UserError, access::can, confirm};
 use leptos::prelude::*;

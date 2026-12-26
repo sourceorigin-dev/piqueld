@@ -2,7 +2,8 @@
 //! page views and requests over a period as a column chart, then the most
 //! viewed pages, the sites that link to them, and each route's totals.
 use super::super::UserError;
-use super::super::observability::{Period, Refresh};
+use super::super::card::Refresh;
+use super::super::observability::Period;
 use super::super::ui::{Icon, Tone, empty, loaded, metric};
 use super::editor;
 use crate::traffic::{Measure, scale_top};
