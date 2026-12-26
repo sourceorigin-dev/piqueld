@@ -8,8 +8,8 @@ use super::format::now_ms;
 use super::management::remember_tab;
 use super::observability::AuditTrail;
 use super::ui::{
-    ChoiceCard, Icon, PageHeader, TabSet, Tone, checkbox, confirm, copy_button, days_field, empty,
-    focus, key_values, loading, text_field, when,
+    ChoiceCard, Icon, PageHeader, TabSet, Tone, breadcrumb, checkbox, confirm, copy_button,
+    days_field, empty, focus, key_values, loading, text_field, when,
 };
 use crate::application::{Tab, named_tab, slug};
 use crate::auth::{AgentClient, AgentStatus, McpSetup, TokenForm};
@@ -302,7 +302,7 @@ pub(super) fn NewAgentPage() -> impl IntoView {
         step.set(WizardStep::Details);
     });
     view! {
-        {breadcrumb("New agent")}
+        {breadcrumb("/dashboard/agents", "Agents", "New agent")}
         <PageHeader
             title="New agent"
             description="Connect an AI client to piqueld over MCP with scoped access."
@@ -851,18 +851,6 @@ fn TokenStep(
     }
 }
 
-/// The breadcrumb of an agent's page, from the list to `agent`.
-fn breadcrumb(agent: impl IntoView + 'static) -> AnyView {
-    view! {
-        <nav class="breadcrumb" aria-label="Breadcrumb">
-            <A href="/dashboard/agents">"Agents"</A>
-            {Icon::ChevronRight.view()}
-            <span>{agent}</span>
-        </nav>
-    }
-    .into_any()
-}
-
 /// One agent's page, `/agents/:id`: its details and grants on the
 /// **Access** tab, with **Pause**, **Resume** and **Revoke** above, and its
 /// audit trail on the **Activity** tab.
@@ -895,7 +883,7 @@ pub(super) fn AgentPage() -> impl IntoView {
         {move || match shown.get() {
             None => {
                 view! {
-                    {breadcrumb("Agent")}
+                    {breadcrumb("/dashboard/agents", "Agents", "Agent")}
                     {feedback.error_view()}
                     {move || {
                         feedback
@@ -908,7 +896,7 @@ pub(super) fn AgentPage() -> impl IntoView {
             }
             Some(None) => {
                 view! {
-                    {breadcrumb("Agent")}
+                    {breadcrumb("/dashboard/agents", "Agents", "Agent")}
                     <div class="stack-sm">
                         {Tone::Bad.notice("This agent no longer exists, or you may not see it.")}
                         <div class="btn-group">
@@ -984,7 +972,7 @@ fn AgentHead(
                 );
             };
             view! {
-                {breadcrumb(agent.name.clone())}
+                {breadcrumb("/dashboard/agents", "Agents", agent.name.clone())}
                 <header class="detail-head">
                     <div class="detail-title">
                         <h1>{agent.name.clone()}</h1>

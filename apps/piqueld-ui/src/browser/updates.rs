@@ -3,7 +3,7 @@
 //! which also follows a restart that applies a change made in the dashboard.
 
 use super::format::{now_ms, timestamp};
-use super::ui::{Icon, Modal, Tone, confirm, when};
+use super::ui::{Icon, Modal, Tone, confirm, sentence_case, when};
 use super::{Alive, ClientErrorExt, DashboardSignals, access::can, dashboard_context};
 use futures_util::future::{Either, select};
 use gloo_timers::future::TimeoutFuture;
@@ -538,7 +538,7 @@ pub(super) fn UpdatesDialog() -> impl IntoView {
                     reload_button("Reload now"),
                 ),
                 Some(UpdateView::Failed(run)) => Tone::Bad.update_outcome(
-                    format!("{} failed", headline(&run)),
+                    format!("{} failed", sentence_case(&run.subject())),
                     run.message.unwrap_or_else(|| "See journalctl -u piqueld-update for details.".to_owned()),
                     view! {
                         <button
@@ -737,15 +737,6 @@ fn completion_title(status: &UpdateStatus) -> String {
         Some(UpdateAction::Restore) => format!("Backup restored — running piqueld {version}"),
         Some(UpdateAction::Update) | None => format!("Updated to piqueld {version}"),
     }
-}
-
-/// The run's subject, capitalized, such as `Update to 1.2.0`.
-fn headline(run: &UpdateRun) -> String {
-    let mut subject = run.subject();
-    if let Some(first) = subject.get_mut(..1) {
-        first.make_ascii_uppercase();
-    }
-    subject
 }
 
 /// Formats elapsed milliseconds as `12s` or `1m 05s`.
@@ -1291,7 +1282,7 @@ fn last_run(run: UpdateRun) -> AnyView {
         Some(UpdateRunState::Failed) => (Tone::Bad, "Failed"),
         None => (Tone::Neutral, "Unknown"),
     };
-    let subject = headline(&run);
+    let subject = sentence_case(&run.subject());
     let phase = run
         .in_progress()
         .then(|| run.phase.as_deref().and_then(UpdateRunPhase::parse))
