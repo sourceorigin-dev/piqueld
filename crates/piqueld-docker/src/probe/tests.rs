@@ -1,5 +1,6 @@
 use super::super::HealthCheck;
 use super::*;
+use bollard::models::TaskSpecContainerSpecFile1;
 
 /// The probe config belongs exactly when the health check runs the probe,
 /// and only as this daemon's version for its installation mounted at the

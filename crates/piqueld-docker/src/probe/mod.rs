@@ -5,7 +5,7 @@
 
 use super::configs::ConfigKind;
 use super::{BollardDocker, DockerError, TaskSpecContainerSpec};
-use bollard::models::{TaskSpecContainerSpecConfigs, TaskSpecContainerSpecFile1};
+use bollard::models::TaskSpecContainerSpecConfigs;
 use piqueld_core::{
     InstanceId,
     resource::{INSTANCE_LABEL, MANAGED_LABEL},
@@ -46,17 +46,12 @@ impl HealthProbe {
     /// The reference mounting `instance`'s probe config `id` at the
     /// container path.
     fn reference(id: String, instance: &str) -> TaskSpecContainerSpecConfigs {
-        TaskSpecContainerSpecConfigs {
-            config_id: Some(id),
-            config_name: Some(Self::name(instance)),
-            file: Some(TaskSpecContainerSpecFile1 {
-                name: Some(piqueld_probe::CONTAINER_PATH.into()),
-                uid: Some("0".into()),
-                gid: Some("0".into()),
-                mode: Some(Self::MODE),
-            }),
-            runtime: None,
-        }
+        BollardDocker::config_reference(
+            id,
+            &Self::name(instance),
+            piqueld_probe::CONTAINER_PATH,
+            Self::MODE,
+        )
     }
 
     /// Whether a config reference mounts a file at the probe's path, which
