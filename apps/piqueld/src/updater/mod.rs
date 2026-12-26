@@ -311,6 +311,29 @@ impl Layout {
         fs::rename(&staged, &path).with_context(|| format!("replace {}", path.display()))
     }
 
+    /// Points `current` at the build `version`, and `previous` at the build
+    /// `previous`, or removes that link for `None`. Interrupted halfway, it
+    /// leaves no other build to roll back to.
+    ///
+    /// # Errors
+    /// Fails, leaving `current` as it was, when a link can't be changed. Once
+    /// `current` has changed, a failure to change `previous` is only logged.
+    fn relink(&self, version: &str, previous: Option<&str>) -> Result<()> {
+        let link_previous = || match previous {
+            Some(previous) => self.link("previous", previous),
+            None => remove(&self.builds.join("previous")),
+        };
+        if self.linked("previous").as_deref() != Some(version) {
+            link_previous()?;
+            return self.link("current", version);
+        }
+        self.link("current", version)?;
+        if let Err(error) = link_previous() {
+            log_error!(WARN, *error, "couldn't change the previous build");
+        }
+        Ok(())
+    }
+
     /// Links `piqueld` and `piquelctl` to the current build, replacing the
     /// files an older install script copied there; the managed mode's
     /// module provides its own.
@@ -816,8 +839,8 @@ impl Updater {
         }
     }
 
-    /// Installs `build`, then restarts the daemon on it, going back to the
-    /// build that ran if it doesn't start, which then becomes `previous`. In
+    /// Installs `build`, then restarts the daemon on it. The build that ran
+    /// becomes `previous`, or runs again if `build` doesn't start. In
     /// the managed mode, the module's package runs before the first update,
     /// and while the launcher runs it instead of `current` ([`Layout::running`]).
     ///
@@ -844,12 +867,14 @@ impl Updater {
         layout.check_config(&build.version, &self.config_path)?;
         self.set_phase(run, UpdateRunPhase::Restarting);
         tracing::info!("Starting piqueld {}", build.version);
-        let started = self.switch(&build.version).await;
+        let previous = layout.linked("previous");
+        let replaced = ran.as_deref().unwrap_or(InstalledBuild::Package.name());
+        let started = self.switch(&build.version, Some(replaced)).await;
         if !started.healthy {
             self.set_phase(run, UpdateRunPhase::RollingBack);
             return match &ran {
-                Some(current) => {
-                    self.recover(&build.version, current, started.since_ms)
+                Some(ran) => {
+                    self.recover(&build.version, ran, previous.as_deref(), started.since_ms)
                         .await
                 }
                 None => {
@@ -858,10 +883,6 @@ impl Updater {
                 }
             };
         }
-        layout.link(
-            "previous",
-            ran.as_deref().unwrap_or(InstalledBuild::Package.name()),
-        )?;
         layout.prune()?;
         tracing::info!("piqueld {} is running", build.version);
         Ok(())
@@ -896,12 +917,13 @@ impl Updater {
         layout.ensure_runs(&previous, &self.config_path)?;
         self.set_phase(run, UpdateRunPhase::Restarting);
         tracing::info!("Starting piqueld {previous}");
-        let started = self.switch(&previous).await;
+        let started = self.switch(&previous, Some(&current)).await;
         if !started.healthy {
             self.set_phase(run, UpdateRunPhase::RollingBack);
-            return self.recover(&previous, &current, started.since_ms).await;
+            return self
+                .recover(&previous, &current, Some(&previous), started.since_ms)
+                .await;
         }
-        layout.link("previous", &current)?;
         tracing::info!("piqueld {previous} is running");
         Ok(())
     }
@@ -1009,9 +1031,8 @@ impl Updater {
             let back = format!(", and sudo piqueld update --version {current} returns to it");
             (healthy, back)
         } else {
-            let healthy = self.switch(build).await.healthy;
+            let healthy = self.switch(build, Some(&current)).await.healthy;
             if self.layout.linked("current").as_deref() == Some(build) {
-                self.layout.link("previous", &current)?;
                 let back =
                     format!(", and sudo piqueld update rollback returns to piqueld {current}");
                 (healthy, back)
@@ -1042,11 +1063,11 @@ impl Updater {
     /// removing `current`: a rollback, or after an update that didn't start
     /// since `failed_since_ms`, which fails either way. An update that changed
     /// the database first has `from` restore the backup it took before
-    /// ([`Self::restore_compatible`]); if that fails, it links the package as
-    /// `previous` and stops, for `update restore` to go back once fixed. A
+    /// ([`Self::restore_compatible`]); if that fails, `from` stays `current`,
+    /// and `update restore` of that backup goes back to the package. A
     /// rollback whose package doesn't start goes back to `from`, restoring
-    /// the backup the package took if it changed the database. Nothing comes
-    /// before the package, so a rollback to it removes `previous`.
+    /// the backup the package took if it changed the database. A rollback
+    /// that succeeds removes `previous`.
     async fn back_to_package(&self, from: &str, failed_since_ms: Option<i64>) -> Result<()> {
         let restored = match failed_since_ms {
             Some(since_ms) => self.migrated_since(since_ms)?,
@@ -1055,13 +1076,6 @@ impl Updater {
         if let Some(backup) = &restored
             && let Err(error) = self.restore_compatible(from, Some(backup))
         {
-            if let Err(error) = self.layout.link("previous", InstalledBuild::Package.name()) {
-                log_error!(
-                    WARN,
-                    *error,
-                    "couldn't link the module's package as the previous build"
-                );
-            }
             bail!(
                 "piqueld {from} didn't start after updating the database, and restoring the backup taken before failed: {error:#}. See: journalctl -u piqueld. Once you fix the cause, sudo piqueld update restore {} restores it and goes back to the module's package",
                 Path::new(backup.file_name().unwrap_or(backup.as_os_str())).display()
@@ -1085,7 +1099,9 @@ impl Updater {
                 })?;
             }
             ensure!(
-                self.switch(from).await.healthy,
+                self.switch(from, Some(InstalledBuild::Package.name()))
+                    .await
+                    .healthy,
                 "neither the module's package nor piqueld {from} started; see: journalctl -u piqueld"
             );
             bail!(
@@ -1177,15 +1193,16 @@ impl Updater {
         fs::remove_dir_all(&staging).with_context(|| format!("delete {}", staging.display()))
     }
 
-    /// Points `current` at `version`, then restarts the service on it and
-    /// waits for the daemon to answer. A step that fails counts as a daemon
-    /// that didn't start, so the caller goes back.
-    async fn switch(&self, version: &str) -> Started {
+    /// Installs the units of the build `version`, points `current` at it and
+    /// `previous` at the build `previous` ([`Layout::relink`]), then restarts
+    /// the service and waits for the daemon to answer. A step that fails is
+    /// logged, and counts as a daemon that didn't start.
+    async fn switch(&self, version: &str, previous: Option<&str>) -> Started {
         let layout = &self.layout;
         let since_ms = piqueld_store::now_ms();
         let switched = layout
             .install_units(version)
-            .and_then(|()| layout.link("current", version))
+            .and_then(|()| layout.relink(version, previous))
             .and_then(|()| layout.link_binaries())
             .and_then(|()| layout.systemctl(&["restart", SERVICE]));
         let healthy = match switched {
@@ -1210,47 +1227,46 @@ impl Updater {
         .is_some()
     }
 
-    /// Goes back from `failed`, which didn't start, to `previous`, then
-    /// fails either way. When `failed` updated the database since `since_ms`,
-    /// it first stops the service and has `failed` restore the backup it
-    /// took before, with [`Self::restore_compatible`], which keeps the state
-    /// it replaces. If that fails, it links `previous`, which `update
-    /// restore` of that backup returns to once the cause is fixed.
-    async fn recover(&self, failed: &str, previous: &str, since_ms: i64) -> Result<()> {
+    /// Goes back from `failed`, which didn't start, to `ran`, with `previous`
+    /// as its previous build, or none, then fails either way. When `failed`
+    /// updated the database since `since_ms`, it first has `failed` restore
+    /// the backup it took before ([`Self::restore_compatible`]). If that
+    /// fails, `failed` stays `current`, and `update restore` of that backup
+    /// returns to `ran`.
+    async fn recover(
+        &self,
+        failed: &str,
+        ran: &str,
+        previous: Option<&str>,
+        since_ms: i64,
+    ) -> Result<()> {
         let restored = self.migrated_since(since_ms)?;
         if let Some(backup) = &restored {
             tracing::warn!(
-                "piqueld {failed} didn't start after updating the database; restoring {} for piqueld {previous}",
+                "piqueld {failed} didn't start after updating the database; restoring {} for piqueld {ran}",
                 backup.display()
             );
             if let Err(error) = self.restore_compatible(failed, Some(backup)) {
-                if let Err(error) = self.layout.link("previous", previous) {
-                    log_error!(
-                        WARN,
-                        *error,
-                        "couldn't link piqueld {previous} as the previous build"
-                    );
-                }
                 bail!(
-                    "piqueld {failed} didn't start after updating the database, and restoring the backup taken before failed: {error:#}. See: journalctl -u piqueld. Once you fix the cause, sudo piqueld update restore {} restores it and goes back to piqueld {previous}",
+                    "piqueld {failed} didn't start after updating the database, and restoring the backup taken before failed: {error:#}. See: journalctl -u piqueld. Once you fix the cause, sudo piqueld update restore {} restores it and goes back to piqueld {ran}",
                     Path::new(backup.file_name().unwrap_or(backup.as_os_str())).display()
                 );
             }
         } else {
-            tracing::warn!("piqueld {failed} didn't start; going back to piqueld {previous}");
+            tracing::warn!("piqueld {failed} didn't start; going back to piqueld {ran}");
         }
-        let started = self.switch(previous).await;
+        let started = self.switch(ran, previous).await;
         ensure!(
             started.healthy,
-            "neither piqueld {failed} nor piqueld {previous} started; see: journalctl -u piqueld"
+            "neither piqueld {failed} nor piqueld {ran} started; see: journalctl -u piqueld"
         );
         match restored {
             Some(backup) => bail!(
-                "piqueld {failed} didn't start after updating the database, so piqueld {previous} runs again on the backup taken before, {}; the state it replaced is in a rolled-back-<time> directory in the data directory. See: journalctl -u piqueld",
+                "piqueld {failed} didn't start after updating the database, so piqueld {ran} runs again on the backup taken before, {}; the state it replaced is in a rolled-back-<time> directory in the data directory. See: journalctl -u piqueld",
                 backup.display()
             ),
             None => bail!(
-                "piqueld {failed} didn't start, so piqueld {previous} runs again; see: journalctl -u piqueld"
+                "piqueld {failed} didn't start, so piqueld {ran} runs again; see: journalctl -u piqueld"
             ),
         }
     }

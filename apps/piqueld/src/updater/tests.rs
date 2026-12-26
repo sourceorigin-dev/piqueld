@@ -556,3 +556,63 @@ async fn a_second_updater_leaves_the_first_ones_status() {
         "the first run"
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn an_interrupted_update_rolls_back_to_the_build_that_ran() {
+    let host = Host::new();
+    host.publish("0.3.0", "exit 1", "exit 1");
+    tokio::time::timeout(START_TIMEOUT / 2, host.update("0.3.0"))
+        .await
+        .expect_err("the updater stops while piqueld 0.3.0 starts");
+
+    host.rollback().await.expect("the rollback succeeds");
+
+    assert_eq!(host.answering().await, "0.2.0");
+    assert_eq!(host.links(), links("0.2.0", "0.3.0"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_interrupted_rollback_rolls_back_to_the_build_that_ran() {
+    let host = Host::new();
+    Host::write_build(
+        &host.updater.layout.build("0.1.0"),
+        "0.1.0",
+        "exit 1",
+        "exit 1",
+    );
+    tokio::time::timeout(START_TIMEOUT / 2, host.rollback())
+        .await
+        .expect_err("the updater stops while piqueld 0.1.0 starts");
+
+    host.rollback().await.expect("the rollback succeeds");
+
+    assert_eq!(host.answering().await, "0.2.0");
+    assert_eq!(host.links(), links("0.2.0", "0.1.0"));
+}
+
+#[test]
+fn builds_half_switched_never_roll_back_past_the_build_that_ran() {
+    let update = (["0.2.0", "0.1.0"], ["0.3.0", "0.2.0"]);
+    let going_back = (update.1, update.0);
+    for (from, to) in [update, going_back] {
+        for blocked in ["current", "previous"] {
+            let temp = tempfile::tempdir().expect("a temporary directory");
+            let layout = layout(temp.path());
+            layout.link("current", from[0]).expect("current is linked");
+            layout
+                .link("previous", from[1])
+                .expect("previous is linked");
+            let staged = layout.builds.join(format!(".{blocked}.new"));
+            fs::create_dir_all(staged.join("file")).expect("the link's place is taken");
+            fs::set_permissions(&staged, fs::Permissions::from_mode(0o555))
+                .expect("it can't be cleared");
+
+            let switched = layout.relink(to[0], Some(to[1]));
+
+            fs::set_permissions(&staged, fs::Permissions::from_mode(0o755))
+                .expect("it can be cleared again");
+            let left = ["current", "previous"].map(|link| layout.linked(link));
+            assert_ne!(left, links("0.3.0", "0.1.0"), "{blocked}: {switched:?}");
+        }
+    }
+}
