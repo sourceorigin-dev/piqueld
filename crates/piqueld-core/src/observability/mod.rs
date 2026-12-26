@@ -340,13 +340,9 @@ impl DestinationRequest {
             return false;
         };
         let loopback_http = parsed.scheme() == "http"
-            && parsed.host_str().is_some_and(|host| {
-                host == "localhost"
-                    || host
-                        .trim_matches(['[', ']'])
-                        .parse::<std::net::IpAddr>()
-                        .is_ok_and(|ip| ip.is_loopback())
-            });
+            && parsed
+                .host_str()
+                .is_some_and(crate::build_machine::on_loopback);
         (parsed.scheme() == "https" || loopback_http)
             && parsed.host_str().is_some()
             && parsed.username().is_empty()
