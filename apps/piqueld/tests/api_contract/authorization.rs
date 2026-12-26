@@ -532,7 +532,8 @@ async fn notification_destinations_need_their_permissions_and_hide_urls() {
 }
 
 /// What a global permission manages is read with that permission alone or
-/// with `system:read` alone. Another caller is refused, naming `system:read`.
+/// with `system:read` alone: checking GitHub finds no app, and the others
+/// answer. Another caller is refused, naming `system:read`.
 #[tokio::test]
 async fn managers_and_system_readers_read_what_a_permission_manages() {
     let f = GrantFixture::new().await;
@@ -564,10 +565,14 @@ async fn managers_and_system_readers_read_what_a_permission_manages() {
         (&notifier, &manager, &["/api/v1/notifications/destinations"]),
     ] {
         for path in paths {
+            let allowed = if *path == "/api/v1/github/check" {
+                404
+            } else {
+                200
+            };
             for token in [holder, &reader] {
                 let status = f.router.status(token, "GET", path).await;
-                let unmet = [401, 403].contains(&status);
-                assert!(!unmet, "{path} answered {status}");
+                assert_eq!(status, allowed, "{path}");
             }
             let (status, body) = (f.router.call(other, "GET", path, serde_json::Value::Null)).await;
             assert_eq!(status, 403, "{path}: {body}");
