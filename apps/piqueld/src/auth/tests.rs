@@ -93,14 +93,26 @@ impl Fixture {
         (token, identity)
     }
 
+    /// Has `by` make `change`, returning its result. Panics if it fails.
+    async fn manage(&self, by: &Identity, change: Manage) -> piqueld_core::auth::Managed {
+        let made = format!("{change:?}");
+        let result = self.auth.manage(by, None, change).await;
+        result.unwrap_or_else(|error| panic!("{made} is allowed: {error}"))
+    }
+
+    /// Has `by` attempt `change`, returning why it was denied. Panics if it
+    /// succeeds or fails for another reason.
+    async fn refused(&self, by: &Identity, change: Manage) -> Denied {
+        let made = format!("{change:?}");
+        let result = self.auth.manage(by, None, change).await;
+        assert!(result.is_err(), "{made} is refused");
+        denied(result)
+    }
+
     /// Has `owner` create a token with `create`, returning its secret and
     /// its identity.
     async fn token(&self, owner: &Identity, create: Manage) -> (String, Identity) {
-        let managed = self
-            .auth
-            .manage(owner, None, create)
-            .await
-            .expect("manage succeeds");
+        let managed = self.manage(owner, create).await;
         let secret = managed.token.expect("token succeeds");
         let identity = self
             .auth
@@ -118,11 +130,7 @@ impl Fixture {
             Manage::CreateEnrollment { .. } => "#enroll=",
             _ => panic!("not a link: {create:?}"),
         };
-        let managed = self
-            .auth
-            .manage(by, None, create)
-            .await
-            .expect("manage succeeds");
+        let managed = self.manage(by, create).await;
         let url = managed.invitation_url.expect("invitation url succeeds");
         url.split_once(fragment)
             .expect("the text splits")
@@ -326,12 +334,8 @@ fn team_lead() -> Grants {
     grants
 }
 
-fn denied(result: Result<piqueld_core::auth::Managed>) -> Denied {
-    denied_auth(result.map(|_| ()))
-}
-
 /// Why an authentication action was refused.
-fn denied_auth(result: Result<()>) -> Denied {
+fn denied<T: std::fmt::Debug>(result: Result<T>) -> Denied {
     match result {
         Err(AuthError::Denied(denied) | AuthError::Store(StoreError::Denied(denied))) => denied,
         other => panic!("expected a refusal: {other:?}"),
@@ -394,17 +398,14 @@ async fn sessions_expire_revoke_and_survive_restart_without_storing_secrets() {
         .account("carol", CredentialKind::Token, None, &developer())
         .await;
     let admin = f.identity("dave", &Grants::admin()).await;
-    f.auth
-        .manage(
-            &admin,
-            None,
-            Manage::RevokeAll {
-                user_id: other,
-                cascade: true,
-            },
-        )
-        .await
-        .expect("manage succeeds");
+    f.manage(
+        &admin,
+        Manage::RevokeAll {
+            user_id: other,
+            cascade: true,
+        },
+    )
+    .await;
     assert!(matches!(
         f.auth.authenticate(&api).await,
         Err(AuthError::Unauthorized)
@@ -416,18 +417,15 @@ async fn accounts_manage_themselves_and_last_admin_deletion_is_atomic() {
     let f = Fixture::new().await;
     let alice = f.identity("alice", &Grants::admin()).await;
     let bob = f.identity("bob", &Grants::admin()).await;
-    f.auth
-        .manage(
-            &bob,
-            None,
-            Manage::UpdateUser {
-                user_id: bob.id(),
-                username: "robert".into(),
-                display_name: "Bob".into(),
-            },
-        )
-        .await
-        .expect("manage succeeds");
+    f.manage(
+        &bob,
+        Manage::UpdateUser {
+            user_id: bob.id(),
+            username: "robert".into(),
+            display_name: "Bob".into(),
+        },
+    )
+    .await;
     assert_eq!(f.reload(&bob).await.user.username, "robert");
     let input = |user_id: &str| RegistrationStart {
         invitation: None,
@@ -499,21 +497,12 @@ async fn managers_change_only_accounts_and_grants_they_cover() {
         display_name: String::new(),
     };
     assert_eq!(
-        denied(f.auth.manage(&dev, None, rename(&viewer)).await),
+        f.refused(&dev, rename(&viewer)).await,
         Denied::Missing(Permission::Global(GlobalPermission::AccountsManage))
     );
-    assert_eq!(
-        denied(f.auth.manage(&lead, None, rename(&admin)).await),
-        Denied::Exceeds
-    );
-    f.auth
-        .manage(&lead, None, rename(&viewer))
-        .await
-        .expect("manage succeeds");
-    f.auth
-        .manage(&lead, None, set_grants(&viewer, developer()))
-        .await
-        .expect("manage succeeds");
+    assert_eq!(f.refused(&lead, rename(&admin)).await, Denied::Exceeds);
+    f.manage(&lead, rename(&viewer)).await;
+    f.manage(&lead, set_grants(&viewer, developer())).await;
     for grants in [Grants::admin(), team_lead()] {
         let mut more = grants;
         more.grant(
@@ -522,19 +511,12 @@ async fn managers_change_only_accounts_and_grants_they_cover() {
         )
         .expect("grant succeeds");
         assert_eq!(
-            denied(
-                f.auth
-                    .manage(&lead, None, set_grants(&dev, more.clone()))
-                    .await
-            ),
+            f.refused(&lead, set_grants(&dev, more.clone())).await,
             Denied::Exceeds
         );
         assert_eq!(
-            denied(
-                f.auth
-                    .manage(&lead, None, Manage::CreateInvitation { grants: more })
-                    .await
-            ),
+            f.refused(&lead, Manage::CreateInvitation { grants: more })
+                .await,
             Denied::Exceeds
         );
     }
@@ -579,17 +561,13 @@ async fn invitations_carry_grants_and_enrollment_targets_an_account() {
     ));
     assert!(!f.redeem(&carol, &secret).await);
     assert_eq!(
-        denied(
-            f.auth
-                .manage(
-                    &bob,
-                    None,
-                    Manage::CreateEnrollment {
-                        user_id: admin.id(),
-                    },
-                )
-                .await
-        ),
+        f.refused(
+            &bob,
+            Manage::CreateEnrollment {
+                user_id: admin.id(),
+            }
+        )
+        .await,
         Denied::Missing(Permission::Global(GlobalPermission::AccountsManage))
     );
 }
@@ -602,43 +580,29 @@ async fn changes_use_the_callers_current_grants() {
     let root = f.identity("root", &Grants::admin()).await;
     f.passkey(&root).await;
     let alice = f.identity("alice", &Grants::admin()).await;
-    f.auth
-        .manage(&root, None, set_grants(&alice, developer()))
-        .await
-        .expect("manage succeeds");
+    f.manage(&root, set_grants(&alice, developer())).await;
     assert_eq!(
-        denied(
-            f.auth
-                .manage(&alice, None, set_grants(&alice, Grants::admin()))
-                .await
-        ),
+        f.refused(&alice, set_grants(&alice, Grants::admin())).await,
         Denied::Exceeds
     );
     assert_eq!(
-        denied(
-            f.auth
-                .manage(
-                    &alice,
-                    None,
-                    Manage::CreateInvitation {
-                        grants: developer()
-                    }
-                )
-                .await
-        ),
+        f.refused(
+            &alice,
+            Manage::CreateInvitation {
+                grants: developer()
+            }
+        )
+        .await,
         Denied::Missing(Permission::Global(GlobalPermission::AccountsManage))
     );
-    f.auth
-        .manage(
-            &root,
-            None,
-            Manage::RevokeAll {
-                user_id: alice.id(),
-                cascade: true,
-            },
-        )
-        .await
-        .expect("manage succeeds");
+    f.manage(
+        &root,
+        Manage::RevokeAll {
+            user_id: alice.id(),
+            cascade: true,
+        },
+    )
+    .await;
     assert!(matches!(
         f.auth
             .manage(
@@ -699,16 +663,13 @@ async fn links_are_revalidated_when_redeemed_and_revoked() {
         grants: developer(),
     };
     let invite = f.link(&lead, invitation).await;
-    f.auth
-        .manage(
-            &admin,
-            None,
-            Manage::CreateEnrollment {
-                user_id: admin.id(),
-            },
-        )
-        .await
-        .expect("manage succeeds");
+    f.manage(
+        &admin,
+        Manage::CreateEnrollment {
+            user_id: admin.id(),
+        },
+    )
+    .await;
     let directory = f.auth.directory(&admin).await.expect("directory succeeds");
     let admin_link = directory
         .invitations
@@ -718,21 +679,12 @@ async fn links_are_revalidated_when_redeemed_and_revoked() {
         .id
         .clone();
     assert_eq!(
-        denied(
-            f.auth
-                .manage(&lead, None, Manage::RevokeInvitation { id: admin_link })
-                .await
-        ),
+        f.refused(&lead, Manage::RevokeInvitation { id: admin_link })
+            .await,
         Denied::Exceeds
     );
-    f.auth
-        .manage(&admin, None, set_grants(&dev, Grants::admin()))
-        .await
-        .expect("manage succeeds");
-    f.auth
-        .manage(&admin, None, set_grants(&lead, developer()))
-        .await
-        .expect("manage succeeds");
+    f.manage(&admin, set_grants(&dev, Grants::admin())).await;
+    f.manage(&admin, set_grants(&lead, developer())).await;
     let carol = carol();
     for (user, secret) in [(dev.account(), &enroll), (&carol, &invite)] {
         assert!(!f.redeem(user, secret).await);
@@ -751,7 +703,7 @@ async fn tokens_act_within_their_grants_and_cannot_create_credentials() {
     let token = |grants| create_token(grants, "ci", Some(30));
     let deploy = Preset::Deploy.grants(&Scope::All);
     assert_eq!(
-        denied(f.auth.manage(&alice, None, token(Grants::admin())).await),
+        f.refused(&alice, token(Grants::admin())).await,
         Denied::Exceeds
     );
     let (secret, ci) = f.token(&alice, token(deploy.clone())).await;
@@ -759,10 +711,7 @@ async fn tokens_act_within_their_grants_and_cannot_create_credentials() {
     assert!(ci.scoped);
     assert_eq!(ci.grants, deploy);
     let read_only = Preset::ReadOnly.grants(&Scope::All);
-    f.auth
-        .manage(&root, None, set_grants(&alice, read_only.clone()))
-        .await
-        .expect("manage succeeds");
+    f.manage(&root, set_grants(&alice, read_only.clone())).await;
     assert_eq!(
         f.auth
             .authenticate(&secret)
@@ -780,10 +729,7 @@ async fn tokens_act_within_their_grants_and_cannot_create_credentials() {
             grants: Grants::default(),
         },
     ] {
-        assert_eq!(
-            denied(f.auth.manage(&ci, None, command).await),
-            Denied::Scoped
-        );
+        assert_eq!(f.refused(&ci, command).await, Denied::Scoped);
     }
     let passkey = NewPasskey {
         id: "token-key",
@@ -823,10 +769,7 @@ async fn tokens_act_within_their_grants_and_cannot_create_credentials() {
             cascade: true,
         },
     ] {
-        assert_eq!(
-            denied(f.auth.manage(&ci, None, command).await),
-            Denied::Scoped
-        );
+        assert_eq!(f.refused(&ci, command).await, Denied::Scoped);
     }
     f.auth.logout(&ci, None).await.expect("logout succeeds");
     assert!(f.auth.authenticate(&secret).await.is_err());
@@ -872,23 +815,16 @@ async fn scoped_credentials_follow_their_owner_and_never_widen() {
     let (_, ops) = f
         .token(&alice, create_token(Grants::admin(), "ops", None))
         .await;
-    f.auth
-        .manage(&root, None, set_grants(&alice, developer()))
-        .await
-        .expect("manage succeeds");
+    f.manage(&root, set_grants(&alice, developer())).await;
     assert_eq!(
-        denied(
-            f.auth
-                .manage(
-                    &ops,
-                    None,
-                    Manage::RevokeAll {
-                        user_id: bob.id(),
-                        cascade: true
-                    }
-                )
-                .await
-        ),
+        f.refused(
+            &ops,
+            Manage::RevokeAll {
+                user_id: bob.id(),
+                cascade: true
+            }
+        )
+        .await,
         Denied::Missing(Permission::Global(GlobalPermission::AccountsManage))
     );
     let read_only = Preset::ReadOnly.grants(&Scope::All);
@@ -908,10 +844,7 @@ async fn scoped_credentials_follow_their_owner_and_never_widen() {
         .await
         .expect("authenticate succeeds");
     let grant = set_grants(&bob, read_only);
-    assert_eq!(
-        denied(f.auth.manage(&limited, None, grant).await),
-        Denied::Scoped
-    );
+    assert_eq!(f.refused(&limited, grant).await, Denied::Scoped);
     let empty = Grants::default();
     let (secret, credential) =
         Auth::new_credential(CredentialKind::Token, "empty", None, Some(&empty))
@@ -1163,14 +1096,14 @@ async fn minting_and_privileged_grants_need_a_recent_sign_in() {
     };
     let refused = Denied::Reauthenticate(Reauthenticate::Stale);
     for command in minting() {
-        assert_eq!(denied(f.auth.manage(&stale, None, command).await), refused);
+        assert_eq!(f.refused(&stale, command).await, refused);
     }
     let start = f
         .auth
         .device_start(None, None)
         .expect("a device login starts");
     assert_eq!(
-        denied_auth(f.auth.device_approve(&start.user_code, &stale)),
+        denied(f.auth.device_approve(&start.user_code, &stale)),
         refused
     );
     let read_only = Preset::ReadOnly.grants(&Scope::All);
@@ -1229,7 +1162,7 @@ async fn device_logins_inherit_their_approvals_passkey_proof() {
         .expect("a device login starts");
     let refused = Denied::Reauthenticate(Reauthenticate::Stale);
     assert_eq!(
-        denied_auth(f.auth.device_approve(&start.user_code, &lapsing)),
+        denied(f.auth.device_approve(&start.user_code, &lapsing)),
         refused
     );
     let proved = now_secs() - 60;
@@ -1307,7 +1240,7 @@ async fn cli_logins_confirm_with_a_passkey_through_the_device_flow() {
     ));
     assert!(f.auth.device_approve(code, &bob).is_err());
     let refused = Denied::Reauthenticate(Reauthenticate::Stale);
-    assert_eq!(denied_auth(f.auth.device_approve(code, &browser)), refused);
+    assert_eq!(denied(f.auth.device_approve(code, &browser)), refused);
     let request = f
         .auth
         .device_inspect(code, &alice)
@@ -1495,11 +1428,8 @@ async fn agents_are_limited_bounded_and_cannot_issue_credentials() {
         )))
     ));
     assert_eq!(
-        denied(
-            f.auth
-                .manage(&claude, None, create_token(deploy.clone(), "ci", Some(1)))
-                .await
-        ),
+        f.refused(&claude, create_token(deploy.clone(), "ci", Some(1)))
+            .await,
         Denied::Scoped
     );
     let directory = f.auth.directory(&alice).await.expect("directory succeeds");
@@ -1544,13 +1474,10 @@ async fn agents_are_paused_resumed_and_changed_by_whoever_may_revoke_them() {
     let id = claude.credential_id().expect("an agent").to_owned();
     let pause = || Manage::PauseAgent { id: id.clone() };
     for scoped in [&claude, &codex] {
-        assert_eq!(
-            denied(f.auth.manage(scoped, None, pause()).await),
-            Denied::Scoped
-        );
+        assert_eq!(f.refused(scoped, pause()).await, Denied::Scoped);
     }
     assert_eq!(
-        denied(f.auth.manage(&outsider, None, pause()).await),
+        f.refused(&outsider, pause()).await,
         Denied::Missing(Permission::Global(GlobalPermission::AccountsManage))
     );
     let session = owner.credential_id().expect("a CLI login").to_owned();
@@ -1596,7 +1523,7 @@ async fn agents_are_paused_resumed_and_changed_by_whoever_may_revoke_them() {
         .expect("a resumed agent authenticates");
     assert_eq!(narrowed.grants, *read.grants());
     assert_eq!(
-        denied(f.auth.manage(&stale, None, set(&deploy)).await),
+        f.refused(&stale, set(&deploy)).await,
         Denied::Reauthenticate(Reauthenticate::Stale)
     );
     f.auth
@@ -1604,10 +1531,7 @@ async fn agents_are_paused_resumed_and_changed_by_whoever_may_revoke_them() {
         .await
         .expect("widening is allowed after a recent passkey sign-in");
     let create_apps = only(Permission::Global(GlobalPermission::AppsCreate));
-    assert_eq!(
-        denied(f.auth.manage(&owner, None, set(&create_apps)).await),
-        Denied::Exceeds
-    );
+    assert_eq!(f.refused(&owner, set(&create_apps)).await, Denied::Exceeds);
 }
 
 /// A CLI login can ask for less than the approver's access; the approver must
@@ -1658,14 +1582,11 @@ async fn device_logins_can_request_limited_sessions() {
     f.auth
         .device_approve(&start.user_code, &alice)
         .expect("device approve succeeds");
-    f.auth
-        .manage(
-            &root,
-            None,
-            set_grants(&alice, Preset::Deploy.grants(&Scope::All)),
-        )
-        .await
-        .expect("manage succeeds");
+    f.manage(
+        &root,
+        set_grants(&alice, Preset::Deploy.grants(&Scope::All)),
+    )
+    .await;
     assert!(matches!(
         f.auth.device_poll(&start.device_code, None).await,
         Err(AuthError::Store(StoreError::Denied(Denied::Exceeds)))
@@ -1691,17 +1612,14 @@ async fn deleting_an_issuer_invalidates_its_invitations_and_credentials() {
             .expect("invitation succeeds")
             .is_some()
     );
-    f.auth
-        .manage(
-            &bob,
-            None,
-            Manage::DeleteUser {
-                user_id: alice.id(),
-                cascade: true,
-            },
-        )
-        .await
-        .expect("manage succeeds");
+    f.manage(
+        &bob,
+        Manage::DeleteUser {
+            user_id: alice.id(),
+            cascade: true,
+        },
+    )
+    .await;
     assert!(
         f.auth
             .invitation(&secret)
@@ -1739,17 +1657,14 @@ async fn changes_keep_an_admin_with_a_passkey() {
         assert_eq!(directory.passkeys[0].id, key);
         assert_eq!(f.reload(&alice).await.grants, Grants::admin());
     }
-    f.auth
-        .manage(
-            &alice,
-            None,
-            Manage::DeleteUser {
-                user_id: bob.id(),
-                cascade: true,
-            },
-        )
-        .await
-        .expect("manage succeeds");
+    f.manage(
+        &alice,
+        Manage::DeleteUser {
+            user_id: bob.id(),
+            cascade: true,
+        },
+    )
+    .await;
     assert_eq!(
         f.auth
             .directory(&alice)
@@ -1971,10 +1886,7 @@ async fn device_polls_issue_once_without_blocking_other_logins() {
         id: credential.id,
         cascade: true,
     };
-    f.auth
-        .manage(&alice, None, revoke)
-        .await
-        .expect("manage succeeds");
+    f.manage(&alice, revoke).await;
     assert!(matches!(
         f.auth.device_poll(&code, None).await,
         Err(AuthError::Unauthorized)
@@ -2760,10 +2672,7 @@ async fn operator_sign_in_links_work_once_and_act_as_the_operator() {
     f.passkey(&admin).await;
     let bob = f.identity("bob", &developer()).await;
     let demote = set_grants(&bob, Grants::default());
-    f.auth
-        .manage(&identity, None, demote)
-        .await
-        .expect("manage succeeds");
+    f.manage(&identity, demote).await;
     assert!(f.reload(&bob).await.grants.is_empty());
     let invite = Manage::CreateInvitation {
         grants: Grants::default(),
@@ -2814,17 +2723,11 @@ async fn privileged_grants_and_tokens_raise_security_events() {
     let bob = f.identity("bob", &developer()).await;
     for grants in [developer(), Grants::admin()] {
         let change = set_grants(&bob, grants);
-        f.auth
-            .manage(&admin, None, change)
-            .await
-            .expect("manage succeeds");
+        f.manage(&admin, change).await;
     }
     for (name, days) in [("ci", Some(30)), ("forever", None)] {
         let token = create_token(developer(), name, days);
-        f.auth
-            .manage(&admin, None, token)
-            .await
-            .expect("manage succeeds");
+        f.manage(&admin, token).await;
     }
     assert_eq!(
         security_events(&f.auth).await,
