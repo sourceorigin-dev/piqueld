@@ -178,42 +178,12 @@ fn valid_registry_authority(value: &str) -> bool {
 /// Whether a repository path component is lowercase alphanumeric runs joined by
 /// one of the Docker separators: `.`, `_`, `__`, or one or more `-`.
 fn valid_repository_component(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    if !bytes
-        .first()
-        .is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
-        || !bytes
-            .last()
-            .is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
-    {
-        return false;
-    }
-    let mut index = 0;
-    while index < bytes.len() {
-        while index < bytes.len()
-            && (bytes[index].is_ascii_lowercase() || bytes[index].is_ascii_digit())
-        {
-            index += 1;
-        }
-        if index == bytes.len() {
-            return true;
-        }
-        let separator_start = index;
-        while index < bytes.len() && matches!(bytes[index], b'.' | b'_' | b'-') {
-            index += 1;
-        }
-        let separator = &value[separator_start..index];
-        if separator.is_empty()
-            || index == bytes.len()
-            || !(separator == "."
-                || separator == "_"
-                || separator == "__"
-                || separator.bytes().all(|byte| byte == b'-'))
-        {
-            return false;
-        }
-    }
-    true
+    let alphanumeric = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
+    value.starts_with(alphanumeric)
+        && value.ends_with(alphanumeric)
+        && value.split(alphanumeric).all(|separator| {
+            matches!(separator, "." | "_" | "__") || separator.bytes().all(|byte| byte == b'-')
+        })
 }
 
 /// Whether a value matches the OCI digest grammar `algorithm:encoded`.
@@ -221,8 +191,7 @@ fn valid_image_digest(value: &str) -> bool {
     let Some((algorithm, encoded)) = value.split_once(':') else {
         return false;
     };
-    let algorithm_parts = algorithm.split(['_', '+', '.', '-']).collect::<Vec<_>>();
-    algorithm_parts.iter().all(|part| {
+    algorithm.split(['_', '+', '.', '-']).all(|part| {
         part.bytes()
             .next()
             .is_some_and(|byte| byte.is_ascii_lowercase())

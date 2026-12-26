@@ -89,12 +89,7 @@ impl Service {
             ApiErrorCode::ProcessArgumentsExcessive,
             errors,
         );
-        if self
-            .command
-            .first()
-            .and_then(Template::as_literal)
-            .is_some_and(|value| value.trim().is_empty())
-        {
+        if !self.command.is_empty() && lacks_executable(&self.command) {
             errors.push(ValidationError::new(
                 ApiErrorCode::ProcessCommandInvalid,
                 format!("{base}.command[0]"),
