@@ -26,69 +26,42 @@ let
     && lib.all (part: part != "" && part != "." && part != "..") (
       lib.splitString "/" (lib.removePrefix parent dir)
     );
+  # Asserts that no two entries of the list setting `path` share a `field`,
+  # unless it is null.
+  unique = path: field: {
+    assertion = lib.allUnique (
+      lib.filter (value: value != null) (
+        lib.catAttrs field (lib.getAttrFromPath (lib.splitString "." path) cfg.settings)
+      )
+    );
+    message = "services.piqueld.settings.${path}: each ${field} may appear once";
+  };
   tunnel = cfg.settings.ingress.tunnel;
   # `_file` settings name host files. systemd copies each into the unit's
   # private $CREDENTIALS_DIRECTORY, so the files may stay root-only, and the
   # daemon resolves the credential name there. These are the set ones among
   # single settings, by credential name and setting path.
   settingCredentials = lib.filter (credential: credential.file != null) (
-    map (credential: credential // { file = lib.attrByPath credential.setting null cfg.settings; }) [
+    lib.mapAttrsToList
+      (
+        name: path:
+        let
+          setting = lib.splitString "." path;
+        in
+        {
+          inherit name setting;
+          file = lib.attrByPath setting null cfg.settings;
+        }
+      )
       {
-        name = "ts-auth-key";
-        setting = [
-          "tailscale"
-          "auth_key_file"
-        ];
+        ts-auth-key = "tailscale.auth_key_file";
+        ts-apps-auth-key = "ingress.private.auth_key_file";
+        ts-services-oauth-secret = "ingress.private.services.oauth_client_secret_file";
+        cloudflared-tunnel = "ingress.tunnel.credentials_file";
+        github-app-key = "github.app.private_key_file";
+        github-webhook-secret = "github.app.webhook_secret_file";
+        otlp-headers = "telemetry.headers_file";
       }
-      {
-        name = "ts-apps-auth-key";
-        setting = [
-          "ingress"
-          "private"
-          "auth_key_file"
-        ];
-      }
-      {
-        name = "ts-services-oauth-secret";
-        setting = [
-          "ingress"
-          "private"
-          "services"
-          "oauth_client_secret_file"
-        ];
-      }
-      {
-        name = "cloudflared-tunnel";
-        setting = [
-          "ingress"
-          "tunnel"
-          "credentials_file"
-        ];
-      }
-      {
-        name = "github-app-key";
-        setting = [
-          "github"
-          "app"
-          "private_key_file"
-        ];
-      }
-      {
-        name = "github-webhook-secret";
-        setting = [
-          "github"
-          "app"
-          "webhook_secret_file"
-        ];
-      }
-      {
-        name = "otlp-headers";
-        setting = [
-          "telemetry"
-          "headers_file"
-        ];
-      }
-    ]
   );
   providers = cfg.settings.dns.providers;
   # Credential files of a DNS provider, by setting name.
@@ -97,7 +70,6 @@ let
   dnsCredential = index: setting: "dns-${toString index}-${lib.removeSuffix "_file" setting}";
   destinations = cfg.settings.notifications.destinations;
   destinationCredential = destination: "notification-${destination.name}";
-  sshHosts = cfg.settings.checkouts.ssh_hosts;
   sshRepositories = cfg.settings.checkouts.ssh_repositories;
   sshHostCredential = index: "ssh-repo-${toString index}";
   generatedConfiguration = (pkgs.formats.toml { }).generate "piqueld.toml" (
@@ -587,18 +559,9 @@ in
   };
   config = lib.mkIf cfg.enable {
     assertions = [
-      {
-        assertion = lib.allUnique (map (entry: entry.repository) sshRepositories);
-        message = "services.piqueld.settings.checkouts.ssh_repositories: each repository may appear once";
-      }
-      {
-        assertion = lib.allUnique (map (entry: entry.host) sshHosts);
-        message = "services.piqueld.settings.checkouts.ssh_hosts: each host may appear once";
-      }
-      {
-        assertion = lib.allUnique (map (destination: destination.name) destinations);
-        message = "services.piqueld.settings.notifications.destinations: each name may appear once";
-      }
+      (unique "checkouts.ssh_repositories" "repository")
+      (unique "checkouts.ssh_hosts" "host")
+      (unique "notifications.destinations" "name")
       {
         assertion = dedicatedBelow "/var/lib/" cfg.dataDir;
         message = "services.piqueld.dataDir must be a dedicated directory below /var/lib";
@@ -649,12 +612,7 @@ in
           -> cfg.settings.ingress.private.services.oauth_client_id != null;
         message = "services.piqueld.settings.ingress.private.services.tag requires oauth_client_id and oauth_client_secret_file";
       }
-      {
-        assertion = lib.allUnique (
-          lib.filter (name: name != null) (map (provider: provider.name) providers)
-        );
-        message = "services.piqueld.settings.dns.providers: each name may appear once";
-      }
+      (unique "dns.providers" "name")
       {
         assertion = lib.all (
           provider:
