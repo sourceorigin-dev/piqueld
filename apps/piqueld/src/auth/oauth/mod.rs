@@ -21,6 +21,7 @@ use piqueld_store::{AuditRequest, NewAuthorizationCode, NewTokens};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use std::{str::FromStr, sync::Arc};
+use zeroize::Zeroizing;
 
 /// Seconds an authorization code stays redeemable.
 const CODE_LIFETIME: i64 = 60;
@@ -201,7 +202,7 @@ impl AuthorizationRequest {
 }
 
 /// A token request's `grant_type`.
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum GrantType {
     /// Redeems an authorization code.
@@ -215,45 +216,53 @@ enum GrantType {
 
 /// A token request's form fields (RFC 6749 §4.1.3 and §6), before
 /// validation.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(default)]
 pub struct TokenForm {
     /// `authorization_code` or `refresh_token`.
     grant_type: Option<GrantType>,
     /// The authorization code.
-    code: Option<String>,
+    code: Option<Zeroizing<String>>,
     /// The redirect URI the code was sent to.
     redirect_uri: Option<String>,
     /// The client's ID.
     client_id: Option<String>,
     /// The PKCE code verifier.
-    code_verifier: Option<String>,
+    code_verifier: Option<Zeroizing<String>>,
     /// The refresh token.
-    refresh_token: Option<String>,
+    refresh_token: Option<Zeroizing<String>>,
     /// The MCP endpoint's URL, which must be the one the grant is for.
     resource: Option<String>,
 }
 
+impl TokenForm {
+    /// The field `value`, refused with `missing` when absent or empty.
+    fn required<T: AsRef<str>>(value: Option<T>, missing: &'static str) -> Result<T, OAuthError> {
+        value
+            .filter(|value| !value.as_ref().is_empty())
+            .ok_or(OAuthError::InvalidRequest(missing))
+    }
+}
+
 /// A validated token request.
-#[derive(Debug)]
 pub enum TokenRequest {
     /// Redeems an authorization code.
     AuthorizationCode {
         /// The code.
-        code: String,
+        code: Zeroizing<String>,
         /// The client it was issued to.
         client_id: String,
         /// Where it was sent.
         redirect_uri: String,
         /// The PKCE code verifier.
-        verifier: String,
+        verifier: Zeroizing<String>,
         /// The resource it must be for, if the client names one.
         resource: Option<String>,
     },
     /// Rotates a refresh token.
     RefreshToken {
         /// The refresh token.
-        token: String,
+        token: Zeroizing<String>,
         /// The client it was issued to.
         client_id: String,
         /// The resource it must be for, if the client names one.
@@ -265,16 +274,12 @@ impl TryFrom<TokenForm> for TokenRequest {
     type Error = OAuthError;
 
     fn try_from(form: TokenForm) -> Result<Self, Self::Error> {
-        let required = |value: Option<String>, missing: &'static str| {
-            value
-                .filter(|value| !value.is_empty())
-                .ok_or(OAuthError::InvalidRequest(missing))
-        };
-        let client_id = required(form.client_id, "client_id is required")?;
+        let client_id = TokenForm::required(form.client_id, "client_id is required")?;
         match form.grant_type {
             None => Err(OAuthError::InvalidRequest("grant_type is required")),
             Some(GrantType::AuthorizationCode) => {
-                let verifier = required(form.code_verifier, "code_verifier is required")?;
+                let verifier =
+                    TokenForm::required(form.code_verifier, "code_verifier is required")?;
                 let valid = (43..=128).contains(&verifier.len())
                     && verifier
                         .bytes()
@@ -285,15 +290,18 @@ impl TryFrom<TokenForm> for TokenRequest {
                     ));
                 }
                 Ok(Self::AuthorizationCode {
-                    code: required(form.code, "code is required")?,
+                    code: TokenForm::required(form.code, "code is required")?,
                     client_id,
-                    redirect_uri: required(form.redirect_uri, "redirect_uri is required")?,
+                    redirect_uri: TokenForm::required(
+                        form.redirect_uri,
+                        "redirect_uri is required",
+                    )?,
                     verifier,
                     resource: form.resource,
                 })
             }
             Some(GrantType::RefreshToken) => Ok(Self::RefreshToken {
-                token: required(form.refresh_token, "refresh_token is required")?,
+                token: TokenForm::required(form.refresh_token, "refresh_token is required")?,
                 client_id,
                 resource: form.resource,
             }),
