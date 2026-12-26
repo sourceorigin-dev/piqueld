@@ -4,13 +4,13 @@ use super::super::format::now_ms;
 use super::super::logs::{LogKind, LogViewer, StreamFilter};
 use super::super::stream::EventStream;
 use super::super::ui::{Icon, Tone};
-use super::super::{Alive, ClientErrorExt, document_hidden};
+use super::super::{ClientErrorExt, document_hidden};
 use super::editor;
 use crate::log_output::LogLine;
 use leptos::ev;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use piqueld_client::{Client, LogRecord, StreamMessage, paths};
+use piqueld_client::{Client, LogRecord, LogStream, LogTime, StreamMessage, paths};
 use std::collections::VecDeque;
 
 /// The most lines the card keeps; older ones scroll away.
@@ -55,6 +55,238 @@ impl Follow {
     }
 }
 
+/// The output of one environment, followed live, and the filters choosing
+/// what is read. Following stops when the calling component unmounts.
+#[derive(Clone, Copy)]
+struct LogFollower {
+    /// ID of the environment whose output is followed.
+    environment: StoredValue<String>,
+    /// Name of the service to read; empty for every service.
+    service: RwSignal<String>,
+    /// The output stream to read; `None` for both.
+    output: RwSignal<Option<LogStream>>,
+    /// The lines shown, oldest first.
+    records: RwSignal<VecDeque<LogRecord>>,
+    /// Lines received but not shown yet; shown within a [`FLUSH`].
+    pending: StoredValue<VecDeque<LogRecord>, LocalStorage>,
+    /// Whether the snapshot left out older lines.
+    truncated: RwSignal<bool>,
+    /// Why following failed; `None` otherwise.
+    error: RwSignal<Option<String>>,
+    /// Where following stands.
+    follow: RwSignal<Follow>,
+    /// The stream last opened, which dropping closes; `None` once closed.
+    live: StoredValue<Option<EventStream>, LocalStorage>,
+    /// The current generation, raised by each start and disconnect. A snapshot
+    /// read for an earlier one is dropped.
+    generation: StoredValue<u64>,
+    /// Whether to start again once the browser tab is shown.
+    restart_when_shown: StoredValue<bool>,
+}
+
+impl LogFollower {
+    /// Follows `environment`, starting with the output of `service`, or of
+    /// every service when empty. A changed filter starts again.
+    fn new(environment: String, service: String) -> Self {
+        let logs = Self {
+            environment: StoredValue::new(environment),
+            service: RwSignal::new(service),
+            output: RwSignal::new(None),
+            records: RwSignal::new(VecDeque::new()),
+            pending: StoredValue::new_local(VecDeque::new()),
+            truncated: RwSignal::new(false),
+            error: RwSignal::new(None),
+            follow: RwSignal::new(Follow::Connecting),
+            live: StoredValue::new_local(None),
+            generation: StoredValue::new(0),
+            restart_when_shown: StoredValue::new(false),
+        };
+        let visibility = window_event_listener(ev::visibilitychange, move |_| {
+            logs.visibility_changed();
+        });
+        on_cleanup(move || visibility.remove());
+        Effect::new(move |_| {
+            logs.service.track();
+            logs.output.track();
+            logs.start();
+        });
+        logs
+    }
+
+    /// Reads the latest lines, then opens the stream; once the browser tab
+    /// is shown, if it is hidden.
+    fn start(self) {
+        if document_hidden() {
+            self.restart_when_shown.set_value(true);
+            return;
+        }
+        let current = self.disconnect();
+        self.follow.set(Follow::Connecting);
+        let environment = self.environment.get_value();
+        let service = self.service.get_untracked();
+        let output = self.output.get_untracked();
+        let window_start = LogTime(
+            now_ms()
+                .saturating_mul(NANOS_PER_MILLI)
+                .saturating_sub(SNAPSHOT_NANOS),
+        )
+        .to_string();
+        spawn_local(async move {
+            let result = Client::browser()
+                .filtered_environment_logs(
+                    &environment,
+                    (!service.is_empty()).then_some(service.as_str()),
+                    200,
+                    SNAPSHOT_SECONDS,
+                    output,
+                )
+                .await;
+            if self.generation.try_get_value() != Some(current) {
+                return;
+            }
+            match result {
+                Ok(logs) => {
+                    let after = logs
+                        .items
+                        .last()
+                        .map_or(window_start, |newest| newest.timestamp.clone());
+                    self.truncated.set(logs.truncated);
+                    self.pending.set_value(VecDeque::new());
+                    self.records.set(logs.items.into());
+                    self.error.set(None);
+                    self.open(&after);
+                }
+                Err(error) => self.stop(error.user_message()),
+            }
+        });
+    }
+
+    /// Opens the stream of the lines written since `after`.
+    fn open(self, after: &str) {
+        let service = Some(self.service.get_untracked())
+            .filter(|service| !service.is_empty())
+            .map_or_default(|service| format!("service={service}&"));
+        let output = self
+            .output
+            .get_untracked()
+            .map_or_default(|output| format!("stream={}&", output.as_str()));
+        let url = self
+            .environment
+            .with_value(|environment| paths::stream_environment_logs(environment));
+        let opened = EventStream::open(
+            &format!("{url}?{service}{output}after={after}"),
+            &[
+                StreamMessage::Log,
+                StreamMessage::AccessEnded,
+                StreamMessage::StreamError,
+            ],
+            move |name, data| self.receive(name, data),
+            move || {
+                self.stop(
+                    "The log stream closed: the daemon may be busy or restarting. Resume to follow it again."
+                        .into(),
+                );
+            },
+        );
+        self.follow.set(if opened.is_some() {
+            Follow::Live
+        } else {
+            Follow::Stopped
+        });
+        self.live.set_value(opened);
+    }
+
+    /// Handles one stream message: a line to show, or why the stream ended.
+    fn receive(self, name: StreamMessage, data: &str) {
+        let ended = match name {
+            StreamMessage::AccessEnded => Some("You can no longer read these logs."),
+            StreamMessage::StreamError => Some(
+                "The daemon can no longer read this output from Docker. Resume to follow it again.",
+            ),
+            StreamMessage::Event
+            | StreamMessage::Timeline
+            | StreamMessage::Log
+            | StreamMessage::HistoryExpired => None,
+        };
+        if let Some(message) = ended {
+            self.stop(message.into());
+            self.live.set_value(None);
+            return;
+        }
+        let Ok(record) = serde_json::from_str::<LogRecord>(data) else {
+            return;
+        };
+        let first = self
+            .pending
+            .try_update_value(|pending| {
+                if pending.len() == MAX_LINES {
+                    pending.pop_front();
+                }
+                pending.push_back(record);
+                pending.len() == 1
+            })
+            .unwrap_or(false);
+        if first {
+            set_timeout(move || self.flush(), FLUSH);
+        }
+    }
+
+    /// Shows the pending lines, keeping the newest [`MAX_LINES`].
+    fn flush(self) {
+        let arrived = self
+            .pending
+            .try_update_value(std::mem::take)
+            .unwrap_or_default();
+        self.records.try_update(|records| {
+            records.extend(arrived);
+            let excess = records.len().saturating_sub(MAX_LINES);
+            records.drain(..excess);
+        });
+    }
+
+    /// Shows that following stopped, and why.
+    fn stop(self, message: String) {
+        self.error.set(Some(message));
+        self.follow.set(Follow::Stopped);
+    }
+
+    /// Closes the stream and drops a snapshot still being read. Returns the
+    /// generation the next snapshot belongs to.
+    fn disconnect(self) -> u64 {
+        self.live.set_value(None);
+        self.generation.update_value(|generation| *generation += 1);
+        self.generation.get_value()
+    }
+
+    /// Closes the stream while the browser tab is hidden, unless it is
+    /// paused or stopped, and starts again once the tab is shown.
+    fn visibility_changed(self) {
+        if document_hidden() {
+            if matches!(
+                self.follow.get_untracked(),
+                Follow::Connecting | Follow::Live
+            ) {
+                self.disconnect();
+                self.restart_when_shown.set_value(true);
+            }
+        } else if self.restart_when_shown.get_value() {
+            self.restart_when_shown.set_value(false);
+            self.start();
+        }
+    }
+
+    /// Pauses following, or starts it again.
+    fn toggle(self) {
+        if self.follow.get_untracked().resumes() {
+            self.start();
+        } else {
+            self.live.set_value(None);
+            self.flush();
+            self.follow.set(Follow::Paused);
+        }
+    }
+}
+
 /// Runtime log card for the editor's application: the latest 200 lines from
 /// the last hour, then new output as Docker writes it, including that of
 /// tasks a deployment starts, keeping the newest [`MAX_LINES`]. Changing the
@@ -71,183 +303,11 @@ pub(super) fn ApplicationLogs(
     fixed_service: Option<String>,
 ) -> impl IntoView {
     let context = editor();
-    let records = RwSignal::new(VecDeque::<LogRecord>::new());
-    let pending = StoredValue::new_local(VecDeque::<LogRecord>::new());
-    let truncated = RwSignal::new(false);
-    let error = RwSignal::new(None::<String>);
-    let follow = RwSignal::new(Follow::Connecting);
     let scoped = fixed_service.is_some();
-    let service = RwSignal::new(fixed_service.unwrap_or_default());
-    let stream = RwSignal::new(None::<piqueld_client::LogStream>);
-    let live = StoredValue::new_local(None::<EventStream>);
-    let generation = RwSignal::new(0_u64);
-    let alive = Alive::new();
-    let id = context.environment_id();
-    let hidden = StoredValue::new(false);
-    let flush = move || {
-        let arrived = pending.try_update_value(std::mem::take).unwrap_or_default();
-        records.try_update(|records| {
-            records.extend(arrived);
-            let excess = records.len().saturating_sub(MAX_LINES);
-            records.drain(..excess);
-        });
-    };
-    let stream_url = paths::stream_environment_logs(&id);
-    let open = move |after: String| {
-        let filters = [
-            (
-                "service",
-                Some(service.get_untracked()).filter(|s| !s.is_empty()),
-            ),
-            (
-                "stream",
-                stream.get_untracked().map(|s| s.as_str().to_owned()),
-            ),
-            ("after", Some(after)),
-        ];
-        let query = filters
-            .into_iter()
-            .filter_map(|(name, value)| Some(format!("{name}={}", value?)))
-            .collect::<Vec<_>>()
-            .join("&");
-        let url = if query.is_empty() {
-            stream_url.clone()
-        } else {
-            format!("{stream_url}?{query}")
-        };
-        let opened = EventStream::open(
-            &url,
-            &[
-                StreamMessage::Log,
-                StreamMessage::AccessEnded,
-                StreamMessage::StreamError,
-            ],
-            move |name, data| {
-                let ended = match name {
-                    StreamMessage::AccessEnded => Some("You can no longer read these logs."),
-                    StreamMessage::StreamError => Some(
-                        "The daemon can no longer read this output from Docker. Resume to follow it again.",
-                    ),
-                    StreamMessage::Event
-                    | StreamMessage::Timeline
-                    | StreamMessage::Log
-                    | StreamMessage::HistoryExpired => None,
-                };
-                if let Some(message) = ended {
-                    error.set(Some(message.into()));
-                    follow.set(Follow::Stopped);
-                    live.set_value(None);
-                    return;
-                }
-                let Ok(record) = serde_json::from_str::<LogRecord>(data) else {
-                    return;
-                };
-                let first = pending
-                    .try_update_value(|pending| {
-                        if pending.len() == MAX_LINES {
-                            pending.pop_front();
-                        }
-                        pending.push_back(record);
-                        pending.len() == 1
-                    })
-                    .unwrap_or(false);
-                if first {
-                    set_timeout(flush, FLUSH);
-                }
-            },
-            move || {
-                error.set(Some(
-                    "The log stream closed: the daemon may be busy or restarting. Resume to follow it again."
-                        .into(),
-                ));
-                follow.set(Follow::Stopped);
-            },
-        );
-        follow.set(if opened.is_some() {
-            Follow::Live
-        } else {
-            Follow::Stopped
-        });
-        live.set_value(opened);
-    };
-    let start = move || {
-        if document_hidden() {
-            hidden.set_value(true);
-            return;
-        }
-        live.set_value(None);
-        generation.update(|generation| *generation += 1);
-        let current = generation.get_untracked();
-        follow.set(Follow::Connecting);
-        let filter = (service.get_untracked(), stream.get_untracked());
-        let window_start = piqueld_client::LogTime(
-            now_ms()
-                .saturating_mul(NANOS_PER_MILLI)
-                .saturating_sub(SNAPSHOT_NANOS),
-        )
-        .to_string();
-        let (alive, id, open) = (alive.clone(), id.clone(), open.clone());
-        spawn_local(async move {
-            let result = Client::browser()
-                .filtered_environment_logs(
-                    &id,
-                    (!filter.0.is_empty()).then_some(filter.0.as_str()),
-                    200,
-                    SNAPSHOT_SECONDS,
-                    filter.1,
-                )
-                .await;
-            if !alive.get() || generation.get_untracked() != current {
-                return;
-            }
-            match result {
-                Ok(logs) => {
-                    let after = logs
-                        .items
-                        .last()
-                        .map_or(window_start, |newest| newest.timestamp.clone());
-                    truncated.set(logs.truncated);
-                    pending.set_value(VecDeque::new());
-                    records.set(logs.items.into());
-                    error.set(None);
-                    open(after);
-                }
-                Err(e) => {
-                    error.set(Some(e.user_message()));
-                    follow.set(Follow::Stopped);
-                }
-            }
-        });
-    };
-    let start = StoredValue::new_local(start);
-    let visibility = window_event_listener(ev::visibilitychange, move |_| {
-        if document_hidden() {
-            if matches!(follow.get_untracked(), Follow::Connecting | Follow::Live) {
-                live.set_value(None);
-                generation.update(|generation| *generation += 1);
-                hidden.set_value(true);
-            }
-        } else if hidden.get_value() {
-            hidden.set_value(false);
-            start.with_value(|start| start());
-        }
-    });
-    on_cleanup(move || visibility.remove());
-    Effect::new(move |_| {
-        let _ = (service.get(), stream.get());
-        start.with_value(|start| start());
-    });
-    let toggle = move |_| {
-        if follow.get_untracked().resumes() {
-            start.with_value(|start| start());
-        } else {
-            live.set_value(None);
-            flush();
-            follow.set(Follow::Paused);
-        }
-    };
+    let logs = LogFollower::new(context.environment_id(), fixed_service.unwrap_or_default());
     let lines = Memo::new(move |_| {
-        records.with(|records| LogLine::runtime(records.iter().cloned().collect()))
+        logs.records
+            .with(|records| LogLine::runtime(records.iter().cloned().collect()))
     });
     view! {
         <section class="card">
@@ -259,14 +319,14 @@ pub(super) fn ApplicationLogs(
                     </p>
                 </div>
                 <div class="btn-group">
-                    {move || follow.get().badge()}
+                    {move || logs.follow.get().badge()}
                     <button
                         type="button"
                         class="btn btn-sm"
-                        disabled={move || follow.get() == Follow::Connecting}
-                        on:click={toggle}
+                        disabled={move || logs.follow.get() == Follow::Connecting}
+                        on:click={move |_| logs.toggle()}
                     >
-                        {move || if follow.get().resumes() {
+                        {move || if logs.follow.get().resumes() {
                             view! { {Icon::Refresh.view()} "Resume" }.into_any()
                         } else {
                             "Pause".into_any()
@@ -279,24 +339,24 @@ pub(super) fn ApplicationLogs(
                     <label class="field">
                         <span>"Service"</span>
                         <select
-                            prop:value={move || service.get()}
-                            on:change={move |e| service.set(event_target_value(&e))}
+                            prop:value={move || logs.service.get()}
+                            on:change={move |e| logs.service.set(event_target_value(&e))}
                         >
                             <option value="">"All services"</option>
                             {context.environment_service_options()}
                         </select>
                     </label>
                 </Show>
-                <StreamFilter stream={stream} />
+                <StreamFilter stream={logs.output} />
             </div>
             <div class="stack-sm">
-                <Show when={move || stream.get().is_some()}>
+                <Show when={move || logs.output.get().is_some()}>
                     <p class="hint">
                         "Merged terminal output is only included when both streams are selected."
                     </p>
                 </Show>
-                {move || error.get().map(|e| Tone::Bad.notice(e))}
-                <Show when={move || truncated.get()}>
+                {move || logs.error.get().map(|e| Tone::Bad.notice(e))}
+                <Show when={move || logs.truncated.get()}>
                     {Tone::Warn.notice(
                         "The latest output was truncated. Filter by service or stream to narrow it.",
                     )}
