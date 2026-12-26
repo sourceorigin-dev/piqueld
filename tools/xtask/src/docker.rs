@@ -40,6 +40,12 @@ const READY_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long reading a container's output may take after it failed to become ready.
 const LOGS_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// How long a container whose creation timed out may take to appear.
+const LATE_TIMEOUT: Duration = Duration::from_mins(2);
+
+/// How often to look for a container whose creation timed out.
+const LATE_POLL: Duration = Duration::from_secs(1);
+
 /// Where a Docker-in-Docker engine listens inside its container, onto which
 /// [`Engine::dind_container`] bind-mounts a private host directory.
 const DIND_SOCKET_DIR: &str = "/piqueld-socket";
@@ -149,46 +155,95 @@ impl Engine {
         Ok(())
     }
 
-    /// Creates and starts a container, returning its ID.
-    pub(crate) async fn launch(
-        &self,
-        name: Option<&str>,
-        body: ContainerCreateBody,
-    ) -> Result<String> {
+    /// Creates and starts the container `name`. One that fails to start stays.
+    pub(crate) async fn launch(&self, name: &str, body: ContainerCreateBody) -> Result<()> {
         let image = body.image.clone().unwrap_or_default();
-        let options = name.map(|name| CreateContainerOptionsBuilder::new().name(name).build());
-        let id = self
-            .create_container(options, body)
+        let options = CreateContainerOptionsBuilder::new().name(name).build();
+        self.create_container(Some(options), body)
             .await
-            .with_context(|| format!("create a container from {image}"))?
-            .id;
-        self.start_container(&id, None::<StartContainerOptions>)
+            .with_context(|| format!("create a container from {image}"))?;
+        self.start_container(name, None::<StartContainerOptions>)
             .await
             .with_context(|| format!("start a container from {image}"))?;
-        Ok(id)
+        Ok(())
+    }
+
+    /// Runs `task` with the name of a container started from `body`, then
+    /// removes the container, even if creating it, starting it or `task`
+    /// failed. Returns `task`'s value, or the first error, a failed removal
+    /// included. A removal that fails after another error is printed.
+    pub(crate) async fn with_container<T>(
+        &self,
+        body: ContainerCreateBody,
+        task: impl AsyncFnOnce(&str) -> Result<T>,
+    ) -> Result<T> {
+        let name = format!("piqueld-xtask-{}", uuid::Uuid::now_v7().simple());
+        let result = async {
+            Box::pin(self.launch(&name, body)).await?;
+            task(&name).await
+        }
+        .await;
+        let timed_out = result.as_ref().is_err_and(|error| {
+            matches!(
+                error.downcast_ref(),
+                Some(bollard::errors::Error::RequestTimeoutError)
+            )
+        });
+        let removed = if timed_out {
+            self.remove_late(&name).await
+        } else {
+            self.remove(&name).await.map(drop)
+        };
+        match (result, removed) {
+            (Err(error), Err(removal)) => {
+                eprintln!("[xtask] {removal:#}");
+                Err(error)
+            }
+            (result, removed) => result.and_then(|value| removed.map(|()| value)),
+        }
     }
 
     /// Runs a container to completion, then removes it.
     pub(crate) async fn run_once(&self, body: ContainerCreateBody) -> Result<()> {
-        let id = self.launch(None, body).await?;
-        let result = self
-            .wait_container(&id, None::<WaitContainerOptions>)
-            .try_collect::<Vec<_>>()
-            .await;
-        self.remove(&id).await?;
-        result.context("run a container")?;
-        Ok(())
+        self.with_container(body, async |container| {
+            self.wait_container(container, None::<WaitContainerOptions>)
+                .try_collect::<Vec<_>>()
+                .await
+                .context("run a container")?;
+            Ok(())
+        })
+        .await
     }
 
-    /// Removes a container and its anonymous volumes, if it exists.
-    pub(crate) async fn remove(&self, container: &str) -> Result<()> {
+    /// Removes a container and its anonymous volumes. Returns whether it
+    /// existed.
+    pub(crate) async fn remove(&self, container: &str) -> Result<bool> {
         let options = RemoveContainerOptionsBuilder::new()
             .force(true)
             .v(true)
             .build();
-        Self::found(self.remove_container(container, Some(options)).await)
+        let removed = Self::found(self.remove_container(container, Some(options)).await)
             .with_context(|| format!("remove container {container}"))?;
-        Ok(())
+        Ok(removed.is_some())
+    }
+
+    /// Waits up to two minutes for `container` to exist, then removes it.
+    /// Fails if it doesn't appear in that time, or can't be removed.
+    async fn remove_late(&self, container: &str) -> Result<()> {
+        eprintln!("[xtask] the engine timed out; waiting to remove container {container}");
+        wait::poll_until(LATE_TIMEOUT, LATE_POLL, || async {
+            match self.remove(container).await {
+                Ok(false) => None,
+                outcome => Some(outcome.map(drop)),
+            }
+        })
+        .await
+        .with_context(|| {
+            format!(
+                "container {container} didn't appear within {} seconds: if it does, remove it",
+                LATE_TIMEOUT.as_secs()
+            )
+        })?
     }
 
     /// The outcome of a request about a container or volume, with one that

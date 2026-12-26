@@ -411,7 +411,7 @@ impl Instance {
                 engine
                     .pull_missing(body.image.as_deref().unwrap_or_default())
                     .await?;
-                engine.launch(Some(&name), body).await?;
+                engine.launch(&name, body).await?;
             }
         }
         engine.wait_for_dind(&name).await
