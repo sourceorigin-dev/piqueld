@@ -7,7 +7,7 @@ use std::time::Duration;
 /// `credential`, with secret hash `hash`.
 async fn browser_session() -> (tempfile::TempDir, Store) {
     let (dir, store) = Store::temporary().await;
-    store.seed_auth_user(&user("alice"), &Grants::admin()).await;
+    store.seed_admin("alice").await;
     let credential = NewCredential {
         secret_hash: "hash".into(),
         name: "Browser",
@@ -223,7 +223,7 @@ async fn writes_check_the_stored_proof_and_exempt_the_host_operator() {
 #[tokio::test]
 async fn pruning_deletes_unusable_auth_state() {
     let (_dir, store) = Store::temporary().await;
-    store.seed_auth_user(&user("alice"), &Grants::admin()).await;
+    store.seed_admin("alice").await;
     let now = now_secs();
     for (id, kind, expires_at) in [
         ("expired", CredentialKind::Token, Some(now)),
@@ -771,7 +771,7 @@ async fn agent_migration_keeps_credentials_grants_and_addresses() {
 #[tokio::test]
 async fn spent_authorization_code_survives_code_window_and_revokes_on_late_replay() {
     let (_dir, store) = Store::temporary().await;
-    store.seed_auth_user(&user("alice"), &Grants::admin()).await;
+    store.seed_admin("alice").await;
     let now = now_secs();
     let agent_expires_at = now + 86_400;
     let code_expires_at = now + 60;

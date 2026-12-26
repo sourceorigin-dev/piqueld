@@ -2,14 +2,12 @@
 use super::{
     Actor, ApplicationId, Caller, MIGRATIONS, NewCredential, OperationState, Store, StoreError,
 };
+pub(super) use crate::fixtures::user;
 use crate::{Mutation, MutationResponse};
 use parking_lot::Mutex;
 use piqueld_core::{
     EnvironmentId, InstanceId, NormalizedApplication, ResolutionSet, ResolvedApplication,
-    ResolvedSource, ServiceName,
-    access::Grants,
-    api::SavedApplication,
-    auth::{CredentialKind, User},
+    ResolvedSource, ServiceName, access::Grants, api::SavedApplication, auth::CredentialKind,
     manifest::ValidatedTemplate,
 };
 use sqlx::{SqlitePool, sqlite::SqlitePoolOptions};
@@ -84,15 +82,6 @@ pub(super) fn rename_application(id: &ApplicationId, name: &str) -> Mutation {
         id: id.clone(),
         edit: Box::new(piqueld_core::edit::ApplicationEdit::Name(name.into())),
         deploy: false,
-    }
-}
-
-/// The account `name`, its username too.
-pub(super) fn user(name: &str) -> User {
-    User {
-        id: name.into(),
-        username: name.into(),
-        display_name: String::new(),
     }
 }
 
@@ -235,15 +224,6 @@ impl Store {
             paused,
             _resume: resume,
         }
-    }
-
-    /// Opens a store in a new temporary directory, which must outlive it.
-    pub(super) async fn temporary() -> (tempfile::TempDir, Self) {
-        let directory = tempfile::tempdir().expect("tempdir succeeds");
-        let store = Self::open_unsynced(directory.path().join("db"))
-            .await
-            .expect("open unsynced succeeds");
-        (directory, store)
     }
 
     /// Opens the database at `path` migrated to schema `version`, as an

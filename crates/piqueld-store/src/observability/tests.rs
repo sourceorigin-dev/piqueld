@@ -1,5 +1,5 @@
 //! Behavioral tests for durable diagnostics, deletion, crash recovery and delivery policies.
-use crate::testing::{credential, refused, template, user};
+use crate::testing::{credential, refused, template};
 use crate::*;
 use crate::{Mutation, MutationResponse};
 use piqueld_core::auth::CredentialKind;
@@ -1500,9 +1500,7 @@ async fn refusal_bursts_and_new_addresses_notify_as_security() {
         .record_audit(&refused("203.0.113.9"))
         .await
         .expect("the store can record audit");
-    store
-        .seed_auth_user(&user("alice"), &piqueld_core::access::Grants::admin())
-        .await;
+    store.seed_admin("alice").await;
     let laptop = NewCredential {
         secret_hash: "hash".into(),
         name: "piquelctl",
@@ -2205,10 +2203,7 @@ async fn a_retried_operation_waits_from_its_retry() {
 /// reminder.
 #[tokio::test]
 async fn retention_reminds_only_of_events_without_a_time() {
-    let temp = tempfile::tempdir().expect("the temp dir is created");
-    let store = Store::open_unsynced(&temp.path().join("db"))
-        .await
-        .expect("the store opens");
+    let (_temp, store) = Store::temporary().await;
     store.assume_settings(|settings| settings.retention.daemon_event_days = 1);
     for happened in [Some(1_000), None] {
         let record =
