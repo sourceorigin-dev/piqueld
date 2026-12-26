@@ -70,6 +70,23 @@ impl UnixSocket {
         UnixListener::bind(&self.address)
     }
 
+    /// Runs `bind`, which creates a socket, under a umask that lets only the
+    /// daemon's user connect to it, then restores the previous umask.
+    ///
+    /// The umask is the whole process's, so files other threads create
+    /// meanwhile get it too: `bind` should do nothing but bind.
+    ///
+    /// # Errors
+    /// Returns `bind`'s error.
+    pub fn bind_private(
+        bind: impl FnOnce() -> io::Result<UnixListener>,
+    ) -> io::Result<UnixListener> {
+        let previous = rustix::process::umask(Mode::RWXG | Mode::RWXO);
+        let bound = bind();
+        rustix::process::umask(previous);
+        bound
+    }
+
     /// Connects to the socket.
     ///
     /// # Errors

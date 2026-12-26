@@ -522,9 +522,7 @@ impl Ingress {
                 source,
             })?;
         let socket = UnixSocket::at(&path);
-        let previous = rustix::process::umask(rustix::fs::Mode::RWXG | rustix::fs::Mode::RWXO);
-        let bound = socket.and_then(|socket| socket.bind());
-        rustix::process::umask(previous);
+        let bound = UnixSocket::bind_private(|| socket.and_then(|socket| socket.bind()));
         let listener = bound.map_err(|source| ControlError::Bind {
             name: name.to_owned(),
             source,
