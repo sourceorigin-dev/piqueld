@@ -763,123 +763,78 @@ impl GeneratedAction {
     }
 }
 
-/// An environment's secrets, on its Settings tab: where each secret the
-/// manifest it deploys mounts comes from, and its generated values (never
-/// read back), which holders of `secrets:write` can regenerate for the next
-/// deployment, or delete so a later deployment generates new ones.
-#[component]
-pub(super) fn EnvironmentSecrets() -> impl IntoView {
-    let context = editor();
-    let feedback = Feedback::new();
-    let generated = SecretList::load(feedback, move || {
-        let id = context.environment_id();
-        async move { Client::browser().secrets(&id).await }
-    });
-    let stored = SecretList::load(feedback, move || {
-        let id = context.id();
-        async move { Client::browser().stored_secrets(&id).await }
-    });
-    let act = Callback::new(move |(action, secret): (GeneratedAction, SecretMetadata)| {
-        if generated.blocked() {
+/// The secrets of the shown environment, as its Settings tab lists them.
+#[derive(Clone, Copy)]
+struct EnvironmentSecretLists {
+    /// The application's editor.
+    context: EditorContext,
+    /// Metadata of the secrets generated for the environment.
+    generated: SecretList<SecretMetadata>,
+    /// The application's stored secrets.
+    stored: SecretList<StoredSecret>,
+}
+
+impl EnvironmentSecretLists {
+    /// Loads both lists, which share their feedback.
+    fn new() -> Self {
+        let context = editor();
+        let feedback = Feedback::new();
+        Self {
+            context,
+            generated: SecretList::load(feedback, move || {
+                let id = context.environment_id();
+                async move { Client::browser().secrets(&id).await }
+            }),
+            stored: SecretList::load(feedback, move || {
+                let id = context.id();
+                async move { Client::browser().stored_secrets(&id).await }
+            }),
+        }
+    }
+
+    /// Each secret the environment's manifest mounts, with where it comes
+    /// from; `None` while the manifest is unknown.
+    fn mounted(self) -> Option<Vec<(String, MountedSecret)>> {
+        let environment = self.context.selected_environment()?;
+        let template = self.context.environment_manifest()?;
+        Some(
+            self.stored
+                .items
+                .with(|stored| MountedSecret::list(&template, &environment, stored)),
+        )
+    }
+
+    /// Applies `action` to the generated `secret`, after confirmation.
+    fn act(self, action: GeneratedAction, secret: SecretMetadata) {
+        if self.generated.blocked() {
             return;
         }
         let message = action.confirmation(&secret.name);
-        let id = context.environment_id();
+        let id = self.context.environment_id();
         let name = secret.name.clone();
         confirm(action.label(), message, move || {
-            feedback.send(
+            self.generated.feedback.send(
                 async move { action.send(&id, &secret).await },
                 move |replacement| {
-                    generated.items.update(|items| {
+                    self.generated.items.update(|items| {
                         items.retain(|s| s.name != name);
                         items.extend(replacement);
                         items.sort_by(|a, b| a.name.cmp(&b.name));
                     });
-                    feedback.succeed(action.success());
+                    self.generated.feedback.succeed(action.success());
                 },
                 move |error| {
-                    generated.fail(&error, "Refresh, then retry if cleanup is pending.");
+                    self.generated
+                        .fail(&error, "Refresh, then retry if cleanup is pending.");
                 },
             );
         });
-    });
-    let mounted = move || {
-        let environment = context.selected_environment()?;
-        let template = context.environment_manifest()?;
-        Some(
-            stored
-                .items
-                .with(|stored| MountedSecret::list(&template, &environment, stored)),
-        )
-    };
-    let mounted_names = Signal::derive(move || {
-        mounted()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect::<BTreeSet<_>>()
-    });
-    let mounted_rows = move || {
-        mounted()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(name, source)| {
-                let tone = match source {
-                    MountedSecret::Generated | MountedSecret::Stored { .. } => Tone::Ok,
-                    MountedSecret::Missing => Tone::Warn,
-                    MountedSecret::Denied | MountedSecret::Unavailable => Tone::Bad,
-                };
-                view! {
-                    <tr>
-                        <td>
-                            <strong>{name}</strong>
-                        </td>
-                        <td>{tone.badge(source.to_string())}</td>
-                    </tr>
-                }
-            })
-            .collect_view()
-    };
-    let generated_rows = move || {
-        generated
-            .items
-            .get()
-            .into_iter()
-            .map(|secret| {
-                view! {
-                    <tr>
-                        <td>
-                            <strong>{secret.name.clone()}</strong>
-                        </td>
-                        <td class="num">{secret.generation}</td>
-                        <td class="muted">{when(secret.updated_at_ms)}</td>
-                        <td>{status_badge(&secret, "generated")}</td>
-                        <td class="actions">
-                            {[GeneratedAction::Regenerate, GeneratedAction::Delete]
-                                .map(|action| {
-                                    let secret = secret.clone();
-                                    view! {
-                                        <button
-                                            type="button"
-                                            class="btn btn-ghost btn-sm"
-                                            hidden={move || {
-                                                !context.can(AppPermission::SecretsWrite)
-                                            }}
-                                            disabled={move || generated.blocked()}
-                                            on:click={move |_| act.run((action, secret.clone()))}
-                                        >
-                                            {action.label()}
-                                        </button>
-                                    }
-                                })}
-                        </td>
-                    </tr>
-                }
-            })
-            .collect_view()
-    };
-    view! {
-        <div class="stack">
+    }
+
+    /// The card of the secrets the manifest mounts, whose Refresh reads both
+    /// lists again.
+    fn mounted_card(self) -> AnyView {
+        view! {
             <section class="card">
                 <header>
                     <div>
@@ -891,10 +846,10 @@ pub(super) fn EnvironmentSecrets() -> impl IntoView {
                     <button
                         type="button"
                         class="btn btn-sm"
-                        disabled={move || context.blocked()}
+                        disabled={move || self.context.blocked()}
                         on:click={move |_| {
-                            stored.reload.run(());
-                            generated.reload.run(());
+                            self.stored.reload.run(());
+                            self.generated.reload.run(());
                         }}
                     >
                         {Icon::Refresh.view()}
@@ -902,45 +857,62 @@ pub(super) fn EnvironmentSecrets() -> impl IntoView {
                     </button>
                 </header>
                 <div class="stack-sm">
-                    {feedback.view()}
-                    <div class="table-wrap">
-                        {move || match mounted() {
-                            None => {
-                                empty(
-                                    if context
-                                        .selected_environment()
-                                        .is_some_and(|environment| {
-                                            environment.source.promoted_from().is_some()
-                                        })
-                                    {
-                                        "Its source has no release to promote yet."
-                                    } else {
-                                        "Deploy this environment to fetch the secrets its branch mounts."
-                                    },
-                                )
-                            }
-                            Some(rows) if rows.is_empty() => {
-                                empty("No secrets are mounted in this environment.")
-                            }
-                            Some(_) => {
-                                view! {
-                                    <table class="table">
-                                        <thead>
-                                            <tr>
-                                                <th>"Name"</th>
-                                                <th>"Value"</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>{mounted_rows()}</tbody>
-                                    </table>
-                                }
-                                    .into_any()
-                            }
-                        }}
-                    </div>
+                    {self.generated.feedback.view()}
+                    <div class="table-wrap">{move || self.mounted_table()}</div>
                 </div>
             </section>
-            <StoredSecrets mounts={mounted_names} changed={stored.reload} />
+        }
+        .into_any()
+    }
+
+    /// The table of the secrets the manifest mounts, or why it has none.
+    fn mounted_table(self) -> AnyView {
+        let Some(mounted) = self.mounted() else {
+            return empty(if self.context.selected_promoted() {
+                "Its source has no release to promote yet."
+            } else {
+                "Deploy this environment to fetch the secrets its branch mounts."
+            });
+        };
+        if mounted.is_empty() {
+            return empty("No secrets are mounted in this environment.");
+        }
+        view! {
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>"Name"</th>
+                        <th>"Value"</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {mounted
+                        .into_iter()
+                        .map(|(name, source)| {
+                            let tone = match source {
+                                MountedSecret::Generated | MountedSecret::Stored { .. } => Tone::Ok,
+                                MountedSecret::Missing => Tone::Warn,
+                                MountedSecret::Denied | MountedSecret::Unavailable => Tone::Bad,
+                            };
+                            view! {
+                                <tr>
+                                    <td>
+                                        <strong>{name}</strong>
+                                    </td>
+                                    <td>{tone.badge(source.to_string())}</td>
+                                </tr>
+                            }
+                        })
+                        .collect_view()}
+                </tbody>
+            </table>
+        }
+        .into_any()
+    }
+
+    /// The card of the values generated for the environment.
+    fn generated_card(self) -> AnyView {
+        view! {
             <section class="card">
                 <header>
                     <div>
@@ -950,30 +922,97 @@ pub(super) fn EnvironmentSecrets() -> impl IntoView {
                         </p>
                     </div>
                 </header>
-                <div class="table-wrap">
-                    {move || {
-                        if generated.items.with(Vec::is_empty) {
-                            generated.placeholder("No secrets generated for this environment.")
-                        } else {
-                            view! {
-                                <table class="table">
-                                    <thead>
-                                        <tr>
-                                            <th>"Name"</th>
-                                            <th class="num">"Version"</th>
-                                            <th>"Updated"</th>
-                                            <th>"Status"</th>
-                                            <th></th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>{generated_rows()}</tbody>
-                                </table>
-                            }
-                                .into_any()
-                        }
-                    }}
-                </div>
+                <div class="table-wrap">{move || self.generated_table()}</div>
             </section>
+        }
+        .into_any()
+    }
+
+    /// The table of the generated values, or what stands in for it.
+    fn generated_table(self) -> AnyView {
+        let generated = self.generated.items.get();
+        if generated.is_empty() {
+            return self
+                .generated
+                .placeholder("No secrets generated for this environment.");
+        }
+        view! {
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>"Name"</th>
+                        <th class="num">"Version"</th>
+                        <th>"Updated"</th>
+                        <th>"Status"</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {generated
+                        .into_iter()
+                        .map(|secret| self.generated_row(&secret))
+                        .collect_view()}
+                </tbody>
+            </table>
+        }
+        .into_any()
+    }
+
+    /// The row of a generated `secret`, with a button per `GeneratedAction`.
+    fn generated_row(self, secret: &SecretMetadata) -> AnyView {
+        view! {
+            <tr>
+                <td>
+                    <strong>{secret.name.clone()}</strong>
+                </td>
+                <td class="num">{secret.generation}</td>
+                <td class="muted">{when(secret.updated_at_ms)}</td>
+                <td>{status_badge(secret, "generated")}</td>
+                <td class="actions">
+                    {[GeneratedAction::Regenerate, GeneratedAction::Delete]
+                        .map(|action| {
+                            let secret = secret.clone();
+                            view! {
+                                <button
+                                    type="button"
+                                    class="btn btn-ghost btn-sm"
+                                    hidden={move || {
+                                        !self.context.can(AppPermission::SecretsWrite)
+                                    }}
+                                    disabled={move || self.generated.blocked()}
+                                    on:click={move |_| self.act(action, secret.clone())}
+                                >
+                                    {action.label()}
+                                </button>
+                            }
+                        })}
+                </td>
+            </tr>
+        }
+        .into_any()
+    }
+}
+
+/// An environment's secrets, on its Settings tab: where each secret the
+/// manifest it deploys mounts comes from, and its generated values (never
+/// read back), which holders of `secrets:write` can regenerate for the next
+/// deployment, or delete so a later deployment generates new ones.
+#[component]
+pub(super) fn EnvironmentSecrets() -> impl IntoView {
+    let secrets = EnvironmentSecretLists::new();
+    let mounts = Signal::derive(move || {
+        secrets
+            .mounted()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect::<BTreeSet<_>>()
+    });
+    view! {
+        <div class="stack">
+            {secrets.mounted_card()}
+            <StoredSecrets mounts={mounts} changed={secrets.stored.reload} />
+            {secrets.generated_card()}
         </div>
     }
 }
