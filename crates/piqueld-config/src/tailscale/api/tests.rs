@@ -2,8 +2,10 @@ use super::*;
 use axum::{
     Router,
     body::Bytes,
-    extract::State,
-    http::{HeaderMap, StatusCode},
+    extract::{Request, State},
+    http::StatusCode,
+    middleware::{self, Next},
+    response::{IntoResponse as _, Response},
     routing::{get, post},
 };
 use piqueld_core::manifest::RouteHostname;
@@ -36,8 +38,8 @@ impl FakeTailscale {
             token_requests: AtomicUsize::new(0),
             valid_token: Mutex::new(String::new()),
         });
+        let authorized = middleware::from_fn_with_state(Arc::clone(&state), Self::authorize);
         let router = Router::new()
-            .route("/api/v2/oauth/token", post(oauth_token))
             .route("/api/v2/tailnet/-/vip-services", get(list_services))
             .route(
                 "/api/v2/tailnet/-/vip-services/{name}",
@@ -48,6 +50,8 @@ impl FakeTailscale {
                 post(approve_device),
             )
             .route("/api/v2/tailnet/-/keys", post(create_auth_key))
+            .route_layer(authorized)
+            .route("/api/v2/oauth/token", post(oauth_token))
             .with_state(Arc::clone(&state));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
@@ -59,13 +63,16 @@ impl FakeTailscale {
         (format!("http://{address}"), state)
     }
 
-    /// Checks that `headers` carries the currently valid bearer token.
-    async fn authorized(&self, headers: &HeaderMap) -> bool {
-        let expected = format!("Bearer {}", *self.valid_token.lock().await);
-        headers
-            .get(axum::http::header::AUTHORIZATION)
-            .and_then(|value| value.to_str().ok())
-            == Some(expected.as_str())
+    /// Answers `401 Unauthorized` unless `request` carries the currently valid
+    /// bearer token.
+    async fn authorize(State(state): State<Arc<Self>>, request: Request, next: Next) -> Response {
+        let expected = format!("Bearer {}", *state.valid_token.lock().await);
+        let token = request.headers().get(axum::http::header::AUTHORIZATION);
+        if token.is_some_and(|token| token.as_bytes() == expected.as_bytes()) {
+            next.run(request).await
+        } else {
+            (StatusCode::UNAUTHORIZED, r#"{"message":"expired token"}"#).into_response()
+        }
     }
 }
 
@@ -95,16 +102,7 @@ async fn oauth_token(State(state): State<Arc<FakeTailscale>>, body: Bytes) -> (S
     )
 }
 
-async fn list_services(
-    State(state): State<Arc<FakeTailscale>>,
-    headers: HeaderMap,
-) -> (StatusCode, String) {
-    if !state.authorized(&headers).await {
-        return (
-            StatusCode::UNAUTHORIZED,
-            r#"{"message":"expired token"}"#.into(),
-        );
-    }
+async fn list_services(State(state): State<Arc<FakeTailscale>>) -> (StatusCode, String) {
     let services: Vec<VipService> = state.services.lock().await.values().cloned().collect();
     (
         StatusCode::OK,
@@ -114,15 +112,8 @@ async fn list_services(
 
 async fn get_service(
     State(state): State<Arc<FakeTailscale>>,
-    headers: HeaderMap,
     axum::extract::Path(name): axum::extract::Path<String>,
 ) -> (StatusCode, String) {
-    if !state.authorized(&headers).await {
-        return (
-            StatusCode::UNAUTHORIZED,
-            r#"{"message":"expired token"}"#.into(),
-        );
-    }
     match state.services.lock().await.get(&name) {
         Some(service) => (
             StatusCode::OK,
@@ -137,16 +128,9 @@ async fn get_service(
 
 async fn put_service(
     State(state): State<Arc<FakeTailscale>>,
-    headers: HeaderMap,
     axum::extract::Path(name): axum::extract::Path<String>,
     body: Bytes,
 ) -> (StatusCode, String) {
-    if !state.authorized(&headers).await {
-        return (
-            StatusCode::UNAUTHORIZED,
-            r#"{"message":"expired token"}"#.into(),
-        );
-    }
     let mut service: VipService = serde_json::from_slice(&body).expect("valid service JSON");
     assert_eq!(service.name, name);
     let mut map = state.services.lock().await;
@@ -164,15 +148,8 @@ async fn put_service(
 
 async fn delete_service(
     State(state): State<Arc<FakeTailscale>>,
-    headers: HeaderMap,
     axum::extract::Path(name): axum::extract::Path<String>,
 ) -> (StatusCode, String) {
-    if !state.authorized(&headers).await {
-        return (
-            StatusCode::UNAUTHORIZED,
-            r#"{"message":"expired token"}"#.into(),
-        );
-    }
     match state.services.lock().await.remove(&name) {
         Some(_) => (StatusCode::OK, "{}".into()),
         None => (
@@ -184,16 +161,9 @@ async fn delete_service(
 
 async fn approve_device(
     State(state): State<Arc<FakeTailscale>>,
-    headers: HeaderMap,
     axum::extract::Path((name, device_id)): axum::extract::Path<(String, String)>,
     body: Bytes,
 ) -> (StatusCode, String) {
-    if !state.authorized(&headers).await {
-        return (
-            StatusCode::UNAUTHORIZED,
-            r#"{"message":"expired token"}"#.into(),
-        );
-    }
     let body: serde_json::Value = serde_json::from_slice(&body).expect("valid approval JSON");
     let approved = body
         .get("approved")
@@ -209,15 +179,8 @@ async fn approve_device(
 
 async fn create_auth_key(
     State(state): State<Arc<FakeTailscale>>,
-    headers: HeaderMap,
     body: Bytes,
 ) -> (StatusCode, String) {
-    if !state.authorized(&headers).await {
-        return (
-            StatusCode::UNAUTHORIZED,
-            r#"{"message":"expired token"}"#.into(),
-        );
-    }
     let body: serde_json::Value = serde_json::from_slice(&body).expect("valid key JSON");
     let create = &body["capabilities"]["devices"]["create"];
     assert_eq!(create["reusable"], false);
