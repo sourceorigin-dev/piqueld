@@ -1,6 +1,6 @@
 //! DNS providers in Settings, their zones and the form for named accounts.
 use super::card::{CardDialog, CardModal, Refresh};
-use super::ui::{Icon, Tone, checkbox, draft_form, loaded, text_field};
+use super::ui::{Icon, SecretField, Tone, checkbox, draft_form, loaded, text_field};
 use super::{UserError, access::can, confirm, dashboard_context};
 use crate::overview::DnsProviderDraft;
 use leptos::prelude::*;
@@ -411,19 +411,6 @@ impl DnsProviderForm {
     /// credentials of the chosen provider, behind a checkbox when the
     /// account already has some.
     pub(super) fn view(self) -> impl IntoView {
-        let secret = move |label: &'static str, value: RwSignal<String>| {
-            view! {
-                <label class="field">
-                    <span>{label}</span>
-                    <input
-                        type="password"
-                        autocomplete="off"
-                        prop:value={move || value.get()}
-                        on:input={move |event| value.set(event_target_value(&event))}
-                    />
-                </label>
-            }
-        };
         let tunnel = RwSignal::new(false);
         let credentials = move || {
             match self.kind.get() {
@@ -435,7 +422,7 @@ impl DnsProviderForm {
                     {move || if tunnel.get() { ", plus Cloudflare Tunnel Edit for the account that owns your zones" } else { "" }}
                     ". Paste it here."
                 </p>
-                {secret("API token", self.api_token)}
+                <SecretField label="API token" value={self.api_token} />
             }
                 .into_any(),
             DnsProviderKind::Ovh => view! {
@@ -460,9 +447,9 @@ impl DnsProviderForm {
                     {self.link(tunnel)}
                     ": its form asks for the rights piqueld needs and gives all three keys."
                 </p>
-                {secret("Application key", self.application_key)}
-                {secret("Application secret", self.application_secret)}
-                {secret("Consumer key", self.consumer_key)}
+                <SecretField label="Application key" value={self.application_key} />
+                <SecretField label="Application secret" value={self.application_secret} />
+                <SecretField label="Consumer key" value={self.consumer_key} />
             }
                 .into_any(),
         }

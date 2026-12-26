@@ -2,7 +2,7 @@
 //! gives piqueld is, the logins it waits for, and one dialog connecting,
 //! editing or disconnecting the dashboard node and the OAuth client.
 use super::card::{CardDialog, CardModal, Refresh};
-use super::ui::{Tone, checkbox, loaded, status_row, text_field, when};
+use super::ui::{SecretField, Tone, checkbox, loaded, status_row, text_field, when};
 use super::{UserError, access::can, confirm, dashboard_context, settings};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -568,15 +568,11 @@ impl Card {
                         <Show when={stored}>
                             {checkbox("Replace the OAuth client secret", self.replace_secret)}
                         </Show>
-                        <label class="field" hidden={move || !self.replace_secret.get()}>
-                            <span>"OAuth client secret"</span>
-                            <input
-                                type="password"
-                                autocomplete="off"
-                                prop:value={move || self.client_secret.get()}
-                                on:input={move |event| self.client_secret.set(event_target_value(&event))}
-                            />
-                        </label>
+                        <SecretField
+                            label="OAuth client secret"
+                            value={self.client_secret}
+                            attr:hidden={move || !self.replace_secret.get()}
+                        />
                         {text_field("Tag", self.tag)}
                         <p class="hint">"Leave the tag empty to log nodes in yourself."</p>
                     </div>

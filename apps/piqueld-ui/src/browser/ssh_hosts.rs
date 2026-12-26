@@ -2,7 +2,7 @@
 //! from with a key of piqueld's own, the host keys it trusts there, and the
 //! dialogs adding, changing and checking one.
 use super::card::{Outcome, Refresh};
-use super::ui::{Icon, Modal, Tone, checkbox, copy_button, loaded, text_input};
+use super::ui::{Icon, LinesInput, Modal, Tone, checkbox, copy_button, loaded, text_input};
 use super::{UserError, access::can, confirm};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -381,25 +381,18 @@ impl Card {
                         })}
                         <p class="hint">"Such as git@github.com:example/notes.git."</p>
                     </fieldset>
-                    <label class="field">
+                    <label class="field" on:input={move |_| self.trusted.set(false)}>
                         <span>"Trusted host keys"</span>
                         <span class="hint">{move || if self.trust_configured.get() {
                             "The configuration file sets these host keys."
                         } else {
                             "Leave blank to reuse verified keys. Changing them affects every repository on this host and port."
                         }}</span>
-                        <textarea
-                            autocomplete="off"
-                            spellcheck="false"
-                            rows="3"
-                            disabled={move || self.trust_configured.get()}
+                        <LinesInput
+                            value={self.host_keys}
                             placeholder="ssh-ed25519 AAAAC3Nza…"
-                            prop:value={move || self.host_keys.get()}
-                            on:input={move |e| {
-                                self.host_keys.set(event_target_value(&e));
-                                self.trusted.set(false);
-                            }}
-                        ></textarea>
+                            disabled={self.trust_configured}
+                        />
                     </label>
                     <div class="btn-group">
                         <button type="button" class="btn btn-sm" disabled={move || self.trust_configured.get()} on:click={move |_| self.scan()}>
@@ -416,14 +409,10 @@ impl Card {
                     </fieldset>
                     <label class="field">
                         <span>"Private key"</span>
-                        <textarea
-                            autocomplete="off"
-                            spellcheck="false"
-                            rows="3"
-                            placeholder={key_placeholder}
-                            prop:value={move || self.private_key.get()}
-                            on:input={move |e| self.private_key.set(event_target_value(&e))}
-                        ></textarea>
+                        <LinesInput
+                            value={self.private_key}
+                            placeholder={Signal::derive(key_placeholder)}
+                        />
                     </label>
                     <p class="hint">
                         "An OpenSSH key without a passphrase. It's stored encrypted and never shown again."

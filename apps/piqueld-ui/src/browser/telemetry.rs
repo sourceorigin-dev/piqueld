@@ -1,7 +1,7 @@
 //! The telemetry collector card on `/settings`: where the daemon exports its
 //! own traces, metrics and logs, and the dialog changing it.
 use super::card::{CardDialog, CardModal, Refresh};
-use super::ui::{checkbox, loaded, text_field};
+use super::ui::{LinesInput, checkbox, code_or, loaded, set_by_file, text_field};
 use super::{UserError, access::can, confirm};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -125,12 +125,6 @@ impl Card {
     /// buttons.
     fn body(self, export: TelemetryExport) -> AnyView {
         let pinned = export.source == SettingSource::Configured;
-        let endpoint = match &export.endpoint {
-            Some(endpoint) => view! { <code>{endpoint.clone()}</code> }.into_any(),
-            None => view! { <span class="muted">"None"</span> }.into_any(),
-        };
-        let source =
-            pinned.then(|| view! { <span class="muted">" (set by the configuration file)"</span> });
         let headers = export.endpoint.is_some().then(|| {
             view! {
                 <dt>"Headers"</dt>
@@ -161,7 +155,7 @@ impl Card {
             ))}
             <dl class="kv">
                 <dt>"Collector"</dt>
-                <dd>{endpoint} {source}</dd>
+                <dd>{code_or(export.endpoint.clone(), "None")} {set_by_file(pinned)}</dd>
                 {headers}
                 {unused}
             </dl>
@@ -232,15 +226,11 @@ impl Card {
                     </p>
                     <label class="field">
                         <span>"Headers"</span>
-                        <textarea
-                            autocomplete="off"
-                            spellcheck="false"
-                            rows="3"
-                            placeholder={placeholder}
-                            disabled={move || self.no_headers.get()}
-                            prop:value={move || self.headers.get()}
-                            on:input={move |e| self.headers.set(event_target_value(&e))}
-                        ></textarea>
+                        <LinesInput
+                            value={self.headers}
+                            placeholder={Signal::derive(placeholder)}
+                            disabled={self.no_headers}
+                        />
                     </label>
                     <p class="hint">
                         "One name: value per line, such as a collector token. They're stored encrypted and never shown again."

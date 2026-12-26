@@ -7,7 +7,7 @@
 //! --dashboard` opens it with `github=connect`, and its `mode` and
 //! `organization`.
 use super::card::{CardDialog, CardModal, Outcome, Refresh};
-use super::ui::{Icon, Tone, confirm, loaded, when};
+use super::ui::{ChoiceCard, Icon, Tone, confirm, loaded, segment, when};
 use super::{ClientErrorExt, UserError, access::can};
 use leptos::prelude::*;
 use leptos_router::NavigateOptions;
@@ -677,31 +677,14 @@ fn Create(
             <div class="integration-scope">
                 <div class="field">
                     <span>"Account type"</span>
-                    <div class="segmented" role="radiogroup" aria-label="Account type">
-                        <label>
-                            <input
-                                type="radio"
-                                name="github-account-type"
-                                prop:checked={move || !in_organization.get()}
-                                on:change={move |_| {
-                                    in_organization.set(false);
-                                    outcome.message.set(None);
-                                }}
-                            />
-                            "Personal account"
-                        </label>
-                        <label>
-                            <input
-                                type="radio"
-                                name="github-account-type"
-                                prop:checked={move || in_organization.get()}
-                                on:change={move |_| {
-                                    in_organization.set(true);
-                                    outcome.message.set(None);
-                                }}
-                            />
-                            "Organization"
-                        </label>
+                    <div
+                        class="segmented"
+                        role="radiogroup"
+                        aria-label="Account type"
+                        on:change={move |_| outcome.message.set(None)}
+                    >
+                        {segment("github-account-type", "Personal account", in_organization, false)}
+                        {segment("github-account-type", "Organization", in_organization, true)}
                     </div>
                 </div>
                 <Show when={move || in_organization.get()}>
@@ -721,32 +704,26 @@ fn Create(
             <div class="field">
                 <span>"What it does"</span>
                 <div class="address-choices" role="radiogroup" aria-label="What it does">
-                    <label class="address-choice">
-                        <span class="address-choice-head">
-                            <input type="radio" name="github-mode"
-                                prop:checked={move || chosen() == GithubAppMode::Repositories}
-                                on:change={move |_| mode.set(Some(GithubAppMode::Repositories))} />
-                            "Repository access"
-                        </span>
-                        <span class="address-choice-note">
-                            "piqueld reads the repositories you choose. To follow pushes, applications that deploy on push must poll."
-                        </span>
-                    </label>
-                    <label class="address-choice">
-                        <span class="address-choice-head">
-                            <input type="radio" name="github-mode"
-                                disabled={move || webhook_url.get().is_none()}
-                                prop:checked={move || chosen() == GithubAppMode::Push}
-                                on:change={move |_| mode.set(Some(GithubAppMode::Push))} />
-                            "Repository access and push delivery"
-                        </span>
-                        <span class="address-choice-note">
-                            {move || match webhook_url.get() {
-                                Some(url) => format!("GitHub also reports each push to {url}, so applications deploy it within seconds."),
-                                None => "Needs a webhook hostname that GitHub can reach: set one on the Networking tab's Addresses card first. You can turn push delivery on later without a new app.".to_owned(),
-                            }}
-                        </span>
-                    </label>
+                    <ChoiceCard
+                        name="github-mode"
+                        title="Repository access"
+                        checked={Signal::derive(move || chosen() == GithubAppMode::Repositories)}
+                        choose={move || mode.set(Some(GithubAppMode::Repositories))}
+                    >
+                        "piqueld reads the repositories you choose. To follow pushes, applications that deploy on push must poll."
+                    </ChoiceCard>
+                    <ChoiceCard
+                        name="github-mode"
+                        title="Repository access and push delivery"
+                        checked={Signal::derive(move || chosen() == GithubAppMode::Push)}
+                        choose={move || mode.set(Some(GithubAppMode::Push))}
+                        disabled={Signal::derive(move || webhook_url.get().is_none())}
+                    >
+                        {move || match webhook_url.get() {
+                            Some(url) => format!("GitHub also reports each push to {url}, so applications deploy it within seconds."),
+                            None => "Needs a webhook hostname that GitHub can reach: set one on the Networking tab's Addresses card first. You can turn push delivery on later without a new app.".to_owned(),
+                        }}
+                    </ChoiceCard>
                 </div>
             </div>
             <div class="integration-cta">

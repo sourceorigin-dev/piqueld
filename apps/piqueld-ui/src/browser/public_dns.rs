@@ -2,7 +2,7 @@
 //! A and AAAA records point, a check of the records in place, and the
 //! dialog that previews new addresses before saving them.
 use super::card::{Outcome, Refresh};
-use super::ui::{Modal, Tone, loaded, text_field};
+use super::ui::{Modal, Tone, code_or, loaded, set_by_file, text_field};
 use super::{UserError, access::can, confirm};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -171,14 +171,11 @@ impl Card {
     /// The addresses, where they come from, the saved ones the configuration
     /// file overrides, and how public traffic reaches piqueld.
     fn body(self, dns: PublicDns) -> AnyView {
-        let addresses = if dns.addresses.is_empty() {
-            view! { <span class="muted">"None: you keep the records yourself"</span> }.into_any()
-        } else {
-            view! { <code>{joined(&dns.addresses)}</code> }.into_any()
-        };
+        let addresses = code_or(
+            (!dns.addresses.is_empty()).then(|| joined(&dns.addresses)),
+            "None: you keep the records yourself",
+        );
         let pinned = dns.pinned();
-        let source =
-            pinned.then(|| view! { <span class="muted">" (set by the configuration file)"</span> });
         let overridden = dns.overridden.as_ref().map(|saved| {
             view! {
                 <dt>"Saved, unused"</dt>
@@ -202,7 +199,7 @@ impl Card {
                 <dd>
                     <span class="btn-group">
                         {addresses}
-                        {source}
+                        {set_by_file(pinned)}
                         <Show when={changeable}>
                             <button
                                 type="button"
