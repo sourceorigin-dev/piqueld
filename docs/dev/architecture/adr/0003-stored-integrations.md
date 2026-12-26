@@ -66,7 +66,7 @@ installation can't be set up from the dashboard.
    `settings:manage`, is audited, and records a security event.
 
 3. **A section in the file pins its integration.** When the file has the
-   integration's section, such as `[[dns.providers]]`, the daemon uses the
+   integration's section, such as `[github.app]`, the daemon uses the
    section and ignores what is stored. Creating or changing one through the
    API fails with 409 `integration_pinned`, while deleting one still works,
    to remove credentials stored before. The dashboard shows the integration
