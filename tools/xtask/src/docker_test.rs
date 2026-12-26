@@ -74,22 +74,20 @@ impl Workspace {
             .context("create the engine's directory")?;
         let image = Engine::dind_image();
         engine.pull_missing(&image).await?;
-        let container = engine
-            .launch(None, dind(image, runtime.path(), store))
-            .await?;
         let suites = suite.as_ref().map_or(&Suite::ALL[..], std::slice::from_ref);
-        let result = self
-            .run_suite(
-                &engine,
-                &container,
-                runtime.path(),
-                &mut shutdown,
-                suites,
-                partition,
-            )
-            .await;
-        engine.remove(&container).await?;
-        result
+        engine
+            .with_container(dind(image, runtime.path(), store), async |container| {
+                self.run_suite(
+                    &engine,
+                    container,
+                    runtime.path(),
+                    &mut shutdown,
+                    suites,
+                    partition,
+                )
+                .await
+            })
+            .await
     }
 }
 
