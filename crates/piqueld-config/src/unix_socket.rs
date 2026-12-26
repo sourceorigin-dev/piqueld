@@ -71,7 +71,10 @@ impl UnixSocket {
     }
 
     /// Runs `bind`, which creates a socket, under a umask that lets only the
-    /// daemon's user connect to it, then restores the process's umask.
+    /// daemon's user connect to it, then restores the previous umask.
+    ///
+    /// The umask is the whole process's, so files other threads create
+    /// meanwhile get it too: `bind` should do nothing but bind.
     ///
     /// # Errors
     /// Returns `bind`'s error.

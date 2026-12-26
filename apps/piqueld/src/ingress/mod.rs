@@ -521,7 +521,8 @@ impl Ingress {
                 name: name.to_owned(),
                 source,
             })?;
-        let bound = UnixSocket::bind_private(|| UnixSocket::at(&path)?.bind());
+        let socket = UnixSocket::at(&path);
+        let bound = UnixSocket::bind_private(|| socket.and_then(|socket| socket.bind()));
         let listener = bound.map_err(|source| ControlError::Bind {
             name: name.to_owned(),
             source,
