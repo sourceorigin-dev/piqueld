@@ -184,7 +184,7 @@ impl Card {
                 <td>
                     <strong>{name.clone()}</strong>
                 </td>
-                <td>{provider_kind(account.kind.label(), account.endpoint)}</td>
+                <td>{provider_kind(account.kind, account.endpoint)}</td>
                 <td>
                     {move || {
                         if overridden {
@@ -300,7 +300,7 @@ fn file_row(index: usize, provider: &FileDnsProvider) -> impl IntoView + use<> {
     view! {
         <tr>
             <td><strong>{file_label(index, provider)}</strong></td>
-            <td>{kind_label(provider)}</td>
+            <td>{provider_kind(provider.kind, provider.endpoint)}</td>
             <td>{move || zones(status())}</td>
             <td>{records(provider.manage_records)}</td>
             <td class="actions">{Tone::Neutral.badge("Read-only")}</td>
@@ -317,17 +317,9 @@ pub(super) fn file_label(index: usize, provider: &FileDnsProvider) -> String {
     }
 }
 
-/// The display name of a configured provider's kind, such as `Cloudflare`.
-pub(super) fn kind_label(provider: &FileDnsProvider) -> String {
-    let kind = DnsProviderKind::parse(&provider.kind);
-    provider_kind(
-        kind.map_or(provider.kind.as_str(), |kind| kind.label()),
-        provider.endpoint,
-    )
-}
-
 /// A provider's kind, with the region of an OVH account: `OVH (Canada)`.
-pub(super) fn provider_kind(kind: &str, endpoint: Option<OvhEndpoint>) -> String {
+pub(super) fn provider_kind(kind: DnsProviderKind, endpoint: Option<OvhEndpoint>) -> String {
+    let kind = kind.label();
     match endpoint {
         Some(endpoint) => format!("{kind} ({})", endpoint.label()),
         None => kind.to_owned(),

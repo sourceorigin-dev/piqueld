@@ -1,9 +1,7 @@
 //! The DNS providers behind the guided domain's zone step: adding one, and
 //! changing, deleting or checking again those that leave it blocked.
 use super::super::ClientErrorExt as _;
-use super::super::dns::{
-    DnsProviderForm, UNUSED, confirm_delete, file_label, kind_label, provider_kind,
-};
+use super::super::dns::{DnsProviderForm, UNUSED, confirm_delete, file_label, provider_kind};
 use super::super::ui::Tone;
 use super::Wizard;
 use leptos::prelude::*;
@@ -24,7 +22,6 @@ impl Wizard {
             .status
             .with_untracked(|status| (status.dns_providers.clone(), status.dns_checks.clone()));
         let configured = providers.configured();
-        let changeable = !providers.pinned;
         let checked = RwSignal::new(false);
         let opened = RwSignal::new(!configured);
         let open = move |account: Option<&DnsProviderAccount>| {
@@ -43,7 +40,7 @@ impl Wizard {
                 let actions = Tone::Neutral.badge("Read-only");
                 row(
                     file_label(index, provider),
-                    kind_label(provider),
+                    provider_kind(provider.kind, provider.endpoint),
                     zones(check),
                     check,
                     actions,
@@ -60,34 +57,32 @@ impl Wizard {
                     .iter()
                     .find(|check| check.name.as_ref() == Some(&account.name))
                     .filter(|_| !overridden);
-                let actions = changeable.then(|| {
-                    let (account, deleted) = (account.clone(), name.clone());
-                    view! {
-                        <span class="btn-group">
-                            {(!overridden).then(|| view! {
-                                <button
-                                    type="button"
-                                    class="btn btn-sm"
-                                    aria-label={format!("Edit {name}")}
-                                    on:click={move |_| open(Some(&account))}
-                                >
-                                    "Edit"
-                                </button>
-                            })}
+                let (edited, deleted) = (account.clone(), name.clone());
+                let actions = view! {
+                    <span class="btn-group">
+                        {(!overridden).then(|| view! {
                             <button
                                 type="button"
-                                class="btn btn-ghost btn-sm"
-                                aria-label={format!("Delete {name}")}
-                                on:click={move |_| self.delete_dns_provider(deleted.clone(), overridden)}
+                                class="btn btn-sm"
+                                aria-label={format!("Edit {name}")}
+                                on:click={move |_| open(Some(&edited))}
                             >
-                                "Delete"
+                                "Edit"
                             </button>
-                        </span>
-                    }
-                });
+                        })}
+                        <button
+                            type="button"
+                            class="btn btn-ghost btn-sm"
+                            aria-label={format!("Delete {name}")}
+                            on:click={move |_| self.delete_dns_provider(deleted.clone(), overridden)}
+                        >
+                            "Delete"
+                        </button>
+                    </span>
+                };
                 row(
                     name.clone(),
-                    provider_kind(account.kind.label(), account.endpoint),
+                    provider_kind(account.kind, account.endpoint),
                     if overridden { UNUSED.to_owned() } else { zones(check) },
                     check,
                     actions.into_any(),
@@ -125,11 +120,11 @@ impl Wizard {
                 <div class="form-actions">
                     <Show
                         when={move || opened.get()}
-                        fallback={move || changeable.then(|| view! {
+                        fallback={move || view! {
                             <button type="button" class="btn btn-sm" on:click={move |_| open(None)}>
                                 "Add a provider"
                             </button>
-                        })}
+                        }}
                     >
                         {configured.then(|| view! {
                             <button

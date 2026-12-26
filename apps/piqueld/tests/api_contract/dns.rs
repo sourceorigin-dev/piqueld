@@ -32,7 +32,6 @@ async fn an_account_is_stored_listed_and_deleted() {
         (DnsProviderKind::Cloudflare, false)
     );
     let listed = client.dns_providers().await.expect("the accounts list");
-    assert!(!listed.pinned);
     assert_eq!(listed.accounts, vec![created]);
 
     let error = api_error(
@@ -113,9 +112,8 @@ async fn stored_accounts_coexist_with_configured_providers() {
         .await
         .expect("the account is stored");
     let listed = client.dns_providers().await.expect("the accounts list");
-    assert!(!listed.pinned);
     assert_eq!(listed.file.len(), 1);
-    assert_eq!(listed.file[0].kind, "cloudflare");
+    assert_eq!(listed.file[0].kind, DnsProviderKind::Cloudflare);
     assert_eq!(listed.accounts, vec![created]);
     client
         .delete_dns_provider("main")

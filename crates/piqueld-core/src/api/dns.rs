@@ -180,8 +180,8 @@ pub struct FileDnsProvider {
     /// stored account of the same name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<DnsProviderName>,
-    /// Provider kind, such as `cloudflare` or `ovh`.
-    pub kind: String,
+    /// The API it speaks.
+    pub kind: DnsProviderKind,
     /// The API region of an OVH account; absent for others.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub endpoint: Option<OvhEndpoint>,
@@ -192,8 +192,6 @@ pub struct FileDnsProvider {
 /// All DNS providers, without credentials.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct DnsProviders {
-    /// Whether the daemon blocks changes to stored accounts.
-    pub pinned: bool,
     /// Read-only providers in configuration file order.
     #[serde(default)]
     pub file: Vec<FileDnsProvider>,
@@ -206,7 +204,7 @@ impl DnsProviders {
     /// Whether the host file or the database provides a DNS account.
     #[must_use]
     pub fn configured(&self) -> bool {
-        self.pinned || !self.file.is_empty() || !self.accounts.is_empty()
+        !self.file.is_empty() || !self.accounts.is_empty()
     }
 
     /// Whether the configuration file names a provider `name`, which piqueld
@@ -228,7 +226,7 @@ impl DnsProviders {
     pub fn cloudflare(&self) -> Vec<(DnsProviderName, bool)> {
         let kind = DnsProviderKind::Cloudflare;
         let file = (self.file.iter())
-            .filter(|provider| provider.kind == kind.as_str())
+            .filter(|provider| provider.kind == kind)
             .filter_map(|provider| Some((provider.name.clone()?, provider.manage_records)));
         let stored = (self.active_accounts())
             .filter(|account| account.kind == kind)

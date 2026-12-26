@@ -87,9 +87,9 @@ installation can't be set up from the dashboard.
    generic integration table, form or plugin.
    - **Precedence:** the file's section, else what is stored, else none.
      The API reports which one is in use: a [`SettingSource`] for a single
-     integration, or `pinned` beside the stored accounts of a list such as
-     DNS providers. Health comes from the running subsystem, never from
-     the store.
+     integration, or the file's entries beside the stored accounts of a
+     list such as DNS providers. Health comes from the running subsystem,
+     never from the store.
    - **Validation:** credentials are trimmed, and an empty one is refused.
      New credentials are checked with the provider before they are
      stored.

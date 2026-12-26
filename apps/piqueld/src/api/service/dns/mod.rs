@@ -62,13 +62,12 @@ impl ApplicationService {
     /// Returns storage failures.
     pub async fn dns_providers(&self) -> Result<DnsProviders, ApplicationError> {
         Ok(DnsProviders {
-            pinned: false,
             file: self
                 .file_dns_providers()
                 .iter()
                 .map(|config| FileDnsProvider {
                     name: config.name.clone(),
-                    kind: config.provider.kind().to_owned(),
+                    kind: config.provider.api(),
                     endpoint: config.provider.ovh_endpoint(),
                     manage_records: config.manage_records,
                 })
