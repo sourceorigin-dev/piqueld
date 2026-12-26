@@ -38,7 +38,9 @@ impl DockerChanges {
     }
 }
 
-/// An open journal action for one daemon-owned gateway change.
+/// An open journal action for one daemon-owned ingress change.
+/// [`Self::run`] makes the change and closes the action.
+#[must_use = "an action stays open until it is run"]
 pub(super) struct Journaled<'a> {
     /// Database the journal action is recorded in.
     store: &'a piqueld_store::Store,
@@ -64,7 +66,7 @@ impl<'a> Journaled<'a> {
     /// Commits intent for `request`, then sends it. A future sends nothing
     /// until awaited, so a request built first is still never made unless its
     /// intent committed.
-    async fn send<T, E>(
+    pub(super) async fn send<T, E>(
         &self,
         request: impl Future<Output = std::result::Result<T, E>>,
     ) -> Result<T>
@@ -92,8 +94,16 @@ impl<'a> Journaled<'a> {
         self.send(change(self.docker)).await
     }
 
-    /// Records the action's outcome, with a sanitized diagnostic on failure.
-    pub(super) async fn finish<T>(self, result: Result<T>) -> Result<T> {
+    /// Runs `change`, then closes the action with its outcome, with a
+    /// sanitized diagnostic on failure. Returns what `change` returns, or the
+    /// storage error if its success can't be recorded:
+    ///
+    /// ```text
+    /// let journal = self.journal(phase, name).await?;
+    /// journal.run(self.remove_container(&journal, name)).await?;
+    /// ```
+    pub(super) async fn run<T>(&self, change: impl Future<Output = Result<T>>) -> Result<T> {
+        let result = Box::pin(change).await;
         self.store
             .end_action(&self.action, result, |error| {
                 OperationError::ingress_diagnostic(self.code, error)

@@ -759,8 +759,7 @@ impl Ingress {
             )
             .await
             .map_err(|error| IngressError::JournalDns(Box::new(error)))?;
-        let result = site.apply(&journal, claim, changes).await;
-        let written = journal.finish(result).await?;
+        let written = journal.run(site.apply(&journal, claim, changes)).await?;
         if stages {
             self.store.track_dns_records(site.hostname, false).await?;
         }
