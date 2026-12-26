@@ -86,29 +86,32 @@ on a failure), and `just lint` its Clippy and Dylint lints. Nobody edits the
 
 Read a dependency's real source in `~/.cargo/registry/src`, at the version in
 `Cargo.lock`, rather than trusting memory of a fast-moving crate's API, such as
-Leptos, axum or Progenitor. If a rule here fights the task, say so. Breaking a
-hazard, or a rule beyond your branch (merging, CI, issues), needs the owner's
-sign-off; for any other, name the rule and why when you hand back.
+Leptos, axum or Progenitor. Breaking a hazard, or a rule beyond your branch
+(merging, CI, issues), needs the owner's sign-off; for any other, name the rule
+and why when you hand back.
+
+An installed release or nightly must still update: never change a migration on
+`main`, migrate stored data, and mark a change that breaks a configuration file
+as breaking, with upgrade steps. During an update, builds call each other's
+`piqueld check-config`, `piqueld restore-compatible` and update status API: keep
+those compatible. Nothing else needs compatibility: only the owner runs piqueld.
 
 ## Validation
 
-Run `just check-changed` (or `just` alone) before handing work back: CI's
-quick checks for what changed since the merge base with `origin/main`,
-uncommitted files included, naming the slow checks it leaves to CI. While
-iterating, run only the changed crate's checks, such as
+While iterating, run only the changed crate's checks, such as
 `just test --package <crate>` and `just lint --package <crate>`.
-`just validate` runs every local check on the whole workspace
-(`docs/dev/validation.md` lists them; `just fmt` formats): run it for a workspace-wide change or
-when asked. If a step cannot run, report the exact command and why. Under
-load, the `fake_docker` timing tests and Playwright's `branches.spec.ts`
-flake: rerun one once before calling it a failure. `just coverage` measures the
-native tests' coverage. T3 Code prepares a new worktree with
-`just setup-worktree`; run it yourself if the worktree has no
-`piqueld.local.toml` or build yet.
+`just check-changed` (or `just` alone) runs CI's quick checks for what changed
+since the merge base with `origin/main`, uncommitted files included, and names
+the slow ones it leaves to CI. `just validate` runs every local check on the
+whole workspace (`docs/dev/validation.md` lists them; `just fmt` formats): run
+it for a workspace-wide change or when asked. If a step cannot run, report the
+exact command and why. Under load, the `fake_docker` timing tests and
+Playwright's `branches.spec.ts` flake: rerun one once before calling it a
+failure. T3 Code runs `just setup-worktree` in a new worktree; run it yourself
+if there is no `piqueld.local.toml` or build yet.
 
-The `piqueld-dev` skill in `.agents/skills` (linked from `.claude/skills`)
-runs this worktree's isolated development instance (`just dev`, `docs/dev/development.md`) on its own
-localhost port, to test changes through the manifest, CLI and dashboard preview.
+The `piqueld-dev` skill runs this worktree's isolated development instance
+(`just dev`, `docs/dev/development.md`), to test changes in the CLI and browser.
 
 ## Issues
 
@@ -130,18 +133,15 @@ Open pull requests as drafts and mark them ready for review once the work is
 done: drafts run only the quick CI jobs, and ready runs the slow ones (Docker,
 Playwright, macOS), which must pass before merging. Release builds run after
 merging; "Release checks" in `docs/dev/validation.md` says when to run them on
-a branch.
-
-`main` merges through a merge queue: `gh pr merge` adds a pull request to it,
-and the queue reruns CI on top of the latest main. Never merge with `--admin`.
+a branch. `main` merges through a merge queue: `gh pr merge` adds a pull request
+to it, and the queue reruns CI on the latest main. Never merge with `--admin`.
 `docs/dev/releasing.md` describes releases.
 
 ## Surfaces
 
 A feature reaches every surface it applies to (dashboard, CLI, manifest,
 HTTP API, daemon configuration, documentation). Before handing it back, walk
-`docs/dev/surfaces.md` and say which entries applied. A way in needs a way out
-and a way to see it; a refactor changes none of the surfaces.
+`docs/dev/surfaces.md` and say which entries applied.
 
 ## Documentation
 
