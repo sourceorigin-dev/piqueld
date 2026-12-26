@@ -385,6 +385,15 @@ impl TailnetStatus {
     pub const fn turned_off(&self) -> bool {
         !self.enabled && matches!(self.source, super::SettingSource::Configured)
     }
+
+    /// The node's HTTPS origin while it runs with a certificate, `None`
+    /// while it can't serve the dashboard there.
+    #[must_use]
+    pub fn serving_url(&self) -> Option<&str> {
+        self.url
+            .as_deref()
+            .filter(|_| self.enabled && self.healthy && self.state == BackendState::Running)
+    }
 }
 
 /// Connect a dedicated node by name.
