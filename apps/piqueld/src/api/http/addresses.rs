@@ -1,6 +1,6 @@
 //! The addresses piqueld serves itself at, changing its public MCP and
 //! webhook hostnames once set up, and moving the dashboard.
-use crate::api::{ApplicationError, HostnameChange, PublicHostname};
+use crate::api::{HostnameChange, PublicHostname};
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
 use piqueld_core::api::{
@@ -10,7 +10,7 @@ use piqueld_core::api::{
 
 use super::access::Audited;
 use super::auth::OperatorPeer;
-use super::{ApiError, ApiJson, ApiState, detached, ok, openapi::ApiErrors};
+use super::{ApiError, ApiJson, ApiState, detached::DetachedChange, ok, openapi::ApiErrors};
 
 /// Reports the addresses piqueld serves itself at: the dashboard's origin,
 /// the public MCP hostname and the webhook hostname, each with where it
@@ -41,9 +41,7 @@ pub(super) async fn set_mcp(
         let author = audited.author(&identity);
         state.set_mcp_hostname(author, Some(request.hostname)).await
     };
-    Ok(ok(
-        detached(change, ApplicationError::AddressesChange).await?
-    ))
+    Ok(ok(DetachedChange::Addresses.run(change).await?))
 }
 
 /// Stops serving the MCP endpoint on a public hostname once piqueld
@@ -64,9 +62,7 @@ pub(super) async fn remove_mcp(
             .set_mcp_hostname(audited.author(&identity), None)
             .await
     };
-    Ok(ok(
-        detached(change, ApplicationError::AddressesChange).await?
-    ))
+    Ok(ok(DetachedChange::Addresses.run(change).await?))
 }
 
 /// Receives GitHub webhook deliveries at `https://<hostname>/hooks/github`
@@ -98,9 +94,7 @@ pub(super) async fn set_webhook(
             )
             .await
     };
-    Ok(ok(
-        detached(change, ApplicationError::AddressesChange).await?
-    ))
+    Ok(ok(DetachedChange::Addresses.run(change).await?))
 }
 
 /// Checks a webhook hostname as setting it would, and returns the change it
@@ -150,9 +144,7 @@ pub(super) async fn remove_webhook(
             )
             .await
     };
-    Ok(ok(
-        detached(change, ApplicationError::AddressesChange).await?
-    ))
+    Ok(ok(DetachedChange::Addresses.run(change).await?))
 }
 
 /// Checks moving the dashboard to another address, as moving it would, and
@@ -200,9 +192,7 @@ pub(super) async fn move_dashboard(
             .move_dashboard(&identity, audited.request(), request.address)
             .await
     };
-    Ok(ok(
-        detached(change, ApplicationError::AddressesChange).await?
-    ))
+    Ok(ok(DetachedChange::Addresses.run(change).await?))
 }
 
 /// Rolls back the pending dashboard move: restores the address the dashboard
@@ -227,7 +217,5 @@ pub(super) async fn roll_back_dashboard_move(
             .roll_back_dashboard_move(audited.author(&identity))
             .await
     };
-    Ok(ok(
-        detached(change, ApplicationError::AddressesChange).await?
-    ))
+    Ok(ok(DetachedChange::Addresses.run(change).await?))
 }

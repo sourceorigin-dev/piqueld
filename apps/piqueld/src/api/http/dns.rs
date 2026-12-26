@@ -1,6 +1,5 @@
 //! DNS provider account endpoints: list, create or change, and delete the
 //! accounts piqueld stores.
-use crate::api::ApplicationError;
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
 use piqueld_core::api::{
@@ -9,7 +8,9 @@ use piqueld_core::api::{
 
 use super::access::Audited;
 
-use super::{ApiError, ApiJson, ApiPath, ApiState, detached, ok, openapi::ApiErrors};
+use super::{
+    ApiError, ApiJson, ApiPath, ApiState, detached::DetachedChange, ok, openapi::ApiErrors,
+};
 
 /// Lists read-only DNS providers and named accounts without credentials.
 ///
@@ -44,9 +45,7 @@ pub(super) async fn put_provider(
 ) -> Result<impl IntoResponse, ApiError> {
     let change =
         async move { (state.put_dns_provider(audited.author(&identity), &name, request)).await };
-    Ok(ok(
-        detached(change, ApplicationError::DnsProviderChange).await?
-    ))
+    Ok(ok(DetachedChange::DnsProvider.run(change).await?))
 }
 
 /// Deletes a stored DNS provider account.
@@ -64,6 +63,6 @@ pub(super) async fn delete_provider(
     ApiPath(name): ApiPath<DnsProviderName>,
 ) -> Result<impl IntoResponse, ApiError> {
     let change = async move { (state.delete_dns_provider(audited.author(&identity), &name)).await };
-    detached(change, ApplicationError::DnsProviderChange).await?;
+    DetachedChange::DnsProvider.run(change).await?;
     Ok(ok(true))
 }

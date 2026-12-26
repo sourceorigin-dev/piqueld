@@ -1,8 +1,9 @@
 //! Cloudflare Tunnel endpoints.
 use super::{
-    ApiError, ApiJson, ApiPath, ApiState, access::Audited, detached, ok, openapi::ApiErrors,
+    ApiError, ApiJson, ApiPath, ApiState, access::Audited, detached::DetachedChange, ok,
+    openapi::ApiErrors,
 };
-use crate::{api::ApplicationError, auth::Identity};
+use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
 use piqueld_core::api::{DnsProviderName, Envelope, TunnelAccounts, TunnelChange, TunnelState};
 
@@ -44,5 +45,5 @@ pub(super) async fn change(
             .change_tunnel(audited.author(&identity), request)
             .await
     };
-    Ok(ok(detached(change, ApplicationError::TunnelChange).await?))
+    Ok(ok(DetachedChange::Tunnel.run(change).await?))
 }

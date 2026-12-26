@@ -82,7 +82,7 @@ impl ApiError {
 
     /// Logs an unexpected failure and returns a 500 error with `code` and
     /// `message`.
-    fn internal(
+    pub(super) fn internal(
         error: &(impl std::error::Error + 'static),
         log_message: &str,
         code: ApiErrorCode,
@@ -867,7 +867,6 @@ impl From<ApplicationError> for ApiError {
                 ApiErrorCode::TunnelChangeFailed,
                 error.to_string(),
             ),
-            error @ E::TunnelChange(_) => Self::internal_kind(&error, InternalKind::Tunnel),
             E::DnsProviderCheck(error) => Self::provider_check(
                 ApiErrorCode::DnsProviderCheckFailed,
                 "the DNS provider could not list the account's zones",
@@ -880,9 +879,6 @@ impl From<ApplicationError> for ApiError {
                     ApiErrorCode::BuildMachineCheckFailed,
                     error.to_string(),
                 )
-            }
-            error @ E::BuildMachineChange(_) => {
-                Self::internal_kind(&error, InternalKind::BuildMachine)
             }
             E::TailnetServicesCheck(error) => Self::provider_check(
                 ApiErrorCode::TailnetServicesCheckFailed,
@@ -907,17 +903,12 @@ impl From<ApplicationError> for ApiError {
                 "the telemetry collector could not be checked",
                 &error,
             ),
-            error @ E::TelemetryExportChange(_) => {
-                Self::internal_kind(&error, InternalKind::Telemetry)
-            }
-            error @ E::SecretKeyRecovery(_) => {
-                Self::internal_kind(&error, InternalKind::SecretKeyRecovery)
-            }
-            E::ManifestSerialization(error) => Self::internal_kind(&error, InternalKind::Manifest),
-            error @ E::DnsProviderChange(_) => Self::internal_kind(&error, InternalKind::Dns),
-            error @ E::TailnetChange(_) => Self::internal_kind(&error, InternalKind::Tailnet),
-            error @ E::AddressesChange(_) => Self::internal_kind(&error, InternalKind::Addresses),
-            error @ E::GithubChange(_) => Self::internal_kind(&error, InternalKind::Github),
+            E::ManifestSerialization(error) => Self::internal(
+                &error,
+                "serialize saved manifest",
+                ApiErrorCode::ManifestSerializationFailed,
+                "Could not render saved configuration",
+            ),
             error @ E::PublicAddressLocal(_) => {
                 bad(ApiErrorCode::PublicAddressInvalid, &error.to_string())
             }
@@ -927,40 +918,14 @@ impl From<ApplicationError> for ApiError {
                 "the certificate authority could not open the ACME account",
                 &error,
             ),
-            error @ E::AcmeChange(_) => Self::internal_kind(&error, InternalKind::Acme),
-            error @ E::SetupChange(_) => Self::internal_kind(&error, InternalKind::Setup),
-            error @ E::UpdateFile { .. } => Self::internal_kind(&error, InternalKind::Update),
+            error @ E::UpdateFile { .. } => Self::internal(
+                &error,
+                "couldn't ask the updater",
+                ApiErrorCode::UpdateRequestFailed,
+                "couldn't ask the updater; see the daemon's log",
+            ),
         }
     }
-}
-
-/// Which sanitized 500 response an internal [`ApplicationError`] produces.
-#[derive(Clone, Copy)]
-enum InternalKind {
-    /// Failed to serialize a saved manifest.
-    Manifest,
-    /// Detached DNS provider change stopped before finishing.
-    Dns,
-    /// Detached tunnel change stopped before finishing.
-    Tunnel,
-    /// Detached tailnet change stopped before finishing.
-    Tailnet,
-    /// Detached address change stopped before finishing.
-    Addresses,
-    /// Detached build machine change stopped before finishing.
-    BuildMachine,
-    /// Detached GitHub App webhook change stopped before finishing.
-    Github,
-    /// Detached ACME account change stopped before finishing.
-    Acme,
-    /// Detached onboarding change stopped before finishing.
-    Setup,
-    /// Detached telemetry collector change stopped before finishing.
-    Telemetry,
-    /// Detached secret key recovery stopped before finishing.
-    SecretKeyRecovery,
-    /// Could not write the updater request file.
-    Update,
 }
 
 impl ApiError {
@@ -975,73 +940,6 @@ impl ApiError {
             code,
             format!("{message}: {}", piqueld_core::ErrorChain::chain(error)),
         )
-    }
-
-    /// Logs `error` and builds the sanitized 500 response for `kind`.
-    fn internal_kind(error: &(impl std::error::Error + 'static), kind: InternalKind) -> Self {
-        let (log, code, message) = match kind {
-            InternalKind::Manifest => (
-                "serialize saved manifest",
-                ApiErrorCode::ManifestSerializationFailed,
-                "Could not render saved configuration",
-            ),
-            InternalKind::Dns => (
-                "DNS provider change failed",
-                ApiErrorCode::DnsProviderChangeFailed,
-                "the DNS provider change stopped before it finished; see the daemon's log",
-            ),
-            InternalKind::Tunnel => (
-                "tunnel change failed",
-                ApiErrorCode::TunnelChangeFailed,
-                "The tunnel change stopped before it finished. Check the daemon log.",
-            ),
-            InternalKind::Tailnet => (
-                "tailnet change failed",
-                ApiErrorCode::TailnetChangeFailed,
-                "the tailnet change stopped before it finished; see the daemon's log",
-            ),
-            InternalKind::BuildMachine => (
-                "build machine change failed",
-                ApiErrorCode::BuildMachineChangeFailed,
-                "the build machine change stopped before it finished; see the daemon's log",
-            ),
-            InternalKind::Addresses => (
-                "address change failed",
-                ApiErrorCode::AddressesChangeFailed,
-                "the address change stopped before it finished; see the daemon's log",
-            ),
-            InternalKind::Github => (
-                "GitHub App change failed",
-                ApiErrorCode::GithubChangeFailed,
-                "the GitHub App change stopped before it finished; see the daemon's log",
-            ),
-            InternalKind::Acme => (
-                "ACME account change failed",
-                ApiErrorCode::AcmeChangeFailed,
-                "the ACME account change stopped before it finished; see the daemon's log",
-            ),
-            InternalKind::Setup => (
-                "setup change failed",
-                ApiErrorCode::SetupChangeFailed,
-                "the setup change stopped before it finished; see the daemon's log",
-            ),
-            InternalKind::Telemetry => (
-                "telemetry collector change failed",
-                ApiErrorCode::TelemetryExportChangeFailed,
-                "the telemetry collector change stopped before it finished; see the daemon's log",
-            ),
-            InternalKind::SecretKeyRecovery => (
-                "secret key recovery failed",
-                ApiErrorCode::SecretKeyRecoveryFailed,
-                "secret key recovery stopped before it finished; see the daemon's log",
-            ),
-            InternalKind::Update => (
-                "couldn't ask the updater",
-                ApiErrorCode::UpdateRequestFailed,
-                "couldn't ask the updater; see the daemon's log",
-            ),
-        };
-        Self::internal(error, log, code, message)
     }
 }
 
