@@ -1293,3 +1293,4 @@ mod setup;
 mod streams;
 mod tailnet;
 mod transport;
+mod tunnel;

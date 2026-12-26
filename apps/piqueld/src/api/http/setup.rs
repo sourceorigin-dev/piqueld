@@ -1,6 +1,6 @@
 //! First-run onboarding endpoints: exchanging the setup link for a short-lived
-//! setup session, configuring Tailscale and DNS providers, and choosing the
-//! dashboard's address before creating the first account.
+//! setup session, storing DNS providers, and taking the steps to the dashboard's
+//! address before creating the first account.
 use super::access::Audited;
 use super::auth::{SignInRule, set_cookie, sign_in_route};
 use super::{ApiError, ApiJson, ApiPath, ApiState, detached, ok, openapi::ApiErrors};
@@ -9,8 +9,7 @@ use crate::auth::{Auth, AuthCookie, Identity, SETUP_SESSION_LIFETIME};
 use axum::{Extension, extract::State, response::IntoResponse};
 use piqueld_core::api::{
     DnsProviderAccount, DnsProviderName, DnsProviderRequest, Envelope, SetupAdvance, SetupPlan,
-    SetupPlanRequest, SetupRouteChange, SetupRoutes, SetupSessionRequest, SetupStatus,
-    TailnetNodeRequest, TailnetStatus,
+    SetupPlanRequest, SetupSessionRequest, SetupStatus,
 };
 use piqueld_store::Author;
 use utoipa_axum::router::OpenApiRouter;
@@ -24,12 +23,8 @@ pub(super) fn mount(router: OpenApiRouter<ApiState>) -> OpenApiRouter<ApiState> 
             sign_in_route(public!(start_session)),
         ))
         .routes(setup!(status))
-        .routes(setup!(connect_tailnet, disconnect_tailnet))
         .routes(setup!(put_dns_provider, delete_dns_provider))
         .routes(setup!(refresh_dns))
-        .routes(setup!(super::tunnel::setup_accounts))
-        .routes(setup!(super::tunnel::setup_change))
-        .routes(setup!(set_routes))
         .routes(setup!(plan))
         .routes(setup!(advance))
 }
@@ -66,35 +61,6 @@ pub(super) async fn start_session(
 #[utoipa::path(get,path="/api/v1/setup",operation_id="setupStatus",responses((status=200,body=Envelope<SetupStatus>),ApiErrors<401, 409>))]
 pub(super) async fn status(State(state): State<ApiState>) -> Result<impl IntoResponse, ApiError> {
     Ok(ok(state.setup_status().await?))
-}
-
-/// Connects or renames piqueld's tailnet node during onboarding.
-#[utoipa::path(put,path="/api/v1/setup/tailnet",operation_id="setupConnectTailnet",request_body=TailnetNodeRequest,responses((status=200,body=Envelope<TailnetStatus>),ApiErrors<400, 401, 409, 415, 503>))]
-pub(super) async fn connect_tailnet(
-    State(state): State<ApiState>,
-    identity: Option<Extension<Identity>>,
-    audited: Audited,
-    ApiJson(request): ApiJson<TailnetNodeRequest>,
-) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
-        let author = setup_author(&audited, identity.as_ref().map(|Extension(id)| id));
-        state.connect_tailnet(author, request).await
-    };
-    Ok(ok(detached(change, ApplicationError::SetupChange).await?))
-}
-
-/// Disconnects piqueld's tailnet node during onboarding.
-#[utoipa::path(delete,path="/api/v1/setup/tailnet",operation_id="setupDisconnectTailnet",responses((status=200,body=Envelope<TailnetStatus>),ApiErrors<401, 404, 409, 503>))]
-pub(super) async fn disconnect_tailnet(
-    State(state): State<ApiState>,
-    identity: Option<Extension<Identity>>,
-    audited: Audited,
-) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
-        let author = setup_author(&audited, identity.as_ref().map(|Extension(id)| id));
-        state.disconnect_tailnet(author).await
-    };
-    Ok(ok(detached(change, ApplicationError::SetupChange).await?))
 }
 
 /// Creates or changes a stored DNS provider account during onboarding.
@@ -137,22 +103,6 @@ pub(super) async fn refresh_dns(
 ) -> Result<impl IntoResponse, ApiError> {
     state.refresh_dns().await;
     Ok(ok(state.setup_status().await?))
-}
-
-/// Changes the gateway or apps node before the first account exists.
-/// The chosen public mode must match the selected connector or host ports.
-#[utoipa::path(put,path="/api/v1/setup/routes",operation_id="setupSetRoutes",request_body=SetupRouteChange,responses((status=200,body=Envelope<SetupRoutes>),ApiErrors<400, 401, 409, 415, 503>))]
-pub(super) async fn set_routes(
-    State(state): State<ApiState>,
-    identity: Option<Extension<Identity>>,
-    audited: Audited,
-    ApiJson(change): ApiJson<SetupRouteChange>,
-) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
-        let author = setup_author(&audited, identity.as_ref().map(|Extension(id)| id));
-        state.set_setup_routes(author, change).await
-    };
-    Ok(ok(detached(change, ApplicationError::SetupChange).await?))
 }
 
 /// Gets the steps that remain to reach a dashboard address: its goal, or
@@ -204,7 +154,7 @@ pub(super) async fn advance(
 
 /// Author for an onboarding change: the host operator over the Unix socket, or
 /// [`Actor::Setup`] for a browser setup session.
-pub(super) fn setup_author<'a>(audited: &'a Audited, identity: Option<&'a Identity>) -> Author<'a> {
+fn setup_author<'a>(audited: &'a Audited, identity: Option<&'a Identity>) -> Author<'a> {
     Author {
         actor: identity.map_or(Actor::Setup, Identity::actor),
         request: audited.request(),
