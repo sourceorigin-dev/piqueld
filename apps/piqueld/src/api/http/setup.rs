@@ -3,8 +3,10 @@
 //! address before creating the first account.
 use super::access::Audited;
 use super::auth::{SignInRule, set_cookie, sign_in_route};
-use super::{ApiError, ApiJson, ApiPath, ApiState, detached, ok, openapi::ApiErrors};
-use crate::api::{Actor, ApplicationError};
+use super::{
+    ApiError, ApiJson, ApiPath, ApiState, detached::DetachedChange, ok, openapi::ApiErrors,
+};
+use crate::api::Actor;
 use crate::auth::{Auth, AuthCookie, Identity, SETUP_SESSION_LIFETIME};
 use axum::{Extension, extract::State, response::IntoResponse};
 use piqueld_core::api::{
@@ -73,10 +75,10 @@ pub(super) async fn put_dns_provider(
     ApiJson(request): ApiJson<DnsProviderRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
     let change = async move {
-        let author = setup_author(&audited, identity.as_ref().map(|Extension(id)| id));
+        let author = setup_author(&audited, identity.as_deref());
         state.put_dns_provider(author, &name, request).await
     };
-    Ok(ok(detached(change, ApplicationError::SetupChange).await?))
+    Ok(ok(DetachedChange::Setup.run(change).await?))
 }
 
 /// Deletes a stored DNS provider account during onboarding.
@@ -88,10 +90,10 @@ pub(super) async fn delete_dns_provider(
     ApiPath(name): ApiPath<DnsProviderName>,
 ) -> Result<impl IntoResponse, ApiError> {
     let change = async move {
-        let author = setup_author(&audited, identity.as_ref().map(|Extension(id)| id));
+        let author = setup_author(&audited, identity.as_deref());
         state.delete_dns_provider(author, &name).await
     };
-    detached(change, ApplicationError::SetupChange).await?;
+    DetachedChange::Setup.run(change).await?;
     Ok(ok(true))
 }
 
@@ -138,12 +140,12 @@ pub(super) async fn advance(
 ) -> Result<impl IntoResponse, ApiError> {
     let auth_for_change = auth.clone();
     let change = async move {
-        let author = setup_author(&audited, identity.as_ref().map(|Extension(id)| id));
+        let author = setup_author(&audited, identity.as_deref());
         state
             .advance_setup(author, &auth_for_change, request.goal)
             .await
     };
-    let result = detached(change, ApplicationError::SetupChange).await?;
+    let result = DetachedChange::Setup.run(change).await?;
     let moved = result.address.is_some();
     let mut response = ok(result);
     if moved {

@@ -833,7 +833,7 @@ pub(super) async fn register_start(
         .registration_start(
             input,
             binding.as_str(),
-            identity.as_ref().map(|Extension(identity)| identity),
+            identity.as_deref(),
             setup.is_some(),
         )
         .await?;
@@ -855,7 +855,7 @@ pub(super) async fn register_finish(
     headers: HeaderMap,
     ApiJson(input): ApiJson<CeremonyFinish>,
 ) -> Result<Response, ApiError> {
-    let caller = identity.as_ref().map(|Extension(identity)| identity);
+    let caller = identity.as_deref();
     let binding = auth.binding(&headers)?;
     let (user, token) = auth
         .registration_finish(input, binding, caller, audited.request())

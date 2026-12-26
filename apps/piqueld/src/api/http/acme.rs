@@ -1,8 +1,7 @@
 //! The ACME account piqueld orders DNS-01 certificates with: its certificate
 //! authority's directory and its contact email.
 use super::access::Audited;
-use super::{ApiError, ApiJson, ApiState, detached, ok, openapi::ApiErrors};
-use crate::api::ApplicationError;
+use super::{ApiError, ApiJson, ApiState, detached::DetachedChange, ok, openapi::ApiErrors};
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
 use piqueld_core::api::{AcmeAccount, AcmeSettings, Envelope};
@@ -40,7 +39,7 @@ pub(super) async fn set(
             .set_acme(audited.author(&identity), Some(request))
             .await
     };
-    Ok(ok(detached(change, ApplicationError::AcmeChange).await?))
+    Ok(ok(DetachedChange::Acme.run(change).await?))
 }
 
 /// Forgets the saved ACME account settings, so the configuration file's
@@ -56,5 +55,5 @@ pub(super) async fn reset(
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
     let change = async move { state.set_acme(audited.author(&identity), None).await };
-    Ok(ok(detached(change, ApplicationError::AcmeChange).await?))
+    Ok(ok(DetachedChange::Acme.run(change).await?))
 }

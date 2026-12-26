@@ -1,13 +1,12 @@
 //! Build machine endpoints: the `BuildKit` daemon and image repository images
 //! build on, connected, changed and disconnected as a pair.
-use crate::api::ApplicationError;
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
 use piqueld_core::api::{BuildMachine, Envelope};
 use piqueld_core::build_machine::RemoteBuild;
 
 use super::access::Audited;
-use super::{ApiError, ApiJson, ApiState, detached, ok, openapi::ApiErrors};
+use super::{ApiError, ApiJson, ApiState, detached::DetachedChange, ok, openapi::ApiErrors};
 
 /// Reports the build machine images build on: where it is set, its
 /// `BuildKit` daemon and image repository, and its latest check.
@@ -57,9 +56,7 @@ pub(super) async fn put(
 ) -> Result<impl IntoResponse, ApiError> {
     let change =
         async move { (state.connect_build_machine(audited.author(&identity), remote)).await };
-    Ok(ok(
-        detached(change, ApplicationError::BuildMachineChange).await?
-    ))
+    Ok(ok(DetachedChange::BuildMachine.run(change).await?))
 }
 
 /// Disconnects the build machine connected through the API.
@@ -84,7 +81,5 @@ pub(super) async fn delete(
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
     let change = async move { (state.disconnect_build_machine(audited.author(&identity))).await };
-    Ok(ok(
-        detached(change, ApplicationError::BuildMachineChange).await?
-    ))
+    Ok(ok(DetachedChange::BuildMachine.run(change).await?))
 }
