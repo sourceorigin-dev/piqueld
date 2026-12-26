@@ -1,6 +1,7 @@
 //! Immutable releases: what a tracking environment's successful preparation
 //! deployed, reusable by other environments without rebuilding.
 
+use crate::json::contract_json;
 use crate::manifest::{
     ApplicationTemplate, GitRevision, RenderContext, RenderTarget, Rendering, SourceRepository,
     ValidatedSource, ValidationErrors,
@@ -143,10 +144,6 @@ impl Release {
     ///
     /// Panics only if the release cannot be serialized, a bug in its types.
     #[must_use]
-    #[expect(
-        clippy::expect_used,
-        reason = "Plain structs with string-keyed maps always serialize to JSON."
-    )]
     pub fn content_hash(&self) -> Sha256Digest {
         #[derive(Serialize)]
         struct Content<'a> {
@@ -155,14 +152,13 @@ impl Release {
             commit: Option<&'a str>,
             sources: &'a BTreeMap<ServiceName, ResolvedSource>,
         }
-        let bytes = serde_json::to_vec(&Content {
+        let json = contract_json(&Content {
             version: CONTENT_HASH_VERSION,
             template: &self.template,
             commit: self.commit(),
             sources: &self.sources,
-        })
-        .expect("release fields and string-keyed maps are JSON-compatible");
-        Sha256Digest::of(bytes)
+        });
+        Sha256Digest::of(json)
     }
 
     /// Renders the release's own manifest for `environment`, with that

@@ -8,7 +8,7 @@
 //! [`super::NormalizedApplication`].
 
 use super::{ApplicationSpec, RepositoryManifest, ValidationError, input::Variable};
-use crate::{ApiErrorCode, EnvironmentName, PreviewSlug, names::string_enum};
+use crate::{ApiErrorCode, EnvironmentName, PreviewSlug, json::contract_json, names::string_enum};
 use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -599,16 +599,8 @@ impl<T: Expected> TypedSlot for Typed<T> {
         Ok(())
     }
 
-    #[expect(
-        clippy::expect_used,
-        reason = "Typed literals are integers or plain strings, which always serialize."
-    )]
     fn literal(&self) -> Option<String> {
-        Typed::literal(self).map(|value| {
-            serde_json::to_string(value).expect(
-                "typed manifest literals are unsigned integers or RolloutOrder string values",
-            )
-        })
+        Typed::literal(self).map(contract_json)
     }
 }
 
