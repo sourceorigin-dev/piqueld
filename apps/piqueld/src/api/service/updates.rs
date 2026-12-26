@@ -54,8 +54,18 @@ pub(super) struct Updates {
     /// a configuration, as in tests.
     directories: Option<Directories>,
     /// The latest run this daemon asked for, when it couldn't be written to
-    /// [`crate::updater::RUN_FILE`].
-    unwritten: Mutex<Option<UpdateRun>>,
+    /// [`crate::updater::RUN_FILE`]. The daemon holds the lock while it reads
+    /// or writes either; the updater writes the file without it.
+    unwritten: Mutex<Option<Unwritten>>,
+}
+
+/// A run that couldn't be written to [`crate::updater::RUN_FILE`].
+struct Unwritten {
+    /// The run, as it would have been written.
+    run: UpdateRun,
+    /// The file's content just after the failed write; `None` if it was
+    /// deleted or can't be read.
+    stale: Option<Vec<u8>>,
 }
 
 /// The daemon's directories the updater shares (see `crate::updater`).
@@ -121,24 +131,25 @@ impl Updates {
         }
     }
 
-    /// The updater's latest run: the one that started last of
-    /// [`crate::updater::RUN_FILE`] and [`Self::unwritten`], the file's if they
-    /// started together. One the updater never finished, such as on a reboot,
-    /// has failed after [`RUN_TIMEOUT`]. Locks `self.unwritten`.
+    /// The updater's latest run: [`Self::unwritten`] until the updater writes
+    /// [`crate::updater::RUN_FILE`], then the file's. One the updater never
+    /// finished, such as on a reboot, has failed after [`RUN_TIMEOUT`]. `None`
+    /// without a configuration or a run, or when the file can't be read or
+    /// parsed; a parse error is logged. Locks `self.unwritten`.
     fn run(&self) -> Option<UpdateRun> {
         let path = self.directories.as_ref()?.run_file();
-        let written = std::fs::read(&path).ok().and_then(|bytes| {
-            serde_json::from_slice(&bytes)
+        let mut unwritten = self.unwritten.lock();
+        let written = std::fs::read(&path).ok();
+        unwritten.take_if(|unwritten| written.is_some() && written != unwritten.stale);
+        let mut run = match &*unwritten {
+            Some(unwritten) => unwritten.run.clone(),
+            None => serde_json::from_slice(&written?)
                 .inspect_err(|error| {
                     log_error!(WARN, *error, path = %path.display(), "unreadable update run");
                 })
-                .ok()
-        });
-        let unwritten = self.unwritten.lock().clone();
-        let mut run: UpdateRun = unwritten
-            .into_iter()
-            .chain(written)
-            .max_by_key(|run: &UpdateRun| run.started_at_ms)?;
+                .ok()?,
+        };
+        drop(unwritten);
         let timeout = i64::try_from(RUN_TIMEOUT.as_millis()).unwrap_or(i64::MAX);
         if run.in_progress() && now_ms() - run.started_at_ms > timeout {
             run.state = UpdateRunState::Failed.into();
@@ -176,12 +187,12 @@ impl Updates {
 
     /// Writes `run` to [`crate::updater::RUN_FILE`]. If that fails, it logs the
     /// error, deletes the file, and keeps `run` in [`Self::unwritten`] until
-    /// the next report. Locks `self.unwritten`.
+    /// the next report or the updater's own. Locks `self.unwritten`.
     fn report(&self, directories: &Directories, run: &UpdateRun) {
         let path = directories.run_file();
-        let written = ApplicationService::write_atomically(&path, run);
-        *self.unwritten.lock() = written.is_err().then(|| run.clone());
-        if let Err(error) = written {
+        let mut unwritten = self.unwritten.lock();
+        *unwritten = None;
+        if let Err(error) = ApplicationService::write_atomically(&path, run) {
             log_error!(WARN, error, "couldn't record the requested update run");
             match std::fs::remove_file(&path) {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
@@ -189,6 +200,10 @@ impl Updates {
                 }
                 _ => {}
             }
+            *unwritten = Some(Unwritten {
+                run: run.clone(),
+                stale: std::fs::read(&path).ok(),
+            });
         }
     }
 
@@ -920,6 +935,19 @@ mod tests {
         );
         assert_eq!(updates.run(), Some(requested.clone()));
         assert!(!directories.run_file().exists());
+
+        let finished = run(
+            UpdateRunState::Succeeded,
+            requested.started_at_ms.saturating_sub(1),
+        );
+        std::fs::write(
+            directories.run_file(),
+            serde_json::to_vec(&finished).expect("the run is JSON"),
+        )
+        .expect("the updater records its run");
+        assert_eq!(updates.run(), Some(finished));
+        std::fs::remove_file(directories.run_file()).expect("the record is deleted");
+        assert_eq!(updates.run(), None, "the request doesn't come back");
 
         std::fs::remove_dir_all(&directories.runtime).expect("requests can't be written");
         let error = updates
