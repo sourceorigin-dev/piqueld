@@ -313,15 +313,21 @@ impl ApplicationService {
             .dns_name
             .as_deref()
             .unwrap_or("piqueld's tailnet node");
-        match (&status.state, &status.url) {
-            (BackendState::Running, Some(url)) if status.healthy => step(
+        if let Some(url) = status.serving_url() {
+            return step(
                 CheckState::Ready,
                 &format!(
                     "{name} is logged in and serves {url}{}.",
-                    if pinned { ", as the configuration file sets" } else { "" }
+                    if pinned {
+                        ", as the configuration file sets"
+                    } else {
+                        ""
+                    }
                 ),
-            ),
-            (BackendState::Failed, _) => match status.missing_program {
+            );
+        }
+        match status.state {
+            BackendState::Failed => match status.missing_program {
                 Some(program) => missing(program),
                 None if pinned => step(CheckState::Blocked, &status.message)
                     .next_step("Check [tailscale] in the configuration file and restart piqueld; its logs have details.")
@@ -332,17 +338,17 @@ impl ApplicationService {
                         .next_step("Resume setup toward the tailnet to connect the node again; piqueld's logs have details.")
                 },
             },
-            (BackendState::NeedsLogin, _) => step(
+            BackendState::NeedsLogin => step(
                 CheckState::Pending,
                 &format!("{name} waits for a person to approve it on the tailnet."),
             )
             .next_step("Open the login URL and approve the device.")
             .url(status.login_url.clone()),
-            (BackendState::NeedsMachineAuth, _) => step(
+            BackendState::NeedsMachineAuth => step(
                 CheckState::Pending,
                 &format!("{name} {}", crate::tailnet::MACHINE_APPROVAL),
             ),
-            (BackendState::Running, Some(_)) => step(CheckState::Blocked, &status.message)
+            BackendState::Running if status.url.is_some() => step(CheckState::Blocked, &status.message)
                 .next_step("Enable HTTPS certificates in the tailnet's DNS settings; piqueld's logs have details."),
             _ => step(CheckState::Pending, &status.message),
         }

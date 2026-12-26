@@ -386,8 +386,8 @@ impl TailnetStatus {
         !self.enabled && matches!(self.source, super::SettingSource::Configured)
     }
 
-    /// The node's HTTPS origin while it runs with a certificate, `None`
-    /// while it can't serve the dashboard there.
+    /// The node's HTTPS origin when it is enabled, healthy and running, or
+    /// `None` otherwise.
     #[must_use]
     pub fn serving_url(&self) -> Option<&str> {
         self.url
