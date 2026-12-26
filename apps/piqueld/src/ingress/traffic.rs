@@ -486,11 +486,12 @@ mod tests {
     async fn an_overlong_line_is_skipped_whole() {
         use tokio::io::AsyncWriteExt as _;
         let line = r#"{"ts":1794834486832631131,"request":{"client_ip":"203.0.113.7","method":"GET","host":"app.example.com","uri":"/"},"duration":1,"size":15,"status":200,"piqueld_environment":"env-sc2dle","piqueld_service":"web","piqueld_hostname":"app.example.com"}"#;
+        let next = line.replace(r#""size":15"#, r#""size":16"#);
         let (mut caddy, daemon) = UnixStream::pair().expect("the sockets connect");
         let counter = parking_lot::Mutex::default();
         let written = async {
             let start = vec![b' '; usize::try_from(3 * MAX_LINE).expect("it fits")];
-            let lines = [&start, line.as_bytes(), b"\n", line.as_bytes(), b"\n"].concat();
+            let lines = [&start, line.as_bytes(), b"\n", next.as_bytes(), b"\n"].concat();
             caddy
                 .write_all(&lines)
                 .await
@@ -498,9 +499,9 @@ mod tests {
             drop(caddy);
         };
         tokio::join!(written, Traffic::read(daemon, &counter));
-        let requests: Vec<_> = (counter.lock().tally.hours.values())
-            .map(|counts| counts.requests)
+        let totals: Vec<_> = (counter.lock().tally.hours.values())
+            .map(|counts| (counts.requests, counts.bytes_sent))
             .collect();
-        assert_eq!(requests, [1]);
+        assert_eq!(totals, [(1, 16)]);
     }
 }
