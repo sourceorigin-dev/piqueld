@@ -90,11 +90,11 @@ Leptos, axum or Progenitor. Breaking a hazard, or a rule beyond your branch
 (merging, CI, issues), needs the owner's sign-off; for any other, name the rule
 and why when you hand back.
 
-An installed release or nightly must still update: never change a migration on
-`main`, migrate stored data, and mark a change that breaks a configuration file
-as breaking, with upgrade steps. During an update, builds call each other's
-`piqueld check-config`, `piqueld restore-compatible` and update status API: keep
-those compatible. Nothing else needs compatibility: only the owner runs piqueld.
+Installed builds must still update: never change a migration on `main`, migrate
+stored data, and mark breaking configuration changes, with upgrade steps. A
+patch release needs none. Keep what builds use of each other in an update or
+rollback compatible, such as `check-config`, `restore-compatible`, and the
+system and update status APIs. All else may break: only the owner runs piqueld.
 
 ## Validation
 
