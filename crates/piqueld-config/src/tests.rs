@@ -766,3 +766,25 @@ fn a_github_app_reads_its_credentials_from_files() {
     let refused = parse(b"not a key", false).expect_err("a key must be PEM");
     assert!(!format!("{refused:?}").contains("not a key"), "{refused:?}");
 }
+
+/// The Swarm address must be one other machines reach, and each machine the
+/// file declares must have an endpoint, except the host.
+#[test]
+fn machines_and_the_swarm_address_are_checked() {
+    let config = DaemonConfig::from_toml(
+        "[docker]\nswarm_address = '100.64.0.1'\n[machines.nixosbtw]\ndocker = 'tcp://nixosbtw:2375'\npriority = 10\n[machines.host]\nalert = false",
+    )
+    .expect("a tailnet address and two machines are valid");
+    assert_eq!(config.docker.swarm_address, "100.64.0.1".parse().ok());
+    assert_eq!(config.machines.len(), 2);
+    for invalid in [
+        "[docker]\nswarm_address = '127.0.0.1'",
+        "[docker]\nswarm_address = '0.0.0.0'",
+        "[docker]\nswarm_address = '::1'",
+        "[machines.nixosbtw]\npriority = 1",
+        "[machines.host]\ndocker = 'tcp://host:2375'",
+        "[machines.nixosbtw]\ndockr = 'tcp://nixosbtw:2375'",
+    ] {
+        DaemonConfig::from_toml(invalid).expect_err(invalid);
+    }
+}

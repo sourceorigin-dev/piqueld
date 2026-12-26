@@ -196,6 +196,7 @@ impl Carrier for StoreError {
             | Self::DnsProvider(_)
             | Self::TailnetServices(_)
             | Self::Setting(_)
+            | Self::Machine(_)
             | Self::Retry(_)
             | Self::Restore(_)
             | Self::Volume(_)

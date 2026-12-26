@@ -88,6 +88,7 @@ Commands:
 - [`piquelctl tailnet`](#piquelctl-tailnet): Connect piqueld to Tailscale, and show what each capability needs.
 - [`piquelctl telemetry`](#piquelctl-telemetry): Set the collector the daemon exports its traces, metrics and logs to over OTLP.
 - [`piquelctl ssh-repositories`](#piquelctl-ssh-repositories): Let Git read private repositories over SSH with a key of piqueld's own, on hosts whose keys you trust.
+- [`piquelctl machine`](#piquelctl-machine): Show and change the machines previews run on: the host and the other machines of its Swarm.
 - [`piquelctl builder`](#piquelctl-builder): Connect, check and disconnect the build machine images build on.
 - [`piquelctl update`](#piquelctl-update): Check for, install and roll back piqueld updates.
 - [`piquelctl app`](#piquelctl-app): Create, inspect, edit and deploy applications.
@@ -2018,6 +2019,91 @@ piquelctl ssh-repositories check [OPTIONS] <REPOSITORY>
 Arguments:
 
 - `<REPOSITORY>`: SSH repository URL.
+
+## `piquelctl machine`
+
+Show and change the machines previews run on: the host and the other machines of its Swarm.
+
+Each machine has a priority, a state, a capacity for previews, and whether it alerts when it's unavailable. `machine` alone lists them.
+
+```text
+piquelctl machine [OPTIONS] [COMMAND]
+```
+
+Commands:
+
+- [`piquelctl machine list`](#piquelctl-machine-list): List every machine, the host included, with its state, priority, capacity, where its settings come from, and what Swarm and its Docker Engine report.
+- [`piquelctl machine show`](#piquelctl-machine-show): Show one machine, and how to join it to the Swarm.
+- [`piquelctl machine set`](#piquelctl-machine-set): Add a machine, or change its settings. Options you omit keep the current settings; a new machine needs `--docker`, and is active, alerts, runs no previews and has priority 0 unless you say so.
+- [`piquelctl machine remove`](#piquelctl-machine-remove): Remove a machine added with `set` or in the dashboard. Removing `host` resets its settings to their defaults. A machine the configuration file declares stays.
+
+## `piquelctl machine list`
+
+List every machine, the host included, with its state, priority, capacity, where its settings come from, and what Swarm and its Docker Engine report.
+
+Needs `system:read` or `settings:manage`. It is what `machine` alone shows.
+
+```text
+piquelctl machine list [OPTIONS]
+```
+
+## `piquelctl machine show`
+
+Show one machine, and how to join it to the Swarm.
+
+Needs `system:read` or `settings:manage`.
+
+```text
+piquelctl machine show [OPTIONS] <NAME>
+```
+
+Arguments:
+
+- `<NAME>`: The machine's name, such as `nixosbtw`; `host` is the host.
+
+## `piquelctl machine set`
+
+Add a machine, or change its settings. Options you omit keep the current settings; a new machine needs `--docker`, and is active, alerts, runs no previews and has priority 0 unless you say so.
+
+It applies at once, and the change is recorded in the audit trail. A machine the configuration file declares can't be changed here. Needs `settings:manage`.
+
+```text
+piquelctl machine set [OPTIONS] <NAME>
+```
+
+Arguments:
+
+- `<NAME>`: The machine's name, such as `nixosbtw`; `host` is the host.
+
+Options:
+
+- `--docker <ENDPOINT>`: Its Docker Engine, as `tcp://host:port`. Only the host should reach that port, over an encrypted network such as a tailnet. The host takes none.
+- `--previews`: Run previews on it.
+- `--no-previews`: Run no previews on it.
+- `--cpu-millis <MILLICORES|none>`: Millicores of CPU previews may reserve on it, or `none` for no limit.
+- `--memory-bytes <BYTES|none>`: Bytes of memory previews may reserve on it, or `none` for no limit.
+- `--max-previews <COUNT|none>`: How many previews may run on it, or `none` for no limit.
+- `--priority <PRIORITY>`: Placement prefers the machine with the highest priority.
+- `--state <STATE>`: `active`; `draining`, where placement puts nothing new; or `disabled`, which also stops its alerts.
+- `--alert <true|false>`: Whether it being unreachable for 5 minutes records `machine_unavailable`: `true` or `false`, such as for a workstation that is off at night. Values: `true`, `false`.
+
+## `piquelctl machine remove`
+
+Remove a machine added with `set` or in the dashboard. Removing `host` resets its settings to their defaults. A machine the configuration file declares stays.
+
+Needs `settings:manage`.
+
+```text
+piquelctl machine remove [OPTIONS] <NAME>
+```
+
+Arguments:
+
+- `<NAME>`: The machine's name.
+
+Options:
+
+- `-y, --yes`: Skip the confirmation prompt.
 
 ## `piquelctl builder`
 

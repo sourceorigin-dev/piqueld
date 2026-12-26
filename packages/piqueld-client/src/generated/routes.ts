@@ -106,6 +106,8 @@ export const routes = {
   deleteEnvironment: { method: "delete", path: "/api/v1/environments/{id}" },
   /** `DELETE /api/v1/environments/{id}/secrets/{name}` */
   deleteEnvironmentSecret: { method: "delete", path: "/api/v1/environments/{id}/secrets/{name}" },
+  /** `DELETE /api/v1/system/machines/{name}` */
+  deleteMachine: { method: "delete", path: "/api/v1/system/machines/{name}" },
   /** `DELETE /api/v1/notifications/destinations/{name}` */
   deleteNotificationDestination: { method: "delete", path: "/api/v1/notifications/destinations/{name}" },
   /** `DELETE /api/v1/previews/{id}` */
@@ -196,6 +198,8 @@ export const routes = {
   listEventKinds: { method: "get", path: "/api/v1/events/kinds" },
   /** `GET /api/v1/events` */
   listEvents: { method: "get", path: "/api/v1/events" },
+  /** `GET /api/v1/system/machines` */
+  listMachines: { method: "get", path: "/api/v1/system/machines" },
   /** `GET /api/v1/applications/{id}/previews` */
   listPreviews: { method: "get", path: "/api/v1/applications/{id}/previews" },
   /** `GET /api/v1/applications/{id}/releases` */
@@ -228,6 +232,8 @@ export const routes = {
   putBuildMachine: { method: "put", path: "/api/v1/system/build-machine" },
   /** `PUT /api/v1/system/dns/providers/{name}` */
   putDnsProvider: { method: "put", path: "/api/v1/system/dns/providers/{name}" },
+  /** `PUT /api/v1/system/machines/{name}` */
+  putMachine: { method: "put", path: "/api/v1/system/machines/{name}" },
   /** `PUT /api/v1/notifications/destinations/{name}` */
   putNotificationDestination: { method: "put", path: "/api/v1/notifications/destinations/{name}" },
   /** `PUT /api/v1/system/settings/{key}` */

@@ -49,6 +49,9 @@ pub enum SecurityEvent {
     /// changes where builds, with their build arguments, run and where
     /// the images this host runs come from.
     BuildMachineChanged,
+    /// A machine was saved or removed, which changes which Docker Engines
+    /// the daemon reaches and which Swarm nodes it accepts.
+    MachineChanged,
     /// The telemetry collector or its headers were saved or removed.
     TelemetryExportChanged,
     /// A stored address was changed or cleared: the dashboard's, which
@@ -60,7 +63,7 @@ pub enum SecurityEvent {
 
 impl SecurityEvent {
     /// Every security event.
-    const ALL: [Self; 18] = [
+    const ALL: [Self; 19] = [
         Self::AdminGranted,
         Self::PrivilegedToken,
         Self::DenialBurst,
@@ -77,6 +80,7 @@ impl SecurityEvent {
         Self::TailnetServicesChanged,
         Self::SshHostChanged,
         Self::BuildMachineChanged,
+        Self::MachineChanged,
         Self::TelemetryExportChanged,
         Self::AddressesChanged,
     ];
@@ -101,6 +105,7 @@ impl SecurityEvent {
             Self::TailnetServicesChanged => EventKind::TailnetServicesChanged,
             Self::SshHostChanged => EventKind::SshHostChanged,
             Self::BuildMachineChanged => EventKind::BuildMachineChanged,
+            Self::MachineChanged => EventKind::MachineChanged,
             Self::TelemetryExportChanged => EventKind::TelemetryExportChanged,
             Self::AddressesChanged => EventKind::AddressesChanged,
         }

@@ -7,7 +7,7 @@ use piqueld::api::ApplicationService;
 use piqueld::api::http::{self, ApiState, UiAssets, UnixPeer};
 use piqueld::auth::Auth;
 use piqueld::backup::{Backups, CompatibleRestore};
-use piqueld::cli::{Args, Command, DEFAULT_CONFIG_PATH};
+use piqueld::cli::{Args, Command, DEFAULT_CONFIG_PATH, SwarmCommand};
 use piqueld::ingress::{DashboardSocket, Ingress, McpSocket};
 use piqueld::tailnet::{
     Node, ProgramPath, Supervisor, TailnetControl, TailnetError, TailnetLookup, Whois,
@@ -133,8 +133,40 @@ async fn main() -> Result<()> {
             )
             .await
         }
+        Some(Command::Swarm(SwarmCommand::Recreate { yes })) => {
+            println!("{}", recreate_swarm(args.config.as_deref(), *yes).await?);
+            Ok(())
+        }
         None => Box::pin(run_daemon(&args)).await,
     }
+}
+
+/// Runs `piqueld swarm recreate` with the configuration at `path`, or the
+/// default one, once `yes` confirms it, and returns what it did.
+async fn recreate_swarm(path: Option<&std::path::Path>, yes: bool) -> Result<String> {
+    let config = load_config(path, DaemonConfig::load_structural)?;
+    anyhow::ensure!(
+        yes,
+        "this deletes every service, network, secret and config in the Swarm, and piqueld deploys them again once it starts, restarting every application; run it again with --yes to continue"
+    );
+    let address = config
+        .docker
+        .swarm_address
+        .context("set docker.swarm_address, the address to re-create the Swarm on")?;
+    let _lock = piqueld_config::directories::DirectoryLock::acquire(&config.server.data_dir)
+        .context("stop piqueld first: it holds the data directory")?;
+    let docker = piqueld_docker::BollardDocker::connect(&config.docker.socket)?
+        .with_nodes(Arc::new(piqueld_docker::Nodes::new(Some(address))));
+    if docker.swarm_address().await.ok().flatten() == Some(address) {
+        return Ok("the Swarm already advertises docker.swarm_address; nothing to do".into());
+    }
+    docker
+        .recreate_swarm()
+        .await
+        .context("failed to re-create the Swarm")?;
+    Ok(format!(
+        "re-created the Swarm on {address}; start piqueld to deploy every environment again"
+    ))
 }
 
 /// Starts telemetry, serves the daemon and flushes telemetry on exit. Exits

@@ -37,6 +37,8 @@
         # same machine or separate ones; not part of `default`.
         piqueld-builder = ./nix/builder-module.nix;
         piqueld-registry = ./nix/registry-module.nix;
+        # A machine that joins the host's Swarm; not part of `default`.
+        piqueld-machine = ./nix/machine-module.nix;
         piquelctl = { lib, pkgs, ... }: {
           imports = [ ./nix/cli-module.nix ];
           programs.piquelctl.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.cli;

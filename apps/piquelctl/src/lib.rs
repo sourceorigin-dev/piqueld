@@ -17,6 +17,7 @@ mod environments;
 mod error;
 mod exec;
 mod github;
+mod machines;
 mod notifications;
 mod output;
 mod previews;
