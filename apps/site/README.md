@@ -12,8 +12,8 @@ file server that follows symlinks can serve this directory as it is. The
 it, with the sections a manual page has. Its commands, their output and its
 manifest are the user guide's, shortened, with `…` wherever something is
 left out. Its footer names the released version and the month of its
-release; [releasing](../../docs/dev/releasing.md#release-a-version) says
-when to change them.
+release, which `just release` sets; see
+[releasing](../../docs/dev/releasing.md#release-a-version).
 
 The other files:
 
