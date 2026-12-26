@@ -28,6 +28,8 @@ body:
     attributes:
       label: Installation
       options:
+        - Install script
+        - Release archive, installed by hand
         - NixOS module
         - cargo install
         - Built from a checkout
