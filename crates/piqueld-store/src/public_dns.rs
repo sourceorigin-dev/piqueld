@@ -2,11 +2,7 @@
 //! Settings, with `piquelctl dns addresses` or through the API, which apply
 //! where the configuration file sets none.
 use crate::{Author, SecurityEvent, Store, StoreError, now_ms};
-use piqueld_core::access::{GlobalPermission, Permission};
 use std::net::IpAddr;
-
-/// The permission changing the saved public addresses needs.
-const MANAGE: Permission = Permission::Global(GlobalPermission::SettingsManage);
 
 impl Store {
     /// The saved public addresses; `None` when none were saved, and empty
@@ -35,10 +31,9 @@ impl Store {
         author: Author<'_>,
         addresses: Option<&[IpAddr]>,
     ) -> Result<bool, StoreError> {
-        let mut tx = self.begin_immediate().await?;
-        author.actor.require_on(&mut tx, MANAGE, None).await?;
+        let mut change = self.begin_integration_change(author).await?;
         let previous = sqlx::query_scalar!("SELECT public_addresses FROM public_dns")
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&mut *change.tx)
             .await
             .map_err(StoreError::database)?;
         let json = addresses
@@ -70,27 +65,19 @@ impl Store {
                     json,
                     now
                 )
-                .execute(&mut *tx)
+                .execute(&mut *change.tx)
                 .await
                 .map_err(StoreError::database)?;
             }
             None => {
                 sqlx::query!("DELETE FROM public_dns")
-                    .execute(&mut *tx)
+                    .execute(&mut *change.tx)
                     .await
                     .map_err(StoreError::database)?;
             }
         }
-        Self::security_event_on(
-            &mut tx,
-            SecurityEvent::AddressesChanged,
-            None,
-            &message,
-            author.actor.attribution(),
-        )
-        .await?;
-        author
-            .commit_recorded(tx, Some(&message), (None, None))
+        change
+            .commit(SecurityEvent::AddressesChanged, &message, &message)
             .await?;
         Ok(true)
     }

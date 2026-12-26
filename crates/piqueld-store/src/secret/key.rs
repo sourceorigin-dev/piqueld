@@ -293,18 +293,12 @@ impl Store {
             nonce: row.nonce,
             ciphertext: row.ciphertext,
         };
-        let owner = SecretOwner::CloudflareTunnel(&row.tunnel_id);
-        Ok(
-            if cipher.is_some_and(|cipher| {
-                cipher
-                    .decrypt(owner, crate::tunnel::FIELD, 1, &envelope)
-                    .is_ok()
-            }) {
-                Ciphertext::Decrypts
-            } else {
-                Ciphertext::Undecryptable
-            },
-        )
+        let sealed = crate::tunnel::StoredTunnel::sealed(&row.tunnel_id);
+        if cipher.is_some_and(|cipher| sealed.opens(cipher, &envelope)) {
+            Ok(Ciphertext::Decrypts)
+        } else {
+            Ok(Ciphertext::Undecryptable)
+        }
     }
 
     /// Probes `tailnet_services_api` when the table exists, so pre-migration
@@ -442,10 +436,7 @@ impl Store {
             nonce: row.key_nonce,
             ciphertext: row.key_ciphertext,
         };
-        if cipher
-            .decrypt(SecretOwner::GithubApp, "private_key", 1, &envelope)
-            .is_ok()
-        {
+        if crate::github::PRIVATE_KEY.opens(cipher, &envelope) {
             Ok(Ciphertext::Decrypts)
         } else {
             Ok(Ciphertext::Undecryptable)

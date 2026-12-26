@@ -193,14 +193,9 @@ impl Store {
         let mut change = self.begin_integration_change(author).await?;
         let id = repo.key();
         let name = repo.as_str();
-        let deleted = sqlx::query!("DELETE FROM ssh_repositories WHERE id=?1", id)
-            .execute(&mut *change.tx)
-            .await
-            .map_err(StoreError::database)?
-            .rows_affected();
-        if deleted == 0 {
-            return Err(StoreError::NotFound);
-        }
+        change
+            .delete(sqlx::query!("DELETE FROM ssh_repositories WHERE id=?1", id))
+            .await?;
         sqlx::query!("DELETE FROM ssh_hosts WHERE NOT EXISTS (SELECT 1 FROM ssh_repositories r WHERE r.host=ssh_hosts.host)")
             .execute(&mut *change.tx).await.map_err(StoreError::database)?;
         let message = format!("The SSH repository {name} was removed");

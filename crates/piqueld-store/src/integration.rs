@@ -4,6 +4,7 @@
 use crate::secrets::{Envelope, SecretCipher, SecretOwner};
 use crate::{Author, SecurityEvent, Store, StoreError, WriteTransaction};
 use piqueld_core::access::{GlobalPermission, Permission};
+use sqlx::{Sqlite, query::Query, sqlite::SqliteArguments};
 use zeroize::Zeroizing;
 
 /// The permission every integration change needs.
@@ -11,8 +12,9 @@ const MANAGE: Permission = Permission::Global(GlobalPermission::SettingsManage);
 
 /// An integration change in progress: a write transaction in which the
 /// author's actor holds `settings:manage`. Start one with
-/// [`Store::begin_integration_change`], write through `tx`, and end it with
-/// [`Self::commit`]; dropping it rolls the change back.
+/// [`Store::begin_integration_change`], write through `tx` or
+/// [`Self::delete`], and end it with [`Self::commit`]; dropping it rolls the
+/// change back.
 pub(crate) struct IntegrationChange<'s, 'a> {
     /// The transaction the change writes in.
     pub(crate) tx: WriteTransaction<'s>,
@@ -21,6 +23,23 @@ pub(crate) struct IntegrationChange<'s, 'a> {
 }
 
 impl IntegrationChange<'_, '_> {
+    /// Runs `query`, a `DELETE` statement, in the change's transaction.
+    ///
+    /// # Errors
+    /// [`StoreError::NotFound`] when it deletes none, or database errors.
+    pub(crate) async fn delete<'q>(
+        &mut self,
+        query: Query<'q, Sqlite, SqliteArguments<'q>>,
+    ) -> Result<(), StoreError> {
+        let deleted = (query.execute(&mut *self.tx).await)
+            .map_err(StoreError::database)?
+            .rows_affected();
+        if deleted == 0 {
+            return Err(StoreError::NotFound);
+        }
+        Ok(())
+    }
+
     /// Records `event` with `message`, and `change` in the audit trail, then
     /// commits. `message` and `change` must not hold a credential.
     ///
