@@ -28,7 +28,7 @@ use super::{
 pub(super) use crate::application::Page;
 use crate::application::{ApplicationViewExt, Tab};
 
-use forms::{Draft, RowDialog, Rows};
+use forms::{Draft, FormList, RowDialog, Rows};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::NavigateOptions;
