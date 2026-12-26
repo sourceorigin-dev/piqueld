@@ -7,6 +7,7 @@ use piqueld_core::access::{GlobalPermission, Permission};
 use piqueld_core::api::Setting;
 use piqueld_core::settings::{
     APPS_HOSTNAME, ConfiguredSettings, Requirement, SettingLayers, SettingSpec, Settings,
+    TELEMETRY_CONTAINERS,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -267,7 +268,7 @@ impl Store {
                 spec.default_value()
             )
         };
-        if spec.key == "telemetry.containers" && value == Some(Value::Bool(false)) {
+        if spec.key == TELEMETRY_CONTAINERS && value == Some(Value::Bool(false)) {
             Self::clear_container_cursors_on(&mut tx).await?;
         }
         let appended = author
