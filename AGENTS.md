@@ -67,14 +67,14 @@ recognise a case the list doesn't name.
 - **`just dev clean` deletes your instance's data, engine and images**, which
   take minutes to rebuild. Run it only when asked.
 - **Staging and production piqueld, tailnet node approvals, and credentials**
-  (tokens, auth keys, passkeys, `~/.config/piqueld`) are the owner's. Don't
-  deploy to them, approve nodes, or create, read or move credentials unless
-  asked.
+  (tokens, auth keys, passkeys, `~/.config/piqueld`) are the owner's. Agents
+  must not operate the owner's live piqueld instances without explicit
+  permission: test on a disposable one, such as `just dev`'s. Don't deploy to
+  them, approve nodes, or create, read or move credentials unless asked.
 - **Stop only a process you started**, by the PID you captured, or the one
   listening on your own instance's port. Never kill by name or pattern
   (`pkill -f`, `killall`): your own agent process has this worktree's path in
-  its arguments, and other worktrees run the same `piqueld`, `cargo` and
-  `just` binaries.
+  its arguments, and other worktrees run `piqueld`, `cargo` and `just` too.
 
 ## Conventions
 
@@ -94,7 +94,7 @@ Installed builds must still update: never change a migration on `main`, migrate
 stored data, and mark breaking configuration changes, with upgrade steps. A
 patch release needs none. Keep what builds use of each other in an update or
 rollback compatible, such as `check-config`, `restore-compatible`, and the
-system and update status APIs. All else may break: only the owner runs piqueld.
+system and update status APIs. All else may break.
 
 ## Validation
 
