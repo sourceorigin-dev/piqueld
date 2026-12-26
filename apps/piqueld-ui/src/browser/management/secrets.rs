@@ -10,8 +10,9 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::components::A;
 use piqueld_client::{
-    ApplicationManifest, Client, ClientError, EnvironmentAccess, EnvironmentId, MountedSecret,
-    SecretAccess, SecretEncoding, SecretMetadata, SecretMount, StoredSecret, Template,
+    ApplicationManifest, Client, ClientError, EnvironmentAccess, EnvironmentId, EnvironmentView,
+    MountedSecret, SecretAccess, SecretEncoding, SecretMetadata, SecretMount, StoredSecret,
+    Template,
     access::AppPermission,
     edit::{ApplicationEdit, ServiceEdit},
 };
@@ -21,6 +22,8 @@ use std::collections::BTreeSet;
 /// link, or a success notice.
 #[derive(Clone, Copy)]
 struct Feedback {
+    /// The editor showing it, busy while a request runs.
+    context: EditorContext,
     /// The error shown to the user; `None` when there is none.
     error: RwSignal<Option<String>>,
     /// ID of the diagnostic event behind `error`, for a link to it.
@@ -30,9 +33,10 @@ struct Feedback {
 }
 
 impl Feedback {
-    /// Creates feedback with nothing to show.
+    /// Creates feedback of the enclosing editor, with nothing to show.
     fn new() -> Self {
         Self {
+            context: editor(),
             error: RwSignal::new(None),
             diagnostic: RwSignal::new(None),
             notice: RwSignal::new(String::new()),
@@ -64,29 +68,28 @@ impl Feedback {
     /// the editor unmounted meanwhile.
     fn send<T: 'static>(
         self,
-        context: EditorContext,
         request: impl Future<Output = Result<T, ClientError>> + 'static,
         done: impl FnOnce(T) + 'static,
         failed: impl FnOnce(ClientError) + 'static,
     ) {
-        context.busy.set(true);
+        self.context.busy.set(true);
         self.clear();
         spawn_local(async move {
             let result = request.await;
-            if !context.mounted() {
+            if !self.context.mounted() {
                 return;
             }
             match result {
                 Ok(response) => done(response),
                 Err(error) => failed(error),
             }
-            context.busy.set(false);
+            self.context.busy.set(false);
         });
     }
 
     /// The error with its diagnostic link, shown with `events:read`, or the
     /// success notice.
-    fn view(self, context: EditorContext) -> impl IntoView {
+    fn view(self) -> impl IntoView {
         view! {
             {move || {
                 self.error
@@ -97,7 +100,7 @@ impl Feedback {
                                 {self
                                     .diagnostic
                                     .get()
-                                    .filter(|_| context.can(AppPermission::EventsRead))
+                                    .filter(|_| self.context.can(AppPermission::EventsRead))
                                     .map(|id| {
                                         view! {
                                             <A href={format!(
@@ -115,33 +118,89 @@ impl Feedback {
     }
 }
 
-/// Loads `load` into `items` once now and on each `reload`, marking `ready`.
-fn loader<T: Send + Sync + 'static, F: Future<Output = Result<Vec<T>, ClientError>>>(
+/// Secrets read from the daemon, listed by a card. Changes to them are
+/// disabled until the list is loaded, and after a failed change until it is
+/// loaded again.
+struct SecretList<T: Send + Sync + 'static> {
+    /// The secrets last read.
     items: RwSignal<Vec<T>>,
+    /// Whether `items` is loaded: false during a read, and after a failed read
+    /// or change.
     ready: RwSignal<bool>,
+    /// The outcome of loading and changing the secrets.
     feedback: Feedback,
-    load: impl Fn() -> F + Copy + Send + Sync + 'static,
-) -> Callback<()> {
-    let loading = RwSignal::new(false);
-    let reload = Callback::new(move |()| {
-        if loading.get_untracked() {
-            return;
-        }
-        loading.set(true);
-        ready.set(false);
-        spawn_local(async move {
-            match load().await {
-                Ok(loaded) => {
-                    items.set(loaded);
-                    ready.set(true);
-                }
-                Err(e) => feedback.fail(e.user_message(), &e),
+    /// Reads the secrets again, unless a read is running.
+    reload: Callback<()>,
+}
+
+impl<T: Send + Sync + 'static> Clone for SecretList<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: Send + Sync + 'static> Copy for SecretList<T> {}
+
+impl<T: Send + Sync + 'static> SecretList<T> {
+    /// Reads the list with `request`, now and on each `reload`, showing a
+    /// failure in `feedback`.
+    fn load<F: Future<Output = Result<Vec<T>, ClientError>>>(
+        feedback: Feedback,
+        request: impl Fn() -> F + Copy + Send + Sync + 'static,
+    ) -> Self {
+        let items = RwSignal::new(Vec::new());
+        let ready = RwSignal::new(false);
+        let loading = RwSignal::new(false);
+        let reload = Callback::new(move |()| {
+            if loading.get_untracked() {
+                return;
             }
-            loading.set(false);
+            loading.set(true);
+            ready.set(false);
+            spawn_local(async move {
+                match request().await {
+                    Ok(loaded) => {
+                        items.set(loaded);
+                        ready.set(true);
+                    }
+                    Err(e) => feedback.fail(e.user_message(), &e),
+                }
+                loading.set(false);
+            });
         });
-    });
-    reload.run(());
-    reload
+        reload.run(());
+        Self {
+            items,
+            ready,
+            feedback,
+            reload,
+        }
+    }
+
+    /// Whether changes to the secrets are disallowed.
+    fn blocked(self) -> bool {
+        self.feedback.context.blocked() || !self.ready.get()
+    }
+
+    /// Shows the failed change's `error` followed by `advice`, and disables
+    /// changes until the list is loaded again.
+    fn fail(self, error: &ClientError, advice: &str) {
+        self.ready.set(false);
+        self.feedback
+            .fail(format!("{} {advice}", error.user_message()), error);
+    }
+
+    /// What stands in for a table without rows: `none` once loaded, nothing
+    /// while `feedback` shows an error, else a loading message.
+    fn placeholder(self, none: &'static str) -> AnyView {
+        if self.ready.get() {
+            empty(none)
+        } else if self.feedback.error.get().is_none() {
+            loading("Loading secrets…")
+        } else {
+            ().into_any()
+        }
+    }
 }
 
 /// Badge of a secret's state: being deleted, its value discarded, or `held`.
@@ -170,13 +229,11 @@ struct AccessForm {
 impl AccessForm {
     /// Creates a form granting every environment, and no previews.
     fn new() -> Self {
-        let form = Self {
+        Self {
             all: RwSignal::new(true),
             allowed: RwSignal::new(BTreeSet::new()),
             previews: RwSignal::new(false),
-        };
-        form.load(&SecretAccess::default());
-        form
+        }
     }
 
     /// Shows `access` in the form.
@@ -236,6 +293,354 @@ impl AccessForm {
     }
 }
 
+/// The secret store as `StoredSecrets` shows it: its list, and the form saving
+/// a value and access list under a name.
+#[derive(Clone, Copy)]
+struct SecretStore {
+    /// The application's editor.
+    context: EditorContext,
+    /// On an environment's page, the names of the secrets its manifest mounts.
+    mounts: Option<Signal<BTreeSet<String>>>,
+    /// Called after every write.
+    changed: Option<Callback<()>>,
+    /// The application's stored secrets.
+    list: SecretList<StoredSecret>,
+    /// The name typed in the form, of a new secret or a stored one.
+    name: RwSignal<String>,
+    /// The value typed in the form.
+    value: RwSignal<String>,
+    /// The access list chosen in the form.
+    access: AccessForm,
+}
+
+impl SecretStore {
+    /// Loads the store. The form's access list starts as a new secret's, and
+    /// follows the stored secret named in the form, if there is one.
+    fn new(mounts: Option<Signal<BTreeSet<String>>>, changed: Option<Callback<()>>) -> Self {
+        let context = editor();
+        let store = Self {
+            context,
+            mounts,
+            changed,
+            list: SecretList::load(Feedback::new(), move || {
+                let id = context.id();
+                async move { Client::browser().stored_secrets(&id).await }
+            }),
+            name: RwSignal::new(String::new()),
+            value: Draft::new("secret-value".into(), String::new()).value,
+            access: AccessForm::new(),
+        };
+        store.access.load(&store.default_access());
+        Effect::new(move |editing: Option<bool>| {
+            let access = store.named().map(|secret| secret.access);
+            match &access {
+                Some(access) => store.access.load(access),
+                None if editing == Some(true) => store.access.load(&store.default_access()),
+                None => {}
+            }
+            access.is_some()
+        });
+        store
+    }
+
+    /// The environment whose page shows the store; `None` on the
+    /// application's.
+    fn scope(self) -> Option<EnvironmentView> {
+        self.mounts
+            .and_then(|_| self.context.selected_environment())
+    }
+
+    /// The access list a new secret starts with.
+    fn default_access(self) -> SecretAccess {
+        match self.scope() {
+            Some(environment) if environment.preview().is_some() => SecretAccess {
+                environments: EnvironmentAccess::Only(BTreeSet::new()),
+                previews: true,
+            },
+            Some(environment) => SecretAccess {
+                environments: EnvironmentAccess::Only(BTreeSet::from([environment.id])),
+                previews: false,
+            },
+            None => SecretAccess::default(),
+        }
+    }
+
+    /// Whether the caller may write secrets.
+    fn writable(self) -> bool {
+        self.context.can(AppPermission::SecretsWrite)
+    }
+
+    /// The stored secret named in the form.
+    fn named(self) -> Option<StoredSecret> {
+        let name = self.name.get();
+        self.list.items.with(|items| {
+            items
+                .iter()
+                .find(|secret| secret.metadata.name == name)
+                .cloned()
+        })
+    }
+
+    /// The secrets the card lists.
+    fn shown(self) -> Vec<StoredSecret> {
+        let scope = self.scope();
+        let mounts = self.mounts.map_or_default(|mounts| mounts.get());
+        self.list
+            .items
+            .get()
+            .into_iter()
+            .filter(|secret| {
+                scope.as_ref().is_none_or(|environment| {
+                    secret.access.allows(environment) || mounts.contains(&secret.metadata.name)
+                })
+            })
+            .collect()
+    }
+
+    /// Shows `message` for a completed write and runs `changed`.
+    fn succeed(self, message: &str) {
+        self.list.feedback.succeed(message);
+        if let Some(changed) = self.changed {
+            changed.run(());
+        }
+    }
+
+    /// Puts the written `secret` in the list, shows `message` and runs
+    /// `changed`.
+    fn saved(self, secret: StoredSecret, message: &str) {
+        self.list.items.update(|items| {
+            items.retain(|s| s.metadata.name != secret.metadata.name);
+            items.push(secret);
+            items.sort_by(|a, b| a.metadata.name.cmp(&b.metadata.name));
+        });
+        self.succeed(message);
+    }
+
+    /// Shows the failed write's `error` and disables changes until the list is
+    /// loaded again.
+    fn failed(self, error: &ClientError) {
+        self.list.fail(
+            error,
+            "Refresh before another secret change. Any submitted value has been cleared.",
+        );
+    }
+
+    /// Saves the form's value, after confirmation when it replaces a stored
+    /// one, and its access list when it differs from the stored one.
+    fn write(self) {
+        if self.list.blocked() {
+            return;
+        }
+        let name = self.name.get_untracked();
+        let (generation, current) = untrack(move || self.named())
+            .map(|secret| (secret.metadata.generation, secret.access))
+            .unzip();
+        let generation = generation.unwrap_or(0);
+        let message = format!(
+            "Replace {name}? Running deployments keep their current version. A later Deploy will use the replacement."
+        );
+        confirm_if(generation > 0, "Replace secret", message, move || {
+            let bytes = self.value.get_untracked().into_bytes();
+            self.value.set(String::new());
+            let access =
+                Some(self.access.access()).filter(|access| current.as_ref() != Some(access));
+            let expected = current.filter(|_| access.is_some());
+            let id = self.context.id();
+            self.list.feedback.send(
+                async move {
+                    Client::browser()
+                        .put_stored_secret(
+                            &id,
+                            &name,
+                            generation,
+                            bytes,
+                            access.as_ref(),
+                            expected.as_ref(),
+                        )
+                        .await
+                },
+                move |secret| self.saved(secret, "Secret saved. Deploy to use its new version."),
+                move |error| self.failed(&error),
+            );
+        });
+    }
+
+    /// Saves the form's access list only.
+    fn save_access(self) {
+        if self.list.blocked() {
+            return;
+        }
+        let expected = untrack(move || self.named()).map(|secret| secret.access);
+        let (id, name) = (self.context.id(), self.name.get_untracked());
+        let access = self.access.access();
+        self.list.feedback.send(
+            async move {
+                Client::browser()
+                    .set_secret_access(&id, &name, &access, expected.as_ref())
+                    .await
+            },
+            move |secret| self.saved(secret, "Access saved. It applies to later deployments."),
+            move |error| self.failed(&error),
+        );
+    }
+
+    /// Deletes `secret` after confirmation.
+    fn remove(self, secret: SecretMetadata) {
+        if self.list.blocked() {
+            return;
+        }
+        let message = format!(
+            "Delete {} from every environment, with its retained versions? Secrets still in use cannot be deleted.",
+            secret.name
+        );
+        let id = self.context.id();
+        let name = secret.name.clone();
+        confirm("Delete secret", message, move || {
+            self.list.feedback.send(
+                async move {
+                    Client::browser()
+                        .delete_stored_secret(&id, &secret.name, secret.generation)
+                        .await
+                },
+                move |()| {
+                    self.list
+                        .items
+                        .update(|items| items.retain(|s| s.metadata.name != name));
+                    self.succeed("Secret deleted.");
+                },
+                move |error| self.failed(&error),
+            );
+        });
+    }
+
+    /// The table of the shown secrets, or what stands in for it.
+    fn table(self) -> AnyView {
+        let shown = self.shown();
+        if shown.is_empty() {
+            return self.list.placeholder(if self.scope().is_some() {
+                "No stored secret this environment may mount."
+            } else {
+                "No secrets stored for this application."
+            });
+        }
+        let environments = self.context.saved.with(|saved| saved.environments.clone());
+        view! {
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>"Name"</th>
+                        <th class="num">"Version"</th>
+                        <th>"Updated"</th>
+                        <th>"Mountable by"</th>
+                        <th>"Status"</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {shown
+                        .into_iter()
+                        .map(|secret| self.row(secret, &environments))
+                        .collect_view()}
+                </tbody>
+            </table>
+        }
+        .into_any()
+    }
+
+    /// The table row of `secret`, naming those of `environments` that may mount
+    /// it. Its Edit button puts the secret's name in the form.
+    fn row(self, secret: StoredSecret, environments: &[EnvironmentView]) -> AnyView {
+        let access = secret.access.describe(environments);
+        let metadata = secret.metadata;
+        let selected = metadata.name.clone();
+        let deleting = metadata.deleting;
+        view! {
+            <tr>
+                <td>
+                    <strong>{metadata.name.clone()}</strong>
+                </td>
+                <td class="num">{metadata.generation}</td>
+                <td class="muted">{when(metadata.updated_at_ms)}</td>
+                <td>{access}</td>
+                <td>{status_badge(&metadata, "stored")}</td>
+                <td class="actions">
+                    <span class="btn-group btn-group-end" hidden={move || !self.writable()}>
+                        <button
+                            type="button"
+                            class="btn btn-sm"
+                            disabled={move || self.list.blocked() || deleting}
+                            on:click={move |_| self.name.set(selected.clone())}
+                        >
+                            "Edit"
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-ghost btn-sm"
+                            disabled={move || self.list.blocked()}
+                            on:click={move |_| self.remove(metadata.clone())}
+                        >
+                            "Delete"
+                        </button>
+                    </span>
+                </td>
+            </tr>
+        }
+        .into_any()
+    }
+
+    /// The form saving a secret's value and access list, or only the latter.
+    fn form(self) -> AnyView {
+        view! {
+            <fieldset
+                class="stack-sm"
+                hidden={move || !self.writable()}
+                disabled={move || self.list.blocked()}
+            >
+                <div class="section-header">
+                    <h4>"Save a secret"</h4>
+                </div>
+                {text_field("Secret name", self.name)}
+                <label class="field">
+                    <span>"Value"</span>
+                    <textarea
+                        autocomplete="off"
+                        spellcheck="false"
+                        rows="3"
+                        prop:value={move || self.value.get()}
+                        on:input={move |e| self.value.set(event_target_value(&e))}
+                    ></textarea>
+                </label>
+                <p class="hint">
+                    "The value is cleared when submitted. Use the CLI for binary secret files."
+                </p>
+                {self.access.view()}
+                <div class="form-actions">
+                    <button
+                        type="button"
+                        class="btn"
+                        disabled={move || self.named().is_none()}
+                        on:click={move |_| self.save_access()}
+                    >
+                        "Save access only"
+                    </button>
+                    <button
+                        type="button"
+                        class="btn btn-primary"
+                        disabled={move || {
+                            self.name.get().is_empty() || self.value.get().is_empty()
+                                || self.named().is_some_and(|secret| secret.metadata.deleting)
+                        }}
+                        on:click={move |_| self.write()}
+                    >
+                        "Save secret"
+                    </button>
+                </div>
+            </fieldset>
+        }
+        .into_any()
+    }
+}
+
 /// The application's secret store: manually set values (never read back),
 /// their versions and access lists. Value writes are guarded by generation
 /// and clear the value field as soon as they are submitted; writes that
@@ -253,225 +658,7 @@ pub(super) fn StoredSecrets(
     #[prop(optional)]
     changed: Option<Callback<()>>,
 ) -> impl IntoView {
-    let context = editor();
-    let scope = move || mounts.and_then(|_| context.selected_environment());
-    let secrets = RwSignal::new(Vec::<StoredSecret>::new());
-    let ready = RwSignal::new(false);
-    let feedback = Feedback::new();
-    let name = RwSignal::new(String::new());
-    let value = Draft::new("secret-value".into(), String::new()).value;
-    let form = AccessForm::new();
-    let id = StoredValue::new(context.id());
-    let reload = loader(secrets, ready, feedback, move || {
-        let id = id.get_value();
-        async move { Client::browser().stored_secrets(&id).await }
-    });
-    let existing = move |name: &str| {
-        secrets.with_untracked(|items| {
-            items
-                .iter()
-                .find(|s| s.metadata.name == name)
-                .map(|s| (s.metadata.generation, s.access.clone()))
-        })
-    };
-    let default_access = move || match scope() {
-        Some(environment) if environment.preview().is_some() => SecretAccess {
-            environments: EnvironmentAccess::Only(BTreeSet::new()),
-            previews: true,
-        },
-        Some(environment) => SecretAccess {
-            environments: EnvironmentAccess::Only(BTreeSet::from([environment.id])),
-            previews: false,
-        },
-        None => SecretAccess::default(),
-    };
-    form.load(&default_access());
-    Effect::new(move |editing: Option<bool>| {
-        let name = name.get();
-        let access = secrets.with(|items| {
-            items
-                .iter()
-                .find(|s| s.metadata.name == name)
-                .map(|s| s.access.clone())
-        });
-        match &access {
-            Some(access) => form.load(access),
-            None if editing == Some(true) => form.load(&default_access()),
-            None => {}
-        }
-        access.is_some()
-    });
-    let notify = move || {
-        if let Some(changed) = changed {
-            changed.run(());
-        }
-    };
-    let saved = move |secret: StoredSecret, message: &str| {
-        secrets.update(|items| {
-            items.retain(|s| s.metadata.name != secret.metadata.name);
-            items.push(secret);
-            items.sort_by(|a, b| a.metadata.name.cmp(&b.metadata.name));
-        });
-        feedback.succeed(message);
-        notify();
-    };
-    let failed = move |e: ClientError| {
-        ready.set(false);
-        feedback.fail(
-            format!(
-                "{} Refresh before another secret change. Any submitted value has been cleared.",
-                e.user_message()
-            ),
-            &e,
-        );
-    };
-    let idle = move || !context.blocked() && ready.get_untracked();
-    let write = move |_| {
-        if !idle() {
-            return;
-        }
-        let name = name.get_untracked();
-        let (generation, current) = existing(&name).unzip();
-        let generation = generation.unwrap_or(0);
-        let message = format!(
-            "Replace {name}? Running deployments keep their current version. A later Deploy will use the replacement."
-        );
-        confirm_if(generation > 0, "Replace secret", message, move || {
-            let bytes = value.get_untracked().into_bytes();
-            value.set(String::new());
-            let access = Some(form.access()).filter(|access| current.as_ref() != Some(access));
-            let expected = current.filter(|_| access.is_some());
-            let id = id.get_value();
-            feedback.send(
-                context,
-                async move {
-                    Client::browser()
-                        .put_stored_secret(
-                            &id,
-                            &name,
-                            generation,
-                            bytes,
-                            access.as_ref(),
-                            expected.as_ref(),
-                        )
-                        .await
-                },
-                move |secret| saved(secret, "Secret saved. Deploy to use its new version."),
-                failed,
-            );
-        });
-    };
-    let change_access = move |_| {
-        if !idle() {
-            return;
-        }
-        let (id, name, access) = (id.get_value(), name.get_untracked(), form.access());
-        let expected = existing(&name).map(|(_, access)| access);
-        feedback.send(
-            context,
-            async move {
-                Client::browser()
-                    .set_secret_access(&id, &name, &access, expected.as_ref())
-                    .await
-            },
-            move |secret| saved(secret, "Access saved. It applies to later deployments."),
-            failed,
-        );
-    };
-    let remove = Callback::new(move |secret: SecretMetadata| {
-        if !idle() {
-            return;
-        }
-        let message = format!(
-            "Delete {} from every environment, with its retained versions? Secrets still in use cannot be deleted.",
-            secret.name
-        );
-        let id = id.get_value();
-        let name = secret.name.clone();
-        confirm("Delete secret", message, move || {
-            feedback.send(
-                context,
-                async move {
-                    Client::browser()
-                        .delete_stored_secret(&id, &secret.name, secret.generation)
-                        .await
-                },
-                move |()| {
-                    secrets.update(|items| items.retain(|s| s.metadata.name != name));
-                    feedback.succeed("Secret deleted.");
-                    notify();
-                },
-                failed,
-            );
-        });
-    });
-    let shown = move || {
-        let scope = scope();
-        let mounts = mounts.map_or_default(|mounts| mounts.get());
-        secrets
-            .get()
-            .into_iter()
-            .filter(|secret| {
-                scope.as_ref().is_none_or(|environment| {
-                    secret.access.allows(environment) || mounts.contains(&secret.metadata.name)
-                })
-            })
-            .collect::<Vec<_>>()
-    };
-    let writable = move || context.can(AppPermission::SecretsWrite);
-    let rows = move || {
-        let environments = context.saved.with(|saved| saved.environments.clone());
-        shown()
-            .into_iter()
-            .map(|secret| {
-                let selected = secret.metadata.name.clone();
-                let metadata = secret.metadata.clone();
-                let deleting = metadata.deleting;
-                view! {
-                    <tr>
-                        <td>
-                            <strong>{metadata.name.clone()}</strong>
-                        </td>
-                        <td class="num">{metadata.generation}</td>
-                        <td class="muted">{when(metadata.updated_at_ms)}</td>
-                        <td>{secret.access.describe(&environments)}</td>
-                        <td>{status_badge(&metadata, "stored")}</td>
-                        <td class="actions">
-                            <span
-                                class="btn-group btn-group-end"
-                                hidden={move || !writable()}
-                            >
-                                <button
-                                    type="button"
-                                    class="btn btn-sm"
-                                    disabled={move || context.blocked() || !ready.get() || deleting}
-                                    on:click={move |_| name.set(selected.clone())}
-                                >
-                                    "Edit"
-                                </button>
-                                <button
-                                    type="button"
-                                    class="btn btn-ghost btn-sm"
-                                    disabled={move || context.blocked() || !ready.get()}
-                                    on:click={move |_| remove.run(metadata.clone())}
-                                >
-                                    "Delete"
-                                </button>
-                            </span>
-                        </td>
-                    </tr>
-                }
-            })
-            .collect_view()
-    };
-    let stored = move || secrets.with(|items| items.iter().any(|s| s.metadata.name == name.get()));
-    let deleting = move || {
-        secrets.with(|items| {
-            items
-                .iter()
-                .any(|s| s.metadata.name == name.get() && s.metadata.deleting)
-        })
-    };
+    let store = SecretStore::new(mounts, changed);
     view! {
         <section class="card">
             <header>
@@ -479,7 +666,7 @@ pub(super) fn StoredSecrets(
                     <h3>"Secret store"</h3>
                     <p>
                         {move || {
-                            if scope().is_some() {
+                            if store.scope().is_some() {
                                 "Manually set values this environment may mount or mounts, from the application's store, write-only. New ones may be mounted by this environment only (by previews, on a preview), unless you choose otherwise; deploying or promoting it while it mounts a secret it may not use fails before rollout."
                             } else {
                                 "Manually set values, shared by this application's environments and write-only. Each lists the environments that may mount it; deploying an environment that mounts a secret it may not use fails before rollout."
@@ -490,17 +677,19 @@ pub(super) fn StoredSecrets(
                 <button
                     type="button"
                     class="btn btn-sm"
-                    disabled={move || context.blocked()}
-                    on:click={move |_| reload.run(())}
+                    disabled={move || store.context.blocked()}
+                    on:click={move |_| store.list.reload.run(())}
                 >
                     {Icon::Refresh.view()}
                     "Refresh"
                 </button>
             </header>
             <div class="stack-sm">
-                {feedback.view(context)}
+                {store.list.feedback.view()}
                 {move || {
-                    secrets
+                    store
+                        .list
+                        .items
                         .with(|items| items.iter().any(|s| s.metadata.unavailable))
                         .then(|| {
                             Tone::Warn.notice(
@@ -508,86 +697,8 @@ pub(super) fn StoredSecrets(
                             )
                         })
                 }}
-                <div class="table-wrap">
-                    {move || {
-                        if shown().is_empty() {
-                            if ready.get() {
-                                empty(
-                                    if scope().is_some() {
-                                        "No stored secret this environment may mount."
-                                    } else {
-                                        "No secrets stored for this application."
-                                    },
-                                )
-                            } else if feedback.error.get().is_none() {
-                                loading("Loading secrets…")
-                            } else {
-                                ().into_any()
-                            }
-                        } else {
-                            view! {
-                                <table class="table">
-                                    <thead>
-                                        <tr>
-                                            <th>"Name"</th>
-                                            <th class="num">"Version"</th>
-                                            <th>"Updated"</th>
-                                            <th>"Mountable by"</th>
-                                            <th>"Status"</th>
-                                            <th></th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>{rows()}</tbody>
-                                </table>
-                            }
-                                .into_any()
-                        }
-                    }}
-                </div>
-                <fieldset
-                    class="stack-sm"
-                    hidden={move || !writable()}
-                    disabled={move || context.blocked() || !ready.get()}
-                >
-                    <div class="section-header">
-                        <h4>"Save a secret"</h4>
-                    </div>
-                    {text_field("Secret name", name)}
-                    <label class="field">
-                        <span>"Value"</span>
-                        <textarea
-                            autocomplete="off"
-                            spellcheck="false"
-                            rows="3"
-                            prop:value={move || value.get()}
-                            on:input={move |e| value.set(event_target_value(&e))}
-                        ></textarea>
-                    </label>
-                    <p class="hint">
-                        "The value is cleared when submitted. Use the CLI for binary secret files."
-                    </p>
-                    {form.view()}
-                    <div class="form-actions">
-                        <button
-                            type="button"
-                            class="btn"
-                            disabled={move || !stored()}
-                            on:click={change_access}
-                        >
-                            "Save access only"
-                        </button>
-                        <button
-                            type="button"
-                            class="btn btn-primary"
-                            disabled={move || {
-                                name.get().is_empty() || value.get().is_empty() || deleting()
-                            }}
-                            on:click={write}
-                        >
-                            "Save secret"
-                        </button>
-                    </div>
-                </fieldset>
+                <div class="table-wrap">{move || store.table()}</div>
+                {store.form()}
             </div>
         </section>
     }
@@ -659,49 +770,35 @@ impl GeneratedAction {
 #[component]
 pub(super) fn EnvironmentSecrets() -> impl IntoView {
     let context = editor();
-    let generated = RwSignal::new(Vec::<SecretMetadata>::new());
-    let stored = RwSignal::new(Vec::<StoredSecret>::new());
-    let ready = RwSignal::new(false);
-    let stored_ready = RwSignal::new(false);
     let feedback = Feedback::new();
-    let id = StoredValue::new(context.environment_id());
-    let application = StoredValue::new(context.id());
-    let reload_generated = loader(generated, ready, feedback, move || {
-        let id = id.get_value();
+    let generated = SecretList::load(feedback, move || {
+        let id = context.environment_id();
         async move { Client::browser().secrets(&id).await }
     });
-    let reload_stored = loader(stored, stored_ready, feedback, move || {
-        let id = application.get_value();
+    let stored = SecretList::load(feedback, move || {
+        let id = context.id();
         async move { Client::browser().stored_secrets(&id).await }
     });
     let act = Callback::new(move |(action, secret): (GeneratedAction, SecretMetadata)| {
-        if context.blocked() || !ready.get_untracked() {
+        if generated.blocked() {
             return;
         }
         let message = action.confirmation(&secret.name);
-        let id = id.get_value();
+        let id = context.environment_id();
         let name = secret.name.clone();
         confirm(action.label(), message, move || {
             feedback.send(
-                context,
                 async move { action.send(&id, &secret).await },
                 move |replacement| {
-                    generated.update(|items| {
+                    generated.items.update(|items| {
                         items.retain(|s| s.name != name);
                         items.extend(replacement);
                         items.sort_by(|a, b| a.name.cmp(&b.name));
                     });
                     feedback.succeed(action.success());
                 },
-                move |e| {
-                    ready.set(false);
-                    feedback.fail(
-                        format!(
-                            "{} Refresh, then retry if cleanup is pending.",
-                            e.user_message()
-                        ),
-                        &e,
-                    );
+                move |error| {
+                    generated.fail(&error, "Refresh, then retry if cleanup is pending.");
                 },
             );
         });
@@ -709,7 +806,11 @@ pub(super) fn EnvironmentSecrets() -> impl IntoView {
     let mounted = move || {
         let environment = context.selected_environment()?;
         let template = context.environment_manifest()?;
-        Some(stored.with(|stored| MountedSecret::list(&template, &environment, stored)))
+        Some(
+            stored
+                .items
+                .with(|stored| MountedSecret::list(&template, &environment, stored)),
+        )
     };
     let mounted_names = Signal::derive(move || {
         mounted()
@@ -741,6 +842,7 @@ pub(super) fn EnvironmentSecrets() -> impl IntoView {
     };
     let generated_rows = move || {
         generated
+            .items
             .get()
             .into_iter()
             .map(|secret| {
@@ -763,7 +865,7 @@ pub(super) fn EnvironmentSecrets() -> impl IntoView {
                                             hidden={move || {
                                                 !context.can(AppPermission::SecretsWrite)
                                             }}
-                                            disabled={move || context.blocked() || !ready.get()}
+                                            disabled={move || generated.blocked()}
                                             on:click={move |_| act.run((action, secret.clone()))}
                                         >
                                             {action.label()}
@@ -791,8 +893,8 @@ pub(super) fn EnvironmentSecrets() -> impl IntoView {
                         class="btn btn-sm"
                         disabled={move || context.blocked()}
                         on:click={move |_| {
-                            reload_stored.run(());
-                            reload_generated.run(());
+                            stored.reload.run(());
+                            generated.reload.run(());
                         }}
                     >
                         {Icon::Refresh.view()}
@@ -800,7 +902,7 @@ pub(super) fn EnvironmentSecrets() -> impl IntoView {
                     </button>
                 </header>
                 <div class="stack-sm">
-                    {feedback.view(context)}
+                    {feedback.view()}
                     <div class="table-wrap">
                         {move || match mounted() {
                             None => {
@@ -838,7 +940,7 @@ pub(super) fn EnvironmentSecrets() -> impl IntoView {
                     </div>
                 </div>
             </section>
-            <StoredSecrets mounts={mounted_names} changed={reload_stored} />
+            <StoredSecrets mounts={mounted_names} changed={stored.reload} />
             <section class="card">
                 <header>
                     <div>
@@ -850,14 +952,8 @@ pub(super) fn EnvironmentSecrets() -> impl IntoView {
                 </header>
                 <div class="table-wrap">
                     {move || {
-                        if generated.with(Vec::is_empty) {
-                            if ready.get() {
-                                empty("No secrets generated for this environment.")
-                            } else if feedback.error.get().is_none() {
-                                loading("Loading secrets…")
-                            } else {
-                                ().into_any()
-                            }
+                        if generated.items.with(Vec::is_empty) {
+                            generated.placeholder("No secrets generated for this environment.")
                         } else {
                             view! {
                                 <table class="table">
