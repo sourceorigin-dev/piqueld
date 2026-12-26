@@ -15,9 +15,6 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use utoipa::ToSchema;
 
-/// The key of the setting naming the apps node.
-pub const APPS_HOSTNAME: &str = "ingress.apps_hostname";
-
 #[cfg(test)]
 mod tests;
 
@@ -256,19 +253,19 @@ macro_rules! interrupts {
 /// /// The section's description.
 /// section("Title") SectionType {
 ///     /// The setting's description.
-///     field("Label"): type = default, from min to max, needs Requirement, keeps history,
-///         applies OnRestart, interrupts "What a change interrupts.";
+///     field("Label"): type = default, key SECTION_FIELD, from min to max, needs Requirement,
+///         keeps history, applies OnRestart, interrupts "What a change interrupts.";
 /// }
 /// ```
 ///
-/// An integer's range is optional, and may be open (`at least 1`). Its
-/// bounds are token trees, which `utoipa`'s derive reads unlike `literal`s;
-/// one beyond `i32` needs a suffix, such as `_u64`. `needs` names a
+/// `key` declares a public constant of the given name, holding the setting's
+/// key. An integer's range is optional, and may be open (`at least 1`); a
+/// bound beyond `i32` needs a suffix, such as `_u64`. `needs` names a
 /// [`Requirement`]. `keeps history` or `keeps images` marks a setting whose
 /// lower value deletes what a higher one kept (see [`Pruning`]). `applies
-/// OnRestart` marks a setting the daemon reads only when it starts;
-/// without it, a change applies at once. `interrupts` says what a change
-/// interrupts, to confirm first. The type implements [`SettingType`].
+/// OnRestart` marks one the daemon reads only when it starts. `interrupts`
+/// says what a change interrupts, to confirm first. The type implements
+/// [`SettingType`].
 macro_rules! settings {
     ($(
         $(#[doc = $section_doc:literal])*
@@ -276,6 +273,7 @@ macro_rules! settings {
             $(
                 $(#[doc = $doc:literal])*
                 $field:ident($label:literal): $type:ty = $default:expr
+                    $(, key $key:ident)?
                     $(, from $min:tt to $max:tt)? $(, at least $least:tt)?
                     $(, needs $requirement:ident)? $(, keeps $kept:ident)?
                     $(, applies $applies:ident)? $(, interrupts $effect:literal)?;
@@ -301,6 +299,11 @@ macro_rules! settings {
                 }
             }
         )*
+
+        $($($(
+            #[doc = concat!("The key of the setting `", stringify!($section), ".", stringify!($field), "`.")]
+            pub const $key: &str = concat!(stringify!($section), ".", stringify!($field));
+        )?)*)*
 
         /// Every daemon setting's value, by section. The configuration
         /// file's `[settings]` table pins the daemon settings it sets; one
@@ -354,7 +357,7 @@ settings! {
         /// The release channel to follow: `stable`, the versions maintainers
         /// release, or `nightly`, a build of `main` every night. It starts as
         /// the channel this build was published on, else `stable`.
-        channel("Release channel"): Channel = Channel::default();
+        channel("Release channel"): Channel = Channel::default(), key UPDATES_CHANNEL;
     }
 
     /// API token and agent lifetimes.
@@ -422,7 +425,7 @@ settings! {
         /// next: running builds finish, even beyond a lowered limit. The
         /// configuration file can pin it under `[settings.build]` or as
         /// `parallel` under `[build]`, but not both.
-        parallel("Builds at once"): u8 = 1, from 1 to 255;
+        parallel("Builds at once"): u8 = 1, key BUILD_PARALLEL, from 1 to 255;
         /// What happens when Buildx cannot register the saved build machine
         /// or the `BuildKit` node or registry fails its check. The default,
         /// `fail`, fails deployments that need a build with `builder_unavailable`.
@@ -482,12 +485,12 @@ settings! {
         /// which keeps those ports closed. Turning this off stops public routes
         /// and closes the ports; a saved tunnel stays for later. Formerly
         /// `ingress.enabled`.
-        public("Public traffic"): bool = false;
+        public("Public traffic"): bool = false, key INGRESS_PUBLIC;
         /// Serve private routes, and the private dashboard hostname, on your
         /// tailnet through the apps node, whether or not public traffic is on.
         /// Turning this off stops private routes and removes Tailscale Services
         /// managed by this installation. Formerly `ingress.private_enabled`.
-        private("Private traffic"): bool = false;
+        private("Private traffic"): bool = false, key INGRESS_PRIVATE;
         /// The apps node's name on your tailnet, a single DNS label, which
         /// becomes `<name>.<tailnet>.ts.net`. It must differ from the names
         /// of the dashboard node and of every private route's Tailscale
@@ -498,7 +501,7 @@ settings! {
         /// Tailscale adds a number to it. The configuration file can pin it
         /// under `[settings.ingress]` or as `hostname` under
         /// `[ingress.private]`, but not both.
-        apps_hostname("Apps node name"): AppsHostname = AppsHostname::default(),
+        apps_hostname("Apps node name"): AppsHostname = AppsHostname::default(), key APPS_HOSTNAME,
             interrupts "Renaming restarts the apps node: private routes, and a dashboard on a private hostname, stop for a few seconds. They keep their addresses, and the node keeps its login.";
         /// Count the requests each route serves, for each environment's
         /// traffic page, while public or private traffic is on. piqueld stores
@@ -534,7 +537,8 @@ settings! {
         /// snapshots must also fit within the limit. The configuration file can
         /// pin it under `[settings.checkouts]` or as `max_bytes` under
         /// `[checkouts]`, but not both.
-        max_bytes("Largest total checkouts (bytes)"): u64 = 4 * 1024 * 1024 * 1024, at least 1;
+        max_bytes("Largest total checkouts (bytes)"): u64 = 4 * 1024 * 1024 * 1024,
+            key CHECKOUTS_MAX_BYTES, at least 1;
     }
 
     /// Uploads of local worktrees by `piquelctl preview deploy --local`.
@@ -553,14 +557,14 @@ settings! {
         /// reading, so turning it on again starts from the present. The
         /// configuration file can pin it under `[settings.telemetry]` or as
         /// `containers` under `[telemetry]`, but not both.
-        containers("Export containers' output and usage"): bool = true;
+        containers("Export containers' output and usage"): bool = true, key TELEMETRY_CONTAINERS;
     }
 }
 
 /// The former keys of renamed settings, each with its key now.
 pub const RENAMED: &[(&str, &str)] = &[
-    ("ingress.enabled", "ingress.public"),
-    ("ingress.private_enabled", "ingress.private"),
+    ("ingress.enabled", INGRESS_PUBLIC),
+    ("ingress.private_enabled", INGRESS_PRIVATE),
 ];
 
 /// One daemon setting, as the `settings!` macro declares it.
@@ -962,7 +966,7 @@ impl SettingLayers {
     pub fn upgrade_renamed(&mut self) -> Vec<&'static str> {
         let on = Some(&Value::Bool(true));
         let public =
-            self.configured.get("ingress.public") == on || self.stored.get("ingress.enabled") == on;
+            self.configured.get(INGRESS_PUBLIC) == on || self.stored.get("ingress.enabled") == on;
         let mut moved = Vec::new();
         for &(former, now) in RENAMED {
             let Some(value) = self.stored.remove(former) else {

@@ -31,7 +31,10 @@ pub use tunnel::{TunnelConfig, TunnelConfigError, TunnelCredentials};
 use piqueld_core::ErrorChain as _;
 use piqueld_core::TomlDiagnostic;
 use piqueld_core::names::{AppsHostname, DNS_LABEL, is_label};
-use piqueld_core::settings::{APPS_HOSTNAME, ConfiguredSettings, Requirement, SettingLayers};
+use piqueld_core::settings::{
+    APPS_HOSTNAME, BUILD_PARALLEL, CHECKOUTS_MAX_BYTES, ConfiguredSettings, INGRESS_PRIVATE,
+    INGRESS_PUBLIC, Requirement, SettingLayers, TELEMETRY_CONTAINERS,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -219,7 +222,7 @@ impl DaemonConfig {
     /// # Errors
     /// [`ConfigError::Invalid`] when two of a setting's places set it.
     fn pin_legacy_settings(&mut self) -> Result<(), ConfigError> {
-        let explicit_private = self.settings.pins("ingress.private");
+        let explicit_private = self.settings.pins(INGRESS_PRIVATE);
         let former_public = self.settings.take("ingress.enabled");
         let former_private = self.settings.take("ingress.private_enabled");
         let checked = former_private.as_ref().is_none_or(Value::is_boolean);
@@ -230,36 +233,32 @@ impl DaemonConfig {
         .contains(&Some(&Value::Bool(false)));
         let legacy = [
             (
-                "build.parallel",
+                BUILD_PARALLEL,
                 "[build] parallel",
                 self.build
                     .parallel
                     .map(|parallel| Value::from(parallel.get())),
             ),
             (
-                "checkouts.max_bytes",
+                CHECKOUTS_MAX_BYTES,
                 "[checkouts] max_bytes",
                 self.checkouts
                     .max_bytes
                     .map(|max_bytes| Value::from(max_bytes.get())),
             ),
+            (INGRESS_PUBLIC, "[settings.ingress] enabled", former_public),
             (
-                "ingress.public",
-                "[settings.ingress] enabled",
-                former_public,
-            ),
-            (
-                "ingress.public",
+                INGRESS_PUBLIC,
                 "[ingress] enabled",
                 self.ingress.enabled.map(Value::from),
             ),
             (
-                "ingress.private",
+                INGRESS_PRIVATE,
                 "[settings.ingress] private_enabled",
                 former_private,
             ),
             (
-                "ingress.private",
+                INGRESS_PRIVATE,
                 "[ingress.private] enabled",
                 self.ingress.private.enabled.map(Value::from),
             ),
@@ -269,7 +268,7 @@ impl DaemonConfig {
                 (self.ingress.private.hostname.as_ref()).map(|name| Value::from(name.as_str())),
             ),
             (
-                "telemetry.containers",
+                TELEMETRY_CONTAINERS,
                 "[telemetry] containers",
                 self.telemetry.containers.map(Value::from),
             ),
@@ -280,7 +279,7 @@ impl DaemonConfig {
                 .map_err(|error| ConfigError::Invalid(format!("[settings]: {error}")))?;
         }
         if all_off && !explicit_private && checked {
-            self.settings.set("ingress.private", false.into());
+            self.settings.set(INGRESS_PRIVATE, false.into());
         }
         Ok(())
     }
@@ -676,7 +675,7 @@ impl IngressConfig {
     /// differ.
     fn validate(&self, settings: &ConfiguredSettings) -> Result<(), ConfigError> {
         self.acme.validate()?;
-        self.check_dashboard(settings.enabled("ingress.private"))
+        self.check_dashboard(settings.enabled(INGRESS_PRIVATE))
     }
 
     /// Checks the dashboard hostname against the effective private traffic

@@ -29,6 +29,7 @@ pub use piqueld_core::api::{
 pub use piqueld_core::build_machine::{
     BuildMachinePart, BuildRepository, BuilderEndpoint, RemoteBuild, UnencryptedBuilder,
 };
+pub use piqueld_core::settings::{INGRESS_PUBLIC, UPDATES_CHANNEL};
 
 use crate::{
     Client, ClientError,

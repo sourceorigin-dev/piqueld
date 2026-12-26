@@ -5,7 +5,7 @@ use piqueld_core::access::Scope;
 use piqueld_core::api::{
     DependencyStatus, DnsStatus, HostConfiguration, IngressStatus, ReadinessStatus, SystemStatus,
 };
-use piqueld_core::settings::{APPS_HOSTNAME, SettingSpec};
+use piqueld_core::settings::{APPS_HOSTNAME, INGRESS_PRIVATE, SettingSpec};
 use std::time::Duration;
 
 /// Bounds the storage probe of a readiness check.
@@ -110,7 +110,7 @@ impl ApplicationService {
         if self.restart_requested() {
             return Err(ApplicationError::SetupRestarting);
         }
-        if SettingSpec::find(key).is_ok_and(|spec| spec.key == super::setup::PRIVATE)
+        if SettingSpec::find(key).is_ok_and(|spec| spec.key == INGRESS_PRIVATE)
             && value.as_ref().and_then(serde_json::Value::as_bool) != Some(true)
         {
             if self

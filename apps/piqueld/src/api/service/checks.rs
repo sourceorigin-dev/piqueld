@@ -14,6 +14,7 @@ use piqueld_core::api::{
 };
 use piqueld_core::build_machine::{BuildMachinePart, WhenUnavailable};
 use piqueld_core::github::{GithubDelivery, GithubStatus};
+use piqueld_core::settings::{INGRESS_PRIVATE, INGRESS_PUBLIC};
 use piqueld_core::tailnet::BackendState;
 use std::{os::unix::fs::MetadataExt, path::PathBuf, time::Duration};
 
@@ -460,7 +461,7 @@ impl ApplicationService {
         }
         if !ingress.enabled {
             let unset = self.store.setting_views().into_iter().all(|setting| {
-                ![super::setup::PUBLIC, super::setup::PRIVATE].contains(&setting.key.as_str())
+                ![INGRESS_PUBLIC, INGRESS_PRIVATE].contains(&setting.key.as_str())
                     || setting.source == SettingSource::Default
             });
             return if unset {
