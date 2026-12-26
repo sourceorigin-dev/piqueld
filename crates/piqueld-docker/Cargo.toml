@@ -35,7 +35,8 @@ piqueld-core.workspace = true
 piqueld-probe.workspace = true
 # The build registry, which image cleanup deletes from.
 reqwest = { workspace = true, features = ["json", "rustls"] }
-rustix.workspace = true
+# `poll`, to await a killed command's exit.
+rustix = { workspace = true, features = ["event"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -48,8 +49,6 @@ url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-# `poll`, to await an orphaned process's exit on its pidfd.
-rustix = { workspace = true, features = ["event"] }
 tokio = { workspace = true, features = ["test-util"] }
 
 # The build script builds the health probe it embeds with a nested Cargo.

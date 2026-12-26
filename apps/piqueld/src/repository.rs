@@ -2,7 +2,12 @@
 
 use piqueld_core::manifest::valid_repository_path;
 use piqueld_docker::{DockerError, command::OutputLog};
-use std::{collections::BTreeMap, io, path::PathBuf, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    io,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 use tokio::sync::Mutex;
 
 /// A verified hosting event that asks sync to check matching connections.
@@ -88,10 +93,35 @@ impl<R: Clone> Revisions<R> {
     }
 }
 
+/// A private temporary directory, removed with everything in it when
+/// dropped. A removal that fails is logged.
+pub(crate) struct Scratch(PathBuf);
+
+impl Scratch {
+    /// Creates a directory named `prefix` and a random suffix in `root`.
+    pub(crate) fn create(root: &Path, prefix: &str) -> io::Result<Self> {
+        let directory = tempfile::Builder::new().prefix(prefix).tempdir_in(root)?;
+        Ok(Self(directory.keep()))
+    }
+
+    /// Where the directory is.
+    pub(crate) fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        if let Err(error) = std::fs::remove_dir_all(&self.0) {
+            log_error!(WARN, error, directory = %self.0.display(), "removing a temporary directory failed");
+        }
+    }
+}
+
 /// A private working tree and the immutable revision it contains.
 pub(crate) struct Checkout<R> {
     /// Temporary directory removed when the checkout is dropped.
-    directory: tempfile::TempDir,
+    directory: Scratch,
     /// Disk reservation released after the directory is removed.
     _disk: crate::git::DiskReservation,
     /// Revision actually checked out.
@@ -132,11 +162,7 @@ impl TreeError {
 
 impl<R> Checkout<R> {
     /// Holds the directory and its disk reservation until the reader is done.
-    pub(crate) fn new(
-        directory: tempfile::TempDir,
-        disk: crate::git::DiskReservation,
-        revision: R,
-    ) -> Self {
+    pub(crate) fn new(directory: Scratch, disk: crate::git::DiskReservation, revision: R) -> Self {
         Self {
             directory,
             _disk: disk,

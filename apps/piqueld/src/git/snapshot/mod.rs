@@ -8,6 +8,7 @@
 //! repository then moves to `<commit>.git`, from which deployments read their
 //! manifest. Unused snapshots are removed (see [`Snapshots::prune`]).
 use super::{Checkout, Checkouts, GitError, TreeTooLarge};
+use crate::repository::Scratch;
 use axum::body::Bytes;
 use futures_util::{Stream, StreamExt};
 use piqueld_core::manifest::{GitRepository, valid_git_commit};
@@ -109,7 +110,7 @@ pub(crate) struct Received<'a> {
     /// The commit it was uploaded against; `None` for a complete bundle.
     pub(crate) base: Option<String>,
     /// Holds the bundle and the repository; removed when dropped.
-    staging: tempfile::TempDir,
+    staging: Scratch,
     /// Its permit to receive, held until it is kept or refused.
     _receiving: tokio::sync::SemaphorePermit<'a>,
 }
@@ -183,10 +184,8 @@ impl Snapshots {
         limit: u64,
         url: &str,
         checkouts: &Checkouts,
-    ) -> Result<(String, Option<String>, tempfile::TempDir), SnapshotError> {
-        let staging = tempfile::Builder::new()
-            .prefix("upload-")
-            .tempdir_in(self.root.join("staging"))
+    ) -> Result<(String, Option<String>, Scratch), SnapshotError> {
+        let staging = Scratch::create(&self.root.join("staging"), "upload-")
             .map_err(SnapshotError::internal)?;
         let bundle = staging.path().join("snapshot.bundle");
         Self::store(body, &bundle, limit).await?;

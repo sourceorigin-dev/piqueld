@@ -7,6 +7,7 @@ mod error;
 pub(crate) mod snapshot;
 pub(crate) mod ssh;
 
+use crate::repository::Scratch;
 pub(crate) use budget::DiskReservation;
 pub use error::{GitError, ModeError, SourcesError};
 use piqueld_core::api::BranchState;
@@ -514,10 +515,8 @@ impl Checkouts {
             return Err(GitError::InvalidRepository(ValidationErrors(errors)));
         }
         let _cloning = self.cloning.acquire().await?;
-        let directory = tempfile::Builder::new()
-            .prefix("checkout-")
-            .tempdir_in(&self.root)
-            .map_err(GitError::CreateDirectory)?;
+        let directory =
+            Scratch::create(&self.root, "checkout-").map_err(GitError::CreateDirectory)?;
         let root = directory.path().join("repository");
         let download = Box::pin(self.download(repository, &root, log));
         let share = self.max_bytes() / Self::CLONING as u64;
