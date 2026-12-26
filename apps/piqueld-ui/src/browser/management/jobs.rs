@@ -1,8 +1,8 @@
 //! One-shot jobs, which run in list order before each rollout. Each is a
 //! row, added and edited in a dialog; saving replaces the whole list.
 use super::super::confirm;
-use super::super::ui::{FormModal, add_button, empty, remove_button, row_detail};
-use super::{RowDialog, editor};
+use super::super::ui::{FormModal, add_button, empty, row_detail};
+use super::{FormList, RowDialog, editor};
 use crate::editor::ServiceForm;
 use crate::form;
 use leptos::prelude::*;
@@ -139,168 +139,26 @@ impl From<Job> for JobDraft {
     }
 }
 
-/// Command elements of the `job` in the dialog, one row each, plus a button
-/// adding one.
-fn command_rows(job: RwSignal<JobDraft>) -> AnyView {
+/// The `list` of pairs a job adds to its service's container: its `title`,
+/// its rows, their columns labelled `labels`, and a button labelled `add`
+/// appending the row `new`.
+fn additions(
+    title: &'static str,
+    labels: [&'static str; 2],
+    add: &'static str,
+    new: [&'static str; 2],
+    list: FormList<JobDraft, (String, String)>,
+) -> AnyView {
     view! {
-        <div class="form-list">
-            <For
-                each={move || (0..job.with(|j| j.command.len())).collect::<Vec<_>>()}
-                key={|element| *element}
-                children={move |element| {
-                    view! {
-                        <div class="form-row">
-                            <label class="field">
-                                <span>"Command element"</span>
-                                <input
-                                    type="text"
-                                    prop:value={move || {
-                                        job.with(|j| {
-                                            j.command.get(element).cloned().unwrap_or_default()
-                                        })
-                                    }}
-                                    on:input={move |event| {
-                                        job.update(|j| {
-                                            if let Some(value) = j.command.get_mut(element) {
-                                                *value = event_target_value(&event);
-                                            }
-                                        });
-                                    }}
-                                />
-                            </label>
-                            {remove_button(move || {
-                                job.update(|j| {
-                                    if element < j.command.len() {
-                                        j.command.remove(element);
-                                    }
-                                });
-                            })}
-                        </div>
-                    }
-                }}
-            />
-        </div>
         <div>
-            {add_button(
-                "Add command element",
-                move || job.update(|j| j.command.push(String::new())),
-            )}
+            <h4 class="hint mb-sm">
+                {title}
+            </h4>
+            {list.pairs(labels[0], labels[1])}
+            {add_button(add, move || list.push(new.map(String::from).into()))}
         </div>
     }
     .into_any()
-}
-
-/// A two-column list of rows a job adds to its service's container.
-#[derive(Clone, Copy)]
-struct PairRows {
-    /// The list's heading.
-    title: &'static str,
-    /// The column labels.
-    labels: [&'static str; 2],
-    /// The label of the button adding a row.
-    add: &'static str,
-    /// Values of a newly added row.
-    new: [&'static str; 2],
-    /// Reads the rows from a draft.
-    read: fn(&JobDraft) -> &Vec<(String, String)>,
-    /// Reads the rows from a draft for changing them.
-    write: fn(&mut JobDraft) -> &mut Vec<(String, String)>,
-}
-
-impl PairRows {
-    /// The environment variables a job adds.
-    const ENVIRONMENT: Self = Self {
-        title: "Environment",
-        labels: ["Key", "Value"],
-        add: "Add variable",
-        new: ["", ""],
-        read: |j| &j.environment,
-        write: |j| &mut j.environment,
-    };
-    /// The secret files a job mounts.
-    const SECRETS: Self = Self {
-        title: "Secrets",
-        labels: ["Secret name", "Container path"],
-        add: "Add secret file",
-        new: ["", "/run/secrets/"],
-        read: |j| &j.secrets,
-        write: |j| &mut j.secrets,
-    };
-
-    /// The `column` of `row`, as an input labelled `label` editing it.
-    fn input(
-        self,
-        job: RwSignal<JobDraft>,
-        row: usize,
-        label: &'static str,
-        column: fn(&mut (String, String)) -> &mut String,
-    ) -> AnyView {
-        view! {
-            <label class="field">
-                <span>{label}</span>
-                <input
-                    type="text"
-                    prop:value={move || {
-                        job.with(|j| {
-                            (self.read)(j)
-                                .get(row)
-                                .cloned()
-                                .map_or_default(|mut pair| std::mem::take(column(&mut pair)))
-                        })
-                    }}
-                    on:input={move |event| {
-                        job.update(|j| {
-                            if let Some(pair) = (self.write)(j).get_mut(row) {
-                                *column(pair) = event_target_value(&event);
-                            }
-                        });
-                    }}
-                />
-            </label>
-        }
-        .into_any()
-    }
-
-    /// The rows of the `job` in the dialog, one per pair, plus a button
-    /// adding one.
-    fn view(self, job: RwSignal<JobDraft>) -> AnyView {
-        view! {
-            <div>
-                <h4 class="hint mb-sm">
-                    {self.title}
-                </h4>
-                <div class="form-list">
-                    <For
-                        each={move || (0..job.with(|j| (self.read)(j).len())).collect::<Vec<_>>()}
-                        key={|row| *row}
-                        children={move |row| {
-                            view! {
-                                <div class="form-row">
-                                    {self.input(job, row, self.labels[0], |pair| &mut pair.0)}
-                                    {self.input(job, row, self.labels[1], |pair| &mut pair.1)}
-                                    {remove_button(move || {
-                                        job.update(|j| {
-                                            let pairs = (self.write)(j);
-                                            if row < pairs.len() {
-                                                pairs.remove(row);
-                                            }
-                                        });
-                                    })}
-                                </div>
-                            }
-                        }}
-                    />
-                </div>
-                {add_button(
-                    self.add,
-                    move || {
-                        job.update(|j| (self.write)(j).push(self.new.map(String::from).into()));
-                    },
-                )}
-            </div>
-        }
-        .into_any()
-    }
 }
 
 /// Jobs of the saved configuration, in the order they run: each a row saying
@@ -312,6 +170,7 @@ pub(super) fn JobSettings() -> impl IntoView {
     let context = editor();
     let dialog = RowDialog::<JobDraft>::new("jobs");
     let job = dialog.draft;
+    let command = FormList::new(job, |j| &j.command, |j| &mut j.command);
     let save = move |rows: Vec<JobDraft>| match rows.into_iter().map(JobDraft::job).collect() {
         Ok(jobs) => dialog.save(ApplicationEdit::Jobs(jobs)),
         Err(message) => context.set_error(Some(message)),
@@ -473,9 +332,24 @@ pub(super) fn JobSettings() -> impl IntoView {
                     <span>"Stop service first"</span>
                 </label>
                 <p class="hint">"Each command element is one row; no shell parsing is applied."</p>
-                {command_rows(job)}
-                {PairRows::ENVIRONMENT.view(job)}
-                {PairRows::SECRETS.view(job)}
+                {command.elements("Command element")}
+                <div>
+                    {add_button("Add command element", move || command.push(String::new()))}
+                </div>
+                {additions(
+                    "Environment",
+                    ["Key", "Value"],
+                    "Add variable",
+                    ["", ""],
+                    FormList::new(job, |j| &j.environment, |j| &mut j.environment),
+                )}
+                {additions(
+                    "Secrets",
+                    ["Secret name", "Container path"],
+                    "Add secret file",
+                    ["", "/run/secrets/"],
+                    FormList::new(job, |j| &j.secrets, |j| &mut j.secrets),
+                )}
             </FormModal>
         </section>
     }

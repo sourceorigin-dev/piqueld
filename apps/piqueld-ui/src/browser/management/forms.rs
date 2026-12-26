@@ -1,7 +1,9 @@
 //! Form state shared by the editor's settings: a group's unsaved draft, the
 //! dialog editing one row of a list, and a list's rows edited in place.
 use super::editor;
-use crate::browser::ui::{Icon, limited_add_button, row_actions, text_field};
+use crate::browser::ui::{
+    Icon, limited_add_button, remove_button, row_actions, text_field, text_input,
+};
 use leptos::prelude::*;
 use piqueld_client::{ApplicationManifest, access::AppPermission, edit::ApplicationEdit};
 
@@ -288,39 +290,155 @@ impl<T: Send + Sync + 'static> RowDialog<T> {
 
 /// Rows of a list form, edited in place by index. A row removed meanwhile
 /// reads as empty and ignores edits.
-pub(super) trait Rows<T> {
-    /// Reads one field of row `index`.
-    fn field<R: Default>(self, index: usize, read: impl Fn(&T) -> R) -> R;
-    /// Updates row `index`.
-    fn edit(self, index: usize, write: impl FnOnce(&mut T));
-    /// Removes row `index`.
-    fn remove(self, index: usize);
-    /// Indices of every row, to key a `For` on.
-    fn indices(self) -> Vec<usize>;
-}
+pub(super) trait Rows<T>: Copy {
+    /// Reads every row.
+    fn with_rows<R>(self, read: impl FnOnce(&Vec<T>) -> R) -> R;
+    /// Changes the rows.
+    fn update_rows(self, write: impl FnOnce(&mut Vec<T>));
 
-impl<T: Send + Sync + 'static> Rows<T> for RwSignal<Vec<T>> {
+    /// Reads one field of row `index`.
     fn field<R: Default>(self, index: usize, read: impl Fn(&T) -> R) -> R {
-        self.with(|rows| rows.get(index).map_or_default(read))
+        self.with_rows(|rows| rows.get(index).map_or_default(read))
     }
 
+    /// Updates row `index`.
     fn edit(self, index: usize, write: impl FnOnce(&mut T)) {
-        self.update(|rows| {
+        self.update_rows(|rows| {
             if let Some(row) = rows.get_mut(index) {
                 write(row);
             }
         });
     }
 
+    /// Removes row `index`.
     fn remove(self, index: usize) {
-        self.update(|rows| {
+        self.update_rows(|rows| {
             if index < rows.len() {
                 rows.remove(index);
             }
         });
     }
 
+    /// Indices of every row, to key a `For` on.
     fn indices(self) -> Vec<usize> {
-        (0..self.with(Vec::len)).collect()
+        (0..self.with_rows(Vec::len)).collect()
+    }
+}
+
+impl<T: Send + Sync + 'static> Rows<T> for RwSignal<Vec<T>> {
+    fn with_rows<R>(self, read: impl FnOnce(&Vec<T>) -> R) -> R {
+        self.with(read)
+    }
+
+    fn update_rows(self, write: impl FnOnce(&mut Vec<T>)) {
+        self.update(write);
+    }
+}
+
+/// One of the lists the form `F` holds, as `Rows` to edit.
+pub(super) struct FormList<F: Send + Sync + 'static, T: 'static> {
+    /// The form holding the list.
+    form: RwSignal<F>,
+    /// Selects the list, to read it.
+    read: fn(&F) -> &Vec<T>,
+    /// Selects the list, to change it.
+    write: fn(&mut F) -> &mut Vec<T>,
+}
+
+impl<F: Send + Sync + 'static, T: 'static> Clone for FormList<F, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<F: Send + Sync + 'static, T: 'static> Copy for FormList<F, T> {}
+
+impl<F: Send + Sync + 'static, T: 'static> Rows<T> for FormList<F, T> {
+    fn with_rows<R>(self, read: impl FnOnce(&Vec<T>) -> R) -> R {
+        self.form.with(|form| read((self.read)(form)))
+    }
+
+    fn update_rows(self, write: impl FnOnce(&mut Vec<T>)) {
+        self.form.update(|form| write((self.write)(form)));
+    }
+}
+
+impl<F: Send + Sync + 'static, T: 'static> FormList<F, T> {
+    /// The list of `form` that `read` and `write` select.
+    pub(super) fn new(
+        form: RwSignal<F>,
+        read: fn(&F) -> &Vec<T>,
+        write: fn(&mut F) -> &mut Vec<T>,
+    ) -> Self {
+        Self { form, read, write }
+    }
+
+    /// Appends `row`.
+    pub(super) fn push(self, row: T) {
+        self.update_rows(|rows| rows.push(row));
+    }
+
+    /// The list, drawing the row at each index with `row`.
+    pub(super) fn view(self, row: impl Fn(usize) -> AnyView + Clone + Send + 'static) -> AnyView {
+        view! {
+            <div class="form-list">
+                <For each={move || self.indices()} key={|index| *index} children={row} />
+            </div>
+        }
+        .into_any()
+    }
+
+    /// Text input labelled `label`, bound to the part of row `index` that
+    /// `read` and `write` select.
+    pub(super) fn input(
+        self,
+        index: usize,
+        label: &'static str,
+        read: fn(&T) -> String,
+        write: fn(&mut T, String),
+    ) -> AnyView {
+        text_input(
+            label,
+            self.form,
+            move |form| (self.read)(form).get(index).map_or_default(read),
+            move |form, value| {
+                if let Some(row) = (self.write)(form).get_mut(index) {
+                    write(row, value);
+                }
+            },
+        )
+    }
+}
+
+impl<F: Send + Sync + 'static> FormList<F, String> {
+    /// The list with one input per row, labelled `label`, and a button
+    /// removing the row.
+    pub(super) fn elements(self, label: &'static str) -> AnyView {
+        self.view(move |index| {
+            view! {
+                <div class="form-row">
+                    {self.input(index, label, String::clone, |element, value| *element = value)}
+                    {remove_button(move || self.remove(index))}
+                </div>
+            }
+            .into_any()
+        })
+    }
+}
+
+impl<F: Send + Sync + 'static> FormList<F, (String, String)> {
+    /// The list with two inputs per row, labelled `first` and `second`, and
+    /// a button removing the row.
+    pub(super) fn pairs(self, first: &'static str, second: &'static str) -> AnyView {
+        self.view(move |index| {
+            view! {
+                <div class="form-row">
+                    {self.input(index, first, |pair| pair.0.clone(), |pair, value| pair.0 = value)}
+                    {self.input(index, second, |pair| pair.1.clone(), |pair, value| pair.1 = value)}
+                    {remove_button(move || self.remove(index))}
+                </div>
+            }
+            .into_any()
+        })
     }
 }
