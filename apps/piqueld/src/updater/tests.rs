@@ -73,3 +73,32 @@ fn versions_that_leave_the_builds_directory_are_refused() {
         "0.4.0-nightly.20261125"
     );
 }
+
+/// An updater of `layout`, whose daemon's directories are in `root`.
+fn updater(layout: Layout, root: &Path) -> Updater {
+    let mut config = DaemonConfig::default();
+    config.server.data_dir = root.join("data");
+    config.server.runtime_dir = root.join("run");
+    Updater {
+        layout,
+        config_path: root.join("piqueld.toml"),
+        config,
+        http: reqwest::Client::new(),
+    }
+}
+
+#[tokio::test]
+async fn a_status_that_cannot_be_written_does_not_stop_a_rollback() {
+    let temp = tempfile::tempdir().expect("a temporary directory");
+    let updater = updater(layout(temp.path()), temp.path());
+
+    let error = updater
+        .run(UpdateAction::Rollback, None, None)
+        .await
+        .expect_err("there is no previous build");
+
+    assert_eq!(
+        error.to_string(),
+        "there is no previous build to roll back to"
+    );
+}
