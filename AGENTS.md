@@ -69,8 +69,8 @@ recognise a case the list doesn't name.
 - **Staging and production piqueld, tailnet node approvals, and credentials**
   (tokens, auth keys, passkeys, `~/.config/piqueld`) are the owner's. Agents
   must not operate the owner's live piqueld instances without explicit
-  permission: test on a disposable one, such as `just dev`'s. Don't deploy to
-  them, approve nodes, or create, read or move credentials unless asked.
+  permission. Don't deploy to them, approve nodes, or create, read or move
+  credentials unless asked. Test on a disposable instance with `just dev`.
 - **Stop only a process you started**, by the PID you captured, or the one
   listening on your own instance's port. Never kill by name or pattern
   (`pkill -f`, `killall`): your own agent process has this worktree's path in
