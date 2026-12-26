@@ -12,7 +12,7 @@ piqueld-docker = 7
 piqueld-generated = 0
 piqueld-probe = 2
 piqueld-store = 4
-piqueld-ui = 20
+piqueld-ui = 19
 xtask = 3
 
 [wall-clock]

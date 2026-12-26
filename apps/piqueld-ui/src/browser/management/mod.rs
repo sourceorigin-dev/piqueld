@@ -109,6 +109,120 @@ struct EditorContext {
 }
 
 impl EditorContext {
+    /// Provides the editor of `initial`, the application as saved, to the
+    /// calling component's children, and returns it. `page` is the one they
+    /// show. Panics when called outside a dashboard route.
+    fn provide(initial: ApplicationView, page: Page) -> Self {
+        let query = leptos_router::hooks::use_query_map();
+        let saved = RwSignal::new(initial);
+        let shown = match &page {
+            Page::Environment(environment)
+            | Page::Preview(environment)
+            | Page::Deployment { environment, .. } => Some(environment.clone()),
+            Page::Application | Page::Service(_) => None,
+        };
+        let context = Self {
+            dashboard: StoredValue::new(dashboard_context()),
+            grants: access::grants(),
+            saved,
+            environment: Memo::new(move |_| {
+                shown.clone().or_else(|| {
+                    saved.with(|saved| {
+                        saved
+                            .sole_environment()
+                            .ok()
+                            .map(|environment| environment.id.to_string())
+                    })
+                })
+            }),
+            dirty: RwSignal::new(BTreeSet::new()),
+            busy: RwSignal::new(false),
+            uncertain: RwSignal::new(false),
+            confirmation: expect_context(),
+            error: RwSignal::new(None),
+            diagnostic_id: RwSignal::new(None),
+            notice: RwSignal::new(String::new()),
+            tabs: TabSet::new(
+                page.tabs_label(),
+                RwSignal::new(query.with_untracked(|query| page.initial_tab(|key| query.get(key)))),
+            ),
+            creating_environment: RwSignal::new(false),
+            page: StoredValue::new(page),
+        };
+        provide_context(context);
+        context
+    }
+
+    /// Keeps the saved view's environments and pending deletion as the
+    /// dashboard last listed them. When the listing has a manifest fetched
+    /// after the saved view's, reads the application again, unless edits are
+    /// under way.
+    fn follow_listing(self) {
+        let signals = self.signals();
+        Effect::new(move |_| {
+            let Some(application) = signals.applications.with(|rows| {
+                rows.iter()
+                    .find(|row| row.application.id.as_str() == self.id())
+                    .map(|row| row.application.clone())
+            }) else {
+                return;
+            };
+            let environments = application
+                .environments
+                .iter()
+                .map(|listed| listed.environment.clone())
+                .collect::<Vec<_>>();
+            if self.saved.with_untracked(|saved| {
+                application.generation >= saved.generation
+                    && (saved.environments != environments
+                        || saved.delete_intent != application.delete_intent)
+            }) {
+                self.saved.update(|saved| {
+                    saved.environments = environments;
+                    saved.delete_intent = application.delete_intent;
+                });
+            }
+            if self.fetched_since(application.generation, application.updated_at_ms)
+                && !self.editing()
+            {
+                let id = application.id.to_string();
+                spawn_local(async move {
+                    if let Ok(view) = Client::browser().application(&id).await
+                        && self.mounted()
+                        && self.fetched_since(view.generation, view.updated_at_ms)
+                        && !self.editing()
+                    {
+                        self.saved.set(view);
+                    }
+                });
+            }
+        });
+    }
+
+    /// Keeps the saved view's previews and last sync check as the
+    /// environment detail last showed them.
+    fn follow_detail(self) {
+        let signals = self.signals();
+        Effect::new(move |_| {
+            signals.detail.with(|detail| {
+                let Some(application) = detail.as_ref().map(|detail| &detail.application) else {
+                    return;
+                };
+                if application.application.id().as_str() == self.id()
+                    && self.saved.with_untracked(|saved| {
+                        saved.previews != application.previews
+                            || saved.sync_check != application.sync_check
+                    })
+                {
+                    self.saved.update(|saved| {
+                        saved.previews.clone_from(&application.previews);
+                        saved.sync_check.clone_from(&application.sync_check);
+                    });
+                }
+            });
+        });
+    }
+
     /// The dashboard's shared signals.
     fn signals(self) -> DashboardSignals {
         self.dashboard.with_value(|dashboard| dashboard.signals)
@@ -823,12 +937,8 @@ impl EditorContext {
 const NOTICE_SHOWN: std::time::Duration = std::time::Duration::from_secs(8);
 
 /// Returns the enclosing `EditorContext`.
-#[expect(
-    clippy::expect_used,
-    reason = "`ApplicationEditor` provides the context before rendering its children."
-)]
 fn editor() -> EditorContext {
-    use_context().expect("ApplicationEditor provides EditorContext before rendering its children")
+    expect_context()
 }
 
 /// A client tagged with a fresh random request ID, used for mutations so a
@@ -1036,101 +1146,10 @@ fn ApplicationEditor(
     /// Which page of it to show.
     page: Page,
 ) -> impl IntoView {
-    let query = leptos_router::hooks::use_query_map();
-    let dashboard = dashboard_context();
-    let signals = dashboard.signals;
-    let saved = RwSignal::new(initial);
-    let shown = match &page {
-        Page::Environment(environment)
-        | Page::Preview(environment)
-        | Page::Deployment { environment, .. } => Some(environment.clone()),
-        Page::Application | Page::Service(_) => None,
-    };
-    let context = EditorContext {
-        dashboard: StoredValue::new(dashboard),
-        grants: access::grants(),
-        saved,
-        environment: Memo::new(move |_| {
-            shown.clone().or_else(|| {
-                saved.with(|saved| {
-                    saved
-                        .sole_environment()
-                        .ok()
-                        .map(|environment| environment.id.to_string())
-                })
-            })
-        }),
-        dirty: RwSignal::new(BTreeSet::new()),
-        busy: RwSignal::new(false),
-        uncertain: RwSignal::new(false),
-        confirmation: expect_context(),
-        error: RwSignal::new(None),
-        diagnostic_id: RwSignal::new(None),
-        notice: RwSignal::new(String::new()),
-        tabs: TabSet::new(
-            page.tabs_label(),
-            RwSignal::new(query.with_untracked(|query| page.initial_tab(|key| query.get(key)))),
-        ),
-        creating_environment: RwSignal::new(false),
-        page: StoredValue::new(page.clone()),
-    };
-    provide_context(context);
+    let context = EditorContext::provide(initial, page.clone());
     remember_tab(context.tabs.selected);
-    Effect::new(move |_| {
-        if let Some(application) = signals.applications.with(|rows| {
-            rows.iter()
-                .find(|row| row.application.id.as_str() == context.id())
-                .map(|row| row.application.clone())
-        }) {
-            let environments = application
-                .environments
-                .iter()
-                .map(|listed| listed.environment.clone())
-                .collect::<Vec<_>>();
-            if context.saved.with_untracked(|saved| {
-                application.generation >= saved.generation
-                    && (saved.environments != environments
-                        || saved.delete_intent != application.delete_intent)
-            }) {
-                context.saved.update(|saved| {
-                    saved.environments = environments;
-                    saved.delete_intent = application.delete_intent;
-                });
-            }
-            if context.fetched_since(application.generation, application.updated_at_ms)
-                && !context.editing()
-            {
-                let id = application.id.to_string();
-                spawn_local(async move {
-                    if let Ok(view) = Client::browser().application(&id).await
-                        && context.mounted()
-                        && context.fetched_since(view.generation, view.updated_at_ms)
-                        && !context.editing()
-                    {
-                        context.saved.set(view);
-                    }
-                });
-            }
-        }
-    });
-    Effect::new(move |_| {
-        signals.detail.with(|detail| {
-            let Some(application) = detail.as_ref().map(|detail| &detail.application) else {
-                return;
-            };
-            if application.application.id().as_str() == context.id()
-                && context.saved.with_untracked(|saved| {
-                    saved.previews != application.previews
-                        || saved.sync_check != application.sync_check
-                })
-            {
-                context.saved.update(|saved| {
-                    saved.previews.clone_from(&application.previews);
-                    saved.sync_check.clone_from(&application.sync_check);
-                });
-            }
-        });
-    });
+    context.follow_listing();
+    context.follow_detail();
     guard_navigation(context.dirty);
     match page {
         Page::Service(name) => view! { <services::ServiceEditor name={name} /> }.into_any(),
