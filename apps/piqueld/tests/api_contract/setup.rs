@@ -38,17 +38,7 @@ async fn onboarding_fixture(
         .with_configuration(&DaemonConfig::validated_default().expect("default config"))
         .with_address_sources(sources)
         .with_tailnet(tailnet);
-    let (router, secret, link_path) = setup_router(temp, &store, &state).await;
-    (router, state, secret, link_path)
-}
-
-/// Starts setup on an uninitialized service and reads the link it issued.
-async fn setup_router(
-    temp: &TempDir,
-    store: &Store,
-    state: &ApiState,
-) -> (axum::Router, String, PathBuf) {
-    let auth = Auth::new(store, SETUP_ORIGIN).expect("auth builds");
+    let auth = Auth::new(&store, SETUP_ORIGIN).expect("auth builds");
     let link_path = temp.path().join("setup-link");
     auth.prepare_setup(&link_path)
         .await
@@ -63,7 +53,7 @@ async fn setup_router(
     let router = state
         .clone()
         .web_router(UiAssets::Embedded(TEST_BUNDLE), auth);
-    (router, secret, link_path)
+    (router, state, secret, link_path)
 }
 
 /// Extracts the `name=value` cookie pair from `Set-Cookie` headers starting
@@ -145,10 +135,12 @@ async fn start_setup_cookie(router: &axum::Router, secret: &str) -> (Received, S
 #[tokio::test]
 async fn setup_session_is_scoped_csrf_protected_and_ends_after_first_account() {
     let temp = tempfile::tempdir().expect("tempdir");
-    let programs = tailnet::programs(temp.path(), &TailscaleProgram::ALL);
-    let (control, _supervisor) = TailnetControl::connectable(programs);
-    let (router, _state, secret, _link_path) =
-        onboarding_fixture(&temp, control, AddressSources::default()).await;
+    let (router, _state, secret, _) = onboarding_fixture(
+        &temp,
+        TailnetControl::pinned(tokio::sync::watch::channel(TailnetStatus::default()).1),
+        AddressSources::default(),
+    )
+    .await;
 
     assert_eq!(
         get_setup(&router, None).await.status,
@@ -199,16 +191,6 @@ async fn setup_session_is_scoped_csrf_protected_and_ends_after_first_account() {
         assert_eq!(refused.status, StatusCode::UNAUTHORIZED, "{path}");
     }
 
-    let csrf = send_json(
-        &router,
-        Method::PUT,
-        "/api/v1/setup/tailnet",
-        Some(&cookie),
-        None,
-        json!({ "hostname": "piqueld" }),
-    )
-    .await;
-    csrf.assert_error(StatusCode::FORBIDDEN, "origin_mismatch");
     let refresh = async |cookie, origin| {
         let path = "/api/v1/setup/dns/refresh";
         send_json(&router, Method::POST, path, cookie, origin, json!(null)).await
@@ -219,18 +201,6 @@ async fn setup_session_is_scoped_csrf_protected_and_ends_after_first_account() {
     let refreshed = refresh(Some(&cookie), origin).await;
     assert_eq!(refreshed.status, StatusCode::OK, "{}", refreshed.text());
     assert_eq!(refreshed.json()["data"]["dns_checks"], json!([]));
-
-    let connected = send_json(
-        &router,
-        Method::PUT,
-        "/api/v1/setup/tailnet",
-        Some(&cookie),
-        Some(SETUP_ORIGIN),
-        json!({ "hostname": "piqueld" }),
-    )
-    .await;
-    assert_eq!(connected.status, StatusCode::OK, "{}", connected.text());
-    assert_eq!(connected.json()["data"]["enabled"], true);
 
     let ceremony = send_json(
         &router,
@@ -268,107 +238,8 @@ async fn setup_session_is_scoped_csrf_protected_and_ends_after_first_account() {
     .assert_error(StatusCode::CONFLICT, "setup_completed");
 }
 
-/// Applies a single route choice from a setup session.
-async fn change_routes(router: &axum::Router, cookie: &str, change: serde_json::Value) -> Received {
-    send_json(
-        router,
-        Method::PUT,
-        "/api/v1/setup/routes",
-        Some(cookie),
-        Some(SETUP_ORIGIN),
-        change,
-    )
-    .await
-}
-
-/// Neither an unconfigured tunnel nor private traffic turns public
-/// traffic on, which alone opens host ports.
-#[tokio::test]
-async fn setup_only_opens_ports_when_explicitly_requested() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let (_tx, rx) = tokio::sync::watch::channel(TailnetStatus::default());
-    let (router, _, secret, _) =
-        onboarding_fixture(&temp, TailnetControl::pinned(rx), AddressSources::default()).await;
-    let (_, cookie) = start_setup_cookie(&router, &secret).await;
-    change_routes(&router, &cookie, json!({"kind":"tunnel"}))
-        .await
-        .assert_error(StatusCode::CONFLICT, "setup_address_not_ready");
-    let private = change_routes(&router, &cookie, json!({"kind":"private","enabled":true})).await;
-    assert_eq!(private.status, StatusCode::OK, "{}", private.text());
-    let data = &private.json()["data"];
-    assert_eq!(
-        (
-            &data["public"]["enabled"],
-            &data["mode"],
-            &data["private"]["enabled"]
-        ),
-        (&json!(false), &json!("off"), &json!(true))
-    );
-}
-
-#[tokio::test]
-async fn setup_can_replace_lost_tunnel_credentials_without_stopping_the_gateway() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let (_tx, rx) = tokio::sync::watch::channel(TailnetStatus::default());
-    let (router, state, secret, _) =
-        onboarding_fixture(&temp, TailnetControl::pinned(rx), AddressSources::default()).await;
-    let (_, cookie) = start_setup_cookie(&router, &secret).await;
-    let change = |body| {
-        send_json(
-            &router,
-            Method::POST,
-            "/api/v1/setup/tunnel",
-            Some(&cookie),
-            Some(SETUP_ORIGIN),
-            body,
-        )
-    };
-    let id = "49351d5a-055d-4c8f-bcb0-fc619a822341";
-    let key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-    let credentials = json!({"AccountTag":"a".repeat(32),"TunnelID":id,"TunnelSecret":key});
-    let invalid = change(json!({"kind":"import","credentials":key})).await;
-    assert!(!invalid.text().contains(key));
-    invalid.assert_error(StatusCode::UNPROCESSABLE_ENTITY, "tunnel_change_failed");
-    let import = json!({"kind":"import","credentials":credentials.to_string()});
-    let imported = change(import.clone()).await;
-    assert_eq!(imported.status, StatusCode::OK, "{}", imported.text());
-    assert!(!imported.text().contains(key));
-    assert_eq!(imported.json()["data"]["public"]["enabled"], true);
-    assert_eq!(imported.json()["data"]["mode"], "tunnel");
-    assert_eq!(imported.json()["data"]["tunnel"]["selected"], true);
-    change(json!({"kind":"forget","id":id}))
-        .await
-        .assert_error(StatusCode::CONFLICT, "setting_unavailable");
-    change(import.clone())
-        .await
-        .assert_error(StatusCode::CONFLICT, "setting_unavailable");
-    std::fs::write(temp.path().join("secrets.key"), [42; 32]).expect("lose key");
-    state.recover_secret_key(Daemon).await.expect("recover");
-    assert_eq!(
-        get_setup(&router, Some(&cookie)).await.json()["data"]["routes"]["mode"],
-        "tunnel",
-        "lost credentials never fall back to the host's ports"
-    );
-    let restored = change(import).await;
-    assert_eq!(restored.status, StatusCode::OK, "{}", restored.text());
-    assert_eq!(restored.json()["data"]["public"]["enabled"], true);
-    assert_eq!(restored.json()["data"]["tunnel"]["selected"], true);
-    assert_eq!(restored.json()["data"]["tunnel"]["source"], "stored");
-    change_routes(&router, &cookie, json!({"kind":"off"})).await;
-    change_routes(&router, &cookie, json!({"kind":"ports"}))
-        .await
-        .assert_error(StatusCode::CONFLICT, "setup_address_not_ready");
-    change(json!({"kind":"delete","id":id}))
-        .await
-        .assert_error(StatusCode::CONFLICT, "setting_unavailable");
-    let removed = change(json!({"kind":"forget","id":id})).await;
-    assert_eq!(removed.status, StatusCode::OK, "{}", removed.text());
-    assert!(removed.json()["data"]["tunnel"].is_null());
-    assert_eq!(removed.json()["data"]["public"]["enabled"], false);
-}
-
-/// A private dashboard needs private traffic, under either of its keys,
-/// during setup and after registration, but not public traffic.
+/// A private dashboard needs private traffic, under either of its keys, but
+/// not public traffic.
 #[tokio::test]
 async fn private_traffic_cannot_stop_while_it_serves_the_dashboard() {
     let temp = tempfile::tempdir().expect("tempdir");
@@ -381,23 +252,16 @@ async fn private_traffic_cannot_stop_while_it_serves_the_dashboard() {
         .await
         .with_public_url(SETUP_ORIGIN)
         .with_configuration(&config);
-    let (router, secret, _) = setup_router(&temp, &store, &state).await;
-    let (_, cookie) = start_setup_cookie(&router, &secret).await;
-    for change in [
-        json!({"kind":"ports"}),
-        json!({"kind":"private","enabled":true}),
-        json!({"kind":"off"}),
-    ] {
-        let response = change_routes(&router, &cookie, change).await;
-        assert_eq!(response.status, StatusCode::OK, "{}", response.text());
-    }
-    change_routes(&router, &cookie, json!({"kind":"private","enabled":false}))
-        .await
-        .assert_error(StatusCode::CONFLICT, "setting_unavailable");
-
     seed_account(&database(&temp), "contract-admin", &[("admin", None)]).await;
     let server = Server::tcp(state.router(FakeAuth)).await;
     let client = server.client();
+    for (key, on) in [
+        ("ingress.public", true),
+        ("ingress.private", true),
+        ("ingress.public", false),
+    ] {
+        (client.put_setting(key, on.into()).await).expect("the switch changes");
+    }
     for key in ["ingress.private", "ingress.private_enabled"] {
         for change in [
             client.put_setting(key, false.into()).await,

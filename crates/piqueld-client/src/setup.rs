@@ -1,44 +1,21 @@
 //! First-run onboarding endpoints: exchanging the setup link for a setup
-//! session, configuring Tailscale and DNS providers, and choosing the
-//! dashboard's and the MCP endpoint's addresses before creating the first
-//! account. Also which items each account hides from the dashboard's setup
-//! checklist.
+//! session, storing DNS providers, and taking the steps to the dashboard's
+//! address before creating the first account. Also which items each account
+//! hides from the dashboard's setup checklist.
 pub use piqueld_core::api::{
     CloudflareAccount, HiddenSetupItems, PublicTraffic, SetupAdvance, SetupGoal, SetupItem,
-    SetupMove, SetupPlan, SetupPlanRequest, SetupRouteChange, SetupRoutes, SetupSessionRequest,
-    SetupStatus, SetupStep, SetupStepId, TunnelAccounts, TunnelChange, TunnelOwner, TunnelSource,
-    TunnelState, TunnelStatus,
+    SetupMove, SetupPlan, SetupPlanRequest, SetupRoutes, SetupSessionRequest, SetupStatus,
+    SetupStep, SetupStepId, TunnelAccounts, TunnelChange, TunnelOwner, TunnelSource, TunnelState,
+    TunnelStatus,
 };
 
 use crate::{
     Client, ClientError,
     client::{EnvelopedCall, GeneratedCall},
-    system::{DnsProviderAccount, DnsProviderRequest, TailnetNodeRequest, TailnetStatus},
+    system::{DnsProviderAccount, DnsProviderRequest},
 };
 
 impl Client {
-    /// Lists the accounts owning zones visible to this Cloudflare provider.
-    ///
-    /// # Errors
-    /// Returns transport, authorization, decoding or API errors.
-    pub async fn setup_tunnel_accounts(
-        &self,
-        provider: &str,
-    ) -> Result<TunnelAccounts, ClientError> {
-        self.generated.setup_tunnel_accounts(provider).data().await
-    }
-
-    /// Changes the public transport and returns the resulting gateway state.
-    ///
-    /// # Errors
-    /// Returns transport, authorization, decoding or API errors.
-    pub async fn setup_change_tunnel(
-        &self,
-        change: &TunnelChange,
-    ) -> Result<TunnelState, ClientError> {
-        self.generated.setup_change_tunnel(change).data().await
-    }
-
     /// Exchanges the `piquelctl setup` secret for a short-lived setup session
     /// cookie and returns the current onboarding status.
     ///
@@ -59,27 +36,6 @@ impl Client {
     /// handling fails.
     pub async fn setup_status(&self) -> Result<SetupStatus, ClientError> {
         self.generated.setup_status().data().await
-    }
-
-    /// Connects or renames piqueld's tailnet node during onboarding.
-    ///
-    /// # Errors
-    /// Returns [`ClientError`] when transport, authorization, or API response
-    /// handling fails.
-    pub async fn setup_connect_tailnet(
-        &self,
-        request: &TailnetNodeRequest,
-    ) -> Result<TailnetStatus, ClientError> {
-        self.generated.setup_connect_tailnet(request).data().await
-    }
-
-    /// Disconnects piqueld's tailnet node during onboarding.
-    ///
-    /// # Errors
-    /// Returns [`ClientError`] when transport, authorization, or API response
-    /// handling fails.
-    pub async fn setup_disconnect_tailnet(&self) -> Result<TailnetStatus, ClientError> {
-        self.generated.setup_disconnect_tailnet().data().await
     }
 
     /// Creates or changes a stored DNS provider account during onboarding.
@@ -119,17 +75,6 @@ impl Client {
     /// handling fails.
     pub async fn setup_refresh_dns(&self) -> Result<SetupStatus, ClientError> {
         self.generated.setup_refresh_dns().data().await
-    }
-
-    /// Changes the gateway or apps node during onboarding.
-    ///
-    /// # Errors
-    /// Returns transport, authorization, configuration or API errors.
-    pub async fn setup_set_routes(
-        &self,
-        change: &SetupRouteChange,
-    ) -> Result<SetupRoutes, ClientError> {
-        self.generated.setup_set_routes(change).data().await
     }
 
     /// The setup checklist items `account`, the signed-in account's ID, hides.
