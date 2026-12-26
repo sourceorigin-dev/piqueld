@@ -67,6 +67,8 @@ pub struct Layout {
     /// The managed mode module's package's `piqueld`, for
     /// [`InstalledBuild::Package`].
     package: Option<PathBuf>,
+    /// The `systemctl` that controls the service and its units.
+    systemctl: PathBuf,
 }
 
 /// The build the managed mode's launcher runs, from [`Layout::launched`].
@@ -100,6 +102,7 @@ impl Layout {
                 units: PathBuf::from("/etc/systemd/system"),
             }),
             package: None,
+            systemctl: PathBuf::from("systemctl"),
         }
     }
 
@@ -112,6 +115,7 @@ impl Layout {
             builds,
             host: None,
             package,
+            systemctl: PathBuf::from("systemctl"),
         }
     }
 
@@ -344,6 +348,12 @@ impl Layout {
         Ok(lock)
     }
 
+    /// Runs the layout's `systemctl` with `args`, failing with its output
+    /// unless it succeeds.
+    fn systemctl(&self, args: &[&str]) -> Result<()> {
+        run(Command::new(&self.systemctl).args(args))
+    }
+
     /// Installs the build `version`'s units that differ, reloads systemd if
     /// one did, and enables the updater's path unit when the build has it;
     /// the managed mode's module defines its own. A build too old to have it
@@ -368,17 +378,17 @@ impl Layout {
         }
         let updates = self.build(version).join("piqueld-update.path").exists();
         if !updates && host.units.join("piqueld-update.path").exists() {
-            systemctl(&["disable", "--now", "piqueld-update.path"])?;
+            self.systemctl(&["disable", "--now", "piqueld-update.path"])?;
             for name in ["piqueld-update.path", "piqueld-update.service"] {
                 remove(&host.units.join(name))?;
             }
             changed = true;
         }
         if changed {
-            systemctl(&["daemon-reload"])?;
+            self.systemctl(&["daemon-reload"])?;
         }
         if updates {
-            systemctl(&["enable", "--now", "piqueld-update.path"])?;
+            self.systemctl(&["enable", "--now", "piqueld-update.path"])?;
         }
         Ok(())
     }
@@ -972,23 +982,26 @@ impl Updater {
         self.set_phase(run, UpdateRunPhase::Restoring);
         tracing::info!("Restoring {backup} for {}", target.describe());
         if let Err(error) = self.restore_compatible(&current, Some(Path::new(backup))) {
-            let again = if systemctl(&["start", SERVICE]).is_ok() && self.answers().await {
-                format!(
-                    "{} runs again",
-                    InstalledBuild::from(current.as_str()).describe()
-                )
-            } else {
-                "piqueld didn't start again; see: journalctl -u piqueld".to_owned()
-            };
+            let again =
+                if self.layout.systemctl(&["start", SERVICE]).is_ok() && self.answers().await {
+                    format!(
+                        "{} runs again",
+                        InstalledBuild::from(current.as_str()).describe()
+                    )
+                } else {
+                    "piqueld didn't start again; see: journalctl -u piqueld".to_owned()
+                };
             return Err(error.context(format!("couldn't restore {backup}; {again}")));
         }
         self.set_phase(run, UpdateRunPhase::Restarting);
         let (healthy, back) = if build == current {
-            let healthy = systemctl(&["restart", SERVICE]).is_ok() && self.answers().await;
+            let healthy =
+                self.layout.systemctl(&["restart", SERVICE]).is_ok() && self.answers().await;
             (healthy, String::new())
         } else if target == InstalledBuild::Package {
             remove(&self.layout.builds.join("current"))?;
-            let healthy = systemctl(&["restart", SERVICE]).is_ok() && self.answers().await;
+            let healthy =
+                self.layout.systemctl(&["restart", SERVICE]).is_ok() && self.answers().await;
             let back = format!(", and sudo piqueld update --version {current} returns to it");
             (healthy, back)
         } else {
@@ -999,7 +1012,8 @@ impl Updater {
                     format!(", and sudo piqueld update rollback returns to piqueld {current}");
                 (healthy, back)
             } else {
-                let again = systemctl(&["start", SERVICE]).is_ok() && self.answers().await;
+                let again =
+                    self.layout.systemctl(&["start", SERVICE]).is_ok() && self.answers().await;
                 let again = if again {
                     "runs again on it"
                 } else {
@@ -1052,7 +1066,7 @@ impl Updater {
         let current = self.layout.builds.join("current");
         remove(&current)?;
         let started_ms = piqueld_store::now_ms();
-        let healthy = systemctl(&["restart", SERVICE]).is_ok() && self.answers().await;
+        let healthy = self.layout.systemctl(&["restart", SERVICE]).is_ok() && self.answers().await;
         if !healthy {
             ensure!(
                 failed_since_ms.is_none(),
@@ -1169,7 +1183,7 @@ impl Updater {
             .install_units(version)
             .and_then(|()| layout.link("current", version))
             .and_then(|()| layout.link_binaries())
-            .and_then(|()| systemctl(&["restart", SERVICE]));
+            .and_then(|()| layout.systemctl(&["restart", SERVICE]));
         let healthy = match switched {
             Ok(()) => self.answers().await,
             Err(error) => {
@@ -1247,7 +1261,7 @@ impl Updater {
     /// Fails when the service doesn't stop, or the restore fails.
     fn restore_compatible(&self, version: &str, backup: Option<&Path>) -> Result<()> {
         use std::os::unix::fs::MetadataExt;
-        systemctl(&["stop", SERVICE])?;
+        self.layout.systemctl(&["stop", SERVICE])?;
         let data_dir = &self.config.server.data_dir;
         let owner =
             fs::metadata(data_dir).with_context(|| format!("read {}", data_dir.display()))?;
@@ -1284,11 +1298,6 @@ struct Started {
     healthy: bool,
     /// When the restart began, in Unix milliseconds.
     since_ms: i64,
-}
-
-/// Runs `systemctl` with `args`.
-fn systemctl(args: &[&str]) -> Result<()> {
-    run(Command::new("systemctl").args(args))
 }
 
 /// Runs `command`, failing with its output unless it succeeds.
