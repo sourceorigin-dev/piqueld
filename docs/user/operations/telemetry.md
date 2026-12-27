@@ -296,8 +296,9 @@ Prometheus translates the names, such as `piqueld_deployments_total`.
 piqueld doesn't serve a Prometheus scrape endpoint, but Prometheus 3 receives
 OTLP itself, over HTTP with `--web.enable-otlp-receiver`.
 
-**Logs.** The daemon's own logs, at the level `RUST_LOG` selects, and every
-history event. Failures are `WARN`, everything else `INFO`.
+**Logs.** The daemon's own logs, at the level `RUST_LOG` selects,
+[with one exception](../reference/configuration.md#logs), and every history
+event. Failures are `WARN`, everything else `INFO`.
 
 **Container logs.** Every line a container prints, with `log.iostream` set to
 `stdout` or `stderr`. piqueld doesn't guess a severity from the text. Lines

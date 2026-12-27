@@ -62,15 +62,6 @@ accepted without `$CREDENTIALS_DIRECTORY`, and their contents (readable regular 
 non-empty, a valid tunnel credentials file or webhook URL) are checked at
 startup.
 
-`--log-file <path>` also appends the daemon's logs to a file as JSON lines,
-created with mode `0600`. Standard output keeps its format: plain text on a
-terminal or the systemd journal, JSON elsewhere.
-
-`RUST_LOG` filters the daemon's logs, such as `RUST_LOG=piqueld=debug`.
-Unset or empty, the daemon logs at `info`. A filter that doesn't parse stops
-the daemon from starting, and the error says which value and why.
-`piqueld check-config` doesn't check it.
-
 The daemon serves its API and dashboard even while Docker is down, not yet
 started (its socket missing), or not a Swarm manager. Reconciliation, image
 cleanup and ingress start once Docker answers
@@ -154,6 +145,21 @@ and `cargo install piqueld` install embeds it; one built from a checkout
 embeds it only with the `embedded-ui` cargo feature. It is served on the TCP
 listener only, so a TCP listen mode must be enabled to reach it; the Unix API
 socket serves the API alone.
+
+## Logs
+
+`--log-file <path>` also appends the daemon's logs to a file as JSON lines,
+created with mode `0600`. Standard output keeps its format: plain text on a
+terminal or the systemd journal, JSON elsewhere.
+
+`RUST_LOG` filters the daemon's logs, such as `RUST_LOG=piqueld=debug`.
+Unset or empty, the daemon logs at `info`. A filter that doesn't parse stops
+the daemon from starting, and the error says which value and why.
+`piqueld check-config` doesn't check it.
+
+Whatever the filter, the daemon leaves out the `debug` and `trace` logs of the
+libraries that log the content of Docker requests, exec sessions and MCP
+calls, since those can hold secrets.
 
 ## Previews
 
