@@ -11,6 +11,7 @@ fn layout(root: &Path) -> Layout {
             units: root.join("units"),
         }),
         package: None,
+        binary: None,
         systemctl: root.join("systemctl"),
         setpriv: root.join("setpriv"),
     };
@@ -131,6 +132,11 @@ daemon-reload) ;;
     ;;
 *) exit 1 ;;
 esac"#;
+/// The script of a managed [`Host`]'s `bin/piqueld`, which runs the current
+/// build, or the package without one, as the module's launcher does.
+const LAUNCHER: &str = r#"cd "$(dirname "$0")/.." || exit 1
+if [ -e lib/current ]; then exec lib/current/piqueld "$@"; fi
+exec package/piqueld "$@""#;
 /// The name of a backup dated later than any run, as one that a build takes
 /// when it updates the database.
 const MIGRATION_BACKUP: &str = "pre-1-99999999999999";
@@ -193,6 +199,23 @@ impl Host {
         tokio::spawn(async move { axum::serve(listener, daemon).await });
         let updater = updater(layout, root.path());
         Self { root, updater }
+    }
+
+    /// A NixOS host with managed updates that runs piqueld 0.2.0, which
+    /// replaced the module's package, piqueld 0.1.0.
+    fn managed() -> Self {
+        let mut host = Self::new();
+        let root = host.root.path();
+        Self::write_build(root, &root.join("package"), "0.1.0", ":", "exit 1");
+        Self::write_script(&root.join("bin/piqueld"), LAUNCHER);
+        let layout = &mut host.updater.layout;
+        layout.host = None;
+        layout.package = Some(root.join("package/piqueld"));
+        layout.binary = Some(layout.build("0.2.0").join("piqueld"));
+        layout
+            .link("previous", "package")
+            .expect("previous is linked");
+        host
     }
 
     /// The script of a `setpriv` that runs the command as the current user,
@@ -308,6 +331,13 @@ esac"#
     /// Rolls back to the previous build.
     async fn rollback(&self) -> Result<()> {
         self.updater.run(UpdateAction::Rollback, None, None).await
+    }
+
+    /// Restores the pre-migration backup `backup`.
+    async fn restore(&self, backup: &str) -> Result<()> {
+        self.updater
+            .run(UpdateAction::Restore, Some(backup), None)
+            .await
     }
 
     /// The builds `current` and `previous` name.
@@ -711,4 +741,46 @@ async fn an_update_succeeds_when_an_old_build_cannot_be_deleted() {
     updated.expect("piqueld 0.3.0 runs");
     assert!(old.exists(), "piqueld 0.1.0 couldn't be deleted");
     assert_eq!(host.recorded().state, UpdateRunState::Succeeded);
+}
+
+#[tokio::test]
+async fn an_update_replaces_a_unit_in_one_step() {
+    let host = Host::new();
+    let kept = host.root.path().join("kept.service");
+    fs::hard_link(host.root.path().join("units/piqueld.service"), &kept)
+        .expect("the installed unit is linked");
+    host.publish("0.3.0", ":", "exit 1");
+
+    host.update("0.3.0").await.expect("the update succeeds");
+
+    assert_eq!(
+        fs::read_to_string(&kept).expect("the replaced unit reads"),
+        "0.2.0"
+    );
+}
+
+#[tokio::test]
+async fn a_restore_that_cannot_return_to_the_package_starts_the_build_again() {
+    let host = Host::managed();
+    let builds = &host.updater.layout.builds;
+    host.write_backup(MIGRATION_BACKUP, "0.2.0");
+    Host::write_build(
+        host.root.path(),
+        &builds.join("0.2.0"),
+        "0.2.0",
+        ":",
+        "chmod 555 lib",
+    );
+
+    let error = host
+        .restore(MIGRATION_BACKUP)
+        .await
+        .expect_err("current can't be removed");
+
+    fs::set_permissions(builds, fs::Permissions::from_mode(0o755)).expect("the mode changes");
+    assert!(
+        error.to_string().ends_with("piqueld 0.2.0 runs again"),
+        "{error:#}"
+    );
+    assert_eq!(host.answering().await, "0.2.0");
 }
