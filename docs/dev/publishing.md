@@ -52,7 +52,7 @@ To add another site, add its service, route and hostname variables to
 
 Open [the book](https://docs.piqueld.dev/) and compare the version at the
 top with `version.number` in the
-[stable feed](https://raw.githubusercontent.com/sourceorigin-dev/piqueld/channels/stable.json).
+[stable feed](releasing.md#channels), `stable.json`.
 The first site build after the channel moves publishes the new default.
 A channel update alone doesn't deploy the site. If the release is newer
 than the site, check the next deployment of `main`.
