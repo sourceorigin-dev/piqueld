@@ -175,6 +175,35 @@ impl Credential {
         })
     }
 
+    /// `value`, which holds a secret, as JSON in a buffer wiped from memory
+    /// when dropped. The buffer is sized first, so it never grows and leaves
+    /// a copy behind: `value` is serialized twice and must give the same JSON
+    /// both times. A string inside `value` itself is the caller's to wipe.
+    ///
+    /// # Errors
+    ///
+    /// `value` must be serializable.
+    pub(crate) fn json(value: &impl Serialize) -> serde_json::Result<Zeroizing<String>> {
+        /// Counts the bytes written to it.
+        struct Length(usize);
+        impl std::io::Write for Length {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0 += bytes.len();
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut length = Length(0);
+        serde_json::to_writer(&mut length, value)?;
+        let mut json = Zeroizing::new(Vec::with_capacity(length.0));
+        serde_json::to_writer(&mut *json, value)?;
+        String::from_utf8(std::mem::take(&mut *json))
+            .map(Zeroizing::new)
+            .map_err(serde::ser::Error::custom)
+    }
+
     /// The secret itself. Never log or display it. Empty for a file left
     /// unread by a structural check, whose configuration is never used.
     #[must_use]
