@@ -92,6 +92,11 @@ pub enum ClientError {
         "the client uses token_endpoint_auth_method {0:?}, but piqueld accepts only public clients (none)"
     )]
     AuthMethod(String),
+    /// The client lists no public token exchange method.
+    #[error(
+        "the client's token_endpoint_auth_methods_supported must include \"none\" for public clients"
+    )]
+    NoPublicMethod,
     /// The redirect URI isn't one the client's metadata lists.
     #[error("the client's metadata does not list redirect_uri {0:?}")]
     UnlistedRedirect(String),
@@ -119,6 +124,7 @@ impl ClientError {
             | Self::Malformed(_)
             | Self::Mismatch(_)
             | Self::AuthMethod(_)
+            | Self::NoPublicMethod
             | Self::UnlistedRedirect(_)
             | Self::RedirectCount
             | Self::RegistrationTooLarge => "invalid_client_metadata",
@@ -289,8 +295,10 @@ struct Document {
     client_name: Option<String>,
     /// Every redirect URI the client may use.
     redirect_uris: Vec<String>,
-    /// How the client authenticates at the token endpoint; only `none`.
+    /// The client's preferred method, used when the supported methods list is absent.
     token_endpoint_auth_method: Option<AuthMethod>,
+    /// Methods the client supports at the token endpoint, in any order.
+    token_endpoint_auth_methods_supported: Option<Vec<AuthMethod>>,
 }
 
 /// How a client authenticates at the token endpoint.
@@ -390,13 +398,20 @@ impl Client {
     }
 
     /// The `document` fetched from `url`, checked: it names `url` as its
-    /// client ID and asks for no client authentication. Without a name, it
+    /// client ID and supports public token exchange. Without a name, it
     /// is named by `url`'s host.
     fn checked(url: Url, document: Document) -> Result<Self, ClientError> {
         if document.client_id != url.as_str() {
             return Err(ClientError::Mismatch(document.client_id));
         }
-        if let Some(AuthMethod::Other(method)) = document.token_endpoint_auth_method {
+        if let Some(methods) = document.token_endpoint_auth_methods_supported {
+            if !methods
+                .iter()
+                .any(|method| matches!(method, AuthMethod::None))
+            {
+                return Err(ClientError::NoPublicMethod);
+            }
+        } else if let Some(AuthMethod::Other(method)) = document.token_endpoint_auth_method {
             return Err(ClientError::AuthMethod(method));
         }
         let host = url.host_str().unwrap_or_default().to_owned();
@@ -623,6 +638,7 @@ impl Clients {
             client_name: Some(name.to_owned()),
             redirect_uris: redirect_uris.iter().map(|uri| (*uri).to_owned()).collect(),
             token_endpoint_auth_method: None,
+            token_endpoint_auth_methods_supported: None,
         };
         let ClientId::Document(url) = id.parse()? else {
             return Err(ClientError::InvalidId {

@@ -102,6 +102,28 @@ fn documents_must_name_their_own_url_and_list_the_redirect_uri() {
 }
 
 #[test]
+fn supported_methods_take_precedence_over_the_clients_preference() {
+    let url = Url::parse("https://chatgpt.com/oauth/client.json").expect("the ID is valid");
+    let check = |preferred: &str, supported: &[&str]| {
+        let document = serde_json::json!({
+            "client_id": url.as_str(),
+            "redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"],
+            "token_endpoint_auth_method": preferred,
+            "token_endpoint_auth_methods_supported": supported,
+        });
+        Client::checked(
+            url.clone(),
+            serde_json::from_value(document).expect("valid metadata"),
+        )
+    };
+    check("private_key_jwt", &["none", "private_key_jwt"]).expect("both support public clients");
+    assert!(matches!(
+        check("none", &["private_key_jwt"]),
+        Err(ClientError::NoPublicMethod)
+    ));
+}
+
+#[test]
 fn only_public_addresses_are_fetched_from() {
     for public in ["160.79.104.10", "8.8.8.8", "2606:4700::1111"] {
         let address: IpAddr = public.parse().expect("the address parses");

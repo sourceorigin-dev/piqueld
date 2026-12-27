@@ -287,6 +287,9 @@ certificate: you create the records, and your proxy gets the certificate.
   document must be JSON with a `client_id` equal to that address, and it
   must list, exactly, the redirect address the client used. That address
   must be `https`, or `http` on `localhost`, `127.0.0.1` or `[::1]`.
+  If the document lists `token_endpoint_auth_methods_supported`, it must
+  include `none`. Otherwise, `token_endpoint_auth_method` must be `none`
+  or absent.
 - **The client can't register, with `invalid_redirect_uri` or
   `invalid_client_metadata`.** The error's description names what piqueld
   refused. A client that registers itself must be public
