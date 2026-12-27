@@ -226,11 +226,13 @@ address needs the tailnet node and the file
 [turns it off](../reference/configuration.md#turning-the-node-off), remove
 `enabled = false` from `[tailscale]`, restart piqueld, then roll back.
 
-If the file sets the dashboard's address, piqueld still rolls back when it
-answers a request from the host to that address, with a certificate the host
-trusts unless it is on localhost. An address the host itself can't reach
-counts as not answering, even if your browser reaches it: for example, a
-tailnet address when the host isn't on the tailnet.
+If the file sets the dashboard's address, piqueld still rolls back when a
+request from the host to `/health` at that address gets piqueld's answer,
+`{"status":"ok"}`. An HTTPS address needs a certificate the host trusts; only
+an `http://localhost` address has none. The answer doesn't prove that it comes
+from this installation, or that the dashboard works there. An address the host
+itself can't reach counts as not answering, even if your browser reaches it:
+for example, a tailnet address when the host isn't on the tailnet.
 
 ## Move back
 

@@ -105,9 +105,10 @@ async fn a_stored_dashboard_the_gateway_cant_serve_is_forgotten_until_an_account
         .expect_err("an installation with accounts keeps its address");
 }
 
-/// Moves `store`'s dashboard to `hostname`, from the tailnet address
-/// [`OLD`], as an administrator would.
-async fn move_to(store: &Store, hostname: &str) {
+/// Moves `store`'s dashboard to `destination`, an origin on localhost or the
+/// private gateway, from the tailnet address [`OLD`], as an administrator
+/// would.
+async fn move_to(store: &Store, destination: &str) {
     let user = piqueld_core::auth::User {
         id: "alice".into(),
         username: "alice".into(),
@@ -138,7 +139,9 @@ async fn move_to(store: &Store, hostname: &str) {
         .await
         .expect("store the old address");
     let new = piqueld_store::Addresses {
-        dashboard_hostname: Some(Hostname::parse(hostname).expect("hostname")),
+        dashboard_hostname: destination
+            .strip_prefix("https://")
+            .map(|hostname| Hostname::parse(hostname).expect("hostname")),
         ..piqueld_store::Addresses::default()
     };
     let caller = piqueld_store::Caller {
@@ -151,7 +154,7 @@ async fn move_to(store: &Store, hostname: &str) {
         expires_at: piqueld_store::now_secs() + 3600,
     };
     store
-        .move_dashboard(caller, &new, &format!("https://{hostname}"), &link)
+        .move_dashboard(caller, &new, destination, &link)
         .await
         .expect("move the dashboard");
 }
@@ -166,7 +169,7 @@ async fn a_pending_move_survives_restarts_until_the_file_sets_another_address() 
         .await
         .expect("open store");
     store.assume_settings(|settings| settings.ingress.private = true);
-    move_to(&store, "new.example.com").await;
+    move_to(&store, "https://new.example.com").await;
     let started = async |file: &str| {
         let mut config = DaemonConfig::from_toml(file).expect("config");
         let sources = AddressSources::resolve(&store, &mut config)
@@ -206,7 +209,7 @@ async fn a_pending_move_nothing_can_serve_is_rolled_back_at_startup() {
     let store = Store::open_unsynced(dir.path().join("state.db"))
         .await
         .expect("open store");
-    move_to(&store, "new.example.com").await;
+    move_to(&store, "https://new.example.com").await;
     let node = piqueld_core::api::TailnetNodeRequest {
         hostname: piqueld_core::names::TailnetHostname::piqueld(),
     };
@@ -233,7 +236,7 @@ async fn a_failed_start_rolls_the_pending_move_back_unless_the_node_it_needs_is_
     let store = Store::open(config.server.database_path())
         .await
         .expect("open store");
-    move_to(&store, "new.example.com").await;
+    move_to(&store, "https://new.example.com").await;
     let mut node_off = config.clone();
     node_off.tailscale.enabled = Some(false);
     std::fs::create_dir(config.server.tailscale_dir()).expect("the directory is created");
@@ -254,7 +257,8 @@ async fn a_failed_start_rolls_the_pending_move_back_unless_the_node_it_needs_is_
 
 /// Rolling back to an address the next start refuses, here a node's that the
 /// file turns off, needs piqueld to answer at the one the file sets. An
-/// address it accepts needs no answer. A refusal changes nothing.
+/// address it accepts needs no answer. The move goes to the file's address, as
+/// a start rolls back any other. A refusal changes nothing.
 #[tokio::test]
 async fn a_rollback_to_a_refused_address_needs_piqueld_to_answer_at_the_files() {
     let off = "[tailscale]\nenabled = false";
@@ -266,6 +270,7 @@ async fn a_rollback_to_a_refused_address_needs_piqueld_to_answer_at_the_files() 
     ] {
         let listener = (tokio::net::TcpListener::bind("localhost:0").await).expect("bind");
         let port = listener.local_addr().expect("address").port();
+        let address = format!("http://localhost:{port}");
         match answer {
             Some(body) => {
                 let health = axum::routing::get(move || async move { body });
@@ -277,37 +282,40 @@ async fn a_rollback_to_a_refused_address_needs_piqueld_to_answer_at_the_files() 
         let dir = tempfile::tempdir().expect("tempdir");
         let (service, _ingress) = super::super::dns::tests::service(dir.path(), false).await;
         let store = Arc::clone(&service.store);
+        move_to(&store, &address).await;
         let node_request = piqueld_core::api::TailnetNodeRequest {
             hostname: piqueld_core::names::TailnetHostname::piqueld(),
         };
         (store.put_tailnet_node(Actor::Daemon, &node_request).await).expect("store the node");
         let mut config = DaemonConfig::from_toml(&format!(
             "[server]\nlisten_mode = 'localhost'\n\
-             [auth]\npublic_url = 'http://localhost:{port}'\n{node}"
+             [auth]\npublic_url = '{address}'\n{node}"
         ))
         .expect("config");
         config.server.data_dir = dir.path().to_owned();
         let sources = (AddressSources::resolve(&store, &mut config).await).expect("the start");
-        move_to(&store, "new.example.com").await;
         let service = service
             .with_configuration(&config)
             .with_public_url(&config.public_url())
             .with_address_sources(sources);
-        let pending = store.dashboard_move().await.expect("read");
-        let addresses = store.addresses().await.expect("read");
+        let state = async || {
+            let pending = store.dashboard_move().await.expect("read");
+            (pending, store.addresses().await.expect("read"))
+        };
+        let before = state().await;
+        assert!(before.0.is_some(), "the start keeps the move pending");
         let rolled_back = service.roll_back_dashboard_move(Actor::Daemon).await;
-        assert_eq!(
-            rolled_back.is_ok(),
-            allowed,
-            "{node} {answer:?}: {rolled_back:?}"
-        );
-        if let Err(error) = rolled_back {
-            assert!(
-                matches!(error, crate::api::ApplicationError::PinnedRollback { .. }),
-                "{error:?}"
-            );
-            assert_eq!(store.dashboard_move().await.expect("read"), pending);
-            assert_eq!(store.addresses().await.expect("read"), addresses);
+        let after = state().await;
+        match rolled_back {
+            Ok(rollback) if allowed => {
+                assert!(!rollback.restart);
+                assert_eq!(after.0, None);
+                assert_eq!(after.1.public_url.as_deref(), Some(OLD));
+            }
+            Err(crate::api::ApplicationError::PinnedRollback { .. }) if !allowed => {
+                assert_eq!(after, before);
+            }
+            other => panic!("{node} {answer:?}: {other:?}"),
         }
     }
 }
