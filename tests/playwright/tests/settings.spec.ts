@@ -131,7 +131,7 @@ test('settings edit one value at a time and confirm shorter retention before sav
   await expect(events.getByRole('button', { name: `Edit ${name}` })).toHaveText('120');
   await tab('Host');
   const cards = page.getByRole('tabpanel', { name: 'Host' }).getByRole('heading');
-  await expect(cards).toHaveText(['Docker', 'Server', 'Tailscale', 'Updates']);
+  await expect(cards).toHaveText(['Docker', 'Push relay', 'Server', 'Tailscale', 'Updates']);
 });
 
 test('GitHub sending the browser back opens the Connections tab', async ({ page, account }) => {

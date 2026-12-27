@@ -352,13 +352,12 @@ pub(crate) enum KeyAction {
     /// Use only if `secrets.key` is lost with no backup. Discards stored and
     /// generated secrets for ALL applications and environments, stored notification
     /// destinations, saved SSH repositories and their private keys, stored DNS providers
-    /// and Cloudflare Tunnel credentials. Deletes the saved telemetry collector
-    /// if it has encrypted headers, and the push relay registration, so its phone
-    /// subscriptions stop working.
-    /// Disconnects the saved GitHub App and stored Tailscale Services OAuth client.
-    /// File settings and public route mode stay unchanged. Restore values and
-    /// integrations before deploying again. Requires `system:operate` and asks
-    /// for browser confirmation if your passkey sign-in is over 2 minutes old.
+    /// and Cloudflare Tunnel credentials. Deletes the saved telemetry collector if it
+    /// has encrypted headers, and the push relay registration, so its phone subscriptions
+    /// stop working. Disconnects the saved GitHub App and stored Tailscale Services
+    /// OAuth client. File settings and public route mode stay unchanged. Restore values
+    /// and integrations before deploying again. Requires `system:operate` and asks for
+    /// browser confirmation if your passkey sign-in is over 2 minutes old.
     RecoverKey {
         /// Skip the confirmation prompt.
         #[arg(long, short)]
