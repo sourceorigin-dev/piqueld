@@ -18,6 +18,7 @@ use piqueld_core::api::{
 use piqueld_core::version::{REPOSITORY_URL, Version};
 use sha2::{Digest, Sha256};
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -398,7 +399,8 @@ impl Layout {
 
     /// Installs the build `version`'s units that differ, reloads systemd if
     /// one did, and enables the updater's path unit when the build has it;
-    /// the managed mode's module defines its own. A build too old to have it
+    /// a masked unit stays masked, and the managed mode's module defines its
+    /// own. A build too old to have it
     /// can't run what it starts, so it loses the updater's units, as with the
     /// install script.
     fn install_units(&self, version: &str) -> Result<()> {
@@ -411,14 +413,15 @@ impl Layout {
             let Ok(wanted) = fs::read(&unit) else {
                 continue;
             };
-            if fs::read(host.units.join(name)).ok().as_deref() != Some(wanted.as_slice()) {
+            let installed = host.units.join(name);
+            let masked =
+                fs::read_link(&installed).is_ok_and(|target| target == Path::new("/dev/null"));
+            if !masked && fs::read(&installed).ok().as_deref() != Some(wanted.as_slice()) {
                 replace(&host.units, name, |staged| {
-                    fs::write(staged, wanted)?;
-                    fs::set_permissions(
-                        staged,
-                        std::os::unix::fs::PermissionsExt::from_mode(0o644),
-                    )?;
-                    fs::File::open(staged)?.sync_all()
+                    let mut file = fs::File::create_new(staged)?;
+                    file.write_all(&wanted)?;
+                    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o644))?;
+                    file.sync_all()
                 })?;
                 changed = true;
             }
@@ -791,7 +794,6 @@ impl Updater {
     /// daemon's, so the staged file is created anew, never through a link,
     /// and given away through its descriptor.
     fn write_run(&self, run: &UpdateRun) -> Result<()> {
-        use std::io::Write;
         use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
         let data_dir = &self.config.server.data_dir;
         let owner =
@@ -1033,8 +1035,8 @@ impl Updater {
         }
         self.set_phase(run, UpdateRunPhase::Restarting);
         let (healthy, back) = if build == current {
-            let healthy =
-                self.layout.systemctl(&["restart", SERVICE]).is_ok() && self.answers().await;
+            let healthy = self.layout.systemctl(&["restart", SERVICE]).is_ok()
+                && self.answers().await.is_some();
             (healthy, String::new())
         } else if target == InstalledBuild::Package {
             if let Err(error) = remove(&self.layout.builds.join("current")) {
@@ -1044,8 +1046,8 @@ impl Updater {
                     target.describe()
                 )));
             }
-            let healthy =
-                self.layout.systemctl(&["restart", SERVICE]).is_ok() && self.answers().await;
+            let healthy = self.layout.systemctl(&["restart", SERVICE]).is_ok()
+                && self.answers().await.is_some();
             let back = format!(", and sudo piqueld update --version {current} returns to it");
             (healthy, back)
         } else {
@@ -1071,13 +1073,21 @@ impl Updater {
     }
 
     /// Starts the stopped service on `current`, the build it ran, and says
-    /// whether it answers.
+    /// whether that build answers.
     async fn start_again(&self, current: &str) -> String {
         let build = InstalledBuild::from(current).describe();
-        if self.layout.systemctl(&["start", SERVICE]).is_ok() && self.answers().await {
-            format!("{build} runs again")
-        } else {
-            format!("{build} didn't start again; see: journalctl -u piqueld")
+        let answering = match self.layout.systemctl(&["start", SERVICE]) {
+            Ok(()) => self.answers().await,
+            Err(_) => None,
+        };
+        match (answering, self.layout.reported_version(current)) {
+            (Some(answering), Ok(version)) if answering == version => {
+                format!("{build} runs again")
+            }
+            (Some(answering), _) => {
+                format!("piqueld {answering} runs instead of {build}; see: journalctl -u piqueld")
+            }
+            (None, _) => format!("{build} didn't start again; see: journalctl -u piqueld"),
         }
     }
 
@@ -1106,7 +1116,8 @@ impl Updater {
         let current = self.layout.builds.join("current");
         remove(&current)?;
         let started_ms = piqueld_store::now_ms();
-        let healthy = self.layout.systemctl(&["restart", SERVICE]).is_ok() && self.answers().await;
+        let healthy =
+            self.layout.systemctl(&["restart", SERVICE]).is_ok() && self.answers().await.is_some();
         if !healthy {
             ensure!(
                 failed_since_ms.is_none(),
@@ -1229,7 +1240,7 @@ impl Updater {
             .and_then(|()| layout.link_binaries())
             .and_then(|()| layout.systemctl(&["restart", SERVICE]));
         let healthy = match switched {
-            Ok(()) => self.answers().await,
+            Ok(()) => self.answers().await.is_some(),
             Err(error) => {
                 log_error!(WARN, *error, "couldn't start piqueld {version}");
                 false
@@ -1238,16 +1249,15 @@ impl Updater {
         Started { healthy, since_ms }
     }
 
-    /// Whether the daemon answers on its socket within [`START_TIMEOUT`].
-    async fn answers(&self) -> bool {
-        let Ok(daemon) = self.daemon() else {
-            return false;
-        };
+    /// The version of the daemon that answers on its socket within
+    /// [`START_TIMEOUT`], if one does.
+    async fn answers(&self) -> Option<String> {
+        let daemon = self.daemon().ok()?;
         piqueld_core::wait::poll_until(START_TIMEOUT, START_POLL, || async {
             daemon.system_status().await.ok()
         })
         .await
-        .is_some()
+        .map(|status| status.daemon_version)
     }
 
     /// Goes back from `failed`, which didn't start, to `ran`, with `previous`
