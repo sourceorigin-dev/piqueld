@@ -137,9 +137,11 @@ async fn create_and_inspect(client: &Client, manifest: &ApplicationManifest) -> 
 
 async fn delete(client: &Client, created: &Deployed) {
     let deleted = client
-        .delete_application_with_generation(
+        .delete_application_with_preconditions(
             created.application_id.as_str(),
             Some(created.generation),
+            false,
+            &[],
         )
         .await
         .expect("delete succeeds");

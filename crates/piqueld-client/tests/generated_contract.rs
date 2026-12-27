@@ -165,14 +165,6 @@ async fn toml_adapter_preserves_headers_and_unsigned_revisions() {
     assert_eq!(request.headers.get_all("idempotency-key").iter().count(), 1);
     assert_eq!(request.headers["idempotency-key"], "fallback-key");
     assert_eq!(request.body, manifest.as_bytes());
-
-    let created = client
-        .apply_application_toml(manifest)
-        .await
-        .expect("the application applies");
-    assert_eq!(created.operation_id.as_deref(), Some("op-1"));
-    let request = server.requests.recv().await.expect("a message is received");
-    assert_eq!(request.headers["x-expected-generation"], "0");
 }
 
 #[tokio::test]

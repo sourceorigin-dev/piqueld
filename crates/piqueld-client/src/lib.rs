@@ -150,19 +150,6 @@ pub use piqueld_core::api::{
 use http::StatusCode;
 use thiserror::Error;
 
-/// Validates a TOML application manifest and returns its editable name.
-///
-/// The daemon repeats this validation. The helper lets local CLI workflows
-/// display the application name without importing the core crate directly.
-///
-/// # Errors
-/// Returns field-level validation errors when the manifest is malformed or
-/// outside the supported application schema.
-pub fn application_name_from_toml(input: &str) -> Result<String, ValidationErrors> {
-    piqueld_core::manifest::parse_template_toml(input)
-        .map(|application| application.name().to_string())
-}
-
 /// The observed transport failure, without inferring daemon state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TransportFailure {
