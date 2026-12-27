@@ -213,7 +213,7 @@ impl DockerError {
     }
 
     /// Builds a [`DockerError::RequestSource`] that keeps `source` for diagnostics.
-    pub fn request(operation: &'static str, source: impl Into<RequestCause>) -> Self {
+    pub(crate) fn request(operation: &'static str, source: impl Into<RequestCause>) -> Self {
         Self::RequestSource {
             operation,
             source: Box::new(source.into()),
