@@ -197,8 +197,9 @@ roll a move back: the dashboard and other accounts can't.
 If the configuration file sets the dashboard's address, the dashboard stays
 there, and piqueld doesn't restart. The rollback only restores the saved
 address, which applies once you remove the setting. Before you remove it, make
-sure something can serve the saved address: otherwise, piqueld refuses to
-start. As the move's enrollment link stops working, use
+sure something can serve the saved address. Otherwise, piqueld refuses to
+start, or starts with the dashboard where nobody can reach it, such as at
+localhost while `server.listen_mode` is `off`. As the move's enrollment link stops working, use
 [`sudo piquelctl recover-admin`](../accounts/recovery.md#no-administrator-can-sign-in)
 if no administrator has a passkey at the file's address.
 
@@ -225,17 +226,11 @@ address needs the tailnet node and the file
 [turns it off](../reference/configuration.md#turning-the-node-off), remove
 `enabled = false` from `[tailscale]`, restart piqueld, then roll back.
 
-If the file sets the dashboard's address, piqueld still rolls back when it can
-confirm that it serves the dashboard there now, at one of:
-
-- localhost, while `server.listen_mode` is `localhost`, on `server.port`
-- the tailnet node's address, while the node runs with HTTPS
-- your own domain in `ingress.private.dashboard_hostname`, while private
-  routes are on, the apps node is signed in, and the domain has a valid
-  certificate and DNS records that point at the apps node, as the host
-  resolves them
-
-It can't confirm an address that only your own reverse proxy serves.
+If the file sets the dashboard's address, piqueld still rolls back when it
+answers a request from the host to that address, with a certificate the host
+trusts unless it is on localhost. An address the host itself can't reach
+counts as not answering, even if your browser reaches it: for example, a
+tailnet address when the host isn't on the tailnet.
 
 ## Move back
 

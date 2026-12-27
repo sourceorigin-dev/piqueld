@@ -234,16 +234,14 @@ pub enum ApplicationError {
         "the dashboard move wasn't rolled back, because piqueld wouldn't start at the previous address"
     )]
     RollbackAddress(#[source] Box<StartupError>),
-    /// As [`Self::RollbackAddress`], and piqueld can't confirm that it serves
-    /// the dashboard at the address the configuration file sets either.
+    /// As [`Self::RollbackAddress`], and piqueld didn't answer at the address
+    /// the configuration file sets either.
     #[error(
-        "the dashboard move wasn't rolled back: piqueld can't confirm that it serves {address}, which the configuration file sets, because {reason}, and it wouldn't start at the previous address"
+        "the dashboard move wasn't rolled back: piqueld didn't answer at the address the configuration file sets ({reason}), and it wouldn't start at the previous address"
     )]
     PinnedRollback {
-        /// The address the configuration file sets.
-        address: String,
-        /// Why piqueld can't confirm it.
-        reason: &'static str,
+        /// Why the request to the file's address failed.
+        reason: String,
         /// Why piqueld wouldn't start at the previous address.
         source: Box<StartupError>,
     },

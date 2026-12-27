@@ -98,6 +98,23 @@ impl MoveToTailnet {
     }
 }
 
+/// Why piqueld didn't answer its liveness probe at an origin.
+#[derive(Debug, thiserror::Error)]
+pub(super) enum LivenessError {
+    /// The HTTP client couldn't be created.
+    #[error("could not create an HTTPS client")]
+    Client(#[source] reqwest::Error),
+    /// The origin serves a certificate this host doesn't trust.
+    #[error("{0} serves a certificate this host does not trust")]
+    Certificate(String, #[source] reqwest::Error),
+    /// The request to the origin failed.
+    #[error("{0} is not reachable from this host")]
+    Unreachable(String, #[source] reqwest::Error),
+    /// Something else answered at the URL, with this status.
+    #[error("{0} answered {1} without piqueld's liveness response")]
+    NotPiqueld(url::Url, reqwest::StatusCode),
+}
+
 impl CheckSettings {
     /// Names the latest backup the daemon took before migrating its
     /// database. Those stay on the same disk, and piqueld takes no other
@@ -132,7 +149,7 @@ impl CheckSettings {
     async fn public_url_check(&self, to_tailnet: Option<MoveToTailnet>) -> SystemCheck {
         let check =
             |status, message: String| SystemCheck::new(SystemCheckId::PublicUrl, status, message);
-        let mut health = match piqueld_config::AuthConfig::validate_origin(&self.public_url) {
+        let url = match piqueld_config::AuthConfig::validate_origin(&self.public_url) {
             Ok(url) => url,
             Err(error) => {
                 return check(
@@ -143,8 +160,8 @@ impl CheckSettings {
                 .action(Self::public_url_action());
             }
         };
-        let origin = health.origin().ascii_serialization();
-        if health.scheme() != "https" {
+        let origin = url.origin().ascii_serialization();
+        if url.scheme() != "https" {
             let local = check(
                 CheckState::Degraded,
                 format!(
@@ -160,48 +177,53 @@ impl CheckSettings {
                     .action(Self::public_url_action()),
             };
         }
-        health.set_path("/health");
-        let probe = reqwest::Client::builder()
+        let Err(error) = Self::request_liveness(url).await else {
+            return check(
+                CheckState::Ready,
+                format!(
+                    "{origin} answers from this host with a trusted certificate; browsers elsewhere also need DNS and network access to it"
+                ),
+            );
+        };
+        let message = Self::causes(&error);
+        match &error {
+            LivenessError::Client(cause) => check(CheckState::Blocked, format!("{error}: {cause}")),
+            LivenessError::NotPiqueld(..) => check(CheckState::Degraded, message)
+                .next_step("Point auth.public_url's host at this daemon, or forward its requests to piqueld."),
+            LivenessError::Certificate(..) => check(CheckState::Blocked, message)
+                .next_step("Serve a certificate from a publicly trusted CA for this hostname; browsers reject it too."),
+            LivenessError::Unreachable(..) => check(CheckState::Degraded, message)
+                .next_step("Check its DNS records and firewall. Browsers may still reach it when this host cannot, such as without NAT hairpinning."),
+        }
+    }
+
+    /// Requests piqueld's liveness probe at the origin `url`, within
+    /// [`CHECK_TIMEOUT`] and without redirects or a proxy. An HTTPS origin
+    /// needs a certificate this host trusts.
+    ///
+    /// # Errors
+    /// Why piqueld didn't answer there.
+    pub(super) async fn request_liveness(mut url: url::Url) -> Result<(), LivenessError> {
+        let origin = url.origin().ascii_serialization();
+        url.set_path("/health");
+        let client = reqwest::Client::builder()
             .timeout(CHECK_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             .build()
-            .map(|client| client.get(health.clone()).send());
-        let response = match probe {
-            Ok(request) => request.await,
-            Err(error) => {
-                return check(
-                    CheckState::Blocked,
-                    format!("could not create an HTTPS client: {error}"),
-                );
+            .map_err(LivenessError::Client)?;
+        let response = client.get(url.clone()).send().await.map_err(|error| {
+            if Self::untrusted_certificate(&error) {
+                LivenessError::Certificate(origin, error)
+            } else {
+                LivenessError::Unreachable(origin, error)
             }
-        };
-        match response {
-            Ok(response) => {
-                let status = response.status();
-                if status.is_success() && Self::is_liveness(response).await {
-                    check(
-                        CheckState::Ready,
-                        format!("{origin} answers from this host with a trusted certificate; browsers elsewhere also need DNS and network access to it"),
-                    )
-                } else {
-                    check(
-                        CheckState::Degraded,
-                        format!("{health} answered {status} without piqueld's liveness response"),
-                    )
-                    .next_step("Point auth.public_url's host at this daemon, or forward its requests to piqueld.")
-                }
-            }
-            Err(error) if Self::untrusted_certificate(&error) => check(
-                CheckState::Blocked,
-                format!("{origin} serves a certificate this host does not trust: {}", Self::causes(&error)),
-            )
-            .next_step("Serve a certificate from a publicly trusted CA for this hostname; browsers reject it too."),
-            Err(error) => check(
-                CheckState::Degraded,
-                format!("{origin} is not reachable from this host: {}", Self::causes(&error)),
-            )
-            .next_step("Check its DNS records and firewall. Browsers may still reach it when this host cannot, such as without NAT hairpinning."),
+        })?;
+        let status = response.status();
+        if status.is_success() && Self::is_liveness(response).await {
+            Ok(())
+        } else {
+            Err(LivenessError::NotPiqueld(url, status))
         }
     }
 

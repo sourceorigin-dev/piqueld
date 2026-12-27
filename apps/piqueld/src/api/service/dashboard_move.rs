@@ -2,10 +2,10 @@
 //! back a move no administrator finished.
 use super::{
     AddressSources, ApplicationError, ApplicationService, Author, StartupError,
-    checks::CHECK_TIMEOUT,
+    checks::CheckSettings,
 };
 use crate::auth::{Auth, AuthError, Identity};
-use piqueld_config::{AuthConfig, DaemonConfig};
+use piqueld_config::{AuthConfig, ConfigError, DaemonConfig};
 use piqueld_core::{
     ErrorChain as _,
     api::{
@@ -92,9 +92,9 @@ impl ApplicationService {
     ///
     /// # Errors
     /// Returns a conflict when no move is pending, or when the next start
-    /// would refuse the previous address and piqueld can't confirm that it
-    /// serves one the configuration file sets instead. Otherwise returns the
-    /// store's refusal, or storage errors.
+    /// would refuse the previous address, unless the configuration file sets
+    /// another and piqueld answers there. Otherwise returns the store's
+    /// refusal, or storage errors.
     pub async fn roll_back_dashboard_move(
         &self,
         author: impl Into<Author<'_>>,
@@ -105,11 +105,16 @@ impl ApplicationService {
             match AddressSources::check_rollback(&self.store, config, previous).await {
                 Ok(()) => {}
                 Err(StartupError::Store(error)) => return Err(error.into()),
-                Err(error) if self.addresses().public_url_pinned() => {
-                    if let Some(reason) = self.unconfirmed_dashboard(config).await? {
+                Err(
+                    error @ (StartupError::DashboardNodeOff(_)
+                    | StartupError::PublicUrl(_)
+                    | StartupError::Addresses(ConfigError::Invalid(_))),
+                ) if self.addresses().public_url_pinned() => {
+                    let url =
+                        AuthConfig::validate_origin(&self.public_url).map_err(AuthError::from)?;
+                    if let Err(reason) = CheckSettings::request_liveness(url).await {
                         return Err(ApplicationError::PinnedRollback {
-                            address: self.public_url.clone(),
-                            reason,
+                            reason: reason.chain(),
                             source: Box::new(error),
                         });
                     }
@@ -133,58 +138,6 @@ impl ApplicationService {
             from: moved.destination,
             restart,
         })
-    }
-
-    /// Why piqueld can't confirm that it serves the dashboard now at the
-    /// address `config` sets, or `None` when it does: on its localhost
-    /// listener, its running tailnet node, or its private gateway, with a
-    /// valid certificate and DNS records pointing at the apps node.
-    ///
-    /// # Errors
-    /// Returns storage errors.
-    async fn unconfirmed_dashboard(
-        &self,
-        config: &DaemonConfig,
-    ) -> Result<Option<&'static str>, ApplicationError> {
-        let origin = AuthConfig::canonical_origin(&self.public_url).map_err(AuthError::from)?;
-        let gateway = (config.ingress.private.dashboard_hostname.as_ref())
-            .filter(|hostname| origin == format!("https://{hostname}"));
-        let (Some(hostname), Some(ingress)) = (gateway, &self.ingress) else {
-            let mut served = piqueld_store::Addresses::default();
-            for address in [DashboardAddress::Localhost, DashboardAddress::Tailnet] {
-                if self.choose_dashboard(address, &mut served).await.is_ok()
-                    && self.origin_of(&served) == origin
-                {
-                    return Ok(None);
-                }
-            }
-            return Ok(Some(
-                "neither localhost, its tailnet node nor its private gateway serves it now",
-            ));
-        };
-        let routes = self.setup_routes().await?;
-        if !routes.private_ready {
-            return Ok(Some("the private gateway isn't ready"));
-        }
-        let now = piqueld_store::now_ms();
-        let certificates = ingress.dns_status().await.certificates;
-        if !certificates.iter().any(|certificate| {
-            certificate.expires_at_ms.is_some_and(|expiry| expiry > now)
-                && (certificate.hostnames.iter()).any(|name| name == hostname.as_str())
-        }) {
-            return Ok(Some("the private gateway has no valid certificate for it"));
-        }
-        let lookup = tokio::net::lookup_host((hostname.as_str(), 443));
-        let at_node = |found: std::net::SocketAddr| {
-            (routes.private_addresses.iter()).any(|address| address.parse() == Ok(found.ip()))
-        };
-        let resolved = tokio::time::timeout(CHECK_TIMEOUT, lookup).await;
-        Ok(
-            (!resolved.is_ok_and(|found| found.is_ok_and(|mut found| found.all(at_node))))
-                .then_some(
-                    "its DNS records, as this host resolves them, don't point at the apps node",
-                ),
-        )
     }
 
     /// Rolls back the pending dashboard move, if any, in `config`'s database
