@@ -40,8 +40,8 @@ export PATH
 repository=https://github.com/sourceorigin-dev/piqueld
 prefix=/usr/local/bin
 man=/usr/local/share/man
-# Each build's directory, and the `current` and `previous` links to them,
-# which `piqueld update` maintains.
+# Each build's directory, and the `current`, `previous` and `working` links to
+# them, which `piqueld update` maintains.
 builds=/usr/local/lib/piqueld
 config=/etc/piqueld/config.toml
 unit=/etc/systemd/system/piqueld.service
@@ -317,6 +317,8 @@ main() {
         as_root ln -sfn "$current" "$builds/previous"
     fi
     if [ "$(readlink "$builds/current" 2>/dev/null || true)" != "$version" ]; then
+        # `piqueld update` records the build that answers here again.
+        [ ! -L "$builds/working" ] || as_root rm -f "$builds/working"
         as_root ln -sfn "$version" "$builds/current"
     fi
     # Replaces the binaries older versions of this script copied here.

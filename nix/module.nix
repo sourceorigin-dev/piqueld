@@ -126,8 +126,8 @@ let
       ++ map (credential: lib.setAttrByPath credential.setting credential.name) settingCredentials
     )
   );
-  # The builds `piqueld update` installs in the managed mode, with `current`
-  # and `previous` links, which the daemon and `piqueld update` find through
+  # The builds `piqueld update` installs in the managed mode, with `current`,
+  # `previous` and `working` links, which the daemon and `piqueld update` find through
   # PIQUELD_MANAGED_BUILDS (crate::updater::MANAGED_BUILDS), and the
   # package's piqueld, for its restore, through PIQUELD_MANAGED_PACKAGE.
   builds = "/var/lib/piqueld-builds";
