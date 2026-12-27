@@ -6,9 +6,9 @@ depend on, then tags the commit. CI then creates the GitHub release, with the st
 binaries the [install script](../user/getting-started/install.md#install-with-the-script)
 installs. A maintainer runs `just release` and reviews the notes in the version pull request.
 
-After GitHub publishes a stable release, [add its documentation
-edition](publishing.md#publish-the-documentation-for-a-release) and check
-the stable default. Nightly builds share the book from `main`.
+The next site build after the stable channel updates publishes the new
+release as the default. [Check the published editions](publishing.md#check-the-published-editions)
+after that deployment.
 
 ## Versions
 

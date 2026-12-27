@@ -18,8 +18,10 @@ COPY book.toml ./
 COPY docs docs
 COPY apps/piqueld/piqueld.service apps/piqueld/
 COPY apps/piqueld-ui/assets apps/piqueld-ui/assets
-COPY deploy/docs/build.sh deploy/docs/editions deploy/docs/
-RUN nix develop /flake#docs --command bash deploy/docs/build.sh
+COPY deploy/docs/build.sh deploy/docs/
+# Take both feeds from one commit and invalidate the build when the channel moves.
+ADD https://github.com/sourceorigin-dev/piqueld.git#channels /channels
+RUN nix develop /flake#docs --command bash deploy/docs/build.sh /channels
 
 # Serves the built book on port 8080, with its 404.html for missing pages and
 # the redirects sws.toml configures. The image sets no user, so this runs the

@@ -304,6 +304,7 @@
           docsTools = with pkgs; [
             (toolchainFor pkgs)
             git
+            jq
             just
             mdbook
             lychee

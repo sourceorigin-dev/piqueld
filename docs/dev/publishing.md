@@ -48,41 +48,39 @@ a smaller version of this stack, for any instance.
 To add another site, add its service, route and hostname variables to
 `deploy/piqueld-dev.toml` in a pull request.
 
-## Publish the documentation for a release
+## Check the published editions
 
-The site root serves the current stable release. Each stable release also
-has a permanent path such as `/v0.2.0/`. The book under `/nightly/` follows
-the deployed commit and can run ahead of the latest nightly binary.
-Each edition has its own search index, screenshots and schemas. In release
-books, links to source files, examples and raw schemas on `main` use the
-reviewed commit so an older setup doesn't pick up newer settings.
+Open [the book](https://docs.piqueld.dev/) and compare the version at the
+top with `version.number` in the
+[stable feed](https://raw.githubusercontent.com/sourceorigin-dev/piqueld/channels/stable.json).
+The first site build after the channel moves publishes the new default.
+A channel update alone doesn't deploy the site. If the release is newer
+than the site, check the next deployment of `main`.
 
-1. After publishing a stable release, fetch its tag in your checkout and
-   check the commit against the release. For example, for 0.2.0 run
+Each release on the stable channel has its own address, such as
+`/v0.2.0/`. The build reads the release history from `stable-notes.json`
+alongside the feed and checks each tag against its recorded commit.
+Each edition has its own search index, screenshots and schemas. Links to
+examples and schemas point to that release's commit.
 
-   ```console
-   git fetch origin tag v0.2.0
-   git rev-parse 'v0.2.0^{commit}'
-   ```
+The book at [Nightly](https://docs.piqueld.dev/nightly/) follows the
+deployed commit of `main`. It can run ahead of the latest nightly binary.
 
-2. In a pull request, add the version without the `v` and the full commit
-   ID to the top of
-   [the editions file](https://github.com/sourceorigin-dev/piqueld/blob/main/deploy/docs/editions).
-   The first entry sets the default. Keep previous entries unchanged.
-   The build refuses a tag whose commit differs from the reviewed ID.
-3. Build from the local tags on Linux. Fetch any missing tags first.
+To check the build locally on Linux, run these commands at the repository
+root. They read both channel files from one revision and use local release
+tags for the books.
 
-   ```console
-   nix develop .#docs --command bash deploy/docs/build.sh "$PWD"
-   ```
+```console
+git fetch origin channels 'refs/tags/v*:refs/tags/v*'
+mkdir -p target/channels
+git archive origin/channels stable.json stable-notes.json | tar -x -C target/channels
+nix develop .#docs --command bash deploy/docs/build.sh target/channels "$PWD"
+```
 
-4. In `target/editions`, check the version above the first chapter at the
-   root, under the new version and under `nightly`. Compare each version's
-   `openapi-v1.json` with that tag. Try a search inside each book.
-
-A release tag alone doesn't deploy the site. Merging the editions change
-publishes the new stable documentation. To revert an incorrect default,
-put the previous stable entry first and keep both version paths.
+Check the version in `target/editions/index.html` and the links to the
+numbered editions and nightly. If a tag disagrees with the channel, the
+build stops. Compare the tag's commit with the corresponding entry in
+`stable-notes.json` before retrying.
 
 ## Before you start
 
