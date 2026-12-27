@@ -17,6 +17,8 @@ release, which `just release` sets; see
 
 The other files:
 
+- `robots.txt` points crawlers to `sitemap.xml`, which lists the home page.
+  `llms.txt` links to the book's Markdown index and the MCP guides.
 - `install.sh`, served at <https://piqueld.dev/install.sh>, installs piqueld
   from its latest GitHub release; the `install` job of the
   [release checks](https://github.com/sourceorigin-dev/piqueld/blob/main/docs/dev/validation.md#release-checks)
