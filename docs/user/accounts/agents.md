@@ -63,6 +63,9 @@ page lists every account's agents, and the tag on each row names its owner.
 
 ### In the dashboard
 
+For ChatGPT, follow [Connect ChatGPT](chatgpt.md) for the OAuth settings
+and a first read-only request.
+
 1. On the **Agents** page, select **New agent**.
 2. Pick your client (**Claude**, **ChatGPT**, **Claude Code**, **Codex**, or
    **Somewhere else**).

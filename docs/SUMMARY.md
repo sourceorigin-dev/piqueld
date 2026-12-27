@@ -33,6 +33,7 @@
 - [Permissions](user/accounts/permissions.md)
 - [CLI sign-in and API tokens](user/accounts/cli-and-tokens.md)
 - [Agents](user/accounts/agents.md)
+- [Connect ChatGPT](user/accounts/chatgpt.md)
 - [Monitor build failures](user/accounts/monitoring.md)
 - [Recover access](user/accounts/recovery.md)
 
@@ -47,7 +48,7 @@
 - [Cloudflare](user/networking/cloudflare.md)
 - [OVH](user/networking/ovh.md)
 - [Receive webhooks](user/networking/webhooks.md)
-- [Let claude.ai connect to piqueld](user/networking/mcp.md)
+- [Connect MCP clients to piqueld](user/networking/mcp.md)
 
 # Operations
 
