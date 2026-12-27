@@ -531,12 +531,6 @@ fn OAuthSetupStep(
                         <ol class="wizard-guide">
                             {info.steps.iter().map(|instruction| view! { <li>{*instruction}</li> }).collect_view()}
                         </ol>
-                        {(client == AgentClient::ChatGpt).then(|| view! {
-                            <p class="hint">
-                                "If piqueld rejects " <code>"private_key_jwt"</code>
-                                ", try Dynamic Client Registration (DCR) in ChatGPT."
-                            </p>
-                        })}
                     }.into_any()
                 }
                 None if !ready.get() => match signals.refresh_error.get() {
