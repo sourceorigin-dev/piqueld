@@ -69,8 +69,9 @@ Notifications lists [destinations](operations/notifications.md) and
 deliveries. With `notifications:manage` it adds, edits, tests and deletes
 destinations: their kind, URL (write-only), categories with an optional message
 each, applications and previews.
-Settings has six tabs. **General** holds update checks, token and agent
-lifetimes and reconciliation, and links to Notifications and Agents.
+Settings has six tabs. **General** holds update checks, registration with
+the [push relay](operations/push-relay.md), token and agent lifetimes and
+reconciliation, and links to Notifications and Agents.
 **Networking** holds the [ingress switches](operations/settings.md#serve-deployed-routes),
 the **Addresses** card, which shows the dashboard's address and sets the
 [public MCP hostname](networking/mcp.md) and the
