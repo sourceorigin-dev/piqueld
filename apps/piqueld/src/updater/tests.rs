@@ -147,7 +147,7 @@ impl Host {
             fs::metadata(root.path().join("data")).expect("the data directory has an owner");
         Self::write_script(&layout.setpriv, &Self::setpriv(owner.uid(), owner.gid()));
         for version in ["0.1.0", "0.2.0"] {
-            Self::write_build(&layout.build(version), version, ":", "exit 1");
+            Self::write_build(root.path(), &layout.build(version), version, ":", "exit 1");
         }
         layout
             .link("previous", "0.1.0")
@@ -204,22 +204,28 @@ exec "$@""#
             .expect("the script is executable");
     }
 
-    /// Writes the build `version` to `directory`. Its `piqueld` accepts every
-    /// configuration, runs the shell command `start` when the service starts
-    /// it and `restore` to restore a backup, and exits as that command does.
-    fn write_build(directory: &Path, version: &str, start: &str, restore: &str) {
+    /// Writes the build `version` of the host in `root` to `directory`. Its
+    /// `piqueld` reports `version` and accepts that host's configuration. In
+    /// `root`, it runs the shell command `start` when the service starts it
+    /// and `restore` to restore a backup, and exits as that command does. It
+    /// fails for any other arguments.
+    fn write_build(root: &Path, directory: &Path, version: &str, start: &str, restore: &str) {
         fs::create_dir_all(directory).expect("the build is created");
+        let root = root.display();
         Self::write_script(
             &directory.join("piqueld"),
             &format!(
-                r#"case "$*" in
---version) echo "piqueld {version}" ;;
-"check-config --config "*) ;;
-"--config piqueld.toml")
+                r#"cd "{root}" || exit 1
+case "$#: $*" in
+"1: --version") echo "piqueld {version}" ;;
+"3: check-config --config {root}/piqueld.toml")
+    echo "{version} checks its configuration" >>calls.log
+    ;;
+"2: --config piqueld.toml")
     echo "{version} starts" >>calls.log
     {start}
     ;;
-"--config "*" restore-compatible --backup="*)
+"4: --config {root}/piqueld.toml restore-compatible --backup="*)
     echo "{version} restores ${{4#--backup=}}" >>calls.log
     {restore}
     ;;
@@ -266,7 +272,7 @@ esac"#
     /// `restore` as [`Self::write_build`] takes them.
     fn publish(&self, version: &str, start: &str, restore: &str) {
         let files = self.root.path().join("files");
-        Self::write_build(&files, version, start, restore);
+        Self::write_build(self.root.path(), &files, version, start, restore);
         let archive = self.archive(version);
         run(Command::new("tar")
             .args(["--create", "--gzip", "--file"])
@@ -306,8 +312,8 @@ esac"#
         serde_json::from_slice(&run).expect("the run parses")
     }
 
-    /// The calls to `systemctl`, and which build started or restored a backup,
-    /// in order.
+    /// The calls to `systemctl`, and which build checked its configuration,
+    /// started or restored a backup, in order.
     fn calls(&self) -> Vec<String> {
         fs::read_to_string(self.root.path().join("calls.log"))
             .expect("the log reads")
@@ -368,6 +374,7 @@ async fn a_build_that_does_not_start_is_rolled_back() {
     assert_eq!(
         host.calls(),
         [
+            "0.3.0 checks its configuration",
             "systemctl daemon-reload",
             "systemctl restart piqueld",
             "0.3.0 starts",
@@ -386,7 +393,7 @@ async fn a_build_that_does_not_start_is_rolled_back() {
 #[tokio::test(start_paused = true)]
 async fn a_backup_from_an_earlier_update_is_never_restored() {
     let host = Host::new();
-    host.write_backup("pre-1-1", "0.2.0");
+    host.write_backup("pre-1-1", "0.3.0");
     host.publish("0.3.0", "exit 1", ":");
 
     host.update("0.3.0")
@@ -396,6 +403,7 @@ async fn a_backup_from_an_earlier_update_is_never_restored() {
     assert_eq!(
         host.calls(),
         [
+            "0.3.0 checks its configuration",
             "systemctl daemon-reload",
             "systemctl restart piqueld",
             "0.3.0 starts",
@@ -428,6 +436,7 @@ async fn an_updated_database_is_restored_for_the_build_that_ran() {
     assert_eq!(
         host.calls(),
         [
+            "0.3.0 checks its configuration",
             "systemctl daemon-reload",
             "systemctl restart piqueld",
             "0.3.0 starts",
@@ -462,6 +471,7 @@ async fn an_updated_database_that_cannot_be_restored_keeps_its_build() {
     assert_eq!(
         host.calls(),
         [
+            "0.3.0 checks its configuration",
             "systemctl daemon-reload",
             "systemctl restart piqueld",
             "0.3.0 starts",
@@ -516,6 +526,7 @@ async fn an_interrupted_download_is_replaced_by_the_next_update() {
     assert_eq!(
         host.calls(),
         [
+            "0.3.0 checks its configuration",
             "systemctl daemon-reload",
             "systemctl restart piqueld",
             "0.3.0 starts",
