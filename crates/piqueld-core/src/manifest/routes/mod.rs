@@ -338,7 +338,7 @@ impl RedirectUrl {
 
     /// The destination's hostname.
     #[must_use]
-    pub fn hostname(&self) -> &str {
+    pub(crate) fn hostname(&self) -> &str {
         Self::parts(self.as_str()).map_or("", |(host, ..)| host)
     }
 }

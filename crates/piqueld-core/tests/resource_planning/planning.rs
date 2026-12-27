@@ -124,7 +124,7 @@ fn converged_services_need_no_work_and_delete_retains_volumes() {
     let desired = compile(&app);
     let observed = observed(&desired);
     let plan = reconcile_plan(&desired, &observed);
-    assert!(!plan.has_mutations());
+    assert_eq!(plan.summary().mutation_count, 0);
     let deletion = Plan::from_request(
         &PlanRequest::Delete {
             environment_id: desired.id.clone(),
@@ -354,7 +354,7 @@ fn a_volume_attached_from_another_environment_is_owned_by_its_creator() {
     let mut observed = observed(&desired);
     observed.other_volumes = std::mem::take(&mut observed.volumes);
     let plan = reconcile_plan(&desired, &observed);
-    assert!(!plan.has_mutations() && !plan.is_blocked());
+    assert!(plan.summary().mutation_count == 0 && !plan.is_blocked());
 
     observed.other_volumes[0].labels = desired.networks[0].labels.clone();
     let squatted = Plan::from_request(&PlanRequest::Reconcile { desired }, &observed);

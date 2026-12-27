@@ -223,7 +223,7 @@ impl RepositoryFiles {
 
     /// Total bytes of every captured file.
     #[must_use]
-    pub fn bytes(&self) -> usize {
+    pub(crate) fn bytes(&self) -> usize {
         self.0.values().map(String::len).sum()
     }
 }
