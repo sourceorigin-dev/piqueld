@@ -1252,3 +1252,73 @@ async fn key_recovery_checks_all_saved_ssh_repositories() {
     ));
     assert_eq!(store.ssh_repositories().await.expect("list hosts").len(), 2);
 }
+
+/// A lost key must not authorize discarding credentials while a later table
+/// can't be read, since they decrypt again once the key is restored.
+#[tokio::test]
+async fn key_recovery_discards_nothing_while_a_table_is_unreadable() {
+    let (temp, store, ..) = stored_token().await;
+    let repo = piqueld_core::api::SshRepository::parse("git@a.example:a").expect("valid URL");
+    let key = crate::SshKeyPair {
+        public: "public".to_owned(),
+        private: Zeroizing::new("synthetic".to_owned()),
+    };
+    store
+        .put_ssh_repository(Daemon, &repo, None, crate::SshKeyChange::Create(key))
+        .await
+        .expect("save repository");
+    let collector = piqueld_core::api::TelemetryExportRequest {
+        endpoint: "https://collector.example".into(),
+        headers: Some("authorization: Bearer synthetic".into()),
+    };
+    store
+        .put_telemetry_export(Daemon, &collector, None)
+        .await
+        .expect("save collector");
+    let tunnel = crate::tunnel::TunnelWrite::Save {
+        id: uuid::Uuid::from_u128(1),
+        owner: None,
+        credentials: "synthetic",
+    };
+    store
+        .write_tunnel(Daemon.into(), tunnel)
+        .await
+        .expect("save tunnel");
+    sqlx::query("ALTER TABLE telemetry_export RENAME COLUMN ciphertext TO damaged")
+        .execute(&store.pool)
+        .await
+        .expect("damage a later table");
+    let ciphertexts = || {
+        sqlx::query_scalar::<_, String>(
+            "SELECT hex(ciphertext) FROM application_secret_versions WHERE available=1
+            UNION ALL SELECT hex(ciphertext) FROM ssh_repositories
+            UNION ALL SELECT hex(damaged) FROM telemetry_export
+            UNION ALL SELECT hex(ciphertext) FROM cloudflare_tunnel",
+        )
+        .fetch_all(&store.pool)
+    };
+    let before = ciphertexts().await.expect("read ciphertexts");
+    assert_eq!(before.len(), 4);
+
+    let (key, backup) = (
+        temp.path().join("secrets.key"),
+        temp.path().join("backup.key"),
+    );
+    std::fs::rename(&key, &backup).expect("lose the key");
+    let error = store.recover_secret_key(Daemon).await.map(drop);
+    assert!(
+        matches!(error, Err(StoreError::DatabaseSource(_))),
+        "{error:?}"
+    );
+    assert_eq!(ciphertexts().await.expect("read ciphertexts"), before);
+
+    std::fs::rename(&backup, &key).expect("restore the key");
+    let (_, private) = (store.ssh_repository_key(&repo).await)
+        .expect("the SSH key decrypts")
+        .expect("the repository is saved");
+    assert_eq!(private.as_str(), "synthetic");
+    let credentials = (store.tunnel_credentials(uuid::Uuid::from_u128(1)).await)
+        .expect("the tunnel's credentials decrypt")
+        .expect("the tunnel is saved");
+    assert_eq!(credentials.as_str(), "synthetic");
+}

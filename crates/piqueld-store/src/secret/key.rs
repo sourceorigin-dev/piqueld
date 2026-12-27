@@ -377,7 +377,11 @@ impl Store {
     }
 
     /// What `cipher`, or a key that can't be loaded (`None`), makes of the
-    /// stored secrets, stopping at the first it decrypts.
+    /// stored secrets, after reading every row that holds one.
+    ///
+    /// # Errors
+    /// Returns a storage error when any of those rows can't be read, even if
+    /// `cipher` decrypts another.
     async fn probe_ciphertext_on(
         tx: &mut SqliteConnection,
         cipher: Option<&SecretCipher>,
@@ -389,50 +393,48 @@ impl Store {
             UNION ALL SELECT 'destination',id,'url',1,nonce,ciphertext FROM notification_destinations"#
         )
         .fetch(&mut *tx);
-        let mut probed = Ciphertext::None;
+        let (mut stored, mut decrypts) = (false, false);
         while let Some(row) = rows.try_next().await.map_err(StoreError::database)? {
-            let Some(cipher) = cipher else {
-                return Ok(Ciphertext::Undecryptable);
-            };
             let envelope = Envelope {
                 nonce: row.nonce,
                 ciphertext: row.ciphertext,
             };
-            let decrypt = |owner| cipher.decrypt(owner, &row.name, row.generation, &envelope);
-            let decrypted = match row.kind.as_str() {
+            let opens = |owner| {
+                cipher.is_some_and(|cipher| {
+                    (cipher.decrypt(owner, &row.name, row.generation, &envelope)).is_ok()
+                })
+            };
+            stored = true;
+            decrypts |= match row.kind.as_str() {
                 "environment" => {
                     let id = EnvironmentId::parse(row.owner).map_err(StoreError::corrupt)?;
-                    decrypt(SecretOwner::Environment(&id)).is_ok()
+                    opens(SecretOwner::Environment(&id))
                 }
-                "destination" => decrypt(SecretOwner::NotificationDestination(&row.owner)).is_ok(),
+                "destination" => opens(SecretOwner::NotificationDestination(&row.owner)),
                 "application" => {
                     let id = ApplicationId::parse(row.owner).map_err(StoreError::corrupt)?;
-                    decrypt(SecretOwner::Application(&id)).is_ok()
+                    opens(SecretOwner::Application(&id))
                 }
                 _ => return Err(StoreError::Corrupt),
             };
-            if decrypted {
-                return Ok(Ciphertext::Decrypts);
-            }
-            probed = Ciphertext::Undecryptable;
         }
         drop(rows);
         for table in CredentialTable::ALL {
             for row in table.rows_on(tx).await? {
-                let Some(cipher) = cipher else {
-                    return Ok(Ciphertext::Undecryptable);
-                };
                 let envelope = Envelope {
                     nonce: row.nonce,
                     ciphertext: row.ciphertext,
                 };
-                if table.sealed(&row.id).opens(cipher, &envelope) {
-                    return Ok(Ciphertext::Decrypts);
-                }
-                probed = Ciphertext::Undecryptable;
+                let sealed = table.sealed(&row.id);
+                stored = true;
+                decrypts |= cipher.is_some_and(|cipher| sealed.opens(cipher, &envelope));
             }
         }
-        Ok(probed)
+        Ok(match (stored, decrypts) {
+            (false, _) => Ciphertext::None,
+            (true, true) => Ciphertext::Decrypts,
+            (true, false) => Ciphertext::Undecryptable,
+        })
     }
 
     /// Recovers from a lost master key: discards stored secrets, notification
@@ -443,7 +445,8 @@ impl Store {
     /// # Errors
     /// [`SecretFailure::KeyUsable`] for a usable key, [`KeyFailure::VerifierCorrupt`]
     /// for a broken verifier, a non-lost key load error, permission/freshness refusal,
-    /// or storage errors.
+    /// or storage errors. A stored secret that can't be read is one, and discards
+    /// nothing.
     pub async fn recover_secret_key(
         &self,
         author: impl Into<crate::Author<'_>>,
