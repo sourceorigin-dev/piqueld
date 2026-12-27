@@ -559,6 +559,7 @@ impl Mutation {
     }
 
     /// Deploys saved configuration at its configured manifest revision.
+    #[cfg(any(test, feature = "testing"))]
     #[must_use]
     pub fn deploy(id: EnvironmentId) -> Self {
         Self::Deploy {

@@ -165,6 +165,26 @@ impl Store {
             })
             .collect())
     }
+
+    /// Stores a value for an environment's secret, like
+    /// [`Self::regenerate_secret`], but takes the value and needs no
+    /// declaration. For tests.
+    ///
+    /// # Errors
+    /// Returns invalid input, refusal, version conflict, key or database errors.
+    #[cfg(any(test, feature = "testing"))]
+    pub async fn put_secret(
+        &self,
+        author: impl Into<super::Author<'_>>,
+        environment: &EnvironmentId,
+        name: &str,
+        expected: i64,
+        value: Vec<u8>,
+    ) -> Result<SecretMetadata, StoreError> {
+        self.write_secret(author.into(), environment, name, expected, value)
+            .await
+    }
+
     /// Stores a value for an environment's generated secret. `expected` is the
     /// current generation (zero to create). The value is encrypted into a new
     /// immutable version with its own Swarm secret name (`piqueld-secret-<uuid>`),
@@ -175,16 +195,15 @@ impl Store {
     ///
     /// # Errors
     /// Returns invalid input, refusal, version conflict, key or database errors.
-    pub async fn put_secret(
+    async fn write_secret(
         &self,
-        author: impl Into<super::Author<'_>>,
+        author: super::Author<'_>,
         environment: &EnvironmentId,
         name: &str,
         expected: i64,
         value: Vec<u8>,
     ) -> Result<SecretMetadata, StoreError> {
         let value = Zeroizing::new(value);
-        let author = author.into();
         let mut tx = self.begin_immediate().await?;
         let metadata = self
             .put_secret_on(&mut tx, author.actor, environment, name, expected, &value)
@@ -195,7 +214,7 @@ impl Store {
         Ok(metadata)
     }
 
-    /// [`Self::put_secret`] in an existing write transaction.
+    /// [`Self::write_secret`] in an existing write transaction.
     pub(super) async fn put_secret_on(
         &self,
         tx: &mut SqliteConnection,
@@ -391,12 +410,12 @@ impl Store {
     /// declaration in the manifest the environment deploys, to rotate it or to replace a value
     /// discarded by key recovery. Running deployments keep their pinned
     /// versions; the next deployment uses the new one. `expected` is the
-    /// current generation. The author's actor needs `secrets:write` (see
-    /// `put_secret`).
+    /// current generation. The author's actor needs `secrets:write` on the
+    /// environment's application.
     ///
     /// # Errors
     /// Returns `NotFound` when the environment's manifest declares no such secret, and
-    /// `put_secret` errors (refusal, version conflict, quotas, key or database errors).
+    /// refusal, version conflict, quota, key or database errors.
     pub async fn regenerate_secret(
         &self,
         author: impl Into<super::Author<'_>>,
@@ -416,7 +435,8 @@ impl Store {
             })
             .ok_or(StoreError::NotFound)?;
         let value = Self::generate_value(secret).await?;
-        self.put_secret(author, id, name, expected, value).await
+        self.write_secret(author.into(), id, name, expected, value)
+            .await
     }
 
     /// Generates values for mounted declared secrets that have none (see

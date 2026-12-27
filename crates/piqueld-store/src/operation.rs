@@ -335,7 +335,10 @@ impl Store {
     ///
     /// # Errors
     /// Returns a storage error or `IllegalTransition` if superseded.
-    pub async fn retry_operation(&self, operation: &Operation) -> Result<Operation, StoreError> {
+    pub(crate) async fn retry_operation(
+        &self,
+        operation: &Operation,
+    ) -> Result<Operation, StoreError> {
         let mut tx = self.begin_immediate().await?;
         let (result, _) = Self::retry_operation_on(&mut tx, operation).await?;
         tx.commit().await.map_err(StoreError::database)?;
