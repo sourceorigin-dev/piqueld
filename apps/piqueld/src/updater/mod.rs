@@ -312,12 +312,14 @@ impl Layout {
     }
 
     /// Points `current` at the build `version`, and `previous` at the build
-    /// `previous`, or removes that link for `None`. Interrupted halfway, it
-    /// leaves no way to roll back past the build that ran.
+    /// `previous`, or removes that link for `None`.
     ///
     /// # Errors
-    /// Fails, leaving `current` as it was, when a link can't be changed. Once
-    /// `current` has changed, a failure to change `previous` is only logged.
+    /// Fails, leaving `current` as it was, though `previous` may have changed,
+    /// when a link can't be changed. Once `current` has changed, a failure to
+    /// change `previous` is only logged. Then, or interrupted there, `previous`
+    /// names the build `current` did, or `version` if the links couldn't be
+    /// swapped.
     fn relink(&self, version: &str, previous: Option<&str>) -> Result<()> {
         let link_previous = || match previous {
             _ if self.linked("previous").as_deref() == previous => Ok(()),
@@ -344,18 +346,22 @@ impl Layout {
         Ok(())
     }
 
-    /// Links `piqueld` and `piquelctl` to the current build, replacing the
-    /// files an older install script copied there; the managed mode's
-    /// module provides its own.
+    /// Links `piqueld` and `piquelctl` to the current build, unless they
+    /// already are, replacing the files an older install script copied there;
+    /// the managed mode's module provides its own.
     fn link_binaries(&self) -> Result<()> {
         let Some(host) = &self.host else {
             return Ok(());
         };
         for binary in ["piqueld", "piquelctl"] {
             let path = host.bin.join(binary);
+            let target = self.builds.join("current").join(binary);
+            if fs::read_link(&path).is_ok_and(|linked| linked == target) {
+                continue;
+            }
             let staged = host.bin.join(format!(".{binary}.new"));
             remove(&staged)?;
-            std::os::unix::fs::symlink(self.builds.join("current").join(binary), &staged)
+            std::os::unix::fs::symlink(target, &staged)
                 .with_context(|| format!("link {}", staged.display()))?;
             fs::rename(&staged, &path).with_context(|| format!("replace {}", path.display()))?;
         }
@@ -849,16 +855,16 @@ impl Updater {
         }
     }
 
-    /// Installs `build`, then restarts the daemon on it. The build that ran
-    /// becomes `previous`, or runs again if `build` doesn't start. Once
-    /// `build` runs, every build but it and `previous` is deleted, unless
-    /// `previous` couldn't be changed. In the managed mode, the module's
-    /// package runs before the first update, and while the launcher runs it
-    /// instead of `current` ([`Layout::running`]).
+    /// Installs `build`, then restarts the daemon on it. The build it replaces
+    /// becomes `previous`: `current`, even one that an interrupted update left,
+    /// or the managed mode's package ([`Layout::running`]). Once `build` runs,
+    /// it tries to delete all but these two, if `previous` could be changed.
     ///
     /// # Errors
-    /// Fails, changing nothing, when the build can't be fetched or rejects
-    /// the configuration, and when the daemon doesn't start on it.
+    /// Fails, leaving `current` and `previous` as they were, when the build
+    /// can't be fetched or rejects the configuration. Also fails when the
+    /// daemon doesn't start on it, after trying to go back
+    /// ([`Self::recover`], [`Self::back_to_package`]).
     async fn update(&self, build: &Build, run: &mut UpdateRun) -> Result<()> {
         let layout = &self.layout;
         let ran = layout.running();
@@ -1007,10 +1013,10 @@ impl Updater {
 
     /// Restores the pre-migration backup `backup` with the current build,
     /// which lists it, then starts `build` ([`Self::restore_target`]) on it,
-    /// keeping the replaced state aside. A replaced `current` becomes
-    /// `previous`, for a rollback if `build` doesn't start; going back to the
-    /// managed mode's package, which nothing precedes, removes `previous`. A
-    /// failed restore, or switch, starts the current build again.
+    /// keeping the replaced state aside. A replaced `current` becomes `previous`
+    /// if that link can be changed; the managed mode's package has none once it
+    /// runs. If the restore fails, or [`Self::switch`] leaves `current` as it
+    /// was, it tries to start the current build again.
     ///
     /// # Errors
     /// Fails when `build` rejects the configuration, the restore fails, or
@@ -1247,7 +1253,7 @@ impl Updater {
     /// updated the database since `since_ms`, it first has `failed` restore
     /// the backup it took before ([`Self::restore_compatible`]). If that
     /// fails, `failed` stays `current`, and `update restore` of that backup
-    /// returns to `ran`.
+    /// returns to `ran`, if the `previous` link names it ([`Layout::relink`]).
     async fn recover(
         &self,
         failed: &str,

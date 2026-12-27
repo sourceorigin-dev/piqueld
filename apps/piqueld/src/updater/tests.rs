@@ -27,10 +27,10 @@ fn build(layout: &Layout, version: &str) {
     fs::write(directory.join("piquelctl"), version).expect("the CLI is written");
 }
 
-/// Makes [`Layout::link`] fail for `link`, as on a full disk, until the
-/// returned directory is made writable.
-fn block(layout: &Layout, link: &str) -> PathBuf {
-    let staged = layout.builds.join(format!(".{link}.new"));
+/// Makes the updater fail to write the link `link` in `directory`, as on a
+/// full disk, until the returned directory is made writable.
+fn block(directory: &Path, link: &str) -> PathBuf {
+    let staged = directory.join(format!(".{link}.new"));
     fs::create_dir_all(staged.join("file")).expect("the link's place is taken");
     fs::set_permissions(&staged, fs::Permissions::from_mode(0o555)).expect("it can't be cleared");
     staged
@@ -612,7 +612,7 @@ fn builds_half_switched_never_roll_back_past_the_build_that_ran() {
             layout
                 .link("previous", from[1])
                 .expect("previous is linked");
-            let staged = block(&layout, blocked);
+            let staged = block(&layout.builds, blocked);
 
             let switched = layout.relink(to[0], Some(to[1]));
 
@@ -646,7 +646,15 @@ async fn a_failed_rollback_goes_back_when_no_link_can_be_written() {
     let layout = &host.updater.layout;
     let root = host.root.path();
     Host::write_build(root, &layout.build("0.1.0"), "0.1.0", "exit 1", "exit 1");
-    let blocked = ["current", "previous"].map(|link| block(layout, link));
+    layout.link_binaries().expect("the binaries are linked");
+    let bin = root.join("bin");
+    let blocked = [
+        (&layout.builds, "current"),
+        (&layout.builds, "previous"),
+        (&bin, "piqueld"),
+        (&bin, "piquelctl"),
+    ]
+    .map(|(directory, link)| block(directory, link));
 
     let error = host
         .rollback()
@@ -671,7 +679,7 @@ async fn reinstalling_after_a_rollback_keeps_the_build_that_ran() {
     let layout = &host.updater.layout;
     host.rollback().await.expect("the rollback succeeds");
     host.publish("0.2.0", ":", "exit 1");
-    block(layout, "previous");
+    block(&layout.builds, "previous");
     Host::write_build(
         host.root.path(),
         &layout.build("0.2.0"),
