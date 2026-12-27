@@ -173,10 +173,14 @@ impl Updates {
         if crate::updater::Layout::detect().is_managed() {
             return InstallMethod::Script;
         }
+        let builds = Path::new("/usr/local/lib/piqueld");
         match std::env::current_exe() {
             Ok(path) if path.starts_with("/nix/store") => InstallMethod::Nix,
             Ok(path)
-                if path.starts_with("/usr/local/lib/piqueld")
+                if path.starts_with(builds)
+                    || builds
+                        .canonicalize()
+                        .is_ok_and(|root| path.starts_with(root))
                     || path == Path::new("/usr/local/bin/piqueld") =>
             {
                 InstallMethod::Script

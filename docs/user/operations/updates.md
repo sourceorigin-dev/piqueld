@@ -291,7 +291,10 @@ back to them, run the install script again to go forward.
   to reach `raw.githubusercontent.com` over HTTPS, or point it at a mirror.
 - **The dashboard or `piquelctl` says piqueld updates itself only where the
   install script set it up, or with NixOS's managed updates.** Install the
-  update the way you installed piqueld, as the dialog says.
+  update the way you installed piqueld, as the dialog says. The script's
+  build directory can sit behind a symlink, as on Bazzite. If an older
+  version fails to recognise that installation, run the install script
+  again to upgrade it.
 - **The dashboard or `piquelctl` says this host lacks the units that apply
   updates.** It was installed before piqueld could update itself: run the
   install script again once, which installs them.
