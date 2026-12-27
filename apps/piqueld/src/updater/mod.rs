@@ -313,13 +313,14 @@ impl Layout {
 
     /// Points `current` at the build `version`, and `previous` at the build
     /// `previous`, or removes that link for `None`. Interrupted halfway, it
-    /// leaves no other build to roll back to.
+    /// leaves no way to roll back past the build that ran.
     ///
     /// # Errors
     /// Fails, leaving `current` as it was, when a link can't be changed. Once
     /// `current` has changed, a failure to change `previous` is only logged.
     fn relink(&self, version: &str, previous: Option<&str>) -> Result<()> {
         let link_previous = || match previous {
+            _ if self.linked("previous").as_deref() == previous => Ok(()),
             Some(previous) => self.link("previous", previous),
             None => remove(&self.builds.join("previous")),
         };
@@ -327,7 +328,16 @@ impl Layout {
             link_previous()?;
             return self.link("current", version);
         }
-        self.link("current", version)?;
+        if let Err(error) = rustix::fs::renameat_with(
+            rustix::fs::CWD,
+            self.builds.join("current"),
+            rustix::fs::CWD,
+            self.builds.join("previous"),
+            rustix::fs::RenameFlags::EXCHANGE,
+        ) {
+            log_error!(WARN, error, "couldn't swap the current and previous builds");
+            self.link("current", version)?;
+        }
         if let Err(error) = link_previous() {
             log_error!(WARN, *error, "couldn't change the previous build");
         }
@@ -840,9 +850,11 @@ impl Updater {
     }
 
     /// Installs `build`, then restarts the daemon on it. The build that ran
-    /// becomes `previous`, or runs again if `build` doesn't start. In
-    /// the managed mode, the module's package runs before the first update,
-    /// and while the launcher runs it instead of `current` ([`Layout::running`]).
+    /// becomes `previous`, or runs again if `build` doesn't start. Once
+    /// `build` runs, every build but it and `previous` is deleted, unless
+    /// `previous` couldn't be changed. In the managed mode, the module's
+    /// package runs before the first update, and while the launcher runs it
+    /// instead of `current` ([`Layout::running`]).
     ///
     /// # Errors
     /// Fails, changing nothing, when the build can't be fetched or rejects
@@ -883,7 +895,9 @@ impl Updater {
                 }
             };
         }
-        layout.prune()?;
+        if layout.linked("previous").as_deref() == Some(replaced) {
+            layout.prune()?;
+        }
         tracing::info!("piqueld {} is running", build.version);
         Ok(())
     }
@@ -1196,7 +1210,8 @@ impl Updater {
     /// Installs the units of the build `version`, points `current` at it and
     /// `previous` at the build `previous` ([`Layout::relink`]), then restarts
     /// the service and waits for the daemon to answer. A step that fails is
-    /// logged, and counts as a daemon that didn't start.
+    /// logged, and counts as a daemon that didn't start, except changing
+    /// `previous` once `current` has changed.
     async fn switch(&self, version: &str, previous: Option<&str>) -> Started {
         let layout = &self.layout;
         let since_ms = piqueld_store::now_ms();
