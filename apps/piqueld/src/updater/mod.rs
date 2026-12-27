@@ -96,6 +96,28 @@ struct HostFiles {
     units: PathBuf,
 }
 
+impl HostFiles {
+    /// Whether the unit `name` is masked: a link to `/dev/null`.
+    ///
+    /// # Errors
+    /// Fails when it can't be read.
+    fn masked(&self, name: &str) -> Result<bool> {
+        let unit = self.units.join(name);
+        match fs::read_link(&unit) {
+            Ok(target) => Ok(target == Path::new("/dev/null")),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidInput
+                ) =>
+            {
+                Ok(false)
+            }
+            Err(error) => Err(error).with_context(|| format!("read {}", unit.display())),
+        }
+    }
+}
+
 impl Layout {
     /// The install script's: builds in `/usr/local/lib/piqueld`, linked
     /// from `/usr/local/bin`, and units in `/etc/systemd/system`.
@@ -398,11 +420,10 @@ impl Layout {
     }
 
     /// Installs the build `version`'s units that differ, reloads systemd if
-    /// one did, and enables the updater's path unit when the build has it;
-    /// a masked unit stays masked, and the managed mode's module defines its
-    /// own. A build too old to have it
-    /// can't run what it starts, so it loses the updater's units, as with the
-    /// install script.
+    /// one did, and enables the updater's path unit when the build has it. A
+    /// build too old to have it can't run what it starts, so it loses the
+    /// updater's units, as with the install script. A masked unit is left
+    /// alone, and the managed mode's module defines its own.
     fn install_units(&self, version: &str) -> Result<()> {
         let Some(host) = &self.host else {
             return Ok(());
@@ -414,9 +435,9 @@ impl Layout {
                 continue;
             };
             let installed = host.units.join(name);
-            let masked =
-                fs::read_link(&installed).is_ok_and(|target| target == Path::new("/dev/null"));
-            if !masked && fs::read(&installed).ok().as_deref() != Some(wanted.as_slice()) {
+            if !host.masked(name)?
+                && fs::read(&installed).ok().as_deref() != Some(wanted.as_slice())
+            {
                 replace(&host.units, name, |staged| {
                     let mut file = fs::File::create_new(staged)?;
                     file.write_all(&wanted)?;
@@ -427,17 +448,23 @@ impl Layout {
             }
         }
         let updates = self.build(version).join("piqueld-update.path").exists();
-        if !updates && host.units.join("piqueld-update.path").exists() {
-            self.systemctl(&["disable", "--now", "piqueld-update.path"])?;
+        if !updates {
             for name in ["piqueld-update.path", "piqueld-update.service"] {
-                remove(&host.units.join(name))?;
+                let installed = host.units.join(name);
+                if host.masked(name)? || !installed.exists() {
+                    continue;
+                }
+                if name == "piqueld-update.path" {
+                    self.systemctl(&["disable", "--now", name])?;
+                }
+                remove(&installed)?;
+                changed = true;
             }
-            changed = true;
         }
         if changed {
             self.systemctl(&["daemon-reload"])?;
         }
-        if updates {
+        if updates && !host.masked("piqueld-update.path")? {
             self.systemctl(&["enable", "--now", "piqueld-update.path"])?;
         }
         Ok(())

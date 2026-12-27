@@ -144,7 +144,7 @@ async fn a_status_that_cannot_be_written_does_not_stop_a_rollback() {
 const SYSTEMCTL: &str = r#"cd "$(dirname "$0")" || exit 1
 echo "systemctl $*" >>calls.log
 case "$*" in
-daemon-reload) ;;
+daemon-reload | "disable --now piqueld-update.path") ;;
 "stop piqueld") rm -f run/piqueld.sock ;;
 "start piqueld" | "restart piqueld")
     rm -f run/piqueld.sock
@@ -768,20 +768,48 @@ async fn an_update_replaces_a_unit_in_one_step() {
     );
 }
 
+/// Masked units stay masked, whether the build ships the updater's units or
+/// not, and the others are installed or removed.
 #[tokio::test]
 async fn an_update_leaves_a_masked_unit_masked() {
-    let host = Host::new();
-    let unit = host.root.path().join("units/piqueld.service");
-    fs::remove_file(&unit).expect("the unit is removed");
-    symlink("/dev/null", &unit).expect("the unit is masked");
-    host.publish("0.3.0", ":", "exit 1");
+    let updater = ["piqueld-update.path", "piqueld-update.service"];
+    for (masked, ships_updater) in [
+        (&["piqueld.service"][..], false),
+        (&updater[..1], true),
+        (&updater[1..], false),
+        (&updater[..], false),
+    ] {
+        let host = Host::new();
+        let units = host.root.path().join("units");
+        for unit in UNITS {
+            fs::write(units.join(unit), "0.2.0").expect("the unit is installed");
+        }
+        for unit in masked {
+            fs::remove_file(units.join(unit)).expect("the unit is removed");
+            symlink("/dev/null", units.join(unit)).expect("the unit is masked");
+        }
+        if ships_updater {
+            fs::create_dir(host.root.path().join("files")).expect("the release is created");
+            for unit in updater {
+                fs::write(host.root.path().join("files").join(unit), "0.3.0")
+                    .expect("the unit is written");
+            }
+        }
+        host.publish("0.3.0", ":", "exit 1");
 
-    host.update("0.3.0").await.expect("the update succeeds");
+        host.update("0.3.0").await.expect("the update succeeds");
 
-    assert_eq!(
-        fs::read_link(&unit).expect("the unit is a link"),
-        Path::new("/dev/null")
-    );
+        for unit in UNITS {
+            let installed = units.join(unit);
+            if masked.contains(&unit) {
+                let target = fs::read_link(&installed).expect("the unit is a link");
+                assert_eq!(target, Path::new("/dev/null"), "{unit} of {masked:?}");
+            } else {
+                let kept = ships_updater || !updater.contains(&unit);
+                assert_eq!(installed.exists(), kept, "{unit}, {masked:?} masked");
+            }
+        }
+    }
 }
 
 #[tokio::test]
