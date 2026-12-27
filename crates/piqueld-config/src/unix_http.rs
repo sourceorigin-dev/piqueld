@@ -2,11 +2,12 @@
 //! tailscaled's `LocalAPI`. Each request has a timeout and an
 //! 8 MiB response limit, so an unresponsive API cannot leave its caller
 //! waiting indefinitely.
-use crate::unix_socket::UnixSocket;
+use crate::{Credential, unix_socket::UnixSocket};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{Method, Request, StatusCode, body::Bytes};
 use hyper_util::rt::TokioIo;
 use piqueld_core::{BodyError, ErrorChain as _};
+use serde::Serialize;
 use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
@@ -150,6 +151,20 @@ impl UnixHttp {
         path: &str,
         value: Option<&Value>,
     ) -> Result<(StatusCode, Vec<u8>), UnixHttpError> {
+        let body = value
+            .map(serde_json::to_vec)
+            .transpose()?
+            .unwrap_or_default();
+        self.exchange(method, path, body.into()).await
+    }
+
+    /// Sends `body`, JSON or empty, as [`Self::request`] describes.
+    async fn exchange(
+        &self,
+        method: Method,
+        path: &str,
+        body: Bytes,
+    ) -> Result<(StatusCode, Vec<u8>), UnixHttpError> {
         tokio::time::timeout(self.timeout, async {
             let stream = async { UnixSocket::at(&self.socket)?.connect().await }
                 .await
@@ -165,17 +180,13 @@ impl UnixHttp {
                     tracing::debug!(error = %error.chain_line(), "local HTTP connection ended");
                 }
             });
-            let bytes = value
-                .map(serde_json::to_vec)
-                .transpose()?
-                .unwrap_or_default();
             let request = Request::builder()
                 .method(method)
                 .uri(path)
                 .header("Host", self.host)
                 .header("Content-Type", "application/json")
                 .header("Connection", "close")
-                .body(Full::new(Bytes::from(bytes)))?;
+                .body(Full::new(body))?;
             let response = sender.send_request(request).await?;
             let status = response.status();
             let bytes = Limited::new(response.into_body(), RESPONSE_LIMIT)
@@ -209,6 +220,24 @@ impl UnixHttp {
         value: Option<&Value>,
     ) -> Result<Vec<u8>, UnixHttpError> {
         let (status, body) = self.request(method, path, value).await?;
+        ResponseError::check(path, status, &body)?;
+        Ok(body)
+    }
+
+    /// Sends `value`, which holds a secret, as JSON wiped from memory once
+    /// sent or cancelled, and returns the response's bytes as
+    /// [`Self::checked`] does.
+    ///
+    /// # Errors
+    /// Fails as [`Self::checked`] does.
+    pub(crate) async fn checked_secret(
+        &self,
+        method: Method,
+        path: &str,
+        value: &impl Serialize,
+    ) -> Result<Vec<u8>, UnixHttpError> {
+        let body = Bytes::from_owner(Credential::json(value)?);
+        let (status, body) = self.exchange(method, path, body).await?;
         ResponseError::check(path, status, &body)?;
         Ok(body)
     }
