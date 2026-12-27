@@ -1221,7 +1221,8 @@ the next value write generates a new key. It returns 503
 stored value or the GitHub App's key but not a corrupt verifier (restore the
 database from backup), or can't be read for another reason, such as an I/O
 error or a key file that is not private to the daemon user (fix the host and
-retry the request that failed). It returns 503 `storage_unavailable`, discarding
+retry the request that failed). It returns 503 `storage_unavailable`, or 500
+`stored_state_corrupt` for an invalid application or environment ID, discarding
 nothing, when a damaged database keeps it from reading the stored secrets, even
 if the key is missing (restore the database from backup). Discarded versions are
 marked unavailable; metadata, running Docker services and their secrets are
