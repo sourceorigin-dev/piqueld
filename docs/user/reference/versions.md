@@ -13,10 +13,11 @@ daemon version on the first line. The CLI's own version can differ.
 
 - **Stable** at [docs.piqueld.dev](https://docs.piqueld.dev/) is the
   default. Check the version at the top of the page.
-- **A numbered release** has a permanent address. For example, open
-  [0.2.0](https://docs.piqueld.dev/v0.2.0/) or
-  [0.1.0](https://docs.piqueld.dev/v0.1.0/). Search within that edition to
-  find its commands, settings and screenshots.
+- **Numbered editions** start at [0.2.0](https://docs.piqueld.dev/v0.2.0/).
+  Search within your edition for its commands, settings and screenshots.
+  For 0.1.0, select the `v0.1.0` tag in the
+  [repository](https://github.com/sourceorigin-dev/piqueld) and open
+  `docs/SUMMARY.md`.
 - **[Nightly](https://docs.piqueld.dev/nightly/)** follows the deployed
   commit of `main`. It can include changes newer than your nightly build.
   For an exact match, open the repository at the commit shown by
