@@ -819,6 +819,7 @@ installation (`GET /api/v1/system/checks`, which needs `system:read`):
 | Public MCP endpoint | The daemon can resolve the hostname, verify HTTPS and read the expected [MCP challenge and OAuth metadata](../networking/mcp.md#check-that-it-works). A problem here gives a warning because an external client may see a different result. Without a public MCP hostname this check is skipped. |
 | Build machine | BuildKit and the registry passed the latest check. Before the first check the state is `pending`. If a check fails or Buildx cannot register a saved machine, the state is `blocked` with `build.unavailable = "fail"` or `degraded` with `"local"`. If Buildx cannot register a machine pinned in the configuration file, the daemon fails to start and `doctor` cannot report a state. It is `unconfigured` when no machine is configured or saved |
 | Telemetry export | The active collector accepted the last export; `pending` until it does, and while a later export has failed for less than a minute; `degraded` after a minute of failures or if the saved collector cannot load; `unconfigured` without an endpoint. Environments that receive telemetry aren't checked |
+| Push relay | piqueld is registered with the [push relay](../operations/push-relay.md); `pending` while it registers or removes a registration, `degraded` while the relay fails, `disabled` once `push.enabled` is turned off, and `unconfigured` while it keeps its default, off |
 | Secret key | `secrets.key` is a private file matching the stored verifier, or not needed yet |
 | API socket | The runtime directory passes startup's checks, and the socket is `0660` with the daemon's group |
 | Backups | Always `unconfigured`, so skipped: piqueld only backs up its data directory, on the same disk, before an upgrade. The message names the latest such backup |
@@ -850,7 +851,7 @@ once, run `piquelctl github check` or open the **GitHub** card in Settings.
 
 The API lists the host's checks under `checks` and the optional features'
 checks (Ingress, DNS providers, Certificates, GitHub App, Webhook hostname,
-Public MCP endpoint, Build machine and Telemetry export) under `features`, which older `piquelctl`
+Public MCP endpoint, Build machine, Telemetry export and Push relay) under `features`, which older `piquelctl`
 releases ignore; `doctor` prints and returns them as one `checks` list. `doctor` makes a single request bounded by
 `--timeout`; when it fails, the connection is still reported, with `checks`
 null in JSON, before the error.
@@ -1468,7 +1469,9 @@ provider accounts. Recovery also deletes a saved telemetry collector if it has
 encrypted headers. Recovery disconnects the saved GitHub App and the stored Tailscale Services
 OAuth client. It removes stored Cloudflare Tunnel credentials and keeps the
 selected public route mode. The `disconnected_tunnel` field reports whether
-credentials were removed. Before deploying again, restore the DNS provider
+credentials were removed. The [push relay registration](../operations/push-relay.md)
+is deleted too, counted in `deleted_push_registrations`, and piqueld registers
+anew while `push.enabled` is on. Before deploying again, restore the DNS provider
 accounts and reconnect only the integrations that lost access. Integrations
 set in the configuration file, including the GitHub App, stay active.
 

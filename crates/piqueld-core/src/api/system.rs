@@ -658,6 +658,9 @@ pub enum SystemCheckId {
     WebhookHostname,
     /// The public MCP hostname answers its OAuth discovery requests.
     Mcp,
+    /// The installation is registered with the push relay while
+    /// `push.enabled` is on.
+    PushRelay,
     /// A check a newer daemon added, which this client can't name.
     #[serde(other)]
     Other,
@@ -683,6 +686,7 @@ impl SystemCheckId {
             Self::GithubApp => "GitHub App",
             Self::WebhookHostname => "Webhook hostname",
             Self::Mcp => "Public MCP endpoint",
+            Self::PushRelay => "Push relay",
             Self::Other => "Other check",
         }
     }

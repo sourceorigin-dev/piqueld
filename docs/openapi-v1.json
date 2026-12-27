@@ -8762,6 +8762,11 @@
                 "format": "int64",
                 "type": "integer"
               },
+              "deleted_push_registrations": {
+                "description": "Push relay registrations deleted, the current one and those awaiting\nremoval by their relay, since their secrets were encrypted.",
+                "format": "int64",
+                "type": "integer"
+              },
               "deleted_ssh_repositories": {
                 "description": "Saved SSH repositories deleted with their encrypted private keys.",
                 "format": "int64",
@@ -17029,6 +17034,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "deleted_push_registrations": {
+            "description": "Push relay registrations deleted, the current one and those awaiting\nremoval by their relay, since their secrets were encrypted.",
+            "format": "int64",
+            "type": "integer"
+          },
           "deleted_ssh_repositories": {
             "description": "Saved SSH repositories deleted with their encrypted private keys.",
             "format": "int64",
@@ -18827,6 +18837,7 @@
           "github_app",
           "webhook_hostname",
           "mcp",
+          "push_relay",
           "other"
         ],
         "type": "string"
@@ -43905,7 +43916,7 @@
     },
     "/api/v1/system/secrets/recover-key": {
       "post": {
-        "description": "Discards stored and generated secrets, stored notification destinations, saved SSH\nrepositories and their private keys, stored DNS providers and Cloudflare Tunnel credentials.\nDeletes the saved telemetry collector if it has encrypted headers. Keeps pending deliveries to\nconfigured destinations. Disconnects the saved GitHub App and stored Tailscale Services OAuth\nclient. Returns 409 for a usable key or a missing key with nothing encrypted. Discards nothing\nif the key file can't be read (503 `secret_storage_unavailable`) or a stored secret can't (503\n`storage_unavailable` or 500 `stored_state_corrupt`). Moves aside even an unused wrong-length\nkey. The next write creates a key.\nRequires a passkey sign-in within 2 minutes for accounts. API tokens cannot recover the key.",
+        "description": "Discards stored and generated secrets, stored notification destinations, saved SSH\nrepositories and their private keys, stored DNS providers, Cloudflare Tunnel credentials and\nthe push relay registration. Deletes the saved telemetry collector if it has encrypted headers.\nKeeps pending deliveries to configured destinations. Disconnects the saved GitHub App and\nstored Tailscale Services OAuth client. Returns 409 for a usable key or a missing key with\nnothing encrypted. Discards nothing if the key file can't be read (503\n`secret_storage_unavailable`) or a stored secret can't (503 `storage_unavailable` or 500\n`stored_state_corrupt`). Moves aside even an unused wrong-length key. The next write creates a\nkey. Accounts need a passkey sign-in within 2 minutes. API tokens cannot recover the key.",
         "operationId": "recoverSecretKey",
         "responses": {
           "200": {

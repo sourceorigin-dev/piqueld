@@ -101,12 +101,12 @@ piquelctl settings get retention.event_days
 
 | Tab | What it holds |
 | --- | --- |
-| **General** | **Updates**, **Authentication**, **Reconciliation** and **Telemetry**, with links to the Agents page and, with `system:read`, the Notifications page |
+| **General** | **Updates**, **Push relay**, **Authentication**, **Reconciliation** and **Telemetry**, with links to the Agents page and, with `system:read`, the Notifications page |
 | **Networking** | The **Ingress** switches, the dashboard, [MCP](../networking/mcp.md) and [webhook](../networking/webhooks.md) addresses, the [public addresses](../networking/dns-records.md#set-the-public-addresses) and the [certificate authority](../networking/wildcards.md#choose-the-certificate-authority) |
 | **Connections** | The services piqueld uses, listed below |
 | **Resources** | **Builds**, **Previews**, **Git checkouts** and **Local snapshots** |
 | **Retention** | The settings that keep history and images, which keeping less deletes: **History**, **Build output** and **Images** |
-| **Host** | What only the configuration file sets, read-only: the state directory, API socket, HTTP listener and allowed hosts, the Docker socket, the dashboard node's HTTPS port, and where update feeds come from |
+| **Host** | What only the configuration file sets, read-only: the state directory, API socket, HTTP listener and allowed hosts, the Docker socket, the dashboard node's HTTPS port, where update feeds come from, and the push relay's address |
 
 **Connections** has a card for each service. The card shows the one in use,
 whether you connected it here or the configuration file sets it:

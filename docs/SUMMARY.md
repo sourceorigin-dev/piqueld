@@ -61,6 +61,7 @@
 - [Deploy an observability stack](user/operations/observability-stack.md)
 - [Change daemon settings](user/operations/settings.md)
 - [Update piqueld](user/operations/updates.md)
+- [Register with the push relay](user/operations/push-relay.md)
 - [Backups and upgrades](user/operations/backups.md)
 
 # Reference
@@ -99,6 +100,7 @@
 - [Authentication](dev/architecture/authentication.md)
 - [Authorization](dev/architecture/authorization.md)
 - [Agents and MCP](dev/architecture/agents.md)
+- [Push relay](dev/architecture/push-relay.md)
 - [Dashboard](dev/architecture/dashboard.md)
 
 # Design decisions

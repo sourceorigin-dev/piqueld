@@ -3025,6 +3025,7 @@ dependencies = [
  "piqueld-core",
  "piqueld-docker",
  "piqueld-generated",
+ "piqueld-relay",
  "piqueld-store",
  "prettyplease 0.2.37",
  "progenitor",

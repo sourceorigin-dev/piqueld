@@ -3777,14 +3777,14 @@ export interface paths {
         /**
          * Recovers from a lost secret master key. Running services and route mode stay unchanged.
          * @description Discards stored and generated secrets, stored notification destinations, saved SSH
-         *     repositories and their private keys, stored DNS providers and Cloudflare Tunnel credentials.
-         *     Deletes the saved telemetry collector if it has encrypted headers. Keeps pending deliveries to
-         *     configured destinations. Disconnects the saved GitHub App and stored Tailscale Services OAuth
-         *     client. Returns 409 for a usable key or a missing key with nothing encrypted. Discards nothing
-         *     if the key file can't be read (503 `secret_storage_unavailable`) or a stored secret can't (503
-         *     `storage_unavailable` or 500 `stored_state_corrupt`). Moves aside even an unused wrong-length
-         *     key. The next write creates a key.
-         *     Requires a passkey sign-in within 2 minutes for accounts. API tokens cannot recover the key.
+         *     repositories and their private keys, stored DNS providers, Cloudflare Tunnel credentials and
+         *     the push relay registration. Deletes the saved telemetry collector if it has encrypted headers.
+         *     Keeps pending deliveries to configured destinations. Disconnects the saved GitHub App and
+         *     stored Tailscale Services OAuth client. Returns 409 for a usable key or a missing key with
+         *     nothing encrypted. Discards nothing if the key file can't be read (503
+         *     `secret_storage_unavailable`) or a stored secret can't (503 `storage_unavailable` or 500
+         *     `stored_state_corrupt`). Moves aside even an unused wrong-length key. The next write creates a
+         *     key. Accounts need a passkey sign-in within 2 minutes. API tokens cannot recover the key.
          */
         post: operations["recoverSecretKey"];
         delete?: never;
@@ -8059,6 +8059,12 @@ export interface components {
                 deleted_dns_providers?: number;
                 /**
                  * Format: int64
+                 * @description Push relay registrations deleted, the current one and those awaiting
+                 *     removal by their relay, since their secrets were encrypted.
+                 */
+                deleted_push_registrations?: number;
+                /**
+                 * Format: int64
                  * @description Saved SSH repositories deleted with their encrypted private keys.
                  */
                 deleted_ssh_repositories?: number;
@@ -11744,6 +11750,12 @@ export interface components {
             deleted_dns_providers?: number;
             /**
              * Format: int64
+             * @description Push relay registrations deleted, the current one and those awaiting
+             *     removal by their relay, since their secrets were encrypted.
+             */
+            deleted_push_registrations?: number;
+            /**
+             * Format: int64
              * @description Saved SSH repositories deleted with their encrypted private keys.
              */
             deleted_ssh_repositories?: number;
@@ -12545,7 +12557,7 @@ export interface components {
          *     lack.
          * @enum {string}
          */
-        SystemCheckId: "public_url" | "docker" | "ingress_ports" | "ingress" | "dns" | "builder" | "telemetry" | "secret_key" | "runtime_directory" | "tailnet" | "backups" | "certificates" | "github_app" | "webhook_hostname" | "mcp" | "other";
+        SystemCheckId: "public_url" | "docker" | "ingress_ports" | "ingress" | "dns" | "builder" | "telemetry" | "secret_key" | "runtime_directory" | "tailnet" | "backups" | "certificates" | "github_app" | "webhook_hostname" | "mcp" | "push_relay" | "other";
         /**
          * @description Installation health from `GET /api/v1/system/checks`, rendered by
          *     `piquelctl doctor` and the dashboard. Each check runs against the live

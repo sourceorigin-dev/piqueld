@@ -353,7 +353,8 @@ pub(crate) enum KeyAction {
     /// generated secrets for ALL applications and environments, stored notification
     /// destinations, saved SSH repositories and their private keys, stored DNS providers
     /// and Cloudflare Tunnel credentials. Deletes the saved telemetry collector
-    /// if it has encrypted headers.
+    /// if it has encrypted headers, and the push relay registration, so its phone
+    /// subscriptions stop working.
     /// Disconnects the saved GitHub App and stored Tailscale Services OAuth client.
     /// File settings and public route mode stay unchanged. Restore values and
     /// integrations before deploying again. Requires `system:operate` and asks
@@ -369,7 +370,7 @@ impl KeyAction {
     /// Discards every stored secret value after printing the scope and confirming.
     pub(crate) async fn run(&self, client: &Client, console: &mut Console) -> Result<()> {
         let Self::RecoverKey { yes } = self;
-        let message = "Discard stored and generated secret values for ALL applications and environments, delete stored notification destinations, saved SSH repositories and their private keys, stored DNS providers, any saved telemetry collector with encrypted headers and stored Cloudflare Tunnel credentials, and disconnect the saved GitHub App and stored Tailscale Services OAuth client? Public route mode stays unchanged. Running services keep their Docker secrets. Restore values and integrations before deploying again.";
+        let message = "Discard stored and generated secret values for ALL applications and environments, delete stored notification destinations, saved SSH repositories and their private keys, stored DNS providers, any saved telemetry collector with encrypted headers and stored Cloudflare Tunnel credentials, disconnect the saved GitHub App and stored Tailscale Services OAuth client, and delete the push relay registration, so its phone subscriptions stop working? Public route mode stays unchanged. Running services keep their Docker secrets. Restore values and integrations before deploying again.";
         console.warning(message)?;
         console.confirm(*yes, message).await?;
         let action = SensitiveAction::RecoverSecretKey;

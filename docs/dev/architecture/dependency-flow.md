@@ -26,6 +26,10 @@ belongs in `piqueld-core`. Reading Docker's representation belongs in
 `piqueld-docker`. A decision that must commit atomically with another
 write belongs in `piqueld-store`.
 
+The [push relay](push-relay.md) is a separate service. It shares only the
+`push` contract in `piqueld-core` with the daemon, which uses the relay's
+crate in its tests alone.
+
 For a field edit that crosses several crates, start at
 `field_endpoints!` in `crates/piqueld-core/src/edit.rs`.
 

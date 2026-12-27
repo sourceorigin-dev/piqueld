@@ -105,6 +105,12 @@ report!(piqueld_client::SecretKeyRecovery, self, out, {
             self.deleted_ssh_repositories
         ))?;
     }
+    if self.deleted_push_registrations > 0 {
+        out.line(format_args!(
+            "{} push relay registrations were deleted with their secrets. Their phone subscriptions stop working, and expire at the relay after 30 days. piqueld registers again while `push.enabled` is on.",
+            self.deleted_push_registrations
+        ))?;
+    }
     if self.deleted_telemetry_collectors > 0 {
         out.line("Recovery deleted the saved telemetry collector and its headers. A configured collector stays active.")?;
     }

@@ -94,6 +94,8 @@ pub(crate) enum SecretOwner<'a> {
     TailnetServicesApi,
     /// The SSH deploy key, by canonical repository identifier.
     SshRepository(&'a str),
+    /// A push relay registration's secret, by installation ID.
+    PushInstallation(&'a str),
     /// The headers sent to the saved telemetry collector.
     TelemetryExport,
 }
@@ -111,6 +113,7 @@ impl<'a> SecretOwner<'a> {
             Self::GithubApp => ("piqueld-github-app-v1", "github"),
             Self::TailnetServicesApi => ("piqueld-tailnet-services-api-v1", "tailnet-services"),
             Self::SshRepository(host) => ("piqueld-ssh-repository-v1", host),
+            Self::PushInstallation(id) => ("piqueld-push-installation-v1", id),
             Self::TelemetryExport => ("piqueld-telemetry-export-v1", "telemetry-export"),
         }
     }
