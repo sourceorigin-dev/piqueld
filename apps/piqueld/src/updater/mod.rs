@@ -420,10 +420,11 @@ impl Layout {
     }
 
     /// Installs the build `version`'s units that differ, reloads systemd if
-    /// one did, and enables the updater's path unit when the build has it. A
-    /// build too old to have it can't run what it starts, so it loses the
-    /// updater's units, as with the install script. A masked unit is left
-    /// alone, and the managed mode's module defines its own.
+    /// one did, and enables the updater's path unit when the build has it and
+    /// neither of the updater's units is masked. A build too old to have it
+    /// can't run what it starts, so it loses the updater's units, as with the
+    /// install script. A masked unit is left alone, and the managed mode's
+    /// module defines its own.
     fn install_units(&self, version: &str) -> Result<()> {
         let Some(host) = &self.host else {
             return Ok(());
@@ -464,7 +465,10 @@ impl Layout {
         if changed {
             self.systemctl(&["daemon-reload"])?;
         }
-        if updates && !host.masked("piqueld-update.path")? {
+        if updates
+            && !host.masked("piqueld-update.path")?
+            && !host.masked("piqueld-update.service")?
+        {
             self.systemctl(&["enable", "--now", "piqueld-update.path"])?;
         }
         Ok(())

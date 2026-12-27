@@ -777,6 +777,7 @@ async fn an_update_leaves_a_masked_unit_masked() {
         (&["piqueld.service"][..], false),
         (&updater[..1], true),
         (&updater[1..], false),
+        (&updater[1..], true),
         (&updater[..], false),
     ] {
         let host = Host::new();
