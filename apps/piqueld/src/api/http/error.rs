@@ -834,13 +834,11 @@ impl From<ApplicationError> for ApiError {
                 conflict(ApiErrorCode::SetupAddressNotReady, error.to_string())
             }
             E::DashboardMove(why) => conflict(ApiErrorCode::DashboardMoveUnavailable, why.into()),
-            ref error @ E::RollbackAddress(ref source) => conflict(
-                ApiErrorCode::DashboardMoveUnavailable,
-                format!("{error}: {source}"),
-            ),
-            error @ E::PinnedRollback { .. } => {
-                let message = piqueld_core::ErrorChain::chain(&error);
-                conflict(ApiErrorCode::DashboardMoveUnavailable, message)
+            ref error @ (E::RollbackAddress(ref source) | E::PinnedRollback { ref source, .. }) => {
+                conflict(
+                    ApiErrorCode::DashboardMoveUnavailable,
+                    format!("{error}: {source}"),
+                )
             }
             error @ E::DashboardMovePending => {
                 conflict(ApiErrorCode::SettingUnavailable, error.to_string())

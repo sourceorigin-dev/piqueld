@@ -256,16 +256,10 @@ async fn a_failed_start_rolls_the_pending_move_back_unless_the_node_it_needs_is_
 }
 
 /// Rolls back a move to `destination` as the host operator, in a daemon
-/// started with the configuration `file`, whose node's status is `node`.
-/// Returns the rollback's outcome, and where the next start then serves the
-/// dashboard when the move was rolled back. With `node_saved`, the
-/// installation has a tailnet node by then.
-async fn roll_back(
-    file: &str,
-    destination: &str,
-    node: piqueld_core::api::TailnetStatus,
-    node_saved: bool,
-) -> Result<String, crate::api::ApplicationError> {
+/// started with the configuration `file`, and returns where the next start
+/// then serves the dashboard. The previous address needs a tailnet node, so
+/// it is usable unless `file` turns the node off.
+async fn roll_back(file: &str, destination: &str) -> Result<String, crate::api::ApplicationError> {
     let dir = tempfile::tempdir().expect("tempdir");
     let (service, _ingress) = super::super::dns::tests::service(dir.path(), false).await;
     let store = Arc::clone(&service.store);
@@ -273,66 +267,55 @@ async fn roll_back(
     store.configure_settings(config.settings.clone(), config.requirements());
     config.server.data_dir = dir.path().to_owned();
     move_to(&store, destination).await;
-    if node_saved {
-        let saved = piqueld_core::api::TailnetNodeRequest {
-            hostname: piqueld_core::names::TailnetHostname::piqueld(),
-        };
-        (store.put_tailnet_node(Actor::Daemon, &saved).await).expect("store the node");
-    }
     let mut effective = config.clone();
     let sources = (AddressSources::resolve(&store, &mut effective).await).expect("the start");
-    let (_status, receiver) = tokio::sync::watch::channel(node);
+    let node = piqueld_core::api::TailnetNodeRequest {
+        hostname: piqueld_core::names::TailnetHostname::piqueld(),
+    };
+    (store.put_tailnet_node(Actor::Daemon, &node).await).expect("store the node");
     let service = service
         .with_configuration(&effective)
         .with_public_url(&effective.public_url())
-        .with_address_sources(sources)
-        .with_tailnet(crate::tailnet::TailnetControl::pinned(receiver));
+        .with_address_sources(sources);
     let rolled_back = service.roll_back_dashboard_move(Actor::Daemon).await;
     let pending = store.dashboard_move().await.expect("read").is_some();
     assert_eq!(pending, rolled_back.is_err(), "{file}: {rolled_back:?}");
-    assert_eq!(
-        rolled_back?.restart,
-        !service.addresses().public_url_pinned()
-    );
+    rolled_back?;
     (AddressSources::resolve(&store, &mut config).await).expect("the next start");
     Ok(config.public_url().into_owned())
 }
 
 #[tokio::test]
-async fn a_rollback_ignores_an_unusable_previous_address_only_while_the_file_sets_a_served_one() {
+async fn a_rollback_needs_a_usable_previous_address_or_a_served_one_in_the_file() {
     use crate::api::ApplicationError;
-    let no_node = piqueld_core::api::TailnetStatus::default;
     let localhost = "http://localhost:7845";
+    let custom = "https://new.example.com";
+    let tailnet = "https://new.tail.ts.net";
     let node_off = "[server]\nlisten_mode = 'localhost'\n[tailscale]\nenabled = false\n";
-    let pinned = format!("{node_off}[auth]\npublic_url = '{localhost}'");
-    let served = roll_back(&pinned, localhost, no_node(), true).await;
-    assert_eq!(served.expect("the file's address is served"), localhost);
-    let unpinned = roll_back(node_off, localhost, no_node(), true).await;
+    let pin = |url| format!("[auth]\npublic_url = '{url}'\n");
+    for (file, destination) in [
+        (format!("{node_off}{}", pin(localhost)), localhost),
+        (pin(custom), custom),
+    ] {
+        let next = roll_back(&file, destination).await;
+        assert_eq!(next.expect(&file), destination);
+    }
+    let unpinned = roll_back(node_off, localhost).await;
     assert!(
         matches!(unpinned, Err(ApplicationError::RollbackAddress(_))),
         "{unpinned:?}"
     );
-
-    let custom = "https://new.example.com";
-    let tailnet = "https://new.tail.ts.net";
-    let stopped = piqueld_core::api::TailnetStatus {
-        enabled: true,
-        url: Some(tailnet.into()),
-        ..no_node()
-    };
     let gateway = "[settings.ingress]\nprivate = true\n\
                    [ingress.private]\ndashboard_hostname = 'new.example.com'";
-    let pin = |url| format!("[auth]\npublic_url = '{url}'");
-    for (file, destination, node) in [
-        (pin(custom), custom, no_node()),
-        (gateway.to_owned(), custom, no_node()),
-        (pin(tailnet), tailnet, stopped),
-        (format!("{node_off}{}", pin(tailnet)), tailnet, no_node()),
+    for (pinned, destination) in [
+        (pin(custom), custom),
+        (gateway.to_owned(), custom),
+        (pin(tailnet), tailnet),
     ] {
-        let refused = roll_back(&file, destination, node, false).await;
+        let refused = roll_back(&format!("{node_off}{pinned}"), destination).await;
         assert!(
             matches!(&refused, Err(ApplicationError::PinnedRollback { address, .. }) if address == destination),
-            "{file}: {refused:?}"
+            "{pinned}: {refused:?}"
         );
     }
 }

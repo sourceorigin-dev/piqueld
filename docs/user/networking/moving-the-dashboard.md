@@ -219,27 +219,23 @@ The `addresses_changed` security event says why.
 
 ### When a rollback is refused
 
-piqueld refuses a rollback that could leave the dashboard unreachable. The
-message says what to fix.
+piqueld refuses a rollback when the configuration file no longer allows the
+previous address, and the message says what to fix. For example, if the
+address needs the tailnet node and the file
+[turns it off](../reference/configuration.md#turning-the-node-off), remove
+`enabled = false` from `[tailscale]`, restart piqueld, then roll back.
 
-- **The configuration file no longer allows the previous address.** For
-  example, the address needs the tailnet node, and the file
-  [turns it off](../reference/configuration.md#turning-the-node-off). Remove
-  `enabled = false` from `[tailscale]`, restart piqueld, then roll back.
-- **The configuration file sets the dashboard's address, and piqueld can't
-  confirm that it serves the dashboard there.** The previous address doesn't
-  matter then. piqueld confirms these addresses:
-  - localhost, while `server.listen_mode` is `localhost`, on `server.port`
-  - the tailnet node's, while the node runs with HTTPS
-  - your own domain in `ingress.private.dashboard_hostname`, while private
-    routes are on, the apps node is signed in, and the domain has a valid
-    certificate and DNS records that point at the apps node, as the host
-    resolves them
+If the file sets the dashboard's address, piqueld still rolls back when it can
+confirm that it serves the dashboard there now, at one of:
 
-  piqueld can't check an address that only your own reverse proxy serves. If
-  the address works, sign in there as an administrator to finish the move
-  instead. If it doesn't, set one that works in the configuration file and
-  restart piqueld, which rolls the move back.
+- localhost, while `server.listen_mode` is `localhost`, on `server.port`
+- the tailnet node's address, while the node runs with HTTPS
+- your own domain in `ingress.private.dashboard_hostname`, while private
+  routes are on, the apps node is signed in, and the domain has a valid
+  certificate and DNS records that point at the apps node, as the host
+  resolves them
+
+It can't confirm an address that only your own reverse proxy serves.
 
 ## Move back
 

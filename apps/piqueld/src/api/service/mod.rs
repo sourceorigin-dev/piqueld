@@ -38,7 +38,6 @@ mod webhooks;
 use crate::application::{BoundaryError, RuntimeBoundary};
 pub use addresses::{HostnameChange, PublicHostname};
 pub use admission::Expensive;
-use dashboard_move::UnconfirmedDashboard;
 pub use exec::ExecSession;
 pub use history::ManifestExport;
 pub use live_logs::LogFollower;
@@ -235,17 +234,18 @@ pub enum ApplicationError {
         "the dashboard move wasn't rolled back, because piqueld wouldn't start at the previous address"
     )]
     RollbackAddress(#[source] Box<StartupError>),
-    /// The configuration file sets the dashboard's address, and piqueld can't
-    /// confirm that it serves the dashboard there.
+    /// As [`Self::RollbackAddress`], and piqueld can't confirm that it serves
+    /// the dashboard at the address the configuration file sets either.
     #[error(
-        "the dashboard move wasn't rolled back, because the configuration file sets the dashboard's address to {address}, and piqueld can't confirm that it serves the dashboard there. Fix this and roll back again, or, if the address works, sign in there as an administrator to finish the move"
+        "the dashboard move wasn't rolled back: piqueld can't confirm that it serves {address}, which the configuration file sets, because {reason}, and it wouldn't start at the previous address"
     )]
     PinnedRollback {
         /// The address the configuration file sets.
         address: String,
-        /// What is missing.
-        #[source]
-        source: UnconfirmedDashboard,
+        /// Why piqueld can't confirm it.
+        reason: &'static str,
+        /// Why piqueld wouldn't start at the previous address.
+        source: Box<StartupError>,
     },
     /// The chosen onboarding dashboard address is not ready yet.
     #[error("{0}")]
