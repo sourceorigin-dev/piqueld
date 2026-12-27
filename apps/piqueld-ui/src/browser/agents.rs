@@ -494,7 +494,14 @@ fn OAuthSetupStep(
         <div class="stack">
             <header class="wizard-head">
                 <h2 tabindex="-1">{info.heading}</h2>
-                <p class="hint">"Choose access when piqueld asks you to approve the connection."</p>
+                {if client == AgentClient::ChatGpt {
+                    view! {
+                        <p class="hint">"Your ChatGPT workspace must allow custom MCP servers."</p>
+                        {super::ui::guide("accounts/chatgpt", "ChatGPT setup and troubleshooting")}
+                    }.into_any()
+                } else {
+                    view! { <p class="hint">"Choose access when piqueld asks you to approve the connection."</p> }.into_any()
+                }}
             </header>
             <div class="address-choices agent-network" role="radiogroup" aria-label="MCP connection">
                 {[(false, "Private network", "Use the dashboard URL from your tailnet or local network."),
@@ -524,6 +531,12 @@ fn OAuthSetupStep(
                         <ol class="wizard-guide">
                             {info.steps.iter().map(|instruction| view! { <li>{*instruction}</li> }).collect_view()}
                         </ol>
+                        {(client == AgentClient::ChatGpt).then(|| view! {
+                            <p class="hint">
+                                "If piqueld rejects " <code>"private_key_jwt"</code>
+                                ", try Dynamic Client Registration (DCR) in ChatGPT."
+                            </p>
+                        })}
                     }.into_any()
                 }
                 None if !ready.get() => match signals.refresh_error.get() {
@@ -547,7 +560,7 @@ fn OAuthSetupStep(
                     "Back"
                 </button>
                 <div class="btn-group">
-                    {match info.external {
+                    {move || match info.external.filter(|_| endpoint.with(Option::is_some)) {
                         Some(action) => {
                             view! {
                                 <A href="/dashboard/agents" attr:class="btn">

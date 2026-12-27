@@ -380,9 +380,10 @@ impl AgentClient {
                 snippet: endpoint.to_owned(),
                 copy_label: "Copy URL",
                 steps: &[
-                    "Copy the MCP endpoint URL above.",
-                    "In ChatGPT Plugins, select + and choose Add custom MCP server, then paste that URL.",
-                    "Continue with OAuth and choose the agent's access on piqueld's consent page.",
+                    "In ChatGPT Plugins, select +, then Add custom MCP server. Name it and paste the URL above.",
+                    "Select OAuth and Client Identifier Metadata Document (CIMD). You don't need a client ID or secret.",
+                    "Leave Default scopes and Base scopes empty and OIDC off. You choose access in piqueld.",
+                    "Review the warning and select Create as a plugin. Check the return address before approving access in piqueld.",
                 ],
                 external: Some(ExternalAction {
                     label: "Open ChatGPT Plugins",
