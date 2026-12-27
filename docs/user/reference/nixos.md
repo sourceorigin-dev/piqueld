@@ -67,10 +67,18 @@ Builds go to
 `/var/lib/piqueld-builds`, and the service runs the current one, or the
 flake's package before the first update; `piqueld` and `piquelctl` on the
 host are the running build's. A rollback returns to the build before, and
-from the first update, to the package. When a build doesn't start after
-updating the database, it restores the backup it took before, with its own
-`piqueld restore-compatible`, and goes back; see
-[updating piqueld](../operations/updates.md).
+from the first update, to the package, if it is still the one that ran. piqueld
+refuses to go back to another package, such as after a flake update: roll back
+the system first. It also refuses when it can't tell which package ran, after
+an update installed by an older piqueld or from a package that didn't answer.
+A refused rollback changes nothing.
+
+When a build doesn't start, piqueld returns to what the service ran before by
+itself, even to a package that didn't answer. If the build had updated the
+database, it first restores the backup it took before, with its own
+`piqueld restore-compatible`; see [updating piqueld](../operations/updates.md).
+Don't run `nixos-rebuild switch` during a rollback to the package: the service
+then starts the new system's package.
 
 Rebuilding keeps the build piqueld installed, unless you update the flake to
 a newer version, by version number: the service then runs the package until

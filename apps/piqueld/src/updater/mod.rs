@@ -206,8 +206,9 @@ impl Layout {
         self.named(link).ok().flatten()
     }
 
-    /// The build the service's main process runs, if it is one of
-    /// [`Self::builds`] or the managed mode's package.
+    /// The build the service's main process runs, as a link's target, if it is
+    /// one of [`Self::builds`] or the managed mode's package
+    /// ([`Self::package_link`]).
     fn process_build(&self) -> Option<PathBuf> {
         let shown = Command::new(&self.systemctl)
             .args(["show", "--property=MainPID", "--value", SERVICE])
@@ -220,10 +221,15 @@ impl Layout {
                 let name = inside.iter().next()?.to_str()?;
                 Build::version(name).ok().map(PathBuf::from)
             }
-            Err(_) => self
-                .is_managed()
-                .then(|| PathBuf::from(InstalledBuild::Package.name())),
+            Err(_) => self.is_managed().then(|| Self::package_link(&binary)),
         }
+    }
+
+    /// The target of a link to the package whose `piqueld` is `binary`:
+    /// `package` in its directory, such as `/nix/store/<package>/bin/package`.
+    /// No file has that name: it tells which package it is, and that it is one.
+    fn package_link(binary: &Path) -> PathBuf {
+        binary.with_file_name(InstalledBuild::Package.name())
     }
 
     /// The version the build `build`'s daemon reports, which names the
@@ -351,9 +357,30 @@ impl Layout {
     /// The build a rollback returns to: `previous`, while the current build
     /// runs ([`Self::running`]); when the module's package runs instead,
     /// rolling the system back returns to an older one.
-    pub(crate) fn previous(&self) -> Option<String> {
-        self.running()?;
-        self.linked("previous")
+    ///
+    /// # Errors
+    /// Fails when `previous` can't be read, or names a package that isn't
+    /// known to be the module's of today.
+    pub(crate) fn previous(&self) -> Result<Option<String>> {
+        let (Some(_), Some(ran)) = (self.running(), self.target("previous")?) else {
+            return Ok(None);
+        };
+        let previous = self.named("previous")?;
+        if previous.as_deref() == Some(InstalledBuild::Package.name()) {
+            let binary = self.daemon(InstalledBuild::Package.name())?;
+            let package = Self::package_link(&binary.canonicalize().unwrap_or(binary));
+            ensure!(
+                ran.is_absolute(),
+                "piqueld can't tell which of the NixOS module's packages ran here before, so it doesn't go back to today's"
+            );
+            ensure!(
+                ran == package,
+                "the NixOS module's package changed since it ran here, from {} to {}, and piqueld only goes back to one that ran: roll the system back first",
+                ran.with_file_name("piqueld").display(),
+                package.with_file_name("piqueld").display()
+            );
+        }
+        Ok(previous)
     }
 
     /// Points the link `link` at `target`, a build, in one step, unless it
@@ -411,10 +438,7 @@ impl Layout {
     /// it names `build` too.
     fn settle(&self, build: &Path) -> Result<()> {
         self.link("working", Some(build))?;
-        if self
-            .target("previous")?
-            .is_some_and(|previous| previous.file_name() == build.file_name())
-        {
+        if self.target("previous")?.as_deref() == Some(build) {
             self.link("previous", None)?;
         }
         Ok(())
@@ -774,7 +798,7 @@ impl Updater {
                 Err(error) => Err(error),
             },
             UpdateAction::Rollback => {
-                run.version = self.layout.previous();
+                run.version = self.layout.linked("previous");
                 self.record(&run);
                 self.rollback(&mut run).await
             }
@@ -1024,7 +1048,7 @@ impl Updater {
     /// updated, and when the previous build doesn't start.
     async fn rollback(&self, run: &mut UpdateRun) -> Result<()> {
         let layout = &self.layout;
-        let (Some(current), Some(previous)) = (layout.running(), layout.previous()) else {
+        let (Some(current), Some(previous)) = (layout.running(), layout.previous()?) else {
             bail!("there is no previous build to roll back to");
         };
         ensure!(
@@ -1073,7 +1097,8 @@ impl Updater {
     /// may be the module's package ([`Layout::running`]).
     ///
     /// # Errors
-    /// Fails when there is no pre-migration backup named `backup`.
+    /// Fails when there is no pre-migration backup named `backup`, or the
+    /// previous build can't be told ([`Layout::previous`]).
     fn restore_target(&self, backup: &str) -> Result<String> {
         let backups = Backups::new(&self.config.server.data_dir).list()?;
         let (position, (_, manifest)) = backups
@@ -1081,18 +1106,17 @@ impl Updater {
             .enumerate()
             .find(|(_, (listed, _))| listed.name() == backup)
             .with_context(|| format!("there is no pre-migration backup named {backup}"))?;
-        let current = self.layout.running_build();
-        Ok(match self.layout.previous() {
-            Some(previous)
-                if position == 0
-                    && manifest.daemon_version == self.running_version()?
-                    && Version::numbered(&manifest.daemon_version)
-                        .is_newer_than_build(previous.as_str().into()) =>
-            {
-                previous
-            }
-            _ => current,
-        })
+        let previous = if position == 0 && manifest.daemon_version == self.running_version()? {
+            self.layout.previous()?
+        } else {
+            None
+        };
+        Ok(previous
+            .filter(|previous| {
+                Version::numbered(&manifest.daemon_version)
+                    .is_newer_than_build(previous.as_str().into())
+            })
+            .unwrap_or_else(|| self.layout.running_build()))
     }
 
     /// Restores the pre-migration backup `backup` with the current build,
@@ -1327,10 +1351,14 @@ impl Updater {
         })
         .await
         .context("the daemon didn't answer")?;
-        let answering = self
+        let release = InstalledBuild::from(build) != InstalledBuild::Package;
+        let Some(answering) = self
             .layout
             .process_build()
-            .unwrap_or_else(|| PathBuf::from(build));
+            .or_else(|| release.then(|| PathBuf::from(build)))
+        else {
+            return Ok(());
+        };
         ensure!(
             answering.ends_with(build),
             "{} runs instead",
@@ -1365,13 +1393,17 @@ impl Updater {
             );
             if let Err(error) = self.restore_compatible(failed, Some(backup)) {
                 let name = Path::new(backup.file_name().unwrap_or(backup.as_os_str())).display();
-                let starts = self
-                    .restore_target(&name.to_string())
-                    .map_or(ran_build, |build| {
+                let how = match self.restore_target(&name.to_string()) {
+                    Ok(build) => format!(
+                        "Once you fix the cause, sudo piqueld update restore {name} restores it and starts {}",
                         InstalledBuild::from(build.as_str()).describe()
-                    });
+                    ),
+                    Err(error) => format!(
+                        "{error:#}. To restore {name} by hand: https://docs.piqueld.dev/user/operations/backups.html#roll-back-by-hand"
+                    ),
+                };
                 bail!(
-                    "{failed_build} didn't start after updating the database, and restoring the backup taken before failed: {error:#}. See: journalctl -u piqueld. Once you fix the cause, sudo piqueld update restore {name} restores it and starts {starts}"
+                    "{failed_build} didn't start after updating the database, and restoring the backup taken before failed: {error:#}. See: journalctl -u piqueld. {how}"
                 );
             }
         } else {

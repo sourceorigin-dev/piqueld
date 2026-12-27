@@ -238,9 +238,10 @@ discards every change since. With NixOS's
 managed updates, a rollback from the first update returns to the module's
 package, which the dialog shows as **the NixOS module's package** and
 `piquelctl update status` as `package`, and it refuses to go back to a build
-older than the package, which would run instead. While the package runs
-instead of the installed build, such as after a flake update, there is no
-previous build: roll back the system to go back. On NixOS otherwise, roll
+older than the package, which would run instead. It also refuses to go back to
+a package other than the one that ran, such as after a flake update: roll back
+the system first. While the package runs instead of the installed build, there
+is no previous build: roll back the system to go back. On NixOS otherwise, roll
 back the system: `sudo nixos-rebuild switch --rollback`.
 
 ## Restore a backup
