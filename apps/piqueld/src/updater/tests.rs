@@ -258,8 +258,19 @@ impl Host {
         layout.host = None;
         layout.package = Some(root.join("package/piqueld"));
         layout.binary = Some(layout.build("0.2.0").join("piqueld"));
-        link_one(layout, "previous", "package");
+        let package = root.join("package/package");
+        layout
+            .link("previous", Some(&package))
+            .expect("previous is linked");
         host
+    }
+
+    /// Makes the daemon that answers, and the updater, the binary `piqueld`.
+    fn runs(&mut self, piqueld: PathBuf) {
+        let process = self.root.path().join("proc/1/exe");
+        fs::remove_file(&process).expect("the process ends");
+        symlink(&piqueld, process).expect("the process is listed");
+        self.updater.layout.binary = Some(piqueld);
     }
 
     /// The script of a `setpriv` that runs the command as the current user,
@@ -1017,7 +1028,7 @@ async fn a_restore_that_cannot_return_to_the_package_says_what_runs() {
         (LAUNCHER, "piqueld 0.2.0 runs again"),
         (
             "exec package/piqueld \"$@\"",
-            "piqueld 0.2.0 didn't start again: the NixOS module's package runs instead; see: journalctl -u piqueld",
+            "piqueld 0.2.0 didn't start again: the NixOS module's package runs instead, ",
         ),
     ] {
         let host = Host::managed();
@@ -1031,6 +1042,104 @@ async fn a_restore_that_cannot_return_to_the_package_says_what_runs() {
 
         drop(ReadOnly(builds.clone()));
         let error = restored.expect_err("current can't be removed");
-        assert!(error.to_string().ends_with(says), "{error:#}");
+        assert!(error.to_string().contains(says), "{error:#}");
     }
+}
+
+/// The launcher starts another package than the updater checked, as when the
+/// system is rebuilt meanwhile.
+#[tokio::test]
+async fn a_package_other_than_the_one_that_ran_is_not_kept() {
+    for restores in [false, true] {
+        let host = Host::managed();
+        let root = host.root.path();
+        let next = root.join("next");
+        Host::write_build(root, &next, "0.1.0", ":", "exit 1");
+        Host::write_script(
+            &root.join("bin/piqueld"),
+            &LAUNCHER.replace("exec package/", "exec next/"),
+        );
+        let old = host.updater.layout.build("0.2.0");
+        Host::write_build(root, &old, "0.2.0", ":", ":");
+
+        let switched = if restores {
+            host.write_backup(MIGRATION_BACKUP, "0.2.0");
+            host.restore(MIGRATION_BACKUP).await
+        } else {
+            host.rollback().await
+        };
+
+        let error = switched.expect_err("another package starts");
+        let working = host.updater.layout.target("working");
+        assert_eq!(
+            working.expect("the link reads").as_deref(),
+            Some(Path::new("0.2.0"))
+        );
+        if restores {
+            let why = format!("runs instead, {}", next.join("piqueld").display());
+            assert!(format!("{error:#}").contains(&why), "{error:#}");
+        } else {
+            assert_eq!(host.links(), links("0.2.0", "package"));
+            assert_eq!(host.answering().await, "0.2.0");
+        }
+    }
+}
+
+/// The package that ran is told from another of the same version, even when the
+/// updater already starts from the other.
+#[tokio::test]
+async fn a_rollback_returns_only_to_the_package_that_ran() {
+    let mut host = Host::managed();
+    let root = host.root.path().to_owned();
+    let [ran, next] = ["package/piqueld", "next/piqueld"].map(|binary| root.join(binary));
+    Host::write_build(&root, &root.join("next"), "0.1.0", ":", "exit 1");
+    host.publish("0.3.0", ":", "exit 1");
+    link_one(&host.updater.layout, "previous", "0.2.0");
+    host.updater
+        .layout
+        .link("current", None)
+        .expect("the package is current");
+    host.runs(ran.clone());
+    host.updater.layout.package = Some(next.clone());
+    host.update("0.3.0").await.expect("the update succeeds");
+    host.runs(host.updater.layout.build("0.3.0").join("piqueld"));
+    host.write_backup(MIGRATION_BACKUP, "0.3.0");
+    let calls = host.calls();
+
+    let restored = host.restore(MIGRATION_BACKUP).await;
+    fs::remove_dir_all(root.join("data/backups")).expect("the backup is deleted");
+    let rolled_back = host.rollback().await;
+
+    let why = format!("from {} to {}", ran.display(), next.display());
+    for refused in [restored, rolled_back] {
+        let error = refused.expect_err("another package ran");
+        assert!(error.to_string().contains(&why), "{error:#}");
+    }
+    assert_eq!(host.links(), links("0.3.0", "package"));
+    assert_eq!(host.calls(), calls);
+
+    host.updater.layout.package = Some(ran);
+    host.rollback().await.expect("the package that ran is back");
+    assert_eq!(host.answering().await, "0.1.0");
+}
+
+#[tokio::test]
+async fn a_package_that_did_not_answer_is_no_build_to_go_back_to() {
+    let mut host = Host::managed();
+    host.publish("0.3.0", ":", "exit 1");
+    host.runs(host.root.path().join("package/piqueld"));
+    host.stop();
+    host.update("0.3.0").await.expect("the build starts");
+    host.runs(host.updater.layout.build("0.3.0").join("piqueld"));
+
+    let error = host.rollback().await.expect_err("the package may not run");
+
+    assert!(
+        error
+            .to_string()
+            .contains("piqueld can't tell which of the NixOS module's packages ran"),
+        "{error:#}"
+    );
+    assert_eq!(host.links(), links("0.3.0", "package"));
+    assert_eq!(host.answering().await, "0.3.0");
 }
