@@ -11,7 +11,10 @@ mod consent;
 mod endpoints;
 
 use super::{ApiError, ApiState, Authenticator, Slots, UiAssets, gateway_router};
-use crate::auth::Identity;
+use crate::auth::{
+    Identity,
+    oauth::{AuthorizationRequest, MCP_PATH},
+};
 use axum::{
     Extension, Json, Router,
     extract::{FromRequestParts, Request},
@@ -25,8 +28,6 @@ use piqueld_core::manifest::Hostname;
 use serde::Serialize;
 use std::sync::Arc;
 
-/// The MCP endpoint, the protected resource.
-pub(super) const MCP_PATH: &str = "/api/v1/mcp";
 /// Protected resource metadata for the host's root, which clients fall back
 /// to.
 const PROTECTED_RESOURCE_PATH: &str = "/.well-known/oauth-protected-resource";
@@ -218,6 +219,8 @@ async fn protected_resource(issuer: Issuer) -> Json<ProtectedResource> {
 struct AuthorizationServer {
     /// The issuer, the requested origin.
     issuer: String,
+    /// Whether approval and denial callbacks include the issuer (RFC 9207).
+    authorization_response_iss_parameter_supported: bool,
     /// Where the browser starts.
     authorization_endpoint: String,
     /// Where codes and refresh tokens are exchanged.
@@ -239,11 +242,14 @@ struct AuthorizationServer {
 /// Serves the authorization server metadata of the origin the request came
 /// through.
 async fn authorization_server(issuer: Issuer) -> Json<AuthorizationServer> {
+    let authorization_response_iss_parameter_supported =
+        AuthorizationRequest::response_issuer(&issuer.resource()).is_some();
     Json(AuthorizationServer {
         authorization_endpoint: issuer.url(AUTHORIZE_PATH),
         token_endpoint: issuer.url(TOKEN_PATH),
         registration_endpoint: issuer.url(REGISTER_PATH),
         issuer: issuer.0.to_string(),
+        authorization_response_iss_parameter_supported,
         response_types_supported: ["code"],
         grant_types_supported: ["authorization_code", "refresh_token"],
         code_challenge_methods_supported: ["S256"],

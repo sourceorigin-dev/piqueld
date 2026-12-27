@@ -60,6 +60,13 @@ and dashboard can advertise different issuers on one installation.
 The resource URL must belong to the origin that issued the grant.
 Check discovery through the listener the client actually uses.
 
+For HTTPS, check that discovery advertises
+`authorization_response_iss_parameter_supported` and both approval and
+denial return the same `iss` as discovery's `issuer`
+([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207.html)). The validated
+resource determines the issuer even when consent happens on another
+origin. Plain HTTP development instances omit `iss`.
+
 ### Authorization
 
 The dashboard displays consent, but approval creates a limited agent.

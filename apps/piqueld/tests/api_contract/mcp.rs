@@ -419,6 +419,19 @@ async fn mcp_clients_discover_the_endpoints_metadata_on_each_origin() {
     };
     for (router, host) in [(&website, "piqueld.example"), (&public, "mcp.example.com")] {
         let origin = format!("https://{host}");
+        let server = router
+            .send(request(
+                Method::GET,
+                host,
+                "/.well-known/oauth-authorization-server",
+            ))
+            .await
+            .json();
+        assert_eq!(server["issuer"], origin);
+        assert_eq!(
+            server["authorization_response_iss_parameter_supported"],
+            true
+        );
         let metadata = format!("{origin}/.well-known/oauth-protected-resource/api/v1/mcp");
         let refused = router
             .send(request(Method::POST, host, "/api/v1/mcp"))
@@ -625,6 +638,10 @@ impl OAuthFixture {
         let callback = params["redirect_uri"].as_str().expect("a redirect URI");
         assert!(redirect.starts_with(callback), "{redirect}");
         assert_eq!(query_value(redirect, "state"), "opaque");
+        assert_eq!(
+            format!("{}/api/v1/mcp", query_value(redirect, "iss")),
+            params["resource"]
+        );
         query_value(redirect, "code")
     }
 }
@@ -651,6 +668,10 @@ async fn claude_connects_with_oauth_until_a_refresh_token_is_reused() {
     assert_eq!(client["client_name"], "Claude");
     assert_eq!(client["redirect_host"], "claude.ai");
     assert_eq!(client["registered"], false);
+    let denied = client["deny_url"].as_str().expect("a denial URL");
+    assert_eq!(query_value(denied, "error"), "access_denied");
+    assert_eq!(query_value(denied, "iss"), server["issuer"]);
+    assert_eq!(query_value(denied, "state"), "opaque");
     let code = o.approve(&params).await;
     let exchange = [
         ("grant_type", "authorization_code"),

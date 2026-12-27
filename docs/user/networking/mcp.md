@@ -250,6 +250,10 @@ piqueld signs clients in with OAuth 2.1's authorization code flow:
   it.
 - Clients prove they started the request with PKCE (`S256`). They have no
   secret.
+- On HTTPS, the browser returns the sign-in server's address (`iss`) to
+  the client whether you approve or deny access. Clients can check it
+  against the issuer they discovered. When you connect through the public
+  MCP hostname, that hostname stays the issuer throughout sign-in.
 - An access token lasts an hour, and works only on the MCP endpoint at the
   address it was issued for. Elsewhere it gets 401
   `token_audience_mismatch`.

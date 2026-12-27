@@ -219,8 +219,8 @@ impl FromStr for ClientId {
 }
 
 /// Where a client sends people back: an `https` URL, or `http` on a
-/// loopback address, without credentials or a fragment, exactly as the
-/// client sent it.
+/// loopback address, exactly as the client sent it. Credentials, fragments
+/// and a query parameter named `iss` are refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RedirectUri(Url);
 
@@ -280,6 +280,7 @@ impl FromStr for RedirectUri {
             && url.username().is_empty()
             && url.password().is_none()
             && url.fragment().is_none()
+            && !url.query_pairs().any(|(key, _)| key == "iss")
             && (url.scheme() == "https" || Self::loopback(&url))
             && url.as_str() == value;
         valid.then_some(Self(url)).ok_or_else(|| invalid(None))

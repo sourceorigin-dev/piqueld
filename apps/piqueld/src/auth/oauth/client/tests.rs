@@ -88,6 +88,7 @@ fn documents_must_name_their_own_url_and_list_the_redirect_uri() {
         "http://claude.ai/api/mcp/auth_callback",
         "https://CLAUDE.ai:443/api/mcp/auth_callback",
         "https://claude.ai/api/mcp/auth_callback#fragment",
+        "https://claude.ai/api/mcp/auth_callback?%69ss=other",
         "https://claude.ai@evil.example/api/mcp/auth_callback",
         "javascript://claude.ai/%0aalert(1)//",
     ] {
