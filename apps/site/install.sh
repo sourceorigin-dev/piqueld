@@ -174,6 +174,10 @@ plan() {
     fi
     say "  - Install the piqueld service as $unit, and the units that"
     say "    apply the updates you ask for, then enable and (re)start them."
+    if [ -e /sys/fs/selinux/enforce ] && [ ! -f "$unit.d/selinux.conf" ]; then
+        say "SELinux is enabled. Check the service and container labels before connecting a domain:"
+        say "  https://docs.piqueld.dev/user/getting-started/selinux.html"
+    fi
     [ -z "$sudo" ] || say "Each step that needs root runs with sudo, and prints its command first."
     say
     if ! confirm "Continue?"; then

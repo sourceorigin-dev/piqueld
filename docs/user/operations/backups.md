@@ -367,6 +367,10 @@ restore a backup you [took yourself](#back-up), restore it by hand:
    sudo chown -R piqueld:piqueld /var/lib/piqueld
    ```
 
+   If you installed piqueld's SELinux policy, [restore the container
+   labels](../getting-started/selinux.md#after-restoring-a-backup-by-hand)
+   before starting the daemon.
+
 6. Go back to the previous version: on NixOS, run
    `sudo nixos-rebuild switch --rollback`; with the install script, run
    `sudo piqueld update rollback`, which also starts the daemon, so skip the
