@@ -209,6 +209,22 @@ Settings. To keep one off, forget it before rolling back:
 `piquelctl tailnet disconnect` for the node, or
 `piquelctl tunnel forget <id>` for the tunnel, once public traffic is off.
 
+Once an update runs, piqueld deletes the versions older than the one it
+replaced. It keeps them when the version it replaced didn't answer before the
+update, such as after an interrupted one, as an older version may then be the
+last that worked. The update's log names them, and the next update that
+replaces a version that answers deletes them. To go back to one, such as 0.2.0,
+point `previous` at it, then roll back, on the host:
+
+```console
+sudo ln -sfn 0.2.0 /usr/local/lib/piqueld/previous
+sudo piqueld update rollback
+```
+
+With NixOS's managed updates, the link is `/var/lib/piqueld-builds/previous`.
+If a newer version updated the database since, 0.2.0 can't read it: it doesn't
+start, and the rollback goes back to the version you ran.
+
 Rollback is refused when the version you run took the newest backup before updating
 the database, which older versions can't read, and `piquelctl` names that
 backup. Then go forward instead with `piqueld update --version`, or restore

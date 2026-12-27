@@ -192,7 +192,7 @@ impl Host {
             std::future::ready(axum::Json(serde_json::json!({"data": {
                 "status": "running",
                 "api_version": "v1",
-                "daemon_version": version.expect("a build started"),
+                "daemon_version": version.unwrap_or("0.2.0"),
                 "instance_id": "instance-test",
             }})))
         });
@@ -783,4 +783,44 @@ async fn a_restore_that_cannot_return_to_the_package_starts_the_build_again() {
         "{error:#}"
     );
     assert_eq!(host.answering().await, "0.2.0");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_update_after_an_interrupted_one_keeps_the_last_build_that_ran() {
+    let host = Host::new();
+    let builds = &host.updater.layout.builds;
+    host.publish("0.3.0", "exit 1", "exit 1");
+    tokio::time::timeout(START_TIMEOUT / 2, host.update("0.3.0"))
+        .await
+        .expect_err("the updater stops while piqueld 0.3.0 starts");
+
+    host.update("0.3.0")
+        .await
+        .expect_err("piqueld 0.3.0 is already installed");
+    host.publish("0.4.0", ":", "exit 1");
+    host.update("0.4.0").await.expect("piqueld 0.4.0 starts");
+    run(Command::new("ln")
+        .args(["-sfn", "0.2.0"])
+        .arg(builds.join("previous")))
+    .expect("previous is linked by hand");
+    host.rollback().await.expect("the rollback succeeds");
+
+    assert_eq!(host.answering().await, "0.2.0");
+    assert_eq!(host.links(), links("0.2.0", "0.4.0"));
+}
+
+#[tokio::test]
+async fn an_update_keeps_a_build_whose_daemon_runs_until_the_restart() {
+    let host = Host::new();
+    let layout = &host.updater.layout;
+    let next = layout.build("0.3.0");
+    Host::write_build(host.root.path(), &next, "0.3.0", ":", "exit 1");
+    for (link, build) in [("previous", "0.2.0"), ("current", "0.3.0")] {
+        layout.link(link, build).expect("the link changes");
+    }
+    host.publish("0.4.0", ":", "exit 1");
+
+    host.update("0.4.0").await.expect("piqueld 0.4.0 starts");
+
+    assert!(layout.build("0.2.0").exists(), "piqueld 0.2.0 is kept");
 }

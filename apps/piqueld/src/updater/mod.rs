@@ -440,23 +440,32 @@ impl Layout {
         Ok(())
     }
 
-    /// Deletes every build but the current and previous ones, and what an
-    /// interrupted update left.
-    fn prune(&self) -> Result<()> {
+    /// The names, sorted, of the build directories that neither `current` nor
+    /// `previous` names, and of what an interrupted update left, which starts
+    /// with a dot.
+    fn unused(&self) -> Result<Vec<String>> {
         let keep = [self.linked("current"), self.linked("previous")];
+        let mut unused = Vec::new();
         for entry in
             fs::read_dir(&self.builds).with_context(|| format!("list {}", self.builds.display()))?
         {
             let entry = entry?;
             let name = entry.file_name().to_string_lossy().into_owned();
-            let stale = name.starts_with('.') && entry.file_type()?.is_dir();
-            let replaced = !name.starts_with('.')
-                && entry.file_type()?.is_dir()
-                && !keep.iter().flatten().any(|kept| *kept == name);
-            if stale || replaced {
-                fs::remove_dir_all(entry.path())
-                    .with_context(|| format!("delete {}", entry.path().display()))?;
+            if entry.file_type()?.is_dir() && !keep.iter().flatten().any(|kept| *kept == name) {
+                unused.push(name);
             }
+        }
+        unused.sort();
+        Ok(unused)
+    }
+
+    /// Deletes every build but the current and previous ones, and what an
+    /// interrupted update left.
+    fn prune(&self) -> Result<()> {
+        for name in self.unused()? {
+            let directory = self.builds.join(name);
+            fs::remove_dir_all(&directory)
+                .with_context(|| format!("delete {}", directory.display()))?;
         }
         Ok(())
     }
@@ -859,10 +868,10 @@ impl Updater {
         }
     }
 
-    /// Installs `build`, then restarts the daemon on it. The build it replaces
-    /// becomes `previous`: `current`, even one that an interrupted update left,
-    /// or the managed mode's package ([`Layout::running`]). Once `build` runs,
-    /// it tries to delete all but these two, if `previous` could be changed.
+    /// Installs `build`, then restarts the daemon on it. What ran
+    /// ([`Layout::running`]) becomes `previous`. Once `build` runs, it tries
+    /// to delete every other build. If what ran didn't answer before, it keeps
+    /// and logs them instead, as one may be the last that worked.
     ///
     /// # Errors
     /// Fails, leaving `current` and `previous` as they were, when the build
@@ -891,6 +900,7 @@ impl Updater {
         tracing::info!("Starting piqueld {}", build.version);
         let previous = layout.linked("previous");
         let replaced = ran.as_deref().unwrap_or(InstalledBuild::Package.name());
+        let answered = self.running_answers().await;
         let started = self.switch(&build.version, Some(replaced)).await;
         if !started.healthy {
             self.set_phase(run, UpdateRunPhase::RollingBack);
@@ -905,9 +915,23 @@ impl Updater {
                 }
             };
         }
-        if layout.linked("previous").as_deref() == Some(replaced)
-            && let Err(error) = layout.prune()
-        {
+        let cleaned = if !answered {
+            layout.unused().map(|unused| {
+                if !unused.is_empty() {
+                    tracing::warn!(
+                        "Kept the older builds in {} ({}), as {} didn't answer before this update",
+                        layout.builds.display(),
+                        unused.join(", "),
+                        InstalledBuild::from(replaced).describe()
+                    );
+                }
+            })
+        } else if layout.linked("previous").as_deref() == Some(replaced) {
+            layout.prune()
+        } else {
+            Ok(())
+        };
+        if let Err(error) = cleaned {
             log_error!(WARN, *error, "couldn't delete old builds");
         }
         tracing::info!("piqueld {} is running", build.version);
@@ -1248,6 +1272,18 @@ impl Updater {
         })
         .await
         .is_some()
+    }
+
+    /// Whether the build that runs ([`Layout::running`]) answers now. After an
+    /// interrupted update, the daemon that answers may be another build's.
+    async fn running_answers(&self) -> bool {
+        let (Ok(daemon), Ok(version)) = (self.daemon(), self.running_version()) else {
+            return false;
+        };
+        daemon
+            .system_status()
+            .await
+            .is_ok_and(|status| status.daemon_version == version)
     }
 
     /// Goes back from `failed`, which didn't start, to `ran`, with `previous`
