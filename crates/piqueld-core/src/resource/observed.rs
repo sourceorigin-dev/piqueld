@@ -539,9 +539,9 @@ impl ObservedService {
 
     /// Returns whether labels and the canonical name identify this service.
     ///
-    /// Unlike `matches_ownership`, needs no desired service: it recomputes the
-    /// canonical name from the service label, so it can classify obsolete
-    /// services during cleanup and deletion.
+    /// Needs no desired service: it recomputes the canonical name from the
+    /// service label, so it can classify obsolete services during cleanup and
+    /// deletion.
     #[must_use]
     pub fn is_owned_by(&self, instance: &InstanceId, application: &EnvironmentId) -> bool {
         OwnershipState::for_resource(

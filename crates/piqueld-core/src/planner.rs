@@ -744,8 +744,8 @@ impl Plan {
         });
     }
 
-    /// The first action that executing the plan runs (see
-    /// [`ActionKind::runs`]), if any.
+    /// The first action that executing the plan runs, if any: a retained
+    /// volume is only reported.
     #[must_use]
     pub fn first_run(&self) -> Option<&PlanAction> {
         self.actions.iter().find(|action| action.kind.runs())

@@ -211,8 +211,9 @@ impl UnixHttp {
     /// Requires a successful HTTP status and returns the response's bytes.
     ///
     /// # Errors
-    /// Fails as [`Self::request`] does, or with a [`ResponseError`] for any
-    /// other status.
+    /// Fails when the socket refuses the connection, the exchange fails, the
+    /// response exceeds 8 MiB, or the request takes longer than its timeout,
+    /// and with a [`ResponseError`] for any other status.
     pub async fn checked(
         &self,
         method: Method,
