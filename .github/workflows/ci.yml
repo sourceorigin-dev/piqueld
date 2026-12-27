@@ -42,6 +42,7 @@ jobs:
       scripts: ${{ github.event_name != 'pull_request' || steps.filter.outputs.scripts == 'true' }}
       ui: ${{ github.event_name != 'pull_request' || steps.filter.outputs.ui == 'true' }}
       typescript: ${{ github.event_name != 'pull_request' || steps.filter.outputs.typescript == 'true' }}
+      nix: ${{ github.event_name != 'pull_request' || steps.filter.outputs.nix == 'true' }}
       cli: ${{ (github.event_name != 'pull_request' && github.event_name != 'merge_group') || (steps.filter.outputs.cli == 'true' && !github.event.pull_request.draft) }}
       docker: ${{ github.event_name != 'pull_request' || (steps.filter.outputs.docker == 'true' && !github.event.pull_request.draft) }}
       playwright: ${{ github.event_name != 'pull_request' || (steps.filter.outputs.playwright == 'true' && !github.event.pull_request.draft) }}
@@ -336,6 +337,23 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just validate-cli
 
+  # Evaluates the flake and its NixOS modules; the release checks build them.
+  nix:
+    name: nix
+    needs: changes
+    if: needs.changes.outputs.nix == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@3f74d7c16a4242f1c95561e98edc25d36adb4375 # v2
+        with:
+          tool: just
+      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
+      - run: just nix-check
+
   # The flake's `docs` shell provides the tools at flake.lock's versions, and
   # the Rust that builds the xtask running them.
   docs:
@@ -373,11 +391,12 @@ jobs:
       - docker-integration
       - browser-playwright
       - macos-cli
+      - nix
       - docs
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
-          allowed-skips: checks, rust, msrv, wasm-ui, typescript, docker-integration, browser-playwright, macos-cli
+          allowed-skips: checks, rust, msrv, wasm-ui, typescript, docker-integration, browser-playwright, macos-cli, nix
           jobs: ${{ toJSON(needs) }}

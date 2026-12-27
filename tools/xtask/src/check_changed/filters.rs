@@ -36,6 +36,8 @@ named_enum! {
         Playwright => "playwright",
         /// The TypeScript workspace's inputs.
         Typescript => "typescript",
+        /// The flake's inputs.
+        Nix => "nix",
     }
 }
 

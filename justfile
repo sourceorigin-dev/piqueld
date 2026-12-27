@@ -191,6 +191,9 @@ generate:
 docs:
     @cargo xtask standard docs
 
+nix-check:
+    @nix flake check --no-build --all-systems --no-allow-import-from-derivation
+
 # Serves the documentation book on localhost, rebuilding it on every change.
 [positional-arguments]
 docs-serve *ARGS:

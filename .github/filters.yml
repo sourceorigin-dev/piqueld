@@ -63,6 +63,12 @@ ui:
   - *crates
   - apps/piqueld-ui/**
   - scripts/install-wasm-tools.sh
+# What the flake evaluates; `workspace` has the manifests and lockfile it reads.
+nix:
+  - *workspace
+  - flake.nix
+  - flake.lock
+  - nix/**
 cli:
   - *crates
   - apps/piquelctl/**

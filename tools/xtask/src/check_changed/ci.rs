@@ -32,6 +32,8 @@ named_enum! {
         BrowserPlaywright => "browser-playwright",
         /// The `cli (macOS)` job: the CLI's validation on macOS.
         MacosCli => "cli (macOS)",
+        /// The `nix` job: the flake and its NixOS modules, evaluated.
+        Nix => "nix",
         /// The `docs` job: the documentation book.
         Docs => "docs",
     }
@@ -48,6 +50,7 @@ impl Job {
             Self::DockerIntegration => &[Filter::Docker],
             Self::BrowserPlaywright => &[Filter::Playwright],
             Self::MacosCli => &[Filter::Cli],
+            Self::Nix => &[Filter::Nix],
             Self::Standard | Self::Docs => return Trigger::EveryChange,
         })
     }
@@ -70,6 +73,7 @@ impl Job {
             Self::DockerIntegration => &[Recipe::DockerTest],
             Self::BrowserPlaywright => &[Recipe::TestPlaywright, Recipe::DocsScreenshots],
             Self::MacosCli => &[Recipe::ValidateCli],
+            Self::Nix => &[Recipe::NixCheck],
             Self::Docs => &[Recipe::Docs],
         }
     }
@@ -149,6 +153,8 @@ pub(super) enum Recipe {
     DocsScreenshots,
     /// `just validate-cli`: the CLI's validation.
     ValidateCli,
+    /// `just nix-check`: the flake and its NixOS modules, evaluated.
+    NixCheck,
     /// `just docs`: the documentation book, built and link-checked.
     Docs,
 }
@@ -177,6 +183,7 @@ impl Recipe {
             Self::TestPlaywright => &["just", "test-playwright"],
             Self::DocsScreenshots => &["just", "docs-screenshots", "--update-snapshots=none"],
             Self::ValidateCli => &["just", "validate-cli"],
+            Self::NixCheck => &["just", "nix-check"],
             Self::Docs => &["just", "docs"],
         }
     }
@@ -205,6 +212,7 @@ impl Recipe {
                 Some("slow, so drafts skip it too; needs `just setup-playwright` first")
             }
             Self::ValidateCli => Some("runs on macOS, which drafts skip too"),
+            Self::NixCheck => Some("needs Nix"),
             _ => None,
         }
     }
