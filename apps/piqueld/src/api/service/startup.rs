@@ -468,14 +468,23 @@ impl AddressSources {
         let mut config = config.clone();
         config.auth.public_url = previous.origin();
         config.ingress.private.dashboard_hostname = previous.dashboard_hostname;
+        Self::check_dashboard(store, &config).await.map(|_| ())
+    }
+
+    /// Checks that a start would serve the dashboard at the address `config`
+    /// sets, and returns its origin.
+    ///
+    /// # Errors
+    /// As [`Self::check_rollback`].
+    pub(super) async fn check_dashboard(
+        store: &Store,
+        config: &DaemonConfig,
+    ) -> Result<String, StartupError> {
         (config.ingress).check_dashboard(store.settings().ingress.private)?;
         config.check_mcp_hostname()?;
         let origin = config.served_origin()?;
-        Self::check_node(
-            Self::turns_node_off(store, &config).await?,
-            &config,
-            &origin,
-        )
+        Self::check_node(Self::turns_node_off(store, config).await?, config, &origin)?;
+        Ok(origin)
     }
 
     /// Checks that something still serves the dashboard at `url` when

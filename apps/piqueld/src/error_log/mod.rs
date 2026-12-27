@@ -278,6 +278,7 @@ impl Carrier for ApplicationError {
             | Self::DashboardMove(_)
             | Self::DashboardMovePending
             | Self::RollbackAddress(_)
+            | Self::PinnedRollback { .. }
             | Self::SetupAddressNotReady(_)
             | Self::SetupRestarting
             | Self::WebhookHostnameMissing

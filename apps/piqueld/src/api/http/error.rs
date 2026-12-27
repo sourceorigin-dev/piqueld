@@ -838,6 +838,10 @@ impl From<ApplicationError> for ApiError {
                 ApiErrorCode::DashboardMoveUnavailable,
                 format!("{error}: {source}"),
             ),
+            error @ E::PinnedRollback { .. } => {
+                let message = piqueld_core::ErrorChain::chain(&error);
+                conflict(ApiErrorCode::DashboardMoveUnavailable, message)
+            }
             error @ E::DashboardMovePending => {
                 conflict(ApiErrorCode::SettingUnavailable, error.to_string())
             }

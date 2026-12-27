@@ -153,7 +153,7 @@ addresses it goes `from` and `to`.
 `POST /api/v1/system/addresses/dashboard/rollback` rolls it back. Only the
 host operator can call it, over piqueld's Unix socket and without a
 credential. Anyone else gets a 404. It answers 409 when no move is pending,
-or when the configuration file no longer allows the previous address.
+or when piqueld [refuses the rollback](#when-a-rollback-is-refused).
 
 ## Check that it works
 
@@ -194,10 +194,13 @@ unreachable, but piqueld must be running. If it stops at startup, such as on
 a port already in use, fix that and start it first. Only the host operator can
 roll a move back: the dashboard and other accounts can't.
 
-If the previous address needs the tailnet node and the configuration file
-[turns it off](../reference/configuration.md#turning-the-node-off), the
-rollback is refused. Remove `enabled = false` from `[tailscale]`, restart
-piqueld, then roll back.
+If the configuration file sets the dashboard's address, the dashboard stays
+there, and piqueld doesn't restart. The rollback only restores the saved
+address, which applies once you remove the setting. Before you remove it, make
+sure something can serve the saved address: otherwise, piqueld refuses to
+start. As the move's enrollment link stops working, use
+[`sudo piquelctl recover-admin`](../accounts/recovery.md#no-administrator-can-sign-in)
+if no administrator has a passkey at the file's address.
 
 piqueld rolls a pending move back by itself when it can't serve the new
 address:
@@ -213,6 +216,30 @@ address:
   remove the setting.
 
 The `addresses_changed` security event says why.
+
+### When a rollback is refused
+
+piqueld refuses a rollback that could leave the dashboard unreachable. The
+message says what to fix.
+
+- **The configuration file no longer allows the previous address.** For
+  example, the address needs the tailnet node, and the file
+  [turns it off](../reference/configuration.md#turning-the-node-off). Remove
+  `enabled = false` from `[tailscale]`, restart piqueld, then roll back.
+- **The configuration file sets the dashboard's address, and piqueld can't
+  confirm that it serves the dashboard there.** The previous address doesn't
+  matter then. piqueld confirms these addresses:
+  - localhost, while `server.listen_mode` is `localhost`, on `server.port`
+  - the tailnet node's, while the node runs with HTTPS
+  - your own domain in `ingress.private.dashboard_hostname`, while private
+    routes are on, the apps node is signed in, and the domain has a valid
+    certificate and DNS records that point at the apps node, as the host
+    resolves them
+
+  piqueld can't check an address that only your own reverse proxy serves. If
+  the address works, sign in there as an administrator to finish the move
+  instead. If it doesn't, set one that works in the configuration file and
+  restart piqueld, which rolls the move back.
 
 ## Move back
 
@@ -252,10 +279,9 @@ once the saved address works again, or keep it.
 - **`dashboard_move_unavailable`**: the dashboard is already at that
   address, or another move is pending. Finish that one, or
   [roll it back](#roll-back-a-move). `piquelctl addresses rollback` answers it
-  when no move is pending, or when the configuration file no longer allows the
-  previous address, such as by turning private routes or the localhost
-  listener off. The message names
-  the setting: change it, restart piqueld, and roll back again.
+  when no move is pending, or when piqueld
+  [refuses the rollback](#when-a-rollback-is-refused). The message says what
+  to change.
 - **`setting_unavailable`** when you change private routes, the tailnet node
   or a DNS provider: a pending move could still return to an address that
   needs it. Finish the move first.
