@@ -12,6 +12,8 @@ phone, whether it receives any.
 
 - Turning the registration on or off needs `settings:manage`; reading its
   state needs `system:read`. See [permissions](../accounts/permissions.md).
+- Run the `piquelctl` commands on the host, or on any machine where
+  `piquelctl` is [signed in](../getting-started/first-account.md#sign-piquelctl-in).
 - The daemon needs outbound HTTPS to the relay, `https://push.piqueld.dev`
   unless [`[push] relay_url`](../reference/configuration-settings.md#pushrelay_url)
   names another. The relay never connects to the daemon, and needs no route,
@@ -45,7 +47,7 @@ contract has no field that could hold one.
 On the dashboard, open **Settings** under System. On the **General** tab,
 under **Push relay**, turn on **Register with the push relay**.
 
-With `piquelctl`:
+Or with `piquelctl`:
 
 ```console
 piquelctl settings set push.enabled true
@@ -63,8 +65,8 @@ On NixOS, set `services.piqueld.daemonSettings.push.enabled = true;`.
 
 ## Check that it works
 
-Run `piquelctl doctor`, or open **Daemon status** on the dashboard and find
-**Installation checks**. The **Push relay** check reads:
+Open **Daemon status** on the dashboard and find **Installation checks**, or
+run `piquelctl doctor`. The **Push relay** check reads:
 
 - **ready** once registered, with when;
 - **pending** while piqueld registers or removes a registration;
@@ -74,13 +76,15 @@ Run `piquelctl doctor`, or open **Daemon status** on the dashboard and find
 
 ## Turn the registration off
 
+On the dashboard, open **Settings** under System. On the **General** tab,
+turn off **Register with the push relay**. Or with `piquelctl`:
+
 ```console
 piquelctl settings set push.enabled false
 ```
 
-Or turn off **Register with the push relay** on the dashboard. If the
-configuration file or NixOS turns it on, set it to `false` there and restart
-the daemon. piqueld then:
+If the configuration file or NixOS turns it on, set it to `false` there and
+restart the daemon. piqueld then:
 
 1. Retires the registration at once, in the same change as the setting, and
    keeps its encrypted secret only to ask for its deletion.
