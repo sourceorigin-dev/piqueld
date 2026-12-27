@@ -161,13 +161,15 @@ async fn a_status_that_cannot_be_written_does_not_stop_a_rollback() {
 /// service. Starting the service runs `bin/piqueld`, and links the socket the
 /// daemon answers on only if that succeeds. It succeeds either way, as for a
 /// `Type=simple` unit. The service's process is 1, whose binary each build
-/// that starts links as `proc/1/exe`.
+/// that starts links as `proc/1/exe`, unless a script `show` says otherwise.
 const SYSTEMCTL: &str = r#"cd "$(dirname "$0")" || exit 1
 [ "$1" = show ] || echo "systemctl $*" >>calls.log
 case "$*" in
 daemon-reload | "disable --now piqueld-update.path") ;;
 "stop piqueld") rm -f run/piqueld.sock ;;
-"show --property=MainPID --value piqueld") echo 1 ;;
+"show --property=MainPID --value piqueld")
+    if [ -e show ]; then . ./show; else echo 1; fi
+    ;;
 "start piqueld" | "restart piqueld")
     rm -f run/piqueld.sock
     if bin/piqueld --config piqueld.toml; then ln -s daemon.sock run/piqueld.sock; fi
@@ -552,7 +554,7 @@ async fn an_updated_database_that_cannot_be_restored_keeps_its_build() {
 
     assert!(
         error.to_string().contains(&format!(
-            "sudo piqueld update restore {MIGRATION_BACKUP} restores it and starts piqueld 0.2.0"
+            "Once you fix the cause, run sudo piqueld update restore {MIGRATION_BACKUP}"
         )),
         "{error:#}"
     );
@@ -779,6 +781,85 @@ async fn an_update_keeps_every_build_until_one_is_known_to_work() {
     host.publish("0.4.0", ":", "exit 1");
     host.update("0.4.0").await.expect("the update succeeds");
     assert!(!host.updater.layout.build("0.1.0").exists());
+
+    let staged = host.updater.layout.builds.join(".working.new");
+    let block = "mkdir -p lib/.working.new/file; chmod 555 lib/.working.new";
+    host.publish("0.5.0", block, "exit 1");
+    let updated = host.update("0.5.0").await;
+    drop(ReadOnly(staged));
+    updated.expect("piqueld 0.5.0 runs");
+    host.stop();
+    host.publish("0.6.0", ":", "exit 1");
+    host.update("0.6.0").await.expect("the update succeeds");
+    assert_eq!(host.links(), links("0.6.0", "0.5.0"));
+    assert!(host.updater.layout.build("0.4.0").exists());
+}
+
+/// A daemon that answers counts as the new build only if the service's
+/// process is known to be that build, before and after it answers.
+#[tokio::test(start_paused = true)]
+async fn a_build_whose_process_cannot_be_identified_is_rolled_back() {
+    for start in [
+        "echo echo 0 >show",
+        "echo 'echo 1; exit 1' >show",
+        "echo 'echo >>shown; pid=$(wc -l <shown); mkdir proc/$pid; cp -P proc/1/exe proc/$pid; echo $pid' >show; echo >shown",
+        r#"ln -sf "$binary (deleted)" proc/1/exe"#,
+    ] {
+        let host = Host::new();
+        let layout = &host.updater.layout;
+        let old = layout.build("0.2.0");
+        Host::write_build(host.root.path(), &old, "0.2.0", "rm -f show", "exit 1");
+        host.publish("0.3.0", start, "exit 1");
+
+        let error = host.update("0.3.0").await.expect_err(start);
+
+        assert!(
+            error.to_string().contains("so piqueld 0.2.0 runs again"),
+            "{start}: {error:#}"
+        );
+        assert_eq!(host.links(), links("0.2.0", "0.1.0"), "{start}");
+        assert_eq!(layout.linked("working").as_deref(), Some("0.2.0"));
+    }
+}
+
+/// `install.sh`'s links after it installs 0.4.0 over 0.3.0, which only counts
+/// as the previous build if no other one is known to have worked.
+#[test]
+fn the_install_script_keeps_the_build_that_worked() {
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../site/install.sh");
+    let script = fs::read_to_string(script).expect("the script reads");
+    let functions = script
+        .strip_suffix("main \"$@\"\n")
+        .expect("the script ends by running main");
+    for (working, previous) in [
+        (Some("0.2.0"), "0.2.0"),
+        (Some("0.1.0"), "0.3.0"),
+        (None, "0.3.0"),
+    ] {
+        let temp = tempfile::tempdir().expect("a temporary directory");
+        let layout = layout(temp.path());
+        for version in ["0.2.0", "0.3.0", "0.4.0"] {
+            build(&layout, version);
+            Host::write_script(&layout.build(version).join("piqueld"), "");
+        }
+        link(&layout, ["0.3.0", "0.2.0"]);
+        layout
+            .link("working", working.map(Path::new))
+            .expect("the build is linked");
+
+        run(Command::new("sh")
+            .arg("-c")
+            .arg(format!(
+                "{functions}\nas_root() {{ \"$@\"; }}; version=0.4.0; builds=$1; link_build 0.3.0"
+            ))
+            .arg("install.sh")
+            .arg(&layout.builds))
+        .expect("the script links the build");
+
+        assert_eq!(layout.linked("current").as_deref(), Some("0.4.0"));
+        assert_eq!(layout.linked("previous").as_deref(), Some(previous));
+        assert_eq!(layout.linked("working"), None, "{working:?}");
+    }
 }
 
 #[tokio::test]
@@ -890,6 +971,7 @@ async fn an_update_that_cannot_write_a_unit_leaves_the_old_build_running() {
 async fn a_restore_that_cannot_change_the_current_build_keeps_the_links() {
     let host = Host::new();
     let layout = &host.updater.layout;
+    layout.link_binaries().expect("the binaries are linked");
     host.write_backup(MIGRATION_BACKUP, "0.2.0");
     Host::write_build(host.root.path(), &layout.build("0.2.0"), "0.2.0", ":", ":");
     let _blocked = ReadOnly::block(&layout.builds, "current");
@@ -904,6 +986,23 @@ async fn a_restore_that_cannot_change_the_current_build_keeps_the_links() {
         "{error:#}"
     );
     assert_eq!(host.links(), links("0.2.0", "0.1.0"));
+}
+
+#[tokio::test]
+async fn a_restore_for_the_build_that_runs_only_restarts_it() {
+    let host = Host::new();
+    let layout = &host.updater.layout;
+    layout.link_binaries().expect("the binaries are linked");
+    host.write_backup("pre-1-1", "0.1.0");
+    Host::write_build(host.root.path(), &layout.build("0.2.0"), "0.2.0", ":", ":");
+    let units = host.root.path().join("units");
+    fs::write(units.join("piqueld.service"), "0.1.0").expect("another unit is installed");
+    let _blocked = ReadOnly::block(&units, "piqueld.service");
+
+    host.restore("pre-1-1").await.expect("the restore succeeds");
+
+    assert_eq!(host.links(), links("0.2.0", "0.1.0"));
+    assert_eq!(host.answering().await, "0.2.0");
 }
 
 #[tokio::test]

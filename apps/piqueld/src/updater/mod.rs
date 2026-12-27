@@ -228,24 +228,26 @@ impl Layout {
         self.named(link).ok().flatten()
     }
 
-    /// The build the service's main process runs, if it is one of
-    /// [`Self::builds`] or the managed mode's package.
-    fn process_build(&self) -> Option<PathBuf> {
+    /// The service's main process and the build it runs, if that is an
+    /// installed one of [`Self::builds`] or the managed mode's package. `None`
+    /// also when its binary was deleted or replaced since it started.
+    fn process(&self) -> Option<(String, PathBuf)> {
         let shown = Command::new(&self.systemctl)
             .args(["show", "--property=MainPID", "--value", SERVICE])
             .output()
-            .ok()?;
-        let pid = String::from_utf8(shown.stdout).ok()?;
-        let binary = fs::read_link(self.proc.join(pid.trim()).join("exe")).ok()?;
-        match binary.strip_prefix(self.builds.canonicalize().ok()?) {
-            Ok(inside) => {
-                let name = inside.iter().next()?.to_str()?;
-                Build::version(name).ok().map(PathBuf::from)
-            }
-            Err(_) => self
-                .is_managed()
-                .then(|| PathBuf::from(InstalledBuild::Package.name())),
+            .ok()
+            .filter(|shown| shown.status.success())?;
+        let pid = String::from_utf8(shown.stdout).ok()?.trim().to_owned();
+        let binary = fs::read_link(self.proc.join(&pid).join("exe")).ok()?;
+        if !binary.exists() || !binary.with_file_name("piqueld").exists() {
+            return None;
         }
+        let build = match binary.strip_prefix(self.builds.canonicalize().ok()?) {
+            Ok(inside) => PathBuf::from(Build::version(inside.iter().next()?.to_str()?).ok()?),
+            Err(_) if self.is_managed() => PathBuf::from(InstalledBuild::Package.name()),
+            Err(_) => return None,
+        };
+        Some((pid, build))
     }
 
     /// The version the build `build`'s daemon reports, which names the
@@ -429,17 +431,24 @@ impl Layout {
         Ok(())
     }
 
-    /// Points `working` at `build`, which answers, then removes `previous` if
-    /// it names `build` too.
-    fn settle(&self, build: &Path) -> Result<()> {
-        self.link("working", Some(build))?;
-        if self
-            .target("previous")?
-            .is_some_and(|previous| previous.file_name() == build.file_name())
-        {
-            self.link("previous", None)?;
+    /// Points `working` at `build`, which answers, and removes `previous` if
+    /// it names `build` too. If `working` can't be changed, removes it, so the
+    /// next update keeps every build. Failures are only logged.
+    fn settle(&self, build: &Path) {
+        if let Err(error) = self.link("working", Some(build)) {
+            log_error!(WARN, *error, "couldn't record which build works");
+            if let Err(error) = remove(&self.builds.join("working")) {
+                log_error!(WARN, *error, "couldn't forget which build worked before");
+            }
         }
-        Ok(())
+        let duplicate = match self.target("previous") {
+            Ok(previous) if previous.as_deref() == Some(build) => self.link("previous", None),
+            Ok(_) => Ok(()),
+            Err(error) => Err(error),
+        };
+        if let Err(error) = duplicate {
+            log_error!(WARN, *error, "couldn't remove the previous build's link");
+        }
     }
 
     /// Links `piqueld` and `piquelctl` to the current build, unless they
@@ -1149,18 +1158,22 @@ impl Updater {
         }
         self.set_phase(run, UpdateRunPhase::Restarting);
         let working = working.unwrap_or_else(|| PathBuf::from(&current));
-        let started = self
-            .start(build, |layout| {
-                if build != current {
-                    let links = layout.leave(&working, build)?;
-                    if let Err(error) = layout.link_current(build) {
-                        layout.go_back(&links)?;
-                        return Err(error);
-                    }
+        let started = if build == current {
+            match layout.systemctl(&["restart", SERVICE]) {
+                Ok(()) => self.answers(build).await,
+                Err(error) => Err(error),
+            }
+        } else {
+            self.start(build, |layout| {
+                let links = layout.leave(&working, build)?;
+                if let Err(error) = layout.link_current(build) {
+                    layout.go_back(&links)?;
+                    return Err(error);
                 }
                 Ok(())
             })
-            .await;
+            .await
+        };
         let Err(error) = started else {
             tracing::info!("{target} runs on {backup}");
             return Ok(());
@@ -1210,8 +1223,9 @@ impl Updater {
         let directory = self.layout.build(&build.version);
         let linked = LINKS
             .iter()
-            .any(|link| self.layout.linked(link).as_deref() == Some(build.version.as_str()));
-        if linked && directory.join("piqueld").exists() {
+            .map(|link| self.layout.named(link))
+            .collect::<Result<Vec<_>>>()?;
+        if linked.contains(&Some(build.version.clone())) && directory.join("piqueld").exists() {
             tracing::info!(
                 "Using piqueld {}, already unpacked in {}",
                 build.version,
@@ -1296,9 +1310,7 @@ impl Updater {
     /// # Errors
     /// Fails when `working` can't be read or changed.
     async fn last_working(&self) -> Result<Option<PathBuf>> {
-        if self.daemon()?.system_status().await.is_ok()
-            && let Some(build) = self.layout.process_build()
-        {
+        if let Some(build) = self.answering(&self.daemon()?).await {
             self.layout.link("working", Some(&build))?;
             return Ok(Some(build));
         }
@@ -1345,23 +1357,27 @@ impl Updater {
         self.answers(build).await
     }
 
+    /// The build whose daemon answers on `daemon`, as a link's target: the one
+    /// the service's process runs ([`Layout::process`]), if that is the same
+    /// process before and after the reply.
+    async fn answering(&self, daemon: &piqueld_client::Client) -> Option<PathBuf> {
+        let process = self.layout.process()?;
+        daemon.system_status().await.ok()?;
+        (self.layout.process()? == process).then_some(process.1)
+    }
+
     /// Waits for the daemon to answer on its socket, then has `working` name
-    /// `build` ([`Layout::settle`]), a failure of which is only logged.
+    /// `build` ([`Layout::settle`]).
     ///
     /// # Errors
-    /// Fails when it doesn't answer within [`START_TIMEOUT`], or when its
-    /// process runs another build. One that can't be told counts as `build`.
+    /// Fails when no build is known to answer within [`START_TIMEOUT`], or
+    /// when it is another one ([`Self::answering`]).
     async fn answers(&self, build: &str) -> Result<()> {
         let daemon = self.daemon()?;
-        piqueld_core::wait::poll_until(START_TIMEOUT, START_POLL, || async {
-            daemon.system_status().await.ok()
-        })
-        .await
-        .context("the daemon didn't answer")?;
-        let answering = self
-            .layout
-            .process_build()
-            .unwrap_or_else(|| PathBuf::from(build));
+        let answering =
+            piqueld_core::wait::poll_until(START_TIMEOUT, START_POLL, || self.answering(&daemon))
+                .await
+                .context("the daemon didn't answer, or its process couldn't be identified")?;
         ensure!(
             answering.ends_with(build),
             "{} runs instead",
@@ -1373,9 +1389,7 @@ impl Updater {
                     |name| InstalledBuild::from(name).describe()
                 )
         );
-        if let Err(error) = self.layout.settle(&answering) {
-            log_error!(WARN, *error, "couldn't record which build works");
-        }
+        self.layout.settle(&answering);
         Ok(())
     }
 
@@ -1384,7 +1398,7 @@ impl Updater {
     /// `failed` updated the database since `since_ms`, it first has `failed`
     /// restore the backup it took before ([`Self::restore_compatible`]). If
     /// that fails, `failed` stays `current`, and `update restore` of that
-    /// backup goes on from there ([`Self::restore_target`]).
+    /// backup tries again.
     async fn recover(&self, failed: &str, ran: &str, links: &Links, since_ms: i64) -> Result<()> {
         let restored = self.migrated_since(since_ms)?;
         let failed_build = InstalledBuild::from(failed).describe();
@@ -1396,13 +1410,8 @@ impl Updater {
             );
             if let Err(error) = self.restore_compatible(failed, Some(backup)) {
                 let name = Path::new(backup.file_name().unwrap_or(backup.as_os_str())).display();
-                let starts = self
-                    .restore_target(&name.to_string())
-                    .map_or(ran_build, |build| {
-                        InstalledBuild::from(build.as_str()).describe()
-                    });
                 bail!(
-                    "{failed_build} didn't start after updating the database, and restoring the backup taken before failed: {error:#}. See: journalctl -u piqueld. Once you fix the cause, sudo piqueld update restore {name} restores it and starts {starts}"
+                    "{failed_build} didn't start after updating the database, and restoring the backup taken before failed: {error:#}. See: journalctl -u piqueld. Once you fix the cause, run sudo piqueld update restore {name}"
                 );
             }
         } else {
