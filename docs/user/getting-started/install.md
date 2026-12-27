@@ -66,7 +66,8 @@ starts it:
   `/usr/local/lib/piqueld/<version>`, linked from `/usr/local/bin`.
 - It links their manual pages from `/usr/local/share/man`, where `man`
   finds them. Releases after 0.1.0 have them.
-- It creates a `piqueld` system user in the `docker` group.
+- It creates a `piqueld` system user. systemd adds the service to the
+  `docker` group when it starts.
 - It writes the daemon's configuration to `/etc/piqueld/config.toml`, unless
   that file exists. The configuration serves the dashboard on the host's
   [localhost](#localhost).
@@ -112,7 +113,26 @@ To install without questions, such as from a provisioning script, pass
 curl -fsSL https://piqueld.dev/install.sh | sh -s -- --yes
 ```
 
-Open the link the script printed to
+To go straight to a private `.ts.net` dashboard, install
+[Tailscale](https://tailscale.com/download/linux) on the host and enable
+[MagicDNS and HTTPS certificates](../networking/tailscale.md#before-you-start)
+on your tailnet. After the script finishes, before you create your first
+account, run:
+
+```console
+sudo piquelctl --socket /run/piqueld/piqueld.sock setup --tailscale
+```
+
+If you set `PIQUELD_SOCKET` for the installer, use that path after `--socket`
+here and on retries. With a custom runtime directory, the update units
+can't pick up requests. Run `sudo piqueld update` on the host.
+
+Approve piqueld's device in Tailscale when prompted. On a device connected
+to the same tailnet, open the new setup link this command prints. It replaces
+the localhost link. This address needs neither a DNS provider nor the
+private gateway.
+
+Otherwise, open the link the script printed to
 [set up piqueld and create your account](first-account.md). You can connect
 Tailscale, add DNS providers, and configure public and private routes.
 Choose localhost, a Tailscale address, or a private domain for the dashboard
@@ -337,11 +357,11 @@ To install piqueld without the script, do what it does yourself, on the host:
    for it. To build the binaries from source instead, see
    [building from source](#build-from-source).
 
-2. Create a `piqueld` system user and group, and add the user to the `docker`
-   group:
+2. Create a `piqueld` system user and group. The unit grants the service
+   access to the `docker` group.
 
    ```console
-   sudo useradd --system --user-group --groups docker \
+   sudo useradd --system --user-group \
      --home-dir /var/lib/piqueld --no-create-home \
      --shell /usr/sbin/nologin piqueld
    ```
@@ -508,7 +528,12 @@ Next, [create your account](first-account.md).
 - **The install script stops with an error.** It names what the host is
   missing, such as Docker Engine or `git`: install it, then run the script
   again. If the daemon doesn't start, read its logs with
-  `journalctl -u piqueld`.
+  `sudo systemctl status piqueld --no-pager -l`. If the service is missing,
+  rerun the installer. It keeps your configuration and data.
+- **The service is running but the installer can't reach it.** The script
+  contacts the local socket even when your default profile points elsewhere.
+  If you changed `server.runtime_dir`, set `PIQUELD_SOCKET` to the full
+  path of `piqueld.sock` there when running the script and CLI.
 - **`piquelctl` can't connect to the socket.** Check that the service runs with
   `systemctl status piqueld`, and read its logs with `journalctl -u piqueld`.
   Without `sudo`, you need to be in the `piqueld` group, and logged in again

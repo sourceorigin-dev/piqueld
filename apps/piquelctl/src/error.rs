@@ -180,10 +180,10 @@ impl Diagnostic {
             }
             Self::Transport(TransportFailure::Connect(kind)) => match kind {
                 io::ErrorKind::NotFound if cli.url.is_none() => {
-                    "Check the socket path and whether the daemon has created its socket."
+                    "Check the socket path. On a systemd host, run `systemctl status piqueld`. If the unit is missing after an interrupted install, rerun the installer."
                 }
                 io::ErrorKind::PermissionDenied if cli.url.is_none() => {
-                    "Check whether your user has access to the socket and its parent directories."
+                    "Check access to the socket and its parent directories. If you just joined the piqueld group, log out and back in."
                 }
                 io::ErrorKind::PermissionDenied => {
                     "Check whether local network access is permitted for this process."

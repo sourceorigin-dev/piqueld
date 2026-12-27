@@ -23,6 +23,7 @@
 #                        `nightly`, and follow that channel's updates.
 #
 # Environment:
+#   PIQUELD_SOCKET       Local daemon socket for a custom server.runtime_dir.
 #   PIQUELD_VERSION      The version to install, such as 0.1.0 or
 #                        0.4.0-nightly.20261125T143012; the channel's newest
 #                        build by default.
@@ -45,6 +46,7 @@ man=/usr/local/share/man
 builds=/usr/local/lib/piqueld
 config=/etc/piqueld/config.toml
 unit=/etc/systemd/system/piqueld.service
+socket=${PIQUELD_SOCKET:-/run/piqueld/piqueld.sock}
 
 say() {
     printf '%s\n' "$*"
@@ -82,14 +84,14 @@ check_host() {
     [ "$(uname -m)" = x86_64 ] || fail "piqueld has release binaries for x86_64 only, not $(uname -m)"
     [ -d /run/systemd/system ] || fail "systemd isn't running; piqueld runs as a systemd service"
     missing=
-    for command in curl tar sha256sum useradd systemctl docker git ssh; do
+    for command in curl tar sha256sum getent useradd usermod systemctl docker git ssh; do
         command -v "$command" >/dev/null 2>&1 || missing="$missing $command"
     done
     [ -z "$missing" ] || fail "install these commands first:$missing (git and ssh fetch your repositories)"
     # Some hosts start Docker on its socket's first use.
     systemctl is-active --quiet docker.service || systemctl is-active --quiet docker.socket ||
         fail "Docker Engine isn't running; install it from https://docs.docker.com/engine/install/ and start it"
-    getent group docker >/dev/null || fail "the docker group is missing; Docker Engine's packages create it"
+    getent group docker >/dev/null || fail "systemd needs the docker group to grant piqueld access to Docker Engine. Check getent group docker and the group of /run/docker.sock, then repair the Docker Engine installation and rerun this script"
     if [ "$(id -u)" = 0 ]; then
         sudo=
     else
@@ -143,7 +145,7 @@ plan() {
     say "  - Install piqueld and piquelctl to $builds/$version, linked from $prefix,"
     say "    and their manual pages, when the release has them, from $man."
     getent passwd piqueld >/dev/null ||
-        say "  - Create the piqueld system user, in the docker group."
+        say "  - Create the piqueld system user. systemd grants the service Docker access."
     if [ -e "$config" ]; then
         say "  - Keep the configuration in $config."
     else
@@ -214,13 +216,15 @@ EOF
 wait_for_daemon() {
     say "Waiting for piqueld to start"
     attempts=0
-    until $sudo "$prefix/piquelctl" status >/dev/null 2>&1; do
+    until $sudo "$prefix/piquelctl" --socket "$socket" status >"$work/status" 2>&1; do
         attempts=$((attempts + 1))
-        [ "$attempts" -lt 60 ] ||
-            fail "piqueld didn't start; see its logs with: ${sudo:+sudo }journalctl -u piqueld"
+        if [ "$attempts" -ge 60 ] || systemctl is-failed --quiet piqueld; then
+            cat "$work/status" >&2
+            fail "piqueld did not answer on $socket. Check: ${sudo:+sudo }systemctl status piqueld --no-pager -l"
+        fi
         sleep 1
     done
-    as_root "$prefix/piquelctl" status
+    cat "$work/status"
 }
 
 # Prints the link that sets piqueld up, or that it is set up already, then
@@ -229,19 +233,23 @@ next_steps() {
     piquelctl=piquelctl
     # The full path: some distributions leave /usr/local/bin off sudo's PATH.
     [ -n "$sudo" ] && [ "$member" = 0 ] && piquelctl="sudo $prefix/piquelctl"
+    if [ "$socket" != /run/piqueld/piqueld.sock ]; then
+        say "The update units watch /run/piqueld. With a custom runtime directory, update on the host with sudo piqueld update."
+    fi
+    piquelctl="$piquelctl --socket '$socket'"
     # Releases before 0.2.0 call the command setup-link.
     setup=setup
     "$prefix/piquelctl" setup --help >/dev/null 2>&1 || setup='setup-link'
     again=
     say
     # Releases before 0.2.0 report setup is done as an error on stderr.
-    if $sudo "$prefix/piquelctl" --json "$setup" 2>&1 |
+    if $sudo "$prefix/piquelctl" --socket "$socket" --json "$setup" 2>&1 |
         grep -q -e '"state":"done"' -e '"code":"setup_completed"'; then
         say "piqueld $version is running, and set up already."
     else
         say "piqueld $version is running. Open this link to set it up and create your account:"
         say
-        if as_root "$prefix/piquelctl" "$setup"; then
+        if as_root "$prefix/piquelctl" --socket "$socket" "$setup"; then
             say
             again="Print the link again with \`$piquelctl $setup\`."
         else
@@ -276,6 +284,9 @@ main() {
     esac
     check_host
     version=$(version)
+    case "$version" in
+    [!0-9]* | "" | *[!A-Za-z0-9.+-]*) fail "invalid release version: $version" ;;
+    esac
     archive="piqueld-$version-x86_64-linux.tar.gz"
     release="${PIQUELD_RELEASE_URL:-$repository/releases/download/v$version}"
     plan
@@ -328,7 +339,7 @@ main() {
         as_root ln -sfn "$builds/current/piquelctl.1" "$man/man1/piquelctl.1"
     fi
     getent passwd piqueld >/dev/null ||
-        as_root useradd --system --user-group --groups docker --home-dir /var/lib/piqueld \
+        as_root useradd --system --user-group --home-dir /var/lib/piqueld \
             --no-create-home --shell "$(command -v nologin || echo /bin/false)" piqueld
     if [ ! -e "$config" ]; then
         default_config "$work/config.toml"
@@ -348,14 +359,15 @@ main() {
     as_root systemctl enable --quiet piqueld
     [ ! -e "${unit%/*}/piqueld-update.path" ] ||
         as_root systemctl enable --quiet --now piqueld-update.path
-    as_root systemctl restart piqueld
+    as_root systemctl restart piqueld ||
+        fail "systemd could not start piqueld. Check: ${sudo:+sudo }systemctl status piqueld --no-pager -l"
     [ "$join" = 0 ] || as_root usermod --append --groups piqueld "$user"
     wait_for_daemon
     # Tells the daemon which channel's updates to look for, in case an
     # operator chose another before.
-    if { [ "$channel" != stable ] || [ -n "$chosen" ]; } && ! as_root "$prefix/piquelctl" settings set updates.channel "$channel"; then
+    if { [ "$channel" != stable ] || [ -n "$chosen" ]; } && ! as_root "$prefix/piquelctl" --socket "$socket" settings set updates.channel "$channel"; then
         say "piqueld runs, but couldn't follow the $channel channel; see above, then run:"
-        say "  ${sudo:+sudo }$prefix/piquelctl settings set updates.channel $channel"
+        say "  ${sudo:+sudo }$prefix/piquelctl --socket $socket settings set updates.channel $channel"
     fi
     next_steps
 }
