@@ -346,12 +346,12 @@ impl Supervisor {
                     result
                 };
                 let (supervised, api) = tokio::join!(monitor, server);
+                supervised.unwrap_or_else(|error| Err(TailnetError::Supervisor(error)))?;
                 match api {
-                    Ok(result) => result.map_err(TailnetError::Server)?,
-                    Err(error) if error.is_cancelled() => {}
-                    Err(error) => return Err(TailnetError::ServerTask(error)),
+                    Ok(result) => result.map_err(TailnetError::Server),
+                    Err(error) if error.is_cancelled() => Ok(()),
+                    Err(error) => Err(TailnetError::ServerTask(error)),
                 }
-                supervised.unwrap_or_else(|error| Err(TailnetError::Supervisor(error)))
             }
         })
         .await;
