@@ -59,8 +59,9 @@ fail() {
 
 # Points `current` at $version, and `previous` at the build that `piqueld
 # update rollback` returns to: the last one `piqueld update` saw answer, which
-# `working` names, else $1, the build this replaces. `piqueld update` then
-# records which build answers again.
+# `working` names, else $1, the build this replaces. Removes `previous` instead
+# when it names $version too. `piqueld update` then records which build answers
+# again.
 link_build() {
     [ "$(readlink "$builds/current" 2>/dev/null || true)" != "$version" ] || return 0
     answered=$(readlink "$builds/working" 2>/dev/null || true)
@@ -69,6 +70,8 @@ link_build() {
     fi
     if [ -n "$answered" ] && [ "$answered" != "$version" ]; then
         as_root ln -sfn "$answered" "$builds/previous"
+    elif [ "$(readlink "$builds/previous" 2>/dev/null || true)" = "$version" ]; then
+        as_root rm -f "$builds/previous"
     fi
     as_root ln -sfn "$version" "$builds/current"
     [ ! -L "$builds/working" ] || as_root rm -f "$builds/working"

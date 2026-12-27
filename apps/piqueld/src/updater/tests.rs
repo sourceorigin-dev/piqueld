@@ -831,10 +831,11 @@ fn the_install_script_keeps_the_build_that_worked() {
     let functions = script
         .strip_suffix("main \"$@\"\n")
         .expect("the script ends by running main");
-    for (working, previous) in [
-        (Some("0.2.0"), "0.2.0"),
-        (Some("0.1.0"), "0.3.0"),
-        (None, "0.3.0"),
+    for (working, before, after) in [
+        (Some("0.2.0"), "0.2.0", Some("0.2.0")),
+        (Some("0.1.0"), "0.2.0", Some("0.3.0")),
+        (None, "0.2.0", Some("0.3.0")),
+        (Some("0.4.0"), "0.4.0", None),
     ] {
         let temp = tempfile::tempdir().expect("a temporary directory");
         let layout = layout(temp.path());
@@ -842,7 +843,7 @@ fn the_install_script_keeps_the_build_that_worked() {
             build(&layout, version);
             Host::write_script(&layout.build(version).join("piqueld"), "");
         }
-        link(&layout, ["0.3.0", "0.2.0"]);
+        link(&layout, ["0.3.0", before]);
         layout
             .link("working", working.map(Path::new))
             .expect("the build is linked");
@@ -857,7 +858,7 @@ fn the_install_script_keeps_the_build_that_worked() {
         .expect("the script links the build");
 
         assert_eq!(layout.linked("current").as_deref(), Some("0.4.0"));
-        assert_eq!(layout.linked("previous").as_deref(), Some(previous));
+        assert_eq!(layout.linked("previous").as_deref(), after);
         assert_eq!(layout.linked("working"), None, "{working:?}");
     }
 }
@@ -951,41 +952,45 @@ async fn an_update_leaves_a_masked_unit_masked() {
 }
 
 #[tokio::test]
-async fn an_update_that_cannot_write_a_unit_leaves_the_old_build_running() {
-    let host = Host::new();
-    let units = host.root.path().join("units");
-    host.publish("0.3.0", ":", "exit 1");
-    let _blocked = ReadOnly::block(&units, "piqueld.service");
+async fn an_update_that_cannot_write_a_file_leaves_the_old_build_running() {
+    for (directory, file) in [("units", "piqueld.service"), ("bin", "piquelctl")] {
+        let host = Host::new();
+        host.publish("0.3.0", ":", "exit 1");
+        let _blocked = ReadOnly::block(&host.root.path().join(directory), file);
 
-    host.update("0.3.0")
-        .await
-        .expect_err("the unit can't be written");
+        host.update("0.3.0")
+            .await
+            .expect_err("the file can't be written");
 
-    let unit = fs::read_to_string(units.join("piqueld.service")).expect("the unit reads");
-    assert_eq!(unit, "0.2.0");
-    assert_eq!(host.answering().await, "0.2.0");
-    assert_eq!(host.links(), links("0.2.0", "0.1.0"));
+        let unit = host.root.path().join("units/piqueld.service");
+        let unit = fs::read_to_string(unit).expect("the unit reads");
+        assert_eq!(unit, "0.2.0", "{file}");
+        assert_eq!(host.answering().await, "0.2.0", "{file}");
+        assert_eq!(host.links(), links("0.2.0", "0.1.0"), "{file}");
+    }
 }
 
 #[tokio::test]
-async fn a_restore_that_cannot_change_the_current_build_keeps_the_links() {
-    let host = Host::new();
-    let layout = &host.updater.layout;
-    layout.link_binaries().expect("the binaries are linked");
-    host.write_backup(MIGRATION_BACKUP, "0.2.0");
-    Host::write_build(host.root.path(), &layout.build("0.2.0"), "0.2.0", ":", ":");
-    let _blocked = ReadOnly::block(&layout.builds, "current");
+async fn a_restore_that_cannot_change_a_link_leaves_the_old_build_running() {
+    for (directory, link, says) in [
+        ("lib", "current", "piqueld 0.2.0 runs again"),
+        ("bin", "piquelctl", "piquelctl.new"),
+    ] {
+        let host = Host::new();
+        let layout = &host.updater.layout;
+        host.write_backup(MIGRATION_BACKUP, "0.2.0");
+        Host::write_build(host.root.path(), &layout.build("0.2.0"), "0.2.0", ":", ":");
+        let _blocked = ReadOnly::block(&host.root.path().join(directory), link);
 
-    let error = host
-        .restore(MIGRATION_BACKUP)
-        .await
-        .expect_err("current can't change");
+        let error = host
+            .restore(MIGRATION_BACKUP)
+            .await
+            .expect_err("the link can't change");
 
-    assert!(
-        error.to_string().ends_with("piqueld 0.2.0 runs again"),
-        "{error:#}"
-    );
-    assert_eq!(host.links(), links("0.2.0", "0.1.0"));
+        assert!(error.to_string().contains(says), "{error:#}");
+        assert_eq!(host.links(), links("0.2.0", "0.1.0"), "{link}");
+        assert_eq!(host.answering().await, "0.2.0", "{link}");
+    }
 }
 
 #[tokio::test]
@@ -997,7 +1002,8 @@ async fn a_restore_for_the_build_that_runs_only_restarts_it() {
     Host::write_build(host.root.path(), &layout.build("0.2.0"), "0.2.0", ":", ":");
     let units = host.root.path().join("units");
     fs::write(units.join("piqueld.service"), "0.1.0").expect("another unit is installed");
-    let _blocked = ReadOnly::block(&units, "piqueld.service");
+    let _unit = ReadOnly::block(&units, "piqueld.service");
+    let _working = ReadOnly::block(&layout.builds, "working");
 
     host.restore("pre-1-1").await.expect("the restore succeeds");
 

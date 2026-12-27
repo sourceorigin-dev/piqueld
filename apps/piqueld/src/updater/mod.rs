@@ -1139,17 +1139,24 @@ impl Updater {
     /// which lists it, then starts `build` ([`Self::restore_target`]) on it,
     /// keeping the replaced state aside. When `build` replaces the current one,
     /// the last build that worked becomes `previous`. If the restore fails, or
-    /// a link can't be changed, it tries to start the current build again.
+    /// a build's link can't be changed, it tries to start the current build
+    /// again.
     ///
     /// # Errors
-    /// Fails when `build` rejects the configuration, the restore fails, or
-    /// the daemon doesn't start on it.
+    /// Fails, before the service stops, when `build` rejects the configuration,
+    /// or it replaces the current one and a binary's link can't be changed.
+    /// Also fails when the restore does, or the daemon doesn't start on `build`.
     async fn restore(&self, backup: &str, build: &str, run: &mut UpdateRun) -> Result<()> {
         let layout = &self.layout;
         let current = layout.running_build();
         let target = InstalledBuild::from(build).describe();
         layout.ensure_runs(build, &self.config_path)?;
-        let working = self.last_working().await?;
+        let working = if build == current {
+            None
+        } else {
+            layout.link_binaries()?;
+            self.last_working().await?
+        };
         self.set_phase(run, UpdateRunPhase::Restoring);
         tracing::info!("Restoring {backup} for {target}");
         if let Err(error) = self.restore_compatible(&current, Some(Path::new(backup))) {
@@ -1327,13 +1334,15 @@ impl Updater {
     /// previous one ([`Layout::leave`]).
     ///
     /// # Errors
-    /// Fails, changing nothing, when `previous` can't be changed. Also fails
-    /// when the daemon doesn't start on `build`, after [`Self::recover`].
+    /// Fails, leaving the service and the builds' links as they were, when a
+    /// binary's link or `previous` can't be changed. Also fails when the daemon
+    /// doesn't start on `build`, after [`Self::recover`].
     async fn switch(&self, build: &str, working: Option<&Path>, run: &mut UpdateRun) -> Result<()> {
         let layout = &self.layout;
         let target = InstalledBuild::from(build).describe();
         let since_ms = piqueld_store::now_ms();
         let ran = layout.running_build();
+        layout.link_binaries()?;
         let links = layout.leave(working.unwrap_or(Path::new(&ran)), build)?;
         self.set_phase(run, UpdateRunPhase::Restarting);
         tracing::info!("Starting {target}");
@@ -1352,7 +1361,6 @@ impl Updater {
         let layout = &self.layout;
         layout.install_units(build)?;
         link(layout)?;
-        layout.link_binaries()?;
         layout.systemctl(&["restart", SERVICE])?;
         self.answers(build).await
     }
