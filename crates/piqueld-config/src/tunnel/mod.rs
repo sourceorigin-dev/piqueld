@@ -53,17 +53,11 @@ pub struct TunnelCredentials {
 }
 
 impl TunnelCredentials {
-    /// The tunnel's DNS name, which public hostnames need a proxied CNAME to.
+    /// The DNS name of the tunnel `id`, which public hostnames need a proxied CNAME to.
     ///
     /// ```text
     /// 6ff42ae2-765d-4adf-8112-31c55c1551ef.cfargotunnel.com
     /// ```
-    #[must_use]
-    pub fn hostname(&self) -> String {
-        Self::target(self.id)
-    }
-
-    /// The DNS target even if the connector file has been lost.
     #[must_use]
     pub fn target(id: Uuid) -> String {
         format!("{id}.cfargotunnel.com")

@@ -44,7 +44,7 @@ schema_from_raw!(Cloudflare => RawCloudflare);
 impl Cloudflare {
     /// The account `api_token` authorizes.
     #[must_use]
-    pub fn new(api_token: String) -> Self {
+    pub(crate) fn new(api_token: String) -> Self {
         Self {
             api_token: api_token.into(),
             api: API.into(),

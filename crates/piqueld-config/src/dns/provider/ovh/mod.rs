@@ -86,7 +86,7 @@ impl Ovh {
     /// The account in `endpoint`'s region that `consumer_key` authorizes
     /// the application `application_key` on.
     #[must_use]
-    pub fn new(
+    pub(crate) fn new(
         endpoint: OvhEndpoint,
         application_key: String,
         application_secret: String,

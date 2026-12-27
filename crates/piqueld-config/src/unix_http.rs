@@ -35,7 +35,7 @@ impl ResponseError {
     ///
     /// # Errors
     /// Returns the error for any status but a success.
-    pub fn check(path: &str, status: StatusCode, body: &[u8]) -> Result<(), Self> {
+    pub(crate) fn check(path: &str, status: StatusCode, body: &[u8]) -> Result<(), Self> {
         if status.is_success() {
             return Ok(());
         }
@@ -136,7 +136,7 @@ impl UnixHttp {
 
     /// The API's socket.
     #[must_use]
-    pub fn socket(&self) -> &Path {
+    pub(crate) fn socket(&self) -> &Path {
         &self.socket
     }
 
@@ -145,7 +145,7 @@ impl UnixHttp {
     /// # Errors
     /// Fails when the socket refuses the connection, the exchange fails, the
     /// response exceeds 8 MiB, or the request takes longer than its timeout.
-    pub async fn request(
+    pub(crate) async fn request(
         &self,
         method: Method,
         path: &str,

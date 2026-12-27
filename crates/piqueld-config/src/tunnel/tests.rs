@@ -24,7 +24,10 @@ fn credentials_are_read_once_enabled() {
     .expect("the tunnel credentials load");
     let credentials = tunnel.credentials().expect("the tunnel has credentials");
     assert_eq!(credentials.id.to_string(), ID);
-    assert_eq!(credentials.hostname(), format!("{ID}.cfargotunnel.com"));
+    assert_eq!(
+        TunnelCredentials::target(credentials.id),
+        format!("{ID}.cfargotunnel.com")
+    );
     for (enabled, expected) in [
         ("", TunnelConfig::Saved),
         ("enabled = false", TunnelConfig::Off),
