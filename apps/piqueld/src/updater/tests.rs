@@ -27,6 +27,15 @@ fn build(layout: &Layout, version: &str) {
     fs::write(directory.join("piquelctl"), version).expect("the CLI is written");
 }
 
+/// Makes [`Layout::link`] fail for `link`, as on a full disk, until the
+/// returned directory is made writable.
+fn block(layout: &Layout, link: &str) -> PathBuf {
+    let staged = layout.builds.join(format!(".{link}.new"));
+    fs::create_dir_all(staged.join("file")).expect("the link's place is taken");
+    fs::set_permissions(&staged, fs::Permissions::from_mode(0o555)).expect("it can't be cleared");
+    staged
+}
+
 /// Switching builds moves `current` and the binaries with it, and pruning
 /// keeps only the current and previous builds.
 #[test]
@@ -575,6 +584,7 @@ async fn an_interrupted_update_rolls_back_to_the_build_that_ran() {
 async fn an_interrupted_rollback_rolls_back_to_the_build_that_ran() {
     let host = Host::new();
     Host::write_build(
+        host.root.path(),
         &host.updater.layout.build("0.1.0"),
         "0.1.0",
         "exit 1",
@@ -602,10 +612,7 @@ fn builds_half_switched_never_roll_back_past_the_build_that_ran() {
             layout
                 .link("previous", from[1])
                 .expect("previous is linked");
-            let staged = layout.builds.join(format!(".{blocked}.new"));
-            fs::create_dir_all(staged.join("file")).expect("the link's place is taken");
-            fs::set_permissions(&staged, fs::Permissions::from_mode(0o555))
-                .expect("it can't be cleared");
+            let staged = block(&layout, blocked);
 
             let switched = layout.relink(to[0], Some(to[1]));
 
@@ -615,4 +622,67 @@ fn builds_half_switched_never_roll_back_past_the_build_that_ran() {
             assert_ne!(left, links("0.3.0", "0.1.0"), "{blocked}: {switched:?}");
         }
     }
+}
+
+#[test]
+fn a_missing_current_link_does_not_stop_a_switch_to_the_previous_build() {
+    let temp = tempfile::tempdir().expect("a temporary directory");
+    let layout = layout(temp.path());
+    layout
+        .link("previous", "0.2.0")
+        .expect("previous is linked");
+
+    layout
+        .relink("0.2.0", Some("package"))
+        .expect("the build is linked");
+
+    let left = ["current", "previous"].map(|link| layout.linked(link));
+    assert_eq!(left, links("0.2.0", "package"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_rollback_goes_back_when_no_link_can_be_written() {
+    let host = Host::new();
+    let layout = &host.updater.layout;
+    let root = host.root.path();
+    Host::write_build(root, &layout.build("0.1.0"), "0.1.0", "exit 1", "exit 1");
+    let blocked = ["current", "previous"].map(|link| block(layout, link));
+
+    let error = host
+        .rollback()
+        .await
+        .expect_err("piqueld 0.1.0 doesn't start");
+
+    for staged in blocked {
+        fs::set_permissions(staged, fs::Permissions::from_mode(0o755))
+            .expect("it can be cleared again");
+    }
+    assert_eq!(
+        error.to_string(),
+        "piqueld 0.1.0 didn't start, so piqueld 0.2.0 runs again; see: journalctl -u piqueld"
+    );
+    assert_eq!(host.answering().await, "0.2.0");
+    assert_eq!(host.links(), links("0.2.0", "0.1.0"));
+}
+
+#[tokio::test]
+async fn reinstalling_after_a_rollback_keeps_the_build_that_ran() {
+    let host = Host::new();
+    let layout = &host.updater.layout;
+    host.rollback().await.expect("the rollback succeeds");
+    host.publish("0.2.0", ":", "exit 1");
+    block(layout, "previous");
+    Host::write_build(
+        host.root.path(),
+        &layout.build("0.2.0"),
+        "0.2.0",
+        "chmod 755 lib/.previous.new",
+        "exit 1",
+    );
+
+    host.update("0.2.0").await.expect("the update succeeds");
+
+    assert_eq!(host.answering().await, "0.2.0");
+    assert!(layout.build("0.1.0").exists(), "piqueld 0.1.0 is kept");
+    assert_eq!(host.links(), links("0.2.0", "0.1.0"));
 }
