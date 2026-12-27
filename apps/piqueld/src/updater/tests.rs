@@ -760,6 +760,23 @@ async fn an_update_replaces_a_unit_in_one_step() {
 }
 
 #[tokio::test]
+async fn an_update_that_cannot_write_a_unit_leaves_the_old_build_running() {
+    let host = Host::new();
+    let units = host.root.path().join("units");
+    host.publish("0.3.0", ":", "exit 1");
+    block(&units, "piqueld.service");
+
+    host.update("0.3.0")
+        .await
+        .expect_err("the unit can't be written");
+
+    let unit = fs::read_to_string(units.join("piqueld.service")).expect("the unit reads");
+    assert_eq!(unit, "0.2.0");
+    assert_eq!(host.answering().await, "0.2.0");
+    assert_eq!(host.links(), links("0.2.0", "0.1.0"));
+}
+
+#[tokio::test]
 async fn a_restore_that_cannot_return_to_the_package_starts_the_build_again() {
     let host = Host::managed();
     let builds = &host.updater.layout.builds;
