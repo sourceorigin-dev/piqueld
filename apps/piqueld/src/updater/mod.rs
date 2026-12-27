@@ -48,6 +48,9 @@ const DAEMON_TIMEOUT: Duration = Duration::from_mins(1);
 /// Time a download may take.
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_mins(10);
 
+/// How to change the links by hand, when the updater refuses to.
+const BY_HAND_URL: &str = "https://docs.piqueld.dev/user/operations/updates.html#go-back-by-hand";
+
 /// The variable that names the builds directory of NixOS's managed mode
 /// (`services.piqueld.managedUpdates`), which the module's launcher sets
 /// for the build it runs, or for its package before the first update.
@@ -74,6 +77,8 @@ pub struct Layout {
     systemctl: PathBuf,
     /// The `setpriv` that restores a backup as the daemon's user.
     setpriv: PathBuf,
+    /// Exchanges two paths in one step, if their filesystem can.
+    exchange: fn(&Path, &Path) -> std::io::Result<()>,
 }
 
 /// The build the managed mode's launcher runs, from [`Layout::launched`].
@@ -110,6 +115,7 @@ impl Layout {
             binary: std::env::current_exe().ok(),
             systemctl: PathBuf::from("systemctl"),
             setpriv: PathBuf::from("setpriv"),
+            exchange,
         }
     }
 
@@ -125,6 +131,7 @@ impl Layout {
             binary: std::env::current_exe().ok(),
             systemctl: PathBuf::from("systemctl"),
             setpriv: PathBuf::from("setpriv"),
+            exchange,
         }
     }
 
@@ -306,43 +313,101 @@ impl Layout {
         self.linked("previous")
     }
 
-    /// Points the link `link` at the build `version`, atomically.
-    fn link(&self, link: &str, version: &str) -> Result<()> {
+    /// Points the link `link` at `target`, a build's name, in one step, unless
+    /// it already is.
+    fn link(&self, link: &str, target: impl AsRef<Path>) -> Result<()> {
+        let target = target.as_ref();
+        if fs::read_link(self.builds.join(link)).is_ok_and(|linked| linked == target) {
+            return Ok(());
+        }
         replace(&self.builds, link, |staged| {
-            std::os::unix::fs::symlink(version, staged)
+            std::os::unix::fs::symlink(target, staged)
         })
     }
 
-    /// Points `current` at the build `version`, and `previous` at the build
-    /// `previous`, or removes that link for `None`.
+    /// Exchanges the links `first` and `second` in one step.
+    fn exchange(&self, first: &str, second: &str) -> Result<()> {
+        (self.exchange)(&self.builds.join(first), &self.builds.join(second)).with_context(|| {
+            format!(
+                "exchange two links in {}, which ZFS before 2.2 can't",
+                self.builds.display()
+            )
+        })
+    }
+
+    /// Tries [`Self::exchange`] on two links of its own.
     ///
     /// # Errors
-    /// Fails, leaving `current` as it was, though `previous` may have changed,
-    /// when a link can't be changed. Once `current` has changed, a failure to
-    /// change `previous` is only logged. Then, or interrupted there, `previous`
-    /// names the build `current` did, or `version` if the links couldn't be
-    /// swapped.
-    fn relink(&self, version: &str, previous: Option<&str>) -> Result<()> {
-        let link_previous = || match previous {
-            _ if self.linked("previous").as_deref() == previous => Ok(()),
+    /// Says why the builds' filesystem can't, or why the links can't be made.
+    fn ensure_exchange(&self) -> Result<()> {
+        let links = [".exchange-a", ".exchange-b"];
+        let tried = links
+            .iter()
+            .try_for_each(|link| self.link(link, "nothing"))
+            .and_then(|()| self.exchange(links[0], links[1]));
+        for link in links {
+            remove(&self.builds.join(link))?;
+        }
+        tried
+    }
+
+    /// Points `previous` at `ran`, the build that runs, before `version`
+    /// replaces it as `current`. When `previous` names `version`, it exchanges
+    /// the links, or leaves `current` to the caller where it can't.
+    ///
+    /// # Errors
+    /// Fails, changing nothing, when `previous` can't be written, or when the
+    /// links can't be exchanged and `ran` doesn't answer (`answers`), as
+    /// stopping between the links could then lose the last build that worked.
+    fn leave(&self, ran: &str, version: &str, answers: bool) -> Result<()> {
+        if self.linked("previous").as_deref() == Some(version)
+            && self.linked("current").as_deref() == Some(ran)
+        {
+            match self.exchange("current", "previous") {
+                Ok(()) => return Ok(()),
+                Err(error) if !answers => {
+                    return Err(error.context(format!(
+                        "piqueld {ran} doesn't answer, so piqueld didn't switch to piqueld {version}: stopping part way could lose one of them. See {BY_HAND_URL}"
+                    )));
+                }
+                Err(error) => {
+                    log_error!(
+                        WARN,
+                        *error,
+                        "couldn't exchange the current and previous builds"
+                    );
+                }
+            }
+        }
+        self.link("previous", ran)
+    }
+
+    /// Points `current` back at `ran` after [`Self::leave`], then `previous`
+    /// at `previous`, or removes that link for `None`.
+    ///
+    /// # Errors
+    /// Fails, leaving `previous` as it was, when `current` can't be changed.
+    /// A failure to change `previous` is only logged.
+    fn go_back(&self, ran: &str, previous: Option<&Path>) -> Result<()> {
+        let exchanged = self.linked("previous").as_deref() == Some(ran)
+            && self
+                .exchange("current", "previous")
+                .inspect_err(|error| {
+                    log_error!(
+                        WARN,
+                        **error,
+                        "couldn't exchange the current and previous builds"
+                    );
+                })
+                .is_ok();
+        if !exchanged {
+            self.link("current", ran)?;
+        }
+        let restored = match previous {
             Some(previous) => self.link("previous", previous),
             None => remove(&self.builds.join("previous")),
         };
-        if self.linked("previous").as_deref() != Some(version) {
-            link_previous()?;
-            return self.link("current", version);
-        }
-        if let Err(error) = rustix::fs::renameat_with(
-            rustix::fs::CWD,
-            self.builds.join("current"),
-            rustix::fs::CWD,
-            self.builds.join("previous"),
-            rustix::fs::RenameFlags::EXCHANGE,
-        ) {
-            log_error!(WARN, error, "couldn't swap the current and previous builds");
-            self.link("current", version)?;
-        }
-        if let Err(error) = link_previous() {
+        if let Err(error) = restored {
             log_error!(WARN, *error, "couldn't change the previous build");
         }
         Ok(())
@@ -875,9 +940,10 @@ impl Updater {
     ///
     /// # Errors
     /// Fails, leaving `current` and `previous` as they were, when the build
-    /// can't be fetched or rejects the configuration. Also fails when the
-    /// daemon doesn't start on it, after trying to go back
-    /// ([`Self::recover`], [`Self::back_to_package`]).
+    /// can't be fetched or rejects the configuration, or when
+    /// [`Layout::leave`] refuses. Also fails when the daemon doesn't start on
+    /// it, after trying to go back ([`Self::recover`],
+    /// [`Self::back_to_package`]).
     async fn update(&self, build: &Build, run: &mut UpdateRun) -> Result<()> {
         let layout = &self.layout;
         let ran = layout.running();
@@ -896,12 +962,13 @@ impl Updater {
         self.set_phase(run, UpdateRunPhase::Downloading);
         self.unpack(build).await?;
         layout.check_config(&build.version, &self.config_path)?;
-        self.set_phase(run, UpdateRunPhase::Restarting);
-        tracing::info!("Starting piqueld {}", build.version);
-        let previous = layout.linked("previous");
+        let previous = fs::read_link(layout.builds.join("previous")).ok();
         let replaced = ran.as_deref().unwrap_or(InstalledBuild::Package.name());
         let answered = self.running_answers().await;
-        let started = self.switch(&build.version, Some(replaced)).await;
+        layout.leave(replaced, &build.version, answered)?;
+        self.set_phase(run, UpdateRunPhase::Restarting);
+        tracing::info!("Starting piqueld {}", build.version);
+        let started = self.switch(&build.version).await;
         if !started.healthy {
             self.set_phase(run, UpdateRunPhase::RollingBack);
             return match &ran {
@@ -915,7 +982,9 @@ impl Updater {
                 }
             };
         }
-        let cleaned = if !answered {
+        let cleaned = if answered {
+            layout.prune()
+        } else {
             layout.unused().map(|unused| {
                 if !unused.is_empty() {
                     tracing::warn!(
@@ -926,10 +995,6 @@ impl Updater {
                     );
                 }
             })
-        } else if layout.linked("previous").as_deref() == Some(replaced) {
-            layout.prune()
-        } else {
-            Ok(())
         };
         if let Err(error) = cleaned {
             log_error!(WARN, *error, "couldn't delete old builds");
@@ -947,7 +1012,8 @@ impl Updater {
     ///
     /// # Errors
     /// Fails when there is no previous build, when the database was
-    /// updated, and when the previous build doesn't start.
+    /// updated, when [`Layout::leave`] refuses, and when the previous build
+    /// doesn't start.
     async fn rollback(&self, run: &mut UpdateRun) -> Result<()> {
         let layout = &self.layout;
         let (Some(current), Some(previous)) = (layout.running(), layout.previous()) else {
@@ -965,13 +1031,19 @@ impl Updater {
         );
         self.refuse_migrated(&current, &previous)?;
         layout.ensure_runs(&previous, &self.config_path)?;
+        layout.leave(&current, &previous, self.running_answers().await)?;
         self.set_phase(run, UpdateRunPhase::Restarting);
         tracing::info!("Starting piqueld {previous}");
-        let started = self.switch(&previous, Some(&current)).await;
+        let started = self.switch(&previous).await;
         if !started.healthy {
             self.set_phase(run, UpdateRunPhase::RollingBack);
             return self
-                .recover(&previous, &current, Some(&previous), started.since_ms)
+                .recover(
+                    &previous,
+                    &current,
+                    Some(previous.as_ref()),
+                    started.since_ms,
+                )
                 .await;
         }
         tracing::info!("piqueld {previous} is running");
@@ -1038,17 +1110,24 @@ impl Updater {
 
     /// Restores the pre-migration backup `backup` with the current build,
     /// which lists it, then starts `build` ([`Self::restore_target`]) on it,
-    /// keeping the replaced state aside. A replaced `current` becomes `previous`
-    /// if that link can be changed; the managed mode's package has none once it
-    /// runs. If the restore fails, or `current` can't be changed, it tries to start the current build again.
+    /// keeping the replaced state aside. A replaced `current` becomes
+    /// `previous`; the managed mode's package has none once it runs. If the
+    /// restore fails, or `current` can't be changed, it tries to start the
+    /// current build again.
     ///
     /// # Errors
-    /// Fails when `build` rejects the configuration, the restore fails, or
-    /// the daemon doesn't start on it.
+    /// Fails, changing nothing, when `build` rejects the configuration or the
+    /// links can't be exchanged; also when the restore fails, or the daemon
+    /// doesn't start on it.
     async fn restore(&self, backup: &str, build: &str, run: &mut UpdateRun) -> Result<()> {
         let current = self.layout.running_build();
         let target = InstalledBuild::from(build);
         self.layout.ensure_runs(build, &self.config_path)?;
+        if build != current && target != InstalledBuild::Package {
+            self.layout.ensure_exchange().with_context(|| {
+                format!("piqueld can't switch safely from piqueld {current} to the older piqueld {build}, which this backup needs; nothing was changed. See {BY_HAND_URL}")
+            })?;
+        }
         self.set_phase(run, UpdateRunPhase::Restoring);
         tracing::info!("Restoring {backup} for {}", target.describe());
         if let Err(error) = self.restore_compatible(&current, Some(Path::new(backup))) {
@@ -1056,32 +1135,29 @@ impl Updater {
             return Err(error.context(format!("couldn't restore {backup}; {again}")));
         }
         self.set_phase(run, UpdateRunPhase::Restarting);
-        let (healthy, back) = if build == current {
-            let healthy =
-                self.layout.systemctl(&["restart", SERVICE]).is_ok() && self.answers().await;
-            (healthy, String::new())
-        } else if target == InstalledBuild::Package {
-            if let Err(error) = remove(&self.layout.builds.join("current")) {
-                let again = self.start_again(&current).await;
-                return Err(error.context(format!(
-                    "couldn't go back to {} after restoring {backup}; {again}",
-                    target.describe()
-                )));
-            }
-            let healthy =
-                self.layout.systemctl(&["restart", SERVICE]).is_ok() && self.answers().await;
-            let back = format!(", and sudo piqueld update --version {current} returns to it");
-            (healthy, back)
-        } else {
-            let healthy = self.switch(build, Some(&current)).await.healthy;
-            if self.layout.linked("current").as_deref() == Some(build) {
-                let back =
-                    format!(", and sudo piqueld update rollback returns to piqueld {current}");
-                (healthy, back)
-            } else {
-                (false, format!("; {}", self.start_again(&current).await))
-            }
+        let switched = match target {
+            _ if build == current => Ok(()),
+            InstalledBuild::Package => remove(&self.layout.builds.join("current")),
+            InstalledBuild::Release(version) => self.layout.leave(&current, version, false),
         };
+        if let Err(error) = switched {
+            let again = self.start_again(&current).await;
+            return Err(error.context(format!(
+                "couldn't go back to {} after restoring {backup}; {again}",
+                target.describe()
+            )));
+        }
+        let (healthy, back) = match target {
+            InstalledBuild::Package => (
+                self.layout.systemctl(&["restart", SERVICE]).is_ok() && self.answers().await,
+                format!(", and sudo piqueld update --version {current} returns to it"),
+            ),
+            InstalledBuild::Release(version) => (
+                self.switch(version).await.healthy,
+                format!(", and sudo piqueld update rollback returns to piqueld {current}"),
+            ),
+        };
+        let back = if build == current { "" } else { &back };
         ensure!(
             healthy,
             "{} didn't start on the restored {backup}; the state it replaced is in a rolled-back-<time> directory in the data directory{back}. See: journalctl -u piqueld",
@@ -1145,9 +1221,7 @@ impl Updater {
                 })?;
             }
             ensure!(
-                self.switch(from, Some(InstalledBuild::Package.name()))
-                    .await
-                    .healthy,
+                self.switch(from).await.healthy,
                 "neither the module's package nor piqueld {from} started; see: journalctl -u piqueld"
             );
             bail!(
@@ -1239,17 +1313,15 @@ impl Updater {
         fs::remove_dir_all(&staging).with_context(|| format!("delete {}", staging.display()))
     }
 
-    /// Installs the units of the build `version`, points `current` at it and
-    /// `previous` at the build `previous` ([`Layout::relink`]), then restarts
-    /// the service and waits for the daemon to answer. A step that fails is
-    /// logged, and counts as a daemon that didn't start, except changing
-    /// `previous` once `current` has changed.
-    async fn switch(&self, version: &str, previous: Option<&str>) -> Started {
+    /// Installs the units of the build `version`, points `current` at it, then
+    /// restarts the service and waits for the daemon to answer. A step that
+    /// fails is logged, and counts as a daemon that didn't start.
+    async fn switch(&self, version: &str) -> Started {
         let layout = &self.layout;
         let since_ms = piqueld_store::now_ms();
         let switched = layout
             .install_units(version)
-            .and_then(|()| layout.relink(version, previous))
+            .and_then(|()| layout.link("current", version))
             .and_then(|()| layout.link_binaries())
             .and_then(|()| layout.systemctl(&["restart", SERVICE]));
         let healthy = match switched {
@@ -1287,16 +1359,17 @@ impl Updater {
     }
 
     /// Goes back from `failed`, which didn't start, to `ran`, with `previous`
-    /// as its previous build, or none, then fails either way. When `failed`
-    /// updated the database since `since_ms`, it first has `failed` restore
-    /// the backup it took before ([`Self::restore_compatible`]). If that
-    /// fails, `failed` stays `current`, and `update restore` of that backup
-    /// returns to `ran`, if the `previous` link names it ([`Layout::relink`]).
+    /// as the target of its `previous` link, or none, then fails either way.
+    /// When `failed` updated the database since `since_ms`, it first has
+    /// `failed` restore the backup it took before
+    /// ([`Self::restore_compatible`]). If that fails, `failed` stays
+    /// `current`, and the error says how `update restore` of that backup
+    /// returns to `ran`.
     async fn recover(
         &self,
         failed: &str,
         ran: &str,
-        previous: Option<&str>,
+        previous: Option<&Path>,
         since_ms: i64,
     ) -> Result<()> {
         let restored = self.migrated_since(since_ms)?;
@@ -1306,17 +1379,29 @@ impl Updater {
                 backup.display()
             );
             if let Err(error) = self.restore_compatible(failed, Some(backup)) {
+                let first = if self.layout.ensure_exchange().is_ok() {
+                    String::new()
+                } else {
+                    let current = self.layout.builds.join("current");
+                    format!("run sudo ln -sfn {ran} {} first: ", current.display())
+                };
                 bail!(
-                    "piqueld {failed} didn't start after updating the database, and restoring the backup taken before failed: {error:#}. See: journalctl -u piqueld. Once you fix the cause, sudo piqueld update restore {} restores it and goes back to piqueld {ran}",
+                    "piqueld {failed} didn't start after updating the database, and restoring the backup taken before failed: {error:#}. See: journalctl -u piqueld. Once you fix the cause, {first}sudo piqueld update restore {} restores it and goes back to piqueld {ran}",
                     Path::new(backup.file_name().unwrap_or(backup.as_os_str())).display()
                 );
             }
         } else {
             tracing::warn!("piqueld {failed} didn't start; going back to piqueld {ran}");
         }
-        let started = self.switch(ran, previous).await;
+        let healthy = match self.layout.go_back(ran, previous) {
+            Ok(()) => self.switch(ran).await.healthy,
+            Err(error) => {
+                log_error!(WARN, *error, "couldn't go back to piqueld {ran}");
+                false
+            }
+        };
         ensure!(
-            started.healthy,
+            healthy,
             "neither piqueld {failed} nor piqueld {ran} started; see: journalctl -u piqueld"
         );
         match restored {
@@ -1395,6 +1480,14 @@ fn run(command: &mut Command) -> Result<()> {
 
 #[cfg(test)]
 mod tests;
+
+/// Exchanges `first` and `second` in one step, which the kernel does if their
+/// filesystem can.
+fn exchange(first: &Path, second: &Path) -> std::io::Result<()> {
+    use rustix::fs::{CWD, RenameFlags};
+    rustix::fs::renameat_with(CWD, first, CWD, second, RenameFlags::EXCHANGE)?;
+    Ok(())
+}
 
 /// Replaces `name` in `directory` in one step with the file or link `write`
 /// makes at the path it is given.

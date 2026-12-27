@@ -267,9 +267,64 @@ previous version is older, the previous version starts on it, as a rollback
 would; otherwise the version you run starts on it, and updates the database
 again.
 
+Going back to the previous version needs a filesystem that can exchange two
+links in one step. On one that can't, such as ZFS before 2.2, the restore is
+refused before it changes anything: [go back by hand](#go-back-by-hand).
+
 The first update of an installation from before piqueld updated itself keeps
 the old binaries as `previous`. They have no `piqueld update`, so after going
 back to them, run the install script again to go forward.
+
+## Go back by hand
+
+piqueld remembers the version it runs and the one before as two links,
+`current` and `previous`, in `/usr/local/lib/piqueld`, or in
+`/var/lib/piqueld-builds` with NixOS's managed updates. A rollback exchanges
+them in one step. Some filesystems can't, such as ZFS before 2.2. There,
+stopping part way could lose the last version that worked, so piqueld refuses,
+and changes nothing, when you:
+
+- roll back, or install the previous version again, while the version you run
+  doesn't answer, such as after an interrupted update;
+- restore a backup that goes back to the previous version.
+
+Updating to another version works there, and so do rolling back and installing
+the previous version again while piqueld answers.
+
+If piqueld refused, first find out why the version you run doesn't start, with
+`journalctl -u piqueld`. To go back anyway, exchange the links yourself, on the
+host:
+
+1. See which versions they name, `current` first:
+
+   ```console
+   readlink /usr/local/lib/piqueld/current /usr/local/lib/piqueld/previous
+   ```
+
+   ```text
+   0.3.0
+   0.2.0
+   ```
+
+2. Swap the two versions, `current` first:
+
+   ```console
+   sudo ln -sfn 0.2.0 /usr/local/lib/piqueld/current
+   sudo ln -sfn 0.3.0 /usr/local/lib/piqueld/previous
+   ```
+
+3. If the newer version updated the database, restore the backup it took
+   before, which discards every change since, and starts the older version:
+
+   ```console
+   sudo piqueld update restore pre-41-1796300897000
+   ```
+
+   Otherwise, restart piqueld:
+
+   ```console
+   sudo systemctl restart piqueld
+   ```
 
 ## Troubleshooting
 
@@ -297,7 +352,9 @@ back to them, run the install script again to go forward.
   too, such as on a full disk. That version stays installed, as the previous
   one can't read the database. Read why with `journalctl -u piqueld` and fix
   the cause, then run `sudo piqueld update restore <backup>` with the backup
-  it names, which restores it and goes back to the previous version.
+  it names, which restores it and goes back to the previous version. If the
+  message has you run `sudo ln` first, do so: see
+  [go back by hand](#go-back-by-hand).
 - **A run shows as running, then as failed after 30 minutes.** The updater
   couldn't record how the run ended, such as on a full disk. The update,
   rollback or restore may have succeeded, even though you get a failure

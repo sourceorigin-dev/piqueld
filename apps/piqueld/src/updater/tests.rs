@@ -14,6 +14,7 @@ fn layout(root: &Path) -> Layout {
         binary: None,
         systemctl: root.join("systemctl"),
         setpriv: root.join("setpriv"),
+        exchange,
     };
     fs::create_dir_all(&layout.builds).expect("the builds directory is created");
     fs::create_dir_all(root.join("bin")).expect("the bin directory is created");
@@ -333,6 +334,19 @@ esac"#
         self.updater.run(UpdateAction::Rollback, None, None).await
     }
 
+    /// Makes exchanging two links fail as on a filesystem that can't.
+    fn refuse_exchanges(&mut self) {
+        self.updater.layout.exchange = |_, _| Err(rustix::io::Errno::INVAL.into());
+    }
+
+    /// Runs `sudo ln -sfn <build> <link>` by hand, without the `sudo`.
+    fn link_by_hand(&self, link: &str, build: &str) {
+        run(Command::new("ln")
+            .args(["-sfn", build])
+            .arg(self.updater.layout.builds.join(link)))
+        .expect("the link changes");
+    }
+
     /// Restores the pre-migration backup `backup`.
     async fn restore(&self, backup: &str) -> Result<()> {
         self.updater
@@ -630,46 +644,6 @@ async fn an_interrupted_rollback_rolls_back_to_the_build_that_ran() {
     assert_eq!(host.links(), links("0.2.0", "0.1.0"));
 }
 
-#[test]
-fn builds_half_switched_never_roll_back_past_the_build_that_ran() {
-    let update = (["0.2.0", "0.1.0"], ["0.3.0", "0.2.0"]);
-    let going_back = (update.1, update.0);
-    for (from, to) in [update, going_back] {
-        for blocked in ["current", "previous"] {
-            let temp = tempfile::tempdir().expect("a temporary directory");
-            let layout = layout(temp.path());
-            layout.link("current", from[0]).expect("current is linked");
-            layout
-                .link("previous", from[1])
-                .expect("previous is linked");
-            let staged = block(&layout.builds, blocked);
-
-            let switched = layout.relink(to[0], Some(to[1]));
-
-            fs::set_permissions(&staged, fs::Permissions::from_mode(0o755))
-                .expect("it can be cleared again");
-            let left = ["current", "previous"].map(|link| layout.linked(link));
-            assert_ne!(left, links("0.3.0", "0.1.0"), "{blocked}: {switched:?}");
-        }
-    }
-}
-
-#[test]
-fn a_missing_current_link_does_not_stop_a_switch_to_the_previous_build() {
-    let temp = tempfile::tempdir().expect("a temporary directory");
-    let layout = layout(temp.path());
-    layout
-        .link("previous", "0.2.0")
-        .expect("previous is linked");
-
-    layout
-        .relink("0.2.0", Some("package"))
-        .expect("the build is linked");
-
-    let left = ["current", "previous"].map(|link| layout.linked(link));
-    assert_eq!(left, links("0.2.0", "package"));
-}
-
 #[tokio::test(start_paused = true)]
 async fn a_failed_rollback_goes_back_when_no_link_can_be_written() {
     let host = Host::new();
@@ -700,28 +674,6 @@ async fn a_failed_rollback_goes_back_when_no_link_can_be_written() {
         "piqueld 0.1.0 didn't start, so piqueld 0.2.0 runs again; see: journalctl -u piqueld"
     );
     assert_eq!(host.answering().await, "0.2.0");
-    assert_eq!(host.links(), links("0.2.0", "0.1.0"));
-}
-
-#[tokio::test]
-async fn reinstalling_after_a_rollback_keeps_the_build_that_ran() {
-    let host = Host::new();
-    let layout = &host.updater.layout;
-    host.rollback().await.expect("the rollback succeeds");
-    host.publish("0.2.0", ":", "exit 1");
-    block(&layout.builds, "previous");
-    Host::write_build(
-        host.root.path(),
-        &layout.build("0.2.0"),
-        "0.2.0",
-        "chmod 755 lib/.previous.new",
-        "exit 1",
-    );
-
-    host.update("0.2.0").await.expect("the update succeeds");
-
-    assert_eq!(host.answering().await, "0.2.0");
-    assert!(layout.build("0.1.0").exists(), "piqueld 0.1.0 is kept");
     assert_eq!(host.links(), links("0.2.0", "0.1.0"));
 }
 
@@ -788,7 +740,6 @@ async fn a_restore_that_cannot_return_to_the_package_starts_the_build_again() {
 #[tokio::test(start_paused = true)]
 async fn an_update_after_an_interrupted_one_keeps_the_last_build_that_ran() {
     let host = Host::new();
-    let builds = &host.updater.layout.builds;
     host.publish("0.3.0", "exit 1", "exit 1");
     tokio::time::timeout(START_TIMEOUT / 2, host.update("0.3.0"))
         .await
@@ -799,10 +750,7 @@ async fn an_update_after_an_interrupted_one_keeps_the_last_build_that_ran() {
         .expect_err("piqueld 0.3.0 is already installed");
     host.publish("0.4.0", ":", "exit 1");
     host.update("0.4.0").await.expect("piqueld 0.4.0 starts");
-    run(Command::new("ln")
-        .args(["-sfn", "0.2.0"])
-        .arg(builds.join("previous")))
-    .expect("previous is linked by hand");
+    host.link_by_hand("previous", "0.2.0");
     host.rollback().await.expect("the rollback succeeds");
 
     assert_eq!(host.answering().await, "0.2.0");
@@ -823,4 +771,166 @@ async fn an_update_keeps_a_build_whose_daemon_runs_until_the_restart() {
     host.update("0.4.0").await.expect("piqueld 0.4.0 starts");
 
     assert!(layout.build("0.2.0").exists(), "piqueld 0.2.0 is kept");
+}
+
+#[tokio::test]
+async fn the_build_that_ran_survives_a_link_that_cannot_change() {
+    for (exchanges, blocked, rolls_back) in [
+        (true, "current", false),
+        (true, "previous", false),
+        (false, "current", false),
+        (false, "current", true),
+        (false, "previous", false),
+        (false, "previous", true),
+    ] {
+        let case = format!("{exchanges} {blocked} {rolls_back}");
+        let mut host = Host::new();
+        if !exchanges {
+            host.refuse_exchanges();
+        }
+        host.publish("0.3.0", ":", "exit 1");
+        block(&host.updater.layout.builds, blocked);
+
+        let error = if rolls_back {
+            host.rollback().await
+        } else {
+            host.update("0.3.0").await
+        }
+        .expect_err(&case);
+
+        let left = host.links();
+        assert_eq!(left, links("0.2.0", "0.1.0"), "{case}: {error:#}");
+        assert_eq!(host.answering().await, "0.2.0", "{case}: {error:#}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_exchanges_a_failed_rollback_goes_back() {
+    let mut host = Host::new();
+    host.refuse_exchanges();
+    let older = host.updater.layout.build("0.1.0");
+    Host::write_build(host.root.path(), &older, "0.1.0", "exit 1", "exit 1");
+
+    host.rollback()
+        .await
+        .expect_err("piqueld 0.1.0 doesn't start");
+
+    assert_eq!(host.answering().await, "0.2.0");
+    assert_eq!(host.links(), links("0.2.0", "0.1.0"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_exchanges_a_build_that_does_not_answer_is_replaced_only_by_hand() {
+    let mut host = Host::new();
+    host.refuse_exchanges();
+    host.publish("0.3.0", "exit 1", "exit 1");
+    tokio::time::timeout(START_TIMEOUT / 2, host.update("0.3.0"))
+        .await
+        .expect_err("the updater stops while piqueld 0.3.0 starts");
+    let calls = host.calls();
+
+    let error = host.rollback().await.expect_err("the rollback is refused");
+
+    let why = "piqueld 0.3.0 doesn't answer, so piqueld didn't switch to piqueld 0.2.0";
+    assert!(error.to_string().contains(why), "{error:#}");
+    assert_eq!(host.links(), links("0.3.0", "0.2.0"));
+    assert_eq!(
+        host.calls()[calls.len()..],
+        ["0.2.0 checks its configuration"]
+    );
+
+    host.link_by_hand("current", "0.2.0");
+    host.link_by_hand("previous", "0.3.0");
+    host.updater
+        .layout
+        .systemctl(&["restart", SERVICE])
+        .expect("the service restarts");
+    assert_eq!(host.answering().await, "0.2.0");
+}
+
+#[tokio::test]
+async fn without_exchanges_a_restore_of_an_older_build_changes_nothing() {
+    let mut host = Host::new();
+    host.refuse_exchanges();
+    let older = host.updater.layout.build("0.1.0");
+    Host::write_build(host.root.path(), &older, "0.1.0", ":", ":");
+    host.write_backup("pre-1-1", "0.2.0");
+
+    let error = host
+        .restore("pre-1-1")
+        .await
+        .expect_err("the restore is refused");
+
+    assert!(
+        error.to_string().contains("nothing was changed"),
+        "{error:#}"
+    );
+    assert_eq!(host.links(), links("0.2.0", "0.1.0"));
+    assert_eq!(host.calls(), ["0.1.0 checks its configuration"]);
+
+    host.link_by_hand("current", "0.1.0");
+    host.link_by_hand("previous", "0.2.0");
+    host.restore("pre-1-1").await.expect("the restore succeeds");
+    assert_eq!(host.answering().await, "0.1.0");
+    assert_eq!(host.links(), links("0.1.0", "0.2.0"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_exchanges_a_failed_restore_says_how_to_go_back() {
+    let mut host = Host::new();
+    host.refuse_exchanges();
+    let ran = host.updater.layout.build("0.2.0");
+    Host::write_build(host.root.path(), &ran, "0.2.0", ":", ":");
+    host.write_backup(MIGRATION_BACKUP, "0.3.0");
+    host.publish("0.3.0", "exit 1", "exit 1");
+
+    let error = host
+        .update("0.3.0")
+        .await
+        .expect_err("the build doesn't start");
+
+    let advice = format!(
+        "run sudo ln -sfn 0.2.0 {}/current first: sudo piqueld update restore {MIGRATION_BACKUP} restores it and goes back to piqueld 0.2.0",
+        host.updater.layout.builds.display()
+    );
+    assert!(error.to_string().contains(&advice), "{error:#}");
+    host.link_by_hand("current", "0.2.0");
+    host.restore(MIGRATION_BACKUP)
+        .await
+        .expect("the restore succeeds");
+    assert_eq!(host.answering().await, "0.2.0");
+}
+
+#[tokio::test]
+async fn an_update_that_cannot_record_the_package_that_ran_changes_nothing() {
+    let mut host = Host::managed();
+    host.publish("0.3.0", ":", "exit 1");
+    host.update("0.3.0").await.expect("the build starts");
+    let layout = &mut host.updater.layout;
+    layout.link("current", "0.2.0").expect("current is linked");
+    layout
+        .link("previous", "0.3.0")
+        .expect("previous is linked");
+    layout.binary.clone_from(&layout.package);
+    block(&layout.builds, "previous");
+
+    host.update("0.3.0")
+        .await
+        .expect_err("previous can't be written");
+
+    assert_eq!(host.links(), links("0.2.0", "0.3.0"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rollback_to_a_package_that_does_not_start_goes_back() {
+    let host = Host::managed();
+    let root = host.root.path();
+    Host::write_build(root, &root.join("package"), "0.1.0", "exit 1", "exit 1");
+
+    host.rollback()
+        .await
+        .expect_err("the package doesn't start");
+
+    assert_eq!(host.answering().await, "0.2.0");
+    assert_eq!(host.links(), links("0.2.0", "package"));
 }
