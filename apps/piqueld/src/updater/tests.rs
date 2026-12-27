@@ -593,22 +593,61 @@ async fn an_updated_database_that_cannot_be_restored_keeps_its_build() {
     }
 }
 
+/// piqueld 0.2.0 runs, and a rollback returns to 0.1.0, which can't read a
+/// database that a newer version updated, unless a restore undid that update.
 #[tokio::test]
 async fn a_rollback_across_a_database_update_is_refused() {
-    let host = Host::new();
-    host.write_backup("pre-1-1", "0.2.0");
+    for (backups, restored, names) in [
+        (&[("pre-1-1", "0.2.0")][..], &[][..], Some("pre-1-1")),
+        (
+            &[("pre-1-1", "0.2.0")],
+            &["rolled-back-2", ".restore-2"],
+            Some("pre-1-1"),
+        ),
+        (&[("pre-1-1", "0.1.5")], &[], Some("pre-1-1")),
+        (&[("pre-1-1", "0.1.0")], &[], None),
+        (&[("pre-1-1", "0.2.0")], &["rolled-back-2"], None),
+        (
+            &[("pre-1-1", "0.2.0"), ("pre-2-2", "0.3.0")],
+            &["rolled-back-3"],
+            Some("pre-1-1"),
+        ),
+        (
+            &[("pre-1-1", "0.2.0"), ("pre-1-3", "0.1.5")],
+            &["rolled-back-2"],
+            Some("pre-1-3"),
+        ),
+    ] {
+        let host = Host::new();
+        for (backup, taken_by) in backups {
+            host.write_backup(backup, taken_by);
+        }
+        for directory in restored {
+            fs::create_dir(host.root.path().join("data").join(directory))
+                .expect("the restore's directory is created");
+        }
+        let starts = names.map_or("0.2.0", |_| "0.1.0");
+        let newest = names.unwrap_or("pre-1-1");
+        let target = host.updater.restore_target(newest).expect("it is listed");
+        assert_eq!(target, starts, "{backups:?}, {restored:?}");
 
-    let error = host
-        .rollback()
-        .await
-        .expect_err("piqueld 0.1.0 can't read the database");
+        let rolled_back = host.rollback().await;
 
-    assert!(
-        error.to_string().contains("piqueld update restore pre-1-1"),
-        "{error:#}"
-    );
-    assert_eq!(host.links(), links("0.2.0", "0.1.0"));
-    assert!(host.calls().is_empty(), "{:?}", host.calls());
+        let Some(names) = names else {
+            rolled_back.expect("piqueld 0.1.0 reads the database");
+            assert_eq!(host.answering().await, "0.1.0");
+            continue;
+        };
+        let error = rolled_back.expect_err("piqueld 0.1.0 can't read the database");
+        assert!(
+            error
+                .to_string()
+                .contains(&format!("piqueld update restore {names},")),
+            "{error:#}"
+        );
+        assert_eq!(host.links(), links("0.2.0", "0.1.0"));
+        assert!(host.calls().is_empty(), "{:?}", host.calls());
+    }
 }
 
 #[tokio::test]

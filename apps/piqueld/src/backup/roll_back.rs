@@ -15,7 +15,7 @@ use piqueld_core::InstanceId;
 use piqueld_store::SCHEMA_VERSION;
 use serde::{Deserialize, Serialize};
 use std::{
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
     fs,
     path::{Path, PathBuf},
 };
@@ -31,15 +31,21 @@ impl RolledBack {
     /// roll-back's included.
     const KEEP: usize = 3;
 
-    /// Deletes all but the newest `keep` generated directories in
-    /// `data_dir`. Others, such as one a person named, stay.
-    fn prune(data_dir: &Path, keep: usize) -> Result<()> {
+    /// The generated directories in `data_dir`, newest first, with their
+    /// times. Others, such as one a person named, are left out.
+    pub(super) fn list(data_dir: &Path) -> Result<Vec<(i64, OsString)>> {
         let mut generated: Vec<_> = entries(data_dir, |_| true)?
             .into_iter()
             .filter_map(|name| Some((millis_after(&name, Self::PREFIX)?, name)))
             .collect();
         generated.sort_unstable_by(|left, right| right.cmp(left));
-        for (_, name) in generated.into_iter().skip(keep) {
+        Ok(generated)
+    }
+
+    /// Deletes all but the newest `keep` generated directories in
+    /// `data_dir`.
+    fn prune(data_dir: &Path, keep: usize) -> Result<()> {
+        for (_, name) in Self::list(data_dir)?.into_iter().skip(keep) {
             let path = data_dir.join(name);
             fs::remove_dir_all(&path)
                 .map_err(BackupError::io("delete the old rolled-back state", &path))?;

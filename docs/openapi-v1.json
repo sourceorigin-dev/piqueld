@@ -9924,7 +9924,7 @@
                 "type": "array"
               },
               "rollback_restores": {
-                "description": "The backup a rollback to `previous` restores, as the running build\ntook it before updating the database, which `previous` can't read;\nabsent when a rollback needs none.",
+                "description": "The backup a rollback to `previous` restores, as a build newer than\n`previous` took it before updating the database, which `previous` can't read;\nabsent when a rollback needs none.",
                 "nullable": true,
                 "type": "string"
               },
@@ -20439,7 +20439,7 @@
             "type": "array"
           },
           "rollback_restores": {
-            "description": "The backup a rollback to `previous` restores, as the running build\ntook it before updating the database, which `previous` can't read;\nabsent when a rollback needs none.",
+            "description": "The backup a rollback to `previous` restores, as a build newer than\n`previous` took it before updating the database, which `previous` can't read;\nabsent when a rollback needs none.",
             "nullable": true,
             "type": "string"
           },

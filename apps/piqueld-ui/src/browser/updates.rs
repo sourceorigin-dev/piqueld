@@ -860,13 +860,12 @@ impl Panel {
                 InstalledBuild::from(status.previous.as_deref().unwrap_or_default()).describe();
             let restores = status.rollback_restores.as_ref().and_then(|name| {
                 let backup = status.backups.iter().find(|backup| &backup.name == name)?;
-                Some((name.clone(), backup.created_at_ms))
+                Some((name.clone(), backup.taken_by.clone(), backup.created_at_ms))
             });
             match restores {
-                Some((backup, taken)) => {
+                Some((backup, updated_by, taken)) => {
                     let message = format!(
-                        "Go back to {target}? piqueld {} updated the database, which {target} can't read, so this restores the backup taken on {}, before that update, and discards every change since. The state it replaces is kept in the data directory.",
-                        status.current.number,
+                        "Go back to {target}? piqueld {updated_by} updated the database, which {target} can't read, so this restores the backup taken on {}, before that update, and discards every change since. The state it replaces is kept in the data directory.",
                         timestamp(taken)
                     );
                     confirm("Restore and roll back", message, move || {

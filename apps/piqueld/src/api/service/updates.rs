@@ -156,6 +156,17 @@ impl Updates {
             .collect()
     }
 
+    /// The name of the backup taken before the newest update of the database
+    /// that stands; `None` too when it can't be read.
+    fn migration(&self) -> Option<String> {
+        crate::backup::Backups::new(&self.directories.as_ref()?.data)
+            .latest_migration()
+            .inspect_err(|error| log_error!(WARN, *error, "couldn't read the newest backup"))
+            .ok()
+            .flatten()
+            .map(|(backup, _)| backup.name())
+    }
+
     /// The build `piqueld update rollback` returns to, on a host the install
     /// script set up or with NixOS's managed updates.
     ///
@@ -357,7 +368,7 @@ impl ApplicationService {
             backups: Vec::new(),
             rollback_restores: None,
         }
-        .with_backups(self.updates.backups())
+        .with_backups(self.updates.backups(), self.updates.migration().as_deref())
     }
 
     /// Checks the channel's feed now. The first time it finds a newer build

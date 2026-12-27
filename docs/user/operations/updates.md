@@ -228,21 +228,22 @@ as with NixOS's `restoreCompatible`, 0.2.0 instead restores the newest backup it
 can read as it starts, which discards every change since. The state it replaces
 is kept in a `rolled-back-<time>` directory of the data directory.
 
-Rollback is refused when the version you run took the newest backup before updating
-the database, which older versions can't read, and `piquelctl` names that
-backup. Then go forward instead with `piqueld update --version`, or restore
-that backup, which goes back to the previous version too; see
-[restore a backup](#restore-a-backup). The dialog's **Roll back** button
-offers that restore itself, saying when the backup was taken, before it
-discards every change since. With NixOS's
-managed updates, a rollback from the first update returns to the module's
-package, which the dialog shows as **the NixOS module's package** and
-`piquelctl update status` as `package`, and it refuses to go back to a build
-older than the package, which would run instead. It also refuses to go back to
-a package other than the one that ran, such as after a flake update: roll back
-the system first. While the package runs instead of the installed build, there
-is no previous build: roll back the system to go back. On NixOS otherwise, roll
-back the system: `sudo nixos-rebuild switch --rollback`.
+Rollback is refused when a version newer than the previous one updated the
+database, which the previous one can't read, and `piquelctl` names the backup
+taken before. An update of the database that you undid by restoring its backup
+doesn't count, as long as you keep the `rolled-back-<time>` directory. If it
+is refused, go forward instead with `piqueld update --version`, or restore that
+backup, which goes back to the previous version too; see
+[restore a backup](#restore-a-backup). The dialog's **Roll back** button offers that
+restore itself, saying when the backup was taken, before it discards every
+change since. With NixOS's managed updates, a rollback from the first update
+returns to the module's package, which the dialog shows as **the NixOS module's
+package** and `piquelctl update status` as `package`, and it refuses to go back
+to a build older than the package, which would run instead. It also refuses to
+go back to a package other than the one that ran, such as after a flake update:
+roll back the system first. While the package runs instead of the installed
+build, there is no previous build: roll back the system to go back. On NixOS
+otherwise, roll back the system: `sudo nixos-rebuild switch --rollback`.
 
 ## Restore a backup
 
@@ -265,11 +266,10 @@ backup's row, or run the command below; both ask you to confirm, and
 piquelctl update restore pre-41-1796300897000
 ```
 
-On the host, `sudo piqueld update restore pre-41-1796300897000` does the
-same. When the backup is the newest, which the version you run took, and the
-previous version is older, the previous version starts on it, as a rollback
-would; otherwise the version you run starts on it, and updates the database
-again.
+On the host, `sudo piqueld update restore pre-41-1796300897000` does the same.
+When a rollback would be refused and names this backup, the previous version
+starts on it; otherwise the version you run starts on it, and updates the
+database again.
 
 The first update of an installation from before piqueld updated itself keeps
 the old binaries as `previous`. They have no `piqueld update`, so after going

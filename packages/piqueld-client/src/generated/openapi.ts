@@ -8608,8 +8608,8 @@ export interface components {
                  */
                 release_notes?: components["schemas"]["ReleaseNotes"][];
                 /**
-                 * @description The backup a rollback to `previous` restores, as the running build
-                 *     took it before updating the database, which `previous` can't read;
+                 * @description The backup a rollback to `previous` restores, as a build newer than
+                 *     `previous` took it before updating the database, which `previous` can't read;
                  *     absent when a rollback needs none.
                  */
                 rollback_restores?: string | null;
@@ -13311,8 +13311,8 @@ export interface components {
              */
             release_notes?: components["schemas"]["ReleaseNotes"][];
             /**
-             * @description The backup a rollback to `previous` restores, as the running build
-             *     took it before updating the database, which `previous` can't read;
+             * @description The backup a rollback to `previous` restores, as a build newer than
+             *     `previous` took it before updating the database, which `previous` can't read;
              *     absent when a rollback needs none.
              */
             rollback_restores?: string | null;

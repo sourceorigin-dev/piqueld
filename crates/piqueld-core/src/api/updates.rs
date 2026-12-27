@@ -72,8 +72,8 @@ pub struct UpdateStatus {
     /// returns to.
     #[serde(default)]
     pub backups: Vec<DatabaseBackup>,
-    /// The backup a rollback to `previous` restores, as the running build
-    /// took it before updating the database, which `previous` can't read;
+    /// The backup a rollback to `previous` restores, as a build newer than
+    /// `previous` took it before updating the database, which `previous` can't read;
     /// absent when a rollback needs none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rollback_restores: Option<String>,
@@ -169,9 +169,9 @@ string_enum! {
         /// Returns to the build the last update replaced.
         Rollback => "rollback",
         /// Restores a pre-migration backup of the database, then starts the
-        /// previous build when it is older and the backup is the newest,
-        /// which the running one took, else the running build, which updates
-        /// the restored database again.
+        /// previous build when it can't read the database and the backup was
+        /// taken before the update that made it so, else the running build,
+        /// which updates the restored database again.
         Restore => "restore",
     }
 }
@@ -341,18 +341,24 @@ impl UpdateStatus {
     }
 
     /// This status with `backups`, the data directory's pre-migration
-    /// backups, newest first, and so the one a rollback to an older
-    /// `previous` restores: the newest, when the running build took it.
+    /// backups, newest first. A rollback restores the one named `migration`,
+    /// taken before the newest update of the database that stands, when a
+    /// build newer than `previous` took it. The NixOS module's package has no
+    /// version here, so for it the running build must have.
     #[must_use]
-    pub fn with_backups(mut self, backups: Vec<DatabaseBackup>) -> Self {
-        let older = self
-            .previous
-            .as_deref()
-            .is_some_and(|previous| self.current.is_newer_than_build(previous.into()));
+    pub fn with_backups(mut self, backups: Vec<DatabaseBackup>, migration: Option<&str>) -> Self {
+        let previous = self.previous.as_deref().map(InstalledBuild::from);
         self.rollback_restores = backups
-            .first()
-            .filter(|newest| older && newest.taken_by == self.current.number)
-            .map(|newest| newest.name.clone());
+            .iter()
+            .find(|backup| Some(backup.name.as_str()) == migration)
+            .filter(|backup| match previous {
+                Some(InstalledBuild::Release(version)) => {
+                    Version::numbered(&backup.taken_by).is_newer_than(&Version::numbered(version))
+                }
+                Some(InstalledBuild::Package) => backup.taken_by == self.current.number,
+                None => false,
+            })
+            .map(|backup| backup.name.clone());
         self.backups = backups;
         self
     }

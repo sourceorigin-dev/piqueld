@@ -198,17 +198,33 @@ impl Backups {
             .collect())
     }
 
-    /// The newest pre-migration backup, and the version of the daemon that
-    /// took it, before updating the database.
+    /// The backup taken before the newest update of the database that still
+    /// stands, with its manifest, which names the version that updated it.
+    /// After a finished restore, only backups of an older schema than the
+    /// newest one count: the database can't be newer than that, so the updates
+    /// that the restore left in place are among them.
     ///
     /// # Errors
-    /// Returns the error listing the backups or reading the manifest.
-    pub fn latest_migration(&self) -> Result<Option<(PathBuf, String)>> {
-        let Some((backup, _)) = self.latest_before_migration()? else {
+    /// Returns the error listing the backups or the data directory, or
+    /// reading the manifest.
+    pub fn latest_migration(&self) -> Result<Option<(PreMigration, Manifest)>> {
+        let directory = self.directory();
+        let mut backups = PreMigration::list(&directory)?;
+        let Some(newest) = backups.first().copied() else {
             return Ok(None);
         };
-        let manifest = Self::manifest(&backup)?;
-        Ok(Some((backup, manifest.daemon_version)))
+        let unfinished = self.unfinished()?.map(|staging| staging.at_ms);
+        let restored = RolledBack::list(&self.data_dir)?
+            .into_iter()
+            .any(|(at_ms, _)| at_ms >= newest.created_at_ms && Some(at_ms) != unfinished);
+        if restored {
+            let schema = backups.iter().map(|backup| backup.schema_version).max();
+            backups.retain(|backup| Some(backup.schema_version) < schema);
+        }
+        backups
+            .first()
+            .map(|backup| Ok((*backup, Self::manifest(&directory.join(backup.name()))?)))
+            .transpose()
     }
 
     /// Writes a backup of the data directory into `destination`, an empty

@@ -144,16 +144,16 @@ pub enum UpdateAction {
     /// Go back to the build the last update replaced, and restart the
     /// service on it.
     ///
-    /// It refuses when the current build updated the database, which older
-    /// builds can't read: restore the backup it took before instead, with
-    /// `restore`.
+    /// It refuses when a build newer than the previous one updated the
+    /// database, which older builds can't read: restore the backup taken
+    /// before instead, with `restore`.
     Rollback,
     /// Restore a pre-migration backup of the database, and restart the
     /// service on the build it goes with.
     ///
-    /// That is the previous build when it is older and the backup is the
-    /// newest, which the current one took before updating the database, else
-    /// the current build. Every change since the backup is discarded: the
+    /// That is the previous build when it can't read the database and the
+    /// backup was taken before the update that made it so, else the current
+    /// build. Every change since the backup is discarded: the
     /// state it replaces is kept in the data directory's `rolled-back-<time>`.
     Restore {
         /// The backup, such as `pre-41-1796300897000`, from

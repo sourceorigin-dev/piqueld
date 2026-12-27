@@ -1036,12 +1036,10 @@ impl Updater {
         Ok(())
     }
 
-    /// Goes back to the previous build ([`Self::switch`]), unless the current
-    /// one updated the database since it was installed: it did if it took the
-    /// newest pre-migration backup, and an older previous build can't read
-    /// that database; a newer one, after a rollback, can. After the managed
-    /// mode's first update, the previous build is the module's package
-    /// ([`InstalledBuild::Package`]).
+    /// Goes back to the previous build ([`Self::switch`]), unless a newer
+    /// piqueld updated the database, which that build can't read
+    /// ([`Self::unreadable`]). After the managed mode's first update, the
+    /// previous build is the module's package ([`InstalledBuild::Package`]).
     ///
     /// # Errors
     /// Fails when there is no previous build, when the database was
@@ -1055,7 +1053,12 @@ impl Updater {
             current != previous,
             "piqueld {current} is both the current and the previous build: there is nothing to roll back to"
         );
-        self.refuse_migrated(&current, &previous)?;
+        if let Some((backup, updated_by)) = self.unreadable(&previous)? {
+            let previous = InstalledBuild::from(previous.as_str()).describe();
+            bail!(
+                "piqueld {updated_by} updated the database, which {previous} can't read: to go back to it, restore the backup taken before with piqueld update restore {backup}, which discards every change since"
+            );
+        }
         layout.ensure_runs(&previous, &self.config_path)?;
         let working = self.last_working().await?;
         self.switch(&previous, working.as_deref(), run).await
@@ -1066,57 +1069,53 @@ impl Updater {
         self.layout.reported_version(&self.layout.running_build())
     }
 
-    /// Refuses a rollback from `current` to the build named `previous`, when the daemon that runs took the newest
-    /// pre-migration backup and `previous` is older: it updated the database,
-    /// which older builds can't read. A newer previous build, after a
-    /// rollback, reads it.
-    fn refuse_migrated(&self, current: &str, previous: &str) -> Result<()> {
-        let running = self.running_version()?;
-        let previous = InstalledBuild::from(previous);
-        if Version::numbered(&running).is_newer_than_build(previous)
-            && let Some((backup, migrated_by)) =
-                Backups::new(&self.config.server.data_dir).latest_migration()?
-            && migrated_by == running
-        {
-            let target = previous.describe();
-            let name = backup.file_name().map_or_else(
-                || backup.display().to_string(),
-                |name| name.to_string_lossy().into_owned(),
-            );
-            bail!(
-                "rollback only returns to builds older than piqueld {current}, which updated the database: to go to a newer build, run piqueld update --version <version>; to go back to {target}, restore the backup it took before with piqueld update restore {name}, which discards every change since"
-            );
-        }
-        Ok(())
+    /// The name of the backup taken before the newest update of the database,
+    /// and the version that updated it, when `build` is older than that
+    /// version and so can't read the database.
+    fn unreadable(&self, build: &str) -> Result<Option<(String, String)>> {
+        let Some((backup, manifest)) =
+            Backups::new(&self.config.server.data_dir).latest_migration()?
+        else {
+            return Ok(None);
+        };
+        let version = match InstalledBuild::from(build) {
+            InstalledBuild::Package => self.layout.reported_version(build)?,
+            InstalledBuild::Release(version) => version.to_owned(),
+        };
+        let updated_by = manifest.daemon_version;
+        Ok(Version::numbered(&updated_by)
+            .is_newer_than(&Version::numbered(&version))
+            .then(|| (backup.name(), updated_by)))
     }
 
-    /// The build a restore of `backup` starts: the previous build when
-    /// `backup` is the newest, the one that runs took it before updating the
-    /// database, and the previous build is older, as a rollback does, else
-    /// the one that runs, which updates it again. In the managed mode, that
-    /// may be the module's package ([`Layout::running`]).
+    /// The build a restore of `backup` starts: the previous build when it
+    /// can't read the database, and `backup` was taken before the update that
+    /// made it so ([`Self::unreadable`]), else the one that runs, which updates
+    /// the database again. In the managed mode, that may be the module's
+    /// package ([`Layout::running`]).
     ///
     /// # Errors
     /// Fails when there is no pre-migration backup named `backup`, or the
     /// previous build can't be told ([`Layout::previous`]).
     fn restore_target(&self, backup: &str) -> Result<String> {
-        let backups = Backups::new(&self.config.server.data_dir).list()?;
-        let (position, (_, manifest)) = backups
-            .iter()
-            .enumerate()
-            .find(|(_, (listed, _))| listed.name() == backup)
-            .with_context(|| format!("there is no pre-migration backup named {backup}"))?;
-        let previous = if position == 0 && manifest.daemon_version == self.running_version()? {
-            self.layout.previous()?
-        } else {
-            None
-        };
-        Ok(previous
-            .filter(|previous| {
-                Version::numbered(&manifest.daemon_version)
-                    .is_newer_than_build(previous.as_str().into())
-            })
-            .unwrap_or_else(|| self.layout.running_build()))
+        let backups = Backups::new(&self.config.server.data_dir);
+        ensure!(
+            backups
+                .list()?
+                .iter()
+                .any(|(listed, _)| listed.name() == backup),
+            "there is no pre-migration backup named {backup}"
+        );
+        let newest = backups
+            .latest_migration()?
+            .is_some_and(|(newest, _)| newest.name() == backup);
+        if newest
+            && let Some(previous) = self.layout.previous()?
+            && self.unreadable(&previous)?.is_some()
+        {
+            return Ok(previous);
+        }
+        Ok(self.layout.running_build())
     }
 
     /// Restores the pre-migration backup `backup` with the current build,
