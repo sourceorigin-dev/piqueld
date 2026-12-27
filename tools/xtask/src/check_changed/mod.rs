@@ -101,7 +101,7 @@ impl Workspace {
             .any(|step| matches!(step.outcome, Outcome::LeftToCi(_)))
         {
             println!(
-                "\nCI runs the checks left to it once the pull request is ready for review. \
+                "\nCI runs the checks left to it, those drafts skip once the pull request is ready. \
              Run one here, with its command above, when the change risks breaking it."
             );
         }
