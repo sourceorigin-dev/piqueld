@@ -3,7 +3,8 @@
 Choose the first case that fits. You can usually keep the original account.
 
 - **You have another passkey.** Sign in with it and
-  [register a replacement](accounts.md#to-your-own-account).
+  [register a replacement](accounts.md#to-your-own-account). Test the new
+  passkey, then [remove the lost one and review its sessions](#someone-lost-their-passkey).
 - **An administrator can still sign in.** Ask them for an
   [enrollment link](#someone-lost-their-passkey). Remove the lost passkey
   once you've checked the new one.

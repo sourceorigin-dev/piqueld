@@ -8,7 +8,7 @@ they leave. You do this on the dashboard's **Accounts** page or with
 
 | Who needs access? | Give them | When they're done |
 | --- | --- | --- |
-| A teammate | [An invitation](#invite-someone) with [grants](permissions.md#presets) for the applications they work on | [Revoke a pending invitation](#revoke-an-invitation) or [change their grants](permissions.md#give-an-account-access) |
+| A teammate | [An invitation](#invite-someone) with [grants](permissions.md#presets) for the applications they work on | [Revoke a pending invitation](#revoke-an-invitation), [change their grants](permissions.md#give-an-account-access) or [delete the account](#delete-an-account) |
 | You, from your terminal | [A CLI login](cli-and-tokens.md#sign-piquelctl-in) | [Sign out](cli-and-tokens.md#saved-logins) |
 | A script or CI job | [An API token](cli-and-tokens.md#create-an-api-token) | [Revoke the token](cli-and-tokens.md#revoke-a-token) |
 | An MCP client | [An agent](agents.md#create-an-agent) | [Pause](agents.md#pause-or-resume-an-agent) or [revoke](agents.md#revoke-an-agent) it |
