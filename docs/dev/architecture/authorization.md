@@ -7,8 +7,9 @@ for what an account can do.
 
 ## Trace a permission change
 
-1. Find the route in `apps/piqueld/src/api/http/mod.rs` and its guard
-   in `access.rs`. Follow the target application through the handler.
+1. Start at `documented_router` in `apps/piqueld/src/api/http/mod.rs`.
+   Follow the route into its subrouter and check the guard in
+   `apps/piqueld/src/api/http/access.rs`.
 2. For a write, find the transaction in `crates/piqueld-store`. For a
    stream, trace the lease in `apps/piqueld/src/api/http/lease.rs`.
 3. Exercise the loss of access in `apps/piqueld/tests/api_contract`.
@@ -37,6 +38,10 @@ and nested references in addition to the items returned. Global event
 checkpoints can advance over invisible events without revealing their
 contents.
 
+Also submit a manifest by name. A hidden ID looks missing, but a hidden
+name takes the creation checks in `Grants::require_change`. Otherwise
+a caller without `apps:create` could discover which names are taken.
+
 ### Writes re-read access in their transaction
 
 The route check can go stale while a request waits for the writer.
@@ -49,7 +54,11 @@ commit and notification of open connections.
 
 A lease rechecks immediately to cover revocation between authentication
 and subscription. It also checks on access changes and periodically
-during the connection. For a terminal, distinguish refusal to start a
+during the connection. Periodic checks catch credential expiry and
+changes to a tailnet peer without a grant edit. An event stream can
+narrow its results or end with `access_ended`.
+
+For a terminal, distinguish refusal to start a
 command from ending a session. Closing the stream can leave the command
 running in the container.
 
@@ -57,8 +66,10 @@ running in the container.
 
 A token remains limited even with installation-wide admin grants.
 A CLI login that requested grants is also limited, even if they match
-the account's access. Check this distinction before letting a caller
-issue credentials or delegate access.
+the account's access. Limited credentials can revoke themselves but
+can't issue new credentials or set grants. Check for fresh proof in the
+transaction when escalating access, even if the request passed its
+initial check.
 
 ### Agents
 
@@ -75,7 +86,8 @@ Creation through a limited credential gives no lasting creator grants.
 
 ### Tailnet-bound tokens
 
-Follow `FreshTailnet::check` at request time and on lease rechecks.
+Follow `FreshTailnet::check` in `apps/piqueld/src/api/http/auth.rs`
+at request time, on command start and on lease rechecks.
 A token presented through the wrong listener can't establish the
 binding. A temporarily unavailable peer lookup mustn't be treated as a
 successful match.

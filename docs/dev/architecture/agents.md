@@ -36,7 +36,10 @@ successful call would count one change twice.
    `docs/openapi-v1.json`. Check the operation with a limited account.
 2. In `apps/piqueld/src/api/http/mcp/tools.rs`, add a variant, a
    `snake_case` name, the operation ID and a description to `mcp_tools!`.
-   The catalog derives the arguments from the API contract.
+   The catalog derives the arguments from the API contract. For an
+   `authenticated` operation, check who sees it in `Resolved::offered_to`.
+   For a read-only operation that doesn't use GET, update the
+   `read_only` match in `Resolved::new`.
 3. At the checkout root, run `just test --package piqueld every_tool_resolves`.
    This checks that the inputs form a self-contained schema.
 4. Exercise a permitted and a hidden target in
@@ -64,17 +67,23 @@ The authorization code is bound to the client, redirect URI, resource
 and PKCE verifier. A browser redirect alone doesn't establish that
 the client can exchange the code.
 
+Client metadata must resolve to a public address. Use
+`Auth::trust_client` in a test instead of relaxing `PublicResolver`.
+
 ### Dynamic client registration
 
-A registered name is supplied by the client. The consent page must
+The `dcr.` client ID carries the registration without a database entry.
+The client supplies its own name. The consent page must
 distinguish that unverified name from the redirect URI receiving the code.
 
 ### Tokens
 
 A token for one resource can't be exchanged for access through the
 other listener. An OAuth access token is scoped to the MCP endpoint and
-its inner tool requests. Pausing an agent can leave token rotation
-working while the agent's requests are refused.
+its inner tool requests. A pause keeps rotation working but refuses
+tool calls. Replaying a spent code or refresh token can revoke the
+agent. Check `Store::revoke_compromised` before retrying an exchange.
+Manual agent tokens aren't accepted on the public MCP hostname.
 
 ## History resources
 
