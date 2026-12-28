@@ -648,23 +648,23 @@ async fn withdrawals_precede_cutover_and_repointing_waits_for_readiness() {
         .await
         .expect("save succeeds");
     let id = store.production(&saved.application_id).await;
+    let mut changed = input.spec().routes.clone();
+    let retained = "995".parse().expect("retained listener");
+    changed[0].tcp_ports = [retained, "993".parse().expect("removed listener")].into();
     store
-        .stage_routes(&id, &input.spec().routes, true, None)
+        .stage_routes(&id, &changed, true, None)
         .await
         .expect("stage routes succeeds");
-    let mut changed = input.spec().routes.clone();
     changed[0].target = serde_json::from_value(serde_json::json!({"service":"web","port":3000}))
         .expect("from value succeeds");
+    changed[0].tcp_ports = [retained, "587".parse().expect("new listener")].into();
     store
         .stage_routes(&id, &changed, false, None)
         .await
         .expect("stage routes succeeds");
-    assert_eq!(
-        store.routing_table().await.expect("routing table succeeds")[&id][0]
-            .target
-            .to_string(),
-        "web:80"
-    );
+    let table = store.routing_table().await.expect("routing table succeeds");
+    assert_eq!(table[&id][0].target.to_string(), "web:80");
+    assert_eq!(table[&id][0].tcp_ports, [retained].into());
     store
         .stage_routes(&id, &changed, true, None)
         .await
