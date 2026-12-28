@@ -1,48 +1,34 @@
 # Resource compilation and planning
 
-`piqueld-core` contains deterministic manifest validation, resource compilation,
-planning, and shared lifecycle records. It performs no Docker or database I/O.
-Manifest input keeps raw strings for aggregate validation. Normalized state
-exposes immutable service and mount views with typed logical names. Deserializing
-normalized state revalidates all manifest rules and restores canonical ordering.
+For an unexpected Docker action, reproduce the decision in
+`crates/piqueld-core/src/planner.rs` with the desired resources and
+a single observation. The planner needs no running engine.
 
-```text
-manifest + resolved image digests -> desired resources
-                   desired resources + observation -> plan
-```
+## Trace an unexpected action
 
-Desired resources carry ownership labels and deterministic names based on the
-internal environment ID. Services also carry their logical service name.
-The manifest remains portable; runtime names and resolved image references are
-separate from its user-facing fields.
+1. Check the environment ID and resolved digests. Two environments can
+   share a manifest and have different targets.
+2. Reconstruct the inputs at the time of the decision. Links, ingress,
+   telemetry grants and stopped state can change after the target was prepared.
+3. Compare the fields piqueld owns with what the adapter observed.
+   Reorder the observation and check that the decision stays the same.
+4. Apply the expected change to the observation and plan again.
+   Once the resources converge, the plan should request no further work.
 
-A reconcile plan ensures networks and volumes, applies services, waits for
-convergence, and removes obsolete services and networks. Cleanup waits until the
-wanted infrastructure and services are ready. The planner compares the fields
-piqueld owns and reports blocking ownership or immutable-configuration conflicts.
-Foreign resources are never mutated.
+A preview describes a possible transition. It can show that a source
+needs resolution without fetching it. Its redacted actions can't serve
+as an execution plan. The [controller](docker-reconciliation.md#controller-and-retries)
+plans again after each action.
 
-A deletion plan removes owned services and networks. Named volumes appear as
-informational retention actions and are detached when the environment is
-deleted; deleting a preview also removes the volumes it created.
+## Ownership and cleanup
 
-[Links](docker-reconciliation.md#link-networks) are resolved from every
-environment's active target (`piqueld_core::links`) and projected onto a fresh
-copy of the target each time it is planned, like ingress: the importer gains
-the link network and the exporter's imported services join it under their
-`<service>.<application>` alias. They are never part of a prepared target.
+A matching name alone never authorizes a mutation. Give the planner
+a foreign resource with the expected name and check that it reports
+a conflict. Keep obsolete backends until replacements converge.
+Explicit [route withdrawals](docker-reconciliation.md#ingress-coordination)
+happen at target promotion or the start of deletion. They share the
+convergence deadline but need no replacement backend.
 
-Deployments run before-rollout jobs to completion before planning the rollout,
-so only plan previews list them, as `run_job` actions.
-
-Plans describe current work and are safe to recompute. The controller executes
-an action and observes again; plans are not persisted as operation steps.
-A plan preview is an explanation of the current proposed transition, not a promise
-that Docker state will remain unchanged until apply.
-
-Plan previews include redacted differences between the last deployment and
-proposed manifest fields. They show fresh source-resolution requirements, even
-for unchanged image references. Preview does not resolve or build sources, so it
-cannot show every concrete Docker mutation that deployment will require. Runtime
-actions in previews have sensitive configuration redacted and are never used for
-execution.
+Add a case in `crates/piqueld-core/tests/resource_planning` and run
+`just test --package piqueld-core --test resource_planning` at the
+checkout root.
