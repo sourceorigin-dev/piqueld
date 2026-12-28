@@ -10,6 +10,9 @@ piqueld, then deleting it. Every command runs in the worktree, against its
 - A Docker Engine on the host that your user can reach. The instance runs its
   own engine in a privileged container on it.
 
+Use `just ctl` throughout. Bare `piquelctl` can use your normal profile
+and change a different server.
+
 ## Start the instance
 
 ```console
@@ -31,6 +34,11 @@ The command prints a one-time link: open it in the browser.
 
 ## Deploy an application
 
+Run `just ctl app show basic-website`. If that application exists, copy
+`examples/basic-website.toml` and change `name` under `[metadata]` in the
+copy to an unused name. Use the copy's path and the new application name
+throughout, including cleanup.
+
 1. Preview what the manifest would change:
 
    ```console
@@ -43,11 +51,12 @@ The command prints a one-time link: open it in the browser.
 2. Save the manifest and deploy it:
 
    ```console
-   just ctl app apply --file examples/basic-website.toml --deploy --yes
+   just ctl app apply --file examples/basic-website.toml --expected-generation 0 --deploy --yes
    ```
 
-   The command waits until the deployment finishes. Without `--deploy`, it
-   only saves the manifest.
+   `--expected-generation 0` requires a new application. If the name
+   is taken, choose another and repeat the plan. The command waits
+   for deployment to finish. Without `--deploy`, it only saves the manifest.
 
 3. Show the application and its `production` environment:
 
@@ -55,7 +64,10 @@ The command prints a one-time link: open it in the browser.
    just ctl app show basic-website
    ```
 
-The dashboard's URL shows the same application. After you edit the daemon or
+Look for `ready` next to `production`. In the dashboard open
+**Applications** → **basic-website** → **production** and check **Observed
+services**. If the deployment fails, inspect the [logs](development.md#logs)
+and the [timeline](../user/dashboard.md#deployment-timelines). After you edit the daemon or
 the dashboard, run `just dev wait`, then reload the page.
 
 ## Operate it
@@ -71,7 +83,7 @@ just ctl event --app basic-website
 Add a second environment and deploy it:
 
 ```console
-just ctl env create basic-website staging
+just ctl env create basic-website staging --yes
 just ctl env deploy basic-website staging --yes
 ```
 
@@ -82,7 +94,8 @@ previews and promotion.
 
 ## Clean up
 
-Delete the application and its environments:
+Delete only the example you created. This removes its services and history. If you skipped
+staging, omit `--environments production,staging`.
 
 ```console
 just ctl app delete basic-website --environments production,staging --yes
