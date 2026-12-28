@@ -4,8 +4,10 @@ Install piqueld on the server that will run your applications. You'll finish
 with a link you can open in your browser to create the first administrator.
 
 If someone already runs piqueld for you, ask them for an
-[invitation](../accounts/accounts.md#invite-someone). You can skip the
-server setup and [deploy from the dashboard](first-app.md).
+[invitation](../accounts/accounts.md#invite-someone). Ask for `apps:create`
+and [permission to edit and deploy](../accounts/permissions.md#who-may-create-applications)
+the application you create. An invitation alone grants no access to
+applications. Skip server setup and [deploy from the dashboard](first-app.md).
 
 ## Before you start
 
@@ -44,9 +46,10 @@ curl -fsSL https://piqueld.dev/install.sh | sh
 ```
 
 When the script prints the setup link, keep it private. Anyone with it
-can create the first administrator. If you're working over SSH, run the
-port forwarding command it prints on your computer. Leave that terminal
-open and [continue in your browser](first-account.md#set-up-piqueld-and-create-the-first-account).
+can create the first administrator. If you're working over SSH and the
+link uses `localhost`, run the printed port forwarding command on your
+computer and leave that terminal open. For a tailnet link, use a device
+on the tailnet. [Continue in your browser](first-account.md#set-up-piqueld-and-create-the-first-account).
 
 ### What the script installs
 
