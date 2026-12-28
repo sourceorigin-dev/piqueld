@@ -21,3 +21,5 @@ theme = "apps/piqueld-ui/assets"
 no-section-label = true
 git-repository-url = "https://github.com/sourceorigin-dev/piqueld"
 edit-url-template = "https://github.com/sourceorigin-dev/piqueld/edit/main/{path}"
+additional-css = ["docs/theme/guide.css"]
+additional-js = ["docs/theme/guide.js"]
