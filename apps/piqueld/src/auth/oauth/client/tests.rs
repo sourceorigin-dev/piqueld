@@ -10,8 +10,10 @@ fn an_old_registration_can_still_use_its_other_callback() {
     Client::registered(client, &registration)
         .redirects_to(&callback.parse().expect("valid callback"))
         .expect("listed callback");
-    assert!(reserved.parse::<RedirectUri>().is_err());
-    assert!(ClientId::registered(&registration).is_err());
+    assert!(matches!(
+        ClientId::registered(&registration),
+        Err(ClientError::InvalidRedirect { uri, .. }) if uri == reserved
+    ));
 }
 
 #[test]

@@ -46,7 +46,8 @@ pub enum ClientError {
         cause: Option<url::ParseError>,
     },
     /// The redirect URI is not an `https` URL, or `http` on a loopback
-    /// address, written canonically, without credentials or a fragment.
+    /// address, written canonically, without credentials, a fragment or
+    /// an `iss` query parameter.
     #[error(
         "redirect_uri must be an https URL, or http on localhost, 127.0.0.1 or [::1], written canonically, without credentials, a fragment or an iss query parameter: {uri:?}"
     )]
