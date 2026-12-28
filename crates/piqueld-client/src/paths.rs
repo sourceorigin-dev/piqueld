@@ -516,6 +516,12 @@ pub fn get_environment_detail(id: &str) -> String {
     format!("/api/v1/environments/{id}/detail", id = encode_path(id))
 }
 
+/// `GET /api/v1/ports`
+#[must_use]
+pub fn get_host_ports() -> String {
+    String::from("/api/v1/ports")
+}
+
 /// `GET /api/v1/operations/{id}`
 #[must_use]
 pub fn get_operation(id: &str) -> String {
@@ -1006,6 +1012,12 @@ pub fn set_environment_branch(id: &str) -> String {
     format!("/api/v1/environments/{id}/branch", id = encode_path(id))
 }
 
+/// `PUT /api/v1/environments/{id}/ports`
+#[must_use]
+pub fn set_environment_ports(id: &str) -> String {
+    format!("/api/v1/environments/{id}/ports", id = encode_path(id))
+}
+
 /// `PUT /api/v1/applications/{id}/environments/{environment}/rollback`
 #[must_use]
 pub fn set_environment_rollback(id: &str, environment: &str) -> String {
@@ -1365,6 +1377,16 @@ pub fn set_service_mounts(id: &str, service: &str) -> String {
 pub fn set_service_name(id: &str, service: &str) -> String {
     format!(
         "/api/v1/applications/{id}/services/{service}/name",
+        id = encode_path(id),
+        service = encode_path(service)
+    )
+}
+
+/// `PUT /api/v1/applications/{id}/services/{service}/ports`
+#[must_use]
+pub fn set_service_ports(id: &str, service: &str) -> String {
+    format!(
+        "/api/v1/applications/{id}/services/{service}/ports",
         id = encode_path(id),
         service = encode_path(service)
     )

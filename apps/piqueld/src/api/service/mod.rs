@@ -896,7 +896,7 @@ impl ApplicationService {
     ) -> Result<MutationResponse, ApplicationError> {
         Self::check_submission(&mutation, expected_generation, force, request_id)?;
         let receivers = mutation.changes_receivers();
-        let stops = matches!(mutation, Mutation::Stop { .. });
+        let refresh_ingress = matches!(mutation, Mutation::Stop { .. } | Mutation::SetPorts { .. });
         let started = match &mutation {
             Mutation::Reconcile { id } => Some(id.clone()),
             _ => None,
@@ -907,14 +907,14 @@ impl ApplicationService {
                     .accept(author, mutation, expected_generation, force, request_id),
             )
             .await?;
-        if stops
+        if refresh_ingress
             && let Some(ingress) = &self.ingress
             && let Err(error) = ingress.refresh().await
         {
             log_error!(
                 WARN,
                 error,
-                "withdrawing a stopped environment's routes failed"
+                "applying ingress changes failed, the gateway will retry"
             );
         }
         if wake {
@@ -925,10 +925,10 @@ impl ApplicationService {
         {
             self.hints.hint(stored.environment.application_id);
         }
+        if receivers && let Err(error) = self.receive_telemetry().await {
+            log_error!(WARN, error, "updating telemetry receivers failed");
+        }
         if receivers {
-            if let Err(error) = self.receive_telemetry().await {
-                log_error!(WARN, error, "updating telemetry receivers failed");
-            }
             self.runtime.trigger_full_scan();
         }
         Ok(response)

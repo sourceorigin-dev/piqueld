@@ -3,7 +3,7 @@ use super::auth::access::{EnvironmentOwner, Holder};
 use super::{
     Actor, Author, Operation, OperationKind, Store, StoreError, StoredApplication, now_ms,
 };
-use crate::EnvironmentError;
+use crate::{EnvironmentError, PortConflict};
 use crate::{Mutation, MutationResponse, PreviewMutation, PromotionMutation, decode_json};
 use piqueld_core::EventKind;
 use piqueld_core::access::{AppPermission, Grants, Target};
@@ -149,6 +149,24 @@ impl Store {
                 return Err(StoreError::Environment(
                     EnvironmentError::PreviewLimitReached(reached),
                 ));
+            }
+            Err(StoreError::Port(PortConflict::Taken {
+                port,
+                environment: Some(holder),
+            })) => {
+                let visible = match actor
+                    .require_on_environment(&mut tx, AppPermission::Read, &holder)
+                    .await
+                {
+                    Ok(()) => true,
+                    Err(StoreError::Denied(_)) => false,
+                    Err(error) => return Err(error),
+                };
+                return Err(PortConflict::Taken {
+                    port,
+                    environment: visible.then_some(holder),
+                }
+                .into());
             }
             accepted => accepted?,
         };
@@ -330,6 +348,7 @@ impl Store {
             | Mutation::SetBranch { id, .. }
             | Mutation::SetSync { id, .. }
             | Mutation::SetTelemetry { id, .. }
+            | Mutation::SetPorts { id, .. }
             | Mutation::Sync(crate::ListedHead { id, .. })
             | Mutation::Promotion(
                 PromotionMutation::SetSource { id, .. } | PromotionMutation::Promote { id, .. },
@@ -408,6 +427,7 @@ impl Store {
             | Mutation::SetSync { .. }
             | Mutation::Sync(_)
             | Mutation::SetTelemetry { .. }
+            | Mutation::SetPorts { .. }
             | Mutation::Preview(_)) => Self::fingerprint(mutation, force),
         }
     }
@@ -528,6 +548,7 @@ impl Store {
             Mutation::SetTelemetry { id, granted } => {
                 Self::set_telemetry_on(tx, id, granted, now).await
             }
+            Mutation::SetPorts { id, ports } => Self::set_ports_on(tx, id, ports, now).await,
             Mutation::Sync(listed) => Self::sync_on(tx, listed, now).await,
             Mutation::Delete { id } => {
                 let current = Self::checked_environment_on(tx, &id, expected).await?;

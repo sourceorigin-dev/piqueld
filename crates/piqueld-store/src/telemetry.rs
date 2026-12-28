@@ -2,7 +2,6 @@
 //! service gets from every application.
 use super::{Store, StoreError, acceptance::Accepted};
 use piqueld_core::EventKind;
-use piqueld_core::api::DiagnosticView;
 use piqueld_core::{EnvironmentId, PlanDiagnostic, ResolvedApplication, ServiceName};
 use sqlx::SqliteConnection;
 
@@ -135,20 +134,11 @@ impl Store {
         if self.telemetry_granted(&target.id).await? {
             return Ok(());
         }
-        let warning = DiagnosticView::from(PlanDiagnostic::telemetry_not_granted(
-            receiver.logical_name.as_str(),
-        ));
-        let json = serde_json::to_string(&warning).map_err(StoreError::corrupt)?;
-        let code = warning.code.as_str();
-        self.write(sqlx::query!(
-            "UPDATE deployments SET warnings_json=json_insert(warnings_json,'$[#]',json(?1)) WHERE id=?2 AND NOT EXISTS (SELECT 1 FROM json_each(warnings_json) WHERE json_extract(value,'$.code')=?3)",
-            json,
+        self.warn_deployment(
             operation_id,
-            code
-        ))
+            PlanDiagnostic::telemetry_not_granted(receiver.logical_name.as_str()),
+        )
         .await
-        .map_err(StoreError::database)?;
-        Ok(())
     }
 }
 

@@ -250,8 +250,22 @@ impl Store {
             rolled_back: rolled_back.map(str::to_owned),
         })
         .map_err(StoreError::corrupt)?;
-        sqlx::query!("INSERT INTO deployments(id,environment_id,manifest_json,template_json,variables_json,warnings_json,generation,created_at_ms,release_id,origin_json) SELECT o.id,o.environment_id,d.manifest_json,d.template_json,d.variables_json,d.warnings_json,o.generation,o.created_at_ms,d.release_id,?3 FROM operations o JOIN deployments d ON d.id=?2 WHERE o.id=?1",operation.id,deployment,origin)
-            .execute(&mut *tx).await.map_err(StoreError::database)?;
+        let grant_warning = piqueld_core::ApiErrorCode::PortNotGranted.as_str();
+        sqlx::query!(
+            "INSERT INTO deployments(id,environment_id,manifest_json,template_json,variables_json,warnings_json,generation,created_at_ms,release_id,origin_json)
+             SELECT o.id,o.environment_id,d.manifest_json,d.template_json,d.variables_json,
+                    (SELECT json_group_array(json(value)) FROM json_each(d.warnings_json)
+                     WHERE json_extract(value,'$.code') IS NOT ?4),
+                    o.generation,o.created_at_ms,d.release_id,?3
+             FROM operations o JOIN deployments d ON d.id=?2 WHERE o.id=?1",
+            operation.id,
+            deployment,
+            origin,
+            grant_warning,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
         sqlx::query!("INSERT INTO deployment_inputs(operation_id,application_json,repository_commit,fetched,tracked_branch) SELECT ?1,application_json,repository_commit,fetched,tracked_branch FROM deployment_inputs WHERE operation_id=?2",operation.id,deployment)
             .execute(&mut *tx).await.map_err(StoreError::database)?;
         let target = serde_json::to_string(&target).map_err(StoreError::corrupt)?;

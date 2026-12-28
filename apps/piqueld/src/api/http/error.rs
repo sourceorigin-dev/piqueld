@@ -341,6 +341,29 @@ impl ApiError {
         Self::new(StatusCode::CONFLICT, code, error.to_string()).details(details)
     }
 
+    /// Maps host port grant conflicts, naming the port, and the environment
+    /// holding it when the caller can read it.
+    fn from_port_conflict(error: &piqueld_store::PortConflict) -> Self {
+        use piqueld_store::PortConflict;
+        match error {
+            PortConflict::Reserved { port } => Self::new(
+                StatusCode::CONFLICT,
+                ApiErrorCode::PortReserved,
+                error.to_string(),
+            )
+            .details(json!({"port": port})),
+            PortConflict::Taken { port, environment } => Self::new(
+                StatusCode::CONFLICT,
+                ApiErrorCode::PortTaken,
+                error.to_string(),
+            )
+            .details(match environment {
+                Some(environment) => json!({"port": port, "environment_id": environment}),
+                None => json!({"port": port}),
+            }),
+        }
+    }
+
     /// Maps hostname reservation conflicts, naming the hostname, the sibling
     /// environment reserving it if any, and the route an installation
     /// hostname would take over when the caller can read it.
@@ -411,6 +434,7 @@ impl From<StoreError> for ApiError {
             StoreError::Secret(error) => Self::from_secret_error(error),
             StoreError::Hostname(error) => Self::from_hostname_conflict(error),
             StoreError::AppsNodeName(error) => error.into(),
+            StoreError::Port(error) => Self::from_port_conflict(&error),
             StoreError::Environment(error) => Self::from_environment_error(error),
             StoreError::Promotion(error) => Self::from_promotion_error(&error),
             StoreError::Restore(error) => Self::from_restore_error(&error),

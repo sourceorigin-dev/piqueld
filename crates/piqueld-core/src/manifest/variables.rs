@@ -767,6 +767,16 @@ impl ApplicationSpec {
                     Slot::Typed(monitor),
                 );
             }
+            for (port_index, port) in service.ports.iter_mut().enumerate() {
+                let path = format!("{base}.ports[{port_index}]");
+                visit(
+                    &format!("{path}.published"),
+                    Slot::Typed(&mut port.published),
+                );
+                if let Some(target) = &mut port.target {
+                    visit(&format!("{path}.target"), Slot::Typed(target));
+                }
+            }
         }
         for (index, route) in self.routes.iter_mut().enumerate() {
             visit(

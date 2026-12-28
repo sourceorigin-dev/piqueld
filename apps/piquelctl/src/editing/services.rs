@@ -398,6 +398,7 @@ impl AddServiceArgs {
             rollout: Rollout::default(),
             security: ServiceSecurity::default(),
             receives_telemetry: false,
+            ports: Vec::new(),
         })
     }
 }

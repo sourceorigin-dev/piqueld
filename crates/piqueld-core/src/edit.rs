@@ -1,9 +1,9 @@
 //! Typed changes to saved application configuration. No edit performs runtime work.
 use crate::manifest::{
     ApplicationManifest, Build, Export, GitRepository, HealthCheck, Import, Job, Mount,
-    RepositoryManifest, ResourceLimits, Rollback, Rollout, Route, SecretDeclaration, SecretMount,
-    Service, ServiceFile, ServiceSecurity, Source, SourceRepository, Template, Typed, Variable,
-    Visibility, Volume,
+    PublishedPort, RepositoryManifest, ResourceLimits, Rollback, Rollout, Route, SecretDeclaration,
+    SecretMount, Service, ServiceFile, ServiceSecurity, Source, SourceRepository, Template, Typed,
+    Variable, Visibility, Volume,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -45,6 +45,7 @@ value_request! {
     BoolValue: bool;
     EnvironmentValue: BTreeMap<String, Template>;
     MountsValue: Vec<Mount>;
+    PortsValue: Vec<PublishedPort>;
     SecretsValue: Vec<SecretMount>;
     FilesValue: Vec<ServiceFile>;
     VolumesValue: Vec<Volume>;
@@ -326,6 +327,8 @@ pub enum ServiceEdit {
     ReceivesTelemetry(bool),
     /// Replace the security settings; omitted fields are off.
     Security(ServiceSecurity),
+    /// Replace the host TCP ports the service publishes.
+    Ports(Vec<PublishedPort>),
 }
 
 /// A declaration identified by a key within its list: services and volumes
@@ -653,6 +656,7 @@ impl ServiceEdit {
             Self::Rollout(value) => service.rollout = value,
             Self::ReceivesTelemetry(value) => service.receives_telemetry = value,
             Self::Security(value) => service.security = value,
+            Self::Ports(value) => service.ports = value,
         }
         Ok(())
     }
@@ -845,6 +849,13 @@ macro_rules! field_endpoints {
             set_service_depends_on: put "/api/v1/applications/{id}/services/{service}/depends-on" (service = "service") [StringsValue { value }] => { ApplicationEdit::Service { name: service, edit: ServiceEdit::DependsOn(value) } };
             set_service_rollout: put "/api/v1/applications/{id}/services/{service}/rollout" (service = "service") [RolloutValue { value }] => { ApplicationEdit::Service { name: service, edit: ServiceEdit::Rollout(value) } };
             set_service_receives_telemetry: put "/api/v1/applications/{id}/services/{service}/receives-telemetry" (service = "service") [BoolValue { value }] => { ApplicationEdit::Service { name: service, edit: ServiceEdit::ReceivesTelemetry(value) } };
+            /// Replaces the host TCP ports a service publishes.
+            ///
+            /// Each port is published only in environments granted it with
+            /// `PUT /api/v1/environments/{id}/ports`, never in previews. Same query
+            /// options, idempotency, and 200/202 responses as the other editing
+            /// endpoints.
+            set_service_ports: put "/api/v1/applications/{id}/services/{service}/ports" (service = "service") [PortsValue { value }] => { ApplicationEdit::Service { name: service, edit: ServiceEdit::Ports(value) } };
             set_service_security: put "/api/v1/applications/{id}/services/{service}/security" (service = "service") [SecurityValue { value }] => { ApplicationEdit::Service { name: service, edit: ServiceEdit::Security(value) } };
             set_service_healthcheck: put "/api/v1/applications/{id}/services/{service}/healthcheck" (service = "service") [HealthValue { value }] => { ApplicationEdit::Service { name: service, edit: ServiceEdit::Healthcheck(value) } };
             set_service_health_port: put "/api/v1/applications/{id}/services/{service}/healthcheck/port" (service = "service") [ReplicasValue { value }] => { ApplicationEdit::Service { name: service, edit: ServiceEdit::HealthPort(value) } };
@@ -903,6 +914,7 @@ mod tests {
             rollout: crate::manifest::Rollout::default(),
             security: crate::manifest::ServiceSecurity::default(),
             receives_telemetry: false,
+            ports: Vec::new(),
         };
         let mut manifest = ApplicationManifest {
             api_version: crate::manifest::APPLICATION_API_VERSION.into(),

@@ -14,9 +14,9 @@ use axum::{
 use piqueld_core::access::AppPermission;
 use piqueld_core::api::{
     AcceptedOperation, AcceptedPromotion, CreateEnvironmentRequest, Envelope,
-    EnvironmentBranchRequest, EnvironmentDetailView, EnvironmentRequest, EnvironmentSourceRequest,
-    EnvironmentStatusView, EnvironmentTelemetryRequest, EnvironmentView, PlanView, PromoteRequest,
-    PromotionSelection, RestoreRequest,
+    EnvironmentBranchRequest, EnvironmentDetailView, EnvironmentPortsRequest, EnvironmentRequest,
+    EnvironmentSourceRequest, EnvironmentStatusView, EnvironmentTelemetryRequest, EnvironmentView,
+    HostPorts, PlanView, PromoteRequest, PromotionSelection, RestoreRequest,
 };
 use piqueld_core::sync::EnvironmentSyncRequest;
 use piqueld_core::{
@@ -98,6 +98,19 @@ pub(super) async fn get(
     ApiPath(id): ApiPath<EnvironmentId>,
 ) -> Result<impl IntoResponse, ApiError> {
     Ok(ok(state.environment(&id).await?))
+}
+
+/// Lists host TCP listeners, reserved ports and readable environments' grants.
+#[utoipa::path(get, path="/api/v1/ports", operation_id="getHostPorts",
+    responses((status=200,description="Host ports",body=Envelope<HostPorts>),
+    ApiErrors<500, 503>))]
+pub(super) async fn host_ports(
+    State(state): State<ApiState>,
+    Extension(identity): Extension<Identity>,
+) -> Result<impl IntoResponse, ApiError> {
+    Ok(ok(state
+        .host_ports(&identity.grants.app_scope(AppPermission::Read))
+        .await?))
 }
 
 /// Returns an environment's desired and observed state.
@@ -253,6 +266,33 @@ pub(super) async fn telemetry(
     let mutation = Mutation::SetTelemetry {
         id,
         granted: request.granted,
+    };
+    mutator.accept(mutation, None, false).await
+}
+
+/// Sets the host TCP ports an environment is granted.
+///
+/// With public ingress on the host, `HAProxy` publishes granted ports declared
+/// by deployed services on every address, reachable from the internet unless
+/// a firewall blocks access.
+/// Granting needs `ports:publish` as well as reading the application. A port
+/// belongs to one environment at a time (`port_taken`), and piqueld reserves
+/// 80, 443, 2377 and 7946 (`port_reserved`). Changing listeners briefly restarts the gateway.
+/// Previews are never granted ports and are `NotFound`.
+/// Needs no application revision.
+#[utoipa::path(put,path="/api/v1/environments/{id}/ports",operation_id="setEnvironmentPorts",
+    params(("id"=String,Path),IdempotencyKey),
+    request_body=EnvironmentPortsRequest,
+    responses((status=200,description="Environment ports changed",body=Envelope<EnvironmentView>),
+    ApiErrors<400, 403, 404, 409, 415, 500, 503>))]
+pub(super) async fn ports(
+    mutator: Mutator,
+    ApiPath(id): ApiPath<EnvironmentId>,
+    ApiJson(request): ApiJson<EnvironmentPortsRequest>,
+) -> Result<Response, ApiError> {
+    let mutation = Mutation::SetPorts {
+        id,
+        ports: request.ports,
     };
     mutator.accept(mutation, None, false).await
 }

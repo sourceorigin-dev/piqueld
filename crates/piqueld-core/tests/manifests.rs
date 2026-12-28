@@ -278,8 +278,10 @@ fn service_dependencies_reject_unknown_duplicate_and_cyclic_names() {
     );
 }
 
+/// A bare container port, as other tools write `ports`, is a decode error at
+/// that entry: a published port is a table.
 #[test]
-fn abandoned_future_manifest_fields_are_rejected() {
+fn bare_container_ports_are_rejected() {
     let error = parse_toml(
         r#"
 api_version = "piqueld.dev/v1alpha1"
@@ -299,10 +301,9 @@ image = "nginx:1.27"
         panic!("expected one decode error: {error}");
     };
     assert_eq!(error.code, ApiErrorCode::ManifestDecodeFailed);
-    assert_eq!(error.path, "spec.services[0]");
+    assert_eq!(error.path, "spec.services[0].ports[0]");
     assert!(
-        error.message.starts_with("unknown field `ports`")
-            && error.message.ends_with(" at line 8 column 1"),
+        error.message.starts_with("invalid type: integer `8080`"),
         "{}",
         error.message
     );

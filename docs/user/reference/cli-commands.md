@@ -138,6 +138,7 @@ Options:
   - `accounts:manage`: Manage accounts with equal or less access, and invitations.
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
+  - `ports:publish`: Grant environments host TCP ports to publish.
   - `notifications:manage`: Manage notification destinations.
   - `settings:manage`: Change daemon settings.
 - `--app <APPLICATION_ID>`: Limit the application permissions to this application.
@@ -232,6 +233,7 @@ Options:
   - `accounts:manage`: Manage accounts with equal or less access, and invitations.
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
+  - `ports:publish`: Grant environments host TCP ports to publish.
   - `notifications:manage`: Manage notification destinations.
   - `settings:manage`: Change daemon settings.
 - `--app <NAME_OR_ID>`: Limit the application permissions to this application.
@@ -276,6 +278,7 @@ Options:
   - `accounts:manage`: Manage accounts with equal or less access, and invitations.
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
+  - `ports:publish`: Grant environments host TCP ports to publish.
   - `notifications:manage`: Manage notification destinations.
   - `settings:manage`: Change daemon settings.
 - `--app <NAME_OR_ID>`: Limit the application permissions to this application.
@@ -494,6 +497,7 @@ Options:
   - `accounts:manage`: Manage accounts with equal or less access, and invitations.
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
+  - `ports:publish`: Grant environments host TCP ports to publish.
   - `notifications:manage`: Manage notification destinations.
   - `settings:manage`: Change daemon settings.
 - `--app <NAME_OR_ID>`: Limit the application permissions to this application.
@@ -610,6 +614,7 @@ Options:
   - `accounts:manage`: Manage accounts with equal or less access, and invitations.
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
+  - `ports:publish`: Grant environments host TCP ports to publish.
   - `notifications:manage`: Manage notification destinations.
   - `settings:manage`: Change daemon settings.
 - `--app <NAME_OR_ID>`: Limit the application permissions to this application.
@@ -691,6 +696,7 @@ Options:
   - `accounts:manage`: Manage accounts with equal or less access, and invitations.
   - `audit:read`: Read every account's audit trail.
   - `telemetry:grant`: Grant environments every application's telemetry.
+  - `ports:publish`: Grant environments host TCP ports to publish.
   - `notifications:manage`: Manage notification destinations.
   - `settings:manage`: Change daemon settings.
 - `--app <NAME_OR_ID>`: Limit the application permissions to this application.

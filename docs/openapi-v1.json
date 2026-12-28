@@ -1070,6 +1070,11 @@
           "telemetry_receiver_duplicate",
           "telemetry_receiver_replicas",
           "telemetry_receiver_user",
+          "port_count_excessive",
+          "port_duplicate",
+          "port_not_granted",
+          "port_reserved",
+          "port_taken",
           "read_only_root_tmp_mount",
           "telemetry_not_granted",
           "release_incompatible",
@@ -3922,6 +3927,13 @@
             },
             "type": "array"
           },
+          "ports": {
+            "description": "TCP ports the gateway can forward when the environment has a grant.",
+            "items": {
+              "$ref": "#/components/schemas/ValidatedPublishedPort"
+            },
+            "type": "array"
+          },
           "receives_telemetry": {
             "description": "Whether the service receives the daemon's telemetry once its\nenvironment is granted it.",
             "type": "boolean"
@@ -6348,6 +6360,25 @@
                 "$ref": "#/components/schemas/ObservedApplicationView",
                 "description": "Sanitized runtime observation."
               },
+              "ports": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/PortsReport"
+                      }
+                    ],
+                    "description": "The host TCP ports it is granted or its services declare. Absent from\ndaemons that predate published ports."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
               "release": {
                 "oneOf": [
                   {
@@ -7083,6 +7114,57 @@
             },
             "required": [
               "groups"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_HostPorts": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "Installation TCP listeners and port grants for readable environments.\nA listening socket alone says nothing about firewall reachability.",
+            "properties": {
+              "environments": {
+                "description": "Environments whose grants the caller can inspect.",
+                "items": {
+                  "$ref": "#/components/schemas/HostEnvironmentPorts"
+                },
+                "type": "array"
+              },
+              "ipv4": {
+                "description": "Listening IPv4 sockets by local address and port, absent if unavailable.",
+                "items": {
+                  "type": "string"
+                },
+                "nullable": true,
+                "type": "array"
+              },
+              "ipv6": {
+                "description": "Listening IPv6 sockets by local address and port, absent if unavailable.",
+                "items": {
+                  "type": "string"
+                },
+                "nullable": true,
+                "type": "array"
+              },
+              "reserved": {
+                "description": "Host ports reserved for the gateway and Swarm.",
+                "items": {
+                  "format": "int32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "reserved",
+              "environments"
             ],
             "type": "object"
           }
@@ -10914,6 +10996,25 @@
             "$ref": "#/components/schemas/ObservedApplicationView",
             "description": "Sanitized runtime observation."
           },
+          "ports": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PortsReport"
+                  }
+                ],
+                "description": "The host TCP ports it is granted or its services declare. Absent from\ndaemons that predate published ports."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
           "release": {
             "oneOf": [
               {
@@ -11032,6 +11133,25 @@
       "EnvironmentName": {
         "description": "User-facing environment name, unique within its application.",
         "type": "string"
+      },
+      "EnvironmentPortsRequest": {
+        "additionalProperties": false,
+        "description": "Sets the host TCP ports an environment is granted, replacing the ones it\nhad.",
+        "properties": {
+          "ports": {
+            "description": "Host TCP ports, from 1 to 65,535, that no other environment holds and\npiqueld doesn't reserve (80, 443, 2377 and 7946). Empty revokes every\nport.",
+            "items": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ports"
+        ],
+        "type": "object"
       },
       "EnvironmentRequest": {
         "additionalProperties": false,
@@ -12699,6 +12819,44 @@
         ],
         "type": "object"
       },
+      "HostEnvironmentPorts": {
+        "description": "A non-preview environment and its host TCP ports.",
+        "properties": {
+          "application": {
+            "description": "Owning application name.",
+            "type": "string"
+          },
+          "application_id": {
+            "$ref": "#/components/schemas/ApplicationId",
+            "description": "Application identifier for the environment page."
+          },
+          "environment": {
+            "description": "Environment name within the application.",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/EnvironmentId",
+            "description": "Environment identifier for grant changes."
+          },
+          "observed": {
+            "description": "Whether Docker observation succeeded or no deployed target needed it.",
+            "type": "boolean"
+          },
+          "ports": {
+            "$ref": "#/components/schemas/PortsReport",
+            "description": "Grants, declarations and published bindings."
+          }
+        },
+        "required": [
+          "id",
+          "application_id",
+          "application",
+          "environment",
+          "ports",
+          "observed"
+        ],
+        "type": "object"
+      },
       "HostKey": {
         "description": "A host's public key and its SHA-256 fingerprint, as `ssh-keygen -l`\nshows it, to compare with the one the server publishes.",
         "properties": {
@@ -12729,6 +12887,48 @@
         },
         "required": [
           "uid"
+        ],
+        "type": "object"
+      },
+      "HostPorts": {
+        "description": "Installation TCP listeners and port grants for readable environments.\nA listening socket alone says nothing about firewall reachability.",
+        "properties": {
+          "environments": {
+            "description": "Environments whose grants the caller can inspect.",
+            "items": {
+              "$ref": "#/components/schemas/HostEnvironmentPorts"
+            },
+            "type": "array"
+          },
+          "ipv4": {
+            "description": "Listening IPv4 sockets by local address and port, absent if unavailable.",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "ipv6": {
+            "description": "Listening IPv6 sockets by local address and port, absent if unavailable.",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "reserved": {
+            "description": "Host ports reserved for the gateway and Swarm.",
+            "items": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "reserved",
+          "environments"
         ],
         "type": "object"
       },
@@ -14617,6 +14817,7 @@
           "accounts:manage",
           "audit:read",
           "telemetry:grant",
+          "ports:publish",
           "notifications:manage",
           "settings:manage"
         ],
@@ -14858,6 +15059,109 @@
           "changes",
           "plan",
           "rollouts"
+        ],
+        "type": "object"
+      },
+      "PortBinding": {
+        "description": "One host port of an environment: granted, declared by a service, or both.",
+        "properties": {
+          "proxy_protocol": {
+            "description": "Whether the gateway forwards the client address using PROXY v2.",
+            "type": "boolean"
+          },
+          "published": {
+            "description": "Host TCP port.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "service": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ServiceName"
+                  }
+                ],
+                "description": "The service declaring it; absent when none does."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/PortState",
+            "description": "What it does now."
+          },
+          "target": {
+            "description": "The container port it forwards to; absent when no service declares it.",
+            "format": "int32",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "published",
+          "state"
+        ],
+        "type": "object"
+      },
+      "PortState": {
+        "description": "What a host port of an environment does now.",
+        "enum": [
+          "serving",
+          "down",
+          "pending",
+          "not_granted",
+          "unused"
+        ],
+        "type": "string"
+      },
+      "PortsReport": {
+        "description": "The host ports of an environment, by port.",
+        "properties": {
+          "bindings": {
+            "description": "Every port granted or declared by the current runtime target.",
+            "items": {
+              "$ref": "#/components/schemas/PortBinding"
+            },
+            "type": "array"
+          },
+          "granted": {
+            "description": "The ports it is granted.",
+            "items": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "granted",
+          "bindings"
+        ],
+        "type": "object"
+      },
+      "PortsValue": {
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "description": "New value; null explicitly clears an optional setting.",
+            "items": {
+              "$ref": "#/components/schemas/PublishedPort"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "value"
         ],
         "type": "object"
       },
@@ -15534,6 +15838,43 @@
           "tunnel"
         ],
         "type": "string"
+      },
+      "PublishedPort": {
+        "additionalProperties": false,
+        "description": "A host TCP port that forwards to a port of the service's container, once\nan account with `ports:publish` grants the port to the environment.\nThe application handles any TLS itself.",
+        "properties": {
+          "proxy_protocol": {
+            "description": "Send the client address in a PROXY v2 header before the data.\nOff by default. Without it the backend sees the gateway address.",
+            "type": "boolean"
+          },
+          "published": {
+            "$ref": "#/components/schemas/Typed_u16",
+            "description": "Host TCP port, from 1 to 65,535, unique in the application. Use a\nvariable to publish another port in each environment."
+          },
+          "target": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Typed_u16"
+                  }
+                ],
+                "description": "Container port the connections go to, from 1 to 65,535, reached by\nno other host port of the service. `published` when unset."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "published"
+        ],
+        "type": "object"
       },
       "ReadinessStatus": {
         "description": "Deployment prerequisites. Configuration APIs remain available when false.",
@@ -17252,6 +17593,13 @@
           "name": {
             "description": "Name of the service, unique in the application. The application's\nother services reach it by this name.",
             "type": "string"
+          },
+          "ports": {
+            "description": "Host TCP ports forwarded to the containers, at most 16, each published\nonly in environments an account with `ports:publish` grants it to,\nnever in previews. The public gateway must listen on the host.",
+            "items": {
+              "$ref": "#/components/schemas/PublishedPort"
+            },
+            "type": "array"
           },
           "receives_telemetry": {
             "default": false,
@@ -20894,6 +21242,33 @@
         ],
         "type": "object"
       },
+      "ValidatedPublishedPort": {
+        "additionalProperties": false,
+        "description": "A validated [`PublishedPort`].",
+        "properties": {
+          "proxy_protocol": {
+            "description": "Whether the public gateway sends the client address using PROXY v2.",
+            "type": "boolean"
+          },
+          "published": {
+            "description": "Host TCP port.",
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "target": {
+            "description": "Container port.",
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "published",
+          "target"
+        ],
+        "type": "object"
+      },
       "ValidatedRedirect": {
         "additionalProperties": false,
         "description": "An HTTP redirect answered by the gateway itself.",
@@ -21116,6 +21491,13 @@
           "name": {
             "$ref": "#/components/schemas/ServiceName",
             "description": "Logical service name."
+          },
+          "ports": {
+            "description": "Host TCP ports forwarded to the containers once granted. Omitted from\nthe specification when empty.",
+            "items": {
+              "$ref": "#/components/schemas/ValidatedPublishedPort"
+            },
+            "type": "array"
           },
           "receives_telemetry": {
             "description": "Whether the service receives the daemon's telemetry once its\nenvironment is granted it. Omitted when false so existing\nspecification hashes stay stable.",
@@ -30809,6 +31191,201 @@
         "x-piqueld-access": "apps:write"
       }
     },
+    "/api/v1/applications/{id}/services/{service}/ports": {
+      "put": {
+        "description": "Each port is published only in environments granted it with\n`PUT /api/v1/environments/{id}/ports`, never in previews. Same query\noptions, idempotency, and 200/202 responses as the other editing\nendpoints.",
+        "operationId": "set_service_ports",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "service",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Required inspected generation unless force is set.",
+            "in": "query",
+            "name": "expected_generation",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Explicitly bypass the revision check.",
+            "in": "query",
+            "name": "force",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Deploy the changed configuration to the application's only environment\nor, when its manifest declares environments, every declared one not\npromoted from another; omitted/false saves only.",
+            "in": "query",
+            "name": "deploy",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortsValue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_SavedApplication"
+                }
+              }
+            },
+            "description": "Configuration saved"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_SavedApplication"
+                }
+              }
+            },
+            "description": "Configuration saved and deployment accepted"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Replaces the host TCP ports a service publishes.",
+        "x-piqueld-access": "apps:write"
+      }
+    },
     "/api/v1/applications/{id}/services/{service}/process": {
       "put": {
         "operationId": "set_service_process",
@@ -37418,6 +37995,134 @@
         "x-piqueld-access": "logs:read"
       }
     },
+    "/api/v1/environments/{id}/ports": {
+      "put": {
+        "description": "With public ingress on the host, `HAProxy` publishes granted ports declared\nby deployed services on every address, reachable from the internet unless\na firewall blocks access.\nGranting needs `ports:publish` as well as reading the application. A port\nbelongs to one environment at a time (`port_taken`), and piqueld reserves\n80, 443, 2377 and 7946 (`port_reserved`). Changing listeners briefly restarts the gateway.\nPreviews are never granted ports and are `NotFound`.\nNeeds no application revision.",
+        "operationId": "setEnvironmentPorts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvironmentPortsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_EnvironmentView"
+                }
+              }
+            },
+            "description": "Environment ports changed"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Sets the host TCP ports an environment is granted.",
+        "x-piqueld-access": "ports:publish"
+      }
+    },
     "/api/v1/environments/{id}/promote": {
       "post": {
         "description": "Deploys the release of the source environment's current deployment (which\nmust be `deployment` when given), or an earlier `release`, without building\nor fetching. The release's manifest is rendered with this environment's\n`[spec.environments.<name>]` block and variables, and its images deployed as\nrecorded. Refused with `promotion_source_not_ready`, `promotion_source_changed`,\n`release_incompatible`, `image_unavailable` or `secrets_unavailable` when the\nsource, build inputs, images or mounted secrets do not allow it. The inspected\napplication `expected_generation` goes in the JSON body.",
@@ -41071,6 +41776,55 @@
         },
         "summary": "Summarize visible applications, changes and problems",
         "x-piqueld-access": "apps:read"
+      }
+    },
+    "/api/v1/ports": {
+      "get": {
+        "operationId": "getHostPorts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_HostPorts"
+                }
+              }
+            },
+            "description": "Host ports"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Lists host TCP listeners, reserved ports and readable environments' grants.",
+        "x-piqueld-access": "system:read"
       }
     },
     "/api/v1/previews/{id}": {

@@ -179,6 +179,7 @@ impl Carrier for StoreError {
             | Self::Secret(_)
             | Self::Hostname(_)
             | Self::AppsNodeName(_)
+            | Self::Port(_)
             | Self::Environment(_)
             | Self::Database
             | Self::DatabaseSource(_)

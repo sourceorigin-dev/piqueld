@@ -156,6 +156,8 @@ string_enum! {
         /// An environment was granted, or lost, every application's
         /// telemetry.
         EnvironmentTelemetryChanged => "environment_telemetry_changed",
+        /// The host ports an environment is granted changed.
+        EnvironmentPortsChanged => "environment_ports_changed",
         /// An environment was stopped.
         EnvironmentStopped => "environment_stopped",
         /// A stopped environment was started.

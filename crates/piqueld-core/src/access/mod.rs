@@ -140,6 +140,9 @@ permissions! {
         /// Grant an environment the daemon's telemetry, which its receiving
         /// service then gets from every application.
         TelemetryGrant => "telemetry:grant", "Grant environments every application's telemetry",
+        /// Grant an environment host TCP ports, which its services then
+        /// publish on every address of the host, to the internet.
+        PortsPublish => "ports:publish", "Grant environments host TCP ports to publish",
         /// Create, change, test and delete notification destinations, which
         /// receive notifications about every application.
         NotificationsManage => "notifications:manage", "Manage notification destinations",
@@ -237,6 +240,7 @@ impl Permission {
                 | GlobalPermission::AccountsManage
                 | GlobalPermission::AuditRead
                 | GlobalPermission::TelemetryGrant
+                | GlobalPermission::PortsPublish
                 | GlobalPermission::NotificationsManage
                 | GlobalPermission::SettingsManage => false,
             },

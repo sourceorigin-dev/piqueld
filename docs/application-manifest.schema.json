@@ -646,6 +646,35 @@
       },
       "type": "object"
     },
+    "PublishedPort": {
+      "additionalProperties": false,
+      "description": "A host TCP port that forwards to a port of the service's container, once\nan account with `ports:publish` grants the port to the environment.\nThe application handles any TLS itself.",
+      "properties": {
+        "proxy_protocol": {
+          "description": "Send the client address in a PROXY v2 header before the data.\nOff by default. Without it the backend sees the gateway address.",
+          "type": "boolean"
+        },
+        "published": {
+          "$ref": "#/definitions/Typed_u16",
+          "description": "Host TCP port, from 1 to 65,535, unique in the application. Use a\nvariable to publish another port in each environment."
+        },
+        "target": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/Typed_u16",
+              "description": "Container port the connections go to, from 1 to 65,535, reached by\nno other host port of the service. `published` when unset."
+            }
+          ]
+        }
+      },
+      "required": [
+        "published"
+      ],
+      "type": "object"
+    },
     "Redirect": {
       "additionalProperties": false,
       "description": "A redirect the gateway answers with.",
@@ -1067,6 +1096,13 @@
         "name": {
           "description": "Name of the service, unique in the application. The application's\nother services reach it by this name.",
           "type": "string"
+        },
+        "ports": {
+          "description": "Host TCP ports forwarded to the containers, at most 16, each published\nonly in environments an account with `ports:publish` grants it to,\nnever in previews. The public gateway must listen on the host.",
+          "items": {
+            "$ref": "#/definitions/PublishedPort"
+          },
+          "type": "array"
         },
         "receives_telemetry": {
           "default": false,
