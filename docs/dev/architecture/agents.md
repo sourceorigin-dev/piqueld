@@ -74,8 +74,10 @@ issuer. The MCP socket serves only `MCP_HOST_PATHS`; see
 or proxies, within 5 seconds and 64 KiB. Its resolver, `PublicResolver`,
 refuses every private, loopback, link-local or reserved address, so a client
 ID can't reach the host or the tailnet. A document's `client_id` must equal
-its URL, its `token_endpoint_auth_method` be `none` if set, and its
-`redirect_uris` list the request's, character for character. A redirect URI
+its URL. If it lists `token_endpoint_auth_methods_supported`, the list must
+include `none`, even when the client prefers another method. Without a list,
+`token_endpoint_auth_method` must be `none` or absent. The document's
+`redirect_uris` must list the request's URI character for character. A redirect URI
 must be `https`, or `http` on `localhost`, `127.0.0.1` or `[::1]`, written
 canonically; loopback ones match on any port. Documents stay cached for 10 minutes. Tests can't serve one from a
 public address, so `Auth::trust_client`, behind the `fake-docker` feature,
