@@ -59,9 +59,11 @@ links and search results still reach them.
 
 ## Screenshots
 
-1. Run `just setup-playwright` once. Use a normal checkout shell
-   outside Git hooks or a rebase. The example repository helper inherits
-   Git environment variables.
+Run both screenshot commands from a normal checkout shell outside
+Git hooks and rebases. The helper that creates the example repositories
+inherits Git environment variables.
+
+1. Run `just setup-playwright` once.
 2. Extend the guide's spec in `tests/playwright/screenshots`. Use the
    helpers in `docs.ts` to seed the same data and wait for the page to
    settle. Use `shoot` for a book image or `shootForSite` for the site.
