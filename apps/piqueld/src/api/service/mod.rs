@@ -3,6 +3,7 @@
 mod acme;
 mod addresses;
 mod admission;
+mod backups;
 mod build_machine;
 mod checks;
 mod dashboard_move;
@@ -105,6 +106,9 @@ pub enum ApplicationError {
     /// An uploaded local snapshot was refused.
     #[error(transparent)]
     Snapshot(#[from] crate::git::snapshot::SnapshotError),
+    /// A backup repository couldn't be created.
+    #[error(transparent)]
+    Backup(#[from] crate::backup::EngineError),
     /// As much of this kind of expensive work already runs as it may.
     #[error("too much {0:?} work is running")]
     Busy(Expensive),

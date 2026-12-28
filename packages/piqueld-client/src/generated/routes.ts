@@ -62,12 +62,16 @@ export const routes = {
   authSignInLink: { method: "post", path: "/api/v1/auth/sign-in-link" },
   /** `GET /api/v1/auth/status` */
   authStatus: { method: "get", path: "/api/v1/auth/status" },
+  /** `GET /api/v1/backup/repositories` */
+  backupRepositories: { method: "get", path: "/api/v1/backup/repositories" },
   /** `GET /api/v1/builds/{id}/logs` */
   buildLogs: { method: "get", path: "/api/v1/builds/{id}/logs" },
   /** `GET /api/v1/system/build-machine` */
   buildMachine: { method: "get", path: "/api/v1/system/build-machine" },
   /** `POST /api/v1/system/tunnel` */
   changeTunnel: { method: "post", path: "/api/v1/system/tunnel" },
+  /** `POST /api/v1/backup/repositories/{name}/check` */
+  checkBackupRepository: { method: "post", path: "/api/v1/backup/repositories/{name}/check" },
   /** `POST /api/v1/system/builder/check` */
   checkBuilder: { method: "post", path: "/api/v1/system/builder/check" },
   /** `POST /api/v1/system/addresses/dashboard/check` */
@@ -90,6 +94,8 @@ export const routes = {
   connectTailscale: { method: "put", path: "/api/v1/system/tailscale" },
   /** `POST /api/v1/applications` */
   createApplication: { method: "post", path: "/api/v1/applications" },
+  /** `POST /api/v1/backup/repositories/{name}` */
+  createBackupRepository: { method: "post", path: "/api/v1/backup/repositories/{name}" },
   /** `POST /api/v1/applications/{id}/environments` */
   createEnvironment: { method: "post", path: "/api/v1/applications/{id}/environments" },
   /** `POST /api/v1/applications/{id}/previews` */
@@ -98,6 +104,8 @@ export const routes = {
   deleteApplication: { method: "delete", path: "/api/v1/applications/{id}" },
   /** `DELETE /api/v1/applications/{id}/secrets/{name}` */
   deleteApplicationSecret: { method: "delete", path: "/api/v1/applications/{id}/secrets/{name}" },
+  /** `DELETE /api/v1/backup/repositories/{name}` */
+  deleteBackupRepository: { method: "delete", path: "/api/v1/backup/repositories/{name}" },
   /** `DELETE /api/v1/system/build-machine` */
   deleteBuildMachine: { method: "delete", path: "/api/v1/system/build-machine" },
   /** `DELETE /api/v1/system/dns/providers/{name}` */

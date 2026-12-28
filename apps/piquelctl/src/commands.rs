@@ -64,6 +64,7 @@ impl Cli {
             Command::Github { command } => command.run(client, console).await,
             Command::Notification { command } => command.run(client, console).await,
             Command::Volume { command } => command.run(client, console).await,
+            Command::Backup { command } => command.run(client, console).await,
             Command::Status => self.status(client, console).await,
             Command::Overview => console.emit(&client.overview().await?),
             Command::Resources => console.emit(&client.daemon_stats().await?),

@@ -724,6 +724,9 @@ To reconnect, open **Settings → Connections → Cloudflare Tunnel** and
 select **Replace tunnel**. Import a backup of the credentials or create
 a new tunnel. You can also use `piquelctl tunnel import` or `piquelctl tunnel create`.
 The gateway can stay on throughout, including when it serves the dashboard.
+[Backup repositories](../operations/backup-repositories.md), whose keys are encrypted
+with it too, are removed from piqueld; their backups remain, and their recovery
+keys still open them.
 Docker secrets and running services are left in
 place. An unusable key file is renamed to `secrets.key.retired-<ms>` rather than
 deleted, since it may match another database backup.

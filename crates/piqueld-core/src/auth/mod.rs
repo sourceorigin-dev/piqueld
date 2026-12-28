@@ -644,6 +644,8 @@ pub enum SensitiveAction {
     RecoverSecretKey,
     /// Moving the dashboard to another address.
     MoveDashboard,
+    /// Creating a backup repository, which shows its recovery key.
+    CreateBackupRepository,
 }
 
 impl SensitiveAction {
@@ -660,6 +662,7 @@ impl SensitiveAction {
             Self::SetGrants => "change an account's grants",
             Self::RecoverSecretKey => "recover the secret key, discarding stored secret values",
             Self::MoveDashboard => "move the dashboard to another address",
+            Self::CreateBackupRepository => "create a backup repository and show its recovery key",
         }
     }
 }

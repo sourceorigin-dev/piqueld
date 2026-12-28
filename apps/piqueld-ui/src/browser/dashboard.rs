@@ -73,6 +73,7 @@ pub(super) fn Sidebar() -> impl IntoView {
     });
     let system = can(Permission::Global(GlobalPermission::SystemRead));
     let settings = can(Permission::Global(GlobalPermission::SettingsManage));
+    let backups = can(Permission::Global(GlobalPermission::BackupsManage));
     let display_name = move || who.get().map(|who| who.name().to_owned());
     let initial = move || {
         who.get()
@@ -129,6 +130,9 @@ pub(super) fn Sidebar() -> impl IntoView {
                                 "Settings",
                                 false,
                             )}
+                        </Show>
+                        <Show when={move || system.get() || backups.get()}>
+                            {nav_link("/dashboard/backups", Icon::Archive, "Backups", false)}
                         </Show>
                         {nav_link("/dashboard/accounts", Icon::Accounts, "Accounts", false)}
                         {nav_link("/dashboard/agents", Icon::Agents, "Agents", false)}

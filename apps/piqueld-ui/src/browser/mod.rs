@@ -5,6 +5,7 @@ mod acme;
 mod addresses;
 mod agents;
 mod auth;
+mod backups;
 mod build_machine;
 mod builds;
 mod dashboard;
@@ -470,6 +471,7 @@ fn App() -> impl IntoView {
                     <Route path={path!("system")} view={observability::SystemPage} />
                     <Route path={path!("analytics")} view={observability::AnalyticsPage} />
                     <Route path={path!("notifications")} view={notifications::NotificationsPage} />
+                    <Route path={path!("backups")} view={backups::BackupsPage} />
                     <Route path={path!("audit")} view={observability::AuditPage} />
                     <Route path={path!("applications/:id")} view={ApplicationDetailPage} />
                     <Route

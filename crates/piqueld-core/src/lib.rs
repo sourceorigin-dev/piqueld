@@ -14,6 +14,7 @@ pub mod access;
 pub mod api;
 pub mod audit;
 pub mod auth;
+pub mod backup;
 #[cfg(not(target_arch = "wasm32"))]
 mod body_error;
 pub mod build_machine;

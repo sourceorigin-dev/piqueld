@@ -267,6 +267,7 @@ impl Store {
             Self::probe_ssh_hosts_on(tx, cipher).await?,
             Self::probe_telemetry_export_on(tx, cipher).await?,
             Self::probe_tunnel_on(tx, cipher).await?,
+            Self::probe_backup_repositories_on(tx, cipher).await?,
         ] {
             match extra {
                 Ciphertext::Decrypts => return Ok(Ciphertext::Decrypts),
@@ -377,6 +378,40 @@ impl Store {
         } else {
             Ok(Ciphertext::Undecryptable)
         }
+    }
+
+    /// Probes the backup repositories' keys when the table exists, so
+    /// backups that predate migration 0042 still verify their key.
+    async fn probe_backup_repositories_on(
+        tx: &mut SqliteConnection,
+        cipher: Option<&SecretCipher>,
+    ) -> Result<Ciphertext, StoreError> {
+        let exists = sqlx::query_scalar!(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='backup_repositories')"
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
+        if exists == 0 {
+            return Ok(Ciphertext::None);
+        }
+        let mut rows =
+            sqlx::query!("SELECT id,nonce,ciphertext FROM backup_repositories").fetch(&mut *tx);
+        let mut probed = Ciphertext::None;
+        while let Some(row) = rows.try_next().await.map_err(StoreError::database)? {
+            let Some(cipher) = cipher else {
+                return Ok(Ciphertext::Undecryptable);
+            };
+            let envelope = Envelope {
+                nonce: row.nonce,
+                ciphertext: row.ciphertext,
+            };
+            if Store::backup_repository_opens(cipher, &row.id, &envelope) {
+                return Ok(Ciphertext::Decrypts);
+            }
+            probed = Ciphertext::Undecryptable;
+        }
+        Ok(probed)
     }
 
     /// Probes a saved SSH repository's key when the table exists, so backups that
@@ -632,13 +667,18 @@ impl Store {
         .map_err(StoreError::database)?
         .rows_affected()
             > 0;
+        let repositories = sqlx::query!("DELETE FROM backup_repositories")
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::database)?
+            .rows_affected();
         sqlx::query!("DELETE FROM secret_key_verification")
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
         let discarded = usage.versions + stored.versions;
         let counts = format!(
-            "{discarded} values across {} environments and {} applications, {destinations} notification destinations, {dns_providers} DNS provider accounts, {github_apps} GitHub Apps, {tailnet_services_api} Tailscale Services credentials, {ssh_hosts} SSH repositories, {telemetry_export} telemetry collectors, and {} Cloudflare Tunnel credentials",
+            "{discarded} values across {} environments and {} applications, {destinations} notification destinations, {dns_providers} DNS provider accounts, {github_apps} GitHub Apps, {tailnet_services_api} Tailscale Services credentials, {ssh_hosts} SSH repositories, {telemetry_export} telemetry collectors, {repositories} backup repositories, and {} Cloudflare Tunnel credentials",
             usage.environments,
             stored.applications,
             u8::from(disconnected_tunnel)
@@ -667,6 +707,8 @@ impl Store {
             disconnected_github_app: github_apps > 0,
             disconnected_tailnet_services: tailnet_services_api > 0,
             disconnected_tunnel,
+            deleted_backup_repositories: i64::try_from(repositories)
+                .map_err(StoreError::corrupt)?,
         })
     }
 }

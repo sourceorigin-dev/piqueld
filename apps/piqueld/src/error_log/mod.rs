@@ -199,6 +199,7 @@ impl Carrier for StoreError {
             | Self::Retry(_)
             | Self::Restore(_)
             | Self::Volume(_)
+            | Self::Repository(_)
             | Self::AlreadyExists
             | Self::SshHostKeysMissing
             | Self::TelemetryHeadersChanged
@@ -245,6 +246,7 @@ impl Carrier for ApplicationError {
             | Self::PlanBlocked(_)
             | Self::RepositoryUnavailable { .. }
             | Self::Snapshot(_)
+            | Self::Backup(_)
             | Self::Busy(_)
             | Self::UpdateUnavailable(_)
             | Self::UpdateRunning

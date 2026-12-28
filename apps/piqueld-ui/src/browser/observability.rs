@@ -2,7 +2,9 @@
 //! trail.
 use super::format::{duration, now_ms, timestamp};
 use super::ui::{Icon, PageHeader, Tone, empty, key_values, loaded, metric, when};
-use super::{ClientErrorExt, UserError, access::can, dashboard_context, operation_events};
+use super::{
+    ClientErrorExt, UserError, access::can, auth::ActionError, dashboard_context, operation_events,
+};
 use crate::diagnostics::{Advice, Failure};
 use crate::events::{EventFacts, StepName, words};
 use leptos::prelude::*;
@@ -11,7 +13,7 @@ use leptos_router::NavigateOptions;
 use leptos_router::components::A;
 use leptos_router::hooks::{use_location, use_navigate, use_params_map, use_query_map};
 use piqueld_client::{
-    Client, ClientError, DEFAULT_PAGE_SIZE, Event,
+    Client, DEFAULT_PAGE_SIZE, Event,
     access::{GlobalPermission, Permission},
     audit::{AuditEvent, AuditFilter, AuditLink, AuditOutcome},
     auth::CredentialKind,
@@ -47,10 +49,11 @@ impl Outcome {
     }
 
     /// Runs `request` unless another is running, then shows `success` or
-    /// its error and runs `refresh`.
-    pub(super) fn run<T: 'static>(
+    /// its error, as people read it, and runs `refresh`. It keeps the view's
+    /// reactive owner, so `request` can ask for a passkey confirmation.
+    pub(super) fn run<T: 'static, E: Into<ActionError>>(
         self,
-        request: impl Future<Output = Result<T, ClientError>> + 'static,
+        request: impl Future<Output = Result<T, E>> + 'static,
         success: impl FnOnce(T) -> String + 'static,
         refresh: Refresh,
     ) {
@@ -59,13 +62,13 @@ impl Outcome {
         }
         self.busy.set(true);
         self.message.set(None);
-        spawn_local(async move {
+        leptos::task::spawn_local_scoped(async move {
             let message = match request.await {
                 Ok(value) => (Tone::Ok, success(value)),
-                Err(error) => (Tone::Bad, error.user_message()),
+                Err(error) => (Tone::Bad, error.into().user_message()),
             };
-            self.message.set(Some(message));
-            self.busy.set(false);
+            self.message.try_set(Some(message));
+            self.busy.try_set(false);
             refresh.request();
         });
     }

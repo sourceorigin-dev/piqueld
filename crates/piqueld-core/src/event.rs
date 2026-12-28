@@ -249,6 +249,8 @@ string_enum! {
         /// addresses direct public routes' records point at
         /// (`ingress.public_addresses`), was changed or cleared.
         AddressesChanged => "addresses_changed",
+        /// A backup repository was created or removed.
+        BackupRepositoryChanged => "backup_repository_changed",
     }
 }
 

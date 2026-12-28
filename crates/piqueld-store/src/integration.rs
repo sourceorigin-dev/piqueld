@@ -10,9 +10,11 @@ use zeroize::Zeroizing;
 const MANAGE: Permission = Permission::Global(GlobalPermission::SettingsManage);
 
 /// An integration change in progress: a write transaction in which the
-/// author's actor holds `settings:manage`. Start one with
-/// [`Store::begin_integration_change`], write through `tx`, and end it with
-/// [`Self::commit`]; dropping it rolls the change back.
+/// author's actor holds the change's permission, `settings:manage` unless
+/// the integration has its own. Start one with
+/// [`Store::begin_integration_change`] or [`Store::begin_change`], write
+/// through `tx`, and end it with [`Self::commit`]; dropping it rolls the
+/// change back.
 pub(crate) struct IntegrationChange<'s, 'a> {
     /// The transaction the change writes in.
     pub(crate) tx: WriteTransaction<'s>,
@@ -137,9 +139,22 @@ impl Store {
         &self,
         author: impl Into<Author<'a>>,
     ) -> Result<IntegrationChange<'_, 'a>, StoreError> {
+        self.begin_change(author, MANAGE).await
+    }
+
+    /// [`Self::begin_integration_change`] for an integration with its own
+    /// `permission`, such as backup repositories with `backups:manage`.
+    ///
+    /// # Errors
+    /// Returns refusal or database errors.
+    pub(crate) async fn begin_change<'a>(
+        &self,
+        author: impl Into<Author<'a>>,
+        permission: Permission,
+    ) -> Result<IntegrationChange<'_, 'a>, StoreError> {
         let author = author.into();
         let mut tx = self.begin_immediate().await?;
-        author.actor.require_on(&mut tx, MANAGE, None).await?;
+        author.actor.require_on(&mut tx, permission, None).await?;
         Ok(IntegrationChange { tx, author })
     }
 }
