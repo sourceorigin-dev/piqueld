@@ -10,6 +10,7 @@ pub mod dns;
 mod github;
 mod listeners;
 mod notifications;
+mod registry;
 pub mod runtime_dir;
 mod ssh_hosts;
 pub mod tailscale;
@@ -24,6 +25,7 @@ pub use credential::{Credential, CredentialError, CredentialFile};
 pub use github::{GithubAppConfig, GithubConfig};
 pub use listeners::ListenError;
 pub use notifications::{DestinationConfig, NotificationsConfig};
+pub use registry::RegistryConfig;
 pub use ssh_hosts::{SshHostConfig, SshRepositoryConfig};
 pub use telemetry::{Headers, HeadersError, OtlpEndpoint, TelemetryConfig};
 pub use tunnel::{TunnelConfig, TunnelConfigError, TunnelCredentials};
@@ -97,6 +99,10 @@ pub struct DaemonConfig {
     /// DNS provider accounts, for certificates and routes' DNS records.
     #[serde(default)]
     pub dns: DnsConfig,
+    /// Logins to container registries, one `[[registries]]` table each, which
+    /// application image pulls from their host send.
+    #[serde(default)]
+    pub registries: Vec<RegistryConfig>,
     /// Export of the daemon's traces, metrics and logs over OTLP.
     #[serde(default)]
     pub telemetry: TelemetryConfig,
@@ -334,6 +340,7 @@ impl DaemonConfig {
         self.telemetry.validate()?;
         self.notifications.validate()?;
         self.dns.validate()?;
+        RegistryConfig::validate(&self.registries)?;
         self.checkouts.validate_ssh()?;
         self.settings
             .check(&Requirement::ALL.into())

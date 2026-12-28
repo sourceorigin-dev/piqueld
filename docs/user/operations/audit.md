@@ -59,7 +59,7 @@ Deleting a secret takes two records: one when piqueld reserves it for
 deletion, and one once its copies are removed and it is deleted. If removing
 them fails, the reservation's record stays, followed by the failed request.
 Recovering the secret key records how many values, notification
-destinations, DNS provider accounts, GitHub Apps and Tailscale Services
+destinations, DNS provider accounts, registry logins, GitHub Apps and Tailscale Services
 credentials it discarded.
 
 An account change's record names what it changed and how it is now: an
@@ -174,6 +174,7 @@ happen:
 | `notification_destination_changed` | A notification destination was created, changed, disabled, enabled or deleted. A destination whose URL or kind changed doesn't receive it, as it's a new receiver |
 | `tunnel_changed` | The stored Cloudflare Tunnel or the choice between the tunnel and public ports changed |
 | `dns_provider_changed` | A DNS provider account piqueld stores was added, changed or removed. Whoever controls one can issue certificates and change records in its zones |
+| `registry_login_changed` | A container registry login piqueld stores was added, changed or removed. Image pulls from that registry send it |
 | `acme_account_changed` | The saved [ACME account settings](../networking/wildcards.md#choose-the-certificate-authority), the certificate authority piqueld orders DNS-01 certificates from or its contact email, were changed or reset |
 | `github_app_changed` | The saved [GitHub App](../applications/github.md) credentials or push settings changed. An app set in the configuration file stays active |
 | `tailnet_node_changed` | piqueld's tailnet node was connected, renamed or disconnected from the dashboard or `piquelctl`. A connected node serves the dashboard to the tailnet |

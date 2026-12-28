@@ -86,6 +86,8 @@ whether you connected it here or the configuration file sets it:
   repositories and deploying on push.
 - **[SSH repositories](../applications/git-builds.md#read-private-repositories-over-ssh)**:
   repositories read over SSH, with their deploy keys and trusted server keys.
+- **[Container registries](../applications/private-registries.md)**: the
+  logins image pulls send to private registries.
 - **DNS providers**: [Cloudflare](../networking/cloudflare.md#set-it-up) and
   [OVH](../networking/ovh.md#set-it-up) accounts. Those marked **Read-only**
   come from the

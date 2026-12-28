@@ -51,6 +51,9 @@ pub enum SecurityEvent {
     BuildMachineChanged,
     /// The telemetry collector or its headers were saved or removed.
     TelemetryExportChanged,
+    /// A registry login was saved or deleted, which changes who pulls
+    /// application images from its registry.
+    RegistryLoginChanged,
     /// A stored address was changed or cleared: the dashboard's, which
     /// changes the origin passkeys bind to, the MCP endpoint's, which
     /// changes where agents on the internet sign in, or the public
@@ -60,7 +63,7 @@ pub enum SecurityEvent {
 
 impl SecurityEvent {
     /// Every security event.
-    const ALL: [Self; 18] = [
+    const ALL: [Self; 19] = [
         Self::AdminGranted,
         Self::PrivilegedToken,
         Self::DenialBurst,
@@ -78,6 +81,7 @@ impl SecurityEvent {
         Self::SshHostChanged,
         Self::BuildMachineChanged,
         Self::TelemetryExportChanged,
+        Self::RegistryLoginChanged,
         Self::AddressesChanged,
     ];
 
@@ -102,6 +106,7 @@ impl SecurityEvent {
             Self::SshHostChanged => EventKind::SshHostChanged,
             Self::BuildMachineChanged => EventKind::BuildMachineChanged,
             Self::TelemetryExportChanged => EventKind::TelemetryExportChanged,
+            Self::RegistryLoginChanged => EventKind::RegistryLoginChanged,
             Self::AddressesChanged => EventKind::AddressesChanged,
         }
     }

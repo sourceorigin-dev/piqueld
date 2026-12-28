@@ -1,6 +1,8 @@
 //! Checked requested and immutable image references at the runtime boundary.
 
-use crate::{manifest::ImageParts, names::validated_string, resource::Sha256Digest};
+use crate::{
+    manifest::ImageParts, names::validated_string, registry::RegistryHost, resource::Sha256Digest,
+};
 
 validated_string!(
     /// A syntactically valid requested container image reference.
@@ -46,6 +48,13 @@ validated_string!(
 );
 
 impl ImageReference {
+    /// The host of the registry it pulls from, such as `ghcr.io`, or
+    /// `docker.io` for Docker Hub, which a reference without one means.
+    #[must_use]
+    pub fn registry(&self) -> RegistryHost {
+        RegistryHost::of_reference(self.as_str())
+    }
+
     /// The canonical repository it names, such as `docker.io/library/nginx`
     /// for `nginx:1.27`; see [`crate::image_repository`].
     #[must_use]
@@ -75,6 +84,13 @@ impl ImageReference {
 }
 
 impl RepositoryDigest {
+    /// The host of the registry it pulls from; see
+    /// [`ImageReference::registry`].
+    #[must_use]
+    pub fn registry(&self) -> RegistryHost {
+        RegistryHost::of_reference(self.as_str())
+    }
+
     /// The canonical repository it pins, such as `ghcr.io/example/notes`; see
     /// [`crate::image_repository`].
     #[must_use]

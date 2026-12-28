@@ -151,7 +151,15 @@ impl BollardDocker {
             docker: Arc::default(),
             socket: Arc::from(socket),
             builder: super::BuildMachine::default(),
+            logins: super::RegistryLogins::default(),
         })
+    }
+
+    /// The registry logins application image pulls and Swarm services send,
+    /// which the API replaces while the daemon runs.
+    #[must_use]
+    pub fn registry_logins(&self) -> &super::RegistryLogins {
+        &self.logins
     }
 
     /// Builds images on `machine`'s build machine, whenever it has one,
@@ -198,8 +206,9 @@ impl BollardDocker {
 
     /// Performs one raw service request through Docker's Unix socket, keeping
     /// the response bytes so the adapter can inspect Docker's exact update
-    /// error: `spec` (if any) is serialized as the body and sent by
-    /// [`Self::engine_request`].
+    /// error: `spec` (if any) is serialized as the body, with the login of its
+    /// image's registry, if any, as `X-Registry-Auth`, so Swarm can pull the
+    /// image wherever a task starts.
     async fn service_request(
         &self,
         method: Method,
@@ -212,7 +221,24 @@ impl BollardDocker {
             })?,
             None => Vec::new(),
         };
-        self.engine_request(method, path, body).await
+        let image = spec.and_then(|spec| {
+            spec.task_template
+                .as_ref()?
+                .container_spec
+                .as_ref()?
+                .image
+                .as_deref()
+        });
+        let auth = image.and_then(|image| self.logins.header(image));
+        self.engine_exchange(
+            DockerTimeout::Request,
+            method,
+            path,
+            auth,
+            body,
+            Self::read_response::<MAX_SERVICE_RESPONSE_BYTES>,
+        )
+        .await
     }
 
     /// Performs one raw Engine request whose response is at most
@@ -227,6 +253,7 @@ impl BollardDocker {
             DockerTimeout::Request,
             method,
             path,
+            None,
             body,
             Self::read_response::<MAX_SERVICE_RESPONSE_BYTES>,
         )
@@ -246,31 +273,40 @@ impl BollardDocker {
     where
         T: serde::de::DeserializeOwned + Default + Send + 'static,
     {
-        self.engine_exchange(budget, Method::GET, path, Vec::new(), async |response| {
-            if !response.status().is_success() {
-                return Self::read_response::<MAX_SERVICE_RESPONSE_BYTES>(response)
-                    .await
-                    .map(|_| T::default());
-            }
-            let data = http_body_util::BodyStream::new(response.into_body())
-                .try_filter_map(|frame| std::future::ready(Ok(frame.into_data().ok())))
-                .map_err(std::io::Error::other);
-            let reader = tokio_util::io::SyncIoBridge::new(tokio_util::io::StreamReader::new(
-                Box::pin(data),
-            ));
-            let decoded = tokio::task::spawn_blocking(move || {
-                serde_json::from_reader(std::io::BufReader::new(reader))
-            })
-            .await
-            .map_err(|source| DockerError::request("decode Docker response", source))?;
-            Ok(decoded.map_err(|source| DockerError::request("decode Docker response", source))?)
-        })
+        self.engine_exchange(
+            budget,
+            Method::GET,
+            path,
+            None,
+            Vec::new(),
+            async |response| {
+                if !response.status().is_success() {
+                    return Self::read_response::<MAX_SERVICE_RESPONSE_BYTES>(response)
+                        .await
+                        .map(|_| T::default());
+                }
+                let data = http_body_util::BodyStream::new(response.into_body())
+                    .try_filter_map(|frame| std::future::ready(Ok(frame.into_data().ok())))
+                    .map_err(std::io::Error::other);
+                let reader = tokio_util::io::SyncIoBridge::new(tokio_util::io::StreamReader::new(
+                    Box::pin(data),
+                ));
+                let decoded = tokio::task::spawn_blocking(move || {
+                    serde_json::from_reader(std::io::BufReader::new(reader))
+                })
+                .await
+                .map_err(|source| DockerError::request("decode Docker response", source))?;
+                Ok(decoded
+                    .map_err(|source| DockerError::request("decode Docker response", source))?)
+            },
+        )
         .await
     }
 
     /// Performs one raw Engine request with a JSON `body` through Docker's
     /// Unix socket, for endpoints Bollard lacks or misrepresents, and for
-    /// the containers and networks piqueld runs itself.
+    /// the containers and networks piqueld runs itself, sending
+    /// `registry_auth` as `X-Registry-Auth` when given.
     ///
     /// 1. Connect and perform an HTTP/1 handshake on the Unix socket.
     /// 2. Send one `Connection: close` request and pass the response to
@@ -283,6 +319,7 @@ impl BollardDocker {
         budget: DockerTimeout,
         method: Method,
         path: &str,
+        registry_auth: Option<String>,
         body: Vec<u8>,
         read: impl AsyncFnOnce(hyper::Response<hyper::body::Incoming>) -> Result<T, WireError>,
     ) -> Result<T, WireError> {
@@ -307,12 +344,16 @@ impl BollardDocker {
             }
         });
         let result = tokio::time::timeout_at(deadline, async {
-            let request = Request::builder()
+            let mut request = Request::builder()
                 .method(method)
                 .uri(path)
                 .header(header::HOST, "localhost")
                 .header(header::CONTENT_TYPE, "application/json")
-                .header(header::CONNECTION, "close")
+                .header(header::CONNECTION, "close");
+            if let Some(auth) = registry_auth {
+                request = request.header("X-Registry-Auth", auth);
+            }
+            let request = request
                 .body(Full::new(Bytes::from(body)))
                 .map_err(|source| DockerError::request("build Docker request", source))?;
             let response = sender

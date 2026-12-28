@@ -345,6 +345,20 @@ impl<D: DockerApi> RuntimeBoundary for ApplicationRuntime<D> {
         Ok(())
     }
 
+    async fn check_registry_login(
+        &self,
+        host: &piqueld_core::api::RegistryHost,
+        login: &piqueld_core::RegistryLogin,
+    ) -> Result<(), BoundaryError> {
+        DockerTimeout::Request
+            .run(
+                "check registry login",
+                self.docker.check_registry_login(host, login),
+            )
+            .await?;
+        Ok(())
+    }
+
     async fn observe(
         &self,
         application: &StoredEnvironment,

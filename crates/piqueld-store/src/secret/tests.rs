@@ -1130,7 +1130,7 @@ async fn requested_secret_deletions_and_recovery_record_each_committed_stage() {
             format!(
                 "{route} secret key recovery discarded 1 values across 0 environments \
                 and 1 applications, 0 notification destinations, \
-                0 DNS provider accounts, 0 GitHub Apps, 0 Tailscale Services credentials, 0 SSH repositories, 0 telemetry collectors, \
+                0 DNS provider accounts, 0 registry logins, 0 GitHub Apps, 0 Tailscale Services credentials, 0 SSH repositories, 0 telemetry collectors, \
                 and 0 Cloudflare Tunnel credentials"
             ),
         ]
@@ -1157,8 +1157,8 @@ async fn connect_github_app(store: &Store) {
         .expect("the GitHub App connects");
 }
 
-/// Key recovery records the DNS providers it deletes and disconnecting the
-/// GitHub App, even when they are all it discards.
+/// Key recovery records the DNS providers and registry logins it deletes
+/// and disconnecting the GitHub App, even when they are all it discards.
 #[tokio::test]
 async fn key_recovery_records_the_dns_providers_and_github_app_it_discards() {
     let temp = tempfile::tempdir().expect("a temporary directory is created");
@@ -1178,6 +1178,15 @@ async fn key_recovery_records_the_dns_providers_and_github_app_it_discards() {
         .put_dns_provider(Daemon, &cloudflare, request)
         .await
         .expect("the DNS provider is stored");
+    let ghcr = piqueld_core::api::RegistryHost::parse("ghcr.io").expect("the host parses");
+    let login = piqueld_core::api::RegistryLoginRequest {
+        username: piqueld_core::api::RegistryUsername::parse("bot").expect("valid"),
+        password: Some(piqueld_core::api::RegistryPassword::parse("token").expect("valid")),
+    };
+    store
+        .put_registry_login(Daemon, &ghcr, login)
+        .await
+        .expect("the registry login is stored");
     connect_github_app(&store).await;
     store
         .put_tailnet_services_api(
@@ -1210,6 +1219,7 @@ async fn key_recovery_records_the_dns_providers_and_github_app_it_discards() {
         .await
         .expect("the lost key is recovered");
     assert_eq!(recovery.deleted_telemetry_collectors, 1);
+    assert_eq!(recovery.deleted_registry_logins, 1);
     assert_eq!(
         store.telemetry_export().await.expect("list collector"),
         None
@@ -1226,7 +1236,7 @@ async fn key_recovery_records_the_dns_providers_and_github_app_it_discards() {
         [format!(
             "{route} secret key recovery discarded 0 values across 0 environments \
             and 0 applications, 0 notification destinations, \
-            1 DNS provider accounts, 1 GitHub Apps, 1 Tailscale Services credentials, 0 SSH repositories, 1 telemetry collectors, \
+            1 DNS provider accounts, 1 registry logins, 1 GitHub Apps, 1 Tailscale Services credentials, 0 SSH repositories, 1 telemetry collectors, \
             and 0 Cloudflare Tunnel credentials"
         )]
     );

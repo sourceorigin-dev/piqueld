@@ -60,6 +60,8 @@ pub use operation::{JournalPosition, OperationFailure};
 pub use preview::PreviewOrigins;
 pub use promotion::{Promotion, PromotionCandidate, PromotionError};
 pub use repository::DeploymentInput;
+mod registry;
+pub use registry::StoredRegistryLogin;
 mod release;
 mod repository;
 mod restore;
@@ -195,6 +197,9 @@ pub enum StoreError {
     /// A DNS provider account change was refused.
     #[error(transparent)]
     DnsProvider(#[from] dns::DnsProviderError),
+    /// Creating a registry login needs its password.
+    #[error("a new registry login needs its password")]
+    RegistryPasswordRequired,
     /// A Tailscale Services API change was refused.
     #[error(transparent)]
     TailnetServices(#[from] TailnetServicesError),

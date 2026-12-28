@@ -229,6 +229,7 @@ other `_file` settings), `ingress.private.dashboard_hostname`,
 credential, required while the tunnel is enabled), `ingress.webhook_hostname`,
 `ingress.mcp_hostname`,
 `dns.providers`, `notifications.destinations`, `github.app`,
+[`registries`](configuration.md#registry-logins) (each `password_file` a systemd credential),
 `checkouts.max_bytes`,
 `checkouts.ssh_hosts`, `checkouts.ssh_repositories` (each `private_key_file` a systemd credential),
 `telemetry.endpoint`, `telemetry.headers_file` (a systemd credential), and

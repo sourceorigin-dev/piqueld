@@ -297,6 +297,17 @@ string_enum! {
         /// 500: a build machine change stopped in the daemon before it
         /// finished.
         BuildMachineChangeFailed => "build_machine_change_failed",
+        /// 400: a registry host isn't one image references name, such as
+        /// `ghcr.io` or `registry.example.com:5000`.
+        RegistryHostInvalid => "registry_host_invalid",
+        /// 400: a new registry login needs its password.
+        RegistryPasswordRequired => "registry_password_required",
+        /// 422: the registry refused the login, or couldn't be reached to
+        /// check it.
+        RegistryLoginCheckFailed => "registry_login_check_failed",
+        /// 500: a registry login change stopped in the daemon before it
+        /// finished.
+        RegistryLoginChangeFailed => "registry_login_change_failed",
         /// 400 for invalid collector settings, 409 if retained headers changed during the test.
         TelemetryExportInvalid => "telemetry_export_invalid",
         /// 422: the collector refused a test export, or couldn't be reached.

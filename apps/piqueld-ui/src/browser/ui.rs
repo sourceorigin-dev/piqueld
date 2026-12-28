@@ -1305,8 +1305,9 @@ fn next_id() -> u32 {
 
 /// Declares `$form`, one signal per field of `$draft` for a dialog's inputs
 /// to bind to. `$draft::new(Option<&$source>)` gives the fields: `new`
-/// starts a new item's form, `load` shows an item or a new one's defaults,
-/// and `draft` returns the fields as currently edited.
+/// starts a new item's form, its [`LoadForm`](super::observability::LoadForm)
+/// `load` shows an item or a new one's defaults, and `draft` returns the
+/// fields as currently edited.
 macro_rules! draft_form {
     ($vis:vis $form:ident($draft:ident from $source:ty) { $($field:ident: $type:ty),* $(,)? }) => {
         #[doc = concat!("The fields of the `", stringify!($draft), "` a dialog edits.")]
@@ -1322,15 +1323,18 @@ macro_rules! draft_form {
                 Self { $($field: RwSignal::new(draft.$field),)* }
             }
 
-            /// Shows `item`, or a new item's defaults.
-            $vis fn load(self, item: Option<&$source>) {
-                let draft = $draft::new(item);
-                $(self.$field.set(draft.$field);)*
-            }
-
             /// The draft as currently edited.
             $vis fn draft(self) -> $draft {
                 $draft { $($field: self.$field.get_untracked(),)* }
+            }
+        }
+
+        impl super::observability::LoadForm for $form {
+            type Item = $source;
+
+            fn load(self, item: Option<&$source>) {
+                let draft = $draft::new(item);
+                $(self.$field.set(draft.$field);)*
             }
         }
     };

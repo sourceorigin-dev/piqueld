@@ -341,6 +341,18 @@ impl RuntimeBoundary for FakeRuntime {
         Ok(())
     }
 
+    /// Refuses the password `refused`, as a registry would.
+    async fn check_registry_login(
+        &self,
+        _host: &piqueld_core::api::RegistryHost,
+        login: &piqueld_core::RegistryLogin,
+    ) -> Result<(), BoundaryError> {
+        if login.password.expose() == "refused" {
+            return Err(piqueld_docker::DockerError::Request("check registry login").into());
+        }
+        Ok(())
+    }
+
     async fn observe(
         &self,
         _application: &StoredEnvironment,
@@ -1287,6 +1299,7 @@ mod mcp;
 mod openapi;
 mod previews;
 mod public_dns;
+mod registries;
 mod secrets;
 mod settings;
 mod setup;

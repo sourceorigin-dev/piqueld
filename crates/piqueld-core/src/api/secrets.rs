@@ -276,6 +276,10 @@ pub struct SecretKeyRecovery {
     /// credentials were encrypted.
     #[serde(default)]
     pub deleted_dns_providers: i64,
+    /// Registry logins stored in the database deleted, since their
+    /// passwords were encrypted.
+    #[serde(default)]
+    pub deleted_registry_logins: i64,
     /// Saved SSH repositories deleted with their encrypted private keys.
     #[serde(default)]
     pub deleted_ssh_repositories: i64,

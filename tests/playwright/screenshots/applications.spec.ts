@@ -296,6 +296,22 @@ test('connecting GitHub', async ({ page, account }) => {
   await shoot(page, 'applications/github-connected', github, github);
 });
 
+// docs/user/applications/private-registries.md: a login added from the
+// dashboard beside the one the fixture's configuration file sets.
+test('registry logins', async ({ page, account }) => {
+  void account;
+  await page.goto('/dashboard/settings?tab=connections');
+  const logins = card(page, 'Container registries');
+  await logins.getByRole('button', { name: 'Add login', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add registry login' });
+  await dialog.getByLabel('Registry', { exact: true }).fill('ghcr.io');
+  await dialog.getByLabel('Username', { exact: true }).fill('example-bot');
+  await dialog.getByLabel('Password or access token', { exact: true }).fill('example-token');
+  await dialog.getByRole('button', { name: 'Save login', exact: true }).click();
+  await expect(logins.getByRole('row').filter({ hasText: 'ghcr.io' })).toContainText('example-bot');
+  await shoot(page, 'applications/registry-logins', logins, logins);
+});
+
 // docs/user/applications/git-builds.md: adding a repository and inspecting
 // its keys alongside a pinned repository. The test daemon contacts no server.
 test('SSH repositories', async ({ page, account }) => {

@@ -747,8 +747,11 @@ impl DockerApi for BollardDocker {
                 });
             };
             let image = remote.registry.repository.image(&digest);
-            let pulled = self
-                .resolve_image(image.as_str())
+            let pulled = DockerTimeout::ImageResolution
+                .run(
+                    "resolve image",
+                    resolve_image_digest(self.client()?, image.as_str(), None),
+                )
                 .await
                 .map_err(BuildError::Pull);
             if let (Err(error), Some(log)) = (&pulled, log) {
@@ -834,11 +837,26 @@ impl DockerApi for BollardDocker {
             .await
     }
 
+    async fn check_registry_login(
+        &self,
+        host: &piqueld_core::api::RegistryHost,
+        login: &piqueld_core::RegistryLogin,
+    ) -> Result<(), DockerError> {
+        let body = crate::logins::auth_config(host, login)
+            .to_string()
+            .into_bytes();
+        self.engine_request(hyper::Method::POST, "/auth", body)
+            .await
+            .map(drop)
+            .map_err(|error| error.sanitized("check registry login"))
+    }
+
     async fn resolve_image(&self, reference: &str) -> Result<String, DockerError> {
+        let login = self.logins.of(reference);
         DockerTimeout::ImageResolution
             .run(
                 "resolve image",
-                resolve_image_digest(self.client()?, reference),
+                resolve_image_digest(self.client()?, reference, login.as_ref()),
             )
             .await
     }

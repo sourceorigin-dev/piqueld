@@ -100,6 +100,8 @@ let
   sshHosts = cfg.settings.checkouts.ssh_hosts;
   sshRepositories = cfg.settings.checkouts.ssh_repositories;
   sshHostCredential = index: "ssh-repo-${toString index}";
+  registries = cfg.settings.registries;
+  registryCredential = index: "registry-${toString index}-password";
   generatedConfiguration = (pkgs.formats.toml { }).generate "piqueld.toml" (
     lib.foldl' lib.recursiveUpdate (withoutNulls (removeAttrs cfg.settings [ "notifications" ])) (
       [
@@ -121,6 +123,9 @@ let
           checkouts.ssh_repositories = lib.imap0 (
             index: host: host // { private_key_file = sshHostCredential index; }
           ) sshRepositories;
+          registries = lib.imap0 (
+            index: registry: registry // { password_file = registryCredential index; }
+          ) registries;
         }
       ]
       ++ map (credential: lib.setAttrByPath credential.setting credential.name) settingCredentials
@@ -411,6 +416,31 @@ in
               default = [ ];
               description = "DNS provider accounts piqueld uses for DNS-01 certificates and, with manage_records, routes' DNS records. Cloudflare needs api_token_file; OVH needs endpoint and the three OVH files. These providers are read-only in the dashboard and piquelctl. You can add other accounts alongside them.";
             };
+            registries = lib.mkOption {
+              type = lib.types.listOf (
+                lib.types.submodule {
+                  options = {
+                    host = lib.mkOption {
+                      type = lib.types.nonEmptyStr;
+                      example = "ghcr.io";
+                      description = "The registry's host, lowercase, with its port if it has one, and a dot or a port unless it is localhost, as image references name it; Docker Hub is docker.io. `piqueld check-config` refuses any other.";
+                    };
+                    username = lib.mkOption {
+                      type = lib.types.addCheck lib.types.str (
+                        username: username != "" && builtins.stringLength username <= 256
+                      );
+                      description = "The registry user, 1 to 256 bytes.";
+                    };
+                    password_file = lib.mkOption {
+                      type = absolutePath;
+                      description = "Host file with the user's password or, better, an access token, such as an agenix secret, passed to piqueld as a systemd credential.";
+                    };
+                  };
+                }
+              );
+              default = [ ];
+              description = "Logins application image pulls from each registry send, so deployments, promotions, restores, rollbacks and Swarm services can pull private images. Builds don't use them. Each pins its host: the dashboard and piquelctl show it read-only. You can store logins for other hosts alongside them.";
+            };
             notifications.destinations = lib.mkOption {
               type = lib.types.listOf (
                 lib.types.submodule {
@@ -656,6 +686,10 @@ in
         message = "services.piqueld.settings.dns.providers: each name may appear once";
       }
       {
+        assertion = lib.allUnique (map (registry: registry.host) registries);
+        message = "services.piqueld.settings.registries: each host may appear once";
+      }
+      {
         assertion = lib.all (
           provider:
           let
@@ -732,7 +766,8 @@ in
             ) providers
           )
           ++ map (destination: "${destinationCredential destination}:${destination.url_file}") destinations
-          ++ lib.imap0 (index: host: "${sshHostCredential index}:${host.private_key_file}") sshRepositories;
+          ++ lib.imap0 (index: host: "${sshHostCredential index}:${host.private_key_file}") sshRepositories
+          ++ lib.imap0 (index: registry: "${registryCredential index}:${registry.password_file}") registries;
         User = "piqueld";
         Group = "piqueld";
         SupplementaryGroups = [ "docker" ];

@@ -45,6 +45,8 @@ pub struct FakeDocker {
     pub fail_secret_removal: Arc<AtomicBool>,
     /// The registry images resolve and pull from.
     pub registry: Arc<Mutex<RegistryState>>,
+    /// The logins application image pulls send.
+    pub registry_logins: crate::RegistryLogins,
     /// Refuses removing networks as an ownership conflict.
     pub deny_network_removal: Arc<AtomicBool>,
     /// Refuses this many removals of existing networks with
@@ -283,6 +285,8 @@ pub struct RegistryState {
     pub digests: BTreeMap<String, String>,
     /// References the registry doesn't have; every other one exists.
     pub missing: BTreeSet<String>,
+    /// The user the last pull of each reference logged in as, if any.
+    pub logins: BTreeMap<String, Option<String>>,
     /// How many more pulls of an unpinned tag flip its digest.
     flips_remaining: usize,
 }
@@ -354,8 +358,13 @@ impl ImageSource for RegistryView {
         )]))
     }
 
-    /// Fails a missing reference as the registry's 404, as the Engine does.
-    async fn pull(&self, reference: &str) -> Result<(), DockerError> {
+    /// Fails a missing reference as the registry's 404, as the Engine does,
+    /// and records the user of `login` for each pull.
+    async fn pull(
+        &self,
+        reference: &str,
+        login: Option<&piqueld_core::RegistryLogin>,
+    ) -> Result<(), DockerError> {
         let mut state = self.registry.lock().await;
         if state.missing.contains(reference) {
             return Err(DockerError::ImageResolutionSource {
@@ -367,6 +376,8 @@ impl ImageSource for RegistryView {
             });
         }
         state.pull(reference);
+        let user = login.map(|login| login.username.to_string());
+        state.logins.insert(reference.to_owned(), user);
         Ok(())
     }
 }
@@ -842,6 +853,15 @@ impl DockerApi for FakeDocker {
         Ok(0)
     }
 
+    /// Accepts every login.
+    async fn check_registry_login(
+        &self,
+        _host: &piqueld_core::api::RegistryHost,
+        _login: &piqueld_core::RegistryLogin,
+    ) -> Result<(), DockerError> {
+        Ok(())
+    }
+
     async fn resolve_image(&self, reference: &str) -> Result<String, DockerError> {
         let _probe = self.images.enter().await;
         if reference.contains("/slow:")
@@ -854,6 +874,7 @@ impl DockerApi for FakeDocker {
                 registry: Arc::clone(&self.registry),
             },
             reference,
+            self.registry_logins.of(reference).as_ref(),
         )
         .await?;
         let parse =

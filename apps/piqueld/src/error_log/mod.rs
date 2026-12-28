@@ -201,6 +201,7 @@ impl Carrier for StoreError {
             | Self::Volume(_)
             | Self::AlreadyExists
             | Self::SshHostKeysMissing
+            | Self::RegistryPasswordRequired
             | Self::TelemetryHeadersChanged
             | Self::GithubAppConnected
             | Self::Lockout(_)
@@ -254,6 +255,8 @@ impl Carrier for ApplicationError {
             | Self::BuildMachineChange(_)
             | Self::DnsProviderCheck(_)
             | Self::DnsProviderChange(_)
+            | Self::RegistryLoginCheck(_)
+            | Self::RegistryLoginChange(_)
             | Self::TunnelConflict(_)
             | Self::Tunnel(_)
             | Self::TunnelChange(_)

@@ -243,6 +243,9 @@ string_enum! {
         /// The collector the daemon exports its telemetry to, or the headers
         /// sent to it, was saved or removed through the API.
         TelemetryExportChanged => "telemetry_export_changed",
+        /// A registry login, which application image pulls from its registry
+        /// send, was saved or deleted through the API.
+        RegistryLoginChanged => "registry_login_changed",
         /// A stored address piqueld serves itself at, the dashboard's
         /// (`auth.public_url`), the MCP endpoint's (`ingress.mcp_hostname`)
         /// or the webhooks' (`ingress.webhook_hostname`), or the public

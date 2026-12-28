@@ -60,6 +60,14 @@ impl RuntimeBoundary for Runtime {
     async fn check_available(&self) -> Result<(), BoundaryError> {
         Ok(())
     }
+    /// Accepts every login.
+    async fn check_registry_login(
+        &self,
+        _: &piqueld_core::api::RegistryHost,
+        _: &piqueld_core::RegistryLogin,
+    ) -> Result<(), BoundaryError> {
+        Ok(())
+    }
     async fn local_images(&self) -> Result<piqueld_core::LocalImages, BoundaryError> {
         Err(DockerError::Unavailable("browser fixture").into())
     }
@@ -223,11 +231,15 @@ async fn main() -> anyhow::Result<()> {
     let auth = piqueld::auth::Auth::new(&store, &origin)?;
     let setup = dir.join("setup-link");
     auth.prepare_setup(&setup).await?;
+    let token = dir.join("docker-hub-token");
+    std::fs::write(&token, "fixture-token")?;
     let config = piqueld_config::DaemonConfig::from_toml(&format!(
         "[server]\ndata_dir = '{}'\nruntime_dir = '{}'\nlisten_mode = 'localhost'\nport = {port}\n\
-         [auth]\npublic_url = '{origin}'\n[settings.snapshots]\nmax_upload_bytes = 134217728",
+         [auth]\npublic_url = '{origin}'\n[settings.snapshots]\nmax_upload_bytes = 134217728\n\
+         [[registries]]\nhost = 'docker.io'\nusername = 'example-hub'\npassword_file = '{}'",
         dir.join("data").display(),
-        dir.display()
+        dir.display(),
+        token.display()
     ))?;
     store.configure_settings(config.settings.clone(), config.requirements());
     let sources = Arc::new(Sources::open(&dir, Arc::clone(&store)).await?);

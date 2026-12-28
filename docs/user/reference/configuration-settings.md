@@ -72,6 +72,12 @@ Type: table. Optional.
 
 Notification destinations this file declares.
 
+### `registries`
+
+Type: array of tables. Optional.
+
+Logins to container registries, one `[[registries]]` table each, which application image pulls from their host send.
+
 ### `server`
 
 Type: table. Optional.
@@ -514,6 +520,28 @@ Whether it receives notifications about previews.
 Type: [credential file](#credential-file). Required.
 
 File holding the webhook URL: HTTPS, or HTTP to a loopback address.
+
+## `[[registries]]` table
+
+A login that application image pulls from the registry `host` send: preparing a deployment, pulling an image again for a promotion, a restore or an automatic rollback, and Swarm starting a service's tasks. Builds don't use it. The entry pins its host's login: the API, `piquelctl registry` and the dashboard show it as set in the configuration file and can't change it. A login stored through the API for the same host is kept, unused, and applies again once the file no longer sets the host. Logins for other hosts can still be stored through the API.
+
+### `registries[].host`
+
+Type: string. Required.
+
+The registry's host, lowercase, with its port if it has one, as image references name it, such as `ghcr.io` or `registry.example.com:5000`: one with a dot or a port, or `localhost`. Docker Hub, which an image without a registry pulls from, is `docker.io`. Each host takes one login.
+
+### `registries[].password_file`
+
+Type: [credential file](#credential-file). Required.
+
+A file holding the user's password or, better, an access token, 1 to 8192 bytes.
+
+### `registries[].username`
+
+Type: string. Required.
+
+The registry user, 1 to 256 bytes.
 
 ## `[server]` table
 

@@ -262,6 +262,7 @@ impl Store {
         drop(rows);
         for extra in [
             Self::probe_dns_providers_on(tx, cipher).await?,
+            Self::probe_registry_logins_on(tx, cipher).await?,
             Self::probe_github_app_on(tx, cipher).await?,
             Self::probe_tailnet_services_api_on(tx, cipher).await?,
             Self::probe_ssh_hosts_on(tx, cipher).await?,
@@ -467,23 +468,63 @@ impl Store {
         if exists == 0 {
             return Ok(Ciphertext::None);
         }
-        let mut rows =
-            sqlx::query!("SELECT id,nonce,ciphertext FROM dns_providers").fetch(&mut *tx);
+        let rows = sqlx::query!("SELECT id,nonce,ciphertext FROM dns_providers")
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(StoreError::database)?;
+        let rows = rows
+            .into_iter()
+            .map(|row| (row.id, row.nonce, row.ciphertext));
+        Ok(Self::probe_rows(
+            cipher,
+            rows,
+            crate::dns::Credentials::sealed,
+        ))
+    }
+
+    /// Probes `registry_logins` when the table exists, so backups that
+    /// predate migration 0042 still verify their key.
+    async fn probe_registry_logins_on(
+        tx: &mut SqliteConnection,
+        cipher: Option<&SecretCipher>,
+    ) -> Result<Ciphertext, StoreError> {
+        let exists = sqlx::query_scalar!(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='registry_logins')"
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
+        if exists == 0 {
+            return Ok(Ciphertext::None);
+        }
+        let rows = sqlx::query!("SELECT id AS \"id!\",nonce,ciphertext FROM registry_logins")
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(StoreError::database)?;
+        let rows = rows
+            .into_iter()
+            .map(|row| (row.id, row.nonce, row.ciphertext));
+        Ok(Self::probe_rows(cipher, rows, crate::registry::sealed))
+    }
+
+    /// Whether `cipher` opens any of `rows`, each a row ID with its nonce and
+    /// ciphertext, encrypted where `sealed` says for that ID.
+    fn probe_rows(
+        cipher: Option<&SecretCipher>,
+        rows: impl IntoIterator<Item = (String, Vec<u8>, Vec<u8>)>,
+        sealed: for<'a> fn(&'a str) -> crate::integration::Sealed<'a>,
+    ) -> Ciphertext {
         let mut probed = Ciphertext::None;
-        while let Some(row) = rows.try_next().await.map_err(StoreError::database)? {
+        for (id, nonce, ciphertext) in rows {
             let Some(cipher) = cipher else {
-                return Ok(Ciphertext::Undecryptable);
+                return Ciphertext::Undecryptable;
             };
-            let envelope = Envelope {
-                nonce: row.nonce,
-                ciphertext: row.ciphertext,
-            };
-            if crate::dns::Credentials::sealed(&row.id).opens(cipher, &envelope) {
-                return Ok(Ciphertext::Decrypts);
+            if sealed(&id).opens(cipher, &Envelope { nonce, ciphertext }) {
+                return Ciphertext::Decrypts;
             }
             probed = Ciphertext::Undecryptable;
         }
-        Ok(probed)
+        probed
     }
 
     /// Recovers from a lost master key: discards stored secrets, notification
@@ -600,6 +641,11 @@ impl Store {
             .await
             .map_err(StoreError::database)?
             .rows_affected();
+        let registry_logins = sqlx::query!("DELETE FROM registry_logins")
+            .execute(&mut *tx)
+            .await
+            .map_err(StoreError::database)?
+            .rows_affected();
         let github_apps = sqlx::query!("DELETE FROM github_app")
             .execute(&mut *tx)
             .await
@@ -638,7 +684,7 @@ impl Store {
             .map_err(StoreError::database)?;
         let discarded = usage.versions + stored.versions;
         let counts = format!(
-            "{discarded} values across {} environments and {} applications, {destinations} notification destinations, {dns_providers} DNS provider accounts, {github_apps} GitHub Apps, {tailnet_services_api} Tailscale Services credentials, {ssh_hosts} SSH repositories, {telemetry_export} telemetry collectors, and {} Cloudflare Tunnel credentials",
+            "{discarded} values across {} environments and {} applications, {destinations} notification destinations, {dns_providers} DNS provider accounts, {registry_logins} registry logins, {github_apps} GitHub Apps, {tailnet_services_api} Tailscale Services credentials, {ssh_hosts} SSH repositories, {telemetry_export} telemetry collectors, and {} Cloudflare Tunnel credentials",
             usage.environments,
             stored.applications,
             u8::from(disconnected_tunnel)
@@ -662,6 +708,7 @@ impl Store {
             deleted_destinations: destinations,
             deleted_ssh_repositories: i64::try_from(ssh_hosts).map_err(StoreError::corrupt)?,
             deleted_dns_providers: i64::try_from(dns_providers).map_err(StoreError::corrupt)?,
+            deleted_registry_logins: i64::try_from(registry_logins).map_err(StoreError::corrupt)?,
             deleted_telemetry_collectors: i64::try_from(telemetry_export)
                 .map_err(StoreError::corrupt)?,
             disconnected_github_app: github_apps > 0,

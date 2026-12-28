@@ -181,6 +181,21 @@
       "rustType": "piqueld_core::api::DnsProviderRequest"
     },
     {
+      "schema": "Envelope_Vec_RegistryLoginView",
+      "name": "EnvelopeVecRegistryLoginView",
+      "rustType": "piqueld_core::api::Envelope<Vec<piqueld_core::api::RegistryLoginView>>"
+    },
+    {
+      "schema": "Envelope_RegistryLoginView",
+      "name": "EnvelopeRegistryLoginView",
+      "rustType": "piqueld_core::api::Envelope<piqueld_core::api::RegistryLoginView>"
+    },
+    {
+      "schema": "RegistryLoginRequest",
+      "name": "RegistryLoginRequest",
+      "rustType": "piqueld_core::api::RegistryLoginRequest"
+    },
+    {
       "schema": "Envelope_TailnetStatus",
       "name": "EnvelopeTailnetStatus",
       "rustType": "piqueld_core::api::Envelope<piqueld_core::api::TailnetStatus>"

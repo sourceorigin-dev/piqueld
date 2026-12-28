@@ -2,7 +2,8 @@ use super::{BollardDocker, ServiceSpec, StatusCode, WireError};
 
 struct EngineStub {
     docker: BollardDocker,
-    task: tokio::task::JoinHandle<()>,
+    /// Ends once every exchange was answered, with each request's head.
+    task: tokio::task::JoinHandle<Vec<String>>,
     _directory: tempfile::TempDir,
 }
 
@@ -52,6 +53,7 @@ impl EngineStub {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let (directory, listener, docker) = listen();
         let task = tokio::spawn(async move {
+            let mut requests = Vec::new();
             for (expected, response) in exchanges {
                 let (mut stream, _) = listener.accept().await.expect("the connection is accepted");
                 let mut headers = Vec::new();
@@ -82,7 +84,9 @@ impl EngineStub {
                     .await
                     .expect("the response is written");
                 stream.shutdown().await.expect("the stream shuts down");
+                requests.push(headers);
             }
+            requests
         });
         Self {
             docker,
@@ -379,4 +383,109 @@ async fn failed_registration_requires_explicit_local_fallback_until_disconnected
         docker.reachable_builder(WhenUnavailable::Fail, None).await,
         Ok(None)
     ));
+}
+
+/// The `X-Registry-Auth` header of `request`, a request's head, decoded
+/// from URL-safe base64, with whether its standard base64 encoding differs.
+fn registry_auth(request: &str) -> Option<(serde_json::Value, bool)> {
+    use base64::Engine as _;
+    let value = request.lines().find_map(|line| {
+        let (name, value) = line.split_once(':')?;
+        name.eq_ignore_ascii_case("x-registry-auth")
+            .then(|| value.trim().to_owned())
+    })?;
+    let json = base64::engine::general_purpose::URL_SAFE
+        .decode(&value)
+        .expect("the header is URL-safe base64");
+    let standard = base64::engine::general_purpose::STANDARD.encode(&json);
+    let decoded = serde_json::from_slice(&json).expect("the header is JSON");
+    Some((decoded, standard != value))
+}
+
+/// A login whose password makes standard and URL-safe base64 differ.
+fn ghcr_login(docker: &BollardDocker) -> piqueld_core::RegistryLogin {
+    let login = piqueld_core::RegistryLogin {
+        username: piqueld_core::RegistryUsername::parse("bot").expect("the username parses"),
+        password: piqueld_core::RegistryPassword::parse("pa~sword?").expect("it parses"),
+    };
+    let host = piqueld_core::RegistryHost::parse("ghcr.io").expect("the host parses");
+    docker.registry_logins().replace([(host, login.clone())]);
+    login
+}
+
+/// An image pull sends the login of the image's registry as
+/// `X-Registry-Auth`, in the URL-safe base64 the Engine decodes, over
+/// unversioned paths, with the registry as its server address.
+#[tokio::test]
+async fn pulls_send_their_registrys_login() {
+    let digest = format!("sha256:{}", "c".repeat(64));
+    let image = serde_json::json!({"Id": digest, "RepoDigests": [format!("ghcr.io/example/private@{digest}")]});
+    let stub = EngineStub::serve(
+        [(404, serde_json::json!({"message": "no such image"})), (200, serde_json::json!({})), (200, image)]
+            .into_iter()
+            .map(|(status, body)| {
+                let body = body.to_string();
+                (None, format!("HTTP/1.1 {status} fixture\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()))
+            })
+            .collect(),
+    );
+    ghcr_login(&stub.docker);
+    let resolved = crate::DockerApi::resolve_image(&stub.docker, "ghcr.io/example/private:1")
+        .await
+        .expect("the image resolves");
+    assert_eq!(resolved, format!("ghcr.io/example/private@{digest}"));
+    let requests = stub.task.await.expect("the stub task finishes");
+    for request in &requests {
+        let line = request.lines().next().unwrap_or_default();
+        assert!(!line.contains(" /v1."), "{line}");
+    }
+    let pull = &requests[1];
+    assert!(pull.starts_with("POST /images/create?"), "{pull}");
+    let (auth, differs) = registry_auth(pull).expect("the pull sends the login");
+    assert!(differs, "the password must exercise URL-safe base64");
+    assert_eq!(
+        (&auth["username"], &auth["password"], &auth["serveraddress"]),
+        (&"bot".into(), &"pa~sword?".into(), &"ghcr.io".into())
+    );
+    assert!(registry_auth(&requests[0]).is_none());
+}
+
+/// Creating a Swarm service sends the login of its image's registry, so a
+/// node without the image can pull it, and none for another registry.
+#[tokio::test]
+async fn services_send_their_images_registry_login() {
+    let created = serde_json::json!({"ID": "service-id"});
+    let stub = EngineStub::sequence(vec![
+        ("POST /services/create".to_owned(), 201, created.clone()),
+        ("POST /services/create".to_owned(), 201, created),
+    ]);
+    ghcr_login(&stub.docker);
+    let spec = |image: &str| ServiceSpec {
+        name: Some("web".into()),
+        task_template: Some(bollard::models::TaskSpec {
+            container_spec: Some(bollard::models::TaskSpecContainerSpec {
+                image: Some(image.into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let digest = format!("@sha256:{}", "c".repeat(64));
+    for image in [
+        format!("ghcr.io/example/private{digest}"),
+        format!("quay.io/example/app{digest}"),
+    ] {
+        stub.docker
+            .create_service_wire(&spec(&image))
+            .await
+            .expect("the service is created");
+    }
+    let requests = stub.task.await.expect("the stub task finishes");
+    let (auth, _) = registry_auth(&requests[0]).expect("the create sends the login");
+    assert_eq!(
+        (&auth["username"], &auth["password"]),
+        (&"bot".into(), &"pa~sword?".into())
+    );
+    assert!(registry_auth(&requests[1]).is_none());
 }

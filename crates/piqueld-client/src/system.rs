@@ -26,6 +26,10 @@ pub use piqueld_core::api::{
     HostKey, SshHost, SshHostError, SshHostKey, SshHostKeyError, SshRepository,
     SshRepositoryRequest, SshRepositoryView,
 };
+pub use piqueld_core::api::{
+    RegistryHost, RegistryHostError, RegistryLoginRequest, RegistryLoginView, RegistryPassword,
+    RegistryPasswordError, RegistryUsername, RegistryUsernameError,
+};
 pub use piqueld_core::build_machine::{
     BuildMachinePart, BuildRepository, BuilderEndpoint, RemoteBuild, UnencryptedBuilder,
 };
@@ -115,6 +119,44 @@ impl Client {
     pub async fn delete_dns_provider(&self, name: &str) -> Result<(), ClientError> {
         self.generated
             .delete_dns_provider(name)
+            .payload()
+            .await
+            .map(|_| ())
+    }
+
+    /// Lists the configuration file's registry logins, then the stored ones
+    /// it doesn't pin, never with their passwords.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
+    pub async fn registry_logins(&self) -> Result<Vec<RegistryLoginView>, ClientError> {
+        self.generated.registry_logins().data().await
+    }
+
+    /// Creates or changes the stored login of the registry `host`, which
+    /// application image pulls use at once. Fails with
+    /// `registry_login_check_failed` when the registry refuses it.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
+    pub async fn put_registry_login(
+        &self,
+        host: &RegistryHost,
+        request: &RegistryLoginRequest,
+    ) -> Result<RegistryLoginView, ClientError> {
+        (self.generated)
+            .put_registry_login(host.as_str(), request)
+            .data()
+            .await
+    }
+
+    /// Deletes the stored login of the registry `host`.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, absence, decoding, or API response handling fails.
+    pub async fn delete_registry_login(&self, host: &RegistryHost) -> Result<(), ClientError> {
+        self.generated
+            .delete_registry_login(host.as_str())
             .payload()
             .await
             .map(|_| ())

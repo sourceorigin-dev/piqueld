@@ -11,9 +11,9 @@ use piqueld_client::{
         BuilderStatus, DashboardMovePlan, DashboardMoveStarted, DashboardRollback,
         DnsProviderAccount, DnsProviders, HostConfiguration, HostKey, IngressStatus, OvhEndpoint,
         PublicDns, PublicDnsPreview, PublicIngressStatus, PublicTraffic, RecordChange,
-        SettingSource, SshRepositoryView, SystemCheck, TailnetServicesIntegration, TailnetStatus,
-        TailscaleOverview, TailscaleProgram, TelemetryExport, TunnelAccounts, TunnelSource,
-        TunnelState, UpdateStatus,
+        RegistryLoginView, SettingSource, SshRepositoryView, SystemCheck,
+        TailnetServicesIntegration, TailnetStatus, TailscaleOverview, TailscaleProgram,
+        TelemetryExport, TunnelAccounts, TunnelSource, TunnelState, UpdateStatus,
     },
 };
 use serde::Serialize;
@@ -141,6 +141,37 @@ report!(Vec<SshRepositoryView> as [SshRepositoryView], self, out, {
             out.blank()?;
         }
         host.render_human(out)?;
+    }
+    Ok(())
+});
+
+report!(Vec<RegistryLoginView> as [RegistryLoginView], self, out, {
+    if self.is_empty() {
+        return out.line(
+            "No registry logins: images pull without one (add one with `piquelctl registry set`)",
+        );
+    }
+    for login in self {
+        login.render_human(out)?;
+    }
+    Ok(())
+});
+
+report!(RegistryLoginView, self, out, {
+    let source = if self.pinned {
+        "configuration file"
+    } else {
+        "stored"
+    };
+    out.label(
+        self.host.as_str(),
+        format_args!("{} ({source})", self.username),
+    )?;
+    if self.overrides_stored {
+        out.label(
+            "Stored login",
+            "unused while the configuration file sets this host",
+        )?;
     }
     Ok(())
 });

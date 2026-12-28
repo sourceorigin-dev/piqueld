@@ -9,6 +9,8 @@ const MAX_REFERENCE_LEN: usize = 512;
 const MAX_NAME_LEN: usize = 255;
 /// The longest tag Docker accepts.
 const MAX_TAG_LEN: usize = 128;
+/// Docker Hub's registry host, which a reference naming none pulls from.
+pub(crate) const DOCKER_HUB: &str = "docker.io";
 
 /// An image reference split into `[registry/]path[:tag][@digest]`, the one
 /// place its grammar is read.
@@ -46,9 +48,9 @@ impl<'a> ImageParts<'a> {
             }
             _ => (name_and_tag, None),
         };
-        let registry = name.split_once('/').and_then(|(first, _)| {
-            (first.contains(['.', ':']) || first.eq_ignore_ascii_case("localhost")).then_some(first)
-        });
+        let registry = name
+            .split_once('/')
+            .and_then(|(first, _)| Self::names_registry(first).then_some(first));
         Self {
             value,
             name,
@@ -56,6 +58,13 @@ impl<'a> ImageParts<'a> {
             tag,
             digest,
         }
+    }
+
+    /// Whether `first`, a reference's first path component, names a
+    /// registry rather than a Docker Hub namespace: it contains `.` or `:`,
+    /// or is `localhost`.
+    pub(crate) fn names_registry(first: &str) -> bool {
+        first.contains(['.', ':']) || first.eq_ignore_ascii_case("localhost")
     }
 
     /// Splits `value` when it follows Docker's image reference grammar, with
@@ -111,20 +120,33 @@ impl<'a> ImageParts<'a> {
     /// "Registry.io:5000/team/app:v1"  -> "registry.io:5000/team/app"
     /// ```
     pub(crate) fn repository(&self) -> String {
-        let path = match self.registry {
-            Some(registry)
-                if registry.eq_ignore_ascii_case("docker.io")
-                    || registry.eq_ignore_ascii_case("index.docker.io") =>
-            {
-                self.path()
-            }
-            Some(registry) => return format!("{}/{}", registry.to_ascii_lowercase(), self.path()),
-            None => self.name,
-        };
+        let host = self.registry_host();
+        if host != DOCKER_HUB {
+            return format!("{host}/{}", self.path());
+        }
+        let path = self.path();
         if path.contains('/') {
             format!("docker.io/{path}")
         } else {
             format!("docker.io/library/{path}")
+        }
+    }
+
+    /// The host, lowercase, with its port, of the registry the reference
+    /// pulls from: Docker Hub, `docker.io`, when it names none.
+    ///
+    /// ```text
+    /// "nginx:1.27"                   -> "docker.io"
+    /// "index.docker.io/nginx"        -> "docker.io"
+    /// "GHCR.io/org/app:v1"           -> "ghcr.io"
+    /// "registry.example.com:5000/app" -> "registry.example.com:5000"
+    /// ```
+    pub(crate) fn registry_host(&self) -> String {
+        match self.registry {
+            Some(registry) if !registry.eq_ignore_ascii_case("index.docker.io") => {
+                registry.to_ascii_lowercase()
+            }
+            _ => DOCKER_HUB.to_owned(),
         }
     }
 
@@ -157,7 +179,7 @@ fn valid_tag(tag: &str) -> bool {
 
 /// Whether a registry authority is `localhost` or DNS-like labels, with an
 /// optional nonzero port of decimal digits only.
-fn valid_registry_authority(value: &str) -> bool {
+pub(crate) fn valid_registry_authority(value: &str) -> bool {
     let (host, port) = value
         .rsplit_once(':')
         .map_or((value, None), |(host, port)| (host, Some(port)));

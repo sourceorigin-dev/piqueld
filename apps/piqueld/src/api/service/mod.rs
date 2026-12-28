@@ -19,6 +19,7 @@ mod previews;
 mod promotions;
 mod public_dns;
 mod queries;
+mod registries;
 mod restores;
 mod setup;
 mod setup_plan;
@@ -146,6 +147,14 @@ pub enum ApplicationError {
     /// The task changing public routing stopped unexpectedly.
     #[error("the tunnel change stopped before it finished")]
     TunnelChange(#[source] tokio::task::JoinError),
+    /// The registry refused the login, or it or the Engine couldn't be
+    /// reached to check it.
+    #[error("the registry login could not be checked")]
+    RegistryLoginCheck(#[source] BoundaryError),
+    /// The task changing a registry login panicked, or the daemon stopped it
+    /// while shutting down.
+    #[error("the registry login change stopped before it finished")]
+    RegistryLoginChange(#[source] tokio::task::JoinError),
     /// The DNS provider refused the credentials, or couldn't be reached to
     /// check them.
     #[error("the DNS provider's credentials could not be checked")]
@@ -315,6 +324,12 @@ pub struct ApplicationService {
     /// The build machine's integration, pinned by `[build] builder` and
     /// `repository` while the configuration file sets them.
     builds: integration::Integration<piqueld_core::build_machine::RemoteBuild>,
+    /// The registry logins application image pulls send, shared with the
+    /// Docker boundary, which sends them.
+    registry_logins: piqueld_docker::RegistryLogins,
+    /// Orders changes to stored registry logins at the Docker boundary. The
+    /// configuration file pins each `[[registries]]` host on its own.
+    registries: integration::Integration,
     /// Effective host settings; `None` unless attached at startup.
     configuration: Option<Arc<Configuration>>,
     /// Database holding the control plane's state.
@@ -446,6 +461,8 @@ impl ApplicationService {
             images: None,
             build_machine: piqueld_docker::BuildMachine::default(),
             builds: integration::Integration::new("the build machine's builder and repository"),
+            registry_logins: piqueld_docker::RegistryLogins::default(),
+            registries: integration::Integration::new("registry logins"),
             telemetry: crate::telemetry::Telemetry::default(),
             audit_backlog: Arc::new(tokio::sync::Semaphore::new(AUDIT_BACKLOG)),
             anonymous_backlog: Arc::new(tokio::sync::Semaphore::new(AUDIT_BACKLOG / 2)),
@@ -635,6 +652,14 @@ impl ApplicationService {
         self
     }
 
+    /// Reports, and changes, `logins`, the registry logins the Docker
+    /// boundary's application image pulls send.
+    #[must_use]
+    pub fn with_registry_logins(mut self, logins: piqueld_docker::RegistryLogins) -> Self {
+        self.registry_logins = logins;
+        self
+    }
+
     /// Shares managed ingress state with transport-independent daemon operations.
     #[must_use]
     pub fn with_ingress(mut self, ingress: Arc<crate::ingress::Ingress>) -> Self {
@@ -702,6 +727,7 @@ impl ApplicationService {
             Self::restore_tunnel(ingress, &self.store, self.tunnel_config()).await?;
         }
         self.restore_dns_providers().await;
+        self.apply_registry_logins().await;
         self.apply_tailnet_services().await;
         Ok(recovery)
     }

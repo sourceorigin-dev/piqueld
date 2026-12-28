@@ -118,11 +118,12 @@ fn SettingsTabs(tabs: &'static [Tab]) -> impl IntoView {
             }
             .into_any(),
             Tab::Connections => view! {
-                {lead("Manage Git access, DNS providers, Cloudflare, Tailscale, the build machine and telemetry export.")}
+                {lead("Manage Git access, container registries, DNS providers, Cloudflare, Tailscale, the build machine and telemetry export.")}
                 {shown(tab, |settings| view! {
                     <div class="stack connections">
                         <GithubCard />
                         <super::ssh_hosts::SshHosts />
+                        <super::registries::RegistryLogins />
                         <super::dns::DnsProviders />
                         <super::tunnel::Tunnel />
                         <super::tailnet::Tailscale />

@@ -518,6 +518,13 @@ pub(crate) enum Command {
         #[command(subcommand)]
         command: crate::ssh_hosts::SshRepositoriesCommand,
     },
+    /// List, set and delete the logins application image pulls send to
+    /// private container registries.
+    Registry {
+        /// The registry login operation to run.
+        #[command(subcommand)]
+        command: crate::registry::RegistryCommand,
+    },
     /// Connect, check and disconnect the build machine images build on.
     Builder {
         /// The builder operation to run.
