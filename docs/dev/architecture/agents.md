@@ -64,8 +64,9 @@ For HTTPS, check that discovery advertises
 `authorization_response_iss_parameter_supported` and both approval and
 denial return the same `iss` as discovery's `issuer`
 ([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207.html)). The validated
-resource determines the issuer even when consent happens on another
-origin. Plain HTTP development instances omit `iss`.
+resource determines the issuer. A public HTTPS MCP endpoint still
+returns `iss` when the dashboard uses HTTP. Only a plain HTTP MCP
+endpoint omits `iss`.
 
 ### Authorization
 
