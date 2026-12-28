@@ -15,24 +15,14 @@ start with [installation](../user/getting-started/install.md) instead.
 
 ## Set up the toolchain
 
-Use the Rust toolchain pinned in `rust-toolchain.toml`, with its
-`wasm32-unknown-unknown` and `x86_64-unknown-linux-musl` targets: daemon
-builds with `embedded-ui` embed a dashboard built for the first, and every
-daemon build embeds a
-[health probe](architecture/docker-reconciliation.md#http-health-probe) built for the
-second. Generating the checked-in files, and checking they are fresh, also
-needs Node.js and pnpm with the
-[TypeScript workspace's](typescript.md) packages installed
-(`just setup-typescript`).
-Nix is optional; `nix develop`
-provides a reproducible development shell and the flake contains deployable
-packages. macOS supports the CLI on Apple Silicon: use
-`just validate-cli` for CLI development and `nix build .#cli` for the Apple
-Silicon Nix package.
-See [macOS support](../user/reference/cli.md#macos-support) for development and
-connecting to a Linux daemon. `just lint` also runs the standard's Dylint
-lints, which need `cargo-dylint` and `dylint-link` and their nightly; see
-[recipe notes](validation.md#recipe-notes).
+Run `nix develop` at the repository root for the pinned tools, or use
+the Rust toolchain and targets in `rust-toolchain.toml`. A daemon build
+embeds the static health probe. Building the dashboard also needs
+`wasm32-unknown-unknown`. Generation needs Node.js and pnpm.
+
+For [CLI development on macOS](../user/reference/cli.md#macos-support),
+run `just validate-cli`. To work on the daemon and dashboard, follow
+the [worktree quickstart](quickstart.md).
 
 ## Check a change
 

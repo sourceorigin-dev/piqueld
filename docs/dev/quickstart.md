@@ -34,6 +34,10 @@ The command prints a one-time link: open it in the browser.
 
 ## Deploy an application
 
+If `just ctl app show basic-website` finds an existing application, use
+a copy of the example with a new name. Substitute the copy's path and
+the new name throughout, including cleanup.
+
 1. Preview what the manifest would change:
 
    ```console
@@ -88,7 +92,7 @@ previews and promotion.
 
 ## Clean up
 
-Deleting the example removes its services and history. If you skipped
+Delete only the example you created. This removes its services and history. If you skipped
 staging, omit `--environments production,staging`.
 
 ```console
