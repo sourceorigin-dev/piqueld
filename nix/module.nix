@@ -32,63 +32,26 @@ let
   # daemon resolves the credential name there. These are the set ones among
   # single settings, by credential name and setting path.
   settingCredentials = lib.filter (credential: credential.file != null) (
-    map (credential: credential // { file = lib.attrByPath credential.setting null cfg.settings; }) [
+    lib.mapAttrsToList
+      (
+        name: path:
+        let
+          setting = lib.splitString "." path;
+        in
+        {
+          inherit name setting;
+          file = lib.attrByPath setting null cfg.settings;
+        }
+      )
       {
-        name = "ts-auth-key";
-        setting = [
-          "tailscale"
-          "auth_key_file"
-        ];
+        ts-auth-key = "tailscale.auth_key_file";
+        ts-apps-auth-key = "ingress.private.auth_key_file";
+        ts-services-oauth-secret = "ingress.private.services.oauth_client_secret_file";
+        cloudflared-tunnel = "ingress.tunnel.credentials_file";
+        github-app-key = "github.app.private_key_file";
+        github-webhook-secret = "github.app.webhook_secret_file";
+        otlp-headers = "telemetry.headers_file";
       }
-      {
-        name = "ts-apps-auth-key";
-        setting = [
-          "ingress"
-          "private"
-          "auth_key_file"
-        ];
-      }
-      {
-        name = "ts-services-oauth-secret";
-        setting = [
-          "ingress"
-          "private"
-          "services"
-          "oauth_client_secret_file"
-        ];
-      }
-      {
-        name = "cloudflared-tunnel";
-        setting = [
-          "ingress"
-          "tunnel"
-          "credentials_file"
-        ];
-      }
-      {
-        name = "github-app-key";
-        setting = [
-          "github"
-          "app"
-          "private_key_file"
-        ];
-      }
-      {
-        name = "github-webhook-secret";
-        setting = [
-          "github"
-          "app"
-          "webhook_secret_file"
-        ];
-      }
-      {
-        name = "otlp-headers";
-        setting = [
-          "telemetry"
-          "headers_file"
-        ];
-      }
-    ]
   );
   providers = cfg.settings.dns.providers;
   # Credential files of a DNS provider, by setting name.
