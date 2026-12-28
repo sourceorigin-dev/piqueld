@@ -149,9 +149,10 @@ confirms it.
 
 Open **watch-demo** and its test environment. Select the failed deployment
 on **Deployments** and compare the attempt and service in the report with
-the [timeline](../operations/history.md#see-what-happened). Open the
-[build output](../applications/git-builds.md#troubleshooting) to check the
-failing instruction. A healthy service can still be running the last
+the [timeline](../operations/history.md#see-what-happened). For the
+[full build output](../operations/history.md#read-logs-and-build-output),
+open the build on **Builds** or under **Releases** → **Builds** on the
+application. Check which instruction failed. A healthy service can still be running the last
 successful build.
 
 ## Confirm recovery and stop
