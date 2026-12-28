@@ -457,6 +457,8 @@ pub(crate) enum Command {
     /// Show the daemon process's resource usage, storage, retained history,
     /// and queues, measured at most every 5 seconds (requires system:read).
     Resources,
+    /// List host TCP listeners, reserved ports and readable environments' grants (requires system:read).
+    Ports,
     /// Show and change the daemon's settings.
     ///
     /// Daemon settings, such as how long history is kept or how many

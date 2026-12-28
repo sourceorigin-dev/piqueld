@@ -80,6 +80,7 @@ Commands:
 - [`piquelctl status`](#piquelctl-status): Show whether the daemon responds, its version, and the health of its subsystems.
 - [`piquelctl overview`](#piquelctl-overview): Show visible applications, active changes and unresolved problems (requires apps:read).
 - [`piquelctl resources`](#piquelctl-resources): Show the daemon process's resource usage, storage, retained history, and queues, measured at most every 5 seconds (requires system:read).
+- [`piquelctl ports`](#piquelctl-ports): List host TCP listeners, reserved ports and readable environments' grants (requires system:read).
 - [`piquelctl settings`](#piquelctl-settings): Show and change the daemon's settings.
 - [`piquelctl doctor`](#piquelctl-doctor): Check this CLI's connection and the installation's health.
 - [`piquelctl dns`](#piquelctl-dns): Check the daemon's DNS providers, and store their accounts.
@@ -1213,6 +1214,14 @@ Show the daemon process's resource usage, storage, retained history, and queues,
 piquelctl resources [OPTIONS]
 ```
 
+## `piquelctl ports`
+
+List host TCP listeners, reserved ports and readable environments' grants (requires system:read).
+
+```text
+piquelctl ports [OPTIONS]
+```
+
 ## `piquelctl settings`
 
 Show and change the daemon's settings.
@@ -2244,6 +2253,7 @@ Commands:
 - [`piquelctl app service depends-on`](#piquelctl-app-service-depends-on): Set the services that must be healthy before this one rolls out.
 - [`piquelctl app service rollout`](#piquelctl-app-service-rollout): Set the order and monitor window of the service's rollouts.
 - [`piquelctl app service telemetry`](#piquelctl-app-service-telemetry): Choose whether the service receives the daemon's own telemetry.
+- [`piquelctl app service ports`](#piquelctl-app-service-ports): Set the host TCP ports the service publishes, replacing its others.
 - [`piquelctl app service security`](#piquelctl-app-service-security): Harden the service's containers and its jobs'.
 - [`piquelctl app service mount`](#piquelctl-app-service-mount): Mount a volume into a service, or remove a mount.
 - [`piquelctl app service secret`](#piquelctl-app-service-secret): Mount a secret into a service as a file, or remove a mount.
@@ -2688,7 +2698,7 @@ Options:
 - `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
 - `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
 - `-y, --yes`: Skip the confirmation prompt. You need it when not on a terminal.
-- `--order <ORDER>`: `stop-first` stops the old task before starting its replacement, and `start-first` starts the replacement first. By default, the order is `stop-first` when the service mounts a volume writable, else `start-first`.
+- `--order <ORDER>`: `stop-first` stops the old task before starting its replacement, and `start-first` starts the replacement first. By default, the order is `stop-first` when the service mounts a volume writable or receives telemetry, else `start-first`.
 - `--monitor-seconds <SECONDS>`: Seconds Docker watches each replacement task for failure, from 1 to 3600. By default, 30.
 
 ## `piquelctl app service telemetry`
@@ -2706,6 +2716,30 @@ Arguments:
 - `<APP>`: Application name or stable ID.
 - `<SERVICE>`: Service name.
 - `<on|off>`: `on` to receive telemetry where the environment is granted it, `off` to never receive it. Values: `on`, `off`.
+
+Options:
+
+- `--deploy`: Also deploy the saved configuration: to each environment the manifest declares that isn't promoted from another or, when it declares none, to the application's only environment.
+- `--no-wait`: Return once the change is saved, or its deployments accepted, without waiting for them to end.
+- `--expected-generation <GENERATION>`: Save only if the application's saved generation is still `GENERATION`. By default, it must still be the generation the command read, so a concurrent change fails the save instead of being overwritten.
+- `--force`: Save even if the application changed since the command read it. It still asks for confirmation.
+- `-y, --yes`: Skip the confirmation prompt. You need it when not on a terminal.
+
+## `piquelctl app service ports`
+
+Set the host TCP ports the service publishes, replacing its others.
+
+Each `PUBLISHED[:TARGET][+proxy]` forwards host port PUBLISHED to container port TARGET, PUBLISHED itself by default, such as `25` or `2525:25`. `HAProxy` forwards the byte stream. The service sees the gateway address. Append `+proxy` only if the service expects a PROXY v2 header with the client address. Without ports the service publishes none. Requires public ingress on the host and a grant with `env ports`. Previews never publish host ports.
+
+```text
+piquelctl app service ports [OPTIONS] <APP> <SERVICE> [PUBLISHED[:TARGET][+proxy]]...
+```
+
+Arguments:
+
+- `<APP>`: Application name or stable ID.
+- `<SERVICE>`: Service name.
+- `[PUBLISHED[:TARGET][+proxy]]...`: Ports to publish, each `PUBLISHED[:TARGET][+proxy]`. Either may reference variables, such as `${{ vars.smtp_port }}:25`.
 
 Options:
 
@@ -4435,6 +4469,7 @@ Commands:
 - [`piquelctl env branch`](#piquelctl-env-branch): Point an environment at another branch of the manifest repository, or pin or unpin its commit.
 - [`piquelctl env sync`](#piquelctl-env-sync): Choose whether pushes to an environment's branch deploy it.
 - [`piquelctl env telemetry`](#piquelctl-env-telemetry): Grant an environment the daemon's telemetry, or revoke it.
+- [`piquelctl env ports`](#piquelctl-env-ports): Grant an environment host TCP ports, replacing those it had.
 - [`piquelctl env show`](#piquelctl-env-show): Show one environment, the manifest it deploys, and its status.
 - [`piquelctl env visibility`](#piquelctl-env-visibility): Cap the visibility of an environment's routes in the saved manifest.
 - [`piquelctl env rollback`](#piquelctl-env-rollback): Choose what happens when an environment's rollout fails.
@@ -4598,6 +4633,22 @@ Arguments:
 - `<ENVIRONMENT>`: Environment name or stable ID.
 - `<on|off>`: `on` grants the environment every application's telemetry; `off` revokes it. Values: `on`, `off`.
 
+## `piquelctl env ports`
+
+Grant an environment host TCP ports, replacing those it had.
+
+With public ingress on the host, `HAProxy` publishes granted ports declared by deployed services on every host address. Without ports, every grant is revoked. Changing listeners briefly restarts the gateway and interrupts other routes. A port belongs to one environment at a time, and 80, 443, 2377 and 7946 are reserved. Needs the `ports:publish` permission. Previews are never granted ports.
+
+```text
+piquelctl env ports [OPTIONS] <APPLICATION> <ENVIRONMENT> [PORT]...
+```
+
+Arguments:
+
+- `<APPLICATION>`: Application name or stable ID.
+- `<ENVIRONMENT>`: Environment name or stable ID.
+- `[PORT]...`: Host TCP ports to grant, from 1 to 65535, such as `25 465 587 993`. Without any, every port is revoked.
+
 ## `piquelctl env show`
 
 Show one environment, the manifest it deploys, and its status.
@@ -4639,7 +4690,7 @@ Options:
 
 Choose what happens when an environment's rollout fails.
 
-A rollout fails when Docker pauses a service update because a new container failed within its monitor window, or when a service the rollout waits for doesn't become ready within the convergence timeout. With `automatic`, piqueld then restores the environment's last successful deployment, like `env restore`; with `manual`, the environment stays degraded until you deploy or restore. `default` is automatic for promoted environments and manual for the others. The setting is saved in the environment's `[spec.environments.<name>]` block. Data is never reverted.
+A rollout fails when a new container fails within its monitor window or a service isn't ready within the convergence timeout. `automatic` restores the last successful deployment. With `manual` you deploy or restore the environment yourself. `default` is automatic for promoted environments and manual for the others. The setting is saved in `[spec.environments.<name>]`. Data is never reverted.
 
 ```text
 piquelctl env rollback [OPTIONS] <APPLICATION> <ENVIRONMENT> <ROLLBACK>

@@ -131,7 +131,7 @@ impl TunnelCommand {
                 console
                     .confirm(
                         *yes,
-                        "Switch public traffic to ports 80 and 443 on this host?",
+                        "Open ports 80 and 443 and activate granted TCP ports on this host?",
                     )
                     .await?;
                 TunnelChange::Ports { id: id.clone() }
