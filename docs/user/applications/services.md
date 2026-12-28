@@ -8,8 +8,8 @@ database, and an nginx web server that starts once the database is ready.
 
 - You've [deployed your first application](../getting-started/first-app.md),
   so you know how to create an application and add services to it.
-- Run the commands on this page on the host, or on any machine where
-  `piquelctl` is [signed in](../getting-started/first-account.md#sign-piquelctl-in).
+- For CLI examples, use a machine where you've
+  [signed in to piquelctl](../getting-started/first-account.md#sign-piquelctl-in).
 - Creating `notes` needs the `apps:create`
   [permission](../accounts/permissions.md#grants). Editing it needs
   `apps:write` on it, and deploying it `apps:deploy`.

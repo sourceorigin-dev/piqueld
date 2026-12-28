@@ -11,8 +11,8 @@ agree: one exports the service, the other imports it.
   `auth`, whose service `api` the services of `notes` reach. Here, `api` runs
   `traefik/whoami`, a small web server that replies with a description of each
   request it receives.
-- Run the commands on this page on the host, or on any machine where
-  `piquelctl` is [signed in](../getting-started/first-account.md#sign-piquelctl-in).
+- For CLI examples, use a machine where you've
+  [signed in to piquelctl](../getting-started/first-account.md#sign-piquelctl-in).
 - Creating `auth` needs the `apps:create`
   [permission](../accounts/permissions.md#grants). Editing each side needs
   `apps:write` on its application, and deploying it `apps:deploy`. Importing

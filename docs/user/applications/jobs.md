@@ -10,8 +10,8 @@ new version only ever runs on a migrated database.
   page creates `reader`, an application that runs
   [Miniflux](https://miniflux.app), a feed reader whose `miniflux -migrate`
   migrates its PostgreSQL database.
-- Run the commands on this page on the host, or on any machine where
-  `piquelctl` is [signed in](../getting-started/first-account.md#sign-piquelctl-in).
+- For CLI examples, use a machine where you've
+  [signed in to piquelctl](../getting-started/first-account.md#sign-piquelctl-in).
 - Creating `reader` needs the `apps:create`
   [permission](../accounts/permissions.md#grants), and storing its secrets
   `secrets:write` on it. Editing it needs `apps:write`, deploying it

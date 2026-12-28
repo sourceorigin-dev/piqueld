@@ -9,8 +9,8 @@ console or an administration task, from the dashboard or with `piquelctl`.
   on the application. A command reaches everything its container can,
   including secret values, so grant it only to people you trust with those.
 - The service has a running replica.
-- Run the commands on this page on the host, or on any machine where
-  `piquelctl` is [signed in](../getting-started/first-account.md#sign-piquelctl-in).
+- For CLI examples, use a machine where you've
+  [signed in to piquelctl](../getting-started/first-account.md#sign-piquelctl-in).
   You don't need SSH access to the host.
 - The examples use `notes`, from [Configuring services](services.md).
 

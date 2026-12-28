@@ -10,8 +10,8 @@ replicas a service runs.
   [Configuring services](services.md). The examples use `notes`, with a
   PostgreSQL service `db` and an nginx service `web`, and its one environment,
   `production`.
-- Run the commands on this page on the host, or on any machine where
-  `piquelctl` is [signed in](../getting-started/first-account.md#sign-piquelctl-in).
+- For CLI examples, use a machine where you've
+  [signed in to piquelctl](../getting-started/first-account.md#sign-piquelctl-in).
 - Setting, regenerating and deleting secret values, and choosing who may mount
   them, needs the `secrets:write` [permission](../accounts/permissions.md#grants)
   on the application. Editing the manifest needs `apps:write`, deploying it
