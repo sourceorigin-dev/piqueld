@@ -25,7 +25,6 @@
 
 .content main {
     font-size: 1.7rem;
-    overflow-wrap: anywhere;
     padding-bottom: 3rem;
 }
 
@@ -49,6 +48,7 @@
 :focus-visible { outline: 3px solid var(--links); outline-offset: 3px; }
 
 .methods {
+    scroll-margin-top: calc(var(--menu-bar-height) + .5em);
     display: flex;
     flex-wrap: wrap;
     gap: .25em;
@@ -74,7 +74,6 @@
 
 @media screen {
     .method > h3:first-child { margin: 0; height: 0; overflow: hidden; }
-    .method > h3:first-child:focus-within { height: auto; }
 }
 
 @media print {
@@ -98,7 +97,7 @@
 }
 
 @media (max-width: 480px) {
-    .menu-title { font-size: 0; }
+    .menu-title:has(img) { font-size: 0; }
     .menu-title img { font-size: 18px; margin: 0; vertical-align: middle; }
     .content main { font-size: 1.6rem; }
     .methods button { padding-inline: .5em; }

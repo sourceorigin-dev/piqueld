@@ -74,8 +74,9 @@ what is specific to piqueld:
 
 Use consecutive third-level headings for ways to do the same task. Start
 with **In the dashboard**, then **With piquelctl** and, when applicable,
-**In the manifest**. For host configuration, use **In the configuration
-file** followed by **On NixOS**. Put shared checks under the next heading.
+**In the manifest** or **With the HTTP API**. For host configuration,
+use **In the configuration file** followed by **On NixOS**. Put shared
+checks under the next heading.
 
 The book turns these groups into tabs. Left and Right move between methods.
 Home and End select the first and last. Linking to a method's heading opens

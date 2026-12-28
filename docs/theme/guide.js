@@ -13,6 +13,7 @@
     const labels = new Map([
         ['In the dashboard', 'Dashboard'],
         ['With piquelctl', 'CLI'],
+        ['With the HTTP API', 'HTTP API'],
         ['From a manifest', 'Manifest'],
         ['From the manifest', 'Manifest'],
         ['In the manifest', 'Manifest'],
@@ -50,6 +51,7 @@
             while (panel.nextElementSibling !== stop) panel.append(panel.nextElementSibling);
 
             const tab = document.createElement('button');
+            tab.type = 'button';
             tab.textContent = labels.get(heading.textContent);
             tab.id = 'tab-' + heading.id;
             tab.setAttribute('role', 'tab');
@@ -66,8 +68,9 @@
                     End: count - 1,
                 }[event.key];
                 if (typeof index !== 'number') return;
-                event.preventDefault();
                 event.stopPropagation();
+                if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                event.preventDefault();
                 list.children[index].focus();
                 select(index);
             };
@@ -88,11 +91,11 @@
             const index = panels.findIndex(panel => panel.contains(target));
             if (index < 0) return;
             select(index);
-            target.scrollIntoView();
+            (target === headings[index] ? list : target).scrollIntoView();
         }
 
         select(0);
-        reveal();
+        window.addEventListener('load', () => requestAnimationFrame(reveal));
         window.addEventListener('hashchange', reveal);
     }
 })();
