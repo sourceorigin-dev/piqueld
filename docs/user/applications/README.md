@@ -18,7 +18,7 @@ and a database, then decide how changes reach production.
 
 ![The service's volume mounts, showing where data will live in the container](../../images/applications/volume-mounts.png)
 
-## Decide when a command should run
+## Run commands and connect services
 
 - For a one-time check, [open a terminal](commands.md) in a running service.
 - For a migration before each rollout, [add a job](jobs.md). Check
