@@ -25,7 +25,12 @@ export class Process {
   stdout = '';
   stderr = '';
   readonly exited: Promise<number | null>;
-  constructor(command: string, args: string[], env: NodeJS.ProcessEnv = process.env, cwd?: string) {
+  /** Inherit the worker environment without Git's repository, index or
+   * configuration. Fixtures supply their own Git settings. */
+  static get baseEnv(): NodeJS.ProcessEnv {
+    return Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+  }
+  constructor(command: string, args: string[], env: NodeJS.ProcessEnv, cwd?: string) {
     this.child = spawn(command, args, { env, cwd, stdio: 'pipe' });
     this.child.stdout.on('data', chunk => { this.stdout += chunk; });
     this.child.stderr.on('data', chunk => { this.stderr += chunk; });
@@ -63,7 +68,7 @@ export class Cli {
    * the start of the test's timeout. */
   private readonly started = Date.now();
   constructor(readonly daemon: Daemon, private readonly testInfo: TestInfo, env: NodeJS.ProcessEnv = {}) {
-    this.env = { ...process.env, ...env, PIQUELD_CREDENTIALS_FILE: join(daemon.directory, 'credentials.json') };
+    this.env = { ...Process.baseEnv, ...env, PIQUELD_CREDENTIALS_FILE: join(daemon.directory, 'credentials.json') };
     delete this.env.PIQUELD_TOKEN;
   }
   /** Starts `piquelctl` with `args`, in directory `cwd` when given. */
@@ -451,7 +456,7 @@ export const test = base.extend<Options & { daemon: Daemon; passkeys: Passkeys; 
   processEnv: [{}, { option: true }],
   daemon: async ({ fakeDocker, processEnv }, use, testInfo) => {
     const directory = await mkdtemp(join(tmpdir(), 'piqueld-playwright-'));
-    const env: NodeJS.ProcessEnv = { ...process.env, ...processEnv, PIQUELD_PLAYWRIGHT_DATA_DIR: directory };
+    const env: NodeJS.ProcessEnv = { ...Process.baseEnv, ...processEnv, PIQUELD_PLAYWRIGHT_DATA_DIR: directory };
     if (fakeDocker) env.PIQUELD_PLAYWRIGHT_FAKE_DOCKER = '1';
     const child = new Process(join(bin, 'examples/browser_fixture'), [], env);
     try {

@@ -59,9 +59,9 @@ links and search results still reach them.
 
 ## Screenshots
 
-Run both screenshot commands from a normal checkout shell outside
-Git hooks and rebases. The helper that creates the example repositories
-inherits Git environment variables.
+The screenshot fixture creates temporary Git repositories. Its Git
+commands, daemon and CLI ignore inherited `GIT_*` variables so a hook's
+working tree and index stay separate from the examples.
 
 1. Run `just setup-playwright` once.
 2. Extend the guide's spec in `tests/playwright/screenshots`. Use the
