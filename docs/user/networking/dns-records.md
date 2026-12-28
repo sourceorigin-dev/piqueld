@@ -8,8 +8,9 @@ pages describe.
 ## Choose what piqueld should manage
 
 - To point a hostname at a service, [connect Cloudflare](cloudflare.md#use-cloudflare-as-a-dns-provider)
-  or [OVH](ovh.md#set-it-up), then [set the public addresses](#set-the-public-addresses)
-  for public routes. Check [which records piqueld owns](#records-piqueld-owns)
+  or [OVH](ovh.md#set-it-up), then [enable record management](#set-it-up).
+  For public routes on ports 80 and 443, [set the public addresses](#set-the-public-addresses).
+  Check [which records piqueld owns](#records-piqueld-owns)
   before changing an existing zone.
 - To prove control of a domain for a certificate, follow
   [DNS-01](wildcards.md#dns-01-certificates). This is also how you get a
