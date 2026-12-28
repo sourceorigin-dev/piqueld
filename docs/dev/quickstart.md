@@ -81,7 +81,7 @@ just ctl event --app basic-website
 Add a second environment and deploy it:
 
 ```console
-just ctl env create basic-website staging
+just ctl env create basic-website staging --yes
 just ctl env deploy basic-website staging --yes
 ```
 
