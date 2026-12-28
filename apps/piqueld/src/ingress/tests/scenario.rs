@@ -9,7 +9,7 @@ pub(super) const LEGACY_CERTIFICATE: &str =
 
 pub(super) struct Scenario {
     pub(super) directory: tempfile::TempDir,
-    socket: PathBuf,
+    pub(super) socket: PathBuf,
     pub(super) store: Arc<Store>,
     pub(super) docker: Arc<BollardDocker>,
     pub(super) gateway: Arc<Ingress>,
