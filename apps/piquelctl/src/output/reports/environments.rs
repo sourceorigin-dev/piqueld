@@ -546,6 +546,25 @@ report!(PromotionReport<'_>, self, out, {
 });
 
 report!(piqueld_client::HostPorts, self, out, {
+    for entry in &self.private {
+        out.label(
+            "Private TCP",
+            format_args!(
+                "{} / {}  {}:{} → {}:{}{}",
+                entry.application,
+                entry.environment,
+                entry.hostname,
+                entry.port,
+                entry.service,
+                entry.target,
+                if entry.proxy_protocol {
+                    " (PROXY v2)"
+                } else {
+                    ""
+                }
+            ),
+        )?;
+    }
     for number in &self.reserved {
         out.label("Reserved", number)?;
     }

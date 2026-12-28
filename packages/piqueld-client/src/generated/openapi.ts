@@ -7375,6 +7375,8 @@ export interface components {
                 ipv4?: string[] | null;
                 /** @description Listening IPv6 sockets by local address and port, absent if unavailable. */
                 ipv6?: string[] | null;
+                /** @description Applied private TCP routes for readable environments, including previews. */
+                private?: components["schemas"]["PrivatePort"][];
                 /** @description Host ports reserved for the gateway and Swarm. */
                 reserved: number[];
             };
@@ -9866,6 +9868,8 @@ export interface components {
             ipv4?: string[] | null;
             /** @description Listening IPv6 sockets by local address and port, absent if unavailable. */
             ipv6?: string[] | null;
+            /** @description Applied private TCP routes for readable environments, including previews. */
+            private?: components["schemas"]["PrivatePort"][];
             /** @description Host ports reserved for the gateway and Swarm. */
             reserved: number[];
         };
@@ -11113,6 +11117,29 @@ export interface components {
              *     without waiting for a person.
              */
             state: string;
+        };
+        /** @description One TCP listener in the applied routing table. Reachability depends on tailnet policy. */
+        PrivatePort: {
+            /** @description Application name. */
+            application: string;
+            /** @description Environment name or preview slug. */
+            environment: string;
+            /** @description Private address clients connect to. */
+            hostname: components["schemas"]["RouteHostname"];
+            /**
+             * Format: int32
+             * @description Port clients connect to.
+             */
+            port: number;
+            /** @description Whether the backend receives a PROXY v2 header. */
+            proxy_protocol: boolean;
+            /** @description Destination service. */
+            service: components["schemas"]["ServiceName"];
+            /**
+             * Format: int32
+             * @description Port on the destination service.
+             */
+            target: number;
         };
         /** @description Evidence for one unresolved finding in the snapshot. */
         Problem: {

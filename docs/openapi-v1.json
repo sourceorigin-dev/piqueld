@@ -7153,6 +7153,13 @@
                 "nullable": true,
                 "type": "array"
               },
+              "private": {
+                "description": "Applied private TCP routes for readable environments, including previews.",
+                "items": {
+                  "$ref": "#/components/schemas/PrivatePort"
+                },
+                "type": "array"
+              },
               "reserved": {
                 "description": "Host ports reserved for the gateway and Swarm.",
                 "items": {
@@ -12917,6 +12924,13 @@
             "nullable": true,
             "type": "array"
           },
+          "private": {
+            "description": "Applied private TCP routes for readable environments, including previews.",
+            "items": {
+              "$ref": "#/components/schemas/PrivatePort"
+            },
+            "type": "array"
+          },
           "reserved": {
             "description": "Host ports reserved for the gateway and Swarm.",
             "items": {
@@ -15523,6 +15537,53 @@
           "state",
           "addresses",
           "message"
+        ],
+        "type": "object"
+      },
+      "PrivatePort": {
+        "description": "One TCP listener in the applied routing table. Reachability depends on tailnet policy.",
+        "properties": {
+          "application": {
+            "description": "Application name.",
+            "type": "string"
+          },
+          "environment": {
+            "description": "Environment name or preview slug.",
+            "type": "string"
+          },
+          "hostname": {
+            "$ref": "#/components/schemas/RouteHostname",
+            "description": "Private address clients connect to."
+          },
+          "port": {
+            "description": "Port clients connect to.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "proxy_protocol": {
+            "description": "Whether the backend receives a PROXY v2 header.",
+            "type": "boolean"
+          },
+          "service": {
+            "$ref": "#/components/schemas/ServiceName",
+            "description": "Destination service."
+          },
+          "target": {
+            "description": "Port on the destination service.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "application",
+          "environment",
+          "hostname",
+          "port",
+          "service",
+          "target",
+          "proxy_protocol"
         ],
         "type": "object"
       },
