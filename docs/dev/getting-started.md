@@ -9,9 +9,9 @@ start with [installation](../user/getting-started/install.md) instead.
 | Try a deployment locally | [Worktree quickstart](quickstart.md) | `just ctl status` |
 | Change a command | [CLI contracts](contract-coverage.md) | `just test --package piquelctl` |
 | Change the dashboard | [Browser development](architecture/dashboard.md#development) | `just ui-check` |
-| Change a wire type | [Surfaces](surfaces.md) and [TypeScript packages](typescript.md) | `just generate`, then `just openapi-check` |
+| Change a wire type | [Surfaces](surfaces.md) and [TypeScript packages](typescript.md) | `just generate`, then `just openapi-check` and `just ts-check` |
 | Change stored state | [Add a migration](architecture/persistence.md#adding-a-migration) | `just test --package piqueld-store` |
-| Add an MCP tool | [Tool recipe](architecture/agents.md#add-a-tool) | [Contract coverage](contract-coverage.md) |
+| Add an MCP tool | [Tool recipe](architecture/agents.md#add-a-tool) | `just test --package piqueld every_tool_resolves` |
 
 ## Set up the toolchain
 
@@ -55,7 +55,8 @@ run separately with `just docker-test` in an isolated engine.
    shows which crate owns each part.
 3. Run `just generate` from the root and review the diff, including the
    schemas and command help.
-4. Run `just openapi-check` to check the generated files. For Rust
+4. Run `just openapi-check` to verify that the generated files are up to
+   date, then `just ts-check` to check the TypeScript consumers. For Rust
    transport and type mappings, see the
    [client generator](https://github.com/sourceorigin-dev/piqueld/blob/main/tools/client-codegen/README.md).
 
