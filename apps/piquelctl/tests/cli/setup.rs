@@ -187,3 +187,43 @@ fn setup_stops_at_approvals_and_blocked_steps() {
     );
     let _ = server.finish();
 }
+
+/// `setup --open` leads the browser to the one-time link through a private
+/// page, without the opener getting the link, and deletes the page once the
+/// browser loaded it.
+#[test]
+fn setup_opens_the_link_without_passing_it_to_the_opener() {
+    let link = "http://localhost:7845/dashboard/auth#invite=secret";
+    let server = start_server(true, 1, move |request| {
+        assert_eq!(request.path, "/api/v1/auth/setup-link");
+        Reply::bare(&json!({ "url": link, "access": { "kind": "origin" } }))
+    });
+    let opener = Opener::new(0);
+    let child = opener.spawn(server.command().args(["setup", "--open"]));
+    assert_eq!(opener.opened(), link);
+    let output = child.finish();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, format!("{link}\n").as_bytes());
+    assert_eq!(opener.pages(), Vec::<PathBuf>::new());
+    let _ = server.finish();
+}
+
+/// `setup --open` stops waiting for the browser when the opener fails, with
+/// a warning, as the link it printed still works.
+#[test]
+fn setup_warns_when_the_opener_fails() {
+    let link = "http://localhost:7845/dashboard/auth#invite=secret";
+    let server = start_server(true, 1, move |_| {
+        Reply::bare(&json!({ "url": link, "access": { "kind": "origin" } }))
+    });
+    let opener = Opener::new(3);
+    let child = opener.spawn(server.command().args(["setup", "--open"]));
+    let _ = opener.arguments();
+    let output = child.finish();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, format!("{link}\n").as_bytes());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("failed (exit status: 3)"), "{stderr}");
+    assert_eq!(opener.pages(), Vec::<PathBuf>::new());
+    let _ = server.finish();
+}

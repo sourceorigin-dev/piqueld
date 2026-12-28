@@ -321,12 +321,7 @@ impl Loopback {
             state,
             returned: parking_lot::Mutex::new(Some(sender)),
         });
-        let random_half = || {
-            uuid::Uuid::new_v7(uuid::Timestamp::now(uuid::NoContext))
-                .as_u64_pair()
-                .1
-        };
-        let launch_path = format!("/{:016x}{:016x}", random_half(), random_half());
+        let launch_path = crate::support::secret_path();
         let router = Router::new()
             .route(
                 &launch_path,
@@ -355,20 +350,18 @@ impl Loopback {
             format!("Continue in a browser on this machine: {url}"),
             "GitHub shows the app it is about to create; select Create GitHub App there.".into(),
         ])?;
-        if open {
-            crate::support::open_in_browser(&url)?;
-        }
         let stop = Arc::new(Notify::new());
         let stopped = Arc::clone(&stop);
         let server = axum::serve(self.listener, router)
             .with_graceful_shutdown(async move { stopped.notified().await });
         let returned = crate::support::interactive(async {
             tokio::select! {
-                code = receiver => code.ok(),
-                _ = server => None,
+                code = receiver => Ok(code.ok()),
+                _ = server => Ok(None),
+                Err(error) = crate::support::open_in_browser(console, &url), if open => Err(error),
             }
         })
-        .await;
+        .await?;
         stop.notify_one();
         returned.ok_or_else(|| {
             CliError::new(

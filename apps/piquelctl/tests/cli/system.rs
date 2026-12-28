@@ -542,3 +542,74 @@ fn github_connect_hands_off_to_the_dashboard_and_waits_for_the_app() {
     );
     let _ = server.finish();
 }
+
+/// `github connect` serves the form only at the address it prints, which it
+/// opens through a private page unless `--no-open`, and connects the app with
+/// the code of the return carrying the flow's state.
+#[test]
+fn github_connect_takes_the_code_of_its_own_flow_from_the_browser() {
+    for open in [true, false] {
+        let app = json!({
+            "id": 7, "slug": "piqueld-test", "name": "piqueld-test", "owner": "example",
+            "organization": false, "webhook": false, "connected_at_ms": 1,
+        });
+        let server = start_server(false, 2, move |request| {
+            let body: Value = serde_json::from_slice(&request.body).expect("a JSON body");
+            match request.path.as_str() {
+                "/api/v1/github/app/form" => {
+                    assert!(body["loopback_port"].is_u64(), "{body}");
+                    Reply::json(json!({
+                        "url": "https://github.com/settings/apps/new?a=1&state=flow",
+                        "manifest": "{\"name\":\"<piqueld>\"}",
+                    }))
+                }
+                "/api/v1/github/app" => {
+                    assert_eq!(body, json!({ "code": "right", "state": "flow" }));
+                    Reply::json(app.clone())
+                }
+                path => panic!("unexpected request to {path}"),
+            }
+        });
+        let opener = Opener::new(0);
+        let mut command = server.command();
+        command.args(["github", "connect"]);
+        if !open {
+            command.arg("--no-open");
+            opener.uninstall();
+        }
+        let mut child = opener.spawn(&mut command);
+        let prompt = child.first_line();
+        let url = prompt
+            .trim_end()
+            .strip_prefix("Continue in a browser on this machine: ")
+            .expect("the address is printed");
+        if open {
+            assert_eq!(opener.opened(), url);
+        }
+        let (origin, _) = url.rsplit_once('/').expect("a loopback URL");
+        assert!(browse(&format!("{origin}/")).starts_with("HTTP/1.1 404"));
+        let form = browse(url);
+        for field in [
+            r#"action="https://github.com/settings/apps/new?a=1&amp;state=flow""#,
+            r#"value="{&quot;name&quot;:&quot;&lt;piqueld&gt;&quot;}""#,
+        ] {
+            assert!(form.contains(field), "{form}");
+        }
+        for (query, status) in [
+            ("code=wrong&state=other", "HTTP/1.1 400"),
+            ("code=right&state=flow", "HTTP/1.1 200"),
+        ] {
+            let response = browse(&format!("{origin}/callback?{query}"));
+            assert!(response.starts_with(status), "{response}");
+        }
+        let output = child.finish();
+        assert!(output.status.success(), "{output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stdout)
+                .starts_with("Connected GitHub App piqueld-test of example."),
+            "{output:?}"
+        );
+        assert_eq!(opener.pages(), Vec::<PathBuf>::new());
+        let _ = server.finish();
+    }
+}

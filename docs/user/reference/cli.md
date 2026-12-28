@@ -574,8 +574,8 @@ status and Settings pages do:
 Global `--timeout DURATION` defaults to `30s`. Durations are positive integer
 milliseconds (`ms`), seconds (`s`), minutes (`m`), hours (`h`), or days (`d`); a
 bare integer is interpreted as seconds. The timeout bounds the complete command, except
-`login`, which waits for browser approval, and an `app exec` or `preview exec` session; interactive
-confirmation prompts and waits for an operation do not consume it. Global
+`login`, which waits for browser approval, `setup --open` and `github connect`, which wait for a
+browser, and an `app exec` or `preview exec` session; interactive confirmation prompts and waits for an operation do not consume it. Global
 `--wait-timeout DURATION`, `15m` by default or `PIQUELD_WAIT_TIMEOUT`, bounds each wait instead. Read requests can use the full remaining
 command budget. Idempotent mutations retry one transport failure if time remains;
 a request that exhausts the command budget cannot be retried.
@@ -1234,7 +1234,9 @@ conflict (3): it waits for one deployment, so another one running is not success
 
 Use `piquelctl setup` on the daemon host to print the link that sets up the
 installation and creates the first account (`--open` also opens it in the default
-browser); only the Unix socket serves it. A link to `localhost` comes with the
+browser, and waits up to a minute for the browser to open it, with a warning if
+it doesn't);
+only the Unix socket serves it. A link to `localhost` comes with the
 `ssh -L` command that forwards its port. While `server.listen_mode` is `off` and
 nothing else serves the dashboard, it prints no link and says what to configure
 (exit 3). `--localhost` moves a dashboard whose chosen address never came up back

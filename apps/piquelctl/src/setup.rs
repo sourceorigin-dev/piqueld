@@ -4,7 +4,7 @@ use crate::{
     cli::Cli,
     error::{CliError, ErrorKind, Result},
     output::{Console, HumanWriter, reports::report},
-    support::{MAX_POLL_INTERVAL, Waiting},
+    support::{MAX_POLL_INTERVAL, Waiting, interactive, open_in_browser},
 };
 use clap::{Args, Subcommand};
 use piqueld_client::{
@@ -58,7 +58,8 @@ pub(crate) struct SetupArgs {
     /// The address to reach.
     #[command(flatten)]
     goal: GoalArgs,
-    /// Also open the setup link in your default browser.
+    /// Also open the setup link in your default browser, waiting up to a
+    /// minute for the browser to open it.
     #[arg(long)]
     open: bool,
     /// Take the steps piqueld can take, then stop instead of waiting for a
@@ -283,7 +284,7 @@ impl Cli {
             Some(SetupCommand::Resume(resume)) => self.resume(client, console, resume).await,
             None if args.goal.goal().is_some() => self.resume(client, console, args).await,
             None => match client.auth_setup_link().await {
-                Ok(link) => Self::print_link(console, link, args.open),
+                Ok(link) => Self::print_link(console, link, args.open).await,
                 Err(error) => Err(error.into()),
             },
         };
@@ -344,7 +345,7 @@ impl Cli {
             }
             plan = Self::changed(client, goal.as_ref(), &plan).await?;
         }
-        Self::print_link(console, client.auth_setup_link().await?, args.open)
+        Self::print_link(console, client.auth_setup_link().await?, args.open).await
     }
 
     /// Shows `step`, the next one, and the page where a person approves it
@@ -410,11 +411,11 @@ impl Cli {
 
     /// Prints the setup `link`, warning when its address is pending, with
     /// the `ssh` command forwarding a localhost port, and opens it in a
-    /// browser when `open` is set.
+    /// browser when `open` is set, waiting until the browser asked for it.
     ///
     /// # Errors
     /// A conflict naming what to configure when nothing serves the link.
-    fn print_link(console: &mut Console, link: SetupLink, open: bool) -> Result<()> {
+    async fn print_link(console: &mut Console, link: SetupLink, open: bool) -> Result<()> {
         match link.access {
             SetupLinkAccess::ListenerOff => {
                 return Err(CliError::new(ErrorKind::Conflict, LISTENER_OFF));
@@ -440,7 +441,7 @@ impl Cli {
             ))?;
         }
         if open {
-            crate::support::open_in_browser(&setup.url)?;
+            interactive(open_in_browser(console, &setup.url)).await?;
         }
         Ok(())
     }

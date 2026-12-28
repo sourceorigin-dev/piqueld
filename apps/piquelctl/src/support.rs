@@ -4,6 +4,7 @@ use crate::{
     error::{CliError, ErrorKind, Result},
     output::Console,
 };
+use axum::response::Redirect;
 use parking_lot::Mutex;
 use piqueld_client::ClientError;
 use piqueld_core::{manifest::ValidatedTemplate, wait};
@@ -12,10 +13,13 @@ use serde_json::json;
 use std::{
     fmt,
     future::Future,
-    io::{self, BufRead, IsTerminal, Read},
+    io::{self, BufRead, IsTerminal, Read, Write},
     num::NonZeroU64,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, AtomicU64, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
     time::Duration,
 };
 use tokio::sync::Notify;
@@ -147,30 +151,118 @@ impl Drop for Waiting {
     }
 }
 
-/// Opens `url` in the default browser, with `open` on macOS and `xdg-open`
-/// elsewhere, without waiting for it.
+/// How long a browser gets to ask for what [`open_in_browser`] opens,
+/// including starting on a busy machine.
+const BROWSER_START: Duration = Duration::from_secs(60);
+/// How long the answer to the browser gets to reach it, whatever other
+/// connections do.
+const BROWSER_ANSWER: Duration = Duration::from_secs(1);
+
+/// Opens `url`, which the caller printed, in the default browser, and returns
+/// once the browser asked for it. Warns to open it by hand when the page
+/// can't be prepared, the opener fails, or after [`BROWSER_START`].
+///
+/// Other local users can read a process's arguments, and `url` may hold a
+/// one-time secret, so the opener only gets the path of a private file, which
+/// leads to `url` through a random address served here. The file is deleted
+/// on return, and visible in the home directory: Snap browsers can read
+/// neither hidden files nor the system's temporary directory.
 ///
 /// # Errors
 /// The opener can't be started.
-pub(crate) fn open_in_browser(url: &str) -> Result<()> {
+pub(crate) async fn open_in_browser(console: &mut Console, url: &str) -> Result<()> {
     let opener = if cfg!(target_os = "macos") {
         "open"
     } else {
         "xdg-open"
     };
-    std::process::Command::new(opener)
-        .arg(url)
+    let failed = |error: io::Error| {
+        CliError::new(
+            ErrorKind::General,
+            format!("could not open a browser with {opener}: {error}"),
+        )
+    };
+    let mut by_hand = |problem: fmt::Arguments<'_>| {
+        console.warning(format_args!(
+            "could not open the address in a browser: {problem}. Open it yourself."
+        ))
+    };
+    let path = secret_path();
+    let prepared = async {
+        let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).await?;
+        let mut page = tempfile::Builder::new()
+            .prefix("piquelctl-")
+            .suffix(".html")
+            .tempfile_in(std::env::home_dir().unwrap_or_else(std::env::temp_dir))?;
+        write!(
+            page,
+            "<!doctype html><meta charset=\"utf-8\"><title>piqueld</title>\
+            <meta http-equiv=\"refresh\" content=\"0;url=http://{}{path}\">",
+            listener.local_addr()?
+        )?;
+        io::Result::Ok((listener, page))
+    };
+    let (listener, page) = match prepared.await {
+        Ok(prepared) => prepared,
+        Err(error) => return by_hand(format_args!("{error}")),
+    };
+    let asked = Arc::new(Notify::new());
+    let router = axum::Router::new().route(
+        &path,
+        axum::routing::get({
+            let (asked, target) = (Arc::clone(&asked), Redirect::to(url));
+            async move || {
+                asked.notify_one();
+                target
+            }
+        }),
+    );
+    let mut opening = tokio::process::Command::new(opener)
+        .arg(page.path())
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
-        .map(drop)
-        .map_err(|error| {
-            CliError::new(
-                ErrorKind::General,
-                format!("could not open a browser with {opener}: {error}"),
-            )
-        })
+        .map_err(failed)?;
+    let stop = Arc::new(Notify::new());
+    let stopped = Arc::clone(&stop);
+    let server = axum::serve(listener, router)
+        .with_graceful_shutdown(async move { stopped.notified().await })
+        .into_future();
+    tokio::pin!(server);
+    let failure = async {
+        let status = opening.wait().await;
+        status
+            .map(|status| (!status.success()).then_some(status))
+            .transpose()
+    };
+    let problem = tokio::select! {
+        biased;
+        () = asked.notified() => {
+            stop.notify_one();
+            let answered = tokio::time::timeout(BROWSER_ANSWER, server).await;
+            return answered.unwrap_or(Ok(())).map_err(failed);
+        }
+        result = &mut server => return result.map_err(failed),
+        Some(status) = failure => {
+            format!("{opener} failed ({})", status.map_err(failed)?)
+        }
+        () = wait::pause(BROWSER_START) => {
+            format!("none asked for it within {}", format_duration(BROWSER_START))
+        }
+    };
+    by_hand(format_args!("{problem}"))
+}
+
+/// A random URL path that can't be guessed, for a page on a loopback port,
+/// which every local user can connect to.
+pub(crate) fn secret_path() -> String {
+    let random_half = || {
+        uuid::Uuid::new_v7(uuid::Timestamp::now(uuid::NoContext))
+            .as_u64_pair()
+            .1
+    };
+    format!("/{:016x}{:016x}", random_half(), random_half())
 }
 
 /// Runs a blocking read of operator input off the async runtime, so the

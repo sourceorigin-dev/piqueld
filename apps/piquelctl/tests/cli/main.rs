@@ -20,10 +20,11 @@ use std::{
     os::unix::{
         fs::PermissionsExt,
         net::{UnixListener, UnixStream},
+        process::CommandExt,
     },
     panic::{self, AssertUnwindSafe},
     path::PathBuf,
-    process::{Child, Command, Output, Stdio},
+    process::{Child, ChildStderr, Command, Output, Stdio},
     sync::{Arc, mpsc},
     thread,
     time::Duration,
@@ -592,6 +593,188 @@ fn interrupt(child: &Child) {
         .args(["-INT", &child.id().to_string()])
         .status()
         .expect("send SIGINT");
+}
+
+/// A `piquelctl` process in its own process group, which is killed with the
+/// opener it started when a test fails before it exited.
+struct Running {
+    /// The process, until it exited.
+    child: Option<Child>,
+    /// Its standard error, which a read holds meanwhile.
+    stderr: Option<BufReader<ChildStderr>>,
+}
+
+impl Running {
+    /// The first line on standard error.
+    fn first_line(&mut self) -> String {
+        let mut stderr = self.stderr.take().expect("child stderr");
+        let (line, stderr) = bounded("piquelctl prints a line", move || {
+            let mut line = String::new();
+            stderr.read_line(&mut line).map(|_| (line, stderr))
+        });
+        self.stderr = Some(stderr);
+        line
+    }
+
+    /// Waits for the process to exit, which closes its output, and returns
+    /// what it printed after [`Running::first_line`].
+    fn finish(mut self) -> Output {
+        let child = self.child.as_mut().expect("a running child");
+        let mut stdout = child.stdout.take().expect("child stdout");
+        let mut stderr = self.stderr.take().expect("child stderr");
+        let (stdout, stderr) = bounded("piquelctl exits", move || {
+            let (mut output, mut errors) = (Vec::new(), Vec::new());
+            stdout.read_to_end(&mut output)?;
+            stderr.read_to_end(&mut errors)?;
+            Ok((output, errors))
+        });
+        let status = child.wait().expect("the exited child is reaped");
+        self.child = None;
+        Output {
+            status,
+            stdout,
+            stderr,
+        }
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            Command::new("kill")
+                .args(["-KILL", "--", &format!("-{}", child.id())])
+                .status()
+                .expect("send SIGKILL");
+            child.wait().expect("the killed child is reaped");
+        }
+    }
+}
+
+/// What the blocking `read` returns, failing the test when `what` hasn't
+/// happened within [`READ_TIMEOUT`].
+fn bounded<T: Send + 'static>(
+    what: &str,
+    read: impl FnOnce() -> std::io::Result<T> + Send + 'static,
+) -> T {
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || sender.send(read()));
+    receiver
+        .recv_timeout(READ_TIMEOUT)
+        .expect(what)
+        .expect("the read succeeds")
+}
+
+/// Stands in for the default browser's opener, reporting its arguments.
+struct Opener {
+    /// The home directory of the commands it opens pages for, with the
+    /// opener in `bin`.
+    home: TempDir,
+}
+
+impl Opener {
+    /// An opener in a new home directory, which exits with `code`.
+    fn new(code: u8) -> Self {
+        let home = tempdir().expect("temporary home directory");
+        let made = Command::new("mkfifo")
+            .arg(home.path().join("opened"))
+            .status()
+            .expect("mkfifo runs");
+        assert!(made.success());
+        let bin = home.path().join("bin");
+        fs::create_dir(&bin).expect("the opener's directory is created");
+        for name in ["xdg-open", "open"] {
+            let program = bin.join(name);
+            fs::write(
+                &program,
+                format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$HOME/opened\"\nexit {code}\n"),
+            )
+            .expect("the opener is written");
+            fs::set_permissions(&program, fs::Permissions::from_mode(0o700))
+                .expect("the opener is executable");
+        }
+        Self { home }
+    }
+
+    /// Removes the opener, so that opening a page fails the command.
+    fn uninstall(&self) {
+        fs::remove_dir_all(self.home.path().join("bin")).expect("the opener is removed");
+    }
+
+    /// Starts `command` with this opener as its only program.
+    fn spawn(&self, command: &mut Command) -> Running {
+        let mut child = command
+            .env("HOME", self.home.path())
+            .env("PATH", self.home.path().join("bin"))
+            .process_group(0)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("piquelctl process");
+        Running {
+            stderr: child.stderr.take().map(BufReader::new),
+            child: Some(child),
+        }
+    }
+
+    /// The arguments piquelctl started the opener with, once it did.
+    fn arguments(&self) -> String {
+        let opened = self.home.path().join("opened");
+        bounded("piquelctl opens a page", move || fs::read_to_string(opened))
+    }
+
+    /// Waits for piquelctl to open a page, checks that the opener got only
+    /// the path of a file private to the user, and returns the URL that page
+    /// leads the browser to.
+    fn opened(&self) -> String {
+        let arguments = self.arguments();
+        let path = PathBuf::from(arguments.trim_end());
+        assert_eq!(vec![path.clone()], self.pages(), "{arguments}");
+        let mode = fs::metadata(&path).expect("the page exists").permissions();
+        assert_eq!(mode.mode() & 0o777, 0o600);
+        let page = fs::read_to_string(&path).expect("the page is read");
+        let (_, url) = page.split_once("0;url=").expect("the page redirects");
+        let (url, _) = url.split_once('"').expect("the URL ends");
+        let response = browse(url);
+        let (_, target) = response
+            .split_once("location: ")
+            .expect("the page's address redirects");
+        let (target, _) = target.split_once("\r\n").expect("the header ends");
+        target.to_owned()
+    }
+
+    /// The pages in the home directory.
+    fn pages(&self) -> Vec<PathBuf> {
+        fs::read_dir(self.home.path())
+            .expect("the home directory is listed")
+            .map(|entry| entry.expect("an entry").path())
+            .filter(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension == "html")
+            })
+            .collect()
+    }
+}
+
+/// Gets `url`, a page piquelctl serves on a loopback port, as a browser
+/// does, returning the whole response.
+fn browse(url: &str) -> String {
+    let (address, path) = url
+        .strip_prefix("http://")
+        .and_then(|url| url.split_once('/'))
+        .expect("a loopback URL");
+    let mut stream = TcpStream::connect(address).expect("the page is served");
+    bound_reads(stream.set_read_timeout(Some(READ_TIMEOUT)));
+    write!(
+        stream,
+        "GET /{path} HTTP/1.1\r\nhost: {address}\r\nconnection: close\r\n\r\n"
+    )
+    .expect("the request is sent");
+    let mut response = String::new();
+    stream
+        .read_to_string(&mut response)
+        .expect("the response is read");
+    response
 }
 
 fn write_manifest(directory: &TempDir) -> PathBuf {
