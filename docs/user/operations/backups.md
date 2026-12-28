@@ -6,7 +6,7 @@ Choose what needs to go back in time before restoring anything.
 | --- | --- |
 | An application rollout broke the service | [Restore a deployment](../applications/restore.md). Its volumes keep their current contents. |
 | An application lost data | Use that application's own backup. [Volume backups](../applications/volumes-and-files.md#back-up-a-volume) are separate from daemon state. |
-| A daemon upgrade went wrong | [Go back to the previous version](updates.md#go-back-to-the-previous-version) or [roll back by hand](#roll-back-by-hand). First check [which changes you'll lose](#what-a-roll-back-undoes). |
+| A daemon upgrade went wrong | [Go back to the previous version](updates.md#go-back-to-the-previous-version) or [roll back the database](#roll-back). First check [which changes you'll lose](#what-a-roll-back-undoes). |
 | You need a copy that survives disk loss | [Back up the data directory](#back-up), configuration and external files. Keep them off the host and [check the copy](#check-that-it-works). |
 
 The automatic copy piqueld makes before upgrading its database lives on
