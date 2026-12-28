@@ -44,6 +44,11 @@ routing. An exact private name must stay out of a public wildcard even
 when private ingress is off. The public wildcard can complete the TLS
 handshake for that name, but the request must still get a 404.
 
+Routed containers can reach the gateway over an overlay. The tunnel
+listener rejects peers outside the edge network. The private listener
+restricts clients to tailnet ranges. For a failed handshake check the
+client supports TLS 1.3 with `x25519mlkem768`.
+
 ### Networks
 
 The gateway joins an ingress overlay for each environment it proxies.
@@ -69,12 +74,18 @@ The apps node and the daemon's own tailnet node have separate identities.
 Check the apps node's addresses when a private hostname points to a
 healthy daemon but the application is unreachable.
 
+For a Tailscale Service under `.ts.net`, start in `tailnet_services.rs`.
+MagicDNS supplies the name and the apps node supplies the certificate
+through its local API. The DNS-01 path below applies to custom domains.
+
 ### Cloudflare Tunnel
 
 In tunnel mode `cloudflared` forwards public traffic to one internal
 listener. Caddy still selects the route. A hostname change therefore
 belongs in the routing table. The connector needs its tunnel secret,
-while the provider retains the Cloudflare API token. See `tunnel.rs`.
+while the provider retains the Cloudflare API token. Losing the secret
+or disabling the selected connector stops it without opening host ports
+80 and 443. Only an explicit mode switch does that. See `tunnel.rs`.
 
 ### Webhook, MCP and dashboard sockets
 
@@ -100,16 +111,22 @@ or undo an interrupted switch.
 
 A missing application network normally leaves its accepted destinations
 in place while other applications update. Explicit withdrawals still
-proceed. A switch between tunnel and direct mode can't keep the old
+proceed. A normal gateway upgrade waits for the network to be repaired.
+An overlay overlapping the tailnet ranges while private ingress is on
+must instead be detached and its routes withdrawn. Otherwise a routed
+container could appear to be a tailnet peer.
+
+A switch between tunnel and direct mode can't keep the old
 listeners. It withdraws the affected application's routes rather than
 attaching an unverified network.
 
 ## Route status and probes
 
 The probe reaches a gateway endpoint with a trusted certificate. It never
-calls the backend. A private probe checks DNS against the apps node's
-addresses and reaches the listener locally. Test the tailnet hop from
-a separate device.
+calls the backend. Private probes reach the listener locally.
+For a custom domain the probe also checks DNS against the apps node's
+addresses. Tailscale Service probes skip DNS. Test the tailnet hop
+from a separate device.
 
 DNS propagation and certificate issuance can outlast a successful
 deployment. Failure to apply required gateway configuration blocks
