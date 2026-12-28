@@ -1,7 +1,14 @@
 # Installing piqueld
 
-This page installs the piqueld daemon and the `piquelctl` CLI on a Linux host,
-and sets up the address you open the dashboard at.
+Install piqueld on the server that will run your applications. You'll finish
+with a link you can open in your browser to create the first administrator.
+
+If someone already runs piqueld for you, ask them for an
+[invitation](../accounts/accounts.md#invite-someone). Ask for `apps:create`
+and [permission to edit and deploy](../accounts/permissions.md#who-may-create-applications)
+the application you create. An invitation alone grants no access to
+applications. Open the invitation link to register a passkey, then
+[deploy from the dashboard](first-app.md).
 
 ## Before you start
 
@@ -22,24 +29,33 @@ You need:
   has them. Telemetry export over OTLP is the exception: it trusts only the
   built-in Mozilla roots, so a collector needs a publicly trusted certificate.
 
-Anyone who controls the host also controls piqueld: they can read its database
-and drive its Docker engine. piqueld calls them the
-[host operator](../accounts/recovery.md#the-host-operator) and lets
-them use `piquelctl` on the host without signing in.
+On the server, root and the daemon's own user can already control Docker
+and read the database. They can act as the
+[host operator](../accounts/recovery.md#the-host-operator) over the local
+socket without a CLI login.
 
 Install piqueld [with the install script](#install-with-the-script),
 [on NixOS](#install-on-nixos), or [by hand](#install-by-hand).
 
 ## Install with the script
 
-On the host, run as yourself:
+On the server, run this as your usual user. Review the proposed changes
+before you confirm.
 
 ```console
 curl -fsSL https://piqueld.dev/install.sh | sh
 ```
 
-The script lists what it will do, and asks before it changes anything. Then it
-installs the latest
+When the script prints the setup link, keep it private. Anyone with it
+can create the first administrator. If you're working over SSH and the
+link uses `localhost`, open another terminal on your computer. Run the
+printed forwarding command with `<host>` replaced by the server's SSH
+address. Leave that terminal open. For a tailnet link, use a device
+on the tailnet. [Continue in your browser](first-account.md#set-up-piqueld-and-create-the-first-account).
+
+### What the script installs
+
+The script installs the latest
 [release](https://github.com/sourceorigin-dev/piqueld/releases) of piqueld and
 starts it:
 
@@ -128,10 +144,10 @@ configuration: read its release notes before you update.
 
 ## Install on NixOS
 
-1. Add piqueld to your flake's inputs:
+1. Add the [stable channel](../reference/nixos.md#follow-a-channel) to your flake's inputs.
 
    ```nix
-   inputs.piqueld.url = "github:sourceorigin-dev/piqueld";
+   inputs.piqueld.url = "github:sourceorigin-dev/piqueld/stable";
    ```
 
 2. Import its module and enable the service:
@@ -160,6 +176,11 @@ configuration: read its release notes before you update.
    ```
 
    Log out and back in, so that your new group membership applies.
+
+5. If you haven't enabled a listener yet, [enable localhost](#localhost)
+   and rebuild first. On the host, run `sudo piquelctl setup` and
+   [open the link](first-account.md) it prints. Over SSH, forward the port
+   before opening a `localhost` link.
 
 The [NixOS module reference](../reference/nixos.md) describes every option.
 
