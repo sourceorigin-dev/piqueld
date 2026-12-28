@@ -7,8 +7,10 @@ doesn't publish a [route](../networking/routes.md), so you can try it without a 
 ## Before you start
 
 - Sign in to the dashboard with [your account](first-account.md). The first
-  administrator has all the [permissions](../accounts/permissions.md#who-may-create-applications)
-  you need to create, edit and deploy an application.
+  administrator already has access. If someone invited you, ask for
+  [`apps:create`](../accounts/permissions.md#who-may-create-applications)
+  and `apps:read`, `apps:write` and `apps:deploy` on the new application.
+  Reading its logs needs `logs:read` and removing it needs `apps:delete`.
 - Your server needs to pull `nginx:alpine` from Docker Hub.
 - Choose a new name if you already have an application called `hello`.
   Use that name throughout, including when you clean up.
@@ -18,6 +20,9 @@ doesn't publish a [route](../networking/routes.md), so you can try it without a 
 Choose **one** method. All three create an application called `hello` with
 one service called `web`. Saving a change updates the configuration.
 Deploying it starts the container in the `production` environment.
+
+For either terminal method, keep `PIQUELD_URL` set in the shell you use
+for a remote server or select a [connection profile](../reference/cli.md#connection-profiles).
 
 ### In the dashboard
 
