@@ -85,23 +85,39 @@ async fn a_tailscale_service_gets_its_certificate_from_the_apps_node() {
         vec![private_ts_route(NOTES)],
     )]
     .into();
-    let desired = ingress.certified_hostnames(&table);
+    let desired = ingress.dns_and_tailnet_hostnames(&table);
 
     ingress
-        .maintain_certificates(&desired, now_ms(), &CancellationToken::new())
+        .maintain_certificates(
+            &BTreeSet::new(),
+            &desired,
+            now_ms(),
+            &CancellationToken::new(),
+        )
         .await;
 
-    let loaded = ingress.certificates.loaded(&desired);
+    let loaded = ingress.certificates.loaded(&desired, &BTreeSet::new());
     assert_eq!(loaded.len(), 1);
     assert_eq!(loaded[0].0, certificate.pem());
     drop(fake);
     let restarted = engine.ingress(true).with_private(&private_config());
-    let desired = restarted.certified_hostnames(&table);
-    assert_eq!(restarted.certificates.loaded(&desired), loaded);
+    let desired = restarted.dns_and_tailnet_hostnames(&table);
+    assert_eq!(
+        restarted.certificates.loaded(&desired, &BTreeSet::new()),
+        loaded
+    );
     restarted
-        .maintain_certificates(&desired, now_ms(), &CancellationToken::new())
+        .maintain_certificates(
+            &BTreeSet::new(),
+            &desired,
+            now_ms(),
+            &CancellationToken::new(),
+        )
         .await;
-    assert_eq!(restarted.certificates.loaded(&desired), loaded);
+    assert_eq!(
+        restarted.certificates.loaded(&desired, &BTreeSet::new()),
+        loaded
+    );
     assert_eq!(
         restarted
             .certificates
@@ -120,6 +136,7 @@ async fn an_unapproved_tailscale_service_says_what_to_approve() {
 
     ingress
         .maintain_certificates(
+            &BTreeSet::new(),
             &[hostname.clone()].into(),
             now_ms(),
             &CancellationToken::new(),

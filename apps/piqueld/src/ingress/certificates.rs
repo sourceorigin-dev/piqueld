@@ -1,7 +1,6 @@
-//! Certificates piqueld obtains itself and hands to Caddy, for hostnames a
-//! public CA cannot reach: through ACME DNS-01, or from the apps node for a
-//! Tailscale Service. DNS credentials stay in the daemon, so a compromised
-//! gateway cannot take over a domain.
+//! piqueld uses HTTP-01 for exact public names served directly and DNS-01 for
+//! private domains and public wildcards. The apps node issues Tailscale
+//! Service certificates. DNS credentials stay in the daemon.
 //!
 //! A DNS-01 certificate covers the wildcard of a hostname's parent when that
 //! parent lies inside the provider's zone, otherwise the exact hostname.
@@ -83,9 +82,8 @@ const ACME_TIMEOUT: Duration = Duration::from_mins(2);
 /// given up.
 const PROPAGATION_TIMEOUT: Duration = Duration::from_mins(10);
 
-/// Caddy's name for the key type of the certificates it orders: ECDSA P-384,
-/// as [`SigningRequest`] generates for DNS-01 orders.
-pub(super) const CADDY_KEY_TYPE: &str = "p384";
+/// The gateway sends HTTP-01 requests here during validation.
+pub(super) const CHALLENGE_SOCKET: &str = "acme.sock";
 
 /// The single name a certificate covers.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -244,6 +242,25 @@ impl Stored {
         })
     }
 
+    /// Reads Caddy's chain and key for `host`. Returns `None` outside the validity
+    /// period, for a mismatched key or unless the sole alternative name is `host`.
+    /// Returns an error if either file cannot be read or decoded.
+    fn legacy(path: &std::path::Path, host: &Hostname, now: i64) -> Result<Option<Self>> {
+        let chain = std::fs::read_to_string(path.join(format!("{host}.crt")))?;
+        let key = Zeroizing::new(std::fs::read_to_string(path.join(format!("{host}.key")))?);
+        let stored = Self::parse(chain, key)?;
+        if !(stored.not_before_ms..stored.not_after_ms).contains(&now) {
+            return Ok(None);
+        }
+        let leaf = openssl::x509::X509::from_pem(stored.chain.as_bytes())?;
+        let private = openssl::pkey::PKey::private_key_from_pem(stored.key.as_bytes())?;
+        let valid = leaf
+            .subject_alt_names()
+            .is_some_and(|names| names.len() == 1 && names[0].dnsname() == Some(host.as_str()))
+            && leaf.public_key()?.public_eq(&private);
+        Ok(valid.then_some(stored))
+    }
+
     /// Less than a third of the certificate's lifetime remains.
     fn due(&self, now_ms: i64) -> bool {
         (self.not_after_ms - now_ms) * 3 < self.not_after_ms - self.not_before_ms
@@ -253,6 +270,8 @@ impl Stored {
 /// Who issues a hostname's certificate.
 #[derive(Clone)]
 enum Issuer {
+    /// A public exact hostname served directly on port 80.
+    Http,
     /// The ACME CA, through a DNS-01 challenge in `zone`, which `provider`
     /// holds.
     Dns {
@@ -269,7 +288,7 @@ impl Issuer {
     /// How failures to issue are retried.
     const fn backoff(&self) -> BackoffPolicy {
         match self {
-            Self::Dns { .. } => ISSUANCE_BACKOFF,
+            Self::Dns { .. } | Self::Http => ISSUANCE_BACKOFF,
             Self::Tailnet(_) => TAILNET_BACKOFF,
         }
     }
@@ -372,6 +391,46 @@ impl Certificates {
                 }
             }
         }
+        let now = now_ms();
+        let issuers = directory.join("data/caddy/certificates");
+        for issuer in std::fs::read_dir(issuers).into_iter().flatten().flatten() {
+            if issuer.file_name() == "local" {
+                continue;
+            }
+            for file in std::fs::read_dir(issuer.path())
+                .into_iter()
+                .flatten()
+                .flatten()
+            {
+                let Some(host) = file
+                    .file_name()
+                    .to_str()
+                    .and_then(|s| Hostname::parse(s).ok())
+                else {
+                    continue;
+                };
+                let name = CertificateName::Exact(host.clone());
+                if directory.join("certificates").join(name.file()).exists() {
+                    continue;
+                }
+                match Stored::legacy(&file.path(), &host, now) {
+                    Ok(Some(stored)) => {
+                        let entry = entries.entry(name).or_default();
+                        if entry
+                            .stored
+                            .as_ref()
+                            .is_none_or(|old| old.not_after_ms < stored.not_after_ms)
+                        {
+                            entry.stored = Some(stored);
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        log_error!(WARN, error, certificate=%host, "ignoring unreadable Caddy certificate");
+                    }
+                }
+            }
+        }
         Self {
             dns,
             acme: parking_lot::RwLock::new(acme),
@@ -390,11 +449,17 @@ impl Certificates {
     pub(super) fn loaded(
         &self,
         desired: &BTreeSet<RouteHostname>,
+        public: &BTreeSet<RouteHostname>,
     ) -> Vec<(String, Zeroizing<String>)> {
         let now = now_ms();
         let names: BTreeSet<_> = desired
             .iter()
             .map(|host| self.stored_covering(host, now))
+            .chain(
+                public
+                    .iter()
+                    .map(|host| CertificateName::Exact(host.domain())),
+            )
             .collect();
         let entries = self.entries.read();
         names
@@ -433,19 +498,25 @@ impl Certificates {
     ///
     /// A hostname no zone owns, for instance while discovery fails after a
     /// restart, keeps a stored certificate covering it and reports why.
-    async fn due(&self, desired: &BTreeSet<RouteHostname>, now_ms: i64) -> Vec<Due> {
+    async fn due(
+        &self,
+        desired: &BTreeSet<RouteHostname>,
+        public: &BTreeSet<RouteHostname>,
+        now_ms: i64,
+    ) -> Vec<Due> {
         self.dns.refresh().await;
         let mut wanted: BTreeMap<CertificateName, (BTreeSet<RouteHostname>, Owner)> =
             BTreeMap::new();
-        for hostname in desired {
+        for hostname in desired.union(public) {
             let owner = match hostname.tailnet_service() {
+                None if public.contains(hostname) => Ok(Issuer::Http),
                 Some(service) => Ok(Issuer::Tailnet(service)),
                 None => (self.dns.zone_for(&hostname.domain()).await)
                     .map(|(provider, zone)| Issuer::Dns { provider, zone }),
             };
             let name = match &owner {
                 Ok(Issuer::Dns { zone, .. }) => CertificateName::covering(hostname, &zone.name),
-                Ok(Issuer::Tailnet(_)) => CertificateName::Exact(hostname.domain()),
+                Ok(Issuer::Tailnet(_) | Issuer::Http) => CertificateName::Exact(hostname.domain()),
                 Err(_) => self.stored_covering(hostname, now_ms),
             };
             wanted
@@ -824,6 +895,7 @@ impl Ingress {
     /// its TXT record; the pass stops after it.
     pub(super) async fn maintain_certificates(
         &self,
+        public: &BTreeSet<RouteHostname>,
         desired: &BTreeSet<RouteHostname>,
         now_ms: i64,
         cancellation: &CancellationToken,
@@ -831,7 +903,7 @@ impl Ingress {
         let certificates = &self.certificates;
         let started = std::time::Instant::now();
         let Some(due) = cancellation
-            .run_until_cancelled(certificates.due(desired, now_ms))
+            .run_until_cancelled(certificates.due(desired, public, now_ms))
             .await
         else {
             return;
@@ -971,6 +1043,10 @@ impl Ingress {
         let journal = self.certificate_action(phase, &name.to_string()).await?;
         let result = async {
             let stored = match &due.issuer {
+                Issuer::Http => {
+                    self.complete_order(&journal, name, None, cancellation)
+                        .await?
+                }
                 Issuer::Dns { provider, zone } => {
                     (self.order_certificate(&journal, name, (provider, zone), cancellation)).await?
                 }
@@ -1047,7 +1123,7 @@ impl Ingress {
                 .map_err(|error| IngressError::DeleteLeftoverChallenge(Box::new(error)))?;
         }
         let result =
-            (self.complete_order(journal, certificate, (provider, zone), cancellation)).await;
+            (self.complete_order(journal, certificate, Some((provider, zone)), cancellation)).await;
         let deleted = async {
             match self.store.acme_challenge(&name).await? {
                 Some(challenge) => {
@@ -1178,18 +1254,37 @@ impl Ingress {
         Ok(())
     }
 
-    /// Orders the certificate, answers its DNS-01 challenge, then finalizes the
-    /// order with a new P-384 key and downloads the chain. The TXT record is
-    /// saved in the store before it is created, and its ID once it is.
-    ///
-    /// ACME steps and the propagation wait stop on `cancellation`. DNS provider
-    /// calls are bounded by their HTTP timeout and always complete, so a
-    /// created record's ID is always saved.
+    /// Serves the active HTTP-01 key authorization for its exact host and token.
+    fn http_challenge(host: String, token: String, value: String) -> axum::Router {
+        use axum::{
+            extract::Path,
+            http::{HeaderMap, StatusCode, header::HOST, uri::Authority},
+        };
+        axum::Router::new().route(
+            "/.well-known/acme-challenge/{token}",
+            axum::routing::get(
+                move |headers: HeaderMap, Path(requested): Path<String>| async move {
+                    let authority = headers
+                        .get(HOST)
+                        .and_then(|v| v.to_str().ok())
+                        .and_then(|s| s.parse::<Authority>().ok());
+                    (requested == token
+                        && authority.is_some_and(|a| a.host().eq_ignore_ascii_case(&host)))
+                    .then_some(value)
+                    .ok_or(StatusCode::NOT_FOUND)
+                },
+            ),
+        )
+    }
+
+    /// Returns the chain for `name` and a fresh P-384 key. Pending authorizations
+    /// use DNS-01 with `dns_owner` and HTTP-01 otherwise. Returns an error if
+    /// issuance fails or cancellation interrupts ACME or DNS propagation.
     async fn complete_order(
         &self,
         journal: &Journaled<'_>,
         name: &CertificateName,
-        (provider, zone): (&Arc<DnsProviderConfig>, &Zone),
+        dns_owner: Option<(&Arc<DnsProviderConfig>, &Zone)>,
         cancellation: &CancellationToken,
     ) -> Result<Stored> {
         let account = self.acme_account(journal, cancellation).await?;
@@ -1202,6 +1297,7 @@ impl Ingress {
         )
         .await?;
         let dns = &self.certificates.dns;
+        let mut responder = None;
         {
             let mut authorizations = order.authorizations();
             let mut authorization =
@@ -1213,48 +1309,69 @@ impl Ingress {
             match authorization.status {
                 AuthorizationStatus::Valid => {}
                 AuthorizationStatus::Pending => {
-                    let mut challenge = authorization
-                        .challenge(ChallengeType::Dns01)
-                        .ok_or(IngressError::NoDns01Challenge)?;
-                    let value = challenge.key_authorization().dns_value();
-                    let challenge_name = name.challenge();
-                    let mut saved = AcmeChallenge {
-                        name: challenge_name.clone(),
-                        zone: zone.name.clone(),
-                        value: value.clone(),
-                        record_id: None,
-                    };
-                    self.store.save_acme_challenge(&saved).await?;
-                    journal.request().await?;
-                    let provider = &provider.provider;
-                    let id = provider
-                        .upsert(
-                            dns.http(),
-                            zone,
-                            &challenge_name,
-                            None,
-                            &Record::Txt(value.clone()),
+                    if let Some((provider, zone)) = dns_owner {
+                        let mut challenge = authorization
+                            .challenge(ChallengeType::Dns01)
+                            .ok_or(IngressError::NoDns01Challenge)?;
+                        let value = challenge.key_authorization().dns_value();
+                        let challenge_name = name.challenge();
+                        let mut saved = AcmeChallenge {
+                            name: challenge_name.clone(),
+                            zone: zone.name.clone(),
+                            value: value.clone(),
+                            record_id: None,
+                        };
+                        self.store.save_acme_challenge(&saved).await?;
+                        journal.request().await?;
+                        let provider = &provider.provider;
+                        let id = provider
+                            .upsert(
+                                dns.http(),
+                                zone,
+                                &challenge_name,
+                                None,
+                                &Record::Txt(value.clone()),
+                            )
+                            .await?;
+                        saved.record_id = Some(id.0);
+                        self.store.save_acme_challenge(&saved).await?;
+                        provider.publish(dns.http(), zone).await?;
+                        cancellation
+                            .run_until_cancelled(dns.wait_visible(
+                                &zone.name,
+                                &challenge_name,
+                                &value,
+                                self.certificates.propagation_timeout,
+                            ))
+                            .await
+                            .ok_or(IngressError::Shutdown)??;
+                        journal.request().await?;
+                        Certificates::acme(
+                            cancellation,
+                            "answer DNS-01 challenge",
+                            challenge.set_ready(),
                         )
                         .await?;
-                    saved.record_id = Some(id.0);
-                    self.store.save_acme_challenge(&saved).await?;
-                    provider.publish(dns.http(), zone).await?;
-                    cancellation
-                        .run_until_cancelled(dns.wait_visible(
-                            &zone.name,
-                            &challenge_name,
-                            &value,
-                            self.certificates.propagation_timeout,
-                        ))
-                        .await
-                        .ok_or(IngressError::Shutdown)??;
-                    journal.request().await?;
-                    Certificates::acme(
-                        cancellation,
-                        "answer DNS-01 challenge",
-                        challenge.set_ready(),
-                    )
-                    .await?;
+                    } else {
+                        let mut challenge = authorization
+                            .challenge(ChallengeType::Http01)
+                            .ok_or(IngressError::NoHttp01Challenge)?;
+                        let listener =
+                            Self::bind_control(&self.directory, CHALLENGE_SOCKET).await?;
+                        let app = Self::http_challenge(
+                            name.to_string(),
+                            challenge.token.clone(),
+                            challenge.key_authorization().as_str().to_owned(),
+                        );
+                        responder = Some(axum::serve(listener, app));
+                        journal.request().await?;
+                        Certificates::acme(
+                            cancellation,
+                            "answer HTTP-01 challenge",
+                            challenge.set_ready(),
+                        )
+                        .await?;
+                    }
                 }
                 status => {
                     return Err(IngressError::AuthorizationStatus {
@@ -1264,12 +1381,22 @@ impl Ingress {
             }
         }
         let retries = RetryPolicy::new().timeout(ACME_TIMEOUT);
-        let status = Certificates::acme(
+        let validation = Certificates::acme(
             cancellation,
             "wait for ACME validation",
             order.poll_ready(&retries),
-        )
-        .await?;
+        );
+        let status = if let Some(server) = responder {
+            tokio::select! {
+                result = validation => result?,
+                result = server => {
+                    result?;
+                    return Err(IngressError::Shutdown);
+                }
+            }
+        } else {
+            validation.await?
+        };
         if status != OrderStatus::Ready {
             return Err(IngressError::OrderNotReady {
                 status: format!("{status:?}"),
@@ -1422,9 +1549,14 @@ mod tests {
             },
         );
         let desired = [route("admin.piquel.fr"), route("other.fr")].into();
-        assert!(certificates.due(&desired, 0).await.is_empty());
+        assert!(
+            certificates
+                .due(&desired, &BTreeSet::new(), 0)
+                .await
+                .is_empty()
+        );
         assert_eq!(
-            certificates.loaded(&desired),
+            certificates.loaded(&desired, &BTreeSet::new()),
             [("chain".to_owned(), Zeroizing::new("key".to_owned()))]
         );
         assert_eq!(certificates.problem(&route("admin.piquel.fr")), None);
@@ -1520,7 +1652,7 @@ mod tests {
             .insert(challenge, failed);
         let desired = [route("admin.piquel.fr")].into();
         let due = async || {
-            let due = certificates.due(&desired, 0).await;
+            let due = certificates.due(&desired, &BTreeSet::new(), 0).await;
             due.into_iter().map(|due| due.name).collect::<Vec<_>>()
         };
         assert_eq!(due().await, []);

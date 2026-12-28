@@ -19,7 +19,7 @@ use crate::process::{Job, Shutdown, exit_code};
 /// A group of Docker integration tests, run by one nextest invocation.
 #[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub(crate) enum Suite {
-    /// The daemon library's `ingress_caddy` tests, against Caddy, Pebble and
+    /// The daemon library's `ingress_gateway` tests, against `HAProxy`, Pebble and
     /// challtestsrv in the engine.
     /// They reach them on the ports of `PUBLISHED`.
     Ingress,
@@ -34,7 +34,7 @@ impl Suite {
     /// The nextest arguments that select the suite's tests.
     fn filter(self) -> &'static [&'static str] {
         match self {
-            Self::Ingress => &["--lib", "--no-capture", "-E", "test(ingress_caddy)"],
+            Self::Ingress => &["--lib", "--no-capture", "-E", "test(ingress_gateway)"],
             Self::Engine => &["--test", "docker_integration"],
         }
     }
@@ -94,7 +94,7 @@ impl Workspace {
 }
 
 /// Ports the ingress tests reach on random loopback ports, with the variable
-/// telling the tests each one: Caddy's HTTP, HTTPS and private HTTPS
+/// telling the tests each one: `HAProxy`'s HTTP, HTTPS and private HTTPS
 /// listeners, then Pebble's ACME API and challtestsrv's DNS (TCP) and
 /// management API, run inside the engine by the DNS-01 certificate test.
 const PUBLISHED: [(&str, &str); 6] = [

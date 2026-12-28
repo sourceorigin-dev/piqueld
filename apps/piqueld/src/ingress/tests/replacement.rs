@@ -10,7 +10,7 @@ impl Scenario {
         networks: &BTreeSet<String>,
     ) {
         let mut invalid = self.ingress(true);
-        invalid.issuer = Some(json!({"module":"not-a-real-issuer"}));
+        invalid.invalid_configuration = true;
         let original = self.gateway.container_id().await;
         let error = invalid
             .replace_gateway(table, networks, &invalid.container_spec())
@@ -81,20 +81,10 @@ impl Scenario {
         assert_eq!(self.gateway.container_id().await, original);
         assert_eq!(self.body("one.example.test").await, "first backend");
 
-        let configuration = self
-            .gateway
-            .caddy
-            .get("/config/")
+        let config = self.directory.path().join("ingress/config/haproxy");
+        tokio::fs::copy(config.join("active.cfg"), config.join("rollback.cfg"))
             .await
-            .expect("the entry exists");
-        tokio::fs::write(
-            self.directory
-                .path()
-                .join("ingress/config/caddy/rollback.json"),
-            serde_json::to_vec(&configuration).expect("the value serializes"),
-        )
-        .await
-        .expect("the file is written");
+            .expect("save previous configuration");
         let previous = format!("{}-previous", self.gateway.name);
         let docker = self.gateway.external();
         docker

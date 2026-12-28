@@ -1,11 +1,11 @@
 //! A gateway in the isolated Docker harness, with one application deployed,
-//! which the `ingress_caddy` tests take through their steps.
+//! which the `ingress_gateway` tests take through their steps.
 use super::*;
 use piqueld_core::ErrorChain as _;
-use piqueld_core::wait;
 
-/// The gateway's internal CA, below the scenario's data directory.
-pub(super) const ROOT_CERTIFICATE: &str = "ingress/data/caddy/pki/authorities/local/root.crt";
+/// A certificate in the previous gateway's storage, relative to the test data directory.
+pub(super) const LEGACY_CERTIFICATE: &str =
+    "ingress/data/caddy/certificates/test/one.example.test/one.example.test.crt";
 
 pub(super) struct Scenario {
     pub(super) directory: tempfile::TempDir,
@@ -15,7 +15,7 @@ pub(super) struct Scenario {
     pub(super) gateway: Arc<Ingress>,
     pub(super) controller: Controller<BollardDocker>,
     pub(super) first: EnvironmentId,
-    /// The gateway's internal CA, which issues its certificates.
+    /// Root certificate for the CA that signed the fixture certificates.
     pub(super) root: reqwest::Certificate,
     pub(super) client: reqwest::Client,
     pub(super) tls_port: u16,
@@ -27,6 +27,68 @@ pub(super) struct Scenario {
 }
 
 impl Scenario {
+    pub(super) async fn load_gateway(&self, config: &haproxy::GatewayConfig) {
+        let journal = self
+            .gateway
+            .journal(
+                piqueld_core::Phase::IngressConfigureRoutes,
+                &self.gateway.name,
+            )
+            .await
+            .expect("journal");
+        let result = self.gateway.apply_gateway(&journal, config).await;
+        journal.finish(result).await.expect("reload");
+    }
+
+    /// Writes test keys and certificates under `directory` in legacy storage format.
+    /// Returns the test CA root. Panics on generation, parsing or file errors.
+    async fn seed_certificates(directory: &Path) -> reqwest::Certificate {
+        use rcgen::{
+            BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair, PKCS_ECDSA_P384_SHA384,
+        };
+        let key = KeyPair::generate().expect("CA key");
+        let mut ca = CertificateParams::default();
+        ca.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        ca.distinguished_name
+            .push(rcgen::DnType::OrganizationName, "piqueld test CA");
+        let root = ca.self_signed(&key).expect("test CA");
+        let issuer = Issuer::new(ca, key);
+        for prefix in [
+            "one",
+            "two",
+            "three",
+            "four",
+            "www",
+            "exact.tenants",
+            "echo",
+            "upgrade",
+            "fresh",
+        ] {
+            let name = format!("{prefix}.example.test");
+            let path = directory
+                .join("ingress/data/caddy/certificates/test")
+                .join(&name);
+            tokio::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(&path)
+                .await
+                .expect("test store");
+            let key = KeyPair::generate_for(&PKCS_ECDSA_P384_SHA384).expect("leaf key");
+            let leaf = CertificateParams::new(vec![name.clone()])
+                .expect("test DNS name")
+                .signed_by(&key, &issuer)
+                .expect("signed leaf");
+            tokio::fs::write(path.join(format!("{name}.crt")), leaf.pem())
+                .await
+                .expect("save leaf");
+            tokio::fs::write(path.join(format!("{name}.key")), key.serialize_pem())
+                .await
+                .expect("save key");
+        }
+        reqwest::Certificate::from_der(root.der()).expect("trusted test CA")
+    }
+
     pub(super) async fn new() -> Self {
         assert_eq!(std::env::var("PIQUELD_DOCKER_ISOLATED").as_deref(), Ok("1"));
         let socket =
@@ -48,13 +110,9 @@ impl Scenario {
             .ensure_swarm(true)
             .await
             .expect("ensure swarm succeeds");
+        let root = Self::seed_certificates(directory.path()).await;
         let mut gateway = Ingress::new(true, &socket, directory.path(), Arc::clone(&store))
             .expect("the value is valid");
-        gateway.issuer = Some(json!({"module":"internal"}));
-        gateway.extra_hosts = vec![
-            "http-acme.example.test:127.0.0.1".into(),
-            "alpn-acme.example.test:127.0.0.1".into(),
-        ];
         gateway.private_port = Some(port("PIQUELD_INGRESS_PRIVATE_PORT"));
         let gateway = Arc::new(gateway);
         let counting = CancellationToken::new();
@@ -73,10 +131,6 @@ impl Scenario {
             application("one", "one.example.test", "first backend"),
         )
         .await;
-        let root = tokio::fs::read(directory.path().join(ROOT_CERTIFICATE))
-            .await
-            .expect("read succeeds");
-        let root = reqwest::Certificate::from_pem(&root).expect("from pem succeeds");
         let client = Self::trusting(
             &root,
             &[
@@ -93,7 +147,7 @@ impl Scenario {
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .expect("the client builds");
-        let scenario = Self {
+        Self {
             directory,
             socket,
             store,
@@ -107,9 +161,7 @@ impl Scenario {
             plain_port: port("PIQUELD_INGRESS_HTTP_PORT"),
             counting,
             counter: Mutex::new(Some(counter)),
-        };
-        scenario.await_certificate("one.example.test").await;
-        scenario
+        }
     }
 
     /// Runs `step` on a new scenario, then `cleanup`, and stops the gateway
@@ -140,7 +192,7 @@ impl Scenario {
         }
     }
 
-    /// Client settings trusting the gateway's internal CA `root`, resolving
+    /// Client settings trusting the fixture CA `root`, resolving
     /// each of `hosts` to loopback.
     pub(super) fn trusting(root: &reqwest::Certificate, hosts: &[&str]) -> reqwest::ClientBuilder {
         let client = reqwest::Client::builder()
@@ -163,10 +215,9 @@ impl Scenario {
     }
 
     /// Another manager of this installation's gateway, with the same
-    /// container spec and issuer as the scenario's.
+    /// container spec as the scenario's.
     pub(super) fn replica(&self) -> Ingress {
         let mut ingress = self.ingress(true);
-        ingress.issuer.clone_from(&self.gateway.issuer);
         ingress.extra_hosts.clone_from(&self.gateway.extra_hosts);
         ingress.private_port = self.gateway.private_port;
         ingress
@@ -232,26 +283,6 @@ impl Scenario {
         format!("https://{host}:{}/", self.tls_port)
     }
 
-    /// Waits until Caddy serves a certificate for `host`. Its internal CA
-    /// issues one only after the deployment adding the route has loaded, so
-    /// a request made right after `deploy` can fail the TLS handshake with
-    /// `internal_error`. Call it before the first request to a new hostname.
-    pub(super) async fn await_certificate(&self, host: &str) {
-        tokio::time::timeout(Duration::from_secs(30), async {
-            while let Err(error) = self.client.head(self.url(host)).send().await {
-                assert!(
-                    error.is_connect() || error.is_timeout(),
-                    "{host}: {error:?}"
-                );
-                // wall-clock: Caddy, a real process, issues the certificate on
-                // its own and signals nothing; ask again until it serves it.
-                wait::pause(Duration::from_millis(100)).await;
-            }
-        })
-        .await
-        .unwrap_or_else(|_| panic!("Caddy issues a certificate for {host}"));
-    }
-
     pub(super) async fn body(&self, host: &str) -> String {
         self.client
             .get(self.url(host))
@@ -263,7 +294,7 @@ impl Scenario {
             .expect("the body reads")
     }
 
-    /// Caddy's graceful reload may close a connection it accepted just before
+    /// `HAProxy`'s graceful reload may close a connection it accepted just before
     /// the handoff without reading the request. Clients retry such idempotent
     /// requests once; routing itself must still answer on that retry.
     pub(super) async fn body_across_reload(&self, host: &str) -> String {

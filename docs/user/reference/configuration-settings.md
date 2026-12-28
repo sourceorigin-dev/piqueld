@@ -321,7 +321,7 @@ File holding the app's webhook secret. Set it to receive the pushes the app repo
 
 ## `[ingress]` table
 
-The managed Caddy gateway that serves applications' routes.
+The managed HTTP gateway that serves applications' routes.
 
 ### `ingress.acme`
 

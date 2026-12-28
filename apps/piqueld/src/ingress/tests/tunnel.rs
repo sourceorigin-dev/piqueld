@@ -147,71 +147,27 @@ async fn the_tunnel_listener_serves_only_public_routes_to_edge_peers() {
     let ingress = ingress.with_private(&private_config());
     let table = listener_table();
     let edge = super::edge();
-    let configuration = ingress.build_configuration(
+    let configuration = super::super::haproxy::GatewayConfig::build(
+        &ingress,
         &table,
         &ingress
             .exact_hostnames(&table)
             .await
             .expect("the exact hostnames load"),
+        &ingress.public_certificates(&table),
         Some(&edge),
         Some(&edge),
     );
-    let servers = &configuration["apps"]["http"]["servers"];
-    assert_eq!(
-        servers
-            .as_object()
-            .expect("the value is an object")
-            .keys()
-            .collect::<Vec<_>>(),
-        ["private", "private_http", "tunnel"]
-    );
-    let tunnel = &servers["tunnel"];
-    assert_eq!(tunnel["listen"], json!([":8080"]));
-    assert_eq!(tunnel["automatic_https"], json!({"disable":true}));
-    let routes = tunnel["routes"].as_array().expect("the value is an array");
-    assert_eq!(
-        routes[0],
-        json!({"match":[{"not":[{"remote_ip":{"ranges":edge}}]}],"handle":[{"handler":"static_response","abort":true}],"terminal":true})
-    );
-    let hosts: Vec<&Value> = routes
-        .iter()
-        .filter_map(|route| route["match"][0].get("host"))
-        .collect();
-    assert_eq!(hosts, [&json!(["www.example.com"]); 2]);
-    assert_eq!(
-        tunnel["trusted_proxies"],
-        json!({"source":"static","ranges":edge})
-    );
-    assert_eq!(tunnel["client_ip_headers"], json!(["Cf-Connecting-IP"]));
-    let proxy = routes
-        .iter()
-        .find_map(|route| {
-            route["handle"]
-                .as_array()?
-                .iter()
-                .find(|handle| handle["handler"] == "reverse_proxy")
-        })
-        .expect("the match exists");
-    assert_eq!(
-        proxy["headers"]["request"]["set"],
-        json!({
-            "X-Forwarded-For":["{http.vars.client_ip}"],
-            "X-Forwarded-Proto":["https"],
-            "X-Forwarded-Host":["{http.request.hostport}"]
-        })
-    );
-    let private = servers["private"]["routes"]
-        .as_array()
-        .expect("the value is an array")
-        .iter()
-        .find_map(|route| {
-            route["handle"]
-                .as_array()?
-                .iter()
-                .find(|handle| handle["handler"] == "reverse_proxy")
-        })
-        .expect("the match exists");
-    assert!(private.get("headers").is_none());
+    let (_, config) = configuration.render();
+    let (tunnel, private) = config
+        .split_once("frontend private_http")
+        .expect("private listener");
+    assert!(tunnel.contains("frontend tunnel"));
+    assert!(tunnel.contains("bind :::8080 v4v6"));
+    assert!(tunnel.contains("tcp-request connection reject unless { src 172.20.0.0/16 }"));
+    assert!(tunnel.contains("set-src req.hdr_ip(Cf-Connecting-IP)"));
+    assert!(!private.contains("Cf-Connecting-IP"));
+    assert!(!tunnel.contains("use_backend private"));
 }
 
 /// The tunnel status reported while Docker inspects `cloudflared` as `state`.
@@ -473,14 +429,20 @@ async fn each_traffic_combination_opens_only_its_own_listeners() {
             mode == PublicTraffic::Direct,
             "{case}"
         );
-        let configuration = ingress.build_configuration(
+        let configuration = super::super::haproxy::GatewayConfig::build(
+            &ingress,
             &table,
             &exact,
+            &ingress.public_certificates(&table),
             private.then_some(&edge[..]),
             (mode == PublicTraffic::Tunnel).then_some(&edge[..]),
         );
-        let served = &configuration["apps"]["http"]["servers"];
-        let names: Vec<&String> = served.as_object().expect("an object").keys().collect();
+        let (_, text) = configuration.render();
+        let mut names: Vec<_> = text
+            .lines()
+            .filter_map(|line| line.strip_prefix("frontend "))
+            .collect();
+        names.sort_unstable();
         assert_eq!(names, servers, "{case}");
     }
 }
@@ -521,7 +483,7 @@ async fn disabled_ingress_stops_containers_even_if_the_credentials_remain() {
 
 #[tokio::test]
 #[ignore = "requires the isolated Docker harness with loopback test ports"]
-async fn ingress_caddy_tunnel() {
+async fn ingress_gateway_tunnel() {
     Scenario::run(Scenario::tunnel_mode, async |_| {}).await;
 }
 

@@ -202,9 +202,13 @@ A spec change replaces the container:
 4. Save `rollback.json`, stop the old gateway and rename it
    `<gateway>-previous`, then start the new one.
 
-A failed start restores the old gateway; an interrupted replacement is
-recovered on the next pass. Replacement still needs a brief stop and start on
-the shared ports, and Docker outages can delay recovery.
+A failed start restores the old gateway. An empty rollback file means
+there was no HAProxy startup file, so piqueld removes the new one before
+restarting Caddy. The daemon keeps a legacy Caddy rollback marker until
+the restored gateway starts, so it can retry an interrupted rename or start.
+The next pass recovers an interrupted replacement.
+Replacement briefly interrupts the shared ports, and Docker outages can
+delay recovery.
 
 A missing or conflicting application network retains that application's
 accepted destinations and keeps its new destinations from being applied.

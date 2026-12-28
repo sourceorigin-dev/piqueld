@@ -1,5 +1,4 @@
-//! HTTP/1.1 through a local socket file, to Caddy's private admin API and
-//! tailscaled's `LocalAPI`. Each request has a timeout and an
+//! HTTP/1.1 through a local socket file, to tailscaled's `LocalAPI`. Each request has a timeout and an
 //! 8 MiB response limit, so an unresponsive API cannot leave its caller
 //! waiting indefinitely.
 use crate::unix_socket::UnixSocket;
@@ -23,7 +22,7 @@ const RESPONSE_LIMIT: usize = 8 * 1024 * 1024;
 pub struct ResponseError {
     /// Request path, such as `/config/`.
     path: String,
-    /// Status returned by Caddy or the `LocalAPI`.
+    /// Status returned by the `LocalAPI`.
     pub status: StatusCode,
     /// Lossy UTF-8 response body, truncated to 2048 characters.
     body: String,

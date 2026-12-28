@@ -497,7 +497,7 @@
     },
     "IngressConfig": {
       "additionalProperties": false,
-      "description": "The managed Caddy gateway that serves applications' routes.",
+      "description": "The managed HTTP gateway that serves applications' routes.",
       "properties": {
         "acme": {
           "$ref": "#/definitions/AcmeConfig",

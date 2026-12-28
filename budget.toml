@@ -17,6 +17,6 @@ xtask = 3
 
 [wall-clock]
 piquelctl = 2
-piqueld = 22
+piqueld = 17
 piqueld-client = 1
 piqueld-store = 1

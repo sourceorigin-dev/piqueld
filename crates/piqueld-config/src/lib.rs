@@ -623,7 +623,7 @@ fn dns_label(name: &str, value: &str) -> Result<(), ConfigError> {
     )
 }
 
-/// The managed Caddy gateway that serves applications' routes.
+/// The managed HTTP gateway that serves applications' routes.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct IngressConfig {

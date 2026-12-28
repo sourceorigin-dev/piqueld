@@ -6,7 +6,6 @@ use piqueld_config::{
     directories::PrivateFileError,
     dns::{PropagationError, ZoneError, provider::DnsError},
     tailscale::{LocalApiError, TailscaleApiError},
-    unix_http::UnixHttpError,
 };
 use piqueld_core::ErrorChain as _;
 use piqueld_docker::DockerError;
@@ -50,9 +49,12 @@ pub enum IngressError {
     /// Docker failed.
     #[error("{0}")]
     Docker(#[from] DockerError),
-    /// Caddy's admin API failed.
-    #[error("{0}")]
-    Caddy(#[from] UnixHttpError),
+    /// The gateway did not respond before the control timeout.
+    #[error("gateway command timed out")]
+    GatewayTimeout,
+    /// The master could not start the replacement worker.
+    #[error("gateway rejected reload, inspect gateway diagnostics")]
+    ReloadRejected,
     /// A file system operation failed.
     #[error("{0}")]
     Io(#[from] io::Error),
@@ -92,9 +94,6 @@ pub enum IngressError {
     /// The Docker socket path is not UTF-8.
     #[error("Docker socket is not UTF-8")]
     Socket(#[source] DockerError),
-    /// The response from Caddy is not JSON.
-    #[error("decode ingress HTTP response")]
-    DecodeResponse(#[source] serde_json::Error),
     /// The ingress containers could not be listed.
     #[error("list the running ingress containers")]
     ListContainers(#[source] DockerError),
@@ -257,17 +256,17 @@ pub enum IngressError {
         source: Box<IngressError>,
     },
     /// The validation container's diagnostics could not be read.
-    #[error("replacement Caddy configuration validation failed; could not read diagnostics")]
+    #[error("replacement HAProxy configuration validation failed; could not read diagnostics")]
     ValidationDiagnostics(#[source] DockerError),
-    /// The candidate Caddy configuration is invalid.
-    #[error("replacement Caddy configuration validation failed: {diagnostics}")]
+    /// The candidate `HAProxy` configuration is invalid.
+    #[error("replacement HAProxy configuration validation failed: {diagnostics}")]
     ValidationFailed {
         /// The container's last log lines.
         diagnostics: String,
     },
-    /// Caddy's admin API never answered after the gateway started.
-    #[error("Caddy administration did not become ready after startup; inspect gateway logs")]
-    CaddyNotReady,
+    /// The worker did not report the expected configuration after startup or reload.
+    #[error("HAProxy did not confirm the expected configuration after startup or reload")]
+    GatewayNotReady,
     /// A managed container's setting differs from the spec.
     #[error("managed container {field} conflicts with managed configuration")]
     ContainerField {
@@ -301,6 +300,9 @@ pub enum IngressError {
     /// A stored certificate has no private key before its chain.
     #[error("no private key before the certificate chain")]
     NoPrivateKey,
+    /// The previous gateway's certificate or key could not be decoded.
+    #[error("read Caddy certificate or key")]
+    LegacyCertificate(#[from] openssl::error::ErrorStack),
     /// A certificate's leaf could not be read.
     #[error("decode {}", .0.part())]
     DecodeCertificate(#[source] LeafError),
@@ -342,6 +344,9 @@ pub enum IngressError {
     /// The ACME order has no authorization.
     #[error("ACME order has no authorization")]
     NoAuthorization,
+    /// The CA offered no HTTP-01 challenge.
+    #[error("the CA offered no HTTP-01 challenge")]
+    NoHttp01Challenge,
     /// The CA offered no DNS-01 challenge.
     #[error("the CA offered no DNS-01 challenge")]
     NoDns01Challenge,

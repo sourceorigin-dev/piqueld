@@ -54,12 +54,11 @@ impl Scenario {
         assert_eq!(self.plain("unknown.example.test", "").await.status(), 404);
     }
 
-    /// A service-less application's redirect is answered by Caddy itself, so
+    /// A service-less application's redirect is answered by `HAProxy` itself, so
     /// the application has no ingress network.
     async fn redirect_without_backend(&self) {
         let app = piqueld_core::parse_toml("api_version='piqueld.dev/v1alpha1'\nkind='Application'\n[metadata]\nname='www'\n[[spec.routes]]\nhostname='www.example.test'\nvisibility='public'\nredirect={to='https://one.example.test/base/'}").expect("parse toml succeeds").normalize(piqueld_core::ApplicationId::parse("input-app").expect("the application id parses"));
         let id = self.deploy(app).await;
-        self.await_certificate("www.example.test").await;
         let response = self
             .client
             .get(format!("{}path?q=1", self.url("www.example.test")))
@@ -111,9 +110,8 @@ impl Scenario {
         assert_eq!(
             self.gateway.container_id().await,
             original,
-            "network attachment must not replace Caddy"
+            "network attachment must not replace HAProxy"
         );
-        self.await_certificate("two.example.test").await;
         assert_eq!(self.body("two.example.test").await, "second backend");
         let one = self
             .docker
@@ -214,7 +212,7 @@ impl Scenario {
                 {
                     break;
                 }
-                // wall-clock: Caddy, a real process, comes back on its own after the
+                // wall-clock: HAProxy, a real process, comes back on its own after the
                 // restart and signals nothing; ask again until it answers.
                 wait::pause(Duration::from_millis(100)).await;
             }
@@ -391,7 +389,7 @@ impl Scenario {
         assert_eq!(self.body("one.example.test").await, "replacement backend");
     }
 
-    /// Backends see Caddy's forwarded client address from a peer inside the
+    /// Backends see `HAProxy`'s forwarded client address from a peer inside the
     /// injected ingress range; a client-supplied forwarding header is discarded.
     async fn forwarded_client_addresses(&self) {
         let id = self
@@ -401,7 +399,6 @@ impl Scenario {
                 "{http.request.remote.host} {http.request.header.X-Forwarded-For} {env.PIQUELD_INGRESS_PROXIES}",
             ))
             .await;
-        self.await_certificate("three.example.test").await;
         let body = self
             .client
             .get(self.url("three.example.test"))
@@ -452,7 +449,6 @@ impl Scenario {
                 "<html>four</html>",
             ))
             .await;
-        self.await_certificate("four.example.test").await;
         let url = format!("{}play?day=3", self.url("four.example.test"));
         for _ in 0..3 {
             let response = self
@@ -483,7 +479,7 @@ impl Scenario {
             .send()
             .await
             .expect("the request is sent");
-        // wall-clock: Caddy writes access log lines on its own schedule and
+        // wall-clock: HAProxy writes access log lines on its own schedule and
         // signals nothing; give it time before the counter stops.
         wait::pause(Duration::from_secs(1)).await;
         self.counting.cancel();
@@ -543,7 +539,7 @@ impl Scenario {
         assert!(
             self.directory
                 .path()
-                .join(scenario::ROOT_CERTIFICATE)
+                .join(scenario::LEGACY_CERTIFICATE)
                 .exists()
         );
         let mut changed =
@@ -603,7 +599,7 @@ impl Scenario {
 
 #[tokio::test]
 #[ignore = "requires the isolated Docker harness with loopback test ports"]
-async fn ingress_caddy_routes_tls_network_changes_and_disable() {
+async fn ingress_gateway_routes_tls_network_changes_and_disable() {
     tracing_subscriber::fmt()
         .with_test_writer()
         .with_max_level(tracing::Level::INFO)

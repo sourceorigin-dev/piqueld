@@ -131,10 +131,10 @@ async fn ingress_networks_overlapping_the_tailnet_lose_their_routes_with_a_priva
 }
 
 /// Networks that could pass their containers for tailnet clients, on a
-/// tailnet subnet or on none, are detached before Caddy loads a
+/// tailnet subnet or on none, are detached before the gateway loads a
 /// configuration, even while an environment's routes are retained; other
 /// stale networks only after. When disabling private ingress, new networks
-/// attach only after Caddy removes the private listener.
+/// attach only after the gateway removes the private listener.
 #[tokio::test]
 async fn networks_exposing_the_private_listener_stay_detached_until_it_stops() {
     let id = EnvironmentId::parse("env-retained").expect("the environment id parses");
@@ -166,18 +166,40 @@ async fn networks_exposing_the_private_listener_stay_detached_until_it_stops() {
     .await;
     let control = engine.directory.path().join("ingress/control");
     std::fs::create_dir_all(&control).expect("the directory is created");
-    let admin =
-        tokio::net::UnixListener::bind(control.join(ADMIN_SOCKET)).expect("the listener binds");
-    let caddy = Arc::clone(&requests);
-    let admin_api = axum::Router::new().fallback(move |request: axum::extract::Request| {
-        caddy.lock().push(format!(
-            "caddy {} {}",
-            request.method(),
-            request.uri().path()
-        ));
-        async { axum::Json(json!({"apps":{"http":{"servers":{"private":{}}}}})) }
+    let directory = engine.directory.path().join("ingress/config/haproxy");
+    std::fs::create_dir_all(&directory).expect("config directory");
+    let active = control.join("current.cfg");
+    std::fs::write(&active, "global\n  description private-old\n").expect("initial configuration");
+    let master =
+        tokio::net::UnixListener::bind(control.join("master.sock")).expect("master socket");
+    let worker =
+        tokio::net::UnixListener::bind(control.join("worker.sock")).expect("worker socket");
+    let events = Arc::clone(&requests);
+    let server = tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        loop {
+            let (mut stream, master) = tokio::select! {
+                result=master.accept()=>(result.expect("master").0,true),
+                result=worker.accept()=>(result.expect("worker").0,false)
+            };
+            let mut command = String::new();
+            stream.read_to_string(&mut command).await.expect("command");
+            if master {
+                events.lock().push(command.trim().to_owned());
+                stream.write_all(b"Success=1\n").await.expect("reload");
+            } else {
+                let body = tokio::fs::read_to_string(&active).await.expect("active");
+                let id = body
+                    .lines()
+                    .find_map(|s| s.strip_prefix("  description "))
+                    .expect("description");
+                stream
+                    .write_all(format!("description: {id}\n").as_bytes())
+                    .await
+                    .expect("status");
+            }
+        }
     });
-    let server = tokio::spawn(async move { axum::serve(admin, admin_api).await });
     let ingress = engine.ingress(true).with_private(&private_config());
 
     let table = [(id, routes(Visibility::Public, "www.example.com"))].into();
@@ -192,7 +214,7 @@ async fn networks_exposing_the_private_listener_stay_detached_until_it_stops() {
             .position(|request| request.ends_with(entry))
             .unwrap_or_else(|| panic!("{entry} in {log:#?}"))
     };
-    let load = position("caddy POST /load");
+    let load = position("reload");
     assert!(position(&format!("/networks/{overlap}/disconnect")) < load);
     assert!(position("/networks/unknown/disconnect") < load);
     assert!(load < position("/networks/stale/disconnect"));
@@ -208,10 +230,7 @@ async fn networks_exposing_the_private_listener_stay_detached_until_it_stops() {
         .expect("disable private ingress");
     server.abort();
     let log = requests.lock();
-    let load = log
-        .iter()
-        .position(|r| r == "caddy POST /load")
-        .expect("reload");
+    let load = log.iter().position(|r| r == "reload").expect("reload");
     let attach = log
         .iter()
         .position(|r| r.ends_with("/networks/new/connect"))

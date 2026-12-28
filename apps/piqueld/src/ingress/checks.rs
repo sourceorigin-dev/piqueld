@@ -67,7 +67,7 @@ impl Ingress {
             {
                 return check(
                     CheckState::Ready,
-                    "held by piqueld's managed Caddy gateway, which is running",
+                    "held by piqueld's managed HAProxy gateway, which is running",
                 );
             }
             Ok(_) => {}

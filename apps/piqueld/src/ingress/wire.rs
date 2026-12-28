@@ -1,29 +1,13 @@
-//! Sends HTTP requests through Caddy's private admin socket with [`UnixHttp`],
-//! whose timeout and response limit keep an unresponsive Caddy from leaving
-//! reconciliation waiting indefinitely. The gateway loads its routing
-//! configuration this way. It reaches Docker through
-//! [`piqueld_docker::Infrastructure`], and reads the apps tailnet node through
-//! [`piqueld_config::tailscale::LocalApi`].
-//!
-//! Reads are unrestricted. A mutating request, to Caddy or Docker, can only
-//! be sent with an open [`Journaled`] action, which commits intent before the
-//! request is made. Docker changes go through [`DockerChanges`], whose handle
-//! only [`Journaled::change`] lends out.
+//! Docker mutations require an open journal action. Gateway reloads use
+//! the master socket in the control directory.
 use super::{IngressError, Result};
 use crate::operations::OperationError;
-use hyper::Method;
 pub use piqueld_config::unix_http::ResponseError;
-use piqueld_config::unix_http::UnixHttp;
 use piqueld_core::Phase;
 use piqueld_core::observability::DiagnosticCode;
 use piqueld_docker::InfrastructureChanges;
 use piqueld_store::JournalAction;
-use serde_json::Value;
-use std::{
-    path::PathBuf,
-    sync::atomic::{AtomicU32, Ordering},
-    time::Duration,
-};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Docker changes to the gateway's containers, networks and images. Its
 /// handle is private to this module: only an open [`Journaled`] action
@@ -157,60 +141,5 @@ impl super::Ingress {
     /// Docker changes made outside the daemon, which the journal never sees.
     pub(super) fn external(&self) -> &InfrastructureChanges {
         &self.changes.0
-    }
-}
-
-/// Client for Caddy's admin API, on its Unix socket, in JSON.
-pub(super) struct CaddyApi {
-    /// Connection to the Unix socket.
-    http: UnixHttp,
-}
-
-impl CaddyApi {
-    /// Uses the caller's timeout for the entire request, including connecting
-    /// and reading the response. Ingress supplies the global Docker request
-    /// timeout, which its Docker requests also use.
-    pub(super) fn new(socket: PathBuf, timeout: Duration) -> Self {
-        Self {
-            http: UnixHttp::new(socket, "localhost", timeout),
-        }
-    }
-
-    /// Requires a successful HTTP status and decodes JSON, or returns `Null`
-    /// for an empty response.
-    async fn json(&self, method: Method, path: &str, value: Option<&Value>) -> Result<Value> {
-        let body = self.http.checked(method, path, value).await?;
-        if body.is_empty() {
-            Ok(Value::Null)
-        } else {
-            serde_json::from_slice(&body).map_err(IngressError::DecodeResponse)
-        }
-    }
-
-    /// Reads and decodes a JSON resource.
-    pub(super) async fn get(&self, path: &str) -> Result<Value> {
-        self.json(Method::GET, path, None).await
-    }
-
-    /// Sends a mutating request after committing its intent to `journal`.
-    pub(super) async fn send(
-        &self,
-        journal: &Journaled<'_>,
-        method: Method,
-        path: &str,
-        value: Option<&Value>,
-    ) -> Result<Value> {
-        journal.send(self.json(method, path, value)).await
-    }
-
-    /// Simulates a change made outside the daemon, which the journal never sees.
-    #[cfg(test)]
-    pub(super) async fn external(
-        &self,
-        method: Method,
-        path: &str,
-        value: Option<&Value>,
-    ) -> Result<Value> {
-        self.json(method, path, value).await
     }
 }
