@@ -33,8 +33,8 @@ the [worktree quickstart](quickstart.md).
 ## Check a change
 
 From the checkout root, run `just setup-typescript` once before checking
-daemon or CLI changes. Their `just openapi-check` step needs the workspace
-packages even for a Rust edit.
+changes that reach the daemon or CLI, including edits to their dependencies.
+The `just openapi-check` step needs the workspace packages even for Rust edits.
 
 Check the whole change, including uncommitted files, since the merge
 base with `origin/main`.
