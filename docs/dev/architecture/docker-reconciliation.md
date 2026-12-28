@@ -63,6 +63,16 @@ lock, so old-target repair cannot continue after promotion. A failed rollout
 is rolled back by restoring a deployment (below), by hand or, in an environment
 with automatic rollback, by the controller ([automatic rollback](#automatic-rollback)).
 
+Maintaining the active target during preparation does not replace the requested
+candidate or report it as successfully deployed.
+
+Saving an identical normalized manifest does not schedule work. Apply with
+deployment creates a new deployment even when the manifest is unchanged.
+Explicit reconcile requests a failed operation again under its existing
+ID. Explicit `reconcile`, periodic repair, and restart recovery use the
+same execution path. They reuse the latest intent's prepared digests, or retry
+preparation if it never completed.
+
 ## Promotion and restore
 
 Promoting a release into a
@@ -89,19 +99,14 @@ jobs, and from then maintains it like any other: drift repair keeps the
 restored deployment, never the one it replaced. Volume contents and
 migrations stay as they are.
 
-Saving an identical normalized manifest does not schedule work. Apply with
-deployment creates a new deployment even when the manifest is unchanged.
-Explicit reconcile requests
-a failed operation again under its existing ID. Explicit `reconcile`, periodic repair, and restart recovery use the
-same execution path. They reuse the latest intent's prepared digests, or retry
-preparation if it never completed. New deployments resolve all sources again:
+## Source resolution
+
+New deployments resolve all sources again:
 each Git source is checked out, then built unless a succeeded build of the
 application has the same build inputs (the repository, the commit, and the
 rendered build settings) and its image is still in the engine. That build's
 image is then reused, and the build record names it. A deployment requested
 with `rebuild` builds every Git source regardless.
-
-## Source resolution
 
 A hosting provider verifies a delivery and identifies the repository to
 recheck. Sync lists the configured repository and submits the head it sees
@@ -139,8 +144,6 @@ Cleanup records the Buildx registration ID before listing the repository.
 When it changes, even on reconnecting the same machine, cleanup stops
 starting deletions and discards the old registry's status. A deletion
 already in flight finishes against its original repository.
-Maintaining the active target during preparation does not replace the requested
-candidate or report it as successfully deployed.
 
 ## Jobs before rollout
 
