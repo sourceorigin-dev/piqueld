@@ -212,14 +212,14 @@ For a `long_running` change, call
 ## Get alerts while the chat is closed
 
 Asking an agent to check health gives you a snapshot. For ongoing alerts,
-someone with `notifications:manage` can [add a Slack, Discord or JSON
-webhook destination](../operations/notifications.md#add-a-destination)
-with `piquelctl notification set`. If you also have `system:read`, you can
-open **Notifications** in the dashboard sidebar instead.
+[add a Slack, Discord or JSON webhook destination](../operations/notifications.md#add-a-destination).
+You need `notifications:manage`. If you also have `system:read`, open
+**Notifications** in the dashboard sidebar. You can also use
+`piquelctl notification set` without `system:read`.
 
 By default, alerts cover every application but exclude previews. To select
-individual applications in the dashboard, you need `apps:read` on them.
-Check the categories, such as **Service degradation** and **Recoveries**,
+individual applications, you need `apps:read` on them.
+Review the categories, such as **Service degradation** and **Recoveries**,
 then send a test notification. Keep the webhook URL out of chat.
 
 When an alert arrives, ask the agent to investigate the affected
