@@ -45,7 +45,7 @@ export class GitHost {
 
   /** Runs `git` with `args` in `directory`, and returns its output. */
   async git(directory: string, ...args: string[]): Promise<string> {
-    const child = new Process('git', args, { ...process.env, ...this.env }, directory);
+    const child = new Process('git', args, { ...Process.baseEnv, ...this.env }, directory);
     const code = await child.exited;
     expect(code, `git ${args.join(' ')}: ${child.stderr}`).toBe(0);
     return child.stdout;
