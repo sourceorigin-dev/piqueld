@@ -1,7 +1,8 @@
 # OVH
 
-Connect the OVHcloud account that holds your DNS zone. Choose what
-piqueld should manage when you [save the provider](#set-it-up).
+Connect the OVHcloud account that holds your DNS zone. Decide what
+piqueld should manage before you [create the API keys](#create-the-api-keys)
+and [save the provider](#set-it-up).
 
 - For certificates on private or wildcard routes, leave route record
   management off if you already maintain the addresses yourself. piqueld
