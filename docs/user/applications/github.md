@@ -231,9 +231,14 @@ Check the branch and look for **Following**. Polling also shows **Following**.
 A new environment needs a first deployment before it follows pushes. If the
 manifest controls the source, check its environment declaration.
 
-Push a change to that branch. On **Deployments**, compare the short commit
-under the newest deployment's title with the commit you pushed. **Revision**
-is the configuration revision. If nothing happened, first check
+Push a change to that branch. On **Deployments**, find the newest deployment
+and compare the short commit under its title with the commit you pushed.
+**Revision** is the configuration revision.
+
+Check that the same row says **succeeded** and **Last successful**.
+A failed deployment can still show your commit and **Current target**.
+If it failed, [check the deployment timeline](../operations/history.md#find-out-why-something-failed).
+If no deployment appeared, check
 [how the application learns about pushes](deploy-on-push.md#troubleshooting).
 A successful checkout only tells you piqueld can read the repository.
 
