@@ -95,9 +95,11 @@ test('the dashboard creates an agent, pauses and resumes it, and shows what it w
 test('a missing public MCP hostname can be set up from the client wizard', async ({ page, account }) => {
   void account;
   await page.goto('/dashboard/agents/new');
-  await page.getByRole('button', { name: /Claude Code/ }).click();
+  await page.getByRole('button', { name: /ChatGPT/ }).click();
   const card = page.locator('.wizard-card');
-  await card.getByRole('radio', { name: /Public URL/ }).check();
+  await expect(card.getByRole('radio', { name: /Public URL/ })).toBeChecked();
+  await expect(card.getByRole('link', { name: 'ChatGPT setup and troubleshooting' })).toBeVisible();
+  await expect(card.getByRole('link', { name: 'Open ChatGPT Plugins' })).toHaveCount(0);
   await expect(card.locator('.secret-box')).toHaveCount(0);
   await card.getByRole('button', { name: 'Set MCP hostname' }).click();
   const dialog = page.getByRole('dialog', { name: 'Public MCP hostname' });

@@ -25,6 +25,10 @@ test('agents', async ({ page, daemon, cli, passkeys }) => {
   await page.getByRole('radio', { name: /Public URL/ }).check();
   await expect(page.locator('.wizard-card .secret-box')).toContainText('https://mcp.example.com/api/v1/mcp');
   await shoot(page, 'accounts/agent-connection', page.locator('.wizard-card'));
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: /ChatGPT/ }).click();
+  await expect(page.locator('.wizard-card .secret-box')).toContainText('https://mcp.example.com/api/v1/mcp');
+  await shoot(page, 'accounts/chatgpt', page.locator('.wizard-card'));
   const wizard = await newAgent(page, 'developer', ['blog']);
   await expect(wizard.getByText('apps:write on blog', { exact: true })).toBeVisible();
   await shoot(page, 'accounts/new-agent', wizard);
