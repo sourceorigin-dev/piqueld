@@ -4,6 +4,13 @@ Let an AI agent, such as Claude Code, manage piqueld for you, with only the
 access you give it, and see everything it did. You manage agents on the
 dashboard's **Agents** page or with `piquelctl agent`.
 
+[Create an agent](#create-an-agent), then [check its access](#check-access-from-an-mcp-client)
+before you give it a task. For a first task, try
+[monitoring a failed build](monitoring.md). Afterwards, [review its activity](#see-what-an-agent-did)
+and [revoke it](#revoke-an-agent) when you're done.
+
+## What an agent can do
+
 An agent is a credential that belongs to your account, like an
 [API token](cli-and-tokens.md#create-an-api-token), made for an AI agent to
 act with. Its access is limited in three ways:
