@@ -40,6 +40,7 @@ mod retention;
 pub mod settings;
 pub mod sync;
 pub mod tailnet;
+pub mod tcp_state;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod timeline;

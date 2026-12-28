@@ -6,8 +6,8 @@
 //! own user, like the `tailscaled` it starts. Those could already read the
 //! daemon's database; anyone else could otherwise pose as any tailnet peer.
 
-use crate::tcp_state::TcpRow;
 use axum::serve::Listener;
+use piqueld_core::tcp_state::TcpRow;
 use std::{
     io::{Error, ErrorKind},
     net::{IpAddr, SocketAddr, SocketAddrV4},
