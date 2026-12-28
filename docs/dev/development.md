@@ -16,7 +16,8 @@ just dev start
 just ctl status
 ```
 
-If the instance is already running, skip the start command. After editing
+On a checkout without `piqueld.local.toml`, start with `just dev start`
+to create the configuration. If the instance is running, skip startup. After editing
 the daemon or dashboard, use `just dev wait` before checking the result.
 Open the URL it prints. A different worktree can be serving an older
 build at the same time.

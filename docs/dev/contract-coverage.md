@@ -8,9 +8,12 @@ field, command or error before adding a new fixture.
 | --- | --- |
 | Does input normalize or fail as intended? | `crates/piqueld-core/tests` with a manifest fixture |
 | Does a request check access and return the right response? | `apps/piqueld/tests/api_contract` |
-| Can a retry or restart repeat a side effect? | `apps/piqueld/tests/fake_docker` and the [store](architecture/persistence.md) |
-| Does a client expose the change correctly? | `apps/piquelctl/tests/cli` or the [browser tests](architecture/dashboard.md#browser-tests) |
+| Can a retry or restart repeat a side effect? | `apps/piqueld/tests/fake_docker` and `apps/piqueld/tests/persistence.rs` |
+| Does a client expose the change correctly? | `crates/piqueld-client/tests`, `apps/piquelctl/tests/cli` or the [browser tests](architecture/dashboard.md#browser-tests) |
 | Does Docker report what the planner expects? | [Shared engine scenarios](validation.md#docker-test-suites) |
+
+For changes that cross client boundaries, run `just test-wasm` for the
+browser transport and `just ts-check` for TypeScript consumers.
 
 For example, to change what an unauthorized caller sees, start with
 `just test --package piqueld --test api_contract authorization`. Include

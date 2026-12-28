@@ -31,7 +31,10 @@ runs separately.
 ## How CI chooses jobs
 
 Look up the changed path in `.github/filters.yml` and follow its output
-in `.github/workflows/ci.yml`. A draft can pass before Docker,
+in `.github/workflows/ci.yml`. Keep `tools/xtask/src/check_changed/ci.rs`
+in sync when changing filters or jobs.
+
+A draft can pass before Docker,
 Playwright or macOS runs. Marking it ready starts the applicable slow
 checks. The merge queue tests the combined change against the latest
 base and leaves macOS out of that run.
@@ -48,16 +51,17 @@ before investigating the cancellations.
 For a failure under `standard / pr-checks`, check the PR metadata
 against `.github/pull_request_template.md` and `[pr-checks]` in
 `standard.toml` on the **base** branch. The workflow runs from there.
-Explain a new workspace dependency under `## Dependencies`. A change
-that requires an owner exception needs approval after the latest push.
+Explain a new workspace dependency under `## Dependencies`. An owner
+exception needs the `approved-exception` label after the latest push.
 
 ## Recipe notes
 
-- Workspace feature unification can hide an undeclared dependency.
+- Workspace feature unification can hide a missing dependency feature.
   If a package fails alone, reproduce with `just lint --package <crate>`.
   For Dylint, use the toolchain and components pinned in the CI workflow.
 - Host builds exclude browser-only code. `just check-wasm` compiles the
-  browser transport tests. `just test-wasm` runs them with a WebDriver.
+  browser transport tests. `just test-wasm` runs them with a WebDriver
+  and `wasm-bindgen-test-runner` (included in `nix develop` on Linux).
 - `just openapi-check` checks freshness without rewriting files.
   `just generate` updates them. Both need the
   [TypeScript workspace](typescript.md#before-you-start).
@@ -96,8 +100,8 @@ jobs don't build every release artifact.
 For the full install exercise or a clean runner, use
 [Release checks](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/workflows/release-checks.yml)
 on the branch from Actions. With repository write access you can also run
-`gh workflow run release-checks.yml --ref <branch>`. A nightly build on
-a branch other than `main` isn't published. Check the run for the release
+`gh workflow run release-checks.yml --ref <branch>`. Add `-f nightly=true`
+to exercise the nightly build. It publishes only from `main`. Check the run for the release
 commit before [publishing a version](releasing.md#release-a-version).
 
 ## Test coverage
