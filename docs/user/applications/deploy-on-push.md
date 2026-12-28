@@ -11,8 +11,10 @@ Already deploying from Git? [Turn on polling](#deploy-every-push) or
 
 ## Before you start
 
-- For the terminal examples only, use a machine where you've
-  [signed in to piquelctl](../getting-started/first-account.md#sign-piquelctl-in).
+- Run the `piquelctl` examples on a machine where you've
+  [signed in](../getting-started/first-account.md#sign-piquelctl-in).
+  For a remote server, keep `PIQUELD_URL` set in this shell or use a
+  [connection profile](../reference/cli.md#connection-profiles).
 - The host can read the repository. For a private one, install the
   [GitHub App](github.md) on it, or give the daemon's user an SSH key; see
   [building from a private repository](git-builds.md#build-from-a-private-repository).

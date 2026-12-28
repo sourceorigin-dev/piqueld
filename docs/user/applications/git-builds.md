@@ -11,8 +11,10 @@ To keep service settings alongside the code and deploy changes automatically,
 
 ## Before you start
 
-- For the terminal examples only, use a machine where you've
-  [signed in to piquelctl](../getting-started/first-account.md#sign-piquelctl-in).
+- Run the `piquelctl` examples on a machine where you've
+  [signed in](../getting-started/first-account.md#sign-piquelctl-in).
+  For a remote server, keep `PIQUELD_URL` set in this shell or use a
+  [connection profile](../reference/cli.md#connection-profiles).
 - Creating an application needs `apps:create`. Changing it needs
   `apps:write` on it, and deploying it needs `apps:deploy`. Reading its build
   output needs `logs:read`; see
