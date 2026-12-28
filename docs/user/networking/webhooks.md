@@ -4,7 +4,7 @@ Use a webhook when GitHub should tell piqueld about a push immediately.
 GitHub needs a public address for delivery. Only the GitHub App's webhooks
 reach piqueld there. The dashboard and API stay private.
 
-If you can't provide a public address, choose **Repository access only**
+If you can't provide a public address, choose **Repository access**
 when [connecting GitHub](../applications/github.md) and
 [poll the branch](../applications/deploy-on-push.md#deploy-every-push).
 You can skip the rest of this page.

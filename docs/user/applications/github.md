@@ -225,13 +225,15 @@ is **GitHub App webhook** then deploy it within seconds. See
 
 ### Check the first push
 
-Open the environment's **Settings** → **Source**. Check the branch and
-whether **Deploy on push** says **Following**. A new environment needs a
-first deployment before it follows pushes. If the manifest controls the
-source, check its environment declaration.
+On the application's **Settings** tab, check that **Deploy on push** says
+**GitHub App webhook**. Then open the environment's **Settings** → **Source**.
+Check the branch and look for **Following**. Polling also shows **Following**.
+A new environment needs a first deployment before it follows pushes. If the
+manifest controls the source, check its environment declaration.
 
-After pushing a change to that branch, open **Deployments** and compare
-the revision with the commit you pushed. If nothing happened, first check
+Push a change to that branch. On **Deployments**, compare the short commit
+under the newest deployment's title with the commit you pushed. **Revision**
+is the configuration revision. If nothing happened, first check
 [how the application learns about pushes](deploy-on-push.md#troubleshooting).
 A successful checkout only tells you piqueld can read the repository.
 
