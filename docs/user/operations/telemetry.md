@@ -1,8 +1,16 @@
 # Exporting telemetry
 
-Send piqueld's traces, metrics and logs, and the logs and resource usage of
-every container it runs, to an OpenTelemetry collector, so you can graph them,
-keep them, and alert on them.
+Send traces, metrics and logs to one or more collectors. Choose where
+you want to read them.
+
+| Where the collector runs | How to connect it | How to stop |
+| --- | --- | --- |
+| An existing endpoint the host can reach | Set the endpoint in the [dashboard](#set-the-collector-from-the-dashboard) or [configuration file](#set-the-collector-in-the-configuration-file) | [Remove the endpoint](#stop-export-to-an-external-collector) |
+| A service in this installation | [Grant its environment access](#receive-telemetry-in-an-application) | Stop the environment if the collector needs the socket, then revoke telemetry |
+| You still need a collector | [Deploy the example Grafana stack](observability-stack.md) | [Disconnect the example](observability-stack.md#disconnect-the-example) |
+
+Check [what piqueld sends](#what-piqueld-sends) before connecting a receiver.
+Container output can include data from other applications.
 
 ## Before you start
 
@@ -96,6 +104,26 @@ with **Delete saved** or `piquelctl telemetry remove`.
    sudo systemctl daemon-reload
    sudo systemctl restart piqueld
    ```
+
+## Stop export to an external collector
+
+On **Settings** → **Connections** → **Telemetry collector**, select
+**Remove** for a saved endpoint. If the file sets the endpoint, check
+for **Delete saved** first. An older saved collector becomes active
+again when you remove the file setting and restart piqueld. Delete the
+saved collector too if you want neither destination.
+
+If the file sets the endpoint, remove both `endpoint` and any
+`headers_file` from `[telemetry]`. Leaving `headers_file` on its own
+prevents the daemon from starting.
+
+- On NixOS, make the change in `services.piqueld.settings.telemetry` and
+  run `sudo nixos-rebuild switch`.
+- On other systems, remove any `LoadCredential=` line you added for the
+  collector, run `sudo systemctl daemon-reload`, then `sudo systemctl restart piqueld`.
+
+Check **Daemon status** → **Telemetry export**. Applications with a
+telemetry grant can still receive data.
 
 ## Choose whether to export container telemetry
 
