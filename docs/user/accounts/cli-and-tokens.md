@@ -236,12 +236,26 @@ access. It can't change their grants.
 
 ## Use a token in automation
 
-Give the token to the script in `PIQUELD_TOKEN`, from your CI's secret store:
+Give the token to the script in `PIQUELD_TOKEN`, from your CI's secret store.
+The script then needs only the daemon's address:
 
 ```console
 export PIQUELD_URL=https://piqueld.<tailnet>.ts.net
-export PIQUELD_TOKEN=pqd_…
 piquelctl app deploy blog --yes
+```
+
+To run it from your own shell, read the token in first, which keeps it out of
+the shell's history:
+
+```console
+read -rs PIQUELD_TOKEN
+```
+
+The command waits without showing what you type. Paste the token, press Enter,
+then export it:
+
+```console
+export PIQUELD_TOKEN
 ```
 
 `PIQUELD_TOKEN` takes precedence over saved logins. Don't put tokens in

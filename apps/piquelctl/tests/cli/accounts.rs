@@ -292,8 +292,9 @@ fn agent_daemon(request: &Request) -> Reply {
 
 /// An agent made from a preset drops the permissions agents can't hold and
 /// says so, while an explicit one is refused before reaching the daemon. The
-/// token comes with its Claude Code setup; pausing and resuming send the
-/// agent's ID, and its activity is the audit trail of its credential.
+/// token comes with its Claude Code setup, whose command doesn't hold it;
+/// pausing and resuming send the agent's ID, and its activity is the audit
+/// trail of its credential.
 #[test]
 fn agents_drop_what_they_cannot_hold_and_read_their_activity() {
     let server = start_server(false, 8, |request| agent_daemon(&request));
@@ -308,10 +309,24 @@ fn agents_drop_what_they_cannot_hold_and_read_their_activity() {
         "{stderr}"
     );
     let stdout = String::from_utf8_lossy(&created.stdout);
-    let setup = r#"claude mcp add --transport http piqueld https://piqueld.example/api/v1/mcp --header "Authorization: Bearer pqd_agent""#;
-    assert!(
-        stdout.starts_with("pqd_agent\n") && stdout.contains(setup),
-        "{stdout}"
+    let lines: Vec<&str> = stdout.lines().map(str::trim).collect();
+    let command = lines
+        .iter()
+        .find(|line| line.contains("claude mcp"))
+        .expect("the setup has a command");
+    assert_eq!(lines[0], "pqd_agent", "{stdout}");
+    assert_eq!(*command, "cat | claude mcp add-json piqueld -", "{stdout}");
+    let server_json: Value = lines
+        .iter()
+        .find_map(|line| serde_json::from_str(line).ok())
+        .expect("the setup has the server's JSON");
+    assert_eq!(
+        server_json,
+        json!({
+            "type": "http",
+            "url": "https://piqueld.example/api/v1/mcp",
+            "headers": {"Authorization": "Bearer pqd_agent"}
+        })
     );
     let refused = run(
         &server,

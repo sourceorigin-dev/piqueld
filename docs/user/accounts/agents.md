@@ -102,12 +102,14 @@ $ piquelctl agent create claude --preset developer --app blog
 Warning: agents cannot hold secrets:write, apps:exec, so the agent gets the rest of the developer preset
 pqd_7Hc2…
 
-Connect Claude Code to piqueld with:
-  claude mcp add --transport http piqueld https://piqueld.<tailnet>.ts.net/api/v1/mcp --header "Authorization: Bearer pqd_7Hc2…"
+To connect Claude Code 2.1.327 or later to piqueld, run this in a terminal:
+  cat | claude mcp add-json piqueld -
+It waits for this line. Paste it there, then press Enter and Ctrl-D:
+  {"headers":{"Authorization":"Bearer pqd_7Hc2…"},"type":"http","url":"https://piqueld.<tailnet>.ts.net/api/v1/mcp"}
 ```
 
-It prints the agent's token, then the command that
-[connects Claude Code](#connect-claude-code-to-piqueld) with it. The token
+It prints the agent's token, then how to
+[connect Claude Code](#connect-claude-code-to-piqueld) with it. The token
 isn't shown again: piqueld only keeps a hash of it.
 
 - `--preset`, `--permission` and `--app` choose the agent's access, as in
@@ -126,13 +128,30 @@ lists all its options.
 ## Connect Claude Code to piqueld
 
 piqueld serves an MCP endpoint at `/api/v1/mcp` on the dashboard's address.
-Run the command **New agent** showed (for OAuth sign-in), or the bearer-token
-command `piquelctl agent create` printed, on the machine where you use Claude
-Code:
+On the machine where you use Claude Code, connect it in one of two ways.
+
+With OAuth sign-in, run the command **New agent** showed.
+
+With a token, run this in a terminal, with Claude Code 2.1.327 or later:
 
 ```console
-claude mcp add --transport http piqueld https://piqueld.<tailnet>.ts.net/api/v1/mcp --header "Authorization: Bearer pqd_7Hc2…"
+cat | claude mcp add-json piqueld -
 ```
+
+It waits for the server's JSON. Paste the line `piquelctl agent create`
+printed, with the token in it, then press Enter and Ctrl-D:
+
+```json
+{"headers":{"Authorization":"Bearer pqd_7Hc2…"},"type":"http","url":"https://piqueld.<tailnet>.ts.net/api/v1/mcp"}
+```
+
+For a token created in the dashboard, paste only the object after `"piqueld":`
+in the **MCP client configuration** snippet, from its `{` to the matching `}`,
+since `add-json` refuses the `mcpServers` wrapper.
+
+Pasted this way, the token stays out of your shell's history and of the
+command's arguments, which other users of the machine can read. Claude Code
+keeps it in `~/.claude.json`.
 
 Claude Code then reaches piqueld as the agent, with the agent's access.
 
