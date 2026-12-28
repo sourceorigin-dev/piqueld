@@ -23,6 +23,15 @@ is the common input to live updates and a deployment reopened later.
 A saved edit can have application scope with no environment. Record the
 field and resource without copying the value into history.
 
+Before a journaled Docker or gateway mutation, `action_requested` must
+commit. After a crash, `action_outcome_unknown` means the request may
+have taken effect. Inspect live state before retrying.
+
+If the store itself is unavailable, look up the diagnostic ID in the
+daemon log. Writing the failure to the same database can fail too.
+Keep raw engine responses, command arguments and webhook URLs out of
+diagnostics.
+
 ### Timelines
 
 The timeline reconstructs completed work from action events. A fresh
@@ -42,6 +51,11 @@ Follow a write into `crates/piqueld-store/src/audit`. The allowed audit
 record commits with the change. If appending it fails, the change must
 roll back too. A separate write after the transaction would leave a gap
 on a crash. Routine dashboard polling can appear only in daemon logs.
+
+Refusals and sensitive reads use a bounded background queue. A gap
+marker counts dropped records. For a new write route run
+`just test --package piqueld every_write_route_records_its_changes_or_changes_nothing`
+at the checkout root to check its audit classification.
 
 ### Tamper evidence
 
@@ -73,6 +87,12 @@ Distinguish a missing event from an incident already reported and a
 delivery still pending. Recovery needs positive evidence. Silence alone
 can't establish it.
 
+A service or dependency failure needs continuous observation. Daemon
+downtime doesn't count. A recovery waits for the paired failure delivery
+to finish retrying and only goes to a receiver that acknowledged it.
+The delivery client ignores proxy settings and refuses redirects to
+avoid forwarding a private webhook URL.
+
 A file destination takes precedence by name even when disabled. Pending
 deliveries belong to a particular receiver. Replacing it must never
 send the old receiver's backlog to the new URL. Exercise replacement
@@ -90,9 +110,14 @@ another endpoint.
 
 The daemon observes service tasks, jobs and ingress containers. A
 collector can receive output from other applications without access to
-Docker. Check `apps/piqueld/src/telemetry/containers.rs` when investigating
-a gap. Disabling collection leaves already queued records eligible for
-delivery.
+Docker. Under `apps/piqueld/src`, follow collection in
+`api/service/telemetry/containers.rs` and delivery in
+`telemetry/containers.rs`. A receiver's own output can go to the
+external collector but never to an application receiver.
+
+The restart cursor waits for every queued copy to be sent or dropped.
+A restart can repeat a line. Turning collection off forgets the cursor
+and re-enabling starts from the present.
 
 ### Delivery and status
 
