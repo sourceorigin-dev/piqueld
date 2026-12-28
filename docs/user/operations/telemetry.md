@@ -6,7 +6,7 @@ you want to read them.
 | Where the collector runs | How to connect it | How to stop |
 | --- | --- | --- |
 | An existing endpoint the host can reach | Set the endpoint in the [dashboard](#set-the-collector-from-the-dashboard) or [configuration file](#set-the-collector-in-the-configuration-file) | [Remove the endpoint](#stop-export-to-an-external-collector) |
-| A service in this installation | [Grant its environment access](#receive-telemetry-in-an-application) | Revoke telemetry on that environment |
+| A service in this installation | [Grant its environment access](#receive-telemetry-in-an-application) | Stop the environment if the collector needs the socket, then revoke telemetry |
 | You still need a collector | [Deploy the example Grafana stack](observability-stack.md) | [Disconnect the example](observability-stack.md#disconnect-the-example) |
 
 Check [what piqueld sends](#what-piqueld-sends) before connecting a receiver.
@@ -113,9 +113,17 @@ for **Delete saved** first. An older saved collector becomes active
 again when you remove the file setting and restart piqueld. Delete the
 saved collector too if you want neither destination.
 
-Remove the endpoint from the configuration file if present and restart
-piqueld after editing the file. Check **Daemon status** → **Telemetry
-export**. Applications with a telemetry grant can still receive data.
+If the file sets the endpoint, remove both `endpoint` and any
+`headers_file` from `[telemetry]`. Leaving `headers_file` on its own
+prevents the daemon from starting.
+
+- On NixOS, make the change in `services.piqueld.settings.telemetry` and
+  run `sudo nixos-rebuild switch`.
+- On other systems, remove any `LoadCredential=` line you added for the
+  collector, run `sudo systemctl daemon-reload`, then `sudo systemctl restart piqueld`.
+
+Check **Daemon status** → **Telemetry export**. Applications with a
+telemetry grant can still receive data.
 
 ## Choose whether to export container telemetry
 

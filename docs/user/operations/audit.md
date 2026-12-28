@@ -6,9 +6,10 @@ to the one on the [deployment page](history.md). Check the credential and
 source on the matching request.
 
 An **Allowed** request can start a deployment that later fails. Read the
-[deployment timeline](history.md#find-out-why-something-failed) for the
-result. If you already know which token to check, open **Accounts** and
-select **Activity** beside that token.
+[deployment timeline](history.md#see-what-happened) for the
+result. If you already know which token to check, open **Accounts**,
+select the account, then open its **Access** tab. Select **Activity**
+beside that token.
 
 ## Before you start
 

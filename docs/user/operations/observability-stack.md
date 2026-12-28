@@ -189,7 +189,8 @@ between restarts, so the password stays the generated one. Add a volume at
 ## Disconnect the example
 
 1. If other applications send telemetry to this stack, change their
-   endpoints and redeploy them before stopping the collector.
+   endpoints and remove their import of `observability`'s `collector`
+   service. Redeploy those applications before stopping the collector.
 2. [Stop the environment](../applications/environments.md#stop-an-environment)
    before revoking access. The example collector needs the socket mount
    to start. Grant telemetry again before starting it another time.
