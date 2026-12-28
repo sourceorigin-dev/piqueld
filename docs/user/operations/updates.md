@@ -10,9 +10,9 @@ never updates itself: you choose when to install the update.
 2. [Back up the daemon](backups.md#back-up) and [check the copy](backups.md#check-that-it-works).
    Back up [application volumes](../applications/volumes-and-files.md#back-up-a-volume)
    separately.
-3. [Install the update](#install-the-update). After the restart, compare
-   **Running** with the version you chose. Open **Daemon status** and select
-   **Run checks**.
+3. [Install the update](#install-the-update). After the restart, reopen
+   **Daemon status** → **Updates**. Compare **Running** with the version
+   you chose. Close the dialog and select **Run checks** on **Daemon status**.
 
 If you need to [go back](#go-back-to-the-previous-version), check first
 whether the update changed the database. [Restoring a database backup](#restore-a-backup)
