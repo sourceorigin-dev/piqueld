@@ -329,6 +329,10 @@ pointers. The workflow takes the reviewed notes from the tagged commit.
 
 ## Check that it works
 
+The next site build after the stable channel updates publishes the new
+release as the default. [Check the published editions](publishing.md#check-the-published-editions)
+after that deployment.
+
 The crates' pages on crates.io list the new version. On a machine with Rust,
 install it:
 

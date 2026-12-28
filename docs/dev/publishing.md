@@ -1,10 +1,15 @@
 # Publishing piqueld.dev
 
+To check the site running today, use the
+[publication instructions on Nightly](https://docs.piqueld.dev/nightly/dev/publishing.html)
+or open `docs/dev/publishing.md` at the deployed commit. The stable book
+describes the site at release time.
+
 piqueld.dev is served by a piqueld instance, as two applications:
 
 - `piqueld-dev` serves the marketing site at <https://piqueld.dev> and this
   book at <https://docs.piqueld.dev>. Each [preview](#preview-a-branch)
-  serves a branch's site and book on the tailnet.
+  serves a branch's site and its book under `/nightly/` on the tailnet.
 - `piqueld-observability` receives the instance's own telemetry, and shows it
   in Grafana at `grafana.piqueld.dev`, on the instance's tailnet.
 
@@ -47,6 +52,40 @@ a smaller version of this stack, for any instance.
 
 To add another site, add its service, route and hostname variables to
 `deploy/piqueld-dev.toml` in a pull request.
+
+## Check the published editions
+
+Open [the book](https://docs.piqueld.dev/) and compare the version at the
+top with `version.number` in the
+[stable feed](releasing.md#channels), `stable.json`.
+The first site build after the channel moves publishes the new default.
+A channel update alone doesn't deploy the site. If the release is newer
+than the site, check the next deployment of `main`.
+
+Each release on the stable channel has its own address, such as
+`/v0.2.0/`. The build reads the release history from `stable-notes.json`
+alongside the feed and checks each tag against its recorded commit.
+Each edition has its own search index, screenshots and schemas. Links to
+examples and schemas point to that release's commit.
+
+The book at [Nightly](https://docs.piqueld.dev/nightly/) follows the
+deployed commit of `main`. It can run ahead of the latest nightly binary.
+
+To check the build locally on Linux, run these commands at the repository
+root. They read both channel files from one revision and use local release
+tags for the books.
+
+```console
+git fetch origin refs/heads/channels:refs/remotes/origin/channels 'refs/tags/v*:refs/tags/v*'
+mkdir -p target/channels
+git archive origin/channels stable.json stable-notes.json | tar -x -C target/channels
+nix develop .#docs --command bash deploy/docs/build.sh target/channels "$PWD"
+```
+
+Check the version in `target/editions/index.html` and the links to the
+numbered editions and nightly. If a tag disagrees with the channel, the
+build stops. Compare the tag's commit with the corresponding entry in
+`stable-notes.json` before retrying.
 
 ## Before you start
 
@@ -147,7 +186,8 @@ The site serves the marketing pages and the book:
 
 ```console
 curl --fail --head https://piqueld.dev/
-curl --fail --head https://docs.piqueld.dev/dev/publishing.html
+curl --fail --head https://docs.piqueld.dev/
+curl --fail --head https://docs.piqueld.dev/nightly/dev/publishing.html
 ```
 
 `piquelctl status` shows the telemetry receiver connected. Open
@@ -180,7 +220,7 @@ serves a branch's site and book, so you can read a change before it reaches
 `main`. Its routes are private, on the tailnet. With the slug piqueld gives
 the preview, such as `piqueld-dev-feat-x-3fa2c1`, the site is on
 `https://<slug>.preview.piqueld.dev` and the book on
-`https://docs-<slug>.preview.piqueld.dev`.
+`https://docs-<slug>.preview.piqueld.dev/nightly/`.
 
 To preview your worktree without pushing it, uncommitted changes included,
 run this from the worktree:
@@ -203,8 +243,9 @@ piquelctl preview show piqueld-dev <branch>
 
 For a preview with a slot, add `--slot <name>` here and when you delete it.
 
-The preview's site still links to the book on `docs.piqueld.dev`, since the
-site's links are absolute.
+Append `/nightly/` to the preview's docs URL to see your changes. The
+root of that URL serves stable. The preview's site still links to the book
+on `docs.piqueld.dev` because its links are absolute.
 
 Delete the preview when you are done:
 
@@ -245,7 +286,8 @@ docker build --file deploy/docs/Dockerfile --tag piqueld-docs .
 docker run --rm --publish 8080:8080 piqueld-docs
 ```
 
-The book is then on <http://localhost:8080>. The marketing site builds the same
+Open <http://localhost:8080/nightly/> for your checkout and
+<http://localhost:8080/> for stable. The marketing site builds the same
 way from `deploy/site/Dockerfile`; to look at it without Docker, see
 [`apps/site`](https://github.com/sourceorigin-dev/piqueld/tree/main/apps/site). To build it in a
 [development instance](development.md#docker)'s engine rather than the host's,
@@ -256,7 +298,11 @@ pass `-H unix://<that engine's socket>` to each `docker` command.
 - **The deployment fails with `git_build_failed`.** The build's output ends
   with the error. List the builds with
   `piquelctl build list --app piqueld-dev`, then read one with
-  `piquelctl build logs <number>`.
+  `piquelctl build logs <number>`. Both sites deploy together. A fresh
+  docs build needs the `channels` branch and each release tag in the
+  stable history. If fetching or verifying one fails, even a marketing
+  site change waits. [Check the editions](#check-the-published-editions)
+  and retry once the inputs are available and agree.
 - **The first deployment fails with `preparation_timeout`.** The build took
   longer than
   [`reconciliation.prepare_timeout_seconds`](../user/reference/daemon-settings.md#reconciliationprepare_timeout_seconds),
