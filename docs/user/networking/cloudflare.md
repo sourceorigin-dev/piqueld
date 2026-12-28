@@ -8,6 +8,17 @@ piqueld works with Cloudflare in two independent ways:
 - Through a **Cloudflare Tunnel**, it serves your public routes without any
   inbound port on your server.
 
+## Choose what you need
+
+| Your goal | Start here | Verify it |
+| --- | --- | --- |
+| Get a certificate for a private domain | [Connect the DNS provider](#use-cloudflare-as-a-dns-provider) | [Check the zone list](#check-that-it-works) |
+| Keep records in step with deployments | [Enable record management](dns-records.md#set-it-up) | [Check the records for a route](dns-records.md#check-that-it-works) |
+| Serve a public website behind NAT | [Set up a tunnel](#serve-public-routes-through-a-cloudflare-tunnel) | [Test the tunnel](#check-that-the-tunnel-works) |
+
+If you're [leaving a tunnel](#leave-the-tunnel), check where public traffic
+will go before disconnecting it.
+
 ## Before you start
 
 - Your domain's DNS zone is hosted on Cloudflare. Its registrar can be

@@ -8,6 +8,20 @@ change for each.
 This page also explains DNS-01 certificates, which piqueld gets through your
 DNS provider for wildcard and [private](private-routes.md) routes.
 
+## Check which names match
+
+For a route named `*.tenants.example.com`, try these names before deciding
+whether you need another route.
+
+| Requested name | Where it goes |
+| --- | --- |
+| `alice.tenants.example.com` | To the wildcard's service unless an [exact route](#exact-routes-win) takes precedence |
+| `tenants.example.com` | Needs its own route for the parent name |
+| `api.alice.tenants.example.com` | Needs a route that covers the extra level |
+
+If you're only here to set up certificates, skip to
+[DNS-01](#dns-01-certificates).
+
 ## Before you start
 
 - The gateway is enabled; see
@@ -16,7 +30,8 @@ DNS provider for wildcard and [private](private-routes.md) routes.
   [OVH](ovh.md). piqueld needs it to get the wildcard's certificate. Through a
   [Cloudflare Tunnel](cloudflare.md#serve-public-routes-through-a-cloudflare-tunnel),
   a public wildcard route needs no DNS provider.
-- Run `piquelctl` on the host, or on any machine where it is signed in.
+- For the CLI examples, run `piquelctl` on the host or on a machine where
+  you've signed in.
 
 ## Add a wildcard route
 
