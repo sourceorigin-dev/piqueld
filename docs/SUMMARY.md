@@ -80,7 +80,7 @@
 - [Set up your toolchain](dev/getting-started.md)
 - [Deploy in a worktree](dev/quickstart.md)
 - [Run an isolated instance](dev/development.md)
-- [Plan a change](dev/surfaces.md)
+- [Check affected surfaces](dev/surfaces.md)
 - [Choose a test suite](dev/contract-coverage.md)
 - [Check your change](dev/validation.md)
 - [Work on TypeScript packages](dev/typescript.md)
@@ -88,7 +88,7 @@
 
 # Architecture
 
-- [Trace a deployment](dev/architecture/dependency-flow.md)
+- [Module boundaries](dev/architecture/dependency-flow.md)
 - [Resource planning](dev/architecture/resource-planning.md)
 - [Persistence](dev/architecture/persistence.md)
 - [Docker reconciliation](dev/architecture/docker-reconciliation.md)
