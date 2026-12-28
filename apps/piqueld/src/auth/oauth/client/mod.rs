@@ -48,7 +48,7 @@ pub enum ClientError {
     /// The redirect URI is not an `https` URL, or `http` on a loopback
     /// address, written canonically, without credentials or a fragment.
     #[error(
-        "redirect_uri must be an https URL, or http on localhost, 127.0.0.1 or [::1], written canonically, without credentials or a fragment: {uri:?}"
+        "redirect_uri must be an https URL, or http on localhost, 127.0.0.1 or [::1], written canonically, without credentials, a fragment or an iss query parameter: {uri:?}"
     )]
     InvalidRedirect {
         /// The redirect URI sent.
@@ -153,40 +153,31 @@ impl ClientId {
         }
     }
 
-    /// The ID registration gives `registration`, checked as any client ID
-    /// is.
-    ///
-    /// # Errors
-    /// Returns why the registration is refused.
+    /// Checks every callback before issuing a new client ID.
     fn registered(registration: &ClientRegistration) -> Result<Self, ClientError> {
-        registration.client_id().as_str().parse()
+        Self::parse_registered(&registration.client_id(), RedirectUri::from_str)
     }
 
-    /// A registration's ID, if `value` is one: refused unless it is exactly
-    /// the ID registration gives, with 1 to [`REDIRECT_LIMIT`] valid
-    /// redirect URIs, within [`REGISTERED_ID_LIMIT`].
-    fn parse_registered(value: &str) -> Option<Result<Self, ClientError>> {
-        if !value.starts_with(ClientRegistration::PREFIX) {
-            return None;
-        }
+    /// Checks the ID and each listed URL against the rules for issuing or reusing it.
+    fn parse_registered<T>(
+        value: &str,
+        parse_redirect: fn(&str) -> Result<T, ClientError>,
+    ) -> Result<Self, ClientError> {
         if value.len() > REGISTERED_ID_LIMIT {
-            return Some(Err(ClientError::RegistrationTooLarge));
+            return Err(ClientError::RegistrationTooLarge);
         }
-        let checked = ClientRegistration::parse(value)
-            .ok_or_else(|| ClientError::InvalidId {
+        let registration =
+            ClientRegistration::parse(value).ok_or_else(|| ClientError::InvalidId {
                 id: value.to_owned(),
                 cause: None,
-            })
-            .and_then(|registration| {
-                if !(1..=REDIRECT_LIMIT).contains(&registration.redirect_uris().len()) {
-                    return Err(ClientError::RedirectCount);
-                }
-                for uri in registration.redirect_uris() {
-                    uri.parse::<RedirectUri>()?;
-                }
-                Ok(Self::Registered(value.to_owned(), registration))
-            });
-        Some(checked)
+            })?;
+        if !(1..=REDIRECT_LIMIT).contains(&registration.redirect_uris().len()) {
+            return Err(ClientError::RedirectCount);
+        }
+        for uri in registration.redirect_uris() {
+            parse_redirect(uri)?;
+        }
+        Ok(Self::Registered(value.to_owned(), registration))
     }
 }
 
@@ -197,8 +188,8 @@ impl FromStr for ClientId {
     /// with a DNS host, a path other than `/`, and no credentials or
     /// fragment.
     fn from_str(value: &str) -> Result<Self, Self::Err> {
-        if let Some(registered) = Self::parse_registered(value) {
-            return registered;
+        if value.starts_with(ClientRegistration::PREFIX) {
+            return Self::parse_registered(value, RedirectUri::registered_url);
         }
         let invalid = |cause| ClientError::InvalidId {
             id: value.to_owned(),
@@ -265,12 +256,10 @@ impl RedirectUri {
             && listed.set_port(self.0.port()).is_ok()
             && listed == self.0
     }
-}
 
-impl FromStr for RedirectUri {
-    type Err = ClientError;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
+    /// Checks the URL as listed in an existing client ID. Older registrations
+    /// may list an unused callback with an `iss` parameter.
+    fn registered_url(value: &str) -> Result<Url, ClientError> {
         let invalid = |cause| ClientError::InvalidRedirect {
             uri: value.to_owned(),
             cause,
@@ -280,10 +269,24 @@ impl FromStr for RedirectUri {
             && url.username().is_empty()
             && url.password().is_none()
             && url.fragment().is_none()
-            && !url.query_pairs().any(|(key, _)| key == "iss")
             && (url.scheme() == "https" || Self::loopback(&url))
             && url.as_str() == value;
-        valid.then_some(Self(url)).ok_or_else(|| invalid(None))
+        valid.then_some(url).ok_or_else(|| invalid(None))
+    }
+}
+
+impl FromStr for RedirectUri {
+    type Err = ClientError;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        let url = Self::registered_url(value)?;
+        if url.query_pairs().any(|(key, _)| key == "iss") {
+            return Err(ClientError::InvalidRedirect {
+                uri: value.to_owned(),
+                cause: None,
+            });
+        }
+        Ok(Self(url))
     }
 }
 

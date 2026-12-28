@@ -86,6 +86,9 @@ Without a list, `token_endpoint_auth_method` must be `none` or absent.
 Registration checks only the single `token_endpoint_auth_method` field
 for public client authentication. It must be `none` or absent.
 The `dcr.` client ID carries the registration without a database entry.
+New registrations and the selected callback must omit the `iss` query
+parameter. When reusing an older ID, an unused callback with `iss`
+doesn't invalidate the other callbacks.
 The client supplies its own name. The consent page must
 distinguish that unverified name from the redirect URI receiving the code.
 

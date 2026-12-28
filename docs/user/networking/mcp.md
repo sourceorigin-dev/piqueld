@@ -254,6 +254,7 @@ piqueld signs clients in with OAuth 2.1's authorization code flow:
   the client whether you approve or deny access. Clients can check it
   against the issuer they discovered. When you connect through the public
   MCP hostname, that hostname stays the issuer throughout sign-in.
+  Leave `iss` out of the redirect address you register or use.
 - An access token lasts an hour, and works only on the MCP endpoint at the
   address it was issued for. Elsewhere it gets 401
   `token_audience_mismatch`.
