@@ -320,7 +320,7 @@ async fn unavailable_observation_does_not_claim_services_are_missing() {
         .await
         .expect("the prepared change saves");
     api.store
-        .publish_prepared(&op)
+        .publish_prepared(&op, true)
         .await
         .expect("the prepared change publishes");
     api.store

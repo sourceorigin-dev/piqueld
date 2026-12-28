@@ -737,7 +737,7 @@ async fn fetches_resolve_their_environment_at_the_revision_they_save() {
         .await
         .expect("save prepared succeeds");
     store
-        .publish_prepared(&op)
+        .publish_prepared(&op, true)
         .await
         .expect("publish prepared succeeds");
     let current = store
@@ -770,7 +770,7 @@ async fn fetches_resolve_their_environment_at_the_revision_they_save() {
         .await
         .expect("save prepared succeeds");
     store
-        .publish_prepared(&op)
+        .publish_prepared(&op, true)
         .await
         .expect("publish prepared succeeds");
     let current = store

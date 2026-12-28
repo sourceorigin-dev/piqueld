@@ -222,9 +222,11 @@ impl ApplicationService {
             && self
                 .store
                 .with_links(
-                    target
-                        .clone()
-                        .with_ingress_routes(self.ingress_enabled(), &routes),
+                    target.clone().with_ingress_routes(
+                        self.ingress_enabled(),
+                        &routes,
+                        &self.store.ready_tcp_services(source.id()).await?,
+                    ),
                     &observed,
                 )
                 .await?

@@ -91,7 +91,7 @@ async fn deploy(
         .expect("save prepared succeeds");
     if succeed {
         store
-            .publish_prepared(&operation)
+            .publish_prepared(&operation, true)
             .await
             .expect("publish prepared succeeds");
         store

@@ -218,7 +218,7 @@ impl ResolvedApplication {
     /// Shorthand for `with_ingress_routes` with no previously accepted routes.
     #[must_use]
     pub fn with_ingress(self, enabled: bool) -> Self {
-        self.with_ingress_routes(enabled, &[])
+        self.with_ingress_routes(enabled, &[], &[])
     }
 
     /// Retains network access for accepted routes until their cutover succeeds.
@@ -227,7 +227,7 @@ impl ResolvedApplication {
     /// 1. Drops the application's ingress network and every service's attachment
     ///    to it.
     /// 2. When `enabled`, reattaches services that declare TCP ports or are
-    ///    targeted by desired or `accepted` (still live) routes.
+    ///    targeted by desired or `accepted` routes, or listed in `ready_tcp`.
     /// 3. Adds the owned ingress network if any service needs it.
     ///
     /// Network lists are kept sorted so the result compares deterministically.
@@ -236,6 +236,7 @@ impl ResolvedApplication {
         mut self,
         enabled: bool,
         accepted: &[crate::manifest::ValidatedRoute],
+        ready_tcp: &[ServiceName],
     ) -> Self {
         let name = DockerNetworkName::for_ingress(&self.id);
         self.networks.retain(|network| network.name != name);
@@ -243,6 +244,7 @@ impl ResolvedApplication {
             service.networks.retain(|network| network != &name);
             if enabled
                 && (!service.ports.is_empty()
+                    || ready_tcp.contains(&service.logical_name)
                     || self
                         .routes
                         .iter()

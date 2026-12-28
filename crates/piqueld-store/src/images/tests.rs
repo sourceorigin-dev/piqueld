@@ -75,7 +75,7 @@ async fn prepare(store: &Store, environment: &EnvironmentId, byte: char) -> Oper
 async fn deploy(store: &Store, environment: &EnvironmentId, byte: char) {
     let operation = prepare(store, environment, byte).await;
     store
-        .publish_prepared(&operation)
+        .publish_prepared(&operation, true)
         .await
         .expect("publish prepared succeeds");
     store

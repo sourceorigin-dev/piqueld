@@ -68,8 +68,16 @@ listener's. In tunnel mode the gateway publishes none. See also
 ### Public TCP listeners
 
 With public ingress on the host, `Store::gateway_ports` matches grants
-against the deployed services of running, permanent environments. Each
-pass verifies the environment's ingress network before adding its HAProxy
+against the ready destinations of running, permanent environments.
+The controller updates `environments.ready_ports_json` in the same
+transaction as the resolved target. While a rollout is still converging,
+it drops removed ports and retains the previous destinations for ports
+that remain declared. Both sets of backends keep their ingress attachments
+through cutover. Once the new services are ready, the controller updates
+the gateway and replans the attachments to release the old destinations.
+Revoking a grant takes effect independently of the rollout.
+
+Each pass verifies the environment's ingress network before adding its HAProxy
 listener and Docker binding. HAProxy uses separate IPv4 and IPv6 sockets
 and connects to the Swarm service on the verified network.
 
@@ -81,6 +89,14 @@ gateway container. Backend changes use the same reload as HTTP.
 Before replacement, piqueld withdraws revoked listeners and any listener
 whose destination or PROXY mode changed. A rollback can keep an unchanged
 mapping open, but cannot send traffic to a superseded backend.
+Before restarting the old gateway, recovery checks the saved listeners
+against the current grants and destinations again. Both recovery and local
+withdrawal exclude listeners rejected by the current network check. The
+ports report drops the withdrawn mappings after the configuration changes.
+If Docker fails first, piqueld can still withdraw listeners through the local
+HAProxy sockets when the worker matches the saved configuration.
+If it cannot confirm the worker or reach the sockets, it reports the error
+and retries on the next pass.
 
 Host ports 8081 and 8443 map to 2377 and 7946 inside the container to avoid
 the private HTTP and HTTPS listeners. These two Swarm ports cannot be granted
@@ -160,18 +176,28 @@ environment's routes are retained.
   Docker gateway priority 1. It gives the gateway outbound DNS, and
   is the default network of the apps node and the only one of `cloudflared`. The host reaches it
   too, through the bridge's gateway address, which the private probe uses.
-- Each environment with a proxied route has a dedicated attachable **ingress
-  overlay**, shared by HAProxy and the environment's routed services, separate
-  from other environments' and from private backend networks. Environments
-  with only redirect routes have none. HAProxy joins overlays live with gateway
+- Each environment with a routed service has a dedicated attachable **ingress
+  overlay**, separate from other environments and private backend networks.
+  Redirects alone require no overlay. HAProxy joins overlays live with gateway
   priority 0, so attaching one doesn't replace the container. Docker Engine 28
   and API 1.48 are required for that priority; `ensure_gateway` checks the
   version, so only an enabled gateway needs it.
 
-The gateway is trusted across every exposed environment. For additional
-`tcp_ports` on a Tailscale Service, the apps node also joins the environment's
-verified ingress overlay. Its container spec includes those networks, so a
-change replaces the node. Only the matching Service in `serve.json` gets
+The gateway is trusted across all the environments it serves. HAProxy joins
+an environment's overlay only for HTTP backends or public TCP listeners.
+For private `tcp_ports`, the apps node joins the verified overlay.
+
+A failed Docker inspection keeps only TCP forwards whose service, listener,
+target and PROXY mode still match the staged route. If a gateway update or
+node replacement fails, piqueld can still remove obsolete TCP forwards from
+the running node's configuration once it knows the tailnet.
+When private traffic is disabled, piqueld removes all application TCP
+forwards from the file even if Docker cannot stop the node.
+A missing or invalid overlay withdraws TCP forwards
+and leaves their routes pending. A mixed route keeps its HTTP forwards and
+Service unless the network overlaps the tailnet or the gateway switches mode.
+The node verifies all attachments before replacing its container.
+Only the matching Service in `serve.json` gets
 the extra forwards to the Swarm service name. A mapping ending in `+proxy`
 prepends a PROXY v2 header with the tailnet client address. Other mappings
 carry the original byte stream. Changing the port list triggers a Service
@@ -270,7 +296,8 @@ daemon's own `[tailscale]` node (`tailnet/`): that one terminates TLS itself
 and must not depend on Docker, while this one passes TLS through to HAProxy
 intact. A separate node also gets its own ACLs and tags.
 
-The node (`ingress/node.rs`) runs `containerboot` on the edge network only,
+The node (`ingress/node.rs`) runs `containerboot` on the edge network
+and the ingress overlays for private TCP,
 with userspace networking (`TS_USERSPACE=true`), `TS_ACCEPT_DNS=false`,
 `TS_AUTH_ONCE=true` and `TS_BOOT_TIMEOUT=24h`. Its serve configuration, owned
 by piqueld, forwards tailnet TCP 443 to `<gateway>:8443` and TCP 80 to
