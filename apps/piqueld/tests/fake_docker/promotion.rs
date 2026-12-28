@@ -677,3 +677,31 @@ async fn a_promoted_environment_never_rolls_out_a_build_prepared_before() {
             .is_none()
     );
 }
+
+#[tokio::test]
+async fn a_promotion_checks_the_destination_port_grants() {
+    let shop = Shop::new(&shop_toml(
+        "",
+        "",
+        &format!("{IMAGE}\n[[spec.services.ports]]\npublished=2525\ntarget=25"),
+    ))
+    .await;
+    let grant = piqueld::api::Mutation::SetPorts {
+        id: shop.staging.clone(),
+        ports: std::num::NonZeroU16::new(2525).into_iter().collect(),
+    };
+    Box::pin(
+        shop.harness
+            .applications()
+            .accept(Daemon, grant, None, false, None),
+    )
+    .await
+    .expect("the port grant is accepted");
+    let source = shop.deploy_staging().await;
+    assert!(shop.deployment(&source.id).await.warnings.is_empty());
+    let promoted = shop.promoted().await;
+    let destination = shop.deployment(&promoted.operation.operation_id).await;
+    assert!(
+        matches!(destination.warnings.as_slice(), [warning] if warning.code == "port_not_granted")
+    );
+}
