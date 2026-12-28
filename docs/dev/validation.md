@@ -2,8 +2,8 @@
 
 Start with the smallest check that exercises your edit, then run
 `just check-changed` from the repository root before handing it back.
-It includes uncommitted changes. Read the skipped jobs in its summary
-to see which checks still need CI.
+It includes uncommitted changes. Read the checks marked `left to CI` in
+the summary to see what still needs to run.
 
 | You changed | While editing |
 | --- | --- |
