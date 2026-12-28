@@ -3,8 +3,26 @@
 `piquelctl` is the command-line client for piqueld. It talks to the daemon
 over a Unix socket by default.
 
-[piquelctl commands](cli-commands.md) lists every command with its arguments
-and options.
+- [Look up a command or flag](cli-commands.md).
+- [Sign in](../accounts/cli-and-tokens.md#sign-piquelctl-in) or
+  [choose a profile](#connection-profiles) to reach another server.
+- [Check the installation](#installation-checks) or
+  [diagnose a connection failure](#connection-failures).
+- Before scripting a change, check [confirmation and revision checks](#mutation-safety).
+
+## Choose the target
+
+Use `app` for the shared configuration and `env` for a particular running
+copy. On your signed-in machine, compare the two views.
+
+```console
+piquelctl app show hello
+piquelctl env show hello production
+```
+
+With a single environment, `piquelctl app deploy hello` can infer the
+destination. With staging and production, name it explicitly, for example
+`piquelctl env deploy hello staging`.
 
 ## Installing
 

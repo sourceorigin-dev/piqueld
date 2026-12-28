@@ -3,6 +3,20 @@
 The daemon's HTTP API is what `piquelctl` and the dashboard use. This page
 describes its resources, errors and limits.
 
+[Download the OpenAPI contract](../../openapi-v1.json) for the routes and
+schemas in this edition. Match it to the daemon you call.
+
+## Follow a deployment
+
+1. Keep the operation ID returned when piqueld accepts a deployment.
+   Acceptance tells you the work can start.
+2. Follow its [timeline](#operation-timelines). Keep the attempt number
+   with the operation ID so you can distinguish retries.
+3. Check [URL readiness](#url-readiness) for routed services. For a failure,
+   use [event history](#event-history) to find the diagnostic.
+
+## Clients and responses
+
 To script the API from Rust, use
 [`piqueld-client`](https://crates.io/crates/piqueld-client), the typed client
 `piquelctl` and the dashboard use. Its documentation is on
