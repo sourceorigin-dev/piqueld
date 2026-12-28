@@ -67,15 +67,17 @@ The authorization code is bound to the client, redirect URI, resource
 and PKCE verifier. A browser redirect alone doesn't establish that
 the client can exchange the code.
 
-If a client advertises `token_endpoint_auth_methods_supported`, check
-that the list includes `none`. Another method can be its default. Without
-a list, `token_endpoint_auth_method` must be `none` or absent.
-
-Client metadata must resolve to a public address. Use
+A client metadata URL must resolve to a public address. Use
 `Auth::trust_client` in a test instead of relaxing `PublicResolver`.
+
+If the fetched document lists `token_endpoint_auth_methods_supported`,
+the list must include `none` even if the client prefers another method.
+Without a list, `token_endpoint_auth_method` must be `none` or absent.
 
 ### Dynamic client registration
 
+Registration checks only the single `token_endpoint_auth_method` field
+for public client authentication. It must be `none` or absent.
 The `dcr.` client ID carries the registration without a database entry.
 The client supplies its own name. The consent page must
 distinguish that unverified name from the redirect URI receiving the code.
