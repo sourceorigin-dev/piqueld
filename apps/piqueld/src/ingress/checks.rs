@@ -120,7 +120,7 @@ impl Ingress {
     /// Which of `ports` have a listening TCP socket on any host address,
     /// from `/proc/net/tcp` and `/proc/net/tcp6`. A table the kernel lacks,
     /// such as `tcp6` without IPv6, has no listeners.
-    async fn listening(ports: &[u16]) -> std::io::Result<BTreeSet<u16>> {
+    pub(super) async fn listening(ports: &[u16]) -> std::io::Result<BTreeSet<u16>> {
         let mut listening = BTreeSet::new();
         for table in ["/proc/net/tcp", "/proc/net/tcp6"] {
             match tokio::fs::read_to_string(table).await {

@@ -206,7 +206,7 @@ async fn defers_replacing_a_direct_gateway(
             store,
             json!({
                 "State":{"Running":true},
-                "HostConfig":{"PortBindings":{"443/tcp":[{"HostIp":"","HostPort":"443"}]}}
+                "HostConfig":{"PortBindings":{"80/tcp":[{"HostIp":"","HostPort":"80"}],"443/tcp":[{"HostIp":"","HostPort":"443"}]}}
             }),
         );
         axum::Router::new().fallback(move || async move { axum::Json(container) })

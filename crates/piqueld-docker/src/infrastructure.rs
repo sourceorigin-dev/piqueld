@@ -219,6 +219,27 @@ impl Infrastructure {
             .collect()
     }
 
+    /// TCP host ports published by running containers, including bindings
+    /// that Docker forwards without a listening socket.
+    ///
+    /// # Errors
+    /// The failed request, or a list it cannot decode.
+    pub async fn published_tcp_ports(
+        &self,
+    ) -> Result<std::collections::BTreeSet<u16>, DockerError> {
+        let containers = self
+            .send("list containers", Method::GET, "/containers/json", None)
+            .await?;
+        Ok(containers
+            .as_array()
+            .ok_or(DockerError::Request("decode the container list"))?
+            .iter()
+            .flat_map(|container| container["Ports"].as_array().into_iter().flatten())
+            .filter(|port| port["Type"] == "tcp")
+            .filter_map(|port| u16::try_from(port["PublicPort"].as_u64()?).ok())
+            .collect())
+    }
+
     /// Inspects the network `name`, if it exists.
     ///
     /// # Errors

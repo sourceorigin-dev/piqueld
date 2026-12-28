@@ -43,8 +43,8 @@ pub enum UnmetRequirement {
     /// that keeps the edge network the gateway's default route.
     #[error("{0} is too old for ingress, which needs Engine 28+ with API 1.48+")]
     Docker(piqueld_docker::EngineVersion),
-    /// Docker could not publish port 80 or 443 because another listener holds it.
-    #[error("another program uses port 80 or 443, which the gateway publishes")]
+    /// Another listener holds a host port the gateway needs.
+    #[error("another program holds a gateway port (80, 443 or a granted TCP port)")]
     Ports,
 }
 
@@ -66,6 +66,12 @@ const STARTUP_POLL: Duration = Duration::from_millis(100);
 enum GatewayUpdate {
     Reload,
     Replacement,
+}
+
+pub(super) enum Withdrawal {
+    Replacement,
+    BeforeVerification,
+    AfterVerification,
 }
 
 impl Ingress {
@@ -309,6 +315,22 @@ impl Ingress {
         })
     }
 
+    /// Environments whose existing network connections the gateway still needs.
+    fn proxied_environments(&self, table: &RoutingTable) -> BTreeSet<piqueld_core::EnvironmentId> {
+        table
+            .iter()
+            .filter(|(_, routes)| Self::proxies(routes))
+            .map(|(id, _)| id.clone())
+            .chain(
+                self.tcp
+                    .read()
+                    .desired
+                    .iter()
+                    .map(|port| port.environment.clone()),
+            )
+            .collect()
+    }
+
     /// Splits the desired routing table into what can safely be applied now.
     ///
     /// Returns the table to apply, the verified ingress networks to attach, and
@@ -328,12 +350,16 @@ impl Ingress {
         BTreeMap<piqueld_core::EnvironmentId, String>,
     )> {
         let mut table = desired.clone();
+        let mut tcp = self.desired_tcp().await?;
+        for port in &tcp {
+            table.entry(port.environment.clone()).or_default();
+        }
         let mut networks = BTreeSet::new();
         let mut failures = BTreeMap::new();
         let mut blocked = BTreeSet::new();
         let mut switching = None;
         for (id, routes) in &mut table {
-            let gateway = Self::proxies(routes);
+            let gateway = Self::proxies(routes) || tcp.iter().any(|port| &port.environment == id);
             if !gateway && routes.iter().all(|route| route.tcp_ports.is_empty()) {
                 continue;
             }
@@ -349,7 +375,15 @@ impl Ingress {
                     if !overlap && switching.is_none() {
                         switching = Some(self.switches_mode().await.unwrap_or(false));
                     }
-                    if overlap || switching == Some(true) {
+                    let withdraw = overlap || switching == Some(true);
+                    {
+                        let tcp_state = self.tcp.read();
+                        tcp.retain(|port| {
+                            &port.environment != id
+                                || (!withdraw && tcp_state.applied.contains(port))
+                        });
+                    }
+                    if withdraw {
                         log_error!(
                             ERROR,
                             error,
@@ -384,6 +418,8 @@ impl Ingress {
                 }
             }
         }
+        table.retain(|id, _| desired.contains_key(id));
+        self.tcp.write().desired = tcp;
         *self.node.tcp_blocked_environments.write() = blocked;
         Ok((table, networks, failures))
     }
@@ -461,8 +497,8 @@ impl Ingress {
     }
 
     /// Builds the hardened `HAProxy` container spec (see [`Self::managed_spec`]),
-    /// adding only `NET_BIND_SERVICE`, host-bound ports 80/443 only while
-    /// public traffic arrives on them, and data, config, and control directories
+    /// adding `NET_BIND_SERVICE`, public HTTP, HTTPS and granted TCP ports
+    /// in host mode, and data, config and control directories
     /// bind-mounted from the ingress directory. The private and tunnel
     /// listeners' ports are never published. The spec's own hash is stored in
     /// `CONFIGURATION_LABEL` to detect drift, so switching modes replaces it.
@@ -490,6 +526,7 @@ impl Ingress {
         if self.publishes() {
             spec["ExposedPorts"] = json!({"80/tcp":{},"443/tcp":{}});
             spec["HostConfig"]["PortBindings"] = json!({"80/tcp":[{"HostIp":"","HostPort":"80"}],"443/tcp":[{"HostIp":"","HostPort":"443"}]});
+            self.tcp.read().publish(&mut spec);
         }
         #[cfg(test)]
         if !self.extra_hosts.is_empty() {
@@ -533,6 +570,18 @@ impl Ingress {
         spec["Labels"][CONFIGURATION_LABEL] = hash.into();
     }
 
+    fn proxied_networks(&self, table: &RoutingTable) -> BTreeSet<String> {
+        self.proxied_environments(table)
+            .iter()
+            .map(|id| DockerNetworkName::for_ingress(id).to_string())
+            .collect()
+    }
+
+    fn retain_networks(&self, table: &RoutingTable, networks: &mut BTreeSet<String>) {
+        let needed = self.proxied_networks(table);
+        networks.retain(|name| needed.contains(name));
+    }
+
     /// Ensures a running gateway matching the current container spec.
     ///
     /// 1. Checks Docker compatibility and recovers any interrupted replacement.
@@ -544,12 +593,21 @@ impl Ingress {
     pub(super) async fn ensure_gateway(
         &self,
         table: &RoutingTable,
-        networks: &BTreeSet<String>,
+        networks: &mut BTreeSet<String>,
     ) -> Result<()> {
         self.check_version().await?;
         self.recover_gateway().await?;
-        let spec = self.container_spec();
         let current = self.container().await?;
+        self.tcp.write().desired.retain(|port| {
+            networks.contains(&DockerNetworkName::for_ingress(&port.environment).to_string())
+                || current.as_ref().is_some_and(|container| {
+                    Self::running(container)
+                        && super::tcp::Tcp::bound(container, port.published.get())
+                })
+        });
+        self.defer_occupied_ports(current.as_ref()).await?;
+        self.retain_networks(table, networks);
+        let spec = self.container_spec();
         if Self::up_to_date(current.as_ref(), &spec)? {
             return Ok(());
         }
@@ -568,7 +626,9 @@ impl Ingress {
             .as_ref()
             .is_some_and(|container| !Self::built_from(container, &spec))
         {
-            return self.replace_gateway(table, networks, &spec).await;
+            self.replace_gateway(table, networks, &spec).await?;
+            self.retain_networks(table, networks);
+            return Ok(());
         }
         let journal = self.journal(Phase::IngressStartGateway, &self.name).await?;
         let result = async {
@@ -668,30 +728,36 @@ impl Ingress {
     /// Replaces the gateway container with one built from `spec`, then removes
     /// the old container in a separate best-effort action.
     ///
-    /// Both containers and the rollback configuration survive cancellation or a
-    /// daemon crash. Reconciliation restores the old gateway if cutover did not
-    /// finish; disablement removes all three managed container names. Discarding
-    /// the rollback configuration commits a started replacement, so failing to
-    /// clean up the old container never reverts a serving gateway.
+    /// Reconciliation restores the old gateway after an interrupted cutover.
+    /// Discarding the rollback configuration commits the replacement.
     /// Defers replacement while retained routes lack verified networks, allowing
     /// the running gateway to keep its attachments and accept other route changes,
-    /// unless the replacement opens or closes the host's ports.
+    /// provided its public traffic mode stays the same. A stopped gateway or a
+    /// requested mode change returns an error while networks are missing.
+    /// New TCP listeners wait for the corresponding Docker bindings.
     pub(super) async fn replace_gateway(
         &self,
         table: &RoutingTable,
         networks: &BTreeSet<String>,
         spec: &Value,
     ) -> Result<()> {
-        if let Some((id, _)) = table.iter().find(|(id, routes)| {
-            Self::proxies(routes)
-                && !networks.contains(&DockerNetworkName::for_ingress(id).to_string())
-        }) {
+        self.withdraw_retired_listeners(Withdrawal::Replacement)
+            .await?;
+        if let Some(id) = self
+            .proxied_environments(table)
+            .into_iter()
+            .find(|id| !networks.contains(&DockerNetworkName::for_ingress(id).to_string()))
+        {
             let Some(container) = self.container().await?.filter(Self::running) else {
-                return Err(IngressError::ReplaceNotRunning { id: id.clone() });
+                return Err(IngressError::ReplaceNotRunning { id });
             };
-            if Self::publishes_ports(&container) != self.publishes() {
-                return Err(IngressError::SwitchBlocked { id: id.clone() });
+            if self.publishes() != Self::publishes_ports(&container) {
+                return Err(IngressError::SwitchBlocked { id });
             }
+            self.tcp
+                .write()
+                .desired
+                .retain(|port| super::tcp::Tcp::bound(&container, port.published.get()));
             tracing::warn!(environment_id=%id,
                 "deferring gateway replacement until retained route networks are repaired or routes are withdrawn");
             return Ok(());
@@ -710,6 +776,69 @@ impl Ingress {
             );
         }
         Ok(())
+    }
+
+    /// Removes obsolete TCP listeners without adding destinations. Before
+    /// reloading, keeps the worker's configuration in the candidate file
+    /// and saves only the retained listeners for the next startup.
+    pub(super) async fn withdraw_retired_listeners(&self, phase: Withdrawal) -> Result<()> {
+        let Some(active) = self.active_configuration().await? else {
+            return Ok(());
+        };
+        let local_only = !matches!(phase, Withdrawal::Replacement);
+        let desired = match phase {
+            Withdrawal::Replacement => self.tcp.read().desired.clone(),
+            Withdrawal::BeforeVerification => self.requested_tcp().await?,
+            Withdrawal::AfterVerification => self.verified_tcp().await?,
+        };
+        let candidate = self.candidate_configuration().await?;
+        let retained = super::tcp::Tcp::retained(&active, &desired);
+        let staged = candidate
+            .as_deref()
+            .filter(|config| *config != active)
+            .and_then(|config| super::tcp::Tcp::retained(config, &desired));
+        if retained.is_none() && staged.is_none() {
+            return Ok(());
+        }
+        let running = local_only || self.container().await?.as_ref().is_some_and(Self::running);
+        let (served, retained) = if running {
+            let worker = self.active_gateway().await?;
+            if Self::matches_worker(&active, &worker) {
+                (&active, retained)
+            } else if let Some(config) = candidate
+                .as_ref()
+                .filter(|config| Self::matches_worker(config, &worker))
+            {
+                (config, staged)
+            } else {
+                return Err(IngressError::GatewayNotReady);
+            }
+        } else {
+            (&active, retained)
+        };
+        self.tcp
+            .write()
+            .record_configured(served, running.then_some(desired));
+        let journal = self
+            .journal(Phase::IngressConfigureRoutes, &self.name)
+            .await?;
+        let result = async {
+            journal.request().await?;
+            if let Some(retained) = retained {
+                if running && candidate.as_ref() != Some(served) {
+                    PrivateFile::at(self.candidate_path())
+                        .write(served.as_bytes())
+                        .await?;
+                }
+                self.save_withdrawal(&journal, &retained, running).await?;
+            } else if served != &active {
+                self.save_active(&journal, served).await?;
+            }
+            PrivateFile::at(self.candidate_path()).remove().await?;
+            Ok(())
+        }
+        .await;
+        journal.finish(result).await
     }
 
     /// Performs a replacement inside the caller's action.
@@ -821,7 +950,7 @@ impl Ingress {
 
     /// Whether the gateway publishes the host's ports 80 and 443: only while
     /// public traffic arrives on them.
-    fn publishes(&self) -> bool {
+    pub(super) fn publishes(&self) -> bool {
         self.public_traffic() == PublicTraffic::Direct
     }
 
@@ -859,14 +988,14 @@ impl Ingress {
             self.restore_configuration().await?;
             self.rename_container(journal, &previous, &self.name)
                 .await?;
-            self.start_container(journal).await?;
+            self.start_restored_gateway(journal).await?;
             self.remove_container(journal, &next).await?;
             tracing::warn!(gateway=%self.name, "restored gateway after interrupted replacement");
         } else {
             if let Some(container) = self.container().await?
                 && !Self::running(&container)
             {
-                self.start_container(journal).await?;
+                self.start_restored_gateway(journal).await?;
             }
             self.remove_container(journal, &next).await?;
         }
@@ -884,6 +1013,21 @@ impl Ingress {
             .write(config.as_bytes())
             .await?;
         Ok(())
+    }
+
+    async fn start_restored_gateway(&self, journal: &Journaled<'_>) -> Result<()> {
+        if let Some(active) = self.active_configuration().await? {
+            let verified = self.verified_tcp().await?;
+            if let Some(retained) = super::tcp::Tcp::retained(&active, &verified) {
+                self.save_active(journal, &retained.render().1).await?;
+            }
+            self.tcp.write().applied.retain(|port| {
+                verified.contains(port) && super::tcp::Tcp::configured(&active, port)
+            });
+        } else {
+            self.tcp.write().applied.clear();
+        }
+        self.start_container(journal, None).await
     }
 
     fn gateway_config(&self) -> std::path::PathBuf {
@@ -925,7 +1069,7 @@ impl Ingress {
         &self,
         file: &std::path::Path,
         configuration: &GatewayConfig,
-    ) -> Result<()> {
+    ) -> Result<String> {
         let directory = self.gateway_config();
         for (name, pem) in &configuration.certificates {
             let path = directory.join(name);
@@ -934,10 +1078,9 @@ impl Ingress {
         PrivateFile::at(directory.join("restarting.html"))
             .write(super::configuration::DASHBOARD_RESTARTING_HTML.as_bytes())
             .await?;
-        PrivateFile::at(file)
-            .write(configuration.render().1.into_bytes())
-            .await?;
-        Ok(())
+        let (id, contents) = configuration.render();
+        PrivateFile::at(file).write(contents.into_bytes()).await?;
+        Ok(id)
     }
 
     /// Removes copies of certificate bundles no longer used by the active gateway.
@@ -971,7 +1114,25 @@ impl Ingress {
             .any(|line| line.strip_prefix("  description ") == Some(worker))
     }
 
-    /// Saves the configuration the worker confirms before reusing the candidate file.
+    /// Saves the reduced startup configuration before reloading a running worker.
+    async fn save_withdrawal(
+        &self,
+        journal: &Journaled<'_>,
+        retained: &GatewayConfig,
+        running: bool,
+    ) -> Result<()> {
+        let (expected, startup) = retained.render();
+        self.save_active(journal, &startup).await?;
+        if running {
+            self.reload_configuration(journal, &expected, &startup)
+                .await?;
+        }
+        self.tcp.write().record_configured(&startup, None);
+        Ok(())
+    }
+
+    /// Saves the worker's candidate or finishes withdrawing its retired TCP
+    /// listeners before reusing the candidate file.
     async fn preserve_candidate(
         &self,
         journal: &Journaled<'_>,
@@ -983,7 +1144,21 @@ impl Ingress {
         {
             match self.active_gateway().await {
                 Ok(worker) if Self::matches_worker(&candidate, &worker) => {
-                    self.save_active(journal, &candidate).await?;
+                    let desired = self.tcp.read().desired.clone();
+                    let retained = super::tcp::Tcp::retained(&candidate, &desired);
+                    self.tcp
+                        .write()
+                        .record_configured(&candidate, Some(desired));
+                    if let Some(retained) = retained {
+                        self.save_withdrawal(journal, &retained, true).await?;
+                    } else {
+                        self.save_active(journal, &candidate).await?;
+                    }
+                }
+                Ok(worker) if Self::matches_worker(&active, &worker) => {
+                    let mut tcp = self.tcp.write();
+                    let desired = tcp.desired.clone();
+                    tcp.record_configured(&active, Some(desired));
                 }
                 Err(error) if matches!(update, GatewayUpdate::Replacement) => {
                     log_error!(
@@ -1046,14 +1221,18 @@ impl Ingress {
 
     /// Writes the startup configuration for `desired` and starts the gateway.
     async fn start_gateway(&self, journal: &Journaled<'_>, desired: &GatewayConfig) -> Result<()> {
-        self.write_configuration(&self.active_path(), desired)
+        let expected = self
+            .write_configuration(&self.active_path(), desired)
             .await?;
-        self.start_container(journal).await?;
+        self.start_container(journal, Some(&expected)).await?;
+        self.tcp.write().record_applied();
         Ok(())
     }
 
-    /// Starts the serving container and waits up to 10s for `HAProxy`'s admin API.
-    async fn start_container(&self, journal: &Journaled<'_>) -> Result<()> {
+    /// Starts the gateway and waits up to 10 seconds for the expected `HAProxy`
+    /// configuration ID. With `None`, any worker ID or a running Caddy container
+    /// confirms that the restored gateway started.
+    async fn start_container(&self, journal: &Journaled<'_>, expected: Option<&str>) -> Result<()> {
         self.start_named(journal, &self.name)
             .await
             .map_err(|error| match error {
@@ -1062,7 +1241,8 @@ impl Ingress {
                 }
                 error => error,
             })?;
-        if let Some(container) = self.container().await?
+        if expected.is_none()
+            && let Some(container) = self.container().await?
             && container["Config"]["Cmd"][0] == "caddy"
         {
             return if Self::running(&container) {
@@ -1073,7 +1253,7 @@ impl Ingress {
         }
         wait::poll_until(STARTUP_TIMEOUT, STARTUP_POLL, || async {
             match self.active_gateway().await {
-                Ok(_) => Some(()),
+                Ok(id) => expected.is_none_or(|expected| id == expected).then_some(()),
                 Err(error) => {
                     log_error!(DEBUG, error, "waiting for HAProxy administration");
                     None
@@ -1249,17 +1429,16 @@ impl Ingress {
         let (expected, startup) = desired.render();
         let reload = current != expected;
         let repair = !reload && self.active_configuration().await?.as_deref() != Some(&startup);
+        if !reload && !repair {
+            self.tcp.write().record_applied();
+        }
         let removing_private = self.node().is_none() && current.starts_with("private-");
         let exposing = self.exposing_networks(&container, networks).await?;
-        let retained: BTreeSet<_> = table
-            .iter()
-            .filter(|(_, routes)| Self::proxies(routes))
-            .map(|(id, _)| DockerNetworkName::for_ingress(id).to_string())
-            .filter(|name| !exposing.contains(name))
-            .collect();
+        let mut retained = self.proxied_networks(table);
+        retained.retain(|name| !exposing.contains(name));
         let stale: Vec<String> = self
             .attached_networks(&container)
-            .filter(|name| !retained.contains(*name))
+            .filter(|name| !networks.contains(*name) && !retained.contains(*name))
             .cloned()
             .collect();
         if !reload
@@ -1293,6 +1472,7 @@ impl Ingress {
                 self.save_active(&journal, &startup).await?;
             }
             if reload || repair {
+                self.tcp.write().record_applied();
                 self.prune_gateway_bundles(&desired).await?;
             }
             if removing_private {
@@ -1390,7 +1570,7 @@ mod tests {
             .journal(piqueld_core::Phase::IngressStartGateway, "gateway")
             .await
             .expect("the journal records the phase");
-        let result = ingress.start_container(&journal).await;
+        let result = ingress.start_container(&journal, None).await;
         let error = journal
             .finish(result)
             .await

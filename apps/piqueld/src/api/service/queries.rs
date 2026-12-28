@@ -132,12 +132,16 @@ impl ApplicationService {
     async fn port_report(
         &self,
         stored: &StoredEnvironment,
+        observed: &ObservedApplication,
     ) -> Result<piqueld_core::api::PortsReport, ApplicationError> {
         let id = stored.id();
-        let ports = piqueld_core::api::PortsReport::new(
+        let mut ports = piqueld_core::api::PortsReport::new(
             &self.store.granted_ports(id).await?,
             stored.resolved.as_ref(),
         );
+        if let Some(ingress) = &self.ingress {
+            ingress.report_tcp(id, observed, &mut ports).await;
+        }
         Ok(ports)
     }
 
@@ -184,7 +188,11 @@ impl ApplicationService {
             if env.preview().is_some() {
                 continue;
             }
-            let observed = if stored.resolved.is_some() {
+            let observed = if self
+                .ingress
+                .as_ref()
+                .is_some_and(|ingress| ingress.has_applied_tcp(&env.id))
+            {
                 self.runtime.observe(&stored).await.map_err(|error| {
                     log_error!(WARN, error, "port observation failed");
                 })
@@ -192,7 +200,8 @@ impl ApplicationService {
                 Ok(ObservedApplication::default())
             };
             let available = observed.is_ok();
-            let ports = self.port_report(&stored).await?;
+            let observed = observed.unwrap_or_default();
+            let ports = self.port_report(&stored, &observed).await?;
             environments.push(HostEnvironmentPorts {
                 id: env.id.clone(),
                 application_id: env.application_id.clone(),
@@ -266,7 +275,7 @@ impl ApplicationService {
                 .map(|service| service.logical_name.clone()),
             destination: self.telemetry.receiver(id),
         };
-        let ports = self.port_report(&stored).await?;
+        let ports = self.port_report(&stored, &observed).await?;
         let application = self
             .application_view(&stored.environment.application_id, stored.application)
             .await?;

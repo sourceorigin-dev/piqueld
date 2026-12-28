@@ -64,7 +64,7 @@ pub struct PortBinding {
 pub struct PortsReport {
     /// The ports it is granted.
     pub granted: Vec<u16>,
-    /// Every port granted or declared by the current runtime target.
+    /// Granted and declared ports, plus the last applied mapping for each gateway listener.
     pub bindings: Vec<PortBinding>,
 }
 
