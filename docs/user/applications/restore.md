@@ -17,6 +17,8 @@ on its own when a rollout fails.
   [permissions](../accounts/permissions.md#grants).
 - For the terminal examples only, use a machine where you've
   [signed in to piquelctl](../getting-started/first-account.md#sign-piquelctl-in).
+  For a remote server, keep `PIQUELD_URL` set in this shell or use a
+  [connection profile](../reference/cli.md#connection-profiles).
 
 ## Restore a deployment
 
@@ -25,10 +27,13 @@ on its own when a rollout fails.
 > they are. Check that the old application can read today's data and that
 > its credentials still work.
 
-If the environment [follows a branch](deploy-on-push.md#deploy-every-push),
-a pending push can replace the version you restore. Check **Deploy on push**
-under **Settings** → **Source** first. If the manifest controls the source,
-coordinate a revert in Git before restoring.
+A pending push can replace the version you restore. If the environment
+[follows a branch](deploy-on-push.md#deploy-every-push), select **Stop
+deploying on push** under **Settings** → **Source** first. If the manifest
+controls the source, pause automatic deployments for the application under
+**Settings** → **Edit repository**. Set **Deploy on push** to **Off** and
+select **Save changes**. This affects every environment and preview.
+Correct the source before turning automatic deployments back on.
 
 ### In the dashboard
 
@@ -77,7 +82,12 @@ on the **Deployments** tab.
    After you confirm, the command waits until the deployment finishes. Add
    `--no-wait` to return once piqueld accepts it.
 
-For a [preview](previews.md), use its **Deployments** tab in the dashboard,
+For a [preview](previews.md), check **Deploy on push** on its **Overview**
+before restoring. A pending push can replace the restored version. To pause
+pushes, turn them off for the whole application as above. A preview can't
+opt out on its own.
+
+Use the preview's **Deployments** tab in the dashboard,
 or `piquelctl preview history` and `piquelctl preview restore`, which name the
 preview as other `preview` commands do:
 

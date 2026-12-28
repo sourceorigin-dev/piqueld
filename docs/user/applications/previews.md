@@ -23,6 +23,8 @@ handy so you can test it, then [delete the preview](#delete-a-preview).
   serves [private routes](../networking/private-routes.md).
 - For the terminal examples only, use a machine where you've
   [signed in to piquelctl](../getting-started/first-account.md#sign-piquelctl-in).
+  For a remote server, keep `PIQUELD_URL` set in this shell or use a
+  [connection profile](../reference/cli.md#connection-profiles).
 
 ## Preview a branch
 

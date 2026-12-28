@@ -18,6 +18,8 @@ without replacing staging, [create a preview](previews.md).
   deleted it at the end of that page, create it again.
 - For the terminal examples only, use a machine where you've
   [signed in to piquelctl](../getting-started/first-account.md#sign-piquelctl-in).
+  For a remote server, keep `PIQUELD_URL` set in this shell or use a
+  [connection profile](../reference/cli.md#connection-profiles).
 - For an environment to follow its own branch, or to deploy on push, the
   application reads its manifest from Git. See
   [deploying on push](deploy-on-push.md).
@@ -391,9 +393,9 @@ staging     ready         main                   1         env-01a16d95dac072e2b
 
 ### Promote staging to production
 
-1. Open the staging site from a device on your tailnet. Test the change and
-   note **Release** under **Runtime status** on staging's **Overview**.
-   A new push can change staging while you're testing.
+1. On staging's **Overview**, note **Release** under **Runtime status**.
+   Test the staging site from a device on your tailnet. Check **Release**
+   again. If it changed during the test, start over with the new release.
 2. On the application's **Overview**, find **production** and select
    **Promote from staging**. You can also start from staging's **Promote**
    menu and choose the same destination.
@@ -408,10 +410,12 @@ staging     ready         main                   1         env-01a16d95dac072e2b
 
 With `piquelctl`:
 
-1. See what promoting would change:
+1. Run `piquelctl env history blog staging` and note the current successful
+   deployment's `operation-…` ID before testing. Use that ID in both commands
+   below. If staging moves, the promotion will stop.
 
    ```console
-   piquelctl env promote blog production --plan
+   piquelctl env promote blog production --deployment operation-01a16d95dac676919a2e9efe0dc3299b --plan
    ```
 
    The plan lists how production would change, the release and where it
@@ -446,7 +450,7 @@ With `piquelctl`:
 2. Promote it:
 
    ```console
-   $ piquelctl env promote blog production
+   $ piquelctl env promote blog production --deployment operation-01a16d95dac676919a2e9efe0dc3299b
    Promoting release rel-01a16d95e1627d5191c37f6cf0e8a041 into environment production: promoted from staging's deployment operation-01a16d95dac676919a2e9efe0dc3299b, deployment operation-01a16d964c787761b0128e7898e78122.
    Operation: operation-01a16d964c787761b0128e7898e78122
      State: succeeded
@@ -551,14 +555,14 @@ no public route for this exercise.
 
 ### With piquelctl
 
-Run these commands on your signed-in machine. Review the release in the
-plan before confirming the promotion.
+Run `piquelctl env history hello staging` on your signed-in machine. Replace
+`<deployment-id>` in both commands below with the current successful
+deployment's `operation-…` ID. Review the planned release before confirming.
 
 ```console
-piquelctl env show hello staging
 piquelctl env source hello production --promote-from staging
-piquelctl env promote hello production --plan
-piquelctl env promote hello production
+piquelctl env promote hello production --deployment <deployment-id> --plan
+piquelctl env promote hello production --deployment <deployment-id>
 piquelctl env history hello production
 ```
 
