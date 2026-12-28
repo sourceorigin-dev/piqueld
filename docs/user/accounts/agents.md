@@ -209,6 +209,26 @@ For a `long_running` change, call
 `get_operation_timeline` for current progress. If a health observation is
 `stale`, report its age and leave current health unknown.
 
+## Get alerts while the chat is closed
+
+Asking an agent to check health gives you a snapshot. For ongoing alerts,
+someone with `notifications:manage` can open **Notifications** and
+[add a destination](../operations/notifications.md#add-a-destination).
+Choose Slack, Discord or a JSON webhook. Select the applications and
+categories you want, such as **Service degradation** and **Recoveries**,
+then send a test notification. Keep the webhook URL out of chat.
+
+When an alert arrives, ask the agent to investigate the affected
+application and environment. It needs `events:read` to read the
+application's [incident history](#read-events-and-incidents).
+To start an investigation automatically,
+the agent's host must be able to [start a task from a webhook](monitoring.md#start-a-task-from-a-webhook)
+or [watch incidents over MCP](monitoring.md#watch-incidents-over-mcp)
+and start a turn when an update arrives.
+
+To detect an outage of the server itself, monitor it from another machine.
+piqueld can't send alerts while its host is down.
+
 ## Read events and incidents
 
 Use `resources/list` and `resources/templates/list` to discover the two
