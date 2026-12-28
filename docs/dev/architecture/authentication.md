@@ -9,11 +9,11 @@ attached to a request. For decisions after sign-in, see
 
 | Symptom | Start here |
 | --- | --- |
-| A passkey stopped working after a move | [Origin and passkeys](#origin-and-passkeys) |
+| A passkey stopped working after an origin change | [Origin and passkeys](#origin-and-passkeys) |
 | The setup link opens on the old host | [Setup steps](#setup-steps) |
 | A socket request unexpectedly asks for credentials | [The host operator](#the-host-operator) |
 | The terminal is waiting for approval | [CLI device login](#cli-device-login) |
-| A form asks for a passkey again | [Dashboard reauthentication](#dashboard-reauthentication) |
+| The dashboard asks for sign-in or confirmation again | [Dashboard reauthentication](#dashboard-reauthentication) |
 | A client requests agent access | [OAuth](agents.md#oauth) |
 
 ## API entry points
@@ -30,7 +30,9 @@ Compare the browser's actual origin with `auth.public_url`. The hostname
 sets the relying-party ID. The origin also includes the scheme and port.
 Keeping the hostname can preserve a passkey across a move, but the
 browser must still use the configured origin. A proxy header can't
-correct a mismatch.
+correct a mismatch. The daemon uses the low-level `webauthn-rs-core`
+API directly. Review its verification behavior before changing the
+exact version pin.
 
 A successful sign-in records the passkey counter and opens the session
 in one transaction. When changing registration, check two browsers
@@ -54,22 +56,30 @@ stops startup so a permissions problem won't invalidate the link.
 `apps/piqueld/src/api/service/setup_plan.rs` derives the remaining steps
 from current configuration and state. A node can connect after the page
 reads the plan. Follow the step the daemon actually applied. When it
-moves the dashboard, wait for the intended instance at the new origin
-before following the rotated setup link.
+moves the dashboard, wait for `/health` at the new origin to return the
+`setup_id` from the setup response. Following the rotated link earlier
+could give the secret to another instance.
 
 ## The host operator
 
 Only root or the daemon's user on its Unix socket can act as host
 operator directly. Either an Authorization or a Cookie header opts
 out, even if the credential is invalid. A stale token must never turn
-a failed request into an administrative one.
+a failed request into an administrative one. Operator-only recovery
+routes return 404 in that case. Even a signed-in host operator has no
+account to own an API token or approve a CLI login.
 
 ## Credentials and cookies
 
-Track the time of the last passkey proof separately from credential
-expiry and recent use. Registering a passkey through an invitation can
-open a session without supplying the fresh assertion a sensitive
-operation requires.
+A bearer credential takes precedence over a cookie. Browsers share
+cookies across ports, so `Auth::cookie_name` includes the explicit port.
+HTTPS also uses `Secure` and the `__Host-` prefix. For origin failures,
+check `BrowserPolicy` on TCP and `Auth::cross_site` on every listener,
+including the socket.
+
+Track the last passkey assertion separately from recent use. Setup,
+invitation, enrollment and recovery links can start a session without
+that proof. API tokens and agents can't confirm a passkey prompt.
 
 ### Issuance lineage
 
@@ -88,6 +98,9 @@ Match the browser approval to the terminal's pending request. The
 displayed user code identifies the request. Only the terminal has the
 device code needed to collect the credential. Behind a proxy, several
 terminals can appear to have the same peer address.
+
+When testing delayed polling, check proof freshness at approval and
+ensure polling can't recreate a revoked session.
 
 ### The CLI's credentials file
 
@@ -113,16 +126,20 @@ in the same session. A consumed registration challenge needs a new ceremony.
 
 Use the [audit trail](observability.md#audit-trail) to correlate a refusal
 with a request. Keep credentials, cookies and one-time links out of
-diagnostics and test reports.
+diagnostics and test reports. For a plain 401 during sign-in, look for
+`passkey verification failed` in the daemon's warnings. The response
+deliberately omits the verification details.
 
 ## Rate limits
 
 When a login works in isolation but fails under load, check the TCP
 peer the daemon sees. Several clients behind the same proxy can share
-a limit. Start at `apps/piqueld/src/auth/throttle`.
+a limit. Socket clients share a bucket too. A 429 without
+`Retry-After` can mean the pending ceremonies filled up. Start at `apps/piqueld/src/auth/throttle`.
 
 ## Tests
 
 From the checkout root, run `just test --package piqueld --test api_contract authentication`.
+Use the `setup` filter for onboarding and `transport` for origin checks.
 Exercise browser-specific changes with the [browser tests](dashboard.md#browser-tests).
 Include a second tab or identity when testing session changes.
