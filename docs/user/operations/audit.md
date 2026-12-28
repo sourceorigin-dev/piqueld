@@ -181,6 +181,7 @@ happen:
 | `tailnet_services_changed` | Tailscale Services OAuth credentials were connected, changed or removed from the dashboard or `piquelctl`. Whoever controls them manages Tailscale Services on the tailnet |
 | `ssh_host_changed` | A [Git repository reached over SSH](../applications/git-builds.md#read-private-repositories-over-ssh), the key piqueld signs in with there or the host keys it trusts, was saved or removed from the dashboard or `piquelctl` |
 | `build_machine_changed` | The [build machine](../applications/build-machine.md) was connected, changed or disconnected through the API or `piquelctl`. It receives every build, build arguments included, and its registry serves the images this host runs |
+| `machine_changed` | A [machine](machines.md) was added, changed or removed from the dashboard or `piquelctl`. The daemon controls a machine's Docker Engine, and the Swarm places work on it |
 | `telemetry_export_changed` | The [telemetry collector](telemetry.md#set-the-collector-from-the-dashboard) or the headers sent to it were saved or removed from the dashboard or `piquelctl`. Whoever controls the collector receives the daemon's logs and traces |
 
 An unexpected `admin_recovery_issued` or `operator_sign_in_issued` means

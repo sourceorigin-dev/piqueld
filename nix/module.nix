@@ -196,7 +196,7 @@ in
     )
   ];
   options.services.piqueld = {
-    enable = lib.mkEnableOption "the single-node piqueld control plane";
+    enable = lib.mkEnableOption "the piqueld control plane";
     package = lib.mkOption {
       type = lib.types.package;
       description = "Daemon package, optionally with its embedded dashboard.";
@@ -215,6 +215,11 @@ in
       type = lib.types.bool;
       default = false;
       description = "Let piqueld install its own updates, from the dashboard or `piquelctl update apply`, without rebuilding the system: its updater keeps release builds in ${builds}, and the service runs the current one, or the package before the first update. The configuration still comes from this module, and the channel from the daemon setting `updates.channel`. The running version then follows the flake only when the package is newer than the installed build.";
+    };
+    swarmInterface = lib.mkOption {
+      type = lib.types.str;
+      default = "tailscale0";
+      description = "Network interface the other machines reach this host's Swarm over, the one settings.docker.swarm_address belongs to. With settings.docker.swarm_address set, the firewall opens the Swarm's ports on this interface only.";
     };
     checkConfig = lib.mkOption {
       type = lib.types.bool;
@@ -277,7 +282,81 @@ in
             docker.auto_initialize_swarm = lib.mkOption {
               type = lib.types.bool;
               default = true;
-              description = "Initialize an inactive Docker Engine as a single-node Swarm.";
+              description = "Initialize an inactive Docker Engine as a Swarm manager, on docker.swarm_address.";
+            };
+            docker.swarm_address = lib.mkOption {
+              type = lib.types.nullOr lib.types.str;
+              default = null;
+              example = "100.64.0.1";
+              description = "IP address this host's Swarm listens on and advertises to the other machines, such as the host's tailnet address. Null initializes the Swarm on 127.0.0.1, which no other machine can join. Swarm can't move an existing manager to another address: run `piqueld swarm recreate` with the daemon stopped to re-create the Swarm on this one. Opens the Swarm's ports on swarmInterface.";
+            };
+            machines = lib.mkOption {
+              type = lib.types.attrsOf (
+                lib.types.submodule {
+                  options = {
+                    docker = lib.mkOption {
+                      type = lib.types.nullOr lib.types.str;
+                      default = null;
+                      example = "tcp://100.64.0.2:2375";
+                      description = "The machine's Docker Engine, as tcp://host:port; null for host. Only this host should reach that port, over an encrypted network such as a tailnet.";
+                    };
+                    previews = lib.mkOption {
+                      type = lib.types.nullOr (
+                        lib.types.submodule {
+                          options = {
+                            cpu_millis = lib.mkOption {
+                              type = lib.types.nullOr lib.types.ints.unsigned;
+                              default = null;
+                              description = "Millicores of CPU previews may reserve on it. Null for no limit.";
+                            };
+                            memory_bytes = lib.mkOption {
+                              type = lib.types.nullOr lib.types.ints.unsigned;
+                              default = null;
+                              description = "Bytes of memory previews may reserve on it. Null for no limit.";
+                            };
+                            previews = lib.mkOption {
+                              type = lib.types.nullOr lib.types.ints.unsigned;
+                              default = null;
+                              description = "How many previews may run on it. Null for no limit.";
+                            };
+                          };
+                        }
+                      );
+                      default = null;
+                      description = "The previews role: how much previews may reserve on it. `{ }` runs previews without limits; null runs none, the host's included.";
+                    };
+                    priority = lib.mkOption {
+                      type = lib.types.ints.between 0 65535;
+                      default = 0;
+                      description = "Placement prefers the active machine with the highest priority.";
+                    };
+                    state = lib.mkOption {
+                      type = lib.types.enum [
+                        "active"
+                        "draining"
+                        "disabled"
+                      ];
+                      default = "active";
+                      description = "active; draining, where placement puts nothing new; or disabled, which also stops its alerts.";
+                    };
+                    alert = lib.mkOption {
+                      type = lib.types.bool;
+                      default = true;
+                      description = "Whether it alerts when it's unavailable. Turn it off for a machine that's often off, such as a workstation.";
+                    };
+                  };
+                }
+              );
+              default = { };
+              example = {
+                nixosbtw = {
+                  docker = "tcp://100.64.0.2:2375";
+                  previews = { };
+                  priority = 10;
+                  alert = false;
+                };
+              };
+              description = "Machines by name, `host` for this host. Each is read-only in the dashboard and piquelctl, and a machine of that name saved through them is kept, unused, until this no longer declares it. You can add other machines alongside them.";
             };
             build.parallel = lib.mkOption {
               type = lib.types.nullOr (lib.types.ints.between 1 255);
@@ -680,6 +759,20 @@ in
       cfg.package
     ]
     ++ lib.optional cfg.managedUpdates (lib.hiPrio launchers);
+    # The Swarm's manager API, node gossip and overlay traffic, for the
+    # other machines.
+    networking.firewall.interfaces = lib.mkIf (cfg.settings.docker.swarm_address != null) {
+      ${cfg.swarmInterface} = {
+        allowedTCPPorts = [
+          2377
+          7946
+        ];
+        allowedUDPPorts = [
+          7946
+          4789
+        ];
+      };
+    };
     users.groups.piqueld = { };
     # Declared here too, so the unit's group exists while a host runs its
     # Docker Engine some other way.

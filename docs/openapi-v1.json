@@ -1036,6 +1036,7 @@
           "setting_unavailable",
           "setting_configured",
           "setting_invalid",
+          "machine_invalid",
           "preview_limits_defaulted",
           "preview_replicas_capped",
           "snapshot_too_large",
@@ -4948,6 +4949,10 @@
         ],
         "type": "string"
       },
+      "EngineEndpoint": {
+        "description": "A machine's Docker Engine, reached at `tcp://host:port`, without\ncredentials or a path. Displays as configured.",
+        "type": "string"
+      },
       "Envelope_AcceptedOperation": {
         "description": "Successful API response envelope.",
         "properties": {
@@ -7092,6 +7097,66 @@
         ],
         "type": "object"
       },
+      "Envelope_Machine": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MachineSettings",
+                "description": "Its settings."
+              },
+              {
+                "properties": {
+                  "name": {
+                    "description": "Its name.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            ],
+            "description": "A machine: its name and settings, as the database or a `[[machines]]`\nentry of the configuration file holds it."
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_Machines": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "Every machine, and the address the Swarm advertises to them, as\n`GET /api/v1/system/machines` lists them.",
+            "properties": {
+              "address": {
+                "$ref": "#/components/schemas/SwarmAddress",
+                "description": "The Swarm's address."
+              },
+              "machines": {
+                "description": "Every machine by name, the host included.",
+                "items": {
+                  "$ref": "#/components/schemas/MachineView"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "machines",
+              "address"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "Envelope_NotificationDestination": {
         "description": "Successful API response envelope.",
         "properties": {
@@ -8610,7 +8675,7 @@
               },
               "swarm": {
                 "$ref": "#/components/schemas/DependencyStatus",
-                "description": "Docker is a compatible single-node Swarm manager."
+                "description": "Docker is its Swarm's only manager, and every other node a machine."
               }
             },
             "required": [
@@ -13237,6 +13302,174 @@
         ],
         "type": "string"
       },
+      "Machine": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MachineSettings",
+            "description": "Its settings."
+          },
+          {
+            "properties": {
+              "name": {
+                "description": "Its name.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "A machine: its name and settings, as the database or a `[[machines]]`\nentry of the configuration file holds it."
+      },
+      "MachineHealth": {
+        "description": "What Swarm and a machine's Docker Engine report about it.",
+        "properties": {
+          "engine_reachable": {
+            "description": "Whether its Docker Engine answered just now; absent for the host, and\nwhile Swarm reports the node down, when the daemon doesn't try.",
+            "nullable": true,
+            "type": "boolean"
+          },
+          "message": {
+            "description": "Why its Docker Engine didn't answer.",
+            "nullable": true,
+            "type": "string"
+          },
+          "node_id": {
+            "description": "Its Swarm node ID, once it joined and the daemon matched it.",
+            "nullable": true,
+            "type": "string"
+          },
+          "swarm": {
+            "$ref": "#/components/schemas/NodeState",
+            "description": "What Swarm reports about its node."
+          }
+        },
+        "required": [
+          "swarm"
+        ],
+        "type": "object"
+      },
+      "MachineSettings": {
+        "additionalProperties": false,
+        "description": "A machine's settings, as `PUT /api/v1/system/machines/{name}` and a\n`[machines.<name>]` table of the configuration file set them. Each\nsetting left out takes its default: no previews role, priority 0, active,\nand alerting.",
+        "properties": {
+          "alert": {
+            "description": "Whether it being unreachable for a while records `machine_unavailable`.\nOff for a machine that is often off, such as a workstation.",
+            "type": "boolean"
+          },
+          "docker": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/EngineEndpoint"
+                  }
+                ],
+                "description": "Its Docker Engine, as `tcp://host:port`; absent for the host, whose\nengine the daemon already uses. The connection is neither\nauthenticated nor encrypted, and controls the machine's engine, so\nonly the host should reach that port, over a network that encrypts\nits traffic, such as a tailnet."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
+          "previews": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PreviewCapacity"
+                  }
+                ],
+                "description": "The previews role: how much previews may reserve on it. Absent, it\nruns no previews."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
+          "priority": {
+            "description": "Placement prefers the machine with the highest priority.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/MachineState",
+            "description": "Whether placement may choose it."
+          }
+        },
+        "type": "object"
+      },
+      "MachineState": {
+        "description": "Whether placement may choose a machine.",
+        "enum": [
+          "active",
+          "draining",
+          "disabled"
+        ],
+        "type": "string"
+      },
+      "MachineView": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Machine",
+            "description": "The machine and its settings."
+          },
+          {
+            "properties": {
+              "health": {
+                "$ref": "#/components/schemas/MachineHealth",
+                "description": "What Swarm and its engine report."
+              },
+              "overrides_stored": {
+                "description": "Whether the configuration file's machine takes the place of one saved\nthrough the API, which only deleting it removes.",
+                "type": "boolean"
+              },
+              "source": {
+                "$ref": "#/components/schemas/SettingSource",
+                "description": "`configured` while a `[machines.<name>]` table of the configuration\nfile sets it, which the API can't change, `changed` once saved\nthrough the API, and `default` for the host's settings until then."
+              }
+            },
+            "required": [
+              "source",
+              "health"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "A machine, where its settings come from, and what Swarm and its Docker\nEngine report about it."
+      },
+      "Machines": {
+        "description": "Every machine, and the address the Swarm advertises to them, as\n`GET /api/v1/system/machines` lists them.",
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/SwarmAddress",
+            "description": "The Swarm's address."
+          },
+          "machines": {
+            "description": "Every machine by name, the host included.",
+            "items": {
+              "$ref": "#/components/schemas/MachineView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "machines",
+          "address"
+        ],
+        "type": "object"
+      },
       "Manage": {
         "description": "Account management commands.\n\nEvery account may manage itself: its profile, passkeys, sessions, and tokens.\nChanging another account requires `accounts:manage` and that the caller\nholds every grant of that account; grants can only be handed out by\nsomeone who holds them. Passkeys are only added by their owner, so others\nreceive an enrollment link instead.",
         "oneOf": [
@@ -13790,6 +14023,16 @@
           "value"
         ],
         "type": "object"
+      },
+      "NodeState": {
+        "description": "What Swarm reports about a machine's node.",
+        "enum": [
+          "ready",
+          "down",
+          "not_joined",
+          "unknown"
+        ],
+        "type": "string"
       },
       "NormalizedApplication": {
         "description": "Canonical desired application plus persistence-assigned identity.\n\nConfiguration is immutable and stays in canonical order, so hashing and\nserializing need no sort. Export input with [`Self::to_manifest`] and\nvalidate edits before constructing a replacement.\n\n```compile_fail\nfn bypass_validation(app: &mut piqueld_core::NormalizedApplication) {\n    app.spec.services.clear();\n}\n```",
@@ -14898,6 +15141,34 @@
         ],
         "type": "object"
       },
+      "PreviewCapacity": {
+        "additionalProperties": false,
+        "description": "How much of a machine previews may reserve: the CPU and memory limits of\ntheir services times their replicas, and how many previews. Each limit\nleft out is unlimited.",
+        "properties": {
+          "cpu_millis": {
+            "description": "Millicores of CPU previews may reserve.",
+            "format": "int32",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "memory_bytes": {
+            "description": "Bytes of memory previews may reserve.",
+            "format": "int64",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "previews": {
+            "description": "How many previews may run.",
+            "format": "int32",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "PreviewConfig": {
         "additionalProperties": false,
         "description": "Settings shared by every preview.",
@@ -15556,7 +15827,7 @@
           },
           "swarm": {
             "$ref": "#/components/schemas/DependencyStatus",
-            "description": "Docker is a compatible single-node Swarm manager."
+            "description": "Docker is its Swarm's only manager, and every other node a machine."
           }
         },
         "required": [
@@ -18694,6 +18965,22 @@
         "required": [
           "value"
         ],
+        "type": "object"
+      },
+      "SwarmAddress": {
+        "description": "The address the Swarm's manager, this host, listens on for the other\nmachines.",
+        "properties": {
+          "advertised": {
+            "description": "The address it advertises, where machines reconnect after a restart;\nabsent when Docker couldn't be read.",
+            "nullable": true,
+            "type": "string"
+          },
+          "configured": {
+            "description": "`docker.swarm_address`; when it differs from `advertised`, machines\ncan't stay joined until `piqueld swarm recreate` re-creates the Swarm.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "SyncCheck": {
@@ -43889,6 +44176,236 @@
         },
         "summary": "Check DNS providers now",
         "x-piqueld-access": "system:operate"
+      }
+    },
+    "/api/v1/system/machines": {
+      "get": {
+        "description": "Every machine, the host included, the configuration file's first, with\nwhat Swarm and its Docker Engine report about it, and the address the\nSwarm advertises to them. Needs `system:read` or `settings:manage`.",
+        "operationId": "listMachines",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Machines"
+                }
+              }
+            },
+            "description": "Every machine"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Lists the machines.",
+        "x-piqueld-access": "authenticated"
+      }
+    },
+    "/api/v1/system/machines/{name}": {
+      "delete": {
+        "description": "Removing the host resets its settings to their defaults. A machine the\nconfiguration file declares stays; removing it fails with 409\n`integration_pinned` unless one of its name was saved before.",
+        "operationId": "deleteMachine",
+        "parameters": [
+          {
+            "description": "The machine's name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_bool"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Removes a machine saved through the API.",
+        "x-piqueld-access": "settings:manage"
+      },
+      "put": {
+        "description": "It applies at once, and the change is recorded in the audit trail. Fails\nwith 409 `integration_pinned` while the configuration file declares the\nmachine, and with 422 `machine_invalid` when the settings don't fit it,\nsuch as another machine without its Docker Engine.",
+        "operationId": "putMachine",
+        "parameters": [
+          {
+            "description": "The machine's name, such as `nixosbtw`; `host` is the host",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MachineSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Machine"
+                }
+              }
+            },
+            "description": "The machine"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Adds a machine, or replaces its settings.",
+        "x-piqueld-access": "settings:manage"
       }
     },
     "/api/v1/system/public-dns": {

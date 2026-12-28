@@ -129,6 +129,7 @@ pub(super) fn Sidebar() -> impl IntoView {
                                 "Settings",
                                 false,
                             )}
+                            {nav_link("/dashboard/machines", Icon::Machines, "Machines", false)}
                         </Show>
                         {nav_link("/dashboard/accounts", Icon::Accounts, "Accounts", false)}
                         {nav_link("/dashboard/agents", Icon::Agents, "Agents", false)}

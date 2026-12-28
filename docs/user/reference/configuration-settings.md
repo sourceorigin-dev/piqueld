@@ -66,6 +66,12 @@ Type: table. Optional.
 
 The managed HTTP gateway that serves applications' routes.
 
+### `machines.<name>`
+
+Type: table. Optional.
+
+Machines this file declares, by `<name>`, such as `[machines.nixosbtw]` with `docker = "tcp://nixosbtw:2375"`, or `[machines.host]` for the host's own settings. Settings a machine omits take the defaults of a machine added in the dashboard, the host's included: set `previews = {}` for the host to keep running previews there. Each pins the machine of its name: the API, `piquelctl machine` and the dashboard can't change it, and a machine of that name set through them is kept, unused, until the file no longer declares it.
+
 ### `notifications`
 
 Type: table. Optional.
@@ -255,19 +261,25 @@ Its unique name: 1–63 lowercase letters, digits and dashes, starting with a le
 
 ## `[docker]` table
 
-The Docker Engine piqueld deploys to. The daemon serves its API while Docker is down, and starts deploying once Docker answers as a single-node Swarm manager.
+The Docker Engine piqueld deploys to. The daemon serves its API while Docker is down, and starts deploying once Docker answers as the only manager of its Swarm.
 
 ### `docker.auto_initialize_swarm`
 
 Type: boolean. Default: `true`.
 
-Initialize a Docker Engine that is not part of a Swarm as a single-node Swarm.
+Initialize a Docker Engine that is not part of a Swarm as a Swarm manager, on `swarm_address`.
 
 ### `docker.socket`
 
 Type: string. Default: `"/var/run/docker.sock"`.
 
 The absolute path of the Docker Engine's Unix socket.
+
+### `docker.swarm_address`
+
+Type: string. Optional.
+
+The IP address this host's Swarm listens on and advertises to the other machines, such as the host's tailnet address. Without it, the Swarm is initialized on 127.0.0.1, which no other machine can join. Swarm can't move an existing manager to another address: `piqueld swarm recreate` re-creates the Swarm on this one.
 
 ## `[github]` table
 
@@ -452,6 +464,62 @@ The tunnel's credentials file, which `cloudflared tunnel create` writes. piqueld
 Type: boolean. Optional.
 
 Serve public routes through the tunnel. Requires `credentials_file`. `false` turns every tunnel off. One saved in Settings or with `piquelctl tunnel` stays saved, and while it is selected, public routes aren't served and ports 80 and 443 stay closed until you switch to them. Omit it to manage the tunnel there.
+
+## `[machines.<name>]` table
+
+A machine's settings, as `PUT /api/v1/system/machines/{name}` and a `[machines.<name>]` table of the configuration file set them. Each setting left out takes its default: no previews role, priority 0, active, and alerting.
+
+### `machines.<name>.alert`
+
+Type: boolean. Optional.
+
+Whether it being unreachable for a while records `machine_unavailable`. Off for a machine that is often off, such as a workstation.
+
+### `machines.<name>.docker`
+
+Type: [engine endpoint](#engine-endpoint). Optional.
+
+Its Docker Engine, as `tcp://host:port`; absent for the host, whose engine the daemon already uses. The connection is neither authenticated nor encrypted, and controls the machine's engine, so only the host should reach that port, over a network that encrypts its traffic, such as a tailnet.
+
+### `machines.<name>.previews`
+
+Type: table. Optional.
+
+The previews role: how much previews may reserve on it. Absent, it runs no previews.
+
+### `machines.<name>.priority`
+
+Type: integer. Optional.
+
+Placement prefers the machine with the highest priority.
+
+### `machines.<name>.state`
+
+Type: `"active"`, `"draining"` or `"disabled"`. Optional.
+
+Whether placement may choose it.
+
+## `[machines.<name>.previews]` table
+
+How much of a machine previews may reserve: the CPU and memory limits of their services times their replicas, and how many previews. Each limit left out is unlimited.
+
+### `machines.<name>.previews.cpu_millis`
+
+Type: integer. Optional.
+
+Millicores of CPU previews may reserve.
+
+### `machines.<name>.previews.memory_bytes`
+
+Type: integer. Optional.
+
+Bytes of memory previews may reserve.
+
+### `machines.<name>.previews.previews`
+
+Type: integer. Optional.
+
+How many previews may run.
 
 ## `[notifications]` table
 
@@ -959,6 +1027,12 @@ The name the apps tailnet node takes, such as `piqueld-apps`, which becomes `<na
 Type: string.
 
 The path of a file holding a secret, such as an API token. The daemon reads it once at startup, so restart it after changing the file. Surrounding whitespace, such as a trailing newline, is removed, and the file must be a non-empty regular file; symlinks to one are followed. `tailscale.auth_key_file` is the exception: Tailscale reads it instead. A relative path resolves against `$CREDENTIALS_DIRECTORY`, where systemd's `LoadCredential=` puts credentials, and may not contain `.` or `..`. Errors name the file, never its contents.
+
+### Engine endpoint
+
+Type: string.
+
+A machine's Docker Engine, reached at `tcp://host:port`, without credentials or a path. Displays as configured.
 
 ### Hostname
 

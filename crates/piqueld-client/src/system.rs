@@ -26,8 +26,12 @@ pub use piqueld_core::api::{
     HostKey, SshHost, SshHostError, SshHostKey, SshHostKeyError, SshRepository,
     SshRepositoryRequest, SshRepositoryView,
 };
+pub use piqueld_core::api::{MachineHealth, MachineView, Machines, NodeState, SwarmAddress};
 pub use piqueld_core::build_machine::{
     BuildMachinePart, BuildRepository, BuilderEndpoint, RemoteBuild, UnencryptedBuilder,
+};
+pub use piqueld_core::machines::{
+    EngineEndpoint, Machine, MachineName, MachineSettings, MachineState, PreviewCapacity,
 };
 
 use crate::{
@@ -228,6 +232,41 @@ impl Client {
     /// API response handling fails.
     pub async fn ssh_repositories(&self) -> Result<Vec<SshRepositoryView>, ClientError> {
         self.generated.ssh_repositories().data().await
+    }
+
+    /// Lists every machine with its health, the configuration file's
+    /// first, and the Swarm's address.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, authorization, decoding, or
+    /// API response handling fails.
+    pub async fn machines(&self) -> Result<Machines, ClientError> {
+        self.generated.list_machines().data().await
+    }
+
+    /// Adds `machine`, or replaces its settings, which apply at once.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, validation, a configuration
+    /// file pin, decoding, or API response handling fails.
+    pub async fn put_machine(&self, machine: &Machine) -> Result<Machine, ClientError> {
+        self.generated
+            .put_machine(machine.name.as_str(), &machine.settings)
+            .data()
+            .await
+    }
+
+    /// Removes the saved machine `name`, or resets the host's settings.
+    ///
+    /// # Errors
+    /// Returns [`ClientError`] when transport, absence, a configuration file
+    /// pin, or API response handling fails.
+    pub async fn delete_machine(&self, name: &MachineName) -> Result<(), ClientError> {
+        self.generated
+            .delete_machine(name.as_str())
+            .payload()
+            .await
+            .map(|_| ())
     }
 
     /// Saves the repository with optional shared server keys and the

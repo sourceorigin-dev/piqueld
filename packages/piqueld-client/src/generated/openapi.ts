@@ -3662,6 +3662,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/machines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lists the machines.
+         * @description Every machine, the host included, the configuration file's first, with
+         *     what Swarm and its Docker Engine report about it, and the address the
+         *     Swarm advertises to them. Needs `system:read` or `settings:manage`.
+         */
+        get: operations["listMachines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/machines/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Adds a machine, or replaces its settings.
+         * @description It applies at once, and the change is recorded in the audit trail. Fails
+         *     with 409 `integration_pinned` while the configuration file declares the
+         *     machine, and with 422 `machine_invalid` when the settings don't fit it,
+         *     such as another machine without its Docker Engine.
+         */
+        put: operations["putMachine"];
+        post?: never;
+        /**
+         * Removes a machine saved through the API.
+         * @description Removing the host resets its settings to their defaults. A machine the
+         *     configuration file declares stays; removing it fails with 409
+         *     `integration_pinned` unless one of its name was saved before.
+         */
+        delete: operations["deleteMachine"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/public-dns": {
         parameters: {
             query?: never;
@@ -4649,7 +4700,7 @@ export interface components {
          *     new ones are added, so a client should expect codes it doesn't know.
          * @enum {string}
          */
-        ApiErrorCode: "invalid_request" | "path_invalid" | "query_invalid" | "pagination_invalid" | "build_query_invalid" | "force_invalid" | "logs_query_invalid" | "traffic_query_invalid" | "header_invalid" | "generation_invalid" | "content_type_unsupported" | "json_malformed" | "toml_malformed" | "request_body_too_large" | "request_body_unreadable" | "request_body_timeout" | "endpoint_not_found" | "method_not_allowed" | "not_found" | "request_id_conflict" | "upgrade_required" | "exec_request_missing" | "exec_request_timeout" | "application_id_invalid" | "environment_id_invalid" | "volume_id_invalid" | "preview_slot_invalid" | "destination_name_invalid" | "revision_invalid" | "source_invalid" | "release_invalid" | "promotion_invalid" | "authentication_required" | "authentication_invalid" | "authentication_busy" | "authentication_failed" | "setup_completed" | "setup_pending" | "account_conflict" | "account_lockout" | "origin_mismatch" | "browser_access_denied" | "untrusted_client" | "tailnet_unavailable" | "tailnet_binding_mismatch" | "agent_paused" | "permission_denied" | "permission_exceeded" | "credential_scoped" | "agent_required" | "oauth_request_invalid" | "token_audience_mismatch" | "reauthentication_required" | "precondition_required" | "generation_conflict" | "identity_conflict" | "repository_managed" | "application_busy" | "update_unavailable" | "update_running" | "update_request_failed" | "application_name_collision" | "application_state_conflict" | "history_expired" | "environment_required" | "environment_confirmation_required" | "environment_promoted" | "environment_not_promoted" | "promotion_source_in_use" | "promotion_source_not_ready" | "promotion_source_changed" | "secrets_unavailable" | "deployment_not_restorable" | "restore_secrets_unavailable" | "volume_name_bound" | "volume_attached" | "volume_preview" | "volume_name_undeclared" | "hostname_conflict" | "field_resource_not_found" | "field_resource_exists" | "field_incompatible" | "manifest_validation_failed" | "manifest_serialization_failed" | "plan_blocked" | "repository_unavailable" | "service_not_running" | "snapshot_unavailable" | "secret_generation_conflict" | "secret_unavailable" | "secret_missing" | "secret_key_usable" | "secret_key_recovery_failed" | "secret_storage_unavailable" | "secret_deleting" | "secret_access_conflict" | "secret_quota_exceeded" | "secret_referenced" | "secret_access_denied" | "secret_generation_required" | "secret_content_type" | "secret_body_invalid" | "secret_value_invalid" | "destination_url_required" | "destination_url_invalid" | "destination_application_unknown" | "delivery_not_retryable" | "dns_provider_credentials_required" | "dns_provider_credential_empty" | "dns_provider_check_failed" | "tunnel_change_failed" | "dns_provider_change_failed" | "tailnet_change_failed" | "tailnet_services_credentials_required" | "tailnet_services_credential_empty" | "tailnet_services_check_failed" | "ssh_host_invalid" | "ssh_host_check_failed" | "build_machine_check_failed" | "build_machine_change_failed" | "telemetry_export_invalid" | "telemetry_export_check_failed" | "telemetry_export_change_failed" | "addresses_change_failed" | "github_change_failed" | "public_address_invalid" | "acme_settings_invalid" | "acme_check_failed" | "acme_change_failed" | "integration_pinned" | "tailscale_missing" | "setup_address_not_ready" | "setup_restarting" | "setup_change_failed" | "dashboard_move_unavailable" | "github_app_connected" | "github_flow_unknown" | "github_start_failed" | "github_unavailable" | "github_refused" | "github_webhook_hostname_missing" | "configuration_unavailable" | "server_busy" | "builder_not_configured" | "docker_unavailable" | "runtime_request_failed" | "git_build_failed" | "application_compilation_failed" | "storage_unavailable" | "schema_mismatch" | "stored_state_corrupt" | "invalid_error_response" | "service_missing" | "service_not_converged" | "task_failed" | "task_rejected" | "application_status" | "manifest_connection_ignored" | "manifest_decode_failed" | "api_version_unsupported" | "kind_unsupported" | "name_invalid" | "service_required" | "service_name_duplicate" | "volume_name_duplicate" | "service_dependency_missing" | "service_dependency_duplicate" | "service_dependency_count_excessive" | "service_dependency_cycle" | "rollout_monitor_invalid" | "rollout_start_first_writable_volume" | "rollback_without_health_check" | "replicas_out_of_range" | "image_invalid" | "git_credentials_inline" | "git_repository_invalid" | "git_transport_not_allowed" | "git_branch_invalid" | "git_commit_invalid" | "repository_path_invalid" | "sync_interval_invalid" | "environment_name_invalid" | "environment_value_invalid" | "environment_count_excessive" | "environment_value_excessive" | "build_arg_name_invalid" | "build_arg_value_invalid" | "build_arg_count_excessive" | "build_arg_value_excessive" | "build_arg_total_excessive" | "build_target_invalid" | "mount_volume_missing" | "mount_target_unsafe" | "mount_target_duplicate" | "mount_count_excessive" | "resource_limits_empty" | "cpu_limit_invalid" | "cpu_limit_excessive" | "memory_limit_invalid" | "port_invalid" | "healthcheck_path_invalid" | "healthcheck_command_invalid" | "healthcheck_interval_invalid" | "healthcheck_interval_excessive" | "healthcheck_timeout_invalid" | "healthcheck_start_period_excessive" | "healthcheck_retries_invalid" | "process_command_invalid" | "process_command_excessive" | "process_arguments_excessive" | "process_argument_invalid" | "service_count_excessive" | "volume_count_excessive" | "job_count_excessive" | "runtime_unavailable" | "routes_limit" | "route_name_duplicate" | "route_hostname_invalid" | "route_hostname_duplicate" | "route_target_invalid" | "route_service_missing" | "route_port_invalid" | "route_redirect_invalid" | "route_redirect_status_invalid" | "route_redirect_loop" | "route_visibility_invalid" | "secrets_excessive" | "secret_target_invalid" | "secret_name_duplicate" | "secret_generator_invalid" | "job_name_duplicate" | "job_service_missing" | "job_dependency_order_invalid" | "job_timeout_invalid" | "job_volume_access_invalid" | "job_setting_conflict" | "job_stops_services" | "template_invalid" | "variable_reserved" | "variable_namespace_unknown" | "variable_unknown" | "variable_undeclared" | "variable_not_allowed" | "variable_unavailable" | "variable_value_missing" | "variable_type_invalid" | "variable_name_invalid" | "variable_count_excessive" | "variable_value_excessive" | "preview_requires_repository" | "preview_limit_reached" | "setting_unknown" | "setting_unavailable" | "setting_configured" | "setting_invalid" | "preview_limits_defaulted" | "preview_replicas_capped" | "snapshot_too_large" | "snapshot_invalid" | "snapshot_base_unavailable" | "snapshot_timed_out" | "manifest_repository_required" | "environment_source_conflict" | "environment_sync_pinned" | "promotion_source_invalid" | "promotion_cycle" | "environment_declared" | "environment_unknown" | "variable_unresolved" | "secret_name_conflict" | "file_target_invalid" | "file_requires_repository" | "file_empty" | "file_too_large" | "file_count_excessive" | "file_total_excessive" | "source_unresolved" | "secret_unresolved" | "source_resolution_mismatch" | "file_unresolved" | "link_count_excessive" | "export_service_missing" | "export_duplicate" | "export_applications_empty" | "import_duplicate" | "import_unconnected" | "telemetry_receiver_duplicate" | "telemetry_receiver_replicas" | "telemetry_receiver_user" | "read_only_root_tmp_mount" | "telemetry_not_granted" | "release_incompatible" | "unowned_name_collision" | "immutable_configuration_drift" | "foreign_resource_ignored" | "service_update_failed" | "cleanup_deferred" | "image_unavailable";
+        ApiErrorCode: "invalid_request" | "path_invalid" | "query_invalid" | "pagination_invalid" | "build_query_invalid" | "force_invalid" | "logs_query_invalid" | "traffic_query_invalid" | "header_invalid" | "generation_invalid" | "content_type_unsupported" | "json_malformed" | "toml_malformed" | "request_body_too_large" | "request_body_unreadable" | "request_body_timeout" | "endpoint_not_found" | "method_not_allowed" | "not_found" | "request_id_conflict" | "upgrade_required" | "exec_request_missing" | "exec_request_timeout" | "application_id_invalid" | "environment_id_invalid" | "volume_id_invalid" | "preview_slot_invalid" | "destination_name_invalid" | "revision_invalid" | "source_invalid" | "release_invalid" | "promotion_invalid" | "authentication_required" | "authentication_invalid" | "authentication_busy" | "authentication_failed" | "setup_completed" | "setup_pending" | "account_conflict" | "account_lockout" | "origin_mismatch" | "browser_access_denied" | "untrusted_client" | "tailnet_unavailable" | "tailnet_binding_mismatch" | "agent_paused" | "permission_denied" | "permission_exceeded" | "credential_scoped" | "agent_required" | "oauth_request_invalid" | "token_audience_mismatch" | "reauthentication_required" | "precondition_required" | "generation_conflict" | "identity_conflict" | "repository_managed" | "application_busy" | "update_unavailable" | "update_running" | "update_request_failed" | "application_name_collision" | "application_state_conflict" | "history_expired" | "environment_required" | "environment_confirmation_required" | "environment_promoted" | "environment_not_promoted" | "promotion_source_in_use" | "promotion_source_not_ready" | "promotion_source_changed" | "secrets_unavailable" | "deployment_not_restorable" | "restore_secrets_unavailable" | "volume_name_bound" | "volume_attached" | "volume_preview" | "volume_name_undeclared" | "hostname_conflict" | "field_resource_not_found" | "field_resource_exists" | "field_incompatible" | "manifest_validation_failed" | "manifest_serialization_failed" | "plan_blocked" | "repository_unavailable" | "service_not_running" | "snapshot_unavailable" | "secret_generation_conflict" | "secret_unavailable" | "secret_missing" | "secret_key_usable" | "secret_key_recovery_failed" | "secret_storage_unavailable" | "secret_deleting" | "secret_access_conflict" | "secret_quota_exceeded" | "secret_referenced" | "secret_access_denied" | "secret_generation_required" | "secret_content_type" | "secret_body_invalid" | "secret_value_invalid" | "destination_url_required" | "destination_url_invalid" | "destination_application_unknown" | "delivery_not_retryable" | "dns_provider_credentials_required" | "dns_provider_credential_empty" | "dns_provider_check_failed" | "tunnel_change_failed" | "dns_provider_change_failed" | "tailnet_change_failed" | "tailnet_services_credentials_required" | "tailnet_services_credential_empty" | "tailnet_services_check_failed" | "ssh_host_invalid" | "ssh_host_check_failed" | "build_machine_check_failed" | "build_machine_change_failed" | "telemetry_export_invalid" | "telemetry_export_check_failed" | "telemetry_export_change_failed" | "addresses_change_failed" | "github_change_failed" | "public_address_invalid" | "acme_settings_invalid" | "acme_check_failed" | "acme_change_failed" | "integration_pinned" | "tailscale_missing" | "setup_address_not_ready" | "setup_restarting" | "setup_change_failed" | "dashboard_move_unavailable" | "github_app_connected" | "github_flow_unknown" | "github_start_failed" | "github_unavailable" | "github_refused" | "github_webhook_hostname_missing" | "configuration_unavailable" | "server_busy" | "builder_not_configured" | "docker_unavailable" | "runtime_request_failed" | "git_build_failed" | "application_compilation_failed" | "storage_unavailable" | "schema_mismatch" | "stored_state_corrupt" | "invalid_error_response" | "service_missing" | "service_not_converged" | "task_failed" | "task_rejected" | "application_status" | "manifest_connection_ignored" | "manifest_decode_failed" | "api_version_unsupported" | "kind_unsupported" | "name_invalid" | "service_required" | "service_name_duplicate" | "volume_name_duplicate" | "service_dependency_missing" | "service_dependency_duplicate" | "service_dependency_count_excessive" | "service_dependency_cycle" | "rollout_monitor_invalid" | "rollout_start_first_writable_volume" | "rollback_without_health_check" | "replicas_out_of_range" | "image_invalid" | "git_credentials_inline" | "git_repository_invalid" | "git_transport_not_allowed" | "git_branch_invalid" | "git_commit_invalid" | "repository_path_invalid" | "sync_interval_invalid" | "environment_name_invalid" | "environment_value_invalid" | "environment_count_excessive" | "environment_value_excessive" | "build_arg_name_invalid" | "build_arg_value_invalid" | "build_arg_count_excessive" | "build_arg_value_excessive" | "build_arg_total_excessive" | "build_target_invalid" | "mount_volume_missing" | "mount_target_unsafe" | "mount_target_duplicate" | "mount_count_excessive" | "resource_limits_empty" | "cpu_limit_invalid" | "cpu_limit_excessive" | "memory_limit_invalid" | "port_invalid" | "healthcheck_path_invalid" | "healthcheck_command_invalid" | "healthcheck_interval_invalid" | "healthcheck_interval_excessive" | "healthcheck_timeout_invalid" | "healthcheck_start_period_excessive" | "healthcheck_retries_invalid" | "process_command_invalid" | "process_command_excessive" | "process_arguments_excessive" | "process_argument_invalid" | "service_count_excessive" | "volume_count_excessive" | "job_count_excessive" | "runtime_unavailable" | "routes_limit" | "route_name_duplicate" | "route_hostname_invalid" | "route_hostname_duplicate" | "route_target_invalid" | "route_service_missing" | "route_port_invalid" | "route_redirect_invalid" | "route_redirect_status_invalid" | "route_redirect_loop" | "route_visibility_invalid" | "secrets_excessive" | "secret_target_invalid" | "secret_name_duplicate" | "secret_generator_invalid" | "job_name_duplicate" | "job_service_missing" | "job_dependency_order_invalid" | "job_timeout_invalid" | "job_volume_access_invalid" | "job_setting_conflict" | "job_stops_services" | "template_invalid" | "variable_reserved" | "variable_namespace_unknown" | "variable_unknown" | "variable_undeclared" | "variable_not_allowed" | "variable_unavailable" | "variable_value_missing" | "variable_type_invalid" | "variable_name_invalid" | "variable_count_excessive" | "variable_value_excessive" | "preview_requires_repository" | "preview_limit_reached" | "setting_unknown" | "setting_unavailable" | "setting_configured" | "setting_invalid" | "machine_invalid" | "preview_limits_defaulted" | "preview_replicas_capped" | "snapshot_too_large" | "snapshot_invalid" | "snapshot_base_unavailable" | "snapshot_timed_out" | "manifest_repository_required" | "environment_source_conflict" | "environment_sync_pinned" | "promotion_source_invalid" | "promotion_cycle" | "environment_declared" | "environment_unknown" | "variable_unresolved" | "secret_name_conflict" | "file_target_invalid" | "file_requires_repository" | "file_empty" | "file_too_large" | "file_count_excessive" | "file_total_excessive" | "source_unresolved" | "secret_unresolved" | "source_resolution_mismatch" | "file_unresolved" | "link_count_excessive" | "export_service_missing" | "export_duplicate" | "export_applications_empty" | "import_duplicate" | "import_unconnected" | "telemetry_receiver_duplicate" | "telemetry_receiver_replicas" | "telemetry_receiver_user" | "read_only_root_tmp_mount" | "telemetry_not_granted" | "release_incompatible" | "unowned_name_collision" | "immutable_configuration_drift" | "foreign_resource_ignored" | "service_update_failed" | "cleanup_deferred" | "image_unavailable";
         /**
          * @description Stable internal application identity. It is assigned by persistence and is not
          *     derived from editable application metadata. An application owns the shared
@@ -6357,6 +6408,11 @@ export interface components {
          * @enum {string}
          */
         EditedField: "name" | "repository" | "services" | "service" | "volumes" | "routes" | "jobs" | "exports" | "imports" | "secrets" | "variables" | "environments";
+        /**
+         * @description A machine's Docker Engine, reached at `tcp://host:port`, without
+         *     credentials or a path. Displays as configured.
+         */
+        EngineEndpoint: string;
         /** @description Successful API response envelope. */
         Envelope_AcceptedOperation: {
             /** @description Operation accepted by a mutation endpoint. */
@@ -7293,6 +7349,30 @@ export interface components {
             };
         };
         /** @description Successful API response envelope. */
+        Envelope_Machine: {
+            /**
+             * @description A machine: its name and settings, as the database or a `[[machines]]`
+             *     entry of the configuration file holds it.
+             */
+            data: components["schemas"]["MachineSettings"] & {
+                /** @description Its name. */
+                name: string;
+            };
+        };
+        /** @description Successful API response envelope. */
+        Envelope_Machines: {
+            /**
+             * @description Every machine, and the address the Swarm advertises to them, as
+             *     `GET /api/v1/system/machines` lists them.
+             */
+            data: {
+                /** @description The Swarm's address. */
+                address: components["schemas"]["SwarmAddress"];
+                /** @description Every machine by name, the host included. */
+                machines: components["schemas"]["MachineView"][];
+            };
+        };
+        /** @description Successful API response envelope. */
         Envelope_NotificationDestination: {
             /** @description A notification destination; its URL is never returned. */
             data: {
@@ -7998,7 +8078,7 @@ export interface components {
                 ingress?: components["schemas"]["IngressStatus"];
                 /** @description All deployment dependencies are ready. */
                 ready: boolean;
-                /** @description Docker is a compatible single-node Swarm manager. */
+                /** @description Docker is its Swarm's only manager, and every other node a machine. */
                 swarm: components["schemas"]["DependencyStatus"];
             };
         };
@@ -10019,6 +10099,84 @@ export interface components {
          */
         LogStream: "stdout" | "stderr";
         /**
+         * @description A machine: its name and settings, as the database or a `[[machines]]`
+         *     entry of the configuration file holds it.
+         */
+        Machine: components["schemas"]["MachineSettings"] & {
+            /** @description Its name. */
+            name: string;
+        };
+        /** @description What Swarm and a machine's Docker Engine report about it. */
+        MachineHealth: {
+            /**
+             * @description Whether its Docker Engine answered just now; absent for the host, and
+             *     while Swarm reports the node down, when the daemon doesn't try.
+             */
+            engine_reachable?: boolean | null;
+            /** @description Why its Docker Engine didn't answer. */
+            message?: string | null;
+            /** @description Its Swarm node ID, once it joined and the daemon matched it. */
+            node_id?: string | null;
+            /** @description What Swarm reports about its node. */
+            swarm: components["schemas"]["NodeState"];
+        };
+        /**
+         * @description A machine's settings, as `PUT /api/v1/system/machines/{name}` and a
+         *     `[machines.<name>]` table of the configuration file set them. Each
+         *     setting left out takes its default: no previews role, priority 0, active,
+         *     and alerting.
+         */
+        MachineSettings: {
+            /**
+             * @description Whether it being unreachable for a while records `machine_unavailable`.
+             *     Off for a machine that is often off, such as a workstation.
+             */
+            alert?: boolean;
+            docker?: components["schemas"]["EngineEndpoint"] | (null);
+            previews?: components["schemas"]["PreviewCapacity"] | (null);
+            /**
+             * Format: int32
+             * @description Placement prefers the machine with the highest priority.
+             */
+            priority?: number;
+            /** @description Whether placement may choose it. */
+            state?: components["schemas"]["MachineState"];
+        };
+        /**
+         * @description Whether placement may choose a machine.
+         * @enum {string}
+         */
+        MachineState: "active" | "draining" | "disabled";
+        /**
+         * @description A machine, where its settings come from, and what Swarm and its Docker
+         *     Engine report about it.
+         */
+        MachineView: components["schemas"]["Machine"] & {
+            /** @description What Swarm and its engine report. */
+            health: components["schemas"]["MachineHealth"];
+            /**
+             * @description Whether the configuration file's machine takes the place of one saved
+             *     through the API, which only deleting it removes.
+             */
+            overrides_stored?: boolean;
+            /**
+             * @description `configured` while a `[machines.<name>]` table of the configuration
+             *     file sets it, which the API can't change, `changed` once saved
+             *     through the API, and `default` for the host's settings until then.
+             */
+            source: components["schemas"]["SettingSource"];
+        };
+        /**
+         * @description Every machine, and the address the Swarm advertises to them, as
+         *     `GET /api/v1/system/machines` lists them.
+         */
+        Machines: {
+            /** @description The Swarm's address. */
+            address: components["schemas"]["SwarmAddress"];
+            /** @description Every machine by name, the host included. */
+            machines: components["schemas"]["MachineView"][];
+        };
+        /**
          * @description Account management commands.
          *
          *     Every account may manage itself: its profile, passkeys, sessions, and tokens.
@@ -10222,6 +10380,11 @@ export interface components {
             /** @description New value; null explicitly clears an optional setting. */
             value: components["schemas"]["Mount"][];
         };
+        /**
+         * @description What Swarm reports about a machine's node.
+         * @enum {string}
+         */
+        NodeState: "ready" | "down" | "not_joined" | "unknown";
         /**
          * @description Canonical desired application plus persistence-assigned identity.
          *
@@ -10760,6 +10923,28 @@ export interface components {
             /** @description DNS-safe identifier, `env.slug`, persisted when the preview is created. */
             slug: components["schemas"]["PreviewSlug"];
         };
+        /**
+         * @description How much of a machine previews may reserve: the CPU and memory limits of
+         *     their services times their replicas, and how many previews. Each limit
+         *     left out is unlimited.
+         */
+        PreviewCapacity: {
+            /**
+             * Format: int32
+             * @description Millicores of CPU previews may reserve.
+             */
+            cpu_millis?: number | null;
+            /**
+             * Format: int64
+             * @description Bytes of memory previews may reserve.
+             */
+            memory_bytes?: number | null;
+            /**
+             * Format: int32
+             * @description How many previews may run.
+             */
+            previews?: number | null;
+        };
         /** @description Settings shared by every preview. */
         PreviewConfig: {
             /**
@@ -11130,7 +11315,7 @@ export interface components {
             ingress?: components["schemas"]["IngressStatus"];
             /** @description All deployment dependencies are ready. */
             ready: boolean;
-            /** @description Docker is a compatible single-node Swarm manager. */
+            /** @description Docker is its Swarm's only manager, and every other node a machine. */
             swarm: components["schemas"]["DependencyStatus"];
         };
         /**
@@ -12528,6 +12713,22 @@ export interface components {
         StringsValue: {
             /** @description New value; null explicitly clears an optional setting. */
             value: string[];
+        };
+        /**
+         * @description The address the Swarm's manager, this host, listens on for the other
+         *     machines.
+         */
+        SwarmAddress: {
+            /**
+             * @description The address it advertises, where machines reconnect after a restart;
+             *     absent when Docker couldn't be read.
+             */
+            advertised?: string | null;
+            /**
+             * @description `docker.swarm_address`; when it differs from `advertised`, machines
+             *     can't stay joined until `piqueld swarm recreate` re-creates the Swarm.
+             */
+            configured?: string | null;
         };
         /** @description The last time sync listed an application's branches, and why it failed. */
         SyncCheck: {
@@ -30628,6 +30829,201 @@ export interface operations {
             };
             /** @description TCP authority or browser origin is not trusted */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listMachines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every machine */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_Machines"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    putMachine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine's name, such as `nixosbtw`; `host` is the host */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MachineSettings"];
+            };
+        };
+        responses: {
+            /** @description The machine */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_Machine"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The request body stopped arriving */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    deleteMachine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The machine's name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_bool"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description TCP authority or browser origin is not trusted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

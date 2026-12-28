@@ -47,6 +47,12 @@ impl DaemonConfig {
                             "Initialize Swarm",
                             self.docker.auto_initialize_swarm.to_string(),
                         ),
+                        (
+                            "Swarm address",
+                            self.docker
+                                .swarm_address
+                                .map_or_else(|| "none".into(), |address| address.to_string()),
+                        ),
                     ]),
                 ),
                 (

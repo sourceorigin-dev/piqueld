@@ -12,6 +12,7 @@ mod github;
 mod history;
 mod integration;
 mod live_logs;
+mod machines;
 mod notification_message;
 mod notification_worker;
 mod observability;
@@ -315,6 +316,11 @@ pub struct ApplicationService {
     /// The build machine's integration, pinned by `[build] builder` and
     /// `repository` while the configuration file sets them.
     builds: integration::Integration<piqueld_core::build_machine::RemoteBuild>,
+    /// The daemon's Docker Engine, whose Swarm and other machines the
+    /// machines report and change; `None` without one.
+    docker: Option<piqueld_docker::BollardDocker>,
+    /// Serializes applying stored machines to the Swarm's other machines.
+    machines: integration::Integration,
     /// Effective host settings; `None` unless attached at startup.
     configuration: Option<Arc<Configuration>>,
     /// Database holding the control plane's state.
@@ -446,6 +452,8 @@ impl ApplicationService {
             images: None,
             build_machine: piqueld_docker::BuildMachine::default(),
             builds: integration::Integration::new("the build machine's builder and repository"),
+            docker: None,
+            machines: integration::Integration::new("machines"),
             telemetry: crate::telemetry::Telemetry::default(),
             audit_backlog: Arc::new(tokio::sync::Semaphore::new(AUDIT_BACKLOG)),
             anonymous_backlog: Arc::new(tokio::sync::Semaphore::new(AUDIT_BACKLOG / 2)),
@@ -627,11 +635,13 @@ impl ApplicationService {
         self
     }
 
-    /// Reports, and changes, `machine`, the build machine the Docker
-    /// boundary builds images on.
+    /// Reports, and changes, what `docker`, the daemon's engine, works
+    /// with: the build machine it builds images on, and the Swarm's other
+    /// machines.
     #[must_use]
-    pub fn with_build_machine(mut self, machine: piqueld_docker::BuildMachine) -> Self {
-        self.build_machine = machine;
+    pub fn with_docker(mut self, docker: &piqueld_docker::BollardDocker) -> Self {
+        self.build_machine = docker.build_machine().clone();
+        self.docker = Some(docker.clone());
         self
     }
 

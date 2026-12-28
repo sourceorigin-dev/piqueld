@@ -433,7 +433,7 @@ pub struct ReadinessStatus {
     pub database: DependencyStatus,
     /// Docker answers its ping endpoint.
     pub docker: DependencyStatus,
-    /// Docker is a compatible single-node Swarm manager.
+    /// Docker is its Swarm's only manager, and every other node a machine.
     pub swarm: DependencyStatus,
     /// Managed ingress is independent of core deployment dependencies.
     #[serde(default)]

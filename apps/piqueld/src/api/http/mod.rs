@@ -44,6 +44,7 @@ mod github;
 mod lease;
 mod live;
 mod logs;
+mod machines;
 mod mcp;
 mod oauth;
 mod observability;
@@ -409,6 +410,8 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
         .routes(granted!(Global(SystemOperate) => system::check_builder))
         .routes(authenticated!(build_machine::status))
         .routes(granted!(Global(SettingsManage) => build_machine::put, build_machine::delete))
+        .routes(authenticated!(machines::list))
+        .routes(granted!(Global(SettingsManage) => machines::put, machines::delete))
         .routes(granted!(Global(SystemRead) => system::updates))
         .routes(granted!(Global(SystemOperate) => system::check_for_updates))
         .routes(granted!(Global(SystemOperate) => system::apply_update))

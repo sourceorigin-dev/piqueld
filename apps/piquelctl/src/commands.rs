@@ -78,6 +78,9 @@ impl Cli {
             Command::Addresses { command } => command.run(self, client, console).await,
             Command::Tailnet { command } => command.run(client, console).await,
             Command::SshRepositories { command } => command.run(client, console).await,
+            Command::Machine { command } => {
+                crate::machines::MachineCommand::run(command.as_ref(), client, console).await
+            }
             Command::Builder { command } => command.run(client, console).await,
             Command::Telemetry { command } => command.run(client, console).await,
             Command::Update { command } => update(client, console, command).await,

@@ -240,6 +240,8 @@ string_enum! {
         /// The build machine was connected, changed or disconnected through
         /// the API.
         BuildMachineChanged => "build_machine_changed",
+        /// A machine of the Swarm was saved or removed through the API.
+        MachineChanged => "machine_changed",
         /// The collector the daemon exports its telemetry to, or the headers
         /// sent to it, was saved or removed through the API.
         TelemetryExportChanged => "telemetry_export_changed",

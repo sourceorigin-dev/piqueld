@@ -383,20 +383,32 @@
     },
     "DockerConfig": {
       "additionalProperties": false,
-      "description": "The Docker Engine piqueld deploys to. The daemon\nserves its API while Docker is down, and starts deploying once Docker\nanswers as a single-node Swarm manager.",
+      "description": "The Docker Engine piqueld deploys to. The daemon\nserves its API while Docker is down, and starts deploying once Docker\nanswers as the only manager of its Swarm.",
       "properties": {
         "auto_initialize_swarm": {
           "default": true,
-          "description": "Initialize a Docker Engine that is not part of a Swarm as a\nsingle-node Swarm.",
+          "description": "Initialize a Docker Engine that is not part of a Swarm as a Swarm\nmanager, on `swarm_address`.",
           "type": "boolean"
         },
         "socket": {
           "default": "/var/run/docker.sock",
           "description": "The absolute path of the Docker Engine's Unix socket.",
           "type": "string"
+        },
+        "swarm_address": {
+          "default": null,
+          "description": "The IP address this host's Swarm listens on and advertises to the\nother machines, such as the host's tailnet address. Without it, the\nSwarm is initialized on 127.0.0.1, which no other machine can join.\nSwarm can't move an existing manager to another address:\n`piqueld swarm recreate` re-creates the Swarm on this one.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "type": "object"
+    },
+    "EngineEndpoint": {
+      "description": "A machine's Docker Engine, reached at `tcp://host:port`, without\ncredentials or a path. Displays as configured.",
+      "type": "string"
     },
     "GithubAppConfig": {
       "additionalProperties": false,
@@ -592,6 +604,58 @@
       ],
       "type": "string"
     },
+    "MachineSettings": {
+      "additionalProperties": false,
+      "description": "A machine's settings, as `PUT /api/v1/system/machines/{name}` and a\n`[machines.<name>]` table of the configuration file set them. Each\nsetting left out takes its default: no previews role, priority 0, active,\nand alerting.",
+      "properties": {
+        "alert": {
+          "description": "Whether it being unreachable for a while records `machine_unavailable`.\nOff for a machine that is often off, such as a workstation.",
+          "type": "boolean"
+        },
+        "docker": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/EngineEndpoint",
+              "description": "Its Docker Engine, as `tcp://host:port`; absent for the host, whose\nengine the daemon already uses. The connection is neither\nauthenticated nor encrypted, and controls the machine's engine, so\nonly the host should reach that port, over a network that encrypts\nits traffic, such as a tailnet."
+            }
+          ]
+        },
+        "previews": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/PreviewCapacity",
+              "description": "The previews role: how much previews may reserve on it. Absent, it\nruns no previews."
+            }
+          ]
+        },
+        "priority": {
+          "description": "Placement prefers the machine with the highest priority.",
+          "format": "int32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "$ref": "#/definitions/MachineState",
+          "description": "Whether placement may choose it."
+        }
+      },
+      "type": "object"
+    },
+    "MachineState": {
+      "description": "Whether placement may choose a machine.",
+      "enum": [
+        "active",
+        "draining",
+        "disabled"
+      ],
+      "type": "string"
+    },
     "NotificationsConfig": {
       "additionalProperties": false,
       "description": "Where the daemon sends notifications, besides the destinations stored\nthrough the API.",
@@ -643,6 +707,40 @@
         "ovh-us"
       ],
       "type": "string"
+    },
+    "PreviewCapacity": {
+      "additionalProperties": false,
+      "description": "How much of a machine previews may reserve: the CPU and memory limits of\ntheir services times their replicas, and how many previews. Each limit\nleft out is unlimited.",
+      "properties": {
+        "cpu_millis": {
+          "description": "Millicores of CPU previews may reserve.",
+          "format": "int32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "memory_bytes": {
+          "description": "Bytes of memory previews may reserve.",
+          "format": "int64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "previews": {
+          "description": "How many previews may run.",
+          "format": "int32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
     },
     "PreviewLimits": {
       "additionalProperties": false,
@@ -1216,6 +1314,16 @@
     "ingress": {
       "$ref": "#/definitions/IngressConfig",
       "description": "The managed HTTP gateway that serves applications' routes."
+    },
+    "machines": {
+      "additionalProperties": {
+        "$ref": "#/definitions/MachineSettings"
+      },
+      "description": "Machines this file declares, by `<name>`, such as\n`[machines.nixosbtw]` with `docker = \"tcp://nixosbtw:2375\"`, or\n`[machines.host]` for the host's own settings. Settings a machine\nomits take the defaults of a machine added in the dashboard, the\nhost's included: set `previews = {}` for the host to keep running\npreviews there. Each pins the machine of its name: the API,\n`piquelctl machine` and the dashboard can't change it, and a machine\nof that name set through them is kept, unused, until the file no\nlonger declares it.",
+      "propertyNames": {
+        "type": "string"
+      },
+      "type": "object"
     },
     "notifications": {
       "$ref": "#/definitions/NotificationsConfig",

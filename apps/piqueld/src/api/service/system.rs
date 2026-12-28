@@ -180,10 +180,7 @@ impl ApplicationService {
             ready: database && docker && swarm,
             database: DependencyStatus::new(database, "Database is unavailable or timed out"),
             docker: DependencyStatus::new(docker, "Docker Engine is unavailable or timed out"),
-            swarm: DependencyStatus::new(
-                swarm,
-                "A compatible single-node Swarm manager is required",
-            ),
+            swarm: DependencyStatus::new(swarm, "A compatible Swarm manager is required"),
         }
     }
 

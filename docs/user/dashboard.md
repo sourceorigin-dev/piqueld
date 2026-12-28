@@ -39,9 +39,13 @@ Retries use the captured deployment, not subsequent configuration edits.
 
 The piqueld logo links to the home page. The sidebar groups Overview,
 Applications, and Builds; the Observe section (Events, Errors, Analytics,
-Notifications); and the System section (Daemon status, Settings, Accounts,
-[Agents](accounts/agents.md), Audit). Notifications and Daemon status need `system:read`. Settings
-needs `system:read`, or `settings:manage`, which alone shows every tab but Host;
+Notifications); and the System section (Daemon status, Settings, Machines,
+Accounts, [Agents](accounts/agents.md), Audit). Notifications and Daemon status need `system:read`. Settings
+and Machines need `system:read`, or `settings:manage`, which alone shows every tab of Settings but Host.
+Machines lists the host and the other [machines](operations/machines.md) of
+its Swarm, with their state, priority, Swarm node, room for previews and
+alerts, and how to join one that hasn't; with `settings:manage` it adds,
+edits and removes those the configuration file doesn't declare;
 retrying a failed notification delivery needs `system:operate`, and changing
 a [daemon setting](operations/settings.md) `settings:manage`.
 Notifications lists [destinations](operations/notifications.md) and

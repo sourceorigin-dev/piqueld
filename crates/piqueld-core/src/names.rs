@@ -321,6 +321,31 @@ logical_name!(
     "volume names"
 );
 logical_name!(
+    /// The name of a machine of the Swarm, such as `nixosbtw`. `host` names
+    /// the host.
+    MachineName,
+    MachineNameError,
+    "machine names"
+);
+
+impl MachineName {
+    /// The name of the host, which is always a machine.
+    const HOST: &str = "host";
+
+    /// The host's name.
+    #[must_use]
+    pub fn host() -> Self {
+        Self(Self::HOST.to_owned())
+    }
+
+    /// Whether this names the host.
+    #[must_use]
+    pub fn is_host(&self) -> bool {
+        self.0 == Self::HOST
+    }
+}
+
+logical_name!(
     /// Optional stable name of a route, unique within its application. Every
     /// environment and preview renders the same routes, so a name selects the
     /// same route in each, whatever hostname it renders.
