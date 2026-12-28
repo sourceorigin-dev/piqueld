@@ -21,8 +21,11 @@ Choose **one** method. All three create an application called `hello` with
 one service called `web`. Saving a change updates the configuration.
 Deploying it starts the container in the `production` environment.
 
-For either terminal method, keep `PIQUELD_URL` set in the shell you use
-for a remote server or select a [connection profile](../reference/cli.md#connection-profiles).
+For either terminal method, [sign in to the CLI](first-account.md#sign-piquelctl-in).
+Keep `PIQUELD_URL` set for a remote server or use a
+[connection profile](../reference/cli.md#connection-profiles). On the host,
+you can use `sudo piquelctl` as the [host operator](../accounts/recovery.md#the-host-operator)
+without signing in.
 
 ### In the dashboard
 
@@ -53,8 +56,7 @@ for a remote server or select a [connection profile](../reference/cli.md#connect
 
 ### With piquelctl
 
-Run these commands on a machine where you’ve
-[signed in to the CLI](first-account.md#sign-piquelctl-in).
+Run these commands in the same shell.
 
 ```console
 piquelctl app create hello
@@ -71,8 +73,7 @@ confirmations.
 
 ### From a manifest
 
-On a machine where you’ve [signed in to the CLI](first-account.md#sign-piquelctl-in),
-save this as `hello.toml`.
+Save this as `hello.toml` on the machine where you run `piquelctl`.
 
 ```toml
 api_version = "piqueld.dev/v1alpha1"
@@ -108,6 +109,8 @@ of an application you created another way, run `piquelctl app manifest hello`.
 
 ## Check that it works
 
+### In the dashboard
+
 1. Switch to **Overview** in **production**. If you left the page,
    open **Applications** → **hello** and select **production**.
 2. Look for **Ready** and check **Observed services**. When `web` has one
@@ -115,12 +118,13 @@ of an application you created another way, run `piquelctl app manifest hello`.
 
    ![The production environment with one of one replicas healthy for web](../../images/getting-started/environment.png)
 
-3. Open **Logs**. Look for requests to `/` from the health check. You can
-   see the same requests with `piquelctl app logs hello`.
+3. Open **Logs**. Look for requests to `/` from the health check.
 
-On the machine where you ran the CLI commands, run `piquelctl app show hello`.
-Check for `ready` beside `production`. The replica count under `Service: web`
-is the number you asked for.
+### With piquelctl
+
+1. Run `piquelctl app show hello`. Check for `ready` beside `production`.
+   The replica count under `Service: web` is the number you asked for.
+2. Run `piquelctl app logs hello` and look for requests to `/`.
 
 ## Change it
 
@@ -131,14 +135,16 @@ Try running two copies of `web`.
   **Replicas** to `2` and select **Save changes**. Go back
   to the application through the **hello** breadcrumb, then select **Deploy to
   production**.
-- **With `piquelctl`,** run
+- **With `piquelctl`**, run
   `piquelctl app service replicas hello web 2 --deploy`.
 - **From the manifest,** add `replicas = 2` to the existing
   `[[spec.services]]` entry, then run
   `piquelctl app apply --file hello.toml --deploy` again.
 
-Check **Observed services** on production's **Overview** again. Once both replicas are healthy, set
-the count back to `1` the same way and deploy again.
+Return to production's **Overview** and check for two healthy replicas
+under **Observed services**, or run `piquelctl env show hello production`.
+To keep the example running with one container, set the count back to `1`
+the same way and deploy again.
 
 ## Next steps
 
@@ -150,11 +156,12 @@ the count back to `1` the same way and deploy again.
 
 ## Remove the example
 
-Delete only the application you created for this exercise. This removes its containers and
+Keep `hello` if you want to try the next guides. Otherwise, delete only
+the application you created for this exercise. This removes its containers and
 history, and deletes its previews with their volumes. Its environments' named
 volumes are kept, so that their data isn't lost by accident.
 
-Select **hello** above the environment name to return to the application.
+Open **Applications** → **hello**, or select **hello** above the environment name.
 Open its **Settings** tab, select **Delete application** and confirm.
 
 Or run this on your signed-in machine and confirm.
@@ -172,9 +179,10 @@ If you saved `hello.toml`, you can remove your local copy too.
   the requested replica count in time. If piqueld is retrying, follow
   that attempt. You don't need to start another deployment.
 - **`piquelctl` stopped waiting.** Its default wait is 15 minutes. The
-  operation continues. To follow the same deployment for another
+  operation continues. Find the deployment's ID in
+  `piquelctl env history hello production`. To follow it for another
   30 minutes, run `piquelctl --wait-timeout 30m operation <operation-id>`
-  with the ID the deploy command printed.
+  with that ID.
 - **The deployment fails.** Open the failed deployment on the
   environment's **Deployments** tab. Follow the [diagnostic](../operations/history.md#find-out-why-something-failed)
   for the failed step.
