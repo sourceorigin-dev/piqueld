@@ -46,6 +46,28 @@ On every application, `read-only` and `developer` also add `system:read`.
 `developer` includes `apps:exec`, because someone who deploys their own
 configuration can already reach everything a command in a container could.
 
+## Check a request for access
+
+Suppose Carol needs to investigate a failed deployment of `blog` and
+doesn't need access to other applications.
+
+1. Open **Accounts** → **carol**. On the **Profile** tab, note the
+   current grants under **Access**. Stop here if Carol has access to
+   other applications or needs to keep permissions outside this preset.
+   The editor uses one application list for all application permissions,
+   and a preset replaces the permission selection.
+2. [Edit her grants](#give-an-account-access). Clear **Application permissions
+   apply to every application, including future ones**. Select only **blog**
+   and choose **read-only**. Check for `apps:read`, `events:read` and
+   `logs:read` on that application. The last one reveals route traffic and
+   runtime, job and build logs, which can contain sensitive data. Review
+   the full list before saving.
+3. Ask Carol to open the deployment and its logs. If a limited login or
+   token still can't read them, compare its grants with Carol's. Both
+   have to allow the request.
+4. When the investigation ends, restore the previous grants and save.
+   [Existing sessions](#when-access-changes-take-effect) pick up the change.
+
 ## Give an account access
 
 1. Open the account from the **Accounts** page. Under **Access**, select

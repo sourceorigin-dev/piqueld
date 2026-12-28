@@ -145,6 +145,16 @@ context. The previous release is still serving. No retry requested.”
 Only include the last release's status if `get_environment_detail`
 confirms it.
 
+### Check the report in the dashboard
+
+Open **watch-demo** and its test environment. Select the failed deployment
+on **Deployments** and compare the attempt and service in the report with
+the [timeline](../operations/history.md#see-what-happened). For the
+[full build output](../operations/history.md#read-logs-and-build-output),
+open the build on **Builds** or under **Releases** → **Builds** on the
+application. Check which instruction failed. A healthy service can still be running the last
+successful build.
+
 ## Confirm recovery and stop
 
 Have the person remove the bad instruction, commit the fix, give the
