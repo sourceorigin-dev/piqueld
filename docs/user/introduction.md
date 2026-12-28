@@ -1,19 +1,23 @@
 # Introduction
 
-Start here to learn what piqueld does, and the concepts the rest of this
-documentation uses.
+Imagine a blog with a web server and a database. You want to try a new
+version of the web server without changing what visitors see. Here's how
+piqueld handles that on a single Linux server running Docker Swarm.
 
-piqueld runs your applications on one Linux server with Docker. You describe
-each application in a manifest: its services, how to get their images, and how
-to reach them. piqueld builds and deploys it, serves it over HTTPS, and keeps
-it running.
+1. **Save** the blog's configuration. Both services belong to one
+   [application](applications/services.md). You can edit it in the
+   [dashboard](dashboard.md), with [piquelctl](reference/cli.md) or in
+   a [manifest](reference/manifest.md). Visitors still see the old version.
+2. **Deploy** to [staging](applications/environments.md). piqueld pulls
+   or builds the images and checks that the services start. Check the
+   staging site yourself before you send visitors there.
+3. **Promote** the tested [release](applications/environments.md#promote-releases)
+   to production. The images stay the same. Production keeps its own data
+   and can use a different hostname and secrets.
 
-You manage it from:
-
-- the **dashboard**, in your browser;
-- **`piquelctl`**, its command-line tool, which also suits scripts and AI
-  agents;
-- its **HTTP API**, which both of them use.
+A single environment is enough for your [first deployment](getting-started/first-app.md).
+You can add staging later. For automation, the dashboard and CLI use the
+same [HTTP API](reference/api.md) you can call directly.
 
 ## Concepts
 
@@ -28,8 +32,8 @@ You manage it from:
   deployments, secrets, volumes and routes. By default, an application starts
   with a `production` environment, and you can add others, such as `staging`.
 - **Deployment**: one version of an application, deployed to an environment.
-  Saving a change never touches what's running; deploying does. piqueld keeps
-  the history of every deployment.
+  Saving a change never touches what's running; deploying does. See its steps in
+  [deployment history](operations/history.md).
 - **Release**: what a deployment ran, down to the exact images. You can
   promote a release to another environment, which then runs the same images
   without building them again.
