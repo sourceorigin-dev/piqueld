@@ -1,10 +1,16 @@
 # Building on another machine
 
-Build your applications' images on another machine of your tailnet instead of
-the piqueld host, so builds don't compete with the applications the host runs
-for CPU, memory and disk. The host still checks repositories out, then sends
-each build to the build machine. The build machine pushes the image to a build
-registry, and the host pulls it from there.
+Move image builds to another machine on your tailnet when they compete
+with running applications for CPU, memory or disk. Follow one build from
+the host to the other machine and back.
+
+1. The piqueld host checks out the repository and sends the build to BuildKit.
+2. The build machine pushes the resulting image to the build registry.
+3. The host pulls the image and runs it. [Rebuild a test application](#check-that-it-works)
+   to check all three steps. **Check now** only tests connectivity.
+
+If builds are already set up, see [what still works during an outage](#while-the-build-machine-is-off)
+or [switch back to local builds](#change-or-disconnect-it).
 
 The build machine and the build registry are separate pieces. The registry
 can be on the build machine, on another machine, or any registry that meets
