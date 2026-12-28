@@ -135,6 +135,8 @@ enable public traffic, connect an agent or install a CLI on your computer.
 
 You can also come back to these tasks later.
 
+- **Sign in from your terminal** shows how to [sign in to the CLI](#sign-piquelctl-in).
+  Using `--url` for login sets the address for that command only.
 - **Serve apps on the internet:** **Open Settings** opens
   **Settings → Networking**, where you turn on
   [public traffic](../networking/routes.md#enable-the-gateway) under
@@ -252,8 +254,8 @@ sign in there: `sudo piquelctl` acts as the
 [host operator](../accounts/recovery.md#the-host-operator). Members of
 the `piqueld` group sign in as themselves.
 
-On another machine, first tell `piquelctl` the dashboard's address, in the
-shell you'll run the following commands in:
+On another machine, [install piquelctl](../reference/cli.md#installing).
+Set the dashboard address in each shell where you run the commands.
 
 ```console
 export PIQUELD_URL=https://piqueld.<tailnet>.ts.net

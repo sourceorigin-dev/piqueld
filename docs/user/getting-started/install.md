@@ -7,7 +7,8 @@ If someone already runs piqueld for you, ask them for an
 [invitation](../accounts/accounts.md#invite-someone). Ask for `apps:create`
 and [permission to edit and deploy](../accounts/permissions.md#who-may-create-applications)
 the application you create. An invitation alone grants no access to
-applications. Skip server setup and [deploy from the dashboard](first-app.md).
+applications. Open the invitation link to register a passkey, then
+[deploy from the dashboard](first-app.md).
 
 ## Before you start
 
@@ -47,8 +48,9 @@ curl -fsSL https://piqueld.dev/install.sh | sh
 
 When the script prints the setup link, keep it private. Anyone with it
 can create the first administrator. If you're working over SSH and the
-link uses `localhost`, run the printed port forwarding command on your
-computer and leave that terminal open. For a tailnet link, use a device
+link uses `localhost`, open another terminal on your computer. Run the
+printed forwarding command with `<host>` replaced by the server's SSH
+address. Leave that terminal open. For a tailnet link, use a device
 on the tailnet. [Continue in your browser](first-account.md#set-up-piqueld-and-create-the-first-account).
 
 ### What the script installs
@@ -175,9 +177,10 @@ configuration: read its release notes before you update.
 
    Log out and back in, so that your new group membership applies.
 
-5. On the host, run `sudo piquelctl setup` and
-   [open the link](first-account.md) it prints. If you haven't enabled a
-   listener yet, [enable localhost](#localhost) and rebuild first.
+5. If you haven't enabled a listener yet, [enable localhost](#localhost)
+   and rebuild first. On the host, run `sudo piquelctl setup` and
+   [open the link](first-account.md) it prints. Over SSH, forward the port
+   before opening a `localhost` link.
 
 The [NixOS module reference](../reference/nixos.md) describes every option.
 
