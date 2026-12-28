@@ -1,11 +1,30 @@
 # Application dashboard
 
+Use the dashboard to change what an application runs and check what each
+environment is serving. Start with **Applications** and select a name.
+
+| I want to… | Open |
+| --- | --- |
+| [Add my first service](getting-started/first-app.md) | The application's **Services** tab |
+| [Check a change before it goes live](#review-a-change-before-deploying) | **Preview** on the application or the selected environment |
+| [Try a branch in its own environment](#work-with-previews) | **New preview** on **Overview** for an application connected to Git |
+| [See what production runs](#inspect-a-deployment) | **production** → **Deployments** |
+| [Read container output](#read-service-logs) | The environment's **Logs** tab |
+| [Investigate a warning](#what-needs-attention) | **Overview** in the sidebar → **Needs attention** |
+
+**Preview** shows a plan. **New preview** creates a running copy of the
+application. Use the plan if you only want to see what would change.
+
+## Create and edit an application
+
 Create an application with **New application**, then add its services and
 volumes. Open a service to edit its image, Git build, replicas, environment
 variables, command, mounts, files, health check, startup dependencies,
 rollout or resource limits. Each settings group has its own **Save changes**
 button. Lists of routes, links, jobs and volumes save each change as you
 make it. Saving leaves running containers alone.
+
+## Review a change before deploying
 
 **Preview** opens a dialog for the selected environment and revision.
 **Configuration changes** marks each field as **Added**, **Changed** or
@@ -36,6 +55,8 @@ to be saved or discarded. Every deployment supersedes pending work and
 refreshes image resolution, including when configuration has not changed.
 Completed deployments retain their terminal state in history.
 Retries use the captured deployment, not subsequent configuration edits.
+
+## Find your way around
 
 The piqueld logo links to the home page. The sidebar groups Overview,
 Applications, and Builds; the Observe section (Events, Errors, Analytics,
@@ -93,6 +114,8 @@ through the restart and the dashboard reloads on success. Changing a public
 hostname on **Settings** restarts piqueld too: the same dialog shows the
 restart, and closes once piqueld answers again.
 
+## Open an application or environment
+
 Applications also has a clickable directory with each application's health (its
 least healthy environment) and last deployment time. Select **Find
 applications** to filter by application name, environment name or health.
@@ -125,6 +148,8 @@ environments intact; **Retry deletion** resumes cleanup when needed. An
 environment page whose environment no longer exists says so rather than showing
 another environment.
 
+## Run a command
+
 The **Terminal** tab of an environment or preview runs a one-off command in a
 running task of one of its services, like
 [`piquelctl app exec`](reference/cli.md#running-commands). It needs
@@ -148,6 +173,8 @@ Switching tabs keeps the session. **Disconnect**, running another command, or le
 page stops the output, but the command may keep running in the task, as when
 `piquelctl` ends early. History records the command's start and exit, never the
 command.
+
+## Work with previews
 
 The **Previews** section of the application's **Overview**, below its
 environments, lists the application's
@@ -187,6 +214,8 @@ deploys the head of its branch from the repository, replacing a local snapshot;
 for a branch never pushed it fails until the branch is pushed. Snapshots are
 only uploaded from a worktree with the CLI. Deployment history shows a local
 snapshot's origin as "Local snapshot \<commit> on \<base>".
+
+## Deploy or stop an environment
 
 **Preview** and **Deploy to \<environment>** on an environment page target that
 environment. On the application page they target its only environment; with
@@ -232,6 +261,8 @@ exactly the source deployment that was planned: if the source deployed again
 meanwhile, the daemon refuses it (`promotion_source_changed`) and the dialog
 shows why.
 
+## Inspect a deployment
+
 An environment's or preview's **Deployments** tab lists its deployments, newest
 first, twenty at a time, with **Load older deployments** for the rest. Each row
 is titled by what brought it: "Deployment" for one built from the environment's
@@ -263,6 +294,8 @@ refused with the reason. An [automatic rollback](reference/manifest.md#rollback)
 is listed the same way, its origin reading "Rolled back from deployment
 \<failed> to deployment \<restored>".
 
+## Change application settings
+
 Values that differ between environments come from manifest variables. The
 **Variables** card, first on the application's **Configuration** tab, edits them: one row per variable, with its default, one column
 per environment, including environments the manifest configures before they
@@ -273,6 +306,8 @@ or health check settings, take `${{ vars.<name> }}` in place of a literal. An
 environment's Settings tab lists the value of each variable there, marking variables
 without one. Environments that render the same hostname conflict; the error
 names the environment already reserving it.
+
+### Application tabs and releases
 
 Applications have one main tab row: Overview (the default), Services,
 Networking, Configuration, Releases, Events, and Settings. Every page keeps its shown tab in its address, as `?tab=events`
@@ -287,7 +322,11 @@ when deployed, or were removed, so it can't be deployed again. **Deployed to**
 lists every environment it was promoted into, deployed again by release ID, or
 restored in, with that deployment. **Deploy to \<environment>**, offered for each promoted
 environment, plans deploying the release there with that environment's current
-secrets, like `piquelctl env promote --release`, and deploys it once confirmed. The **Jobs**
+secrets, like `piquelctl env promote --release`, and deploys it once confirmed.
+
+### Jobs, volumes and networking
+
+The **Jobs**
 card, below the service list on the **Services** tab, lists the one-shot jobs
 that run before each rollout, in the order they run, and adds, edits,
 reorders, and removes them. A job's fields, with one row per command element,
@@ -316,14 +355,9 @@ Each environment's Settings tab sets its visibility ceiling, and its **Rollback*
 card chooses what happens when a rollout fails: **Automatic** restores the last
 successful deployment, **Manual** leaves the environment degraded, and
 **Default** is automatic for promoted environments and manual for the others
-(see [rollback](reference/manifest.md#rollback)). System status is one row
-per component, each with its state and a line about it; rows with more to say
-open on demand. The Previews row counts the previews against their limit,
-installation-wide, and opens to each readable application's count and the CPU
-and memory limits of their deployed replicas. It also shows which DNS providers manage
-route records and, on one row, the state of their certificates, the Cloudflare Tunnel's ID and connection state in tunnel mode, and the private listener
-with the apps tailnet node's name and addresses. With `system:operate`,
-**Check DNS providers** checks their credentials now. Saving routes updates only the route field;
+(see [rollback](reference/manifest.md#rollback)).
+
+Saving routes updates only the route field;
 Deploy activates the change. The Services tab lists saved services, with their observed
 health merged in when the application has one environment, then the
 **Jobs** and **Named volumes** cards. Below **Variables**, the Configuration tab
@@ -334,7 +368,11 @@ revision, and the Settings tab holds its repository connection and the delete
 action. Builds, below the releases on the Releases tab, and Events cover every
 environment, each linking to its environment, and include application-wide
 events such as edits and renames; a deleted environment's events remain until
-the application is deleted. Events has an **Errors only** filter. An environment's Overview shows the runtime status and the latest deployment,
+the application is deleted. Events has an **Errors only** filter.
+
+### Environment and service details
+
+An environment's Overview shows the runtime status and the latest deployment,
 linking to its page, and when that deployment failed, where it stopped, why and what
 to do about it. It then shows a URLs card, a Links card when it imports services or others import its
 services, observed services, a
@@ -370,6 +408,8 @@ The pencil beside a service's name, on its page, renames the service. Routes,
 jobs, exports and startup dependencies that name the service follow the new
 name, and the dashboard opens the renamed service's page. Save or discard edits
 to the service's other settings first.
+### Deployment details
+
 A deployment's page has Timeline, Details, Snapshot, and Attempts tabs.
 Attempts load when first opened; refresh and older-attempt controls appear
 below the list. Operation IDs appear in the page's header and its Details,
@@ -380,13 +420,18 @@ preview, a local snapshot with its commit and base. The
 environment's Overview links to the release its current target runs. Current target, last successful deployment, and observed runtime health
 are distinct. Old history is pruned as
 [history and diagnostics](operations/history.md#how-long-history-is-kept)
-describes. Deploying an
-empty application removes its runtime services and network. Removing volumes
+describes.
+
+### Remove an application
+
+Deploying an empty application removes its runtime services and network. Removing volumes
 keeps their data, and deleting an application detaches environments' volumes,
 keeping their data; deleting an
 application deletes every environment and preview, with the previews' volumes,
 its configuration, and all database history. The
 confirmation names the environments being deleted.
+
+## Save changes
 
 Forms save typed fields or settings sections through individual endpoints, without
 resubmitting the application manifest. Related fields within a form save atomically.
@@ -404,12 +449,18 @@ version, and edited ones keep their edits until saved or discarded, discarding
 back to the latest version. Navigation warns about unsaved edits. The host's
 settings are read-only. There is no raw manifest editor.
 
+## Connect to the dashboard
+
 The daemon can serve the dashboard over HTTP on loopback or over HTTPS on a
 [dedicated Tailscale node](networking/tailscale.md). To serve it
 on your own domain through private ingress, set a
 [dashboard hostname](networking/private-routes.md#serve-the-dashboard-on-your-own-domain).
 The API Unix socket is API-only, and the daemon does not add CORS, browser telemetry,
-or a public binding. Passkey login
+or a public binding.
+
+## Accounts, permissions and audit
+
+Passkey login
 establishes an HTTP-only session cookie; the Accounts page manages accounts and
 their grants, invitations, passkey enrollment links, and tokens. See
 [managing accounts](accounts/accounts.md). Pages, tabs, and actions the
@@ -432,8 +483,9 @@ The Audit page shows the [audit trail](operations/audit.md), naming the
 application or environment each request addressed, and each
 session or token links to its own activity. New tokens can be bound to a
 tailnet user or tag; see [tailnet-bound tokens](accounts/cli-and-tokens.md#bind-a-token-to-tailnet-devices). With `audit:read`, **Verify
-integrity** checks the trail's [hash chain](operations/audit.md#check-that-nobody-changed-it). Log display preferences persist in browser
-local storage.
+integrity** checks the trail's [hash chain](operations/audit.md#check-that-nobody-changed-it).
+
+## Manage secrets
 
 The **Secret store** card, on the application's **Configuration** tab, lists the secret store's names, versions and
 who may mount each one, by environment name. It creates or replaces write-only
@@ -452,6 +504,8 @@ Each service has a separate
 secret-file reference editor. Save references, then deploy explicitly to mount
 those versions. Secret values and unsaved references participate in navigation warnings.
 
+## Health and browser updates
+
 Healthy replica counts come from Docker's container healthcheck verdicts for
 services that declare one; services without a healthcheck count running tasks
 as healthy.
@@ -468,6 +522,8 @@ older browsers without those primitives are outside the support target.
 Deployment history polls every two seconds while its tab and the page are visible.
 It ends at the oldest deployment the daemon
 [still keeps](operations/history.md#how-long-history-is-kept).
+
+## Choose an image or Git source
 
 Service source settings explicitly select a container image, a Git repository
 with a Dockerfile, or the manifest repository with a Dockerfile. Git settings include repository, branch, optional commit,
@@ -529,6 +585,8 @@ A deployment's Snapshot shows the manifest path and revision it was fetched
 from, and a warning when the fetched file's own `spec.manifest` names another
 repository or path (`manifest_connection_ignored`); that section is ignored.
 
+## Follow a branch
+
 **Deploy on push** in the repository settings selects how the application
 [follows pushes](reference/manifest.md#deploying-on-push): off, polling every
 given number of seconds, or the [GitHub App](applications/github.md)'s
@@ -545,15 +603,25 @@ waiting for a deployment, with the reason) and the branch head of its last
 deployment ("Not pushed" when a local snapshot was deployed before its branch
 existed); **Deploy on push** opts it in without a saved revision, and
 **Stop deploying on push** opts it out. A
-preview's Overview shows the same, without the opt-out. An environment's Settings tab
+preview's Overview shows the same, without the opt-out. Events caused by sync name
+`sync:poll` or `sync:webhook` as their requester.
+
+## Grant or revoke telemetry
+
+An environment's Settings tab
 has a **Telemetry** card: whether it is granted the daemon's telemetry, which
 deployed service receives it and whether the daemon exports to it. **Grant
 telemetry** confirms, then grants the environment telemetry, and **Revoke
-telemetry** revokes it, for holders of `telemetry:grant`. Events caused by sync name
-`sync:poll` or `sync:webhook` as their requester.
+telemetry** revokes it, for holders of `telemetry:grant`.
+
+## Download the manifest
 
 **Manifest**, beside the deployment actions, downloads the current server-saved configuration as TOML. Unsaved form edits and runtime/deployment state are excluded. Repository connection settings are preserved; the download does not fetch Git or require Docker. Original comments and formatting are not retained.
 
+
+## Read service logs
+
+Log display preferences persist in browser local storage.
 
 Environment and service Logs tabs show the latest 200 lines from the last hour,
 then new output as Docker writes it, keeping the newest 1000 lines. A badge says
@@ -571,6 +639,17 @@ build output never shows service labels or a service toggle. Wrapping defaults o
 and service labels default hidden in a service’s own Logs tab. Terminal escape formatting is stripped. New output follows
 the bottom only when the reader has not scrolled up.
 
+## Check the daemon
+
+System status is one row
+per component, each with its state and a line about it; rows with more to say
+open on demand. The Previews row counts the previews against their limit,
+installation-wide, and opens to each readable application's count and the CPU
+and memory limits of their deployed replicas. It also shows which DNS providers manage
+route records and, on one row, the state of their certificates, the Cloudflare Tunnel's ID and connection state in tunnel mode, and the private listener
+with the apps tailnet node's name and addresses. With `system:operate`,
+**Check DNS providers** checks their credentials now.
+
 The main overview and Daemon status group daemon connectivity with deployment
 readiness for SQLite, Docker reachability, Swarm suitability, and HTTPS ingress,
 plus the tailnet node when enabled. A Telemetry export row per destination
@@ -583,6 +662,8 @@ still in the build registry, how many cleanup deleted since the daemon started, 
 why the last cleanup couldn't delete them all, if it couldn't. Green and red labels state
 each result in text, and one refresh updates the complete dashboard status.
 These diagnostics never disable configuration controls.
+
+## Inspect a build
 
 Build history is available from the main navigation and under **Builds** on
 each application's Releases tab. Compact attempt rows expand to show source, revision, Docker build settings,
