@@ -1,5 +1,10 @@
 # Publishing piqueld.dev
 
+To check the site running today, use the
+[publication instructions on Nightly](https://docs.piqueld.dev/nightly/dev/publishing.html)
+or open `docs/dev/publishing.md` at the deployed commit. The stable book
+describes the site at release time.
+
 piqueld.dev is served by a piqueld instance, as two applications:
 
 - `piqueld-dev` serves the marketing site at <https://piqueld.dev> and this
@@ -71,7 +76,7 @@ root. They read both channel files from one revision and use local release
 tags for the books.
 
 ```console
-git fetch origin channels 'refs/tags/v*:refs/tags/v*'
+git fetch origin refs/heads/channels:refs/remotes/origin/channels 'refs/tags/v*:refs/tags/v*'
 mkdir -p target/channels
 git archive origin/channels stable.json stable-notes.json | tar -x -C target/channels
 nix develop .#docs --command bash deploy/docs/build.sh target/channels "$PWD"
@@ -181,7 +186,8 @@ The site serves the marketing pages and the book:
 
 ```console
 curl --fail --head https://piqueld.dev/
-curl --fail --head https://docs.piqueld.dev/dev/publishing.html
+curl --fail --head https://docs.piqueld.dev/
+curl --fail --head https://docs.piqueld.dev/nightly/dev/publishing.html
 ```
 
 `piquelctl status` shows the telemetry receiver connected. Open
@@ -237,8 +243,9 @@ piquelctl preview show piqueld-dev <branch>
 
 For a preview with a slot, add `--slot <name>` here and when you delete it.
 
-The preview's site still links to the book on `docs.piqueld.dev`, since the
-site's links are absolute.
+Append `/nightly/` to the preview's docs URL to see your changes. The
+root of that URL serves stable. The preview's site still links to the book
+on `docs.piqueld.dev` because its links are absolute.
 
 Delete the preview when you are done:
 
@@ -279,7 +286,8 @@ docker build --file deploy/docs/Dockerfile --tag piqueld-docs .
 docker run --rm --publish 8080:8080 piqueld-docs
 ```
 
-The book is then on <http://localhost:8080>. The marketing site builds the same
+Open <http://localhost:8080/nightly/> for your checkout and
+<http://localhost:8080/> for stable. The marketing site builds the same
 way from `deploy/site/Dockerfile`; to look at it without Docker, see
 [`apps/site`](https://github.com/sourceorigin-dev/piqueld/tree/main/apps/site). To build it in a
 [development instance](development.md#docker)'s engine rather than the host's,
@@ -290,7 +298,11 @@ pass `-H unix://<that engine's socket>` to each `docker` command.
 - **The deployment fails with `git_build_failed`.** The build's output ends
   with the error. List the builds with
   `piquelctl build list --app piqueld-dev`, then read one with
-  `piquelctl build logs <number>`.
+  `piquelctl build logs <number>`. Both sites deploy together. A fresh
+  docs build needs the `channels` branch and each release tag in the
+  stable history. If fetching or verifying one fails, even a marketing
+  site change waits. [Check the editions](#check-the-published-editions)
+  and retry once the inputs are available and agree.
 - **The first deployment fails with `preparation_timeout`.** The build took
   longer than
   [`reconciliation.prepare_timeout_seconds`](../user/reference/daemon-settings.md#reconciliationprepare_timeout_seconds),
