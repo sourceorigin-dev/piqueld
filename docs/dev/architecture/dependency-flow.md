@@ -64,9 +64,9 @@ recompiles only the crates it touches and those above them:
 
 `piqueld-config` holds the configuration file, the DNS provider accounts it
 configures, which are also their API clients, and the private state and
-runtime directories. `unix_socket` reaches a socket in a directory whose path
-is too long for a socket address, and `unix_http` sends HTTP through one: the
-daemon's ingress uses it for Caddy's admin API, and `tailscale` for
+runtime directories. `unix_socket` reaches a socket even when its directory
+path is too long for a socket address. The daemon uses it for the HAProxy
+control sockets. The `tailscale` module uses `unix_http` to send HTTP to
 `tailscaled`'s `LocalAPI`. The dashboard node and the apps node use this
 client to read status, peer identities and certificates. The daemon runs
 the `tailscale` CLI to log the dashboard node in and change its Serve
@@ -108,7 +108,7 @@ Inside the daemon:
 | `repository` | The content provider, revisions shared within one deployment, checked out files and the notification interface |
 | `git` | Branch listings, isolated bounded Git checkouts and local worktree snapshots |
 | `github` | GitHub App installation tokens and verification of push notifications |
-| `ingress` | The installation-owned Caddy gateway, certificates, and tunnel and tailnet listeners |
+| `ingress` | The installation-owned HAProxy gateway, certificates, and tunnel and tailnet listeners |
 | `tailnet` | The daemon's own tailnet node serving the website |
 | `telemetry` | Export of the daemon's own traces, metrics and logs over OTLP, to the configured endpoint and to granted environments |
 

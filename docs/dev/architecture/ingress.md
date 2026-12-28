@@ -31,11 +31,11 @@ Deployments call `Ingress::apply` under the same lock; see
 [ingress coordination](docker-reconciliation.md#ingress-coordination) for how
 route changes fit into a rollout.
 
-piqueld runs up to three containers, each pinned to a version and digest in
-`ingress/mod.rs` (`CADDY_IMAGE`, `TAILSCALE_IMAGE`, `CLOUDFLARED_IMAGE`) and
-replaced when a piqueld release changes the pin:
+piqueld pins up to three containers by version and digest. The image pins
+are `haproxy::IMAGE`, `TAILSCALE_IMAGE` and `CLOUDFLARED_IMAGE` in the
+`ingress` module. Changing a pin replaces the corresponding container:
 
-- the Caddy **gateway**, `piqueld-ingress-<16 hex digits of the instance ID's SHA-256>`;
+- the HAProxy **gateway**, `piqueld-ingress-<16 hex digits of the instance ID's SHA-256>`;
 - the **apps tailnet node**, `<gateway>-tailscale`, while `[ingress.private]`
   is enabled;
 - **`cloudflared`**, `<gateway>-cloudflared`, while tunnel mode is
@@ -44,8 +44,8 @@ replaced when a piqueld release changes the pin:
 All three run as the daemon's UID and GID. They drop every capability and
 set `no-new-privileges`. Their root filesystem is read-only. Their `local` logs
 are capped at 10 MB × 3. Their `unless-stopped` restart policy keeps them
-running across daemon restarts. Caddy alone adds `NET_BIND_SERVICE` and sets
-`net.ipv4.ip_unprivileged_port_start=0`, to bind ports 80 and 443. Caddy and
+running across daemon restarts. HAProxy alone adds `NET_BIND_SERVICE` and sets
+`net.ipv4.ip_unprivileged_port_start=0`, to bind ports 80 and 443. HAProxy and
 the apps node get a 16 MiB `noexec,nosuid` tmpfs on `/tmp`. No container gets
 the Docker socket or the daemon's API socket or database.
 
@@ -57,12 +57,34 @@ are refused.
 
 ## Listeners
 
-Caddy runs one server per listener, each with its own routes
+HAProxy runs one server per listener, each with its own routes
 (`ingress/configuration.rs`). Routes only target application services; the
 daemon's website and API reach the gateway only through the
-[webhook, MCP and dashboard sockets](#webhook-mcp-and-dashboard-sockets). Only the
-gateway publishes ports, and only the public listener's; in tunnel mode,
-nothing does.
+[webhook, MCP and dashboard sockets](#webhook-mcp-and-dashboard-sockets). Of the
+containers here, only the gateway publishes ports, and only the public
+listener's. In tunnel mode the gateway publishes none. See also
+[Published ports](docker-reconciliation.md#published-ports).
+
+### Public TCP listeners
+
+With public ingress on the host, `Store::gateway_ports` matches grants
+against the deployed services of running, permanent environments. Each
+pass verifies the environment's ingress network before adding its HAProxy
+listener and Docker binding. HAProxy uses separate IPv4 and IPv6 sockets
+and connects to the Swarm service on the verified network.
+
+By default HAProxy forwards the byte stream unchanged. With
+`proxy_protocol = true` it prepends a PROXY v2 header from the connecting
+socket. Public listeners never accept client-supplied headers as identity.
+The application handles TLS in either mode. Listener changes replace the
+gateway container. Backend changes use the same reload as HTTP.
+Before replacement, piqueld withdraws revoked listeners and any listener
+whose destination or PROXY mode changed. A rollback can keep an unchanged
+mapping open, but cannot send traffic to a superseded backend.
+
+Host ports 8081 and 8443 map to 2377 and 7946 inside the container to avoid
+the private HTTP and HTTPS listeners. These two Swarm ports cannot be granted
+on the host.
 
 | Servers | Listen on | Serve |
 | --- | --- | --- |
@@ -70,35 +92,30 @@ nothing does.
 | `tunnel` (plain HTTP), instead of both | `:8080`, not published | the same, from `cloudflared` |
 | `private` (HTTPS), `private_http` | `:8443` and `:8081`, not published | private routes, the dashboard hostname |
 
-- A hostname appears only on its own listener, and each HTTPS server's TLS
-  connection policy matches only its own hostnames as SNI, with
-  `strict_sni_host`. A forged SNI for a private route on the public listener
-  gets no certificate. A forged Host for one gets a 404 on port 80; over HTTPS
-  with another hostname's SNI, Caddy's strict SNI check refuses it.
-- The private server's policy also sets `protocol_min` to `tls1.3` and
-  `curves` to `x25519mlkem768` alone, so it completes a handshake only with
-  the hybrid post-quantum key exchange. Every client of a private hostname
-  must offer it, the daemon's private route probe included. The public
-  server's policy keeps Caddy's defaults, which prefer the hybrid and still
-  accept TLS 1.2, X25519 and P-256.
+- Each HTTPS frontend loads its own certificates and uses `strict-sni`.
+  Requests with a Host different from the negotiated SNI get 421. A
+  wildcard backend excludes exact names reserved on either listener.
+- The private frontend requires TLS 1.3 and `X25519MLKEM768`. It accepts
+  PROXY headers only from edge peers, then checks the reported client
+  against the tailnet ranges. The public frontend accepts TLS 1.2 as well.
 - Each route serves the probe endpoint, `/.well-known/piqueld-ingress`, which
   returns the instance ID, then its handler. Every server ends with a 404.
 - Known hosts redirect HTTP to HTTPS with a 308. Unknown HTTP hosts get a 404,
   and unknown TLS names no certificate.
-- Services are proxied over HTTP/1.1, with a five-minute
-  `stream_close_delay`, so WebSockets survive a reload for up to five
-  minutes. Redirect routes are a `static_response`.
-- Exact public hostnames use Caddy's automatic HTTPS, without on-demand
-  issuance. Caddy skips wildcards, which use the DNS-01 certificates piqueld
-  loads with `tls.certificates.load_pem`, and still manages an exact public
-  hostname that a loaded wildcard certificate covers
-  (`ignore_loaded_certificates`), so it never depends on it. Automatic HTTPS
-  is off on the private servers.
-- Every certificate piqueld or Caddy orders has an ECDSA P-384 key: Caddy's
-  through the `key_type` of its one automation policy, and a DNS-01
-  certificate's through the key piqueld generates for the order
-  (`SigningRequest`). Each issuance and renewal generates a new key, so a
-  certificate with another key is replaced at its next renewal.
+- Services use HTTP/1.1 upstream. HAProxy drains active connections on
+  reload for up to five minutes (`hard-stop-after`).
+- piqueld orders certificates for exact public routes, webhooks and MCP
+  through HTTP-01 in direct mode. The port 80 listener forwards challenge
+  requests for those names to `control/acme.sock` before redirecting HTTP.
+  Stopped environments retain the challenge path while ordinary requests
+  stay blocked. Only the active order's hostname and token receive its key authorization.
+  The socket listener closes when validation completes or is cancelled.
+- Private domains and public wildcards use DNS-01. Both ACME methods use
+  the configured account and generate a fresh ECDSA P-384 key per order.
+  The gateway loads the saved chains and keys with automatic HTTPS disabled.
+  At startup piqueld also reads unexpired exact certificates from the old
+  Caddy store when the sole name and key match and no daemon bundle exists.
+  Renewal writes the replacement to piqueld’s certificate directory.
 - A wildcard host matches every name one label below its parent, except the
   exact hostnames of any listener and the installation's own: exact routes,
   and every hostname in `installation_hostnames` (the website, dashboard and
@@ -119,8 +136,7 @@ attached to the gateway, so applications can connect to the private listener
 too. It therefore completes TLS, and answers HTTP, only for tailnet client
 addresses (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`). Only peers on the edge
 network may set the client address with a PROXY protocol header
-(`proxy_protocol` with `fallback_policy: ignore`); anyone else's header is
-ignored and their own address is used.
+(`tcp-request connection expect-proxy`). Other connections are rejected.
 
 An ingress network overlapping the tailnet ranges would let its containers pass
 for tailnet clients. While the private listener is configured, the gateway
@@ -135,28 +151,35 @@ whose listeners are still desired, or loses them all while the gateway switches
 between direct and tunnel mode, and the backstop below detaches the network.
 As a backstop, any attached network that isn't
 verified this pass and whose subnets overlap the tailnet ranges or are unknown
-is detached before Caddy loads a configuration or starts, even if its
+is detached before HAProxy loads a configuration or starts, even if its
 environment's routes are retained.
 
 ## Networks
 
 - The **edge network** is a non-internal bridge named like the gateway, with
-  Docker gateway priority 1. It gives the gateway outbound DNS and ACME, and
-  is the only network of the apps node and `cloudflared`. The host reaches it
+  Docker gateway priority 1. It gives the gateway outbound DNS, and
+  is the default network of the apps node and the only one of `cloudflared`. The host reaches it
   too, through the bridge's gateway address, which the private probe uses.
 - Each environment with a proxied route has a dedicated attachable **ingress
-  overlay**, shared by Caddy and the environment's routed services, separate
+  overlay**, shared by HAProxy and the environment's routed services, separate
   from other environments' and from private backend networks. Environments
-  with only redirect routes have none. Caddy joins overlays live with gateway
+  with only redirect routes have none. HAProxy joins overlays live with gateway
   priority 0, so attaching one doesn't replace the container. Docker Engine 28
   and API 1.48 are required for that priority; `ensure_gateway` checks the
   version, so only an enabled gateway needs it.
 
-The gateway is trusted across every exposed environment.
+The gateway is trusted across every exposed environment. For additional
+`tcp_ports` on a Tailscale Service, the apps node also joins the environment's
+verified ingress overlay. Its container spec includes those networks, so a
+change replaces the node. Only the matching Service in `serve.json` gets
+the extra forwards to the Swarm service name. A mapping ending in `+proxy`
+prepends a PROXY v2 header with the tailnet client address. Other mappings
+carry the original byte stream. Changing the port list triggers a Service
+API update.
 
 ## Client addresses
 
-Backends receive connections from the gateway, not from clients. Caddy
+Backends receive connections from the gateway, not from clients. HAProxy
 replaces any client-supplied `X-Forwarded-For` with the address it accepted
 the connection from, and sets `X-Forwarded-Proto` and `X-Forwarded-Host`.
 
@@ -168,25 +191,31 @@ services if the network is recreated, and treats a modified value as drift.
 
 Only the gateway, Swarm's load balancer for that network, and the
 environment's routed services are attached to the ingress network. A forwarded
-header from that range was therefore set by Caddy or by the application
+header from that range was therefore set by HAProxy or by the application
 itself: trusting the range also trusts every routed service and replica, and a
 compromised one could forge client addresses. Private networks use different
-ranges, so services outside the ingress network can't. Requests reaching Caddy
+ranges, so services outside the ingress network can't. Requests reaching HAProxy
 through Docker's userland proxy, such as IPv6 to an IPv4-only bridge, appear to
-come from the bridge's gateway.
+come from the bridge's gateway. New edge bridges enable IPv6 so a routed
+client can reach the gateway without address-family translation. Existing
+bridges keep their original configuration until ingress is fully disabled.
+Swarm service networks remain IPv4-only.
 
 On the private listener, the client address is the tailnet address from the
 apps node's PROXY header. On the tunnel listener, it is `Cf-Connecting-IP`,
 trusted only from the edge network; tunnel routes set `X-Forwarded-For` to it,
 `X-Forwarded-Proto` to `https`, and `X-Forwarded-Host` to the requested host.
-Caddy would otherwise keep the `X-Forwarded-Host` that `cloudflared` passes
-through from the client, since the edge network is trusted.
 
 ## Configuration changes and replacement
 
-Gateway updates apply as one installation-wide configuration, loaded through
-Caddy's private admin socket, `unix//control/admin.sock`, and persisted as its
-autosave configuration, so the container restarts on its own configuration.
+The gateway copies `ingress/config/haproxy/active.cfg` and starts from
+`control/current.cfg` without contacting piqueld. The daemon stages new
+configuration in `control/current.cfg` and asks the master to reload over
+`control/master.sock`. It checks the configuration identifier through the
+worker's read-only `control/worker.sock` before updating `active.cfg`.
+If a reload succeeds and the write is interrupted, the next pass repairs
+the startup file without reloading the worker again.
+The gateway mounts the startup configuration and certificate bundles read-only.
 Ordinary configuration changes preserve listener availability. HTTP clients
 must handle idle connections closing during a reload; active HTTP/2 streams and
 WebSockets are covered by tests. This is not blue-green application deployment.
@@ -195,14 +224,16 @@ A spec change replaces the container:
 
 1. Pull the pinned image if it is missing, in its own `ingress_pull_image`
    action, within 3 minutes.
-2. Validate the Caddy configuration with that image (`caddy validate`, in a
+2. Validate the HAProxy configuration with that image (`haproxy -c`, in a
    throwaway container).
 3. Create `<gateway>-next` and attach its networks while the old gateway still
    serves.
-4. Save `rollback.json`, stop the old gateway and rename it
+4. Save `rollback.cfg`, stop the old gateway and rename it
    `<gateway>-previous`, then start the new one.
 
-A failed start restores the old gateway. An empty rollback file means
+Validation, startup and certificate cleanup use one configuration snapshot.
+A certificate renewed during cutover takes effect on the next configuration
+pass. A failed start restores the old gateway. An empty rollback file means
 there was no HAProxy startup file, so piqueld removes the new one before
 restarting Caddy. The daemon keeps a legacy Caddy rollback marker until
 the restored gateway starts, so it can retry an interrupted rename or start.
@@ -236,7 +267,7 @@ deployments without routes proceed while routing waits.
 
 Private traffic arrives through a second tailnet node, separate from the
 daemon's own `[tailscale]` node (`tailnet/`): that one terminates TLS itself
-and must not depend on Docker, while this one passes TLS through to Caddy
+and must not depend on Docker, while this one passes TLS through to HAProxy
 intact. A separate node also gets its own ACLs and tags.
 
 The node (`ingress/node.rs`) runs `containerboot` on the edge network only,
@@ -255,7 +286,7 @@ same forwards under `"Services":{"svc:<service>":{"TCP":{…}}}`, and the node
 advertises exactly those services (`AdvertiseServices` in its prefs, set
 through the LocalAPI). Each gateway pass rewrites `serve.json`, which
 `containerboot` reloads, and the prefs when either differs, in an
-`ingress_configure_routes` action on the node. TLS still ends in Caddy: the
+`ingress_configure_routes` action on the node. TLS still ends in HAProxy: the
 certificate loop fetches each service's key pair from the node's LocalAPI
 (`cert/<hostname>?type=pair`) instead of ordering it through DNS-01, stores it
 like a DNS-01 certificate, and asks for a renewal with `min_validity` once a
@@ -265,13 +296,21 @@ Tailscale OAuth client is configured (either stored encrypted in
 `tailnet_services_api` through `/api/v1/system/tailnet-services` or pinned in
 `[ingress.private.services]`), a separate loop (`ingress/tailnet_services.rs`)
 creates each applied route's Service through
-`/api/v2/tailnet/-/vip-services/<service>` with `tcp:443`, `tcp:80`, the
-configured tag, and a `piqueld.dev/installation` annotation. Only for its
+`/api/v2/tailnet/-/vip-services/<service>` with the route's TCP ports,
+the configured tag and a `piqueld.dev/installation` annotation. Routes
+that serve HTTPS also include `tcp:443` and `tcp:80`. Only for its
 own Services, piqueld approves the apps node as host via
 `/api/v2/tailnet/-/services/<service>/device/<id>/approved`. It tracks a Service in
 `tailnet_services` before creating it, and deletes only Services carrying that
-annotation once no route names them; each change is journaled with
-`ingress_tailnet_service_*` phases. When the apps node is in `NeedsLogin`
+annotation once no route names them. Each change is journaled with
+`ingress_tailnet_service_*` phases.
+
+While the first ownership check is pending after a restart, the running node
+keeps advertising a tracked, dedicated Service only if its existing forwards
+still match the accepted route. A missing or unowned Service loses its
+advertisement. New forwards wait for confirmed ownership.
+
+When the apps node is in `NeedsLogin`
 without a static `auth_key_file` and a tag is configured, the same loop mints a
 short-lived single-use tagged auth key (`POST /api/v2/tailnet/-/keys`) and
 passes it to `POST /localapi/v0/start`, then calls
@@ -306,7 +345,7 @@ rather than `disabled`. Its logs are relayed at debug level.
 The tunnel (`ingress/tunnel.rs`, `crates/piqueld-config/src/tunnel/mod.rs`) is
 locally managed: piqueld generates `cloudflared`'s configuration with a single
 catch-all rule to `http://<gateway>:8080`, so adding or removing routes never
-touches Cloudflare, and hostnames the gateway doesn't know get Caddy's 404.
+touches Cloudflare, and hostnames the gateway doesn't know get HAProxy's 404.
 
 The Cloudflare client in `piqueld-config` lists the owners of the token's
 zones. For a new tunnel it generates 32 random bytes, sends the base64
@@ -359,8 +398,7 @@ public routes, the webhook hostname and the probe endpoint, nothing else. The
 `public` servers don't run. It has no certificate and no HTTP → HTTPS
 redirect, since Cloudflare terminates TLS. It refuses every peer outside the
 edge network. Only containers piqueld manages join that network: the gateway
-itself, `cloudflared`, and the apps node, which forwards only to the private
-listener. The host can
+itself, `cloudflared`, and the apps node. The host can
 reach it too, as it can the private listener. `PIQUELD_INGRESS_PROXIES` is
 unchanged in tunnel mode: backends still receive requests from the gateway.
 
@@ -371,16 +409,16 @@ gateway.
 
 ## Webhook, MCP and dashboard sockets
 
-The gateway's control mount, `<data_dir>/ingress/control`, holds Caddy's admin
-socket and the daemon's sockets, bound with a umask that leaves them to the
+The gateway's control mount, `<data_dir>/ingress/control`, holds HAProxy's master and worker
+sockets and the daemon's sockets, bound with a umask that leaves them to the
 daemon's user, which the gateway runs as: the three below, and
 [`traffic.sock`](#traffic-counting).
 
 - `webhooks.sock` serves only `POST /hooks/github`, the GitHub App's
   deliveries (`api/http/webhooks.rs`), with its own router and none of the
   API's middleware. The public or tunnel listener forwards
-  `https://<webhook_hostname>/hooks/github` to it, with Caddy's
-  `request_body` limit of 1 MiB. The daemon binds it whenever
+  `https://<webhook_hostname>/hooks/github` to it, with HAProxy's
+  `Content-Length` limit of 1 MiB. The daemon binds it whenever
   `ingress.webhook_hostname` is set, from the file or stored in Settings and
   applied at startup by `AddressSources::resolve`, even with ingress disabled, without
   waiting for Swarm.
@@ -394,8 +432,8 @@ daemon's user, which the gateway runs as: the three below, and
   included, like `webhooks.sock`'s 16 within 10 seconds (`Slots`): more get
   503, and a slower one 408. The public or tunnel listener forwards the
   routes' paths, `MCP_HOST_PATHS`, of `https://<mcp_hostname>` to it, with
-  Caddy's `request_body` limit at the API's own, setting `X-Forwarded-For`
-  to `{http.vars.client_ip}`, which the socket's router trusts like the
+  HAProxy's `Content-Length` limit at the API's own, setting `X-Forwarded-For`
+  to the client address, which the socket's router trusts like the
   dashboard's. The daemon binds it whenever `ingress.mcp_hostname` is set,
   even with ingress disabled.
 - `dashboard.sock` serves the same website as the daemon's TCP listeners. The
@@ -424,7 +462,7 @@ lost-key recovery. Responses:
 | 401 | Missing, malformed or wrong signature, unknown application, an ID that isn't one, or no secret. |
 | 405 | Another method than `POST`. |
 | 408 | The request, body included, took more than 10 seconds. |
-| 413 | The body is over 1 MiB, in the daemon; Caddy's `request_body` limit has the same size, untested. |
+| 413 | The body is over 1 MiB, in the daemon; HAProxy's `Content-Length` limit has the same size, untested. |
 | 503 | The secret can't be decrypted, or 16 deliveries are already running. |
 
 The endpoint never reads the payload: sync resolves branch heads with
@@ -439,25 +477,15 @@ counts the requests each route proxies (`ingress/traffic.rs`), for the API's
 `GET /api/v1/environments/{id}/traffic`, `piquelctl env traffic` and the
 environment's **Traffic** tab.
 
-- The `public`, `tunnel` and `private` servers set
-  `logs.default_logger_name = "traffic"`, and the `traffic` log writes their
-  access log, and nothing else, as JSON to `traffic.sock` through Caddy's
-  `net` writer, with integer times and durations in ns. The `default` log
-  excludes it. With `soft_start`, Caddy loads its configuration when the
-  socket is down, writes lines to its output meanwhile, and dials again at
-  most every 10 seconds; the diagnostics relay skips those lines, but Docker
-  keeps them in the gateway's capped `local` log. Caddy writes synchronously,
-  so a daemon alive but not reading the socket would hold up the requests
-  being logged once the socket buffer fills. HTTP servers only redirect, so
-  they log nothing.
-- Each route proxying to a service starts with three `log_append` handlers,
-  `piqueld_environment`, `piqueld_service` and `piqueld_hostname`, the route's
-  hostname as configured, so a wildcard's requests count under one route.
-  Lines without them, from the probe endpoint, redirects, the webhook and
-  dashboard hostnames and the final 404, aren't counted. Caddy redacts
-  cookies and credentials in logged headers.
+- The public, tunnel and private frontends send JSON over a bounded
+  1 MiB ring to `traffic.sock`. Each service backend tags the request
+  with the environment, service and configured route hostname. Probes,
+  redirects and daemon endpoints have no tags. The log includes the path
+  without its query and only the headers used for counting. The daemon
+  converts millisecond request times to microseconds. If piqueld stops,
+  the gateway keeps serving and counts can be lost when the ring fills.
 - The daemon binds the socket at startup, before Swarm, reads every
-  connection Caddy opens line by line, up to 1 MiB a line, and adds each
+  connection HAProxy opens line by line, up to 1 MiB a line, and adds each
   line to an in-memory tally of hourly `traffic_hours` rows and daily
   `traffic_ranks` rows (pages, referring hostnames), flushed every minute and
   on shutdown by `Store::record_traffic`. A failed flush drops its counts
@@ -574,9 +602,9 @@ the deployment starts, and joins the new one once backends are ready.
 
 Private routes and the dashboard hostname, which a public CA can't reach, and
 public wildcards outside tunnel mode get certificates through ACME DNS-01
-instead of Caddy (`ingress/certificates.rs`, `crates/piqueld-config/src/dns`).
+instead of HAProxy (`ingress/certificates.rs`, `crates/piqueld-config/src/dns`).
 piqueld obtains them with `instant-acme`, finalizing each order with a key and
-signing request from `rcgen`, and loads them into stock Caddy; DNS credentials
+signing request from `rcgen`, and loads them into stock HAProxy; DNS credentials
 stay in the daemon, so a compromised gateway can't take over a domain.
 
 - A hostname is covered by the wildcard of its parent when the parent is
@@ -695,7 +723,7 @@ API's `public-dns/addresses/check` returns it.
   them. After a restart, every name stays `pending` until the gateway has
   converged with this daemon's configuration (`gateway_converged`), which is
   set before `cloudflared` starts, so a switch to tunnel mode repoints records
-  once Caddy runs in that mode. Turning public and private traffic off deletes
+  once HAProxy runs in that mode. Turning public and private traffic off deletes
   the managed records once the gateway has stopped. A route waiting for the
   gateway, a private route while the node has no addresses, and a route while
   its kind of traffic is off keep their current records. Removing the public addresses
@@ -770,7 +798,7 @@ diagnostic names the Docker operation and HTTP status like the reconciler's. Hea
 feed the `ingress_unavailable` condition and diagnostic, which notifies under
 `daemon_failures` when sustained. Each pass observes it when it ends, and
 `run_availability` repeats the latest pass's result every 15 seconds: a
-failing pass can wait out many 30-second Docker and Caddy timeouts, and
+failing pass can wait out many 30-second Docker and HAProxy timeouts, and
 observations more than 45 seconds apart would restart the failure instead of
 letting it notify. Each pass acknowledges the routes it applied, but writes
 only the environments whose routes changed, so a steady pass writes nothing. The
@@ -782,20 +810,19 @@ engine that uses up the time on one never starves the others. Gateway startup,
 port and configuration failures leave the daemon available.
 
 Disabling ingress and restarting removes the containers and then their edge
-network, and the tunnel credentials copy, but keeps route state, Caddy's data and configuration, and
+network, and the tunnel credentials copy, but keeps route state, HAProxy's data and configuration, and
 node state on disk, and keeps accepting route-bearing manifests. Re-enabling
-exposes only deployed route intent. A normal shutdown leaves Caddy serving and
-renewing the certificates it obtains itself; DNS-01 certificates renew only
-while the daemon runs.
+exposes only deployed route intent. A normal shutdown leaves the gateway serving the last applied certificates.
+ACME issuance and renewal resume when piqueld restarts.
 
 The data directory holds, below `ingress/`:
 
 ```text
-data/            Caddy's data home: its certificates
-config/caddy/    autosave.json, rollback.json, candidate.json (0600; they can hold DNS-01 keys)
-control/         admin.sock, webhooks.sock, dashboard.sock, traffic.sock
+data/            Previous gateway certificates, read for upgrades
+config/haproxy/  active.cfg, candidate.cfg, rollback.cfg and certificate bundles (0600)
+control/         master.sock, worker.sock, acme.sock, webhooks.sock, mcp.sock, dashboard.sock, traffic.sock
 acme/            the ACME account key
-certificates/    DNS-01 certificates
+certificates/    HTTP-01, DNS-01 and Tailscale Service certificates
 tailscale/       the apps node's state, socket and configuration
 tunnel/          config.json, credentials.json
 ```
@@ -804,7 +831,7 @@ tunnel/          config.json, credentials.json
 
 ## Validation
 
-`just docker-test` runs Caddy in the isolated Docker-in-Docker harness, with
+`just docker-test` runs HAProxy in the isolated Docker-in-Docker harness, with
 private test certificates and randomly allocated loopback host ports
 (`ingress/tests/routing.rs`, `tests/replacement.rs`). It covers routing,
 redirects, unknown-host rejection, network separation, gateway replacement
@@ -835,12 +862,10 @@ direct mode removes `cloudflared` and its credentials. Distinct backend
 responses establish that requests actually switch destinations.
 
 Persistent HTTP/1, HTTP/2, WebSocket and SSE connections are exercised across
-reloads (`tests/traffic.rs`). Caddy's bundled ACME server issues short-lived
-certificates in the harness (`tests/acme.rs`): separate orders require HTTP-01
-and TLS-ALPN-01, and fresh trusted TLS handshakes must observe renewed
-certificates without daemon intervention. The CA is private and test DNS is
-local to the disposable gateway container. This tests the ACME protocol and
-renewal, not a public CA's policies or internet reachability. DNS record
+reloads (`tests/traffic.rs`). The HTTP-01 scenario uses Pebble to validate a
+public hostname through the gateway. It advances the renewal clock and checks
+that a gateway restart serves the renewed certificate without another daemon
+pass. DNS record
 reconciliation runs against an in-memory provider (`records/tests.rs`), and
 the Cloudflare and OVH clients against recorded responses.
 

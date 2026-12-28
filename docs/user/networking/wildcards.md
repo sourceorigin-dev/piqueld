@@ -125,8 +125,7 @@ wildcards' HTTPS, so they don't need DNS-01.
 A private hostname, or the dashboard's, shares the wildcard certificate of its
 parent domain, when that parent is the provider's zone or inside it. Otherwise
 it gets a certificate of its own. A wildcard route uses its own wildcard
-certificate. An exact public hostname gets its own certificate from the
-gateway. With the zone `piquel.fr`:
+certificate. piqueld uses HTTP-01 for an exact public hostname. With the zone `piquel.fr`:
 
 | Private hostname or wildcard route | Certificate |
 | --- | --- |
@@ -136,7 +135,7 @@ gateway. With the zone `piquel.fr`:
 
 All the private previews below `dev.piquel.fr` therefore share one
 certificate, `*.dev.piquel.fr`. Exact public routes below a public wildcard
-keep their own certificates from the gateway. Exact private routes below it
+keep their own HTTP-01 certificates. Exact private routes below it
 share the wildcard's.
 
 A hostname belongs to the provider with the longest zone containing it. A zone

@@ -316,7 +316,7 @@ On the host:
 ```console
 $ sudo piquelctl status
 ...
-Ingress: healthy: Caddy is running and routing configuration is applied
+Ingress: healthy: HAProxy is running and routing configuration is applied
 Public traffic: Cloudflare Tunnel 6ff42ae2-765d-4adf-8112-31c55c1551ef (connected)
 ...
 ```

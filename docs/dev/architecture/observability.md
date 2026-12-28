@@ -94,7 +94,7 @@ carry an action ID, operation ID, environment ID, generation, attempt, phase,
 resource, request/retry number, and completed duration where applicable. Source
 preparation and runtime mutations, including managed ingress gateway changes,
 commit intent before executing. Each mutating request commits an
-`action_requested` event before calling Docker or Caddy. Failure to
+`action_requested` event before calling Docker or HAProxy. Failure to
 write the journal prevents that request. Retries retain diagnostic occurrences
 and their scheduled delay. Successful unchanged observation polls do not produce
 history.
@@ -566,7 +566,7 @@ can forward metrics to it with its `otlp_http` exporter.
 
 A collector deployed as a piqueld application, such as the OpenTelemetry
 Collector, can receive the daemon's telemetry directly. The daemon runs on the
-host and can't reach an overlay network, and piqueld doesn't publish ports, so
+host and can't reach an overlay network, and the collector publishes no port, so
 it exports over a Unix socket in a directory it shares with the collector,
 as it does with the [ingress gateway](ingress.md).
 

@@ -13,7 +13,7 @@ CLI, or its HTTP API.
 
 - **Deployments:** prebuilt images or Git builds, environments, releases and
   promotion, branch previews, and deployment on push.
-- **Networking:** managed HTTPS routes through Caddy, private routes on your
+- **Networking:** managed HTTPS routes through HAProxy, private routes on your
   tailnet, Cloudflare Tunnel, and DNS records managed through Cloudflare or OVH.
 - **Operations:** secrets, volumes, one-shot jobs, logs, notifications,
   telemetry export, and a tamper-evident audit trail.

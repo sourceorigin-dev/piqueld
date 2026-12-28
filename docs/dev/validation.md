@@ -300,7 +300,7 @@ anonymous Docker Hub rate limit that the CI runners' shared addresses hit, and
 from Docker Hub when the mirror lacks one. Its own image comes from the mirror
 alone. Images pinned by digest are still verified.
 
-- `ingress` is the daemon library's `ingress_caddy` tests, against Caddy and
+- `ingress` is the daemon library's `ingress_gateway` tests, against HAProxy and
   an ACME test server in the engine.
 - `engine` is `apps/piqueld/tests/docker_integration.rs`, against the engine's
   Swarm.
