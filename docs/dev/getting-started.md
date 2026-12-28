@@ -17,8 +17,14 @@ start with [installation](../user/getting-started/install.md) instead.
 
 Run `nix develop` at the repository root for the pinned tools, or use
 the Rust toolchain and targets in `rust-toolchain.toml`. A daemon build
-embeds the static health probe. Building the dashboard also needs
+embeds a static health probe built for `x86_64-unknown-linux-musl`.
+Building the dashboard also needs
 `wasm32-unknown-unknown`. Generation needs Node.js and pnpm.
+
+For Rust changes, `just lint` and `just check-changed` also need
+`cargo-dylint`, `dylint-link` and the nightly toolchain from the
+[CI setup](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/workflows/ci.yml).
+Install those separately from the Nix shell.
 
 For [CLI development on macOS](../user/reference/cli.md#macos-support),
 run `just validate-cli`. To work on the daemon and dashboard, follow
