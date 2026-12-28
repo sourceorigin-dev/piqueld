@@ -13,8 +13,10 @@ git init -q "$work/source"
 releases="$work/releases"
 jq -ers '
     .[0].version as $stable | .[1] |
-    if $stable.channel != "stable" or .[0].version != $stable then
+    if .[0].version != $stable then
         error("stable.json and stable-notes.json disagree")
+    elif any(.[]; .version.channel != "stable") then
+        error("stable-notes.json contains a build outside the stable channel")
     else
         .[].version | [.number, .commit] | @tsv
     end
@@ -25,7 +27,10 @@ stable_link='<a href="/">Stable</a>'
 nightly_link='<a href="/nightly/">Nightly</a>'
 editions=''
 while read -r version commit; do
-    [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $commit =~ ^[0-9a-f]{40}$ ]]
+    if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $commit =~ ^[0-9a-f]{40}$ ]]; then
+        echo "Invalid release version or commit in stable-notes.json: $version $commit" >&2
+        exit 1
+    fi
     editions+=" · <a href=\"/v$version/\">v$version</a>"
 done < "$releases"
 
@@ -59,5 +64,6 @@ done < "$releases"
 build_book . /nightly/ 'Nightly · may include unreleased changes' "$stable_link$editions"
 sed -i 's|<strong>Stable [^<]*</strong>|<strong>Page or version unavailable</strong> · <a href="/">Stable</a>|' "$work/public/404.html"
 
+grep -q 'Page or version unavailable' "$work/public/404.html"
 rm -rf "$output"
 mv "$work/public" "$output"

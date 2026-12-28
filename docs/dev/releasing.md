@@ -6,10 +6,6 @@ depend on, then tags the commit. CI then creates the GitHub release, with the st
 binaries the [install script](../user/getting-started/install.md#install-with-the-script)
 installs. A maintainer runs `just release` and reviews the notes in the version pull request.
 
-The next site build after the stable channel updates publishes the new
-release as the default. [Check the published editions](publishing.md#check-the-published-editions)
-after that deployment.
-
 ## Versions
 
 Every crate shares the workspace version, `version` under
@@ -332,6 +328,10 @@ workflow: it keeps the published release and only moves the channel's
 pointers. The workflow takes the reviewed notes from the tagged commit.
 
 ## Check that it works
+
+The next site build after the stable channel updates publishes the new
+release as the default. [Check the published editions](publishing.md#check-the-published-editions)
+after that deployment.
 
 The crates' pages on crates.io list the new version. On a machine with Rust,
 install it:
