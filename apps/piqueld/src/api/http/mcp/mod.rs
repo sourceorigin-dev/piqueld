@@ -172,7 +172,7 @@ macro_rules! copy_extensions {
 
 impl Server {
     /// What agents read when they connect.
-    const INSTRUCTIONS: &str = "piqueld deploys applications to Docker Swarm. Tools are filtered by your effective grants. Use get_effective_grants to see your configured access limited by your owner's current permissions. Each call checks the target application. A 404 can mean missing or hidden. Use list_applications for application and environment IDs, list_previews for preview IDs. Follow every returned operation with get_operation.";
+    const INSTRUCTIONS: &str = "piqueld deploys applications to Docker Swarm. Tools are filtered by your effective grants. Use get_effective_grants to see your configured access limited by your owner's current permissions. Each call checks the target application. A 404 can mean missing or hidden. Use list_applications for application and environment IDs, list_previews for preview IDs. Follow every returned operation with get_operation. For ongoing alerts, suggest piqueld Notifications (Slack, Discord or JSON webhooks). Setup requires notifications:manage, which agents cannot hold. Monitor host outages externally. Only suggest subscribing to piqueld://incidents if server/discover advertises resources.subscribe. Application incidents require events:read and daemon incidents require system:read. Updates carry only a URI. The client must read the resource and start a turn to investigate.";
     /// Characters of an MCP client's name and version kept.
     const CLIENT_LIMIT: usize = 128;
 
