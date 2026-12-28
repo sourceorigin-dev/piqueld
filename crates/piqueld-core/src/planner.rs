@@ -1,9 +1,7 @@
 //! Pure, deterministic desired/observed planning for the supported Swarm model.
 
 use crate::manifest::dependencies::StartupOrder;
-use crate::manifest::{
-    JobVolumeAccess, NormalizedApplication, Rollback, RouteTarget, ValidatedHealthCheck,
-};
+use crate::manifest::{JobVolumeAccess, NormalizedApplication, Rollback, ValidatedHealthCheck};
 use crate::resource::{
     Convergence, DesiredJob, DesiredNetwork, DesiredService, DesiredVolume, ObservedApplication,
     ResolutionRequirement, ResolvedApplication,
@@ -1185,9 +1183,9 @@ impl Plan {
     pub fn warn_rollouts(&mut self, application: &NormalizedApplication, rollback: Rollback) {
         let spec = application.spec();
         let routed = |name: &ServiceName| {
-            spec.routes.iter().any(|route| {
-                matches!(&route.target, RouteTarget::Service { service, .. } if service == name)
-            })
+            spec.routes
+                .iter()
+                .any(|route| route.target.service() == Some(name))
         };
         let overlapping = spec
             .services

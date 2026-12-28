@@ -640,14 +640,11 @@ impl Ingress {
         *self.requester.lock().await = Some(operation.id.clone());
         let id = &operation.environment_id;
         let previous = self.store.applied_routes(id).await?;
-        self.store
+        let staged = self
+            .store
             .stage_routes(id, routes, ready, Some(&operation.id))
             .await?;
-        if !ready
-            && previous
-                .iter()
-                .all(|old| routes.iter().any(|new| new.same_listener(old)))
-        {
+        if !ready && previous.iter().all(|route| staged.contains(route)) {
             return Ok(());
         }
         self.refresh_listeners();
@@ -694,7 +691,9 @@ impl Ingress {
             .values()
             .flatten()
             .filter(|route| {
-                route.visibility == Visibility::Public && route.hostname.wildcard().is_none()
+                route.visibility == Visibility::Public
+                    && route.target.serves_http()
+                    && route.hostname.wildcard().is_none()
             })
             .map(|r| r.hostname.clone())
             .chain(
@@ -713,6 +712,7 @@ impl Ingress {
         table
             .values()
             .flatten()
+            .filter(|route| route.target.serves_http())
             .filter(|route| match route.visibility {
                 Visibility::Private => self.node().is_some(),
                 Visibility::Public => {
@@ -846,7 +846,7 @@ impl Ingress {
         let mut failures = BTreeMap::new();
         let mut stage = "read deployed routing configuration";
         let mut gateway = false;
-        let mut accepted = RoutingTable::new();
+        let mut accepted = None;
         let result: Result<()> = async {
             let table = self.store.served_table().await?;
             if self.enabled() {
@@ -860,14 +860,14 @@ impl Ingress {
                 };
                 stage = "verify application ingress networks";
                 let (routes, networks, rejected) = self.prepare_routes(&table).await?;
-                accepted = routes;
+                let accepted = accepted.insert(routes);
                 failures = rejected;
                 stage = "prepare the HAProxy gateway";
-                self.ensure_gateway(&accepted, &networks).await?;
+                self.ensure_gateway(accepted, &networks).await?;
                 stage = "apply HAProxy routes and network attachments";
-                self.configure_gateway(&accepted, &networks).await?;
+                self.configure_gateway(accepted, &networks).await?;
                 stage = "record applied routes";
-                self.store.acknowledge_routes(&accepted).await?;
+                self.store.acknowledge_routes(accepted).await?;
                 gateway = true;
                 self.gateway_converged
                     .store(true, std::sync::atomic::Ordering::SeqCst);
@@ -897,8 +897,16 @@ impl Ingress {
             stage,
             source: Box::new(source),
         });
-        let private = self.private_status(gateway, &accepted).await;
+        let private = self
+            .private_status(gateway, accepted.as_ref().unwrap_or(&RoutingTable::new()))
+            .await;
         self.node.observe(&private);
+        if (!private.enabled || !private.healthy)
+            && let Some(table) = &accepted
+            && let Err(error) = self.withdraw_node_ports(table).await
+        {
+            log_error!(ERROR, error, "could not withdraw private TCP forwards");
+        }
         let public = self.public_status().await;
         let disconnected = matches!(
             public,
@@ -1173,6 +1181,7 @@ impl Ingress {
                     .tailnet_service()
                     .filter(|_| route.visibility == Visibility::Private);
                 RouteStatus {
+                    tcp_ports: route.tcp_ports.clone(),
                     environment_id: id.clone(),
                     name: route.name.clone(),
                     hostname: route.hostname.to_string(),
@@ -1196,7 +1205,7 @@ impl Ingress {
                             target: tunnel.hostname(),
                         },
                         (None, Visibility::Private, _) => DnsRecords::TailnetAddresses {
-                            addresses: observed.private.addresses.clone(),
+                            addresses: self.private_addresses(&route, &observed.private),
                         },
                     },
                     target: route.target,
@@ -1270,13 +1279,19 @@ impl Ingress {
                 (RouteState::Failed, "Closing public traffic is not confirmed; this route may still be served. See ingress health".into())
             };
         }
+        let managed = private
+            .tailnet()
+            .and_then(|tailnet| self.service_for(route, &tailnet));
         if let Some(problem) = service
             .as_ref()
+            .or(managed.as_ref())
             .and_then(|service| self.tailnet_route_problem(route, service, private))
         {
             return (RouteState::Failed, problem);
         }
-        if let Some(problem) = self.certificates.problem(&route.hostname) {
+        if route.target.serves_http()
+            && let Some(problem) = self.certificates.problem(&route.hostname)
+        {
             let issuer = if service.is_some() {
                 "Tailscale"
             } else if !is_private && route.hostname.wildcard().is_none() {
@@ -1296,8 +1311,33 @@ impl Ingress {
                 "Waiting for the gateway configuration to be applied".into(),
             );
         }
+        if !route.tcp_ports.is_empty() && self.node.tcp_blocked_environments.read().contains(id) {
+            return (
+                RouteState::Pending,
+                "Waiting for the application's network before forwarding TCP".into(),
+            );
+        }
         if is_private && !private.healthy {
             return (RouteState::Pending, private.message.clone());
+        }
+        if !route.tcp_ports.is_empty() && private.tailnet().is_none() {
+            return (
+                RouteState::Pending,
+                "Waiting for the apps node to identify its tailnet before forwarding TCP".into(),
+            );
+        }
+        if service.is_none()
+            && !route.tcp_ports.is_empty()
+            && self.private_addresses(route, private).is_empty()
+        {
+            return (RouteState::Pending, "Waiting for a dedicated Tailscale Service. Enable automatic Service management and check the apps node.".into());
+        }
+        if !route.target.serves_http() {
+            return (
+                RouteState::Ready,
+                "TCP forwarding configured. Check connectivity from an allowed tailnet device."
+                    .into(),
+            );
         }
         let result = tokio::time::timeout(PROBE_LOOKUP_TIMEOUT, async {
             let hostname = route
@@ -1309,8 +1349,12 @@ impl Ingress {
             }
             let resolved = self.resolve(&route.hostname, &hostname).await?;
             if is_private {
-                self.probe_private(&hostname, &resolved, &private.addresses)
-                    .await
+                self.probe_private(
+                    &hostname,
+                    &resolved,
+                    &self.private_addresses(route, private),
+                )
+                .await
             } else {
                 self.probe_public(&hostname, &resolved).await
             }
@@ -1320,7 +1364,7 @@ impl Ingress {
         .and_then(|result| result);
         match result {
             Ok(()) if let Some(service) = &service => (RouteState::Ready, format!("The apps node holds the certificate of {service} and the private listener serves trusted HTTPS; the tailnet hop and backend health are reported separately")),
-            Ok(()) if is_private => (RouteState::Ready, "DNS points at the apps node and the private listener serves trusted HTTPS; the tailnet hop and backend health are reported separately".into()),
+            Ok(()) if is_private => (RouteState::Ready, "DNS matches the private addresses and the private listener serves trusted HTTPS; the tailnet hop and backend health are reported separately".into()),
             Ok(()) if self.tunnel().is_some() => (RouteState::Ready, "DNS and trusted HTTPS through the Cloudflare Tunnel verified from this daemon; backend health is reported separately".into()),
             Ok(()) => (RouteState::Ready, "DNS and trusted HTTPS verified from this daemon; backend health is reported separately".into()),
             Err(error) => {
@@ -1333,7 +1377,7 @@ impl Ingress {
                 );
                 let message = match self.tunnel() {
                     _ if let Some(service) = &service => format!("Private HTTPS is not verified yet. Check that {service} is approved for the apps node in the Tailscale admin console, and certificate diagnostics in daemon logs"),
-                    _ if is_private => "Private HTTPS is not verified yet. Check that DNS A/AAAA records point at the apps node's tailnet addresses, and DNS-01 certificate diagnostics in daemon logs".into(),
+                    _ if is_private => "Private HTTPS is not verified yet. Check that DNS A/AAAA records match the route's tailnet addresses, and DNS-01 certificate diagnostics in daemon logs".into(),
                     Some(tunnel) => format!("Public HTTPS is not verified yet. Check the proxied CNAME record to {}, the tunnel's connection state, and daemon logs", tunnel.hostname()),
                     None => "Public HTTPS is not verified yet. Check DNS A/AAAA records, inbound ports 80/443, and certificate diagnostics in daemon logs".into(),
                 };
@@ -1385,9 +1429,38 @@ impl Ingress {
             .await
     }
 
+    /// Returns the dedicated Service's addresses for a domain with any TCP listeners.
+    /// Otherwise returns the apps node's addresses.
+    fn private_addresses(
+        &self,
+        route: &ValidatedRoute,
+        private: &PrivateIngressStatus,
+    ) -> Vec<String> {
+        if route.tcp_ports.is_empty() {
+            return private.addresses.clone();
+        }
+        self.dedicated_addresses(route, private)
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    }
+
+    /// The virtual addresses of an owned TCP Service, empty while pending.
+    fn dedicated_addresses(
+        &self,
+        route: &ValidatedRoute,
+        private: &PrivateIngressStatus,
+    ) -> Vec<IpAddr> {
+        private
+            .tailnet()
+            .and_then(|domain| self.service_for(route, &domain))
+            .and_then(|service| self.vip_addresses(&service))
+            .unwrap_or_default()
+    }
+
     /// Verifies a private route without crossing the tailnet:
     ///
-    /// 1. Its `resolved` addresses must be exactly the apps node's tailnet
+    /// 1. Its `resolved` addresses must match the node or Service's tailnet
     ///    addresses.
     /// 2. The private listener, reached over the edge network with a PROXY
     ///    header naming a tailnet client and the hostname as SNI, must serve

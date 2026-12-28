@@ -38,8 +38,8 @@ async fn the_first_pass_keeps_services_the_running_node_already_advertises() {
     .into();
     let file = ingress.directory.join("tailscale/config/serve.json");
     std::fs::create_dir_all(file.parent().expect("directory")).expect("config directory");
-    let before =
-        serde_json::to_vec(&ingress.serve_configuration(&[service].into())).expect("config");
+    let before = serde_json::to_vec(&ingress.serve_configuration(&[service].into(), &table))
+        .expect("config");
     std::fs::write(&file, &before).expect("existing config");
     let current = ingress.node_status(node).await.expect("running");
     ingress

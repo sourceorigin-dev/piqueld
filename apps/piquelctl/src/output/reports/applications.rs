@@ -106,7 +106,7 @@ report!(Vec<RouteRow> as [RouteRow], self, out, {
                     row.environment.clone(),
                     route.visibility.to_string(),
                     route.state.clone(),
-                    route.target.to_string(),
+                    route.destination(),
                     route.dns_state.to_string(),
                     route.dns.to_string(),
                 ],

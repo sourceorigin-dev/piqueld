@@ -26,7 +26,8 @@ string_enum! {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(tag = "condition", rename_all = "snake_case")]
 pub enum UrlCondition {
-    /// The gateway has not acknowledged this exact route yet.
+    /// The gateway has yet to acknowledge the route's hostname, visibility,
+    /// name and HTTP destination. TCP forwards can differ.
     Ingress,
     /// HTTPS, with the route's certificate, is not verified for this route:
     /// its listener is unhealthy now, or the daemon's latest route check
@@ -82,7 +83,8 @@ pub struct RouteUrl {
 impl RouteUrl {
     /// Derives a rendered route's URL and state. It is ready when:
     ///
-    /// 1. the gateway acknowledged this exact route (`applied`);
+    /// 1. the gateway acknowledged the same hostname, visibility, route name
+    ///    and HTTP destination (`applied`), regardless of TCP forwards;
     /// 2. the listener serving its visibility is enabled and healthy now
     ///    (`ingress`), and
     ///    the daemon's latest check of this route (same hostname, visibility,
@@ -103,7 +105,11 @@ impl RouteUrl {
                 && status.target == route.target
         });
         let mut pending = Vec::new();
-        if !applied.contains(route) {
+        if !applied.iter().any(|current| {
+            current.same_listener(route)
+                && current.name == route.name
+                && current.target == route.target
+        }) {
             pending.push(UrlCondition::Ingress);
         }
         let listener = match (route.visibility, &ingress.public) {

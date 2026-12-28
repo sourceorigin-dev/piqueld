@@ -51,11 +51,11 @@ const RETRY: BackoffPolicy = BackoffPolicy {
 };
 
 /// Desired state of one Tailscale Service in the Tailscale API.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 enum Action {
     /// Create a missing Service and reconcile ports, tag and host approval
     /// on Services this installation owns.
-    Ensure,
+    Ensure { ports: Vec<String>, dedicated: bool },
     /// Delete the Service if this installation owns it.
     Delete,
 }
@@ -76,6 +76,8 @@ pub(super) struct TailnetServices {
     next_node_login: Mutex<Option<Instant>>,
     /// Latest automatic enrollment failure while the node waits for login.
     login_error: parking_lot::RwLock<Option<String>>,
+    /// Virtual addresses of dedicated Tailscale Services this installation owns.
+    addresses: parking_lot::RwLock<BTreeMap<TailnetService, Vec<std::net::IpAddr>>>,
     /// Per-service reconciliation schedule.
     schedule: Mutex<Schedule<TailnetService, Action>>,
     /// Latest per-service failure message, surfaced in route status.
@@ -111,6 +113,7 @@ impl TailnetServices {
             next_check: Mutex::new(None),
             next_node_login: Mutex::new(None),
             login_error: parking_lot::RwLock::default(),
+            addresses: parking_lot::RwLock::new(BTreeMap::new()),
             schedule: Mutex::new(Schedule::new(REPAIR, RETRY)),
             errors: parking_lot::RwLock::new(BTreeMap::new()),
         }
@@ -137,6 +140,15 @@ impl TailnetServices {
         self.errors.read().get(service).cloned()
     }
 
+    /// Records that a Service was checked and cannot be advertised.
+    fn clear_addresses(&self, service: &TailnetService) {
+        self.addresses
+            .write()
+            .entry(service.clone())
+            .or_default()
+            .clear();
+    }
+
     /// Tags to attach to every Service piqueld creates.
     fn desired_tags(&self) -> Vec<String> {
         self.tag
@@ -144,12 +156,21 @@ impl TailnetServices {
             .map_or_default(|tag| vec![tag.to_string()])
     }
 
-    /// Ports every piqueld Tailscale Service exposes.
-    fn desired_ports() -> Vec<String> {
-        SERVICE_PORTS
+    /// Web ports and the additional TCP ports of the accepted Service route.
+    fn desired_ports(route: &piqueld_core::manifest::ValidatedRoute) -> Vec<String> {
+        let mut ports: Vec<_> = SERVICE_PORTS
             .iter()
+            .filter(|_| route.target.serves_http())
             .map(|port| (*port).to_owned())
-            .collect()
+            .chain(
+                route
+                    .tcp_ports
+                    .iter()
+                    .map(|endpoint| format!("tcp:{}", endpoint.forwarding().0)),
+            )
+            .collect();
+        ports.sort_unstable();
+        ports
     }
 
     /// Records a healthy API interaction.
@@ -254,11 +275,14 @@ impl Ingress {
             if manager.retired.is_cancelled() {
                 return;
             }
-            let Some(&action) = plan.get(service) else {
+            let Some(action) = plan.get(service) else {
                 continue;
             };
             let result = match action {
-                Action::Ensure => self.ensure_tailnet_service(&manager, service).await,
+                Action::Ensure { ports, dedicated } => {
+                    self.ensure_tailnet_service(&manager, service, ports, *dedicated)
+                        .await
+                }
                 Action::Delete => self
                     .delete_tailnet_service(&manager, service)
                     .await
@@ -387,10 +411,18 @@ impl Ingress {
         };
         let applied = self.store.applied_table().await?;
         let desired = self.store.routing_table().await?;
-        let served = Self::services_in(&applied, &tailnet);
-        let wanted = Self::services_in(&desired, &tailnet);
-        for service in &served {
-            plan.insert(service.clone(), Action::Ensure);
+        let served = self.services_in(&applied, &tailnet);
+        let wanted = self.services_in(&desired, &tailnet);
+        for route in applied.values().flatten() {
+            if let Some(service) = self.service_for(route, &tailnet) {
+                plan.insert(
+                    service,
+                    Action::Ensure {
+                        ports: TailnetServices::desired_ports(route),
+                        dedicated: route.hostname.tailnet_service().is_none(),
+                    },
+                );
+            }
         }
         let names: BTreeSet<_> = served.union(&wanted).map(TailnetService::name).collect();
         for service in tracked {
@@ -403,6 +435,15 @@ impl Ingress {
         Ok(plan)
     }
 
+    /// Returns `None` before the first ownership check, or an empty list for
+    /// a missing, unowned or unaddressed Service.
+    pub(super) fn vip_addresses(&self, service: &TailnetService) -> Option<Vec<std::net::IpAddr>> {
+        self.tailnet_services
+            .read()
+            .as_ref()
+            .and_then(|m| m.addresses.read().get(service).cloned())
+    }
+
     /// Ensures `service` exists in Tailscale with this installation's tag and
     /// ports. Only approves the apps node for Services this instance owns.
     /// Returns `None` if the pass was interrupted before approval, so the
@@ -411,6 +452,8 @@ impl Ingress {
         &self,
         manager: &TailnetServices,
         service: &TailnetService,
+        ports: &[String],
+        dedicated: bool,
     ) -> Result<Option<()>> {
         let name = service.to_string();
         let existing = manager.api.get_service(service).await?;
@@ -425,12 +468,15 @@ impl Ingress {
                 INSTALLATION_ANNOTATION.to_owned(),
                 self.instance_id.clone(),
             )]),
-            ports: TailnetServices::desired_ports(),
+            ports: ports.to_vec(),
             tags: manager.desired_tags(),
         };
         let mut changed = existing.is_none();
         match existing {
             None => {
+                if dedicated {
+                    manager.clear_addresses(service);
+                }
                 self.store.track_tailnet_service(service).await?;
                 let journal = self
                     .journal_as(
@@ -472,7 +518,32 @@ impl Ingress {
                     journal.finish(result).await?;
                 }
             }
+            Some(_) if dedicated => {
+                manager.clear_addresses(service);
+                return Err(super::IngressError::UnownedService(name));
+            }
             Some(_) => return Ok(Some(())),
+        }
+        if dedicated {
+            let Some(current) = manager.api.get_service(service).await? else {
+                manager.clear_addresses(service);
+                return Ok(None);
+            };
+            if !self.owns_tailnet_service(&current) {
+                manager.clear_addresses(service);
+                return Err(super::IngressError::UnownedService(name));
+            }
+            let addresses: Vec<_> = current
+                .addrs
+                .iter()
+                .filter_map(|v| v.parse().ok())
+                .filter(super::node::Subnet::tailnet_address)
+                .collect();
+            if addresses.is_empty() {
+                manager.clear_addresses(service);
+                return Ok(None);
+            }
+            manager.addresses.write().insert(service.clone(), addresses);
         }
         let Some(device_id) = self.node().and_then(Node::node_id) else {
             return Ok(None);
@@ -497,6 +568,7 @@ impl Ingress {
         manager: &TailnetServices,
         service: &TailnetService,
     ) -> Result<()> {
+        manager.addresses.write().remove(service);
         let name = service.to_string();
         let existing = manager.api.get_service(service).await?;
         if manager.retired.is_cancelled() {

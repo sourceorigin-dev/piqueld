@@ -8,6 +8,7 @@ use crate::{Convergence, EnvironmentId, RouteName, ServiceName};
 
 fn route() -> ValidatedRoute {
     ValidatedRoute {
+        tcp_ports: std::collections::BTreeSet::new(),
         hostname: crate::manifest::RouteHostname::parse("notes.example.com")
             .expect("the route hostname is valid"),
         name: Some(RouteName::parse("web").expect("the route name is valid")),
@@ -21,6 +22,7 @@ fn route() -> ValidatedRoute {
 
 fn status(route: &ValidatedRoute) -> RouteStatus {
     RouteStatus {
+        tcp_ports: route.tcp_ports.clone(),
         environment_id: EnvironmentId::parse("app-notes-01").expect("the environment id parses"),
         name: route.name.clone(),
         hostname: route.hostname.to_string(),

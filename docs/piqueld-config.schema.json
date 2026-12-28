@@ -685,6 +685,11 @@
           "format": "int32",
           "minimum": 0,
           "type": "integer"
+        },
+        "private_tcp": {
+          "default": false,
+          "description": "Allow private TCP listeners on preview hostnames whose first label\nis the preview slug. Turn off to withdraw existing preview listeners.",
+          "type": "boolean"
         }
       },
       "type": "object"

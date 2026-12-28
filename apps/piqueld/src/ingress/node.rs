@@ -29,10 +29,10 @@ use crate::tailnet::ProxyListener;
 use piqueld_config::directories::PrivateFile;
 use piqueld_config::tailscale::LocalApi;
 use piqueld_config::{Credential, PrivateIngressConfig};
-use piqueld_core::Phase;
 use piqueld_core::api::PrivateIngressStatus;
-use piqueld_core::manifest::{Hostname, TailnetService, Visibility};
+use piqueld_core::manifest::{Hostname, TailnetService, ValidatedRoute, Visibility};
 use piqueld_core::tailnet::BackendState;
+use piqueld_core::{DockerNetworkName, DockerServiceName, Phase};
 use piqueld_store::ingress::RoutingTable;
 use serde_json::{Value, json};
 use std::{
@@ -55,6 +55,7 @@ const AUTH_KEY_LABEL: &str = "io.piqueld.ingress-auth-key";
 
 /// The configured apps node.
 pub(super) struct Node {
+    pub(super) tcp_blocked_environments: parking_lot::RwLock<BTreeSet<piqueld_core::EnvironmentId>>,
     /// Auth key for the first login.
     auth_key: Option<Credential>,
     /// The node's `LocalAPI`, over the socket in its `run` directory.
@@ -77,6 +78,7 @@ impl Node {
     /// `directory` is the ingress directory.
     pub(super) fn new(config: &PrivateIngressConfig, directory: &std::path::Path) -> Self {
         Self {
+            tcp_blocked_environments: parking_lot::RwLock::default(),
             auth_key: config.auth_key.clone(),
             api: LocalApi::new(
                 Self::socket(directory),
@@ -170,13 +172,18 @@ impl Ingress {
     }
 
     /// Forwards tailnet TCP 443 and 80 to the private listener with PROXY v2,
-    /// on the node's own addresses and on each of `services`.
+    /// on the node's own addresses and on each of `services`. Only the matching
+    /// Service forwards its TCP listeners, with PROXY v2 where requested.
     ///
     /// ```text
     /// {"TCP":{"443":{"TCPForward":"<gateway>:8443","ProxyProtocol":2},"80":{...:8081}},
     ///  "Services":{"svc:notes":{"TCP":{"443":{...},"80":{...}}}}}
     /// ```
-    pub(super) fn serve_configuration(&self, services: &BTreeSet<TailnetService>) -> Value {
+    pub(super) fn serve_configuration(
+        &self,
+        services: &BTreeSet<TailnetService>,
+        table: &RoutingTable,
+    ) -> Value {
         let forward =
             |port: u16| json!({"TCPForward":format!("{}:{port}", self.name),"ProxyProtocol":2});
         let tcp = json!({"443":forward(PRIVATE_HTTPS_PORT),"80":forward(PRIVATE_HTTP_PORT)});
@@ -186,6 +193,39 @@ impl Ingress {
                 .iter()
                 .map(|service| (service.to_string(), json!({"TCP":tcp})))
                 .collect();
+        }
+        for (id, routes) in table {
+            if self.node.tcp_blocked_environments.read().contains(id) {
+                continue;
+            }
+            for route in routes {
+                if route.visibility != Visibility::Private || route.tcp_ports.is_empty() {
+                    continue;
+                }
+                let Some(service) = services
+                    .first()
+                    .and_then(|first| self.service_for(route, first.tailnet()))
+                    .filter(|s| services.contains(s))
+                else {
+                    continue;
+                };
+                let Some(backend) = route.target.service() else {
+                    continue;
+                };
+                let destination = DockerServiceName::for_service(id, backend);
+                if !route.target.serves_http() {
+                    configuration["Services"][service.to_string()]["TCP"] = json!({});
+                }
+                for endpoint in &route.tcp_ports {
+                    let (port, target, proxy) = endpoint.forwarding();
+                    let mut forward = json!({"TCPForward":format!("{destination}:{target}")});
+                    if proxy {
+                        forward["ProxyProtocol"] = json!(2);
+                    }
+                    configuration["Services"][service.to_string()]["TCP"][port.to_string()] =
+                        forward;
+                }
+            }
         }
         configuration
     }
@@ -197,20 +237,57 @@ impl Ingress {
         let Some(tailnet) = self.health.read().await.private.tailnet() else {
             return BTreeSet::new();
         };
-        Self::services_in(table, &tailnet)
+        self.advertisable(table, &tailnet)
+    }
+
+    /// Returns the private route's named Service in this tailnet or a stable,
+    /// installation-specific Service for a custom TCP domain. Otherwise returns `None`.
+    pub(super) fn service_for(
+        &self,
+        route: &ValidatedRoute,
+        tailnet: &Hostname,
+    ) -> Option<TailnetService> {
+        if route.visibility != Visibility::Private {
+            return None;
+        }
+        if let Some(service) = route.hostname.tailnet_service() {
+            return (service.tailnet() == tailnet).then_some(service);
+        }
+        if route.tcp_ports.is_empty() {
+            return None;
+        }
+        let key = Self::short_hash(format!("{}:{}", self.instance_id, route.hostname).as_bytes());
+        piqueld_core::manifest::RouteHostname::parse(format!("pqd-vip-{key}.{tailnet}"))
+            .ok()?
+            .tailnet_service()
     }
 
     /// Lists the Services in `table` that belong to `tailnet`.
     pub(super) fn services_in(
+        &self,
         table: &RoutingTable,
         tailnet: &Hostname,
     ) -> BTreeSet<TailnetService> {
         table
             .values()
             .flatten()
-            .filter(|route| route.visibility == Visibility::Private)
-            .filter_map(|route| route.hostname.tailnet_service())
-            .filter(|service| service.tailnet() == tailnet)
+            .filter_map(|route| self.service_for(route, tailnet))
+            .collect()
+    }
+
+    /// Includes generated names only after the control API confirms ownership.
+    fn advertisable(&self, table: &RoutingTable, tailnet: &Hostname) -> BTreeSet<TailnetService> {
+        table
+            .values()
+            .flatten()
+            .filter_map(|route| {
+                let service = self.service_for(route, tailnet)?;
+                (route.hostname.tailnet_service().is_some()
+                    || self
+                        .vip_addresses(&service)
+                        .is_some_and(|ips| !ips.is_empty()))
+                .then_some(service)
+            })
             .collect()
     }
 
@@ -218,7 +295,7 @@ impl Ingress {
     /// userspace networking, and the node's directories bind-mounted. Like
     /// the gateway's, the spec's own hash is stored in `CONFIGURATION_LABEL`
     /// to detect drift.
-    pub(super) fn node_spec(&self, node: &Node) -> Value {
+    pub(super) fn node_spec(&self, node: &Node, networks: &BTreeSet<String>) -> Value {
         let directory = self.node_directory();
         let binds: Vec<_> = [("state", ""), ("run", ""), ("config", ":ro")]
             .into_iter()
@@ -247,25 +324,105 @@ impl Ingress {
             json!(binds),
         );
         spec["HostConfig"]["Tmpfs"] = json!({"/tmp": TMPFS});
+        if !networks.is_empty() {
+            let mut endpoints = json!({&self.name:{"GwPriority":1}});
+            for network in networks {
+                endpoints[network] = json!({});
+            }
+            spec["NetworkingConfig"] = json!({"EndpointsConfig":endpoints});
+        }
         Self::label_hash(&mut spec);
         spec
     }
 
     /// Ensures a running node matching the current spec for `accepted`,
     /// or none while private traffic is off. Runs after the gateway,
-    /// whose edge network the node joins.
+    /// whose edge network the node joins. Before creating a node, piqueld
+    /// checks each requested TCP ingress network and returns an error if any check fails.
     pub(super) async fn ensure_node(&self, accepted: &RoutingTable) -> Result<()> {
         let name = self.node_name();
         let Some(node) = self.node() else {
             return self.remove_stale_container(&name).await;
         };
+        let networks = accepted
+            .iter()
+            .filter(|(id, routes)| {
+                !node.tcp_blocked_environments.read().contains(*id)
+                    && routes.iter().any(|route| !route.tcp_ports.is_empty())
+            })
+            .map(|(id, _)| DockerNetworkName::for_ingress(id).to_string())
+            .collect();
         self.ensure_container(
             &name,
-            &self.node_spec(node),
+            &self.node_spec(node, &networks),
             Phase::IngressStartTailnet,
-            self.prepare_node(node, accepted),
+            async {
+                for id in accepted.keys() {
+                    let network = DockerNetworkName::for_ingress(id).to_string();
+                    if networks.contains(&network) {
+                        self.check_ingress_network(id, &network).await?;
+                    }
+                }
+                self.prepare_node(node, accepted).await
+            },
         )
         .await
+    }
+
+    pub(super) async fn withdraw_node_ports(&self, accepted: &RoutingTable) -> Result<()> {
+        let mut active: Value = match tokio::fs::read(self.serve_file()).await {
+            Ok(bytes) => serde_json::from_slice(&bytes)?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error.into()),
+        };
+        let Some(services) = active["Services"].as_object_mut() else {
+            return Ok(());
+        };
+        let wanted = if let Some(node) = self.node() {
+            let current = match self.node_status(node).await {
+                Ok(status) => status,
+                Err(error) => {
+                    log_error!(
+                        DEBUG,
+                        error,
+                        "waiting for the apps node to identify its tailnet"
+                    );
+                    return Ok(());
+                }
+            };
+            let Some(tailnet) = current.tailnet() else {
+                return Ok(());
+            };
+            self.serve_configuration(&self.services_in(accepted, &tailnet), accepted)
+        } else {
+            Value::Null
+        };
+        let mut changed = false;
+        for (name, service) in services {
+            if let Some(ports) = service["TCP"].as_object_mut() {
+                let before = ports.len();
+                ports.retain(|port, forward| {
+                    matches!(port.as_str(), "80" | "443")
+                        || *forward == wanted["Services"][name]["TCP"][port]
+                });
+                changed |= before != ports.len();
+            }
+        }
+        if !changed {
+            return Ok(());
+        }
+        let journal = self
+            .journal(Phase::IngressConfigureRoutes, &self.node_name())
+            .await?;
+        let result = async {
+            journal.request().await?;
+            PrivateFile::at(self.serve_file())
+                .write(serde_json::to_vec(&active)?)
+                .await?;
+            Ok(())
+        }
+        .await;
+        journal.finish(result).await
     }
 
     /// Configures and advertises the accepted routes in the running node's
@@ -279,14 +436,37 @@ impl Ingress {
         let Some(tailnet) = current.tailnet().filter(|_| current.healthy) else {
             return Ok(());
         };
-        let services = Self::services_in(accepted, &tailnet);
-        let serve = serde_json::to_vec(&self.serve_configuration(&services))?;
-        let served = tokio::fs::read(self.serve_file()).await.ok().as_ref() == Some(&serve);
-        let wanted: Vec<String> = services.iter().map(ToString::to_string).collect();
+        let mut services = self.advertisable(accepted, &tailnet);
+        let previous = tokio::fs::read(self.serve_file()).await.ok();
         let advertised: BTreeSet<String> = (node.api.advertised_services().await)
             .map_err(IngressError::AdvertiseServices)?
             .into_iter()
             .collect();
+        let pending: BTreeSet<_> = self
+            .services_in(accepted, &tailnet)
+            .difference(&services)
+            .filter(|s| advertised.contains(&s.to_string()) && self.vip_addresses(s).is_none())
+            .cloned()
+            .collect();
+        if !pending.is_empty()
+            && let Some(previous) = &previous
+        {
+            let tracked = self.store.tailnet_services().await?;
+            let active: Value = serde_json::from_slice(previous)?;
+            let requested = self.serve_configuration(&pending, accepted);
+            services.extend(
+                pending
+                    .intersection(&tracked)
+                    .filter(|s| {
+                        let name = s.to_string();
+                        active["Services"][&name] == requested["Services"][&name]
+                    })
+                    .cloned(),
+            );
+        }
+        let serve = serde_json::to_vec(&self.serve_configuration(&services, accepted))?;
+        let served = previous.as_ref() == Some(&serve);
+        let wanted: Vec<String> = services.iter().map(ToString::to_string).collect();
         let advertising = advertised.iter().eq(&wanted);
         if served && advertising {
             return Ok(());
@@ -320,7 +500,9 @@ impl Ingress {
         let config = directory.join("config");
         let services = self.tailnet_services(accepted).await;
         PrivateFile::at(self.serve_file())
-            .write(serde_json::to_vec(&self.serve_configuration(&services))?)
+            .write(serde_json::to_vec(
+                &self.serve_configuration(&services, accepted),
+            )?)
             .await?;
         let key = PrivateFile::at(config.join("auth-key"));
         match &node.auth_key {
@@ -435,6 +617,15 @@ pub struct TailnetOverlap {
 }
 
 impl Subnet {
+    /// Whether a single IP address belongs to the tailnet ranges.
+    pub(super) fn tailnet_address(address: &IpAddr) -> bool {
+        Self {
+            address: *address,
+            prefix: if address.is_ipv4() { 32 } else { 128 },
+        }
+        .overlaps_tailnet()
+    }
+
     /// Parses `<address>/<prefix length>`.
     pub(super) fn parse(text: &str) -> Option<Self> {
         let (address, prefix) = text.split_once('/')?;

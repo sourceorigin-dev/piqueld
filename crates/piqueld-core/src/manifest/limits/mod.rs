@@ -1,11 +1,27 @@
 //! How the installation-wide preview limits, the daemon's `previews`
 //! settings, bound what a preview deploys.
 
-use super::{NormalizedApplication, ValidatedResourceLimits};
+use super::{NormalizedApplication, ValidatedResourceLimits, ValidatedRoute};
 pub use crate::settings::PreviewLimits;
 use crate::{ApiErrorCode, DiagnosticSeverity, PlanDiagnostic};
 
 impl PreviewLimits {
+    /// Removes TCP listeners disallowed for preview `slug`. Returns true to retain the route.
+    #[must_use]
+    pub fn restrict_route(&self, route: &mut ValidatedRoute, slug: &str) -> bool {
+        if self.private_tcp
+            && route
+                .hostname
+                .as_str()
+                .split_once('.')
+                .is_some_and(|(label, _)| label == slug)
+        {
+            return true;
+        }
+        route.tcp_ports.clear();
+        route.target.serves_http()
+    }
+
     /// Bounds a preview's rendered services: each CPU or memory limit a
     /// service leaves unset gets its default, and replicas above
     /// `max_replicas` are capped. Explicit limits are kept. Returns a
@@ -17,8 +33,21 @@ impl PreviewLimits {
     /// db:  replicas 1, 2000 millicores -> unchanged CPU, default memory
     ///   preview_limits_defaulted
     /// ```
-    pub(crate) fn bound(&self, application: &mut NormalizedApplication) -> Vec<PlanDiagnostic> {
+    pub(crate) fn bound(
+        &self,
+        application: &mut NormalizedApplication,
+        slug: &str,
+    ) -> Vec<PlanDiagnostic> {
         let mut warnings = Vec::new();
+        application.spec.routes.retain_mut(|route| {
+            let requested = !route.tcp_ports.is_empty();
+            let keep = self.restrict_route(route,slug);
+            if requested && route.tcp_ports.is_empty() {
+                warnings.push(PlanDiagnostic::new(ApiErrorCode::PreviewTcpDisabled,DiagnosticSeverity::Warning,route.hostname.as_str(),
+                    format!("{}: private TCP ports require previews.private_tcp and a hostname starting with {slug}.",route.hostname)));
+            }
+            keep
+        });
         for service in &mut application.spec.services {
             let warning = |code: ApiErrorCode, message: String| {
                 PlanDiagnostic::new(

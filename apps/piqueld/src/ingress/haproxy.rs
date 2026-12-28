@@ -89,7 +89,10 @@ impl GatewayConfig {
         }
         let mut actions = Vec::new();
         for (id, entries) in table {
-            for route in entries.iter().filter(|r| r.visibility == visibility) {
+            for route in entries
+                .iter()
+                .filter(|r| r.visibility == visibility && r.target.serves_http())
+            {
                 let key = format!("{name}_{}", hosts.len());
                 let host = &route.hostname;
                 hosts.insert(host.clone());
@@ -132,6 +135,7 @@ impl GatewayConfig {
                             u16::from(redirect.status)
                         ));
                     }
+                    RouteTarget::Tcp { .. } => continue,
                 }
                 actions.push(condition);
             }

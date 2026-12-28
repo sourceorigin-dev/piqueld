@@ -43,6 +43,9 @@ pub enum ControlError {
 /// Why ingress could not reconcile, certify, probe or stop its gateway.
 #[derive(Debug, Error)]
 pub enum IngressError {
+    /// A generated Service name belongs to someone else.
+    #[error("Tailscale Service {0} is not owned by this installation")]
+    UnownedService(String),
     /// The store failed.
     #[error("{0}")]
     Store(#[from] StoreError),

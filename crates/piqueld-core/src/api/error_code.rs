@@ -601,6 +601,8 @@ string_enum! {
         /// 422: the value is not one the setting takes; the message says
         /// which it does.
         SettingInvalid => "setting_invalid",
+        /// Private TCP is disabled or the hostname's first label differs from the preview slug.
+        PreviewTcpDisabled => "preview_tcp_disabled",
         /// A preview service runs with a `previews` default limit it does not set.
         PreviewLimitsDefaulted => "preview_limits_defaulted",
         /// A preview service asks for more replicas than `previews.max_replicas`.

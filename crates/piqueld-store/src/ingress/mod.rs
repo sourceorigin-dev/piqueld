@@ -106,8 +106,8 @@ pub type RoutingTable = BTreeMap<EnvironmentId, Vec<ValidatedRoute>>;
 /// records follow.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct HostnameRoutes {
-    /// The visibility of the route the gateway last acknowledged for it.
-    pub applied: Option<piqueld_core::manifest::Visibility>,
+    /// The route the gateway last acknowledged for this name.
+    pub applied: Option<ValidatedRoute>,
     /// Whether a route in the [`Store::routing_table`] names it.
     pub desired: bool,
     /// Whether piqueld manages its DNS records ([`Store::dns_records`]).
@@ -576,10 +576,9 @@ impl Store {
         Ok(())
     }
 
-    /// Persists a ready cutover, or withdraws removed routes while retaining
-    /// existing destinations until their replacements are ready. A route whose
-    /// visibility changes counts as removed, so it leaves its old listener as
-    /// the deployment starts and joins the new one once backends are ready.
+    /// Saves and returns the routes to serve. Until `ready`, keeps only listeners
+    /// still declared with the same visibility and preserves their previous
+    /// backends.
     /// When `operation_id` is given, fails with `StoreError::IllegalTransition`
     /// unless it is the application's latest operation and still running, so a
     /// superseded deployment cannot publish stale routes.
@@ -592,7 +591,7 @@ impl Store {
         routes: &[ValidatedRoute],
         ready: bool,
         operation_id: Option<&str>,
-    ) -> Result<(), StoreError> {
+    ) -> Result<Vec<ValidatedRoute>, StoreError> {
         let mut tx = self.begin_immediate().await?;
         let id = environment_id.as_str();
         if let Some(operation_id) = operation_id {
@@ -614,12 +613,16 @@ impl Store {
         if ready {
             desired = routes.to_vec();
         } else {
-            desired.retain(|old| routes.iter().any(|new| new.same_listener(old)));
+            desired = desired
+                .into_iter()
+                .filter_map(|old| old.retained_listeners(routes, true))
+                .collect();
         }
         let json = serde_json::to_string(&desired).map_err(StoreError::corrupt)?;
         sqlx::query!("INSERT INTO environment_routes(environment_id,desired_json) VALUES(?1,?2) ON CONFLICT(environment_id) DO UPDATE SET desired_json=excluded.desired_json",id,json)
             .execute(&mut *tx).await.map_err(StoreError::database)?;
-        self.commit_environment_changes(tx, [id]).await
+        self.commit_environment_changes(tx, [id]).await?;
+        Ok(desired)
     }
 
     /// Every environment's desired routes, stopped ones' included, so their
@@ -647,7 +650,7 @@ impl Store {
         let mut db = self.pool.acquire().await.map_err(StoreError::database)?;
         let installation = Self::installation_hostnames(&mut db).await?;
         sqlx::query!(
-            r#"SELECT r.environment_id,CASE WHEN ?1 AND e.stopped=1 THEN '[]' ELSE r.desired_json END AS "desired_json!: String" FROM environment_routes r LEFT JOIN environments e ON e.id=r.environment_id ORDER BY r.environment_id"#,
+            r#"SELECT r.environment_id,CASE WHEN e.kind='preview' THEN e.name END AS "preview?: String",CASE WHEN ?1 AND e.stopped=1 THEN '[]' ELSE r.desired_json END AS "desired_json!: String" FROM environment_routes r LEFT JOIN environments e ON e.id=r.environment_id ORDER BY r.environment_id"#,
             served
         )
         .fetch_all(&mut *db)
@@ -658,6 +661,10 @@ impl Store {
             let mut routes: Vec<ValidatedRoute> =
                 decode_json(&row.desired_json)?;
             routes.retain(|route| !installation.reserves(&route.hostname));
+            if let Some(slug) = row.preview {
+                let limits = self.preview_limits();
+                routes.retain_mut(|route| limits.restrict_route(route,&slug));
+            }
             Ok((
                 EnvironmentId::parse(row.environment_id).map_err(StoreError::corrupt)?,
                 routes,
@@ -808,7 +815,7 @@ impl Store {
                 .await?
                 .reserves(hostname);
         Ok(HostnameRoutes {
-            applied: applied.map(|route| route.visibility),
+            applied,
             desired,
             tracked,
         })

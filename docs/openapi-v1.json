@@ -1036,6 +1036,7 @@
           "setting_unavailable",
           "setting_configured",
           "setting_invalid",
+          "preview_tcp_disabled",
           "preview_limits_defaulted",
           "preview_replicas_capped",
           "snapshot_too_large",
@@ -15303,6 +15304,11 @@
             "format": "int32",
             "minimum": 0,
             "type": "integer"
+          },
+          "private_tcp": {
+            "default": false,
+            "description": "Allow private TCP listeners on preview hostnames whose first label\nis the preview slug. Turn off to withdraw existing preview listeners.",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -16821,9 +16827,17 @@
             ]
           },
           "service": {
-            "description": "Service of this application that receives the requests. Needs `port`.",
+            "description": "Service receiving traffic. Set `port` for HTTP, `tcp_ports` for TCP, or both.",
             "nullable": true,
             "type": "string"
+          },
+          "tcp_ports": {
+            "description": "Private TCP listeners, each a port number or a forwarding rule.",
+            "items": {
+              "$ref": "#/components/schemas/TcpEndpoint"
+            },
+            "type": "array",
+            "uniqueItems": true
           },
           "visibility": {
             "default": "private",
@@ -16899,6 +16913,14 @@
                 "description": "disabled, pending, ready, or failed.",
                 "type": "string"
               },
+              "tcp_ports": {
+                "description": "Private TCP listeners, each a port number or a forwarding rule.",
+                "items": {
+                  "$ref": "#/components/schemas/TcpEndpoint"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
               "visibility": {
                 "$ref": "#/components/schemas/Visibility",
                 "description": "Effective visibility, which selects the listener serving the route."
@@ -16937,6 +16959,19 @@
             "required": [
               "service",
               "port"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Forwards TCP without an HTTP listener.",
+            "properties": {
+              "tcp_service": {
+                "$ref": "#/components/schemas/ServiceName",
+                "description": "Service receiving the route's TCP connections."
+              }
+            },
+            "required": [
+              "tcp_service"
             ],
             "type": "object"
           },
@@ -19768,6 +19803,43 @@
         ],
         "type": "string"
       },
+      "TcpEndpoint": {
+        "description": "A private TCP listener. A number forwards unchanged to the same port.",
+        "oneOf": [
+          {
+            "description": "Forward to the same port with no protocol header.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "description": "Forward to a chosen backend port with optional client metadata.",
+            "properties": {
+              "port": {
+                "description": "Listener on the Tailscale Service.",
+                "format": "int32",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "proxy_protocol": {
+                "description": "Send a PROXY v2 header before the client's data. The backend must support it.",
+                "type": "boolean"
+              },
+              "target": {
+                "description": "Backend port. Defaults to the listener port.",
+                "format": "int32",
+                "minimum": 1,
+                "nullable": true,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "port"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "TelemetryDestinationStatus": {
         "description": "One collector receiving the daemon's telemetry.",
         "properties": {
@@ -20824,7 +20896,7 @@
         "description": "A condition that keeps a URL pending.",
         "oneOf": [
           {
-            "description": "The gateway has not acknowledged this exact route yet.",
+            "description": "The gateway has yet to acknowledge the route's hostname, visibility,\nname and HTTP destination. TCP forwards can differ.",
             "properties": {
               "condition": {
                 "enum": [
@@ -21393,6 +21465,14 @@
                   }
                 ]
               },
+              "tcp_ports": {
+                "description": "Private TCP listeners, each a port number or a forwarding rule.",
+                "items": {
+                  "$ref": "#/components/schemas/TcpEndpoint"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
               "visibility": {
                 "$ref": "#/components/schemas/Visibility",
                 "description": "Effective visibility: the route's own, capped by its environment's\nceiling when the manifest was rendered."
@@ -21404,7 +21484,7 @@
             "type": "object"
           }
         ],
-        "description": "Validated, application-owned HTTP route; TLS terminates at the gateway."
+        "description": "An application route serving HTTP, TCP or both."
       },
       "ValidatedSecretMount": {
         "description": "A rendered secret file mount.",

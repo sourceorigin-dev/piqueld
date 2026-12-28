@@ -776,6 +776,12 @@ Type: integer. Default: `30`.
 
 Previews the whole installation may have; creating more fails with `preview_limit_reached`. `0` refuses every new preview.
 
+### `settings.previews.private_tcp`
+
+Type: boolean. Default: `false`.
+
+Allow private TCP listeners on preview hostnames whose first label is the preview slug. Turn off to withdraw existing preview listeners.
+
 ## `[settings.reconciliation]` table
 
 How often piqueld checks that Docker matches what is deployed, and how long a deployment may take.

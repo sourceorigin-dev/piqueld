@@ -35,7 +35,13 @@ pub(crate) struct AddRouteArgs {
     /// Service that serves the route.
     service: String,
     /// HTTP port the service listens on inside its container.
-    port: u16,
+    #[arg(required_unless_present = "tcp_ports")]
+    port: Option<u16>,
+    /// Forward a private TCP port.
+    /// The target defaults to the same port. Use 993:1993+proxy for a backend that
+    /// accepts PROXY v2 on port 1993. Repeat for more listeners.
+    #[arg(long = "tcp-port")]
+    tcp_ports: Vec<piqueld_client::TcpEndpoint>,
     /// `public` serves everyone, `private` only devices on the tailnet. The
     /// environment's visibility ceiling can make it stricter.
     #[arg(long, default_value = "private", value_parser = visibility())]
@@ -155,15 +161,17 @@ impl RouteCommand {
                 reason = "`run` returns the listing before this match, which only edits"
             )]
             Self::List { .. } => unreachable!("listing returned above"),
-            Self::Add(args) => routes.push(
-                Route::service(
+            Self::Add(args) => {
+                let mut route = Route::service(
                     target.hostname.clone(),
                     args.visibility,
                     args.service.clone(),
                     args.port,
                 )
-                .named(args.name.clone()),
-            ),
+                .named(args.name.clone());
+                route.tcp_ports = args.tcp_ports.iter().copied().collect();
+                routes.push(route);
+            }
             Self::Redirect(args) => routes.push(
                 Route::redirect(
                     target.hostname.clone(),

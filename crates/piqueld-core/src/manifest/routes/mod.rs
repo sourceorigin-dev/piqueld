@@ -490,6 +490,11 @@ pub enum RouteTarget {
         #[schema(value_type = u16, minimum = 1)]
         port: NonZeroU16,
     },
+    /// Forwards TCP without an HTTP listener.
+    Tcp {
+        /// Service receiving the route's TCP connections.
+        tcp_service: ServiceName,
+    },
     /// Redirects every request without reaching a backend.
     Redirect {
         /// Redirect destination and behavior.
@@ -501,6 +506,8 @@ pub enum RouteTarget {
 /// that mix or omit destinations, which an untagged enum would silently accept.
 #[derive(Deserialize)]
 struct RouteTargetFields {
+    /// Backend for a TCP-only route.
+    tcp_service: Option<ServiceName>,
     /// Service a route sends requests to.
     service: Option<ServiceName>,
     /// Port on that service, required with it.
@@ -513,6 +520,14 @@ impl TryFrom<RouteTargetFields> for RouteTarget {
     type Error = &'static str;
 
     fn try_from(fields: RouteTargetFields) -> Result<Self, Self::Error> {
+        if let Some(tcp_service) = fields.tcp_service {
+            return if fields.service.is_none() && fields.port.is_none() && fields.redirect.is_none()
+            {
+                Ok(Self::Tcp { tcp_service })
+            } else {
+                Err(super::validation::ROUTE_TARGET_MESSAGE)
+            };
+        }
         match (fields.service, fields.port, fields.redirect) {
             (Some(service), Some(port), None) => Ok(Self::Service { service, port }),
             (None, None, Some(redirect)) => Ok(Self::Redirect { redirect }),
@@ -522,11 +537,20 @@ impl TryFrom<RouteTargetFields> for RouteTarget {
 }
 
 impl RouteTarget {
+    /// Whether this route has an HTTP listener and an HTTPS URL.
+    #[must_use]
+    pub const fn serves_http(&self) -> bool {
+        !matches!(self, Self::Tcp { .. })
+    }
+
     /// The backend service, which redirects do not have.
     #[must_use]
     pub fn service(&self) -> Option<&ServiceName> {
         match self {
-            Self::Service { service, .. } => Some(service),
+            Self::Service { service, .. }
+            | Self::Tcp {
+                tcp_service: service,
+            } => Some(service),
             Self::Redirect { .. } => None,
         }
     }
@@ -535,6 +559,7 @@ impl RouteTarget {
 impl fmt::Display for RouteTarget {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Tcp { tcp_service } => write!(formatter, "{tcp_service}"),
             Self::Service { service, port } => write!(formatter, "{service}:{port}"),
             Self::Redirect { redirect } => {
                 write!(formatter, "{} → ", u16::from(redirect.status))?;
@@ -552,9 +577,12 @@ impl fmt::Display for RouteTarget {
     }
 }
 
-/// Validated, application-owned HTTP route; TLS terminates at the gateway.
+/// An application route serving HTTP, TCP or both.
 #[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
 pub struct ValidatedRoute {
+    /// Private TCP listeners, each a port number or a forwarding rule.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub tcp_ports: std::collections::BTreeSet<crate::manifest::TcpEndpoint>,
     /// Canonical public hostname, exact or a wildcard.
     pub hostname: RouteHostname,
     /// Stable name, unique within the application. Declared after
@@ -579,6 +607,35 @@ impl ValidatedRoute {
         self.hostname == other.hostname && self.visibility == other.visibility
     }
 
+    /// Keeps the requested listeners at their current destinations, or returns
+    /// `None` if none remain. During rollout a TCP listener may keep its old
+    /// backend. Otherwise the service, target and PROXY mode must also match.
+    #[must_use]
+    pub fn retained_listeners(mut self, routes: &[Self], rolling_out: bool) -> Option<Self> {
+        let new = routes.iter().find(|new| new.same_listener(&self))?;
+        let same_service = self.target.service() == new.target.service();
+        self.tcp_ports.retain(|endpoint| {
+            let current = endpoint.forwarding();
+            new.tcp_ports.iter().any(|other| {
+                let desired = other.forwarding();
+                if rolling_out {
+                    current.0 == desired.0
+                } else {
+                    same_service && current == desired
+                }
+            })
+        });
+        if !new.target.serves_http()
+            && let RouteTarget::Service { service, .. } = &self.target
+        {
+            self.target = RouteTarget::Tcp {
+                tcp_service: service.clone(),
+            };
+        }
+        ((self.target.serves_http() && new.target.serves_http()) || !self.tcp_ports.is_empty())
+            .then_some(self)
+    }
+
     /// Converts input already checked by manifest validation.
     pub(super) fn from_input(route: input::Route, index: usize) -> Result<Self, ValidationErrors> {
         let path = format!("spec.routes[{index}]");
@@ -588,12 +645,19 @@ impl ValidatedRoute {
                 .as_literal()
                 .ok_or_else(|| invalid(&"references must be rendered for an environment first"))
         };
+        let service = route
+            .service
+            .map(ServiceName::parse)
+            .transpose()
+            .map_err(|e| invalid(&e))?;
+        let (service, tcp_service) = if route.port.is_none() && !route.tcp_ports.is_empty() {
+            (None, service)
+        } else {
+            (service, None)
+        };
         let fields = RouteTargetFields {
-            service: route
-                .service
-                .map(ServiceName::parse)
-                .transpose()
-                .map_err(|e| invalid(&e))?,
+            service,
+            tcp_service,
             port: route
                 .port
                 .map(|port| NonZeroU16::new(port).ok_or_else(|| invalid(&"port must be nonzero")))
@@ -610,6 +674,7 @@ impl ValidatedRoute {
                 .transpose()?,
         };
         Ok(Self {
+            tcp_ports: route.tcp_ports,
             name: route
                 .name
                 .map(RouteName::parse)
@@ -624,6 +689,7 @@ impl ValidatedRoute {
     /// Converts back to the editable input shape used for export.
     pub(super) fn to_input(&self) -> input::Route {
         let (service, port, redirect) = match &self.target {
+            RouteTarget::Tcp { tcp_service } => (Some(tcp_service.to_string()), None, None),
             RouteTarget::Service { service, port } => {
                 (Some(service.to_string()), Some(port.get()), None)
             }
@@ -638,6 +704,7 @@ impl ValidatedRoute {
             ),
         };
         input::Route {
+            tcp_ports: self.tcp_ports.clone(),
             name: self.name.as_ref().map(ToString::to_string),
             hostname: Template::literal(self.hostname.as_str()),
             visibility: self.visibility,

@@ -1604,3 +1604,33 @@ service = "api"
     }
     assert_eq!(errors.len(), expected.len(), "{errors:?}");
 }
+
+#[test]
+fn tcp_ports_require_exact_private_routes() {
+    let parse = |hostname: &str, visibility: &str, tcp: &str| {
+        parse_toml(&format!(
+            "{TOML}\n[[spec.routes]]\nhostname='{hostname}'\nvisibility='{visibility}'\nservice='web'\nport=3000\ntcp_ports=[{tcp}]"
+        ))
+    };
+    let host = "notes.tail1234.ts.net";
+    let tcp = parse_toml(&format!(
+        "{TOML}\n[[spec.routes]]\nhostname='{host}'\nservice='web'\ntcp_ports=[993]"
+    ))
+    .expect("no HTTP backend");
+    let snapshot = tcp.normalize(normalized().id().clone());
+    let restored: NormalizedApplication =
+        serde_json::from_str(&snapshot.canonical_json().expect("serialize TCP-only route"))
+            .expect("read TCP-only deployment");
+    assert_eq!(snapshot, restored);
+    assert!(!restored.spec().routes[0].target.serves_http());
+    let manifest = parse(host, "private", "587,993").expect("private service");
+    assert_eq!(manifest.spec().routes[0].tcp_ports.len(), 2);
+    parse("notes.example.com", "public", "587").expect_err("public route");
+    parse("notes.example.com", "private", "587").expect("private domain");
+    parse("*.example.com", "private", "587").expect_err("wildcard");
+    parse("pqd-vip-one.tail1234.ts.net", "private", "587").expect_err("reserved");
+    parse(host, "private", "587,{port=587,target=1993}").expect_err("duplicate listener");
+    for invalid in ["0", "80", "443", "65536"] {
+        assert!(parse(host, "private", invalid).is_err(), "{invalid}");
+    }
+}

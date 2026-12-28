@@ -299,10 +299,14 @@ impl Ingress {
         Ok(())
     }
 
-    /// Whether an application's routes reach a backend through its ingress
-    /// network. Redirect-only applications are answered by `HAProxy` and have none.
+    /// Whether `HAProxy` forwards HTTP to a service on the application's ingress network.
     fn proxies(routes: &[ValidatedRoute]) -> bool {
-        routes.iter().any(|route| route.target.service().is_some())
+        routes.iter().any(|route| {
+            matches!(
+                route.target,
+                piqueld_core::manifest::RouteTarget::Service { .. }
+            )
+        })
     }
 
     /// Splits the desired routing table into what can safely be applied now.
@@ -326,15 +330,19 @@ impl Ingress {
         let mut table = desired.clone();
         let mut networks = BTreeSet::new();
         let mut failures = BTreeMap::new();
+        let mut blocked = BTreeSet::new();
         let mut switching = None;
         for (id, routes) in &mut table {
-            if !Self::proxies(routes) {
+            let gateway = Self::proxies(routes);
+            if !gateway && routes.iter().all(|route| route.tcp_ports.is_empty()) {
                 continue;
             }
             let name = DockerNetworkName::for_ingress(id).to_string();
             match self.check_ingress_network(id, &name).await {
                 Ok(()) => {
-                    networks.insert(name);
+                    if gateway {
+                        networks.insert(name);
+                    }
                 }
                 Err(error) => {
                     let overlap = error.overlaps_tailnet();
@@ -358,14 +366,25 @@ impl Ingress {
                             network=%name,
                             "preserving accepted destinations; other applications can still update",
                         );
-                        let mut accepted = self.store.applied_routes(id).await?;
-                        accepted.retain(|old| routes.iter().any(|new| new.same_listener(old)));
+                        let transient = matches!(error, IngressError::Docker(_));
+                        let accepted: Vec<_> = self
+                            .store
+                            .applied_routes(id)
+                            .await?
+                            .into_iter()
+                            .filter_map(|old| old.retained_listeners(routes, false))
+                            .filter(|old| transient || old.target.serves_http())
+                            .collect();
+                        if !transient && accepted.iter().any(|route| !route.tcp_ports.is_empty()) {
+                            blocked.insert(id.clone());
+                        }
                         *routes = accepted;
                     }
                     failures.insert(id.clone(), error.chain());
                 }
             }
         }
+        *self.node.tcp_blocked_environments.write() = blocked;
         Ok((table, networks, failures))
     }
 
@@ -374,7 +393,7 @@ impl Ingress {
     /// private listener, its subnets must also lie outside the tailnet
     /// ranges, or its containers could pass for tailnet clients there: that
     /// fails with [`TailnetOverlap`].
-    async fn check_ingress_network(
+    pub(super) async fn check_ingress_network(
         &self,
         id: &piqueld_core::EnvironmentId,
         name: &str,

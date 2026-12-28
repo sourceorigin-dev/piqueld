@@ -557,6 +557,9 @@ pub struct CertificateStatus {
 /// HTTPS readiness is separate from application rollout success.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct RouteStatus {
+    /// Private TCP listeners, each a port number or a forwarding rule.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub tcp_ports: std::collections::BTreeSet<crate::manifest::TcpEndpoint>,
     /// Owning environment identity.
     pub environment_id: EnvironmentId,
     /// The route's name, when it has one.
@@ -595,3 +598,23 @@ string_enum! {
     }
 }
 compared_as_string!(RouteState);
+
+impl RouteStatus {
+    /// The route destination including any additional Tailscale TCP ports.
+    #[must_use]
+    pub fn destination(&self) -> String {
+        if self.tcp_ports.is_empty() {
+            self.target.to_string()
+        } else {
+            format!(
+                "{} + TCP {}",
+                self.target,
+                self.tcp_ports
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        }
+    }
+}

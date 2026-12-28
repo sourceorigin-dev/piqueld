@@ -410,7 +410,13 @@ Redirect the gateway answers with, instead of a service.
 
 Type: string. Optional.
 
-Service of this application that receives the requests. Needs `port`.
+Service receiving traffic. Set `port` for HTTP, `tcp_ports` for TCP, or both.
+
+### `spec.routes[].tcp_ports`
+
+Type: array of integers or tables. Optional.
+
+Private TCP listeners, each a port number or a forwarding rule.
 
 ### `spec.routes[].visibility`
 

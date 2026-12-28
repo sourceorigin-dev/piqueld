@@ -318,7 +318,9 @@ impl Store {
                 matches!(
                     ApiErrorCode::parse(&warning.code),
                     Some(
-                        ApiErrorCode::PreviewLimitsDefaulted | ApiErrorCode::PreviewReplicasCapped
+                        ApiErrorCode::PreviewLimitsDefaulted
+                            | ApiErrorCode::PreviewReplicasCapped
+                            | ApiErrorCode::PreviewTcpDisabled
                     )
                 )
             })
