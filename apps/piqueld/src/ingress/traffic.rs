@@ -217,7 +217,11 @@ impl Counter {
             client_errors: i64::from((400..500).contains(&access.status)),
             server_errors: i64::from(access.status >= 500),
             bytes_sent: access.size.max(0),
-            duration_us: access.duration.max(0) / 1000,
+            duration_us: access
+                .duration_ms
+                .map_or(access.duration.max(0) / 1000, |ms| {
+                    ms.max(0).saturating_mul(1000)
+                }),
             ..HourCounts::default()
         };
         if access.page_view() {
@@ -255,7 +259,10 @@ struct AccessLine {
     /// The request that was logged.
     request: LoggedRequest,
     /// Time to answer, in ns.
+    #[serde(default)]
     duration: i64,
+    /// Active request time reported by `HAProxy` in milliseconds.
+    duration_ms: Option<i64>,
     /// Response body bytes.
     size: i64,
     /// HTTP status of the response.
@@ -288,8 +295,7 @@ struct LoggedRequest {
     headers: Headers,
 }
 
-/// Logged headers, by canonical name, such as `User-Agent`. Caddy redacts
-/// cookies and credentials.
+/// Logged headers by canonical name, such as `User-Agent`.
 #[derive(Default, Deserialize)]
 #[serde(transparent)]
 struct Headers(HashMap<String, Vec<String>>);
@@ -297,7 +303,11 @@ struct Headers(HashMap<String, Vec<String>>);
 impl Headers {
     /// The first value of header `name`.
     fn get(&self, name: &str) -> Option<&str> {
-        self.0.get(name)?.first().map(String::as_str)
+        self.0
+            .get(name)?
+            .first()
+            .map(String::as_str)
+            .filter(|value| *value != "-")
     }
 }
 
