@@ -1,10 +1,10 @@
 # Releasing piqueld
 
-A release publishes the daemon, `piquelctl` and `piqueld-client` to
-[crates.io](https://crates.io/crates/piqueld), with the workspace crates they
-depend on, then tags the commit. CI then creates the GitHub release, with the static
-binaries the [install script](../user/getting-started/install.md#install-with-the-script)
-installs. A maintainer runs `just release` and reviews the notes in the version pull request.
+For a stable release, check the [version](#versions), prepare
+[publishing access](#set-up-publishing), then [release from the checkout
+root](#release-a-version). For a failed nightly, start with the
+[channel pointers](#channels). Neither path needs a manual deployment
+of the docs site.
 
 ## Versions
 
@@ -32,176 +32,65 @@ never edited, since databases that applied it won't run it again.
 
 ## What gets published
 
-| Crate | What it is |
-| --- | --- |
-| `piqueld` | The daemon, with its dashboard and health probe embedded |
-| `piquelctl` | The CLI |
-| `piqueld-build` | The nested Cargo builds of the daemon's and Docker crate's build scripts, and the store's migration checks |
-| `piqueld-client` | The typed Rust client, with its documentation on [docs.rs](https://docs.rs/piqueld-client) |
-| `piqueld-config` | The daemon's configuration |
-| `piqueld-core` | The contracts the others share |
-| `piqueld-docker` | The daemon's Docker boundary, with the health probe embedded |
-| `piqueld-probe` | The static health probe `piqueld-docker` embeds |
-| `piqueld-store` | The daemon's control-plane state |
-
-`piqueld-ui`, `piqueld-generated` and `xtask` set `publish = false`. Cargo
-leaves `piqueld-generated` out of the published `piqueld` and `piquelctl`,
-which use it only as a development dependency.
-
-Each crate builds from its package alone, as `cargo install` builds it:
-
-- The store's migrations are in `crates/piqueld-store/migrations`, inside its
-  crate, whose build script checks its queries against them.
-- `piqueld-docker`'s build script builds the health probe from the
-  `piqueld-probe` crate, whose build script exports its directory as
-  `DEP_PIQUELD_PROBE_DIR`, with the `probe` profile of
-  `crates/piqueld-docker/build/probe.toml`. This works the same from the
-  workspace and from crates.io.
-- The published daemon can't build the dashboard, so it ships it prebuilt; see
-  the [dashboard architecture](architecture/dashboard.md#production-assets).
-- `piqueld` and `piquelctl` leave out their tests and examples, which read
-  files from across the repository, through `include` in their manifests.
-
-`just publish`, which runs `cargo xtask publish`, builds the dashboard into
-`apps/piqueld/dashboard/`, runs `cargo publish --workspace`, which publishes
-the crates in dependency order, then removes the dashboard. The `package` job
-of the [release checks](validation.md#release-checks) runs it with `--dry-run`
-after merges that change what the crates are built from, and nightly: it
-packages each crate and builds it from its
-package, without uploading anything. Run it yourself after changing a
-manifest, a build script, or a file a crate reads at compile time:
+Run this before merging a packaging change. It builds from what users
+will download, catching inputs that exist only in the checkout.
 
 ```console
 just publish --dry-run --allow-dirty
 ```
 
+A workspace build can pass while a packaged crate fails. Check the
+store's embedded migrations and the Docker crate's probe build. The
+daemon ships a [prebuilt dashboard](architecture/dashboard.md#production-assets)
+because its UI crate isn't published. See `tools/xtask/src/publish.rs`
+for how the bundle gets into the package.
+
 ## Release binaries
 
-Each GitHub release has the archive the install script,
-[`apps/site/install.sh`](https://github.com/sourceorigin-dev/piqueld/blob/main/apps/site/install.sh),
-downloads, `piqueld-<version>-x86_64-linux.tar.gz`, and its `SHA256SUMS`. The
-archive holds the daemon, with its dashboard, `piquelctl`, their manual pages
-from [`man`](https://github.com/sourceorigin-dev/piqueld/tree/main/man), the
-systemd unit
-[`apps/piqueld/piqueld.service`](https://github.com/sourceorigin-dev/piqueld/blob/main/apps/piqueld/piqueld.service),
-and the license. The binaries link musl and OpenSSL statically, so they run on
-any x86_64 Linux: the daemon builds OpenSSL from source for musl targets.
+`just dist` builds the static Linux archive and checksums in `target/dist`.
+For a clean install and update test, run the
+[release checks](validation.md#release-checks) on your branch.
+The archive includes the CLI, daemon with dashboard, manual pages,
+systemd unit and license.
 
-Each binary knows its version, and the commit it was built from and when
-that commit was made, which `piquelctl status` shows. The dashboard shows the
-version and the commit.
-`piqueld_core::version` reads them at compile time from `PIQUELD_BUILD_*`
-variables: `cargo xtask dist` and the Nix packages set the commit, and
-`cargo xtask dist` passes on `PIQUELD_BUILD_CHANNEL`, the channel, and sets a
-nightly's version. A build without them, such as
-`cargo install` or a development build, knows only its version.
+On Debian and Ubuntu the musl compiler from `musl-tools` can miss
+kernel headers needed by the native dependencies. Check the include
+paths in [the musl setup](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/actions/musl/action.yml)
+before changing the build.
 
-`just dist`, which runs `cargo xtask dist`, builds them into `target/dist`. It
-needs `musl-gcc`, from the `musl-tools` package on Debian and Ubuntu, for the
-C code of OpenSSL, SQLite and AWS-LC. AWS-LC, rustls's cryptography, also
-includes the kernel's headers, which that `musl-gcc` doesn't find until they
-are linked next to musl's:
-
-```console
-sudo ln -s /usr/include/linux /usr/include/asm-generic /usr/include/x86_64-linux-gnu/asm /usr/include/x86_64-linux-musl/
-```
-
-The `install` job of the
-[release checks](validation.md#release-checks) runs it after merges that
-change what the archive is built from, and nightly, then installs the archive
-with the script on the runner, which has
-systemd and Docker Engine, and installs it again as an update. The script
-reads the archive from `PIQUELD_RELEASE_URL` there, instead of the release.
-
-The release workflow,
-[`.github/workflows/release.yml`](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/workflows/release.yml),
-runs on each `v<version>` tag but a nightly's. It builds the archive with `cargo xtask dist`,
-with `PIQUELD_BUILD_CHANNEL=stable`, and creates the GitHub release with it,
-with the [reviewed notes](#release-notes) and the pull requests merged since
-the previous stable release. The release is published only once its files are uploaded,
-so the script always finds the latest release's archive. Nothing edits a
-published release afterwards, so the repository can make releases immutable.
-Once the release is published, the workflow also builds a nightly from the
-same commit and publishes it, so installations on the nightly channel get the
-release too, unless that channel already has that commit or a newer one.
+A stable tag starts [the release workflow](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/workflows/release.yml).
+It uploads assets before publishing the release, then publishes a nightly
+from the same commit. A published release is immutable. If a later
+step fails, repair publication without replacing the archive.
 
 ## Channels
 
-An installation follows one of two release channels, and piqueld tells it
-when its channel has a newer build:
+Stable follows maintainer releases. Nightly builds from `main` use the
+next minor version and a UTC commit timestamp. They are prereleases,
+so the installer still selects a stable release by default. Nightlies
+don't publish crates.
 
-- **Stable**: the versions a maintainer releases, as below.
-- **Nightly**: `main`, built every night, whenever a maintainer asks, and from
-  each release's commit. Its version is the next minor version's, with the
-  commit's UTC time, such as `0.3.0-nightly.20261125T143012` after 0.2.x, which
-  sorts after every 0.2 release and before 0.3.0. Nightlies aren't published
-  to crates.io.
+If a scheduled build was missed, a maintainer can run `just nightly`
+from the repository root to publish the latest `main` after checks pass.
+A rerun can finish moving the channel after a release was published.
+An older build can't move the channel backwards.
 
-The nightly run of the [release checks](validation.md#release-checks), at
-00:07 Paris time, publishes the nightly once its checks pass: its `install` job
-builds the archive with `cargo xtask dist`, with
-`PIQUELD_BUILD_CHANNEL=nightly`, and installs it, then its `nightly` job
-publishes that archive as a GitHub prerelease tagged `v<version>`, with [release notes](#release-notes)
-since the channel's previous nightly, through
-[`.github/actions/nightly`](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/actions/nightly/action.yml).
-It skips a commit no newer than the one the channel has, and deletes nightlies
-older than two weeks but the newest. GitHub can start a scheduled run hours
-late, or drop it, when its runners are busy. Each commit has its own version, so a
-day can have several nightlies. A run that failed after publishing its
-release keeps it, as published releases don't change, and a later run of the
-same commit only moves the channel's pointers. To publish main's latest commit
-now, such as after fixing a failed night:
+If Nix and the updater disagree, check both outputs of the
+[channel action](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/actions/channel/action.yml).
 
-```console
-just nightly
-```
+1. [NixOS flakes](../user/reference/nixos.md#follow-a-channel) follow
+   the moving `stable` or `nightly` tag. The workflow token can't move
+   it across some workflow changes, so the action deletes and recreates
+   the tag. A failed recreation can temporarily leave it missing.
+2. The updater reads `stable.json` or `nightly.json` on the `channels`
+   branch. The action uses the published archive's checksum and commits
+   the feed last. A rebuild needn't reproduce the published bytes.
 
-Each channel has two pointers to its newest build, which the workflow that
-publishes a build moves, through
-[`.github/actions/channel`](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/actions/channel/action.yml):
-
-- Its **tag**, `stable` or `nightly`, which [NixOS
-  flakes](../user/reference/nixos.md#follow-a-channel) follow. Tags, not
-  branches: GitHub refuses the workflow's token a branch update whose commits
-  change workflows. The token can't move a tag across such commits either,
-  so the action deletes the tag and creates it again: if creating it fails,
-  the channel has no tag until a run succeeds. They move, so fetch them with
-  `git fetch --tags --force`.
-- Its **feed**, `stable.json` or `nightly.json` on the orphan `channels`
-  branch, such as
-  `https://raw.githubusercontent.com/sourceorigin-dev/piqueld/channels/nightly.json`
-  (`piqueld_core::version::FEEDS_URL`). `cargo xtask dist` writes it for the
-  channel `PIQUELD_BUILD_CHANNEL` names: the build's version, commit, commit
-  time and channel, its release page, and its archive's URL, which piqueld
-  reads to check for updates. The action adds
-  the archive's SHA-256 from the published release's `SHA256SUMS`, so the
-  feed names the archive users download even when a rerun rebuilt it, then
-  commits the feed, last. A rerun of an older build than the feed names, such
-  as of an old release's workflow, moves neither pointer. Feeds live on a branch, not on a release, as a
-  release's files can't change once releases are immutable.
-
-Alongside the feed, the channel action publishes `stable-notes.json` or
-`nightly-notes.json`. Each lists the channel’s builds newest first, with
-each build’s `version` from its feed and `sections` from its GitHub release.
-Each section has an optional `heading` and a list of plain-text `changes`;
-the count of other fixes is a heading with no changes. A highlight's bold
-feature name becomes a label, wrapped lines join their item, and a code
-block's lines join it on lines of their own. Below a summary, `changelog`
-keeps GitHub’s list of pull requests from the collapsible full changelog.
-For releases without a summary, `sections` is that list.
-The first run reads earlier feeds from the branch history. It skips deleted
-releases. If another lookup fails, rerun the workflow to retry the import
-before the channel moves. The notes survive nightly release deletion.
-
-When a check finds a newer build, piqueld reads the notes through that build
-and keeps only those newer than the running daemon. It waits up to five
-seconds for notes. If they’re missing, stale or slow, the release link
-remains available.
-
-The nightlies are prereleases, so the latest release, which the install script
-installs, is always a stable one. A channel has neither pointer until its
-first build is published: the first nightly after this was set up, and the
-first release after 0.1.0.
+The matching `*-notes.json` contains the channel history, newest first.
+That history can outlive a nightly release. The documentation build
+compares the newest stable entry with the stable feed and checks the
+tags. For a missing book, [check the site build](publishing.md#check-the-published-editions)
+after the channel moves.
 
 ## Release notes
 
