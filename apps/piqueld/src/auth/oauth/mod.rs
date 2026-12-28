@@ -194,9 +194,9 @@ impl AuthorizationRequest {
 
     /// The HTTPS issuer to return in authorization responses for this MCP resource.
     pub(crate) fn response_issuer(resource: &str) -> Option<&str> {
-        resource
-            .strip_suffix(MCP_PATH)
-            .filter(|origin| origin.starts_with("https://"))
+        let origin = resource.strip_suffix(MCP_PATH)?;
+        let (scheme, _) = origin.split_once("://")?;
+        scheme.eq_ignore_ascii_case("https").then_some(origin)
     }
 
     /// The callback URL with `pairs` and the request's `state`, if supplied.
