@@ -1,3 +1,5 @@
+<div id="let-claudeai-connect-to-piqueld"></div>
+
 # Connect MCP clients to piqueld
 
 Use a public MCP hostname for clients that connect from outside your
