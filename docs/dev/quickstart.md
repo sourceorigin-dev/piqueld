@@ -34,9 +34,10 @@ The command prints a one-time link: open it in the browser.
 
 ## Deploy an application
 
-If `just ctl app show basic-website` finds an existing application, use
-a copy of the example with a new name. Substitute the copy's path and
-the new name throughout, including cleanup.
+Run `just ctl app show basic-website`. If that application exists, copy
+`examples/basic-website.toml` and change `name` under `[metadata]` in the
+copy to an unused name. Use the copy's path and the new application name
+throughout, including cleanup.
 
 1. Preview what the manifest would change:
 
@@ -50,11 +51,12 @@ the new name throughout, including cleanup.
 2. Save the manifest and deploy it:
 
    ```console
-   just ctl app apply --file examples/basic-website.toml --deploy --yes
+   just ctl app apply --file examples/basic-website.toml --expected-generation 0 --deploy --yes
    ```
 
-   The command waits until the deployment finishes. Without `--deploy`, it
-   only saves the manifest.
+   `--expected-generation 0` requires a new application. If the name
+   is taken, choose another and repeat the plan. The command waits
+   for deployment to finish. Without `--deploy`, it only saves the manifest.
 
 3. Show the application and its `production` environment:
 

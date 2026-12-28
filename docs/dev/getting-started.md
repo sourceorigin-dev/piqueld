@@ -32,8 +32,12 @@ the [worktree quickstart](quickstart.md).
 
 ## Check a change
 
-Run this from the checkout root. It includes uncommitted changes since the
-merge base with `origin/main`.
+From the checkout root, run `just setup-typescript` once before checking
+daemon or CLI changes. Their `just openapi-check` step needs the workspace
+packages even for a Rust edit.
+
+Check the whole change, including uncommitted files, since the merge
+base with `origin/main`.
 
 ```console
 just check-changed
@@ -59,9 +63,9 @@ run separately with `just docker-test` in an isolated engine.
 ## Find test reports
 
 `just test` and `just docker-test` write JUnit XML under
-`target/nextest/<profile>/`. The local profile is `default`. CI keeps the
-`ci` and `docker-ci` reports as artifacts, including on failure. Doc and
-browser tests have separate runners.
+`target/nextest/<profile>/`. The local profile is `default`. CI uploads the
+`ci` and `docker-ci` reports only when the corresponding job fails.
+Doc and browser tests have separate runners.
 
 Build the Nix package with `nix build`. For publishing, follow the
 [release procedure](releasing.md).

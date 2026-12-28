@@ -28,10 +28,12 @@ write belongs in `piqueld-store`.
 
 For a field edit that crosses several crates, start at
 `field_endpoints!` in `crates/piqueld-core/src/edit.rs`. For a wire
-change, [regenerate the contract](../getting-started.md#regenerate-a-contract)
-before editing callers. The [client generator](https://github.com/sourceorigin-dev/piqueld/blob/main/tools/client-codegen/README.md)
+change, update any handwritten callers needed to compile the generator.
+It builds the daemon with its client. Then
+[regenerate the contract](../getting-started.md#regenerate-a-contract)
+and update the remaining callers. The [client generator](https://github.com/sourceorigin-dev/piqueld/blob/main/tools/client-codegen/README.md)
 covers the mapping to Rust.
 
-Run `just standard` from the checkout root to check dependency boundaries,
-including build and test dependencies. See `crate-boundaries` in
-`standard.toml` for the enforced graph.
+Run `just standard` from the checkout root to check dependency boundaries.
+Each `crate-boundaries` rule in `standard.toml` specifies whether it also
+covers test dependencies. For example, the client can use axum in tests.
