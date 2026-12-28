@@ -862,7 +862,7 @@ set-webhook` applies. See [push webhooks](../networking/webhooks.md).
 nothing else, on a dedicated public hostname, so MCP clients on the internet,
 such as claude.ai, can reach it. The daemon then always serves the MCP socket;
 the gateway forwards to it while ingress is enabled. It is read once at
-startup. See [letting claude.ai connect](../networking/mcp.md).
+startup. See [connecting MCP clients](../networking/mcp.md).
 
 `ingress.traffic`, on by default, makes the gateway count each route's
 requests, for each environment's traffic. It is a

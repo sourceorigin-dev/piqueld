@@ -1,11 +1,12 @@
-# Let claude.ai connect to piqueld
+# Connect MCP clients to piqueld
 
 Use a public MCP hostname for clients that connect from outside your
 tailnet. For example, claude.ai connects from Anthropic's servers even
 when your browser can reach the dashboard privately. The public hostname
-serves MCP and OAuth. Your dashboard stays private.
+serves only MCP and OAuth sign-in. Your dashboard and API can stay private.
 
 If you already have the public endpoint, go straight to
+[ChatGPT](../accounts/chatgpt.md),
 [claude.ai](#connect-from-claudeai), [Claude Code](#connect-from-claude-code)
 or [T3 Code](#connect-from-t3-code). To stop one client without interrupting
 the others, [pause or revoke its agent](#disconnect-an-app).
