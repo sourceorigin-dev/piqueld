@@ -568,9 +568,10 @@ piquelctl env history hello production
 
 ## Check and undo the exercise
 
-On production's **Deployments** tab or in its history, check the newest
-deployment's origin. It should name staging's deployment. Both environments
-may already have had the same release ID before you promoted it.
+Open the newest deployment on production's **Deployments** tab, or read
+its entry in `piquelctl env history hello production`. Check the origin
+for staging's deployment ID. Both environments may already have had the
+same release ID before you promoted it.
 
 To let production deploy its own changes again, choose **Builds its own
 source** and **Save source** on its **Source** card, or run

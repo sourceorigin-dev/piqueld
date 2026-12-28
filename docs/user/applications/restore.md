@@ -27,9 +27,13 @@ on its own when a rollout fails.
 > they are. Check that the old application can read today's data and that
 > its credentials still work.
 
-A pending push can replace the version you restore. If the environment
-[follows a branch](deploy-on-push.md#deploy-every-push), select **Stop
-deploying on push** under **Settings** → **Source** first. If the manifest
+Restoring keeps the last synced commit. If the branch still points to
+that commit, piqueld won't redeploy it just because you restored. A pending
+or new push can replace the restored version.
+
+If the environment [follows a branch](deploy-on-push.md#deploy-every-push),
+select **Stop deploying on push** under **Settings** → **Source** first.
+If the manifest
 controls the source, pause automatic deployments for the application under
 **Settings** → **Edit repository**. Set **Deploy on push** to **Off** and
 select **Save changes**. This affects every environment and preview.
