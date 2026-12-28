@@ -7,7 +7,8 @@ three in the dashboard.
 ## Deploy your first application
 
 1. [Install piqueld](user/getting-started/install.md) on a server with its
-   own Docker Engine. If someone invited you, open their link instead.
+   own Docker Engine. If someone invited you, open their link and register
+   a passkey instead. Ask for [permission to create and deploy an application](user/accounts/permissions.md#who-may-create-applications).
 2. [Create the first administrator](user/getting-started/first-account.md)
    with a passkey. Already signed in? Go straight to the next step.
 3. [Run nginx](user/getting-started/first-app.md) and watch its health

@@ -5,10 +5,10 @@
 # Getting started
 
 - [How piqueld works](user/introduction.md)
-- [Dashboard](user/dashboard.md)
 - [Install piqueld](user/getting-started/install.md)
 - [Create your account](user/getting-started/first-account.md)
 - [Deploy your first application](user/getting-started/first-app.md)
+- [Dashboard](user/dashboard.md)
 
 # Applications
 
