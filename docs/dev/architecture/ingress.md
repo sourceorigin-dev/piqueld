@@ -1,871 +1,166 @@
 # Ingress
 
-This page describes how piqueld's managed ingress works, for people changing
-`apps/piqueld/src/ingress`, `crates/piqueld-config/src/dns` or the route handling around
-them. The user guide's [networking pages](../../user/networking/routes.md)
-describe what users see and do.
+Trace a [route](../../user/networking/routes.md) from the environment that
+owns its hostname to the listener that answered. A working gateway can
+serve the wrong set of names. A working route can lead to a failing service.
 
-Ingress is designed for a single-node installation used by one trusted person
-or team. Applications own routes by hostname, exact or wildcard; the
-installation owns the listeners, the certificate storage, and the containers
-below.
+## Follow a hostname
 
-## Components
-
-`Ingress` (`ingress/mod.rs`) serializes every gateway change behind one writer
-lock. The gateway loop wakes on changes to the ingress settings. It takes
-both listener switches under this lock so network validation and the
-private listener use the same configuration. The traffic socket stays
-bound across switches. The manager runs six loops until shutdown.
-
-| Loop | Period | Does |
-| --- | --- | --- |
-| `run_tailnet_services` | 10 s | Checks OAuth credentials, joins the apps node and reconciles Services. |
-| `run_gateway` | 10 s | Converges the gateway, the apps node and `cloudflared` with the routing table, updates health, relays container logs. |
-| `run_probes` | 15 s | Probes each route the gateway acknowledged, up to four at once. |
-| `run_certificates` | 1 min | Issues and renews [DNS-01 certificates](#dns-01-certificates). |
-| `run_records` | 10 s | Reconciles [managed DNS records](#managed-dns-records), when a provider sets `manage_records`. |
-| `run_availability` | 15 s | Repeats the latest gateway pass's availability to the `ingress_unavailable` condition, however long passes take. |
-
-Deployments call `Ingress::apply` under the same lock; see
-[ingress coordination](docker-reconciliation.md#ingress-coordination) for how
-route changes fit into a rollout.
-
-piqueld runs up to three containers, each pinned to a version and digest in
-`ingress/mod.rs` (`CADDY_IMAGE`, `TAILSCALE_IMAGE`, `CLOUDFLARED_IMAGE`) and
-replaced when a piqueld release changes the pin:
-
-- the Caddy **gateway**, `piqueld-ingress-<16 hex digits of the instance ID's SHA-256>`;
-- the **apps tailnet node**, `<gateway>-tailscale`, while `[ingress.private]`
-  is enabled;
-- **`cloudflared`**, `<gateway>-cloudflared`, while tunnel mode is
-  selected.
-
-All three run as the daemon's UID and GID. They drop every capability and
-set `no-new-privileges`. Their root filesystem is read-only. Their `local` logs
-are capped at 10 MB × 3. Their `unless-stopped` restart policy keeps them
-running across daemon restarts. Caddy alone adds `NET_BIND_SERVICE` and sets
-`net.ipv4.ip_unprivileged_port_start=0`, to bind ports 80 and 443. Caddy and
-the apps node get a 16 MiB `noexec,nosuid` tmpfs on `/tmp`. No container gets
-the Docker socket or the daemon's API socket or database.
-
-Each container's spec hash is stored in the `io.piqueld.ingress-configuration`
-label; a container whose hash differs is replaced. A matching hash is not
-trusted alone: the image, user, command, binds, capabilities, sysctls, tmpfs,
-network, ports and environment are checked again, and privileged containers
-are refused.
-
-## Listeners
-
-Caddy runs one server per listener, each with its own routes
-(`ingress/configuration.rs`). Routes only target application services; the
-daemon's website and API reach the gateway only through the
-[webhook, MCP and dashboard sockets](#webhook-mcp-and-dashboard-sockets). Only the
-gateway publishes ports, and only the public listener's; in tunnel mode,
-nothing does.
-
-| Servers | Listen on | Serve |
-| --- | --- | --- |
-| `public` (HTTPS), `public_http` | `:443` and `:80`, published on every host address | public routes, the webhook hostname |
-| `tunnel` (plain HTTP), instead of both | `:8080`, not published | the same, from `cloudflared` |
-| `private` (HTTPS), `private_http` | `:8443` and `:8081`, not published | private routes, the dashboard hostname |
-
-- A hostname appears only on its own listener, and each HTTPS server's TLS
-  connection policy matches only its own hostnames as SNI, with
-  `strict_sni_host`. A forged SNI for a private route on the public listener
-  gets no certificate. A forged Host for one gets a 404 on port 80; over HTTPS
-  with another hostname's SNI, Caddy's strict SNI check refuses it.
-- The private server's policy also sets `protocol_min` to `tls1.3` and
-  `curves` to `x25519mlkem768` alone, so it completes a handshake only with
-  the hybrid post-quantum key exchange. Every client of a private hostname
-  must offer it, the daemon's private route probe included. The public
-  server's policy keeps Caddy's defaults, which prefer the hybrid and still
-  accept TLS 1.2, X25519 and P-256.
-- Each route serves the probe endpoint, `/.well-known/piqueld-ingress`, which
-  returns the instance ID, then its handler. Every server ends with a 404.
-- Known hosts redirect HTTP to HTTPS with a 308. Unknown HTTP hosts get a 404,
-  and unknown TLS names no certificate.
-- Services are proxied over HTTP/1.1, with a five-minute
-  `stream_close_delay`, so WebSockets survive a reload for up to five
-  minutes. Redirect routes are a `static_response`.
-- Exact public hostnames use Caddy's automatic HTTPS, without on-demand
-  issuance. Caddy skips wildcards, which use the DNS-01 certificates piqueld
-  loads with `tls.certificates.load_pem`, and still manages an exact public
-  hostname that a loaded wildcard certificate covers
-  (`ignore_loaded_certificates`), so it never depends on it. Automatic HTTPS
-  is off on the private servers.
-- Every certificate piqueld or Caddy orders has an ECDSA P-384 key: Caddy's
-  through the `key_type` of its one automation policy, and a DNS-01
-  certificate's through the key piqueld generates for the order
-  (`SigningRequest`). Each issuance and renewal generates a new key, so a
-  certificate with another key is replaced at its next renewal.
-- A wildcard host matches every name one label below its parent, except the
-  exact hostnames of any listener and the installation's own: exact routes,
-  and every hostname in `installation_hostnames` (the website, dashboard and
-  webhook hostnames). A private route's name therefore stays out of a public
-  wildcard even while private traffic is off.
-
-The gateway runs while public or private traffic, the `ingress.public` and
-`ingress.private` settings, is on (`IngressSettings::serves`). How public
-traffic arrives (`Ingress::public_traffic`) is off, direct or tunnel: direct
-publishes ports 80 and 443, and a selected tunnel keeps them closed even
-without its credentials. The public servers, the webhook and MCP hostnames
-exist only while it isn't off; with private traffic alone the gateway
-publishes no port and serves only the private servers.
-
-The private servers exist only while private traffic is on, and private
-routes never fall back to the public listener. Application networks are
-attached to the gateway, so applications can connect to the private listener
-too. It therefore completes TLS, and answers HTTP, only for tailnet client
-addresses (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`). Only peers on the edge
-network may set the client address with a PROXY protocol header
-(`proxy_protocol` with `fallback_policy: ignore`); anyone else's header is
-ignored and their own address is used.
-
-An ingress network overlapping the tailnet ranges would let its containers pass
-for tailnet clients. While the private listener is configured, the gateway
-therefore checks each ingress network's subnets before attaching it. An
-overlapping network withdraws all of that environment's routes, so the network
-is detached even if it was attached before. Its deployment fails with `ingress
-network subnet <subnet> overlaps the tailnet ranges the private listener
-trusts; …`, and other environments are unaffected. A network with no subnet
-fails the check too, and is handled like an unavailable one
-(`Ingress::prepare_routes`): its environment keeps those of its accepted routes
-whose listeners are still desired, or loses them all while the gateway switches
-between direct and tunnel mode, and the backstop below detaches the network.
-As a backstop, any attached network that isn't
-verified this pass and whose subnets overlap the tailnet ranges or are unknown
-is detached before Caddy loads a configuration or starts, even if its
-environment's routes are retained.
-
-## Networks
-
-- The **edge network** is a non-internal bridge named like the gateway, with
-  Docker gateway priority 1. It gives the gateway outbound DNS and ACME, and
-  is the only network of the apps node and `cloudflared`. The host reaches it
-  too, through the bridge's gateway address, which the private probe uses.
-- Each environment with a proxied route has a dedicated attachable **ingress
-  overlay**, shared by Caddy and the environment's routed services, separate
-  from other environments' and from private backend networks. Environments
-  with only redirect routes have none. Caddy joins overlays live with gateway
-  priority 0, so attaching one doesn't replace the container. Docker Engine 28
-  and API 1.48 are required for that priority; `ensure_gateway` checks the
-  version, so only an enabled gateway needs it.
-
-The gateway is trusted across every exposed environment.
-
-## Client addresses
-
-Backends receive connections from the gateway, not from clients. Caddy
-replaces any client-supplied `X-Forwarded-For` with the address it accepted
-the connection from, and sets `X-Forwarded-Proto` and `X-Forwarded-Host`.
-
-Every service a proxied route targets receives `PIQUELD_INGRESS_PROXIES`, while
-ingress is enabled: the comma-separated CIDRs of its environment's ingress
-network, such as `10.0.3.0/24`. Manifests can't set the variable, and it is
-hidden from the observed environment. It follows the network: piqueld updates
-services if the network is recreated, and treats a modified value as drift.
-
-Only the gateway, Swarm's load balancer for that network, and the
-environment's routed services are attached to the ingress network. A forwarded
-header from that range was therefore set by Caddy or by the application
-itself: trusting the range also trusts every routed service and replica, and a
-compromised one could forge client addresses. Private networks use different
-ranges, so services outside the ingress network can't. Requests reaching Caddy
-through Docker's userland proxy, such as IPv6 to an IPv4-only bridge, appear to
-come from the bridge's gateway.
-
-On the private listener, the client address is the tailnet address from the
-apps node's PROXY header. On the tunnel listener, it is `Cf-Connecting-IP`,
-trusted only from the edge network; tunnel routes set `X-Forwarded-For` to it,
-`X-Forwarded-Proto` to `https`, and `X-Forwarded-Host` to the requested host.
-Caddy would otherwise keep the `X-Forwarded-Host` that `cloudflared` passes
-through from the client, since the edge network is trusted.
-
-## Configuration changes and replacement
-
-Gateway updates apply as one installation-wide configuration, loaded through
-Caddy's private admin socket, `unix//control/admin.sock`, and persisted as its
-autosave configuration, so the container restarts on its own configuration.
-Ordinary configuration changes preserve listener availability. HTTP clients
-must handle idle connections closing during a reload; active HTTP/2 streams and
-WebSockets are covered by tests. This is not blue-green application deployment.
-
-A spec change replaces the container:
-
-1. Pull the pinned image if it is missing, in its own `ingress_pull_image`
-   action, within 3 minutes.
-2. Validate the Caddy configuration with that image (`caddy validate`, in a
-   throwaway container).
-3. Create `<gateway>-next` and attach its networks while the old gateway still
-   serves.
-4. Save `rollback.json`, stop the old gateway and rename it
-   `<gateway>-previous`, then start the new one.
-
-A failed start restores the old gateway; an interrupted replacement is
-recovered on the next pass. Replacement still needs a brief stop and start on
-the shared ports, and Docker outages can delay recovery.
-
-A missing or conflicting application network retains that application's
-accepted destinations and keeps its new destinations from being applied.
-Explicit withdrawals still proceed, and healthy applications update
-independently. The gateway never attaches an unverified network. Health
-reports the degraded state, and logs name the application and network to
-repair. If a gateway upgrade is also pending, replacement waits until those
-networks are repaired or their routes withdrawn; the running gateway keeps its
-attachments and keeps applying other route changes meanwhile.
-
-Switching between direct and tunnel mode changes the spec, but is not deferred
-like an upgrade, since the old gateway can't serve the other mode's listeners.
-The new gateway can't attach an unverified network either, so during a switch
-from a running or stopped gateway `prepare_routes` withdraws the routes of
-every application whose network failed, as for a tailnet overlap, and the switch goes ahead. That application
-shows in the degraded health and its `Ingress::apply` fails; the others keep
-deploying. `replace_gateway` still refuses a switch over a retained route
-lacking a verified network, which only a caller skipping `prepare_routes`
-could pass.
-
-Gateway requests don't hold the controller's global Docker mutation lock, so
-deployments without routes proceed while routing waits.
-
-## The apps tailnet node
-
-Private traffic arrives through a second tailnet node, separate from the
-daemon's own `[tailscale]` node (`tailnet/`): that one terminates TLS itself
-and must not depend on Docker, while this one passes TLS through to Caddy
-intact. A separate node also gets its own ACLs and tags.
-
-The node (`ingress/node.rs`) runs `containerboot` on the edge network only,
-with userspace networking (`TS_USERSPACE=true`), `TS_ACCEPT_DNS=false`,
-`TS_AUTH_ONCE=true` and `TS_BOOT_TIMEOUT=24h`. Its serve configuration, owned
-by piqueld, forwards tailnet TCP 443 to `<gateway>:8443` and TCP 80 to
-`<gateway>:8081`, with a PROXY v2 header:
-
-```text
-{"TCP":{"443":{"TCPForward":"<gateway>:8443","ProxyProtocol":2},"80":{"TCPForward":"<gateway>:8081","ProxyProtocol":2}}}
-```
-
-A private route on `<service>.<tailnet>.ts.net` names a Tailscale Service
-(`RouteHostname::tailnet_service`). Each one in the node's tailnet adds the
-same forwards under `"Services":{"svc:<service>":{"TCP":{…}}}`, and the node
-advertises exactly those services (`AdvertiseServices` in its prefs, set
-through the LocalAPI). Each gateway pass rewrites `serve.json`, which
-`containerboot` reloads, and the prefs when either differs, in an
-`ingress_configure_routes` action on the node. TLS still ends in Caddy: the
-certificate loop fetches each service's key pair from the node's LocalAPI
-(`cert/<hostname>?type=pair`) instead of ordering it through DNS-01, stores it
-like a DNS-01 certificate, and asks for a renewal with `min_validity` once a
-third of its lifetime is left. Such routes have no DNS records, and their
-check probes the private listener without resolving the hostname. When a
-Tailscale OAuth client is configured (either stored encrypted in
-`tailnet_services_api` through `/api/v1/system/tailnet-services` or pinned in
-`[ingress.private.services]`), a separate loop (`ingress/tailnet_services.rs`)
-creates each applied route's Service through
-`/api/v2/tailnet/-/vip-services/<service>` with `tcp:443`, `tcp:80`, the
-configured tag, and a `piqueld.dev/installation` annotation. Only for its
-own Services, piqueld approves the apps node as host via
-`/api/v2/tailnet/-/services/<service>/device/<id>/approved`. It tracks a Service in
-`tailnet_services` before creating it, and deletes only Services carrying that
-annotation once no route names them; each change is journaled with
-`ingress_tailnet_service_*` phases. When the apps node is in `NeedsLogin`
-without a static `auth_key_file` and a tag is configured, the same loop mints a
-short-lived single-use tagged auth key (`POST /api/v2/tailnet/-/keys`) and
-passes it to `POST /localapi/v0/start`, then calls
-`POST /localapi/v0/login-interactive` to begin registration. The next
-LocalAPI status check reports when the node is running.
-
-Its files live in `<data_dir>/ingress/tailscale`:
-
-```text
-state/                  node identity and preferences
-run/tailscaled.sock     LocalAPI, read for status
-config/serve.json       serve configuration
-config/auth-key         first-login auth key (0600), when configured
-```
-
-The daemon reads `ingress.private.auth_key_file` at startup and writes it to
-`config/auth-key`, which is removed when no key is configured. A fingerprint
-of the key, in the `io.piqueld.ingress-auth-key` label, replaces the container
-when the key changes. Later starts reuse the node state. The Services integration
-exposes the pending apps-node login link only to settings managers. It
-stays out of route diagnostics and readiness.
-
-The node starts after the gateway has converged.
-Its status comes from the LocalAPI's `/localapi/v0/status`: the backend state,
-MagicDNS name and tailnet addresses. Changes are `ingress_start_tailnet`
-journal actions, and the node is removed when ingress or `[ingress.private]`
-is disabled. While its removal is unconfirmed, private routes report `failed`
-rather than `disabled`. Its logs are relayed at debug level.
-
-## Cloudflare Tunnel
-
-The tunnel (`ingress/tunnel.rs`, `crates/piqueld-config/src/tunnel/mod.rs`) is
-locally managed: piqueld generates `cloudflared`'s configuration with a single
-catch-all rule to `http://<gateway>:8080`, so adding or removing routes never
-touches Cloudflare, and hostnames the gateway doesn't know get Caddy's 404.
-
-The Cloudflare client in `piqueld-config` lists the owners of the token's
-zones. For a new tunnel it generates 32 random bytes, sends the base64
-secret with `config_src = "local"`, and uses the returned ID to assemble
-the connector JSON. Only the tunnel secret goes to the connector. The
-Cloudflare API token stays with the DNS provider.
-
-The setup and system tunnel endpoints share the same service, and resolve
-the provider's name to a file entry first, then a stored account. Changes
-serialize with gateway and DNS changes. Creation saves the encrypted
-connector before enabling the gateway. A failed save attempts to delete
-the new remote tunnel. Changing mode takes the gateway writer lock, clears
-convergence and wakes the gateway loop. Record reconciliation waits for
-convergence. Recovery leaves a selected tunnel without credentials in
-tunnel mode, so a missing secret cannot publish host ports.
-
-At startup a configured credentials file takes precedence over stored
-credentials. The file pins the connector until the operator removes that
-override. `enabled = false` (`TunnelConfig::Off`) keeps a selected tunnel
-selected without its connector, as lost credentials do, so the ports stay
-closed. The credentials file is read at startup only when `enabled = true`. It must be
-JSON with `AccountTag` and `TunnelSecret` present and `TunnelID` a UUID.
-piqueld writes it, mode 0600, to `<data_dir>/ingress/tunnel/credentials.json`
-beside the generated `config.json`, both mounted read-only at
-`/etc/cloudflared`. While the gateway runs but `cloudflared` isn't meant
-to, the credentials copy is deleted at the start of the gateway pass, even
-when Docker fails. When public traffic is off, or the selected tunnel is off
-or lost its credentials, the connector container goes then too, so a failing
-gateway can't keep it running. When public traffic arrives on the host's
-ports, the container goes once that pass has converged.
-With public and private traffic both off, the pass stops the gateway and
-`cloudflared` first, then deletes the copy whether or not that stop
-succeeded.
-
-`cloudflared` runs on the edge network only, with the shared hardening above.
-It runs with `--post-quantum`, so it offers Cloudflare only the hybrid
-post-quantum key agreement X25519MLKEM768, over QUIC and over HTTP/2, its
-fallback, alike: a handshake that can't use it fails.
-A credentials fingerprint is part of its spec hash, so new credentials replace
-it. Changes are `ingress_start_tunnel` journal actions, and its logs are
-relayed at info level. Its metrics listen on the container's loopback,
-`127.0.0.1:2000`. A Docker healthcheck runs
-`cloudflared tunnel --metrics 127.0.0.1:2000 ready` every 10 seconds (every 2
-seconds during a 30-second start period, with a 5-second timeout and 1 retry),
-and piqueld reads the outcome through the Docker API, so it needs no route to
-the container.
-
-The `tunnel` server listens for plain HTTP on `:8080`, unpublished, and serves
-public routes, the webhook hostname and the probe endpoint, nothing else. The
-`public` servers don't run. It has no certificate and no HTTP → HTTPS
-redirect, since Cloudflare terminates TLS. It refuses every peer outside the
-edge network. Only containers piqueld manages join that network: the gateway
-itself, `cloudflared`, and the apps node, which forwards only to the private
-listener. The host can
-reach it too, as it can the private listener. `PIQUELD_INGRESS_PROXIES` is
-unchanged in tunnel mode: backends still receive requests from the gateway.
-
-While the tunnel is disconnected, ingress is unhealthy, since public routes are
-unreachable. The public probe is unchanged: it reaches the probe endpoint
-through Cloudflare, and the instance ID proves that the tunnel reaches this
-gateway.
-
-## Webhook, MCP and dashboard sockets
-
-The gateway's control mount, `<data_dir>/ingress/control`, holds Caddy's admin
-socket and the daemon's sockets, bound with a umask that leaves them to the
-daemon's user, which the gateway runs as: the three below, and
-[`traffic.sock`](#traffic-counting).
-
-- `webhooks.sock` serves only `POST /hooks/github`, the GitHub App's
-  deliveries (`api/http/webhooks.rs`), with its own router and none of the
-  API's middleware. The public or tunnel listener forwards
-  `https://<webhook_hostname>/hooks/github` to it, with Caddy's
-  `request_body` limit of 1 MiB. The daemon binds it whenever
-  `ingress.webhook_hostname` is set, from the file or stored in Settings and
-  applied at startup by `AddressSources::resolve`, even with ingress disabled, without
-  waiting for Swarm.
-- `mcp.sock` serves `ApiState::mcp_router` (`api/http/oauth/mod.rs`), whose
-  only routes are `MCP_HOST_ROUTES`: the MCP endpoint, its OAuth discovery
-  and the authorization server (see [agents](agents.md#discovery)), each by
-  its one method. Any other path gets 404, and another method 405. Each
-  route hands its request to the API router without the dashboard, trusting
-  only `ingress.mcp_hostname` as `Host`, which tool calls also go through.
-  The socket serves at most 32 requests at once, each within a minute, body
-  included, like `webhooks.sock`'s 16 within 10 seconds (`Slots`): more get
-  503, and a slower one 408. The public or tunnel listener forwards the
-  routes' paths, `MCP_HOST_PATHS`, of `https://<mcp_hostname>` to it, with
-  Caddy's `request_body` limit at the API's own, setting `X-Forwarded-For`
-  to `{http.vars.client_ip}`, which the socket's router trusts like the
-  dashboard's. The daemon binds it whenever `ingress.mcp_hostname` is set,
-  even with ingress disabled.
-- `dashboard.sock` serves the same website as the daemon's TCP listeners. The
-  private listener forwards every path of `ingress.private.dashboard_hostname`
-  to it, setting `X-Forwarded-For` to the tailnet client. When `dashboard.sock`
-  refuses connections during a daemon restart, the private server's error route
-  serves a lightweight auto-refreshing `503` HTML page to requests that accept
-  HTML, so page loads recover, while API calls and other requests that don't
-  accept HTML keep the upstream error. The daemon's gateway
-  router trusts that header on this socket only, for login throttling and the
-  audit trail; a request without exactly one valid IP gets 403
-  `untrusted_client`. The daemon identifies each client by asking the apps
-  node's `LocalAPI` (`/localapi/v0/whois`) through its socket,
-  `<data_dir>/ingress/tailscale/run/tailscaled.sock`, so it needs no
-  `tailscale` CLI. The hostname is served only while the private listener is.
-
-The webhook endpoint verifies `X-Hub-Signature-256` (`sha256=<64 hex digits>`,
-HMAC-SHA256 of the body) against the application's secret with OpenSSL's
-constant-time comparison (`api/service/webhooks/mod.rs`). Secrets are 32 random
-bytes, hex-encoded, encrypted with the secret master key, and deleted by
-lost-key recovery. Responses:
-
-| Status | When |
-| --- | --- |
-| 204 | Verified. A `push` hints sync to list the repository soon, at most once per 30 seconds per repository URL; a hint inside the window is kept. Other events, or a missing `X-GitHub-Event`, change nothing. |
-| 401 | Missing, malformed or wrong signature, unknown application, an ID that isn't one, or no secret. |
-| 405 | Another method than `POST`. |
-| 408 | The request, body included, took more than 10 seconds. |
-| 413 | The body is over 1 MiB, in the daemon; Caddy's `request_body` limit has the same size, untested. |
-| 503 | The secret can't be decrypted, or 16 deliveries are already running. |
-
-The endpoint never reads the payload: sync resolves branch heads with
-`git ls-remote` itself, and it doesn't check that the application syncs with
-`webhook`. Signature failures log a warning and 503s an error; nothing is
-audited.
-
-## Traffic counting
-
-While the `ingress.traffic` setting is on and the gateway runs, the daemon
-counts the requests each route proxies (`ingress/traffic.rs`), for the API's
-`GET /api/v1/environments/{id}/traffic`, `piquelctl env traffic` and the
-environment's **Traffic** tab.
-
-- The `public`, `tunnel` and `private` servers set
-  `logs.default_logger_name = "traffic"`, and the `traffic` log writes their
-  access log, and nothing else, as JSON to `traffic.sock` through Caddy's
-  `net` writer, with integer times and durations in ns. The `default` log
-  excludes it. With `soft_start`, Caddy loads its configuration when the
-  socket is down, writes lines to its output meanwhile, and dials again at
-  most every 10 seconds; the diagnostics relay skips those lines, but Docker
-  keeps them in the gateway's capped `local` log. Caddy writes synchronously,
-  so a daemon alive but not reading the socket would hold up the requests
-  being logged once the socket buffer fills. HTTP servers only redirect, so
-  they log nothing.
-- Each route proxying to a service starts with three `log_append` handlers,
-  `piqueld_environment`, `piqueld_service` and `piqueld_hostname`, the route's
-  hostname as configured, so a wildcard's requests count under one route.
-  Lines without them, from the probe endpoint, redirects, the webhook and
-  dashboard hostnames and the final 404, aren't counted. Caddy redacts
-  cookies and credentials in logged headers.
-- The daemon binds the socket at startup, before Swarm, reads every
-  connection Caddy opens line by line, up to 1 MiB a line, and adds each
-  line to an in-memory tally of hourly `traffic_hours` rows and daily
-  `traffic_ranks` rows (pages, referring hostnames), flushed every minute and
-  on shutdown by `Store::record_traffic`. A failed flush drops its counts
-  with a warning. Rows of environments deleted meanwhile are skipped, and
-  each route, day and kind keeps at most 100 distinct values.
-- Visitors are hashes of the route, the client address (`client_ip`, which
-  the tunnel and the apps node's PROXY header set) and the user agent, with
-  a `RandomState` replaced at each UTC day, kept in memory only, up to
-  200,000 a day; a visitor counts in the hour of their first page view of
-  the day, so hours add up to days. A page view is a successful `GET` whose
-  `Sec-Fetch-Dest` is `document`, or, without that header, answered with
-  HTML, from a user agent that doesn't look like a bot.
-- `retention.traffic_days` prunes both tables during reconciliation; deleting
-  an environment cascades.
+1. Find the environment's reservation in `crates/piqueld-store/src/ingress`.
+   Check the rendered visibility. An environment or preview can restrict
+   what its manifest exposes.
+2. Compare the desired routing table with the one Caddy accepted. Start
+   at `Ingress::apply` in `apps/piqueld/src/ingress`. The paths below
+   are relative to that directory.
+3. Check the [probe](#route-status-and-probes) for that name, then test
+   the service separately. For client-side checks, see the
+   [networking guide](../../user/networking/routes.md).
 
 ## Hostname reservations
 
-Hostnames are reserved per environment in `hostname_reservations`
-(`crates/piqueld-store/src/ingress/mod.rs`): the routes of its manifest rendered
-for that environment, plus those its resolved spec, latest operation's target
-and deployment manifest, and desired and applied gateway routes still hold. They
-are recomputed in the transaction that changes their source, so they survive
-pending deployments and incomplete withdrawals. Visibility doesn't affect them.
-A unique violation means another environment owns the name; one of the same
-application reports `hostname {hostname} is reserved by environment <name> of
-this application`.
+Two environments can't share a name by choosing different listeners.
+The transaction that changes a source of hostnames also updates its
+reservations. A name can still belong to an earlier deployment or an
+applied route after it disappears from the saved manifest. Releasing it
+at save time would let a second application claim traffic the first one
+still serves.
 
-The installation reserves the effective `auth.public_url` hostname, the
-dashboard hostname, the webhook hostname and the MCP hostname, with their
-subdomains, in `installation_hostnames`, at every start
-(`api/service/startup.rs`). Only names an environment doesn't hold already
-are checked against them, and against other applications' wildcards
-(`under_foreign_wildcard`). An environment that held a name before the
-installation claimed it keeps saving and deploying, but `routing_table`
-withholds the route, and startup logs `route hostname is reserved for the
-piqueld website, its webhooks or its MCP endpoint; the gateway will not
-publish it`. A `public_url` host that isn't a public DNS name, such as
-`localhost`, isn't reserved. The webhook, MCP and dashboard hostnames must
-all differ. The MCP hostname, and a stored webhook hostname, must also differ
-from `auth.public_url`'s host (`check_mcp_hostname`,
-`check_webhook_hostname`).
+An installation hostname can also displace an existing route. The
+environment keeps its reservation, but the routing table withholds
+the route. Check the daemon's startup log before changing the manifest.
 
-Startup takes the installation's hostnames over routes, but an address change
-is never accepted over one. `Store::set_addresses`, which the Settings MCP and webhook
-hostnames and first-run setup write through (`ApplicationService::change_hostname`), checks each hostname it adds against every
-reservation in the same transaction
-(`Store::claim_installation_hostnames_on`): a route that
-overlaps it (`RouteHostname::overlaps`), being the name, a name below it or a
-wildcard covering it, refuses the change with `HostnameConflict::Routed`,
-naming the route only to a caller who can read its application. An accepted
-hostname joins `installation_hostnames` at once, so no route save claims it
-before the restart that serves it. Setup runs the same check through
-`Store::check_addresses` before staging its rotated setup link.
+## Components
 
-A wildcard reserves its pattern. An exact name below another application's
-wildcard is refused, unless that application reserved it first.
+A deployment and the background gateway loop can both change routes.
+They share a writer lock. A change to one application's routes produces
+a configuration for the whole installation. See how
+[rollout and withdrawal](docker-reconciliation.md#ingress-coordination)
+fit around that write.
+
+### Listeners
+
+Start in `configuration.rs`. Follow both TLS hostname selection and HTTP
+routing. An exact private name must stay out of a public wildcard even
+when private ingress is off. The public wildcard can complete the TLS
+handshake for that name, but the request must still get a 404.
+
+### Networks
+
+The gateway joins an ingress overlay for each environment it proxies.
+Redirects alone need no overlay. The edge bridge gives the gateway
+outbound access and connects it to the apps node and tunnel connector.
+Those two peers stay off the application overlays.
+
+### Client addresses
+
+Check which peer supplied the address. Caddy replaces client-supplied
+forwarding headers on direct public requests. The private listener takes
+the address from the apps node's PROXY header. The tunnel listener uses
+`Cf-Connecting-IP`. Both trust those inputs only from the edge network.
+
+A service trusting `PIQUELD_INGRESS_PROXIES` trusts the other routed
+services on its overlay too. That distinction matters when using an
+address for access control.
+
+### The apps tailnet node
+
+Trace a private request through `node.rs` to the private listener.
+The apps node and the daemon's own tailnet node have separate identities.
+Check the apps node's addresses when a private hostname points to a
+healthy daemon but the application is unreachable.
+
+### Cloudflare Tunnel
+
+In tunnel mode `cloudflared` forwards public traffic to one internal
+listener. Caddy still selects the route. A hostname change therefore
+belongs in the routing table. The connector needs its tunnel secret,
+while the provider retains the Cloudflare API token. See `tunnel.rs`.
+
+### Webhook, MCP and dashboard sockets
+
+Check both the gateway configuration and the daemon router behind the
+socket. The public webhook and [MCP](agents.md#discovery) hostnames
+expose selected endpoints. The dashboard uses the private listener.
+Forwarding the general dashboard router on a public socket would
+expose paths the gateway was never meant to serve.
+
+### Traffic counting
+
+Follow `traffic.rs` if access counts go missing. Caddy writes access
+logs synchronously. A reader that stops draining the socket can delay
+requests once the buffer fills. Test stalled consumers as well as a
+missing socket.
+
+## Configuration changes and replacement
+
+A normal reload changes routes through the admin socket. A container
+replacement needs the old listener's ports. The gateway saves recovery
+state before stopping the old container so the next pass can finish
+or undo an interrupted switch.
+
+A missing application network normally leaves its accepted destinations
+in place while other applications update. Explicit withdrawals still
+proceed. A switch between tunnel and direct mode can't keep the old
+listeners. It withdraws the affected application's routes rather than
+attaching an unverified network.
 
 ## Route status and probes
 
-Each route's state (`Ingress::route_state`) is, in order:
+The probe reaches a gateway endpoint with a trusted certificate. It never
+calls the backend. A private probe checks DNS against the apps node's
+addresses and reaches the listener locally. Test the tailnet hop from
+a separate device.
 
-1. `disabled` while public and private traffic are off, or `failed` while
-   the gateway's shutdown is unconfirmed.
-2. For a private route without private traffic, `disabled`, or `failed` while
-   the node's removal is unconfirmed. For a public route without public
-   traffic, `disabled`, or `failed` until the gateway pass that closes it
-   succeeds.
-3. `failed` when it needs a DNS-01 certificate that has a problem.
-4. `pending` until the gateway has acknowledged it (`applied_table`, read
-   once per pass), and,
-   for a private route, while the node is unhealthy.
-5. `ready` once its probe passes, else `pending`.
+DNS propagation and certificate issuance can outlast a successful
+deployment. Failure to apply required gateway configuration blocks
+the rollout itself.
 
-While a route isn't ready, a DNS records problem replaces its message with
-`DNS records (<state>): <problem>`.
+### DNS-01 certificates
 
-Both probes resolve the hostname first (`Ingress::resolve`). While the route's
-DNS state is `managed` or `pending`, `Dns::resolve_authoritatively` asks the
-zone's authoritative nameservers over TCP, without recursion, a cache or the
-hosts file. An answer the host's resolver cached before piqueld wrote the
-records, such as NXDOMAIN, then can't hold a working route `pending`. In any
-other state, including before a records pass has seen the route (after a
-restart, or when the gateway applies a new route before a pass has run), the
-host's resolver answers.
-Finding the nameservers still asks the host's resolver for the zone's NS
-records. Resolving and probing share a 10-second deadline.
+The daemon runs DNS-01 and gives Caddy the resulting certificates.
+The gateway never needs the DNS credentials. Follow `certificates.rs`
+and `crates/piqueld-config/src/dns` for provider selection. The most
+specific zone wins. Two providers claiming the same zone conflict.
 
-A `ready` public route means an HTTPS request from the daemon, pinned to the
-resolved addresses, validated a certificate the host trusts and reached this
-gateway's probe endpoint. A `ready` private route means the resolved addresses
-are exactly the apps node's tailnet addresses, the node is logged in, and the
-private listener, reached over the edge network through a local relay sending
-a PROXY header for `100.100.100.100` and the hostname as SNI, served a trusted
-certificate and the endpoint. The tailnet hop itself is not probed. A wildcard
-is probed on the first name in `a`–`z`, `0`–`9` below its parent that no exact
-route claims (`RouteHostname::served`).
+A challenge can outlive a failed order. Preserve the cleanup record
+across interruption and allow time for every authoritative nameserver
+to see the TXT record.
 
-The endpoint never invokes the application: a ready route is neither a backend
-health check nor proof of reachability from every network. Applications should
-configure container health checks to establish backend readiness before route
-cutover. Public DNS or certificate delays don't fail a deployment once its
-runtime and route configuration are applied; failure to apply required gateway
-configuration does, retains the required old backends, and retries. Explicit
-route removals withdraw exposure as the deployment starts, before obsolete
-service and network cleanup.
+### Managed DNS records
 
-A route's effective visibility, the stricter of its own and its environment's
-or previews' ceiling, is computed when a deployment renders the manifest, and
-stored with its deployed routes. A visibility change therefore counts as a
-removal and an addition (`stage_routes`): the route leaves its old listener as
-the deployment starts, and joins the new one once backends are ready.
+Certificate validation and [address management](../../user/networking/dns-records.md)
+have different lifetimes. In `records/mod.rs`, follow the applied table
+through the ownership check. A claim must be read back after creation
+because two installations can race. Withdrawing a route removes its
+managed addresses before releasing the claim. Turning off record
+management leaves existing records in place.
 
-## DNS-01 certificates
+### Stopped environments
 
-Private routes and the dashboard hostname, which a public CA can't reach, and
-public wildcards outside tunnel mode get certificates through ACME DNS-01
-instead of Caddy (`ingress/certificates.rs`, `crates/piqueld-config/src/dns`).
-piqueld obtains them with `instant-acme`, finalizing each order with a key and
-signing request from `rcgen`, and loads them into stock Caddy; DNS credentials
-stay in the daemon, so a compromised gateway can't take over a domain.
-
-- A hostname is covered by the wildcard of its parent when the parent is
-  within the zone of the provider owning it, and by its exact name otherwise.
-  A wildcard route is covered by its own wildcard
-  (`CertificateName::covering`).
-- A hostname belongs to the provider with the longest matching zone. Two
-  providers listing the same zone is a conflict
-  (`crates/piqueld-config/src/dns/zones/mod.rs`).
-- The ACME account lives in `<data_dir>/ingress/acme/`, one file per
-  directory URL. Its settings are `ingress.acme` over the `acme_account`
-  row, field by field, applied at startup without contacting the CA. The
-  first order then opens the account and sets its contact. A change through
-  the API opens the new account first (`Ingress::prepare_acme`), holding
-  orders until it is saved and applied or dropped, so a refusal changes
-  nothing.
-- Issuing creates the `_acme-challenge` TXT record (TTL 60 s), publishes the
-  zone, and polls each authoritative nameserver from the zone's NS records,
-  over TCP without recursion or caching, every 5 seconds for up to 10 minutes,
-  because OVH propagation is slow. It then answers the challenge, finalizes
-  the order and deletes the record, also when issuance fails or shutdown
-  interrupts the order. Each ACME step is bounded by 2 minutes. A record that
-  outlives its order is deleted later:
-  - The record is saved in `acme_challenges` before it is created, with the
-    provider's record ID once it exists. It is forgotten once deleted.
-  - Each certificate pass deletes the saved records once planning has
-    refreshed the zones, in `ingress_certificate_challenge_delete` actions.
-    That covers records whose deletion failed and those a crash left behind.
-  - A deletion that fails is retried after about 1 minute, then after a delay
-    doubling up to 1 hour. The backoff is kept in memory, so a restart retries
-    at once.
-  - A saved record whose zone no provider owns is kept, without an action,
-    until a provider owns it again.
-  - An order whose challenge name still has a saved record deletes it first,
-    or fails. Too many TXT values at one name make the CA reject validation.
-  - A record whose creation never returned its ID is found by its value.
-  - A provider that can't or may not list records leaves such a record in
-    place, and its row is forgotten. Such a provider lacks the capability or
-    answers HTTP 401 or 403, as OVH does without `manage_records`. Other
-    listing failures are retried.
-- Files, all 0600: the account key in
-  `<data_dir>/ingress/acme/account-<16 hex digits of the directory URL's SHA-256>.json`,
-  and each certificate with its key in one file,
-  `<data_dir>/ingress/certificates/<name>.pem` (`_wildcard.<parent>.pem` for
-  wildcards), so a renewal replaces the pair atomically. The account accepts
-  the CA's terms of service.
-- Each pass refreshes stale zones, renews certificates with less than a third
-  of their lifetime left, and retries failures with backoff from 5 minutes,
-  doubling, up to 6 hours. Certificates no route needs aren't renewed, and are
-  deleted once expired. A hostname no zone owns, such as while discovery fails
-  after a restart, keeps a stored certificate covering it.
-- Issuance, renewal and deletion are daemon-scoped journal actions with the
-  `ingress_certificate_issue`, `ingress_certificate_renew` and
-  `ingress_certificate_delete` phases. A failed attempt records a
-  `certificate_renewal_failed` diagnostic, and the condition of the same name
-  is raised while a needed certificate that failed to renew expires within 14
-  days.
-
-Zones are discovered at the first pass and hourly, which also checks
-credentials. Each provider is discovered on its own schedule: one whose
-discovery failed keeps its old zones and is retried after a minute, doubling
-up to 15 minutes, while the others keep their hourly schedule.
-`POST /api/v1/system/dns/refresh` discovers every provider at once. Provider
-requests time out after 30 seconds, never follow redirects or proxies, and
-fail on a response body over 4 MiB; Cloudflare lists stop with an error after
-100 pages (5,000 zones) or at a page other than the one asked for. OVH stages
-changes until `POST /domain/zone/<zone>/refresh`, and signs every call with
-the API's clock, read from the unauthenticated `/auth/time` once an hour. OVH
-lists the apex's records one type at a time (A, AAAA, CNAME, TXT), since an
-empty `subDomain` filter would list the whole zone.
-
-## Managed DNS records
-
-`ingress/records/mod.rs` maintains each route's records through the providers
-that set `manage_records`:
-
-| Route | Records |
-| --- | --- |
-| private | A and AAAA to the apps node's tailnet addresses |
-| public, tunnel | a proxied CNAME to `<tunnel-id>.cfargotunnel.com`; a provider that can't proxy, such as OVH, leaves the route `pending` and writes nothing |
-| public, direct | A and AAAA to the public addresses, unproxied; without any, `manual` |
-
-The webhook and MCP hostnames get a public route's records and the dashboard
-hostname a private route's, though none has a status to show it. A wildcard's
-records go on `*.<parent>`.
-
-The public addresses are `ingress.public_addresses` when the configuration
-file sets it, else those saved in the `public_dns` table
-(`Store::set_public_addresses`), else none. `Ingress::set_public_addresses`
-swaps them in place, so the next pass repoints the records without a restart.
-`Ingress::preview_public_records` runs the read half of a pass for each public
-hostname, ownership and `Changes::between` included, and writes nothing: the
-API's `public-dns/addresses/check` returns it.
-
-- **Ownership.** Before writing a hostname's records, piqueld creates a
-  `_piqueld.<hostname>` TXT record holding the instance ID
-  (`_piqueld._wildcard.<parent>` for a wildcard, since providers accept `*`
-  only as a name's first label). A hostname is owned when that record is
-  present and no other TXT record is at its name. An unowned hostname with A,
-  AAAA or CNAME records, or another claim, is never written and reports
-  `dns_conflict` with the records found, until they are removed; a foreign
-  claim appearing later turns an owned name into a conflict too. After
-  creating its claim, piqueld reads the name again before writing addresses:
-  if another installation claimed it at the same time, it deletes its own
-  claim and reports `dns_conflict`. If that deletion, or publishing it,
-  fails, later passes retry it (remembered in memory, so not across a
-  restart); a claim that was established before a foreign one appeared is
-  kept. Other record
-  types at the hostname are left alone. Claimed hostnames are kept in the
-  `dns_records` table from before the first write until their records are
-  deleted, so a route removed while the daemon was down is still cleaned up.
-- **Lifecycle.** Records follow the routes the gateway applied
-  (`applied_table`). A new route's records are written once the gateway serves
-  it; a removed route's records, then its ownership record, are deleted once
-  the gateway withdrew it. A visibility change therefore deletes and rewrites
-  them. After a restart, every name stays `pending` until the gateway has
-  converged with this daemon's configuration (`gateway_converged`), which is
-  set before `cloudflared` starts, so a switch to tunnel mode repoints records
-  once Caddy runs in that mode. Turning public and private traffic off deletes
-  the managed records once the gateway has stopped. A route waiting for the
-  gateway, a private route while the node has no addresses, and a route while
-  its kind of traffic is off keep their current records. Removing the public addresses
-  or `manage_records` leaves existing records in place, with their ownership
-  record and claim.
-- **Reconciliation.** Every 10 seconds, the loop refreshes stale zones and
-  computes the desired records from the applied routes, the mode and the
-  node's addresses, without reading any. A hostname whose desired records
-  changed is reconciled at once, and every hostname every 5 minutes, which
-  reads its records and repairs drift, one hostname at a time. A hostname
-  that failed is retried on its own after 1 minute, doubling up to 1 hour
-  (kept in memory, so a restart retries at once); just before its records
-  change, only that hostname is planned again.
-  Same-type changes are updated in place; leftovers are deleted, then missing
-  records created, so a CNAME replacing addresses, or the reverse, is written
-  after the old records are gone. A failed provider call leaves the hostname
-  `pending`. A route the gateway changed during the pass waits for the next.
-  An unpublished OVH zone is published on the next pass even when nothing else
-  changed.
-- **History.** Each hostname's change is a daemon-scoped journal action with
-  the `ingress_dns_create` (not owned yet), `ingress_dns_update` or
-  `ingress_dns_delete` phase. Failed writes record a `dns_records_failed`
-  diagnostic, which doesn't notify; failed reads are only logged. Passes that
-  change nothing record no history.
-
-## Stopped environments
-
-The gateway serves none of a
-[stopped](../../user/reference/api.md#stopped-environments) environment's
-routes. It withdraws them before the stop request returns; if it can't be
-reconfigured then, it tries again within ten seconds. Its URLs are `pending`
-meanwhile.
-
-The environment keeps its hostnames, its managed DNS records and its DNS-01
-certificates, which are still renewed, so starting it serves its routes again
-within ten seconds.
+Stopping withdraws traffic but keeps the hostname, managed records and
+certificate renewal. Treating a stop as a deletion would give another
+environment a chance to take the name.
 
 ## Status and recovery
 
-Core readiness (`ready`) describes the database, Docker and the Swarm.
-Ingress has its own fields under `ingress` in `GET /api/v1/system/readiness`
-(`IngressStatus` in `crates/piqueld-core/src/api/ingress.rs`):
-
-- `healthy`: the gateway and its public listener, including the tunnel's
-  connection in tunnel mode. An application network failure clears it.
-- `gateway`: only whether the gateway accepted its configuration, which
-  another application's broken network doesn't clear.
-- `message`: which stage failed and, for an unmet host requirement (a taken
-  port 80 or 443, or a Docker Engine too old), which one; other errors stay in
-  the logs.
-- `public`: `direct`, or `tunnel` with its `id`, `connected` and `message`.
-- `private`: the apps node's `enabled`, `healthy`, `state`, `dns_name`,
-  `addresses` and `message`. A broken node degrades only private routes.
-  `state` is `tailscaled`'s, or `Failed` once the listener has been down for a
-  minute without waiting for a person (`Node::observe` in
-  `apps/piqueld/src/ingress/node.rs`). Until then the installation checks and
-  the setup plan call it `pending`.
-- `routes`: each route's effective `visibility`, the `dns` records its
-  hostname needs, `dns_state`, `state` and `message`, only for applications the
-  caller can read.
-
-Every gateway change (network, image pull, start, replacement, recovery, route
-reload, stop) is a daemon-scoped journal action with an `ingress_*` phase.
-Methods decide from reads before opening an action, so steady-state passes
-record no history. The gateway reads Docker through `piqueld-docker`'s
-`Infrastructure` and changes it through `InfrastructureChanges`, which only an
-open journal action reaches, so an unjournaled change doesn't compile. Both
-send Docker's own JSON for its containers and networks to API 1.48, the
-version the container spec needs, except `/version`, which an older engine
-still answers. A failed request's
-diagnostic names the Docker operation and HTTP status like the reconciler's. Health changes of the gateway, the apps node or the tunnel
-feed the `ingress_unavailable` condition and diagnostic, which notifies under
-`daemon_failures` when sustained. Each pass observes it when it ends, and
-`run_availability` repeats the latest pass's result every 15 seconds: a
-failing pass can wait out many 30-second Docker and Caddy timeouts, and
-observations more than 45 seconds apart would restart the failure instead of
-letting it notify. Each pass acknowledges the routes it applied, but writes
-only the environments whose routes changed, so a steady pass writes nothing. The
-containers' logs are relayed to the daemon's after each gateway pass, normally
-every 10 seconds, starting from the daemon's start, at most 100 lines per container (a warning says when a
-burst had more), each cut to 4096 characters, and the relay may take at most
-5 seconds of the pass. Each relay starts with the next container, so a slow
-engine that uses up the time on one never starves the others. Gateway startup,
-port and configuration failures leave the daemon available.
-
-Disabling ingress and restarting removes the containers and then their edge
-network, and the tunnel credentials copy, but keeps route state, Caddy's data and configuration, and
-node state on disk, and keeps accepting route-bearing manifests. Re-enabling
-exposes only deployed route intent. A normal shutdown leaves Caddy serving and
-renewing the certificates it obtains itself; DNS-01 certificates renew only
-while the daemon runs.
-
-The data directory holds, below `ingress/`:
-
-```text
-data/            Caddy's data home: its certificates
-config/caddy/    autosave.json, rollback.json, candidate.json (0600; they can hold DNS-01 keys)
-control/         admin.sock, webhooks.sock, dashboard.sock, traffic.sock
-acme/            the ACME account key
-certificates/    DNS-01 certificates
-tailscale/       the apps node's state, socket and configuration
-tunnel/          config.json, credentials.json
-```
-
-`control` and `tunnel` are regenerated; back up the rest with the database.
+Separate a failed gateway pass from a failing hostname. Check the
+application and network in the daemon log, then compare the accepted
+routes with the desired ones. After a restart, record reconciliation
+waits for the gateway to converge before changing DNS.
 
 ## Validation
 
-`just docker-test` runs Caddy in the isolated Docker-in-Docker harness, with
-private test certificates and randomly allocated loopback host ports
-(`ingress/tests/routing.rs`, `tests/replacement.rs`). It covers routing,
-redirects, unknown-host rejection, network separation, gateway replacement
-failure and recovery, unrelated deployments during a stalled gateway update,
-withdrawals with a broken application network, a backend cutover held behind a
-failing health check, forwarded client addresses arriving from the injected
-ingress range, and traffic counting: its gateway logs to the daemon
-throughout, and browser, bot and probe requests to a new route add up to the
-expected page views, visitors, pages and referring sites.
-
-With Pebble-issued DNS-01 certificates (`tests/dns01.rs`), it checks that a
-public wildcard route serves two names below it with their own `Host`, that an
-exact route below it still wins and that a name two labels deep is not
-matched, that each listener serves only its own routes (a forged Host on port
-80, or SNI, for a private route on the public listener gets a 404 or no
-certificate), that a public → private change withdraws the route from the
-public listener, that the PROXY v2 client address reaches backends in
-`X-Forwarded-For`, that a container on an application's ingress network
-completes TLS for a private route neither directly nor with a forged PROXY
-header, and that the apps node container runs hardened and reports its state.
-
-In tunnel mode (`tests/tunnel.rs`), with a container on the edge network
-standing in for `cloudflared`, it checks that neither the gateway nor
-`cloudflared` publishes a port, that the tunnel listener serves public routes
-with `Cf-Connecting-IP` as the client address but not private ones, that a
-container on an application's network can't reach it, and that returning to
-direct mode removes `cloudflared` and its credentials. Distinct backend
-responses establish that requests actually switch destinations.
-
-Persistent HTTP/1, HTTP/2, WebSocket and SSE connections are exercised across
-reloads (`tests/traffic.rs`). Caddy's bundled ACME server issues short-lived
-certificates in the harness (`tests/acme.rs`): separate orders require HTTP-01
-and TLS-ALPN-01, and fresh trusted TLS handshakes must observe renewed
-certificates without daemon intervention. The CA is private and test DNS is
-local to the disposable gateway container. This tests the ACME protocol and
-renewal, not a public CA's policies or internet reachability. DNS record
-reconciliation runs against an in-memory provider (`records/tests.rs`), and
-the Cloudflare and OVH clients against recorded responses.
+Run `just docker-test` from the checkout root. The isolated suite uses
+real gateway containers and local certificate authorities. Check both
+sides of a listener change with distinct backend responses. Exercise
+an existing connection across reload and a fresh handshake after renewal.
 
 ### Before a production rollout
 
-Public CA validation needs a real domain and reachable ports, which the
-isolated suite can't establish. Deploy a disposable application on a domain
-whose A/AAAA records point at the installation. From a separate internet
-connection, verify the HTTP redirect and the trusted HTTPS response, inspect
-the issuer and expiry, and confirm that `/.well-known/piqueld-ingress` returns
-this installation's ID. Check both IPv4 and IPv6 when publishing both records,
-and keep certificate issuance and renewal diagnostics under observation.
-
-The apps node needs a real tailnet, so CI doesn't run it. Before relying on
-private routes, enable `[ingress.private]`, deploy a disposable private route,
-and point its A/AAAA records at the node's addresses. From a tailnet device,
-the route must answer over trusted HTTPS, `http://` must redirect, and the
-backend must see the device's tailnet address in `X-Forwarded-For`. From a
-device off the tailnet, connecting must fail. On the server's public address,
-plain HTTP for the hostname must answer 404, and HTTPS must fail during the
-TLS handshake, unless a public wildcard covers the hostname: then TLS succeeds
-with the wildcard's certificate and the request gets 404. The same
-applies to the dashboard hostname: from a tailnet device, the website must
-load over trusted HTTPS, passkey login must work, and the audit trail must name
-the device's tailnet user.
-
-A real tunnel needs Cloudflare, so CI doesn't run one either. Before relying on
-it, enable `[ingress.tunnel]`, deploy a disposable public route, and create its
-proxied CNAME. From the internet, the route must answer over HTTPS with the
-backend seeing the client's address in `X-Forwarded-For`, and status must show
-the tunnel connected. From outside, a port scan of the server must find ports
-80 and 443 closed.
+The isolated suite can't establish public DNS propagation, real tailnet
+access or Cloudflare connectivity. On an authorized test installation,
+check each published address family from a separate network. Verify
+the certificate and the backend's view of the client. For private
+routes, check both on and off the tailnet, including a name under a
+public wildcard. In tunnel mode confirm that the gateway publishes no
+host ports.
