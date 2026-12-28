@@ -10,7 +10,7 @@ or download the [JSON Schema](../../application-manifest.schema.json).
 | Deployment source | Configuration used |
 | --- | --- |
 | Saved application | The configuration saved through the dashboard, CLI or API |
-| [Repository](#repository-backed-manifests) | The file at the selected revision, subject to [saved edits](#editing-repository-backed-applications) |
+| [Repository](#repository-backed-manifests) | The file at the selected revision. On the connection's branch or pinned commit, [saved edits](#editing-repository-backed-applications) apply until the file changes. |
 | [Preview](#previews) | The preview's branch or [local snapshot](../applications/previews.md#preview-your-local-changes) |
 | [Promotion](#promoted-environments) | The release's manifest, rendered for the destination |
 
