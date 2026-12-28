@@ -9,6 +9,9 @@ for what it does.
 - For a component or browser transport change, run `just ui-check`.
   It compiles the wasm32 target. Then try the interaction in the
   [worktree dashboard](../development.md#browser).
+- For a browser transport change, also run `just check-wasm` to compile
+  the client tests. With a WebDriver installed, run `just test-wasm` to
+  exercise them in a headless browser.
 - If an edit doesn't appear after a rebuild, check which daemon serves
   the page and how it [embeds the assets](#production-assets).
 - For a flow that crosses sign-in or navigation, use the

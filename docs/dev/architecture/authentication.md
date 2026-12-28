@@ -11,7 +11,8 @@ once signed in is described in [authorization](authorization.md).
 | Entry point | Code path to follow |
 | --- | --- |
 | An installation with no account | [First-account setup](#first-account-setup) |
-| A browser returning after a move | [Origin and passkeys](#origin-and-passkeys), then [reauthentication](#dashboard-reauthentication) |
+| A passkey that stopped working after a hostname change | [Origin and passkeys](#origin-and-passkeys) |
+| The dashboard asks you to sign in again | [Dashboard reauthentication](#dashboard-reauthentication) |
 | A terminal waiting for browser approval | [Device login](#cli-device-login), then [credential storage](#the-clis-credentials-file) |
 | A request over the local socket | [Host operator](#the-host-operator) |
 | A client requesting agent access | [MCP and OAuth](agents.md#oauth) |
