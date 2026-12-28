@@ -19,6 +19,8 @@ pub enum Tab {
     /// The application's routes and links, or how the installation serves
     /// traffic and its own addresses.
     Networking,
+    /// Host TCP grants and listeners.
+    Ports,
     /// The application's shared variables and secrets.
     Configuration,
     /// The application's releases.
@@ -71,6 +73,7 @@ impl Tab {
             Self::Overview => "Overview",
             Self::Services => "Services",
             Self::Networking => "Networking",
+            Self::Ports => "Ports",
             Self::Configuration => "Configuration",
             Self::Releases => "Releases",
             Self::Events => "Events",

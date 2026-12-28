@@ -2,6 +2,7 @@
 //! the components its routes mount. Polling never replaces local edits.
 mod deployments;
 mod environments;
+pub(super) use environments::port_state;
 mod forms;
 mod jobs;
 mod links;
@@ -401,6 +402,7 @@ impl EditorContext {
             Tab::Overview
             | Tab::Services
             | Tab::Networking
+            | Tab::Ports
             | Tab::Configuration
             | Tab::Releases
             | Tab::Settings

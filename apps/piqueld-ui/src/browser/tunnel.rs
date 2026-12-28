@@ -33,7 +33,7 @@ impl Setup {
         };
         view! {
             <div class="stack-sm">
-                <p class="hint">"Cloudflare handles HTTPS for every public route. Switching to a tunnel closes ports 80 and 443 on this host."</p>
+                <p class="hint">"Cloudflare handles HTTPS for every public route. Switching to a tunnel closes ports 80 and 443 and all granted TCP listeners on this host."</p>
                 <div class="btn-group">
                     <button class="btn btn-ghost btn-sm" type="button"
                         on:click={move |_| import.update(|active| *active = !*active)}>
@@ -389,7 +389,7 @@ impl Card {
                 {(tunnel.selected && !blocked).then(|| view! {
                     <button class="btn btn-sm" type="button" disabled={busy} on:click={move |_| {
                         let id = ports.clone();
-                        confirm("Open ports 80 and 443", "Publish public routes directly on this host? The tunnel stays saved.", move || self.change(TunnelChange::Ports { id }));
+                        confirm("Open ports 80 and 443", "Publish public routes and activate granted TCP ports on this host? The tunnel stays saved.", move || self.change(TunnelChange::Ports { id }));
                     }}>"Switch to ports 80 and 443"</button>
                 })}
                 {(!active).then(|| view! {

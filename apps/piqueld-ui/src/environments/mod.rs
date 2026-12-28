@@ -8,6 +8,8 @@ use piqueld_client::{
     EnvironmentBranchRequest, EnvironmentId, EnvironmentRequest, EnvironmentSource,
     EnvironmentSourceRequest, EnvironmentView, TrackedBranch,
 };
+use std::collections::BTreeSet;
+use std::num::NonZeroU16;
 
 /// Dirty group of the environment page's source form.
 pub const SOURCE_FORM: &str = "environment-source";
@@ -55,6 +57,13 @@ pub enum EnvironmentEdit {
         /// Whether it receives the telemetry.
         granted: bool,
     },
+    /// Grants exactly these host TCP ports, without a revision.
+    Ports {
+        /// The environment.
+        id: String,
+        /// The ports it is granted.
+        ports: BTreeSet<NonZeroU16>,
+    },
     /// Promoted from the given environment, or `None` to track its own source.
     Source {
         /// The environment.
@@ -85,6 +94,7 @@ impl EnvironmentEdit {
             Self::Create { .. }
             | Self::Sync { .. }
             | Self::Telemetry { .. }
+            | Self::Ports { .. }
             | Self::Delete(_)
             | Self::RetryDeletion(_) => None,
         }
@@ -95,7 +105,10 @@ impl EnvironmentEdit {
     const fn advances(&self) -> bool {
         !matches!(
             self,
-            Self::RetryDeletion(_) | Self::Sync { .. } | Self::Telemetry { .. }
+            Self::RetryDeletion(_)
+                | Self::Sync { .. }
+                | Self::Telemetry { .. }
+                | Self::Ports { .. }
         )
     }
 
@@ -176,6 +189,10 @@ impl EnvironmentEdit {
             Self::Sync { id, enabled } => client.set_environment_sync(id, *enabled).await.map(Some),
             Self::Telemetry { id, granted } => client
                 .set_environment_telemetry(id, *granted)
+                .await
+                .map(Some),
+            Self::Ports { id, ports } => client
+                .set_environment_ports(id, ports.clone())
                 .await
                 .map(Some),
             Self::Source { id, promote_from } => {
