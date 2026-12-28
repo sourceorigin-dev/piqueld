@@ -18,8 +18,10 @@ the SQLite boundary.
    maintains. It observes Docker again to decide what work remains.
 
 A read that decides a write belongs inside the write transaction.
-Acquire the write lock before reading. Another writer can otherwise
-commit while the reader holds an old WAL snapshot.
+Use `Store::begin_immediate` before reading. It serializes writers before
+they take pooled connections, so waiting writers can't exhaust the pool.
+For settings, `commit_holding` keeps the lock through notification so
+observers see updates in commit order.
 
 ## Retention and deletion
 
@@ -33,7 +35,8 @@ preview's own volumes are removed with it.
 
 1. Declare the setting and its user-facing description in `settings!` in
    `crates/piqueld-core/src/settings`. Read it through `Store::settings`
-   where the policy takes effect.
+   where the policy takes effect. Timers need `Store::settings_changes()`
+   too, so shortening an interval wakes a sleeping loop.
 2. Decide when a running operation picks up the change. Check an existing
    operation as well as a fresh one.
 3. Run `just generate` from the checkout root and review the
@@ -56,9 +59,9 @@ must resume from the last committed version with the same instance ID.
    Explain what happens to existing rows. Never renumber or edit released
    statements. An upgraded installation won't run them again.
 2. Check existing values against the types of any new or rebuilt
-   `STRICT` table. Foreign keys are enforced. The store already runs the
-   SQL inside a transaction, where changing `PRAGMA foreign_keys` has no
-   effect.
+   `STRICT` table. Foreign keys are enforced. The store owns the
+   transaction. Don't begin or commit one in the SQL. Changing
+   `PRAGMA foreign_keys` inside it has no effect.
 3. Run `just test --package piqueld-store` from the checkout root.
    The build checks queries against the migrated schema. Exercise an
    upgrade with old data too, including a failure and reopen.

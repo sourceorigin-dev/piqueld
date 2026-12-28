@@ -8,8 +8,8 @@ a single observation. The planner needs no running engine.
 
 1. Check the environment ID and resolved digests. Two environments can
    share a manifest and have different targets.
-2. Reconstruct the inputs at the time of the decision. Links, ingress
-   and stopped state can change after the target was prepared.
+2. Reconstruct the inputs at the time of the decision. Links, ingress,
+   telemetry grants and stopped state can change after the target was prepared.
 3. Compare the fields piqueld owns with what the adapter observed.
    Reorder the observation and check that the decision stays the same.
 4. Apply the expected change to the observation and plan again.
@@ -26,7 +26,8 @@ A matching name alone never authorizes a mutation. Give the planner
 a foreign resource with the expected name and check that it reports
 a conflict. Keep obsolete backends until replacements converge.
 Explicit [route withdrawals](docker-reconciliation.md#ingress-coordination)
-have a separate deadline.
+happen at target promotion or the start of deletion. They share the
+convergence deadline but need no replacement backend.
 
 Add a case in `crates/piqueld-core/tests/resource_planning` and run
 `just test --package piqueld-core --test resource_planning` at the

@@ -12,15 +12,18 @@ When a deployment fails, ask three questions before changing the controller.
 
 | Question | Evidence |
 | --- | --- |
-| What would a new deployment use? | The application's saved configuration |
+| What would a new deployment use? | The environment's source (saved manifest, tracked branch or promoted release) |
 | What did this operation accept? | The deployment snapshot and any prepared digests |
 | What should drift repair maintain? | The environment's active target |
 
-Saving alone leaves running work alone. During preparation, repair can
-still correct drift toward the old target. Once the concrete plan and
-jobs allow it, the controller makes the new target durable **before**
-finishing the rollout. Promotion and active repair share a mutation lock.
-Otherwise repair could put the old version back after the switch.
+### Repairing the active target
+
+Saving a manifest leaves running work alone. During preparation,
+`maintain_active` can still correct drift toward the old target.
+Once the plan and jobs allow it, the controller makes the new target
+durable **before** rolling out the remaining services. A repair after
+that switch works from the new target. The switch and repair share a
+mutation lock so a stale repair can't put the old version back.
 
 ## Intent and runtime status
 
@@ -41,8 +44,8 @@ could mix revisions in one deployment.
 
 A new deployment resolves sources again. A retry reuses prepared
 digests when available. For a surprising cache hit, compare the
-repository, commit and rendered build inputs, then check whether the
-image is still available. A rebuild forces fresh Git builds.
+repository, commit and rendered build inputs across the application's
+branches and environments. Check that the image is still available. A rebuild forces fresh Git builds.
 
 ## Promotion and restore
 
@@ -99,11 +102,16 @@ trigger a restore of the last success under automatic policy. Job
 failures, repairs of a deployment that already succeeded and failures
 of an automatic rollback don't start another automatic rollback.
 Look for `rollback_unavailable` if the controller couldn't accept the
-restore.
+restore. Previews never roll back automatically.
+
+Failure and acceptance of the restore commit together. Swarm's own
+rollback would leave the failed target active in piqueld, so drift
+repair could put the failed version back.
 
 ## Swarm and ownership
 
-The controller assumes a single local Swarm node. The same resource
+Tasks pin to the local manager's node ID so local images and volumes
+stay on the right machine. The same resource
 name can exist under another owner. Verify the labels before mutation.
 For drift, compare the fields piqueld owns with what the Docker adapter
 actually reads back. Run `just docker-test` to check engine behavior
@@ -113,12 +121,15 @@ that the fake can't establish.
 
 The daemon ships a static probe as a Swarm config. An HTTP check must
 work in an image with no shell or HTTP tools. Exercise a fresh task and
-a probe upgrade, including a task still using the old config.
+a probe upgrade, including a task still using the old config. A previous
+service spec can still reference the probe when the current one doesn't.
 
 ### Service files
 
 Swarm configs are immutable. Changing the content or mode produces a
-new config. The old config can still be mounted during the transition.
+new config. Keep configs referenced by the previous spec too. Pruning
+shares the mutation lock to protect the gap between creating a config
+and attaching it to a service.
 A matching name with conflicting content or ownership blocks reuse.
 
 ### Security settings
@@ -161,11 +172,19 @@ doesn't guarantee that an old replica remains available.
 A successful remove request to Docker is insufficient. Observe again
 until the owned services and networks are gone. Ordinary volumes detach.
 Deleting a preview removes its own volumes and waits for removal.
+A network can take time to release after its tasks stop. Retry outside
+the mutation lock. The operation stays running through cleanup of
+retained secrets and configs before the store drops the records.
 
 ## Image retention
 
 Before changing `reconcile/images.rs`, account for images needed by
-running tasks, in-flight deployments and recovery. Restore checks image
-availability while excluding cleanup. A registry digest may be pulled
+running tasks, in-flight deployments, promotion sources and recovery.
+Read the retention roots in one snapshot. A target that becomes active
+and then gets replaced between reads could escape both queries. A
+decode failure must stop cleanup.
+
+Operations, promotions and restores exclude cleanup while reusing
+images. A registry digest may be pulled
 again, while a local build can be the only copy. Test cleanup against a
 concurrent restore and an image owned by another installation.
