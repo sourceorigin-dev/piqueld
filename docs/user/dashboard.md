@@ -6,16 +6,16 @@ environment is serving. Start with **Applications** and select a name.
 | I want to… | Open |
 | --- | --- |
 | [Add my first service](getting-started/first-app.md) | The application's **Services** tab |
-| [Check a change before it goes live](#review-a-change-before-deploying) | **Preview** |
-| [Try a branch in its own environment](#work-with-previews) | **New preview** on the application's **Overview** |
+| [Check a change before it goes live](#review-a-change-before-deploying) | **Preview** on the application or the selected environment |
+| [Try a branch in its own environment](#work-with-previews) | **New preview** on **Overview** for an application connected to Git |
 | [See what production runs](#inspect-a-deployment) | **production** → **Deployments** |
 | [Read container output](#read-service-logs) | The environment's **Logs** tab |
-| [Investigate a warning](#what-needs-attention) | **Overview** → **Needs attention** |
+| [Investigate a warning](#what-needs-attention) | **Overview** in the sidebar → **Needs attention** |
 
 **Preview** shows a plan. **New preview** creates a running copy of the
 application. Use the plan if you only want to see what would change.
 
-## Review a change before deploying
+## Create and edit an application
 
 Create an application with **New application**, then add its services and
 volumes. Open a service to edit its image, Git build, replicas, environment
@@ -23,6 +23,8 @@ variables, command, mounts, files, health check, startup dependencies,
 rollout or resource limits. Each settings group has its own **Save changes**
 button. Lists of routes, links, jobs and volumes save each change as you
 make it. Saving leaves running containers alone.
+
+## Review a change before deploying
 
 **Preview** opens a dialog for the selected environment and revision.
 **Configuration changes** marks each field as **Added**, **Changed** or
@@ -305,6 +307,8 @@ environment's Settings tab lists the value of each variable there, marking varia
 without one. Environments that render the same hostname conflict; the error
 names the environment already reserving it.
 
+### Application tabs and releases
+
 Applications have one main tab row: Overview (the default), Services,
 Networking, Configuration, Releases, Events, and Settings. Every page keeps its shown tab in its address, as `?tab=events`
 for example, so reloading the page or sharing its link opens the same tab. The Releases tab lists the application's immutable releases under **Releases**, newest
@@ -318,7 +322,11 @@ when deployed, or were removed, so it can't be deployed again. **Deployed to**
 lists every environment it was promoted into, deployed again by release ID, or
 restored in, with that deployment. **Deploy to \<environment>**, offered for each promoted
 environment, plans deploying the release there with that environment's current
-secrets, like `piquelctl env promote --release`, and deploys it once confirmed. The **Jobs**
+secrets, like `piquelctl env promote --release`, and deploys it once confirmed.
+
+### Jobs, volumes and networking
+
+The **Jobs**
 card, below the service list on the **Services** tab, lists the one-shot jobs
 that run before each rollout, in the order they run, and adds, edits,
 reorders, and removes them. A job's fields, with one row per command element,
@@ -347,14 +355,9 @@ Each environment's Settings tab sets its visibility ceiling, and its **Rollback*
 card chooses what happens when a rollout fails: **Automatic** restores the last
 successful deployment, **Manual** leaves the environment degraded, and
 **Default** is automatic for promoted environments and manual for the others
-(see [rollback](reference/manifest.md#rollback)). System status is one row
-per component, each with its state and a line about it; rows with more to say
-open on demand. The Previews row counts the previews against their limit,
-installation-wide, and opens to each readable application's count and the CPU
-and memory limits of their deployed replicas. It also shows which DNS providers manage
-route records and, on one row, the state of their certificates, the Cloudflare Tunnel's ID and connection state in tunnel mode, and the private listener
-with the apps tailnet node's name and addresses. With `system:operate`,
-**Check DNS providers** checks their credentials now. Saving routes updates only the route field;
+(see [rollback](reference/manifest.md#rollback)).
+
+Saving routes updates only the route field;
 Deploy activates the change. The Services tab lists saved services, with their observed
 health merged in when the application has one environment, then the
 **Jobs** and **Named volumes** cards. Below **Variables**, the Configuration tab
@@ -365,7 +368,11 @@ revision, and the Settings tab holds its repository connection and the delete
 action. Builds, below the releases on the Releases tab, and Events cover every
 environment, each linking to its environment, and include application-wide
 events such as edits and renames; a deleted environment's events remain until
-the application is deleted. Events has an **Errors only** filter. An environment's Overview shows the runtime status and the latest deployment,
+the application is deleted. Events has an **Errors only** filter.
+
+### Environment and service details
+
+An environment's Overview shows the runtime status and the latest deployment,
 linking to its page, and when that deployment failed, where it stopped, why and what
 to do about it. It then shows a URLs card, a Links card when it imports services or others import its
 services, observed services, a
@@ -401,6 +408,8 @@ The pencil beside a service's name, on its page, renames the service. Routes,
 jobs, exports and startup dependencies that name the service follow the new
 name, and the dashboard opens the renamed service's page. Save or discard edits
 to the service's other settings first.
+### Deployment details
+
 A deployment's page has Timeline, Details, Snapshot, and Attempts tabs.
 Attempts load when first opened; refresh and older-attempt controls appear
 below the list. Operation IDs appear in the page's header and its Details,
@@ -411,8 +420,11 @@ preview, a local snapshot with its commit and base. The
 environment's Overview links to the release its current target runs. Current target, last successful deployment, and observed runtime health
 are distinct. Old history is pruned as
 [history and diagnostics](operations/history.md#how-long-history-is-kept)
-describes. Deploying an
-empty application removes its runtime services and network. Removing volumes
+describes.
+
+### Remove an application
+
+Deploying an empty application removes its runtime services and network. Removing volumes
 keeps their data, and deleting an application detaches environments' volumes,
 keeping their data; deleting an
 application deletes every environment and preview, with the previews' volumes,
@@ -444,7 +456,11 @@ The daemon can serve the dashboard over HTTP on loopback or over HTTPS on a
 on your own domain through private ingress, set a
 [dashboard hostname](networking/private-routes.md#serve-the-dashboard-on-your-own-domain).
 The API Unix socket is API-only, and the daemon does not add CORS, browser telemetry,
-or a public binding. Passkey login
+or a public binding.
+
+## Accounts, permissions and audit
+
+Passkey login
 establishes an HTTP-only session cookie; the Accounts page manages accounts and
 their grants, invitations, passkey enrollment links, and tokens. See
 [managing accounts](accounts/accounts.md). Pages, tabs, and actions the
@@ -467,8 +483,7 @@ The Audit page shows the [audit trail](operations/audit.md), naming the
 application or environment each request addressed, and each
 session or token links to its own activity. New tokens can be bound to a
 tailnet user or tag; see [tailnet-bound tokens](accounts/cli-and-tokens.md#bind-a-token-to-tailnet-devices). With `audit:read`, **Verify
-integrity** checks the trail's [hash chain](operations/audit.md#check-that-nobody-changed-it). Log display preferences persist in browser
-local storage.
+integrity** checks the trail's [hash chain](operations/audit.md#check-that-nobody-changed-it).
 
 ## Manage secrets
 
@@ -588,12 +603,16 @@ waiting for a deployment, with the reason) and the branch head of its last
 deployment ("Not pushed" when a local snapshot was deployed before its branch
 existed); **Deploy on push** opts it in without a saved revision, and
 **Stop deploying on push** opts it out. A
-preview's Overview shows the same, without the opt-out. An environment's Settings tab
+preview's Overview shows the same, without the opt-out. Events caused by sync name
+`sync:poll` or `sync:webhook` as their requester.
+
+## Grant or revoke telemetry
+
+An environment's Settings tab
 has a **Telemetry** card: whether it is granted the daemon's telemetry, which
 deployed service receives it and whether the daemon exports to it. **Grant
 telemetry** confirms, then grants the environment telemetry, and **Revoke
-telemetry** revokes it, for holders of `telemetry:grant`. Events caused by sync name
-`sync:poll` or `sync:webhook` as their requester.
+telemetry** revokes it, for holders of `telemetry:grant`.
 
 ## Download the manifest
 
@@ -601,6 +620,8 @@ telemetry** revokes it, for holders of `telemetry:grant`. Events caused by sync 
 
 
 ## Read service logs
+
+Log display preferences persist in browser local storage.
 
 Environment and service Logs tabs show the latest 200 lines from the last hour,
 then new output as Docker writes it, keeping the newest 1000 lines. A badge says
@@ -619,6 +640,15 @@ and service labels default hidden in a service’s own Logs tab. Terminal escape
 the bottom only when the reader has not scrolled up.
 
 ## Check the daemon
+
+System status is one row
+per component, each with its state and a line about it; rows with more to say
+open on demand. The Previews row counts the previews against their limit,
+installation-wide, and opens to each readable application's count and the CPU
+and memory limits of their deployed replicas. It also shows which DNS providers manage
+route records and, on one row, the state of their certificates, the Cloudflare Tunnel's ID and connection state in tunnel mode, and the private listener
+with the apps tailnet node's name and addresses. With `system:operate`,
+**Check DNS providers** checks their credentials now.
 
 The main overview and Daemon status group daemon connectivity with deployment
 readiness for SQLite, Docker reachability, Swarm suitability, and HTTPS ingress,
