@@ -3,8 +3,10 @@
 For a stable release, check the [version](#versions), prepare
 [publishing access](#set-up-publishing), then [release from the checkout
 root](#release-a-version). For a failed nightly, start with the
-[channel pointers](#channels). Neither path needs a manual deployment
-of the docs site.
+[channel pointers](#channels). A channel update alone doesn't deploy
+the docs site. The next site build from `main` picks up the new stable
+edition. [Check the published book](publishing.md#check-the-published-editions)
+after deployment.
 
 ## Versions
 
@@ -53,10 +55,10 @@ For a clean install and update test, run the
 The archive includes the CLI, daemon with dashboard, manual pages,
 systemd unit and license.
 
-On Debian and Ubuntu the musl compiler from `musl-tools` can miss
-kernel headers needed by the native dependencies. Check the include
-paths in [the musl setup](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/actions/musl/action.yml)
-before changing the build.
+Before running `just dist` on Debian or Ubuntu, install `musl-tools`
+and make the kernel headers available to `musl-gcc`. Follow
+[the musl setup](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/actions/musl/action.yml)
+for the include paths AWS-LC needs.
 
 A stable tag starts [the release workflow](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/workflows/release.yml).
 It uploads assets before publishing the release, then publishes a nightly
