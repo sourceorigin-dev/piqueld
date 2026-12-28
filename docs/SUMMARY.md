@@ -75,32 +75,38 @@
 - [HTTP API](user/reference/api.md)
 - [Documentation versions](user/reference/versions.md)
 
-# Developer guide
+# Contributing
 
 - [Set up your toolchain](dev/getting-started.md)
 - [Deploy in a worktree](dev/quickstart.md)
-- [Development instances](dev/development.md)
-- [Automated validation](dev/validation.md)
-- [TypeScript packages](dev/typescript.md)
-- [Contract coverage](dev/contract-coverage.md)
-- [Surfaces](dev/surfaces.md)
-- [Changing the documentation](dev/documentation.md)
-- [Releasing piqueld](dev/releasing.md)
-- [Publishing piqueld.dev](dev/publishing.md)
+- [Run an isolated instance](dev/development.md)
+- [Check affected surfaces](dev/surfaces.md)
+- [Choose a test suite](dev/contract-coverage.md)
+- [Check your change](dev/validation.md)
+- [Work on TypeScript packages](dev/typescript.md)
+- [Edit the book](dev/documentation.md)
 
 # Architecture
 
 - [Module boundaries](dev/architecture/dependency-flow.md)
-- [Persistence](dev/architecture/persistence.md)
-- [Observability](dev/architecture/observability.md)
 - [Resource planning](dev/architecture/resource-planning.md)
+- [Persistence](dev/architecture/persistence.md)
 - [Docker reconciliation](dev/architecture/docker-reconciliation.md)
 - [Ingress](dev/architecture/ingress.md)
+- [Observability](dev/architecture/observability.md)
 - [Authentication](dev/architecture/authentication.md)
 - [Authorization](dev/architecture/authorization.md)
 - [Agents and MCP](dev/architecture/agents.md)
 - [Dashboard](dev/architecture/dashboard.md)
+
+# Design decisions
+
 - [ADR 0001: SQLx SQLite persistence](dev/architecture/adr/0001-sqlx-sqlite.md)
 - [ADR 0002: Cargo builds the dashboard](dev/architecture/adr/0002-cargo-built-dashboard.md)
 - [ADR 0003: Stored integrations](dev/architecture/adr/0003-stored-integrations.md)
 - [ADR 0004: A plain TypeScript client](dev/architecture/adr/0004-plain-typescript-client.md)
+
+# Maintaining piqueld
+
+- [Release a version](dev/releasing.md)
+- [Publish the site and book](dev/publishing.md)
