@@ -19,6 +19,11 @@ CLI, or its HTTP API.
   telemetry export, and a tamper-evident audit trail.
 - **Access:** passkey accounts, scoped API tokens, and per-application
   permissions.
+- **Agents:** [connect ChatGPT](https://github.com/sourceorigin-dev/piqueld/blob/main/docs/user/accounts/chatgpt.md)
+  or [another MCP client](https://github.com/sourceorigin-dev/piqueld/blob/main/docs/user/networking/mcp.md)
+  with OAuth. You approve access in piqueld without copying a token.
+  For a coding agent that runs `piquelctl`, limit its API token to
+  `previews:deploy` and `previews:delete` for preview-only access.
 
 Registry credentials, arbitrary TCP/UDP ports, and multi-node clusters are not
 supported yet.
