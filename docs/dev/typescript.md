@@ -1,50 +1,26 @@
 # TypeScript packages
 
-The TypeScript code lives in one pnpm workspace: the API client package in
-`packages/piqueld-client`, the mobile app in `apps/piqueld-mobile` once it
-exists, and the [Playwright browser tests](https://github.com/sourceorigin-dev/piqueld/tree/main/tests/playwright).
-This page shows how to install, check and add to it.
+The [Playwright browser tests](https://github.com/sourceorigin-dev/piqueld/tree/main/tests/playwright)
+and the API client in `packages/piqueld-client` share a pnpm workspace.
+Run the recipes from the repository root.
+
+- For an existing package, [check the change](#check-a-change).
+- For a changed API response, [regenerate the types](#generated-code)
+  before debugging a consumer's type error.
+- For new code, decide whether to [add a dependency](#add-a-dependency)
+  to an existing package or [create a package](#add-a-package).
 
 ## Before you start
 
-You need Node.js 24 and pnpm. `nix develop` provides both, and pnpm switches
-itself to 12.10.1, the version `package.json` pins. Install the locked packages, from the repository
-root:
-
-```console
-just setup-typescript
-```
-
-It runs `pnpm install --frozen-lockfile --ignore-scripts`: pnpm installs
-exactly what `pnpm-lock.yaml` records, and runs no install scripts.
+Use Node.js and pnpm from `nix develop`, or match the versions in
+the workspace. Run `just setup-typescript` to install the locked packages
+without running install scripts.
 
 ## Check a change
 
-```console
-just ts-check
-```
-
-It installs the packages if they are missing, then runs `pnpm check`:
-
-1. Prettier checks the formatting. `just ts-fmt` formats.
-2. ESLint lints with typescript-eslint's strict and stylistic type-checked
-   rules, and fails on any warning. Among them, it rejects `any`, unsafe
-   assignments, calls and member access, unhandled promises, `switch`
-   statements missing a union case, and conditions on values that aren't
-   booleans. A suppression comment must say why, and one that suppresses
-   nothing fails.
-3. `tsc` type-checks each package, with the flags in `tsconfig.base.json`,
-   such as `strict`, `noUncheckedIndexedAccess` and
-   `exactOptionalPropertyTypes`.
-4. `node --test` runs each package's `test/*.test.ts`, and
-   `tests/typescript/*.test.ts`: tests that use the packages as a separate
-   consumer would, and `strictness.test.ts`. That one lints fixtures that each
-   break one rule, an unsafe assignment and a missing union case, and fails
-   unless ESLint reports that rule.
-
-`just ts-audit` checks the locked packages for advisories. CI's `typescript`
-job runs both recipes, and `just check-changed` runs them when a change
-matches the `typescript` filter in `.github/filters.yml`.
+Run `just ts-check` for formatting, lint, types and package tests.
+Use `just ts-fmt` to format and `just ts-audit` to check dependencies.
+[Browser tests](architecture/dashboard.md#browser-tests) run separately.
 
 ## Add a package
 

@@ -1,5 +1,15 @@
 # Surfaces
 
+For each place a feature appears, follow a single example from setting
+a value to reading it back, changing it and removing it. Check the
+permission needed at each step. If saving and deploying are separate,
+verify what a user sees between them.
+
+For example, a service option can appear in the manifest, a dashboard
+editor, a CLI command and the API. Trace it through the
+[module boundaries](architecture/dependency-flow.md) and pick the
+[tests for those contracts](contract-coverage.md).
+
 A feature reaches every surface it applies to. Before handing back a feature,
 walk this list and say which entries applied:
 

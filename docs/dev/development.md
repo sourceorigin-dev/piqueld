@@ -6,54 +6,36 @@ number of worktrees can run one at once. None of them touches another
 instance's state, and each uses the host's Docker Engine only for its own
 engine's container and volume.
 
-## Start
+## Check which instance you're using
+
+Run these from the worktree you plan to change.
 
 ```console
-just dev
+just dev status
+just dev start
+just ctl status
 ```
 
-This watches the daemon, dashboard, and crate sources, the migrations, the
-Cargo manifests and build settings (`.cargo/config.toml`,
-`rust-toolchain.toml`), and `piqueld.local.toml` (hidden files aside),
-rebuilds the daemon with the embedded dashboard, and restarts it on every
-save. Data and sessions survive a restart; passkey sign-ins, registrations
-and confirmations, and CLI logins, in progress don't. Stopping it gives the
-daemon its graceful shutdown period before terminating any remaining
-processes.
-`just dev start` does the same in the background and returns once the instance
-is ready, printing its dashboard URL.
+On a checkout without `piqueld.local.toml`, start with `just dev start`
+to create the configuration. If the instance is running, skip startup. After editing
+the daemon or dashboard, use `just dev wait` before checking the result.
+Open the URL it prints. A different worktree can be serving an older
+build at the same time.
 
-On first use, `just dev` writes the gitignored `piqueld.local.toml`.
-`just dev config` writes it ahead of time
-([`just setup-worktree`](#worktree-setup) does), and
-`just dev config --force` regenerates it:
+Use `just ctl` for every operation on this instance. Bare `piquelctl` or
+`just run` can reach a real installation. For a first exercise, follow the
+[worktree deployment](quickstart.md).
 
-| Setting | Value |
-| --- | --- |
-| `server.data_dir` | `~/.local/state/piqueld-dev/<instance>` (under `$XDG_STATE_HOME` when set), outside `/tmp`, which systemd ages out |
-| `server.runtime_dir` | `/tmp/piqueld-dev-<uid>/<instance>`, holding the sockets and logs |
-| `server.listen_mode`, `server.port` | `localhost` on the lowest free port from 7846 that no other worktree uses |
-| `server.allowed_hosts` | `<instance>.localhost`, the instance's own [browser](#browser) host |
-| `auth.public_url` | `http://<instance>.localhost:<port>`: the only origin where passkeys work |
-| `docker.socket` | the instance's own engine (below) |
+## Start
 
-The instance is named after the worktree directory, or `main` for the main
-checkout, followed by a hash of its path, so separate clones never share an
-instance. Edit the file freely: `just dev` reads the directories, port, and
-Docker socket from it.
+Run `just dev` in the foreground to rebuild and restart on save, or
+`just dev start` in the background. Data and sessions survive a
+restart. Start an unfinished sign-in again after a rebuild.
 
-`/tmp/piqueld-dev-<uid>` holds every instance's runtime directory. Before
-any `just dev` command touches a file in the instance's runtime directory, it
-creates the directory and its parent if needed and checks that only you can
-access them. It refuses to run otherwise, such as when another user created
-the directory first.
-
-`just dev` warns about a `runtime_dir` in the shared `/tmp/piqueld-dev`.
-To replace it, run `just dev stop`, then
-`just dev config --force`; `config --force` refuses to replace the
-configuration of a running instance. The next `just dev` recreates the
-instance's engine for new directories and keeps its images, Swarm, and
-services.
+`piqueld.local.toml` belongs to this worktree. If the watcher reports
+an old shared runtime path, save any local edits before replacing the
+file. Run `just dev stop`, then `just dev config --force`. Check the
+new directories and socket before restarting.
 
 ## Browser
 
@@ -138,37 +120,20 @@ Inspect it with:
 docker -H unix:///tmp/piqueld-dev-<uid>/<instance>/docker/docker.sock service ls
 ```
 
-Set `docker.socket = "/var/run/docker.sock"` to use the host engine instead;
-`just dev` then starts no engine.
+Use the Docker socket from `just dev status` in place of the example
+path. Keep `-H` even if you have a default context. Pointing
+`docker.socket` at the host engine disables the instance's private engine
+and puts other workloads on that machine in reach.
 
 ## Commands
 
-| Command | Effect |
-| --- | --- |
-| `just dev` | Watch, rebuild, and restart in the foreground |
-| `just dev start [SECS]` | Start in the background and wait until ready |
-| `just dev wait [SECS]` | Wait until the current sources are built and serving, and print the URL (default 900 s) |
-| `just dev status` | Print the state, URL, socket, and log files |
-| `just dev config [--force]` | Write `piqueld.local.toml` unless it exists, or replace it |
-| `just dev stop` | Stop the daemon and watcher; the engine keeps running |
-| `just dev clean` | Stop, then delete the engine, its volume, and the instance's state; a container of that name that `just dev` did not create for this worktree is kept |
-| `just dev prune` | Stop and clean the instances of worktrees that no longer exist |
-| `just ctl ARGS` | Run this worktree's `piquelctl` against the instance |
+Use `just dev wait` after saving an edit. It waits for the build that
+includes the edit and reports a compilation or startup failure.
+`just dev stop` stops the daemon and watcher and keeps the engine.
 
-T3 Code runs [`just setup-worktree`](#worktree-setup) when it creates a
-worktree. When its thread settles, the action in `t3.json` runs
-`just settle-worktree`. It stops the daemon and watcher with `just dev stop`,
-then uses `flock` to remove intermediate Cargo files from idle profiles in
-`target`, `target-ui` and `target-probe`. Without `flock` it skips cleanup.
-The engine, instance data and local configuration stay in place.
-
-An instance also stops itself once its worktree is removed. `just dev prune`
-then deletes its engine, volume, and directories.
-
-`just dev wait` considers sources saved after the current build started as not
-yet built, so it is safe to call right after an edit. It fails with the
-compiler's output when the build fails and with the daemon's error when it
-exits.
+**Data loss:** `just dev clean` also deletes this instance's data, engine
+and images. Avoid it for a normal restart. `just dev prune` removes
+instances whose worktrees no longer exist.
 
 ## Worktree setup
 
