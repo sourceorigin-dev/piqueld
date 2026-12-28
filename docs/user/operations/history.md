@@ -1,9 +1,53 @@
 # History and diagnostics
 
-Find out what piqueld did, when, and why something failed.
+Start with the failed deployment. Find the first step that went wrong,
+then check whether piqueld is still retrying it. If you expected a deployment
+and none appeared, [check the branch first](../applications/deploy-on-push.md#troubleshooting).
 
-Run the `piquelctl` commands on this page on the host, or on any machine where
-`piquelctl` is signed in.
+## Trace a failed deployment
+
+1. Open the environment's **Deployments** tab and select the failed
+   deployment. On **Timeline**, find the failed step. While the deployment
+   is in the failed state, the notice above the tabs describes the latest
+   attempt. **Open logs** there shows the environment's logs (`logs:read`).
+2. In that notice, select **Diagnostic**. Read **What to do** and check
+   for **Retried automatically** or **Needs attention**. The link needs
+   `events:read` and disappears when the failure event expires. For an
+   earlier failure or a deployment already retrying, open **Attempts**
+   and select **Events** for the attempt you want.
+3. Match the failure to the evidence below. For example, if you see
+   `image_resolution_rejected`, check the image name and tag. A container
+   that never started won't have any service logs.
+
+| Where it failed | What to inspect |
+| --- | --- |
+| Building the image | [Build output](../applications/git-builds.md#troubleshooting) for the failed attempt |
+| Running a migration | [Job output](../applications/jobs.md#if-a-job-fails) and whether the job already changed the database |
+| Waiting for healthy replicas | [Service logs](#read-logs-and-build-output) and the [health check](../applications/services.md#health-checks) port and path |
+| Several applications at once | **Daemon status** → **Run checks** for [installation problems](#watch-the-daemon-itself) |
+
+## Check the recovery
+
+Open the environment's **Overview**. Under **Runtime status**, **Release**
+shows what piqueld is trying to run. A failed build leaves the previous
+target in place. A rollout can fail after the target changes, so the new
+release can appear here even if its containers never became healthy.
+A successful [automatic rollback](../applications/restore.md#roll-back-failed-rollouts-automatically)
+sets the target back to the previous release.
+
+Check **State** and **Runtime health**, then compare the image and healthy
+replica count under **Observed services** with what you expect. If piqueld
+is retrying, open **Latest deployment** and follow its **Attempts** tab.
+Otherwise, fix the cause and
+deploy again, or [restore a working deployment](../applications/restore.md)
+if it's compatible with the current data. Check the application itself too.
+
+![A successful deployment with all four steps complete](../../images/operations/deployment-timeline.png)
+
+For the terminal examples below, use a machine where you've
+[signed in to piquelctl](../getting-started/first-account.md#sign-piquelctl-in).
+For a remote server, keep `PIQUELD_URL` set in this shell or use a
+[connection profile](../reference/cli.md#connection-profiles).
 
 ## See what happened
 
