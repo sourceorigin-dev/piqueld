@@ -16,32 +16,11 @@ piqueld.dev is served by a piqueld instance, as two applications:
 Every push to `main` deploys both. This page sets them up once, on the
 instance that serves them, then shows how to preview a change.
 
+Follow each deployment from the manifest at the deployed commit.
 [`deploy/piqueld-dev.toml`](https://github.com/sourceorigin-dev/piqueld/blob/main/deploy/piqueld-dev.toml)
-and
+builds the site from `apps/site` and the book through `deploy/docs`.
 [`deploy/piqueld-observability.toml`](https://github.com/sourceorigin-dev/piqueld/blob/main/deploy/piqueld-observability.toml)
-are their manifests. piqueld reads each from `main` on each deployment, with
-the files its services build and mount, from the same commit:
-
-- [`deploy/site`](https://github.com/sourceorigin-dev/piqueld/tree/main/deploy/site)
-  holds the `Dockerfile` of the `site` service. It serves
-  [`apps/site`](https://github.com/sourceorigin-dev/piqueld/tree/main/apps/site),
-  static pages with no build step, with
-  [static-web-server](https://static-web-server.net/) on port 8080, as an
-  unprivileged user.
-- [`deploy/docs`](https://github.com/sourceorigin-dev/piqueld/tree/main/deploy/docs)
-  holds the `Dockerfile` of the `docs` service. It builds the book with the
-  mdBook that `flake.lock` pins, through `nix develop .#docs`, the shell
-  `just docs` and CI use. It serves the pages with static-web-server
-  too, configured by `deploy/docs/sws.toml`, which redirects each
-  `index.html` to its directory, such as `/index.html` to `/`, so search
-  engines see one address for each page.
-- [`deploy/observability`](https://github.com/sourceorigin-dev/piqueld/tree/main/deploy/observability)
-  holds the configuration of the telemetry stack: an OpenTelemetry Collector
-  receiving the daemon's telemetry, Prometheus keeping metrics for 15 days,
-  Tempo and Loki keeping traces and logs for 7, and Grafana. Grafana's data
-  sources link logs and traces both ways, and metric exemplars to traces. Its
-  dashboards cover the daemon's health, deployments and builds, services, and
-  logs.
+uses the collector and dashboards in `deploy/observability`.
 
 The telemetry stack is an application of its own because
 [previews are never granted telemetry](../user/operations/telemetry.md#receive-telemetry-in-an-application):
