@@ -286,7 +286,7 @@ impl Ingress {
                 .await?;
             let labels = self.labels();
             let result = journal
-                .change(|docker| docker.create_bridge_network(&self.name, &labels))
+                .change(|docker| docker.create_bridge_network(&self.name, &labels, true))
                 .await;
             journal.finish(result).await?;
         }

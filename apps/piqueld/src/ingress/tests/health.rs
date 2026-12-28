@@ -15,7 +15,7 @@ async fn journaled_requests_commit_intent_and_record_sanitized_failures() {
         .expect("the journal records the phase");
     let labels = json!({});
     let result = journal
-        .change(|docker| docker.create_bridge_network("edge", &labels))
+        .change(|docker| docker.create_bridge_network("edge", &labels, false))
         .await;
     journal
         .finish(result)

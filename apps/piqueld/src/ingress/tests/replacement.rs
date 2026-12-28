@@ -204,7 +204,7 @@ impl Scenario {
         let network = piqueld_core::DockerNetworkName::for_ingress(&unavailable).to_string();
         self.gateway
             .external()
-            .create_bridge_network(&network, &json!({}))
+            .create_bridge_network(&network, &json!({}), false)
             .await
             .expect("create bridge network succeeds");
         upgraded

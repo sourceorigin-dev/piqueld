@@ -382,7 +382,7 @@ impl InfrastructureChanges {
             .await
     }
 
-    /// Creates a bridge network `name` labelled with `labels`.
+    /// Creates a bridge network `name` with `labels` and IPv4, plus IPv6 when `dual_stack`.
     ///
     /// # Errors
     /// The failed request.
@@ -390,8 +390,10 @@ impl InfrastructureChanges {
         &self,
         name: &str,
         labels: &Value,
+        dual_stack: bool,
     ) -> Result<(), DockerError> {
-        let network = json!({"Name":name,"Driver":"bridge","Labels":labels});
+        let network =
+            json!({"Name":name,"Driver":"bridge","Labels":labels,"EnableIPv6":dual_stack});
         self.change(
             "create network",
             Method::POST,
