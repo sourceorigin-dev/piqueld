@@ -43,9 +43,9 @@ You manage it from:
 ## Limits
 
 - piqueld manages a single host. It doesn't run clusters of several machines.
-- Routes serve applications over HTTPS, and redirect plain HTTP to it.
-  piqueld doesn't publish other TCP or UDP ports, though an application's
-  services reach each other on any port.
+- Web routes redirect HTTP to HTTPS. Services can also accept
+  [TCP connections](networking/tcp-ports.md) through the gateway or a
+  [private route](networking/private-routes.md). piqueld doesn't publish UDP.
 - It doesn't manage registry credentials.
 
 ## Get started

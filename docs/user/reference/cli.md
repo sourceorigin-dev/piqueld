@@ -235,6 +235,14 @@ last deployment. `github show` says whether the GitHub App was configured at
 creation time to report pushes. `event` names sync deployments' actor,
 `sync:poll` or `sync:webhook`.
 
+`env ports APP ENV PORT...` grants an environment exactly those host TCP ports,
+which its services declare with `app service ports APP SERVICE
+PUBLISHED[:TARGET]...`; without ports it revokes them all. It needs
+`ports:publish`. Like `env telemetry`, it needs no revision and asks no
+confirmation, and the controller publishes or withdraws the ports within
+seconds. `env show` lists each port and its state. See
+[Publishing TCP ports](../networking/tcp-ports.md).
+
 The manifest is shared; values that differ between environments come from
 [manifest variables](manifest.md#variables). Environments that render
 the same route hostname conflict with `hostname_conflict`, naming the sibling
@@ -789,7 +797,7 @@ installation (`GET /api/v1/system/checks`, which needs `system:read`):
 | Public URL | `auth.public_url` is HTTPS and its `/health` answers piqueld's liveness response from the daemon's host with a trusted certificate |
 | Tailnet node | The daemon's node is logged in and holds a valid certificate. People may sign in at another address: the message names it, and the command that moves sign-in to the node, or how to finish a pending move, unless the configuration file sets the address. `disabled` while the file has `enabled = false` under `[tailscale]` |
 | Docker Engine | Docker answers; with public or private traffic on, it is Engine 28+ with API 1.48+ |
-| Ports 80/443 | With public traffic on ports 80 and 443, they are held by the running managed Caddy gateway, or nothing on the host listens on them |
+| Ports 80/443 | With public traffic on ports 80 and 443, they are held by the running managed HAProxy gateway, or nothing on the host listens on them |
 | Ingress | The managed gateway serves routes, in tunnel mode the tunnel is connected, and the private listener is as Settings has it. `unconfigured` while `ingress.public` and `ingress.private` are unset, `disabled` once either is set off and neither is on, `pending` while the gateway or the apps node starts, or a change to a listener or the tunnel applies, `degraded` when the gateway or the tunnel (including one still connecting) fails, a gateway did not stop, or the private listener waits for someone to log its node in or approve it, has been down for a minute, or did not stop |
 | DNS providers | Every DNS provider answered its latest zone discovery with its zones; `pending` while saved providers wait for Docker Swarm or one has no zone yet, `degraded` when saved providers can't be read at startup, `unconfigured` without a provider. A failed certificate shows on its route instead |
 | Certificates | The [ACME account](../networking/wildcards.md#choose-the-certificate-authority) has a contact email and none of its DNS-01 certificates failed its latest order or renewal; `degraded` while one has, `unconfigured` without an email, `disabled` while public and private traffic are off, while the configuration file pins no email, or without managed ingress |
@@ -1039,7 +1047,7 @@ Previews only exist for repository-backed applications, whose configuration is
 edited in their repository, so `[spec.previews]` is set there.
 
 `app service rollout` replaces the service's rollout block: an omitted `--order`
-derives the order from the mounts, and an omitted `--monitor-seconds` uses 30
+derives the order, as the manifest reference says, and an omitted `--monitor-seconds` uses 30
 seconds, so running it without flags restores the defaults. `app plan` lists each
 service's effective order and monitor window, and warns when `start-first` is set
 on a service with a writable volume.

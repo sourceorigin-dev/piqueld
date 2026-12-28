@@ -52,11 +52,11 @@ name = "data"
 Services support replicas, environment variables, command and argument arrays,
 health checks, startup dependencies, rollout settings, CPU/memory limits, mounts of declared
 named volumes, read-only [files](#files), file references to application secrets,
-opt-in [security](#security) hardening, and
-receiving the daemon's [telemetry](#telemetry-receivers). Named volumes are retained when an application
+opt-in [security](#security) hardening,
+receiving the daemon's [telemetry](#telemetry-receivers), and
+[published TCP ports](#published-ports). Named volumes are retained when an application
 is deleted. Secret values are never manifest fields (manifests may only ask piqueld to
-generate them), and there are no manifest
-fields for directly published ports. HTTP routes, by exact or wildcard
+generate them). HTTP routes, by exact or wildcard
 hostname, are declared in `spec.routes`; see [Routes](#routes) and
 [managed ingress](../networking/routes.md).
 
@@ -1126,8 +1126,9 @@ shows each rollout's tasks as they are replaced, and how long the service was
 down; so does [`piquelctl`](cli.md) while it waits for a deployment.
 
 Both fields are optional, and an empty or missing block keeps the defaults:
-the order is derived from the mounts (`stop-first` when any volume is mounted
-writable or the service receives telemetry, `start-first` otherwise) and the monitor window is 30 seconds. The
+the order is derived (`stop-first` when any volume is mounted
+writable or the service receives telemetry,
+`start-first` otherwise) and the monitor window is 30 seconds. The
 order must be one of the two values above, and `monitor_seconds` must be
 between 1 and 3,600 (`rollout_monitor_invalid`). Docker only reports an update
 as complete once the last replacement's monitor window has passed, so keep it
@@ -1268,6 +1269,33 @@ mounts and files can't use `/run/piqueld/telemetry`. The receiving
 application sees every application's telemetry; see
 [receiving telemetry](../operations/telemetry.md#receive-telemetry-in-an-application)
 for the collector configuration and what that implies.
+
+## Published ports
+
+A service may forward host TCP ports to its container, for protocols other
+than HTTP, such as SMTP:
+
+```toml
+[[spec.services]]
+name = "stalwart"
+ports = [{ published = 25 }, { published = 2465, target = 465 }]
+```
+
+`target` defaults to `published`, and either may reference
+[variables](#variables). A service publishes at most 16 ports
+(`port_count_excessive`), each nonzero (`port_invalid`), and a host port once
+in the application, with each container port reached by one host port
+(`port_duplicate`). The usual replica and [rollout](#rollout) settings apply.
+
+With public ingress on the host, HAProxy forwards each port granted to
+the environment (`piquelctl env ports APP ENV PORT...` requires
+`ports:publish`). Without a grant the service runs and the port stays closed.
+Plans and deployments warn with `port_not_granted`. Previews never receive
+host port grants.
+
+The backend sees the gateway address. Set `proxy_protocol = true` on a
+mapping only if the backend reads a PROXY v2 header with the original
+client address and port. See [Publishing TCP ports](../networking/tcp-ports.md).
 
 ## Jobs
 

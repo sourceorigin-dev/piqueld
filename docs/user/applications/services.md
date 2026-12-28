@@ -306,7 +306,8 @@ time, in one of two orders:
 
 By default, a service that mounts a [volume](volumes-and-files.md) it can
 write to stops first, so that two copies of a database never write the same
-files. Others start first.
+files. A service that receives telemetry also stops first. Other services
+start first, including those with [host ports](../networking/tcp-ports.md).
 
 Docker also watches each new replica, for 30 seconds by default. If one fails
 within that time, Docker pauses the rollout: the replicas it hasn't replaced
