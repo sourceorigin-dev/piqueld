@@ -3,6 +3,17 @@
 Get a message in Slack, Discord or your own JSON receiver when a deployment
 fails, a service degrades, or someone gains administrator access.
 
+Start with [one destination](#add-a-destination) and
+[choose which events to send](#choose-what-it-receives). If a message
+doesn't arrive, [look up the delivery](#read-the-delivery-history)
+before sending it again. [Remove the destination](#change-or-remove-a-destination)
+when it's no longer needed.
+
+For a record of who made a change, [read the audit trail](audit.md#read-it).
+For request counts, [inspect traffic](traffic.md). For logs and traces
+outside piqueld, [export telemetry](telemetry.md) to a collector such as
+the one in the [observability stack](observability-stack.md).
+
 ## Before you start
 
 - You need the `notifications:manage` permission to add and change
