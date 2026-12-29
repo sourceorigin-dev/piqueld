@@ -3,21 +3,27 @@
 The daemon's `generate_openapi` example produces the OpenAPI 3.0 document at
 `docs/openapi-v1.json`, then passes a client-specific copy directly to
 Progenitor. It writes the resulting operations to
-`crates/piqueld-client/src/generated.rs`, and the application manifest's JSON
-Schema to `docs/application-manifest.schema.json`. From the complete document
-it also writes `crates/piqueld-client/src/paths.rs`: one function per
-operation, named after its operation ID as the generated client's methods are,
-that builds the operation's path with its path parameters percent-encoded. The client's hand-written requests and
-the dashboard's links and event streams, which the browser opens itself, take
-their paths from it. All the artifacts are prepared before any checked-in file
-is updated.
+`crates/piqueld-client/src/generated.rs`. From the complete document it also
+writes `crates/piqueld-client/src/paths.rs`: one function per operation, named
+after its operation ID as the generated client's methods are, that builds the
+operation's path with its path parameters percent-encoded. The client's
+hand-written requests and the dashboard's links and event streams, which the
+browser opens itself, take their paths from it.
 
-Run `just generate` after changing API metadata, shared wire contracts, or the
-manifest. Run `just openapi-check` to compare all the artifacts without
-modifying them. The generator is an example, and its dependencies are
-development dependencies, so daemon builds do not compile it and the published
-crate does not depend on it. The client needs only the Rust toolchain, not a
-separate executable or Java.
+The same example writes the JSON Schemas of the application manifest and the
+daemon configuration in `docs/`, the settings references in
+`docs/user/reference/`, and the daemon's manual page, `man/piqueld.8`. It
+prepares all its artifacts before it updates any checked-in file. `just generate`
+and `just openapi-check` then run `piquelctl`'s `cli_reference` example, which
+does the same for the command reference and `man/piquelctl.1`.
+
+Run `just generate` after changing API metadata, shared wire contracts, the
+manifest, the daemon's configuration or settings, or a command's help. Run
+`just openapi-check` to compare all the artifacts without modifying them. The
+generators are examples, and their dependencies are development dependencies, so
+daemon and CLI builds do not compile them and the published crates do not depend
+on them. The Rust client needs only the Rust toolchain, not a separate
+executable or Java.
 
 From the complete document it also writes the TypeScript client's sources in
 `packages/piqueld-client/src/generated/`: the API types in `openapi.ts`,
@@ -38,10 +44,12 @@ because the generated operations do not use duplicate model definitions.
 Parameter constraints are also removed from that private copy so generated
 methods keep primitive argument types; public wrappers and the server retain the
 existing validation behavior. The copy also drops the readiness endpoint's 403
-response, since Progenitor cannot type it beside the readiness 503 body, and the
-exec WebSocket operation: generated WebSocket methods need an upgraded
+response, since Progenitor cannot type it beside the readiness 503 body, and two
+operations. The exec WebSocket's generated methods would need an upgraded
 connection that WASM builds lack, so `piqueld_client::exec` implements it by
-hand for native targets.
+hand: over a connection reqwest upgrades in native builds, and over the
+browser's `WebSocket` in WASM ones. The MCP endpoint speaks its own protocol,
+which MCP clients implement.
 
 Progenitor currently accepts one request media type per operation. The generator
 selects `application/json`; the public client implements the apply and plan TOML
