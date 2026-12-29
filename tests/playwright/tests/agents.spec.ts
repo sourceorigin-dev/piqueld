@@ -22,6 +22,9 @@ test('the dashboard creates an agent, pauses and resumes it, and shows what it w
   await expect(page.locator('.wizard-head h2')).toBeFocused();
 
   await page.getByRole('button', { name: /ChatGPT/ }).click();
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Copy verification prompt' }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('get_effective_grants');
   await expect(page.getByRole('link', { name: 'Open ChatGPT Plugins' })).toHaveAttribute(
     'href',
     'https://chatgpt.com/plugins',
@@ -100,6 +103,8 @@ test('a missing public MCP hostname can be set up from the client wizard', async
   await expect(card.getByRole('heading', { name: 'Public MCP connection' })).toBeVisible();
   await expect(card.getByRole('link', { name: 'ChatGPT setup and troubleshooting' })).toBeVisible();
   await expect(card.getByRole('link', { name: 'Open ChatGPT Plugins' })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'Copy verification prompt' })).toHaveCount(0);
+  await expect(card.getByRole('link', { name: 'View agents' })).toHaveAttribute('href', '/dashboard/agents');
   await expect(card.locator('.secret-box')).toHaveCount(0);
   await card.getByRole('button', { name: 'Set MCP hostname' }).click();
   const dialog = page.getByRole('dialog', { name: 'Public MCP hostname' });

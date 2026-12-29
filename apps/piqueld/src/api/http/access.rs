@@ -591,7 +591,8 @@ impl Audit {
             Access::Granted(Permission::App(
                 AppPermission::LogsRead | AppPermission::Exec
             ))
-        ) || Self::SENSITIVE_READS.contains(&self.route.as_str());
+        ) || Self::SENSITIVE_READS.contains(&self.route.as_str())
+            || self.tool == Some(McpTool::GetEffectiveGrants);
         if !(refused || write || sensitive) {
             return;
         }

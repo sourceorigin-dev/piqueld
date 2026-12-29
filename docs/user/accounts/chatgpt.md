@@ -48,16 +48,26 @@ and what it can do. Start with read-only access.
 
 ## Check that it works
 
-Start a new chat, type `@`, select your plugin and ask:
+1. In piqueld, under **Check the connection**, copy the prompt.
+2. Start a new chat, type `@`, select your plugin and send the prompt.
 
-> Call `get_effective_grants` and tell me who I'm signed in as. If I can
-> read applications, use `list_applications` to show the ones I can see.
-> Don't change anything.
+   > Call `get_effective_grants` and tell me who I'm signed in as and
+   > what I can do. Use `list_applications` to show the applications I
+   > can see. Don't change anything.
 
-A reply with your identity and grants confirms that ChatGPT can call a
-tool. An empty list means the agent sees no applications. Check its
-[effective access](agents.md#check-access-from-an-mcp-client) before
-assuming the instance is empty.
+3. Select **View agents** in piqueld. Open the agent you approved and
+   check **Activity** for a new **Allowed** entry for
+   `get_effective_grants`. Match the time to your request. A reply
+   with your identity and grants confirms the call worked even if the
+   application list is empty.
+
+Approval creates the agent. **Active** means the agent is enabled.
+ChatGPT still has to exchange the approval code for a token.
+**Last MCP client** appears on the **Access** tab when the client
+identifies itself during initialization. Check the tool list in ChatGPT
+to confirm discovery. If you see the agent but no tools, check that
+ChatGPT finished sign-in and installed the plugin. If the application
+list is empty, [check the agent's access](agents.md#check-access-from-an-mcp-client).
 
 In **Agents**, select the agent to [change its access](agents.md#change-an-agents-access),
 [pause it](agents.md#pause-or-resume-an-agent) or
