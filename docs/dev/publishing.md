@@ -68,9 +68,17 @@ build stops. Compare the tag's commit with the corresponding entry in
 
 In `target/editions`, check that `robots.txt` points to `sitemap.xml`.
 The sitemap lists stable and nightly chapters, leaving out the numbered
-archives. Each edition has an `llms.txt` linking to the Markdown sources
-at the release commit for stable and numbered editions, or on `main`
-for nightly.
+archives. Each edition's `llms.txt` links to its own Markdown chapters.
+mdBook expands included files and publishes each chapter alongside its
+HTML page. The page links to the Markdown with `rel="alternate"`.
+
+After publishing, check that the [site index](https://piqueld.dev/llms.txt)
+points to the Nightly ChatGPT guide and that the guide returns
+`Content-Type: text/markdown`.
+
+```console
+curl -fsSI https://docs.piqueld.dev/nightly/user/accounts/chatgpt.md
+```
 
 ## Before you start
 

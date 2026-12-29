@@ -6,6 +6,13 @@
 
 - [Stable guides in Markdown](https://docs.piqueld.dev/llms.txt)
 - [Nightly guides in Markdown](https://docs.piqueld.dev/nightly/llms.txt)
+
+## Connecting agents (Nightly)
+
+- [Connect ChatGPT](https://docs.piqueld.dev/nightly/user/accounts/chatgpt.md)
+- [Connecting agents](https://docs.piqueld.dev/nightly/user/accounts/agents.md)
+- [Public MCP endpoint](https://docs.piqueld.dev/nightly/user/networking/mcp.md)
+
+## Optional
+
 - [Documentation source](https://github.com/sourceorigin-dev/piqueld/tree/main/docs)
-- [Connecting agents](https://raw.githubusercontent.com/sourceorigin-dev/piqueld/main/docs/user/accounts/agents.md)
-- [Public MCP endpoint](https://raw.githubusercontent.com/sourceorigin-dev/piqueld/main/docs/user/networking/mcp.md)
