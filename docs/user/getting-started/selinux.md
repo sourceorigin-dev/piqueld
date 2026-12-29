@@ -41,7 +41,11 @@ and mount only the gateway's control directory into Caddy. The policy labels
 the gateway and telemetry receiver directories for container access. The
 tunnel gets a read-only label. The database keeps its host label.
 
-From a checkout of piqueld, run `cd apps/piqueld/selinux`. With `make` and
+On Fedora 45, use the module in the checked release archive. The installer
+copies it and the override to `/usr/local/lib/piqueld/current`. Change to
+that directory and skip to the install command below.
+
+To build your own module from a checkout of piqueld, run `cd apps/piqueld/selinux`. With `make` and
 `selinux-policy-devel` installed, build the module as yourself.
 
 ```console

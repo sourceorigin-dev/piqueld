@@ -53,7 +53,11 @@ for how the bundle gets into the package.
 For a clean install and update test, run the
 [release checks](validation.md#release-checks) on your branch.
 The archive includes the CLI, daemon with dashboard, manual pages,
-systemd unit and license.
+systemd units and license. The release workflow also builds `piqueld.pp`
+in Fedora 45 and sets `PIQUELD_SELINUX_POLICY` to its path for `just dist`.
+This includes the module in the same archive and checksum as the daemon.
+For a local archive with the module, set that variable to the path of a
+[local build](../user/getting-started/selinux.md#install-the-optional-policy).
 
 Before running `just dist` on Debian or Ubuntu, install `musl-tools`
 and make the kernel headers available to `musl-gcc`. Follow

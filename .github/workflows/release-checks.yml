@@ -23,6 +23,7 @@ on:
       - nix/**
       - apps/piqueld-ui/**
       - apps/piqueld/piqueld*
+      - apps/piqueld/selinux/**
       - apps/site/install.sh
       - man/**
       - tools/xtask/**
