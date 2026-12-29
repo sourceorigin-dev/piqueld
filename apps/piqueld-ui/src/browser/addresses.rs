@@ -79,7 +79,7 @@ impl Public {
     const fn dns(self) -> &'static str {
         match self {
             Self::Mcp => {
-                "Use a dedicated hostname. After the restart, check that DNS and HTTPS work from outside your network."
+                "Unless piqueld manages DNS, point this dedicated name at the server, tunnel or reverse proxy. After the restart, check HTTPS from outside your network."
             }
             Self::Webhooks => {
                 "Point its DNS record at this server, its Cloudflare Tunnel or your own reverse proxy first."

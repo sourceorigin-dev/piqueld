@@ -85,6 +85,7 @@ and a first read-only request.
    - For local clients, **Private network** uses the dashboard address
      on your tailnet or local network. **Public URL** uses the dedicated
      MCP hostname.
+
    ![Set a dedicated MCP hostname while connecting ChatGPT](../../images/accounts/agent-public-endpoint.png)
 
    The public URL shows what piqueld serves. Before connecting, wait for
