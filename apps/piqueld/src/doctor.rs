@@ -40,7 +40,7 @@ pub async fn check(config: &DaemonConfig) -> Result<()> {
         } else {
             writeln!(
                 out,
-                "Check the service and container policy at https://docs.piqueld.dev/user/getting-started/selinux.html"
+                "On a standard Fedora 45 or Bazzite 45 script installation, review the policy with sudo piqueld doctor --fix. See https://docs.piqueld.dev/user/getting-started/selinux.html"
             )?;
             failed = true;
         }
@@ -169,8 +169,12 @@ fn check_service() -> Result<()> {
     );
     let pid = std::str::from_utf8(&output.stdout)?
         .trim()
-        .parse::<std::num::NonZeroU32>()
-        .context("piqueld has no main process. Run sudo systemctl status piqueld")?;
+        .parse::<u32>()
+        .context("read MainPID from systemctl show piqueld")?;
+    ensure!(
+        pid != 0,
+        "piqueld has no main process. Run sudo systemctl status piqueld"
+    );
     let context = fs::read_to_string(format!("/proc/{pid}/attr/current"))?;
     let context = context.trim_end_matches(['\0', '\n']);
     let domain = context

@@ -52,7 +52,20 @@ pub enum Command {
     ///
     /// Run as root on the server. Host checks run even when the daemon
     /// cannot answer. A failed check exits nonzero.
-    Doctor,
+    Doctor {
+        /// Install the bundled `SELinux` policy, relabel gateway and telemetry mounts and restart piqueld.
+        #[arg(long, group = "repair")]
+        fix: bool,
+        /// Remove piqueld's `SELinux` policy, restore host labels and restart piqueld.
+        #[arg(long, group = "repair")]
+        remove: bool,
+        /// Confirm the requested policy change without prompting.
+        #[arg(long, requires = "repair")]
+        yes: bool,
+        /// Offer the policy during installation, before systemd starts the daemon.
+        #[arg(long, hide = true, conflicts_with = "repair")]
+        install: bool,
+    },
     /// Check a configuration file's syntax, types, ranges, and combinations,
     /// then exit.
     ///
