@@ -253,27 +253,17 @@ impl BuildRegistry {
         }
         let mut tags = Vec::new();
         let mut read = BTreeSet::new();
-        let mut next = Some(format!(
-            "{}/v2/{}/tags/list?n={}",
-            self.base(),
-            self.repository.path(),
-            Self::PAGE
-        ));
+        let mut next = Some(self.url(&format!("tags/list?n={}", Self::PAGE)));
         while let Some(url) = next.take()
             && read.insert(url.clone())
         {
             let response = self.send(self.client.get(url)).await?;
             if response.status() == StatusCode::NOT_FOUND {
-                let status = response.status();
                 let answer = RegistryAnswer::read(response).await;
                 if answer.code == "NAME_UNKNOWN" {
                     break;
                 }
-                return Err(RegistryError::Unavailable {
-                    registry: self.repository.registry().to_owned(),
-                    status,
-                    message: answer.message(),
-                });
+                return Err(self.unavailable(StatusCode::NOT_FOUND, &answer));
             }
             next = self.next_page(&response);
             let page =
@@ -293,11 +283,7 @@ impl BuildRegistry {
     async fn lookup(&self, tag: &str) -> Result<Option<Sha256Digest>, RegistryError> {
         let request = self
             .client
-            .head(format!(
-                "{}/v2/{}/manifests/{tag}",
-                self.base(),
-                self.repository.path()
-            ))
+            .head(self.url(&format!("manifests/{tag}")))
             .header(header::ACCEPT, Self::MANIFEST_TYPES);
         let response = self.send(request).await?;
         if response.status() == StatusCode::NOT_FOUND {
@@ -323,11 +309,7 @@ impl BuildRegistry {
         if status.is_success() || status == StatusCode::NOT_FOUND {
             return Ok(response);
         }
-        Err(RegistryError::Unavailable {
-            registry: self.repository.registry().to_owned(),
-            status,
-            message: RegistryAnswer::read(response).await.message(),
-        })
+        Err(self.unavailable(status, &RegistryAnswer::read(response).await))
     }
 
     /// The next page of a listing: the target of its `Link` header's value
@@ -379,11 +361,7 @@ impl BuildRegistry {
             .ok_or_else(|| RegistryError::NotPushed(image.clone()))?;
         let response = self
             .client
-            .delete(format!(
-                "{}/v2/{}/manifests/{digest}",
-                self.base(),
-                self.repository.path()
-            ))
+            .delete(self.url(&format!("manifests/{digest}")))
             .send()
             .await
             .map_err(|source| self.unreachable(source))?;
@@ -412,6 +390,11 @@ impl BuildRegistry {
     fn base(&self) -> String {
         let scheme = if self.on_loopback() { "http" } else { "https" };
         format!("{scheme}://{}", self.repository.registry())
+    }
+
+    /// The URL of the repository's `resource`, such as `manifests/<tag>`.
+    fn url(&self, resource: &str) -> String {
+        format!("{}/v2/{}/{resource}", self.base(), self.repository.path())
     }
 
     /// The registry's `host:port`, to connect to: its own port, else that of
@@ -444,6 +427,15 @@ impl BuildRegistry {
         RegistryError::Unreachable {
             registry: self.repository.registry().to_owned(),
             source: source.into(),
+        }
+    }
+
+    /// [`RegistryError::Unavailable`], for an answer of `status`.
+    fn unavailable(&self, status: StatusCode, answer: &RegistryAnswer) -> RegistryError {
+        RegistryError::Unavailable {
+            registry: self.repository.registry().to_owned(),
+            status,
+            message: answer.message(),
         }
     }
 }

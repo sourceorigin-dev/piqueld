@@ -7,7 +7,7 @@
 
 use super::configs::ConfigKind;
 use super::{BollardDocker, DesiredService, DockerError, HealthProbe, TaskSpecContainerSpec};
-use bollard::models::{TaskSpecContainerSpecConfigs, TaskSpecContainerSpecFile1};
+use bollard::models::TaskSpecContainerSpecConfigs;
 use piqueld_core::resource::{FILE_LABEL, ObservedFile};
 use std::collections::BTreeMap;
 
@@ -30,17 +30,12 @@ impl BollardDocker {
             let id = self
                 .publish_config(ConfigKind::File, name, &labels, file.content.as_bytes())
                 .await?;
-            references.push(TaskSpecContainerSpecConfigs {
-                config_id: Some(id),
-                config_name: Some(name.to_owned()),
-                file: Some(TaskSpecContainerSpecFile1 {
-                    name: Some(file.target.clone()),
-                    uid: Some("0".into()),
-                    gid: Some("0".into()),
-                    mode: Some(file.mode.bits()),
-                }),
-                runtime: None,
-            });
+            references.push(Self::config_reference(
+                id,
+                name,
+                &file.target,
+                file.mode.bits(),
+            ));
         }
         Ok(references)
     }

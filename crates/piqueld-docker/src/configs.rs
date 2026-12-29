@@ -5,6 +5,7 @@
 
 use super::{BollardDocker, DockerError, DockerTimeout};
 use base64::Engine as _;
+use bollard::models::{TaskSpecContainerSpecConfigs, TaskSpecContainerSpecFile1};
 use hyper::{Method, StatusCode};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -173,6 +174,27 @@ impl ConfigKind {
 }
 
 impl BollardDocker {
+    /// The reference that mounts the config `name`, whose ID is `id`, at
+    /// `target` in a container, owned by root with the permissions `mode`.
+    pub(super) fn config_reference(
+        id: String,
+        name: &str,
+        target: &str,
+        mode: u32,
+    ) -> TaskSpecContainerSpecConfigs {
+        TaskSpecContainerSpecConfigs {
+            config_id: Some(id),
+            config_name: Some(name.to_owned()),
+            file: Some(TaskSpecContainerSpecFile1 {
+                name: Some(target.to_owned()),
+                uid: Some("0".into()),
+                gid: Some("0".into()),
+                mode: Some(mode),
+            }),
+            runtime: None,
+        }
+    }
+
     /// Returns the ID of the config `name` holding `data`, creating it with
     /// `labels` first when it is missing. A creation race (HTTP 409) is
     /// resolved by reading the config that won.
