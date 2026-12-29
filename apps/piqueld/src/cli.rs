@@ -48,6 +48,11 @@ pub struct Args {
 /// One-shot commands that exit instead of running the daemon.
 #[derive(Debug, clap::Subcommand)]
 pub enum Command {
+    /// Check the local service, `SELinux` labels and live dependencies.
+    ///
+    /// Run as root on the server. Host checks run even when the daemon
+    /// cannot answer. A failed check exits nonzero.
+    Doctor,
     /// Check a configuration file's syntax, types, ranges, and combinations,
     /// then exit.
     ///

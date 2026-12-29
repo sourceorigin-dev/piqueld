@@ -32,6 +32,36 @@ impl Sockets {
         }
     }
 
+    /// Visits the telemetry root, environment and receiver directories, and
+    /// each receiver's socket path, even if the socket is absent. Skips a
+    /// missing root and returns an error if traversal fails.
+    pub(crate) fn visit_receiver_paths(&self, mut visit: impl FnMut(&Path)) -> std::io::Result<()> {
+        use std::{fs, io};
+        let root = match fs::symlink_metadata(&self.root) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            result => result?,
+        };
+        if !root.is_dir() {
+            return Err(io::ErrorKind::NotADirectory.into());
+        }
+        visit(&self.root);
+        for environment in fs::read_dir(&self.root)? {
+            let environment = environment?;
+            if !environment.file_type()?.is_dir() {
+                continue;
+            }
+            visit(&environment.path());
+            for service in fs::read_dir(environment.path())? {
+                let service = service?;
+                if service.file_type()?.is_dir() {
+                    visit(&service.path());
+                    visit(&service.path().join(SOCKET));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Environment `id`'s directory, holding its receivers'.
     fn environment(&self, id: &EnvironmentId) -> PathBuf {
         self.root.join(id.as_str())
