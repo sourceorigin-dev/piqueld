@@ -240,7 +240,8 @@ impl Infrastructure {
     }
 
     /// Reads the last `tail` lines the container `name` wrote to stdout and
-    /// stderr, within `between`'s Unix seconds when given, each
+    /// stderr. With `between`, Docker filters by Unix seconds and prefixes
+    /// the lines with their RFC 3339 timestamps. Each line is
     /// truncated to [`MAX_LOG_LINE_CHARS`]. Docker multiplexes both streams
     /// into frames:
     ///
@@ -257,7 +258,7 @@ impl Infrastructure {
         between: Option<(u64, u64)>,
     ) -> Result<Vec<String>, DockerError> {
         let window = between.map_or_else(String::new, |(since, until)| {
-            format!("&since={since}&until={until}")
+            format!("&since={since}&until={until}&timestamps=1")
         });
         let path = format!("/containers/{name}/logs?stdout=1&stderr=1&tail={tail}{window}");
         let bytes = self
@@ -506,7 +507,7 @@ mod tests {
             [
                 "GET /version HTTP/1.1",
                 "GET /v1.48/containers/gateway/json HTTP/1.1",
-                "GET /v1.48/containers/gateway/logs?stdout=1&stderr=1&tail=20&since=1&until=2 HTTP/1.1",
+                "GET /v1.48/containers/gateway/logs?stdout=1&stderr=1&tail=20&since=1&until=2&timestamps=1 HTTP/1.1",
                 "DELETE /v1.48/networks/edge HTTP/1.1",
             ]
         );

@@ -255,6 +255,85 @@ async fn a_failure_notifies_while_the_next_pass_is_slow() {
     assert_eq!(deliveries.len(), 1);
 }
 
+#[tokio::test]
+async fn caddy_denial_explains_private_setup_until_recovery_without_exposing_logs() {
+    let (_engine, ingress) = private_ingress().await;
+    let pass = async |gateway| {
+        let private = PrivateIngressStatus {
+            enabled: true,
+            healthy: gateway,
+            ..PrivateIngressStatus::default()
+        };
+        let mut health = ingress.health.write().await;
+        ingress.record_listener_health(
+            &mut health,
+            gateway,
+            gateway,
+            PublicIngressStatus::Direct,
+            private,
+        );
+    };
+    pass(false).await;
+    let denial = "Error: open /config/caddy/autosave.json: permission denied";
+    let at = piqueld_docker::now_ns();
+    ingress.diagnostics.lock().caddy(at, denial);
+    ingress.diagnostics.lock().caddy(at, PRIVATE_BODY);
+    let status = ingress.status().await;
+    assert_eq!(status.private.message, status.message);
+    assert!(status.message.contains("autosave.json"));
+    assert!(!status.message.contains(PRIVATE_BODY));
+
+    pass(true).await;
+    ingress.diagnostics.lock().caddy(at, denial);
+    pass(false).await;
+    assert!(!ingress.status().await.message.contains("autosave.json"));
+}
+
+#[test]
+fn connector_denials_stay_with_their_listener_and_expire() {
+    let mut diagnostics = diagnostics::Diagnostics::default();
+    let mut status = IngressStatus {
+        enabled: true,
+        gateway: true,
+        message: "An application network is unavailable.".into(),
+        public: PublicIngressStatus::Tunnel {
+            id: "test".into(),
+            connected: false,
+            message: "Disconnected".into(),
+        },
+        private: PrivateIngressStatus {
+            enabled: true,
+            ..PrivateIngressStatus::default()
+        },
+        ..IngressStatus::default()
+    };
+    let at = piqueld_docker::now_ns();
+    let socket = "safesocket.Listen: listen unix /run/tailscaled.sock: bind: permission denied";
+    let credentials = "open /etc/cloudflared/credentials.json: permission denied (private detail)";
+    diagnostics.tailscale(at, socket);
+    diagnostics.cloudflared(at, credentials);
+    let mut snapshot = status.clone();
+    diagnostics.explain(&mut snapshot);
+    assert!(snapshot.private.message.contains("ingress/tailscale/run"));
+    assert!(snapshot.message.starts_with(&status.message));
+    assert!(snapshot.message.contains("ingress/tunnel"));
+    assert!(
+        matches!(snapshot.public, PublicIngressStatus::Tunnel { message, .. }
+        if message.contains("ingress/tunnel") && !message.contains("private detail"))
+    );
+    diagnostics.clear_tunnel();
+    diagnostics.cloudflared(at, credentials);
+    let mut delayed = diagnostics::Diagnostics::default();
+    delayed.tailscale(at - 120_000_000_000, socket);
+    delayed.explain(&mut status);
+    assert_eq!(status.private.message, "");
+    diagnostics.explain(&mut status);
+    assert!(
+        matches!(status.public, PublicIngressStatus::Tunnel { message, .. }
+        if message == "Disconnected")
+    );
+}
+
 /// Each log relay starts with the next container, so a slow engine that
 /// uses up the relay's budget on the first never starves the others.
 #[tokio::test]

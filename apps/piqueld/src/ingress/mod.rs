@@ -6,6 +6,7 @@ mod backoff;
 mod certificates;
 mod checks;
 mod configuration;
+mod diagnostics;
 mod error;
 mod gateway;
 mod node;
@@ -144,6 +145,7 @@ pub struct Ingress {
     requester: Mutex<Option<String>>,
     /// The gateway's last reported status.
     health: RwLock<IngressStatus>,
+    diagnostics: parking_lot::Mutex<diagnostics::Diagnostics>,
     /// Invalidates in-flight route probes when a completed pass changes
     /// listener availability. Read and advanced under the health lock.
     probe_generation: std::sync::atomic::AtomicUsize,
@@ -264,6 +266,7 @@ impl Ingress {
                 routes: Vec::new(),
             }),
             probe_generation: std::sync::atomic::AtomicUsize::new(0),
+            diagnostics: parking_lot::Mutex::default(),
             logs_since: Mutex::default(),
             unavailable: parking_lot::Mutex::new(None),
             relays: std::sync::atomic::AtomicUsize::new(0),
@@ -610,6 +613,7 @@ impl Ingress {
     pub async fn status(&self) -> IngressStatus {
         let mut status = self.health.read().await.clone();
         status.private.services_api = self.tailnet_services_status();
+        self.diagnostics.lock().explain(&mut status);
         if status.private.enabled && self.node.failed() {
             status.private.state = piqueld_core::tailnet::BackendState::Failed.to_string();
         }
@@ -763,9 +767,9 @@ impl Ingress {
                 match tokio::time::timeout(LOG_RELAY_TIMEOUT, self.relay_logs()).await {
                     Ok(Ok(())) => {}
                     Ok(Err(error)) => {
-                        log_error!(DEBUG, error, "could not read Caddy diagnostics");
+                        log_error!(DEBUG, error, "could not read ingress container diagnostics");
                     }
-                    Err(_) => tracing::debug!("reading Caddy diagnostics timed out"),
+                    Err(_) => tracing::debug!("reading ingress container diagnostics timed out"),
                 }
             };
             if Box::pin(cancellation.run_until_cancelled(pass))
@@ -902,7 +906,7 @@ impl Ingress {
                 "Ingress degraded: {} application network(s) unavailable. See daemon logs for details.",
                 failures.len()
             ),
-            Ok(()) if disconnected => "Caddy is running, but the Cloudflare Tunnel is not connected, so public routes are unreachable. See the tunnel's status".into(),
+            Ok(()) if disconnected => "Caddy is running, but the Cloudflare Tunnel is disconnected, so public routes are unreachable.".into(),
             Ok(()) if self.enabled() => {
                 "Caddy is running and routing configuration is applied".into()
             }
@@ -956,6 +960,7 @@ impl Ingress {
         health.gateway = gateway;
         health.public = public;
         health.private = private;
+        self.diagnostics.lock().observe(health);
     }
 
     /// Marks the routes whose visibility `changed` gives pending, and drops
@@ -1086,10 +1091,7 @@ impl Ingress {
             Ok(current) => current,
             Err(error) => {
                 log_error!(WARN, error, "apps tailnet node status is unavailable");
-                return status(
-                    false,
-                    "Apps node starting: its LocalAPI did not answer yet. See daemon logs if this persists.",
-                );
+                return status(false, error.node_status_message());
             }
         };
         if let Err(error) = self.configure_node(node, &current, accepted).await {

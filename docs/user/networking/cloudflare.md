@@ -434,7 +434,15 @@ in Cloudflare. If the ID changes, update any manual CNAME records.
 - **A route reports `dns_conflict` after `cloudflared tunnel route dns`.** With
   `manage_records`, piqueld doesn't own records it didn't create. Delete the
   CNAME record, and let piqueld create it.
-- **The tunnel stays `not connected`.** The daemon logs include
+- **Cloudflare Tunnel cannot read its configuration or credentials.** On
+  the daemon host, check `sudo ls -laZ /var/lib/piqueld/ingress/tunnel`
+  and, on SELinux, `sudo ausearch -m AVC -ts recent -c cloudflared -i`.
+  The connector runs as the daemon's user. Keep both files private. After
+  fixing access, select **Retry connection** in **Settings → Connections**.
+  You can keep the tunnel, its DNS records and the private dashboard.
+- **The tunnel stays disconnected.** Check [outbound traffic on port
+  7844](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/tunnel-with-firewall/)
+  over UDP and TCP. Keep inbound ports closed. The daemon logs include
   `cloudflared`'s own logs. While it is disconnected, public routes are
   unreachable. In the dashboard's **System status**, the **Public traffic**
   row shows **Tunnel disconnected**, and **HTTPS ingress** shows **Unhealthy**.
