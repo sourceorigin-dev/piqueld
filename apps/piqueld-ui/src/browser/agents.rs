@@ -555,6 +555,21 @@ fn OAuthSetupStep(
                         <ol class="wizard-guide">
                             {info.steps.iter().map(|instruction| view! { <li>{*instruction}</li> }).collect_view()}
                         </ol>
+                        {(client == AgentClient::ChatGpt).then(|| {
+                            let prompt = "Call get_effective_grants and tell me who I’m signed in as and what I can do. Use list_applications to show the applications I can see. Don’t change anything.";
+                            view! {
+                                <div class="stack-sm">
+                                    <h3>"Check the connection"</h3>
+                                    <p class="hint">"After installation, select the plugin in a new chat and send this prompt."</p>
+                                    <p>{prompt}</p>
+                                    <div class="btn-group">{copy_button("Copy verification prompt", prompt.to_owned())}</div>
+                                    <p class="hint">
+                                        "Open the agent’s Activity tab and look for a new Allowed entry for "
+                                        <code>"get_effective_grants"</code>". That confirms a tool call even if no applications are visible."
+                                    </p>
+                                </div>
+                            }
+                        })}
                     }.into_any()
                 }
                 None if !ready.get() => match signals.refresh_error.get() {
@@ -578,33 +593,20 @@ fn OAuthSetupStep(
                     "Back"
                 </button>
                 <div class="btn-group">
-                    {move || match info.external.filter(|_| endpoint.with(Option::is_some)) {
-                        Some(action) => {
-                            view! {
-                                <A href="/dashboard/agents" attr:class="btn">
-                                    "Done"
-                                </A>
-                                <a
-                                    class="btn btn-primary"
-                                    href={action.url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                >
-                                    {action.label}
-                                    {Icon::ExternalLink.view()}
-                                </a>
-                            }
-                                .into_any()
+                    <A href="/dashboard/agents" attr:class="btn">"View agents"</A>
+                    {move || info.external.filter(|_| endpoint.with(Option::is_some)).map(|action| {
+                        view! {
+                            <a
+                                class="btn btn-primary"
+                                href={action.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                {action.label}
+                                {Icon::ExternalLink.view()}
+                            </a>
                         }
-                        None => {
-                            view! {
-                                <A href="/dashboard/agents" attr:class="btn btn-primary">
-                                    "Done"
-                                </A>
-                            }
-                                .into_any()
-                        }
-                    }}
+                    })}
                 </div>
             </div>
         </div>
@@ -1043,6 +1045,10 @@ fn agent_details(agent: &CredentialView, owner: Option<String>) -> AnyView {
     } else {
         owner.unwrap_or_else(|| agent.user_id.clone())
     };
+    let client = agent.client_name.as_ref().map(|name| {
+        let version = agent.client_version.as_deref().unwrap_or_default();
+        ("Last MCP client", format!("{name} {version}").into_any())
+    });
     let expires = agent
         .expires_at
         .map_or_else(|| "Never".into_any(), |at| when(at * 1000));
@@ -1057,7 +1063,7 @@ fn agent_details(agent: &CredentialView, owner: Option<String>) -> AnyView {
                     <h3 id="agent-details-heading">"Details"</h3>
                     <p>
                         {match status {
-                            AgentStatus::Active => "Acting within its grants.",
+                            AgentStatus::Active => "This agent can act within its grants.",
                             AgentStatus::Paused => {
                                 "Paused: every request it makes is refused until you resume it."
                             }
@@ -1073,7 +1079,7 @@ fn agent_details(agent: &CredentialView, owner: Option<String>) -> AnyView {
                 ("Expires", expires),
                 ("Last used", when(agent.last_used_at * 1000)),
                 ("Connects from", tailnet.into_any()),
-            ])}
+            ].into_iter().chain(client))}
         </section>
     }
     .into_any()
@@ -1092,7 +1098,7 @@ fn AgentActivity(
     };
     view! {
         <section class="stack-sm" aria-label="Activity">
-            <p class="hint">"Every change the agent made or was refused, and what it read, newest first."</p>
+            <p class="hint">"Changes, refused requests, MCP grant checks and sensitive reads, newest first."</p>
             <AuditTrail filter={Signal::stored(filter)} cursor={cursor} />
         </section>
     }

@@ -1,7 +1,7 @@
 # Agents
 
 Let an AI agent, such as Claude Code, manage piqueld for you, with only the
-access you give it, and see everything it did. You manage agents on the
+access you give it, and review its activity. You manage agents on the
 dashboard's **Agents** page or with `piquelctl agent`.
 
 [Create an agent](#create-an-agent), then [check its access](#check-access-from-an-mcp-client)
@@ -32,9 +32,9 @@ act with. Its access is limited in three ways:
 
 Like API tokens, agents can't create credentials or give anyone access, and
 can't take actions that need a
-[recent passkey sign-in](accounts.md#confirm-with-your-passkey). Every request
-an agent makes is recorded in the [audit trail](../operations/audit.md) under
-its own credential.
+[recent passkey sign-in](accounts.md#confirm-with-your-passkey). The [audit trail](../operations/audit.md)
+records changes, refusals, sensitive reads and MCP grant checks under the
+agent's own credential.
 
 ## Before you start
 
@@ -524,7 +524,7 @@ All three timestamps use Unix milliseconds.
 2. In the **Access** card, select **Edit grants**.
 3. Change the permissions or applications, then select **Save grants**.
 
-![An agent's Access tab: its owner, expiry and last use, and its grants](../../images/accounts/agent-access.png)
+![An agent's Access tab: its owner, last MCP client and grants](../../images/accounts/agent-access.png)
 
 ### With piquelctl
 
@@ -583,10 +583,11 @@ $ piquelctl agent list
 
 On the **Agents** page, select the agent, then open its **Activity** tab. It
 lists the agent's part of the [audit trail](../operations/audit.md), newest
-first: each request, its outcome and status, and what it was about. Select
-**Older requests** to read further back.
+first. A new **Allowed** entry for `get_effective_grants` confirms the
+agent called that tool. Routine reads such as a successful application
+list don't appear. Select **Older requests** to read further back.
 
-![An agent's Activity tab: a service it added to blog, and an application it was refused to create](../../images/accounts/agent-activity.png)
+![An agent's Activity tab: an allowed grant check, a service change and a refused application creation](../../images/accounts/agent-activity.png)
 
 ### With piquelctl
 

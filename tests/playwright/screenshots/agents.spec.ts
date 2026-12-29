@@ -3,7 +3,7 @@ import { test, accountForm, agent, agents, createAgent, newAgent, shoot } from '
 
 // docs/user/accounts/agents.md: the New agent dialog, the Agents page with
 // an active and a paused agent, and an agent's access and activity.
-test('agents', async ({ page, daemon, cli, passkeys }) => {
+test('agents', async ({ page, daemon, cli, passkeys, request }) => {
   void passkeys;
   await accountForm(page, daemon.setup);
   await submitRegistration(page);
@@ -35,6 +35,20 @@ test('agents', async ({ page, daemon, cli, passkeys }) => {
   const claude = await createAgent(page, 'claude-code', 'developer', ['blog']);
   const reviewer = await createAgent(page, 'reviewer', 'read-only');
 
+  const headers = { Authorization: `Bearer ${claude}`, Accept: 'application/json, text/event-stream' };
+  const mcp = async (method: string, params: object) => {
+    const response = await request.post(`${daemon.origin}/api/v1/mcp`, {
+      headers, data: { jsonrpc: '2.0', id: 1, method, params },
+    });
+    expect(response.ok()).toBe(true);
+    return (await response.json()).result;
+  };
+  await mcp('initialize', {
+    protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'claude-code', version: '2.1.0' },
+  });
+  const check = await mcp('tools/call', { name: 'get_effective_grants', arguments: {} });
+  expect(check.isError).toBe(false);
+
   // What the guide's agent does: a change it may make, one it may not, and,
   // once paused, any request at all.
   const added = await cli.run(['app', 'service', 'add', 'blog', 'web', 'nginx:stable', '--yes'], claude);
@@ -51,11 +65,12 @@ test('agents', async ({ page, daemon, cli, passkeys }) => {
   await shoot(page, 'accounts/agents-page', page.getByRole('list', { name: 'Agents' }));
 
   await agent(page, 'claude-code', 'Access');
+  await expect(page.getByText('claude-code 2.1.0', { exact: true })).toBeVisible();
   await shoot(page, 'accounts/agent-access', page.locator('section.card').last());
 
   await agent(page, 'claude-code', 'Activity');
   const activity = page.getByRole('region', { name: 'Activity' });
-  await expect(activity.getByRole('row').filter({ hasText: 'Allowed' }).first()).toBeVisible();
+  await expect(activity.getByRole('row').filter({ hasText: 'get_effective_grants' })).toContainText('Allowed');
   await expect(activity.getByRole('row').filter({ hasText: 'Denied' }).first()).toBeVisible();
   await shoot(page, 'accounts/agent-activity', activity);
 });

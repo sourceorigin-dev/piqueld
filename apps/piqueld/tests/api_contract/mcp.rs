@@ -162,20 +162,21 @@ async fn agents_call_api_operations_as_tools_within_their_grants() {
         }
     }
 
-    let refused = written_until(&f.state, async || {
+    let audited = written_until(&f.state, async || {
         let (_, trail) = f
             .router
             .call(&f.auditor, "GET", "/api/v1/audit", Value::Null)
             .await;
-        trail["data"]["items"]
-            .as_array()?
-            .iter()
-            .find(|event| event["tool"] == "get_application")
-            .cloned()
+        let items = trail["data"]["items"].as_array()?;
+        let event = |name: &str| items.iter().find(|event| event["tool"] == name).cloned();
+        Some((event("get_effective_grants")?, event("get_application")?))
     });
-    let refused = tokio::time::timeout(Duration::from_secs(10), refused)
+    let (checked, refused) = tokio::time::timeout(Duration::from_secs(10), audited)
         .await
-        .expect("the tool call is audited");
+        .expect("both tool calls are audited");
+    assert_eq!(checked["credential_id"], agent["id"]);
+    assert_eq!(checked["outcome"], "allowed");
+    assert_eq!(checked["status"], 200);
     assert_eq!(refused["action"], "GET /api/v1/applications/{id}");
     assert_eq!(refused["outcome"], "denied");
     assert_eq!(refused["credential_kind"], "agent");

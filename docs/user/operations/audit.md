@@ -31,8 +31,10 @@ The audit trail records:
 - every session that runs a command in a container, with `app exec`,
   `preview exec` or the dashboard's **Terminal** tab. The command itself isn't
   recorded, since it can contain secrets;
-- reads of logs, of the daemon's configuration, of downloaded manifests, and
-  of the account list.
+- reads of logs, daemon configuration, downloaded manifests and the
+  account list.
+- calls to the MCP tool `get_effective_grants`. The record identifies the
+  tool and outcome without storing the returned grants.
 
 Each record keeps the request and its outcome: **Allowed**, **Denied** or
 **Failed**. It names the account and credential that made it, and where it
