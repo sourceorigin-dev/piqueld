@@ -9,8 +9,8 @@ service's SELinux context and Caddy's permission to connect to it.
 
 The command asks the daemon for the installation checks in `piquelctl doctor`
 and for deployment readiness. If one request fails, you still see the
-results of the other. A failed check or an unreachable daemon gives a
-nonzero exit status.
+results of the other. The command exits nonzero if a check fails,
+the dashboard HTTPS probe warns or the daemon cannot answer.
 
 The socket check needs `selinux_check_access` from `libselinux-utils`. It
 tests the policy for a process in `container_t`. The real container also

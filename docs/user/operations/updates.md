@@ -209,6 +209,21 @@ piqueld, as the dialog and `piquelctl` say:
 Before a new version updates the database, the daemon backs up its data; see
 [backups and upgrades](backups.md#upgrade).
 
+## Check the restarted service
+
+After a successful switch, the updater checks deployment readiness and the
+installation checks, including the dashboard's HTTPS address. A blocked or
+degraded component appears in the last update message in the dashboard and
+`piquelctl update status`. Run `piquelctl doctor` for installation checks.
+If one request fails, the summary still names problems reported by the
+other. For unavailable readiness results or database, Docker Engine or
+Swarm failures, run
+`sudo piqueld doctor` on the host. It also checks SELinux access.
+
+A slow network or a dashboard that the server can't reach can produce a
+warning even when your browser works. The updater keeps the running build.
+It still attempts recovery if the daemon fails to start.
+
 ## Go back to the previous version
 
 With the install script, an update keeps the version it replaced. Open

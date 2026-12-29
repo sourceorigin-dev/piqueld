@@ -3,7 +3,9 @@
 use anyhow::{Context, Result, ensure};
 use piqueld_client::{ClientError, TransportFailure};
 use piqueld_config::{DaemonConfig, runtime_dir::SOCKET_NAME};
-use piqueld_core::api::{CheckStatus, DependencyStatus};
+use piqueld_core::api::{
+    CheckState, CheckStatus, DependencyStatus, ReadinessStatus, SystemCheck, SystemCheckId,
+};
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::Path;
@@ -16,7 +18,8 @@ pub(crate) const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
 /// Prints the host and daemon checks for `config`.
 ///
 /// # Errors
-/// Fails if a check fails or the local daemon cannot answer.
+/// Fails if a check fails, the dashboard HTTPS probe warns, or the local
+/// daemon cannot answer.
 pub async fn check(config: &DaemonConfig) -> Result<()> {
     let mut out = io::stdout();
     let mut failed = false;
@@ -84,7 +87,7 @@ pub async fn check(config: &DaemonConfig) -> Result<()> {
                     writeln!(out, "    {step}")?;
                 }
             }
-            failed |= checks.failed();
+            failed |= checks.failed() || checks.all().any(is_dashboard_probe_warning);
         }
         Err(error) => {
             writeln!(out, "  failed  Installation checks — {error}")?;
@@ -93,11 +96,7 @@ pub async fn check(config: &DaemonConfig) -> Result<()> {
     }
     match readiness {
         Ok(ready) => {
-            for (name, status) in [
-                ("Database", ready.database),
-                ("Docker", ready.docker),
-                ("Swarm", ready.swarm),
-            ] {
+            for (name, status) in dependencies(&ready) {
                 if let DependencyStatus::Failed { message } = status {
                     writeln!(out, "  failed  {name} — {message}")?;
                     failed = true;
@@ -114,6 +113,79 @@ pub async fn check(config: &DaemonConfig) -> Result<()> {
         "one or more checks failed. Follow the steps above and rerun sudo piqueld doctor"
     );
     Ok(())
+}
+
+/// Deployment dependencies, in the order the operator can fix them.
+fn dependencies(ready: &ReadinessStatus) -> [(&'static str, &DependencyStatus); 3] {
+    [
+        ("Database", &ready.database),
+        ("Docker Engine", &ready.docker),
+        ("Swarm", &ready.swarm),
+    ]
+}
+
+/// Whether the dashboard HTTPS probe returned a warning.
+fn is_dashboard_probe_warning(check: &SystemCheck) -> bool {
+    check.id == SystemCheckId::PublicUrl
+        && check.status == CheckStatus::Warn
+        && check.action.is_none()
+}
+
+/// Summarises the local checks that still need attention after a restart.
+pub(crate) async fn after_restart(client: &piqueld_client::Client) -> Option<String> {
+    let (checks, readiness) = tokio::join!(client.system_checks(), client.system_readiness());
+    let mut problems = Vec::new();
+    match readiness {
+        Ok(ready) => {
+            for (name, status) in dependencies(&ready) {
+                if matches!(status, DependencyStatus::Failed { .. }) {
+                    problems.push(name);
+                }
+            }
+        }
+        Err(error) => {
+            log_error!(
+                WARN,
+                error,
+                "could not read deployment readiness after restart"
+            );
+            problems.push("deployment readiness unavailable");
+        }
+    }
+    let advice = if problems.is_empty() {
+        "Run piquelctl doctor for details and next steps."
+    } else {
+        "Run sudo piqueld doctor on the host for deployment readiness and installation checks."
+    };
+    match checks {
+        Ok(checks) => {
+            for check in checks.all() {
+                let failed = check.status == CheckStatus::Fail
+                    || is_dashboard_probe_warning(check)
+                    || (check.status == CheckStatus::Warn
+                        && check.state != Some(CheckState::Pending)
+                        && check.id != SystemCheckId::PublicUrl);
+                if failed && !problems.contains(&check.id.label()) {
+                    problems.push(check.id.label());
+                }
+            }
+        }
+        Err(error) => {
+            log_error!(
+                WARN,
+                error,
+                "could not run installation checks after restart"
+            );
+            problems.push("installation checks unavailable");
+        }
+    }
+    if problems.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "piqueld started, but these checks need attention: {}. {advice}",
+        problems.join(", ")
+    ))
 }
 
 /// Reports unexpected labels on the service and existing container mounts.

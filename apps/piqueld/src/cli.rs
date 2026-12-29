@@ -51,7 +51,8 @@ pub enum Command {
     /// Check the local service, `SELinux` labels and live dependencies.
     ///
     /// Run as root on the server. Host checks run even when the daemon
-    /// cannot answer. A failed check exits nonzero.
+    /// cannot answer. The command exits nonzero if a check fails or the
+    /// dashboard HTTPS probe reports a warning.
     Doctor {
         /// Install the bundled `SELinux` policy, relabel gateway and telemetry mounts and restart piqueld.
         #[arg(long, group = "repair")]
