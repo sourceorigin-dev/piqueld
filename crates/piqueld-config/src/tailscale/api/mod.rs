@@ -17,6 +17,7 @@ use reqwest::{Method, StatusCode};
 use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 use std::{
     collections::BTreeMap,
+    fmt::Display,
     time::{Duration, Instant},
 };
 use thiserror::Error;
@@ -110,13 +111,6 @@ struct OAuthTokenResponse {
 struct CreatedAuthKey {
     /// The minted `tskey-auth-…` secret.
     key: String,
-}
-
-/// Request body for `POST /api/v2/tailnet/-/services/<svc>/device/<id>/approved`.
-#[derive(Serialize)]
-struct DeviceApprovalRequest {
-    /// Whether the device is approved to host the service.
-    approved: bool,
 }
 
 /// Error body Tailscale API endpoints return on failure.
@@ -246,11 +240,12 @@ impl TailscaleApi {
         &self,
         service: &TailnetService,
     ) -> Result<Option<VipService>, TailscaleApiError> {
-        let path = service_path(service);
-        let Some(bytes) = self.request_optional(Method::GET, &path, None).await? else {
-            return Ok(None);
-        };
-        Ok(Some(decode_json(&bytes, "service")?))
+        let bytes = self
+            .request_optional(Method::GET, &service_path(service))
+            .await?;
+        bytes
+            .map(|bytes| decode_json(&bytes, "service"))
+            .transpose()
     }
 
     /// Creates or updates a Tailscale Service. When updating an existing
@@ -259,12 +254,9 @@ impl TailscaleApi {
     /// # Errors
     /// Returns authentication, transport, HTTP status, or serialization errors.
     pub async fn upsert_service(&self, service: &VipService) -> Result<(), TailscaleApiError> {
-        let path = format!("/api/v2/tailnet/-/vip-services/{}", service.name);
-        let body = serde_json::to_vec(service).map_err(|source| TailscaleApiError::Decode {
-            what: "service request",
-            source,
-        })?;
-        self.request(Method::PUT, &path, Some(body)).await?;
+        let path = service_path(&service.name);
+        self.request_json(Method::PUT, &path, service, "service request")
+            .await?;
         Ok(())
     }
 
@@ -273,8 +265,8 @@ impl TailscaleApi {
     /// # Errors
     /// Returns authentication, transport, or HTTP status errors.
     pub async fn delete_service(&self, service: &TailnetService) -> Result<(), TailscaleApiError> {
-        let path = service_path(service);
-        self.request_optional(Method::DELETE, &path, None).await?;
+        self.request_optional(Method::DELETE, &service_path(service))
+            .await?;
         Ok(())
     }
 
@@ -290,13 +282,9 @@ impl TailscaleApi {
         approved: bool,
     ) -> Result<(), TailscaleApiError> {
         let path = format!("/api/v2/tailnet/-/services/{service}/device/{device_id}/approved");
-        let body = serde_json::to_vec(&DeviceApprovalRequest { approved }).map_err(|source| {
-            TailscaleApiError::Decode {
-                what: "service device approval request",
-                source,
-            }
-        })?;
-        self.request(Method::POST, &path, Some(body)).await?;
+        let body = serde_json::json!({ "approved": approved });
+        let what = "service device approval request";
+        self.request_json(Method::POST, &path, &body, what).await?;
         Ok(())
     }
 
@@ -310,7 +298,7 @@ impl TailscaleApi {
         tag: &TailnetTag,
         description: &str,
     ) -> Result<Zeroizing<String>, TailscaleApiError> {
-        let payload = serde_json::json!({
+        let body = serde_json::json!({
             "capabilities": {
                 "devices": {
                     "create": {
@@ -324,12 +312,9 @@ impl TailscaleApi {
             "expirySeconds": 300,
             "description": description,
         });
-        let body = serde_json::to_vec(&payload).map_err(|source| TailscaleApiError::Decode {
-            what: "auth key request",
-            source,
-        })?;
+        let path = "/api/v2/tailnet/-/keys";
         let bytes = self
-            .request(Method::POST, "/api/v2/tailnet/-/keys", Some(body))
+            .request_json(Method::POST, path, &body, "auth key request")
             .await?;
         let created: CreatedAuthKey = decode_json(&bytes, "auth key")?;
         Ok(Zeroizing::new(created.key))
@@ -354,26 +339,32 @@ impl TailscaleApi {
         })
     }
 
-    /// Sends an authenticated API request, treating `404 Not Found` as `None`.
+    /// Sends an authenticated API request without a body, treating
+    /// `404 Not Found` as `None`.
     async fn request_optional(
         &self,
         method: Method,
         path: &str,
-        body: Option<Vec<u8>>,
     ) -> Result<Option<Vec<u8>>, TailscaleApiError> {
-        let (status, bytes) = self.send_with_retry(method.clone(), path, body).await?;
-        if status == StatusCode::NOT_FOUND {
-            return Ok(None);
+        match self.request(method, path, None).await {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(TailscaleApiError::Status { status: 404, .. }) => Ok(None),
+            Err(error) => Err(error),
         }
-        if status.is_success() {
-            return Ok(Some(bytes));
-        }
-        Err(TailscaleApiError::Status {
-            method: method_label(&method),
-            path: path.to_owned(),
-            status: status.as_u16(),
-            detail: error_detail(&bytes),
-        })
+    }
+
+    /// Sends an authenticated API request with `body` as JSON, requiring a 2xx
+    /// response. An encoding failure is tagged with `what`.
+    async fn request_json(
+        &self,
+        method: Method,
+        path: &str,
+        body: &impl Serialize,
+        what: &'static str,
+    ) -> Result<Vec<u8>, TailscaleApiError> {
+        let body = serde_json::to_vec(body)
+            .map_err(|source| TailscaleApiError::Decode { what, source })?;
+        self.request(method, path, Some(body)).await
     }
 
     /// Executes `method` on `path` with a bearer token, refreshing and
@@ -467,7 +458,7 @@ impl TailscaleApi {
 }
 
 /// API path for one Tailscale Service (`svc:<name>`).
-fn service_path(service: &TailnetService) -> String {
+fn service_path(service: impl Display) -> String {
     format!("/api/v2/tailnet/-/vip-services/{service}")
 }
 
