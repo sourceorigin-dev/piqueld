@@ -30,7 +30,7 @@ on:
       - LICENSE
       - README.md
       - .github/workflows/release-checks.yml
-      - .github/actions/musl/**
+      - .github/actions/dist/**
   # Seven past, as GitHub delays and drops runs at the top of the hour most.
   schedule:
     - cron: "7 0 * * *"
@@ -138,14 +138,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: ./.github/actions/musl
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      - uses: ./.github/actions/dist
         with:
-          shared-key: dist
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo xtask dist
-        env:
-          PIQUELD_BUILD_CHANNEL: ${{ (github.event_name == 'schedule' || inputs.nightly) && 'nightly' || '' }}
+          channel: ${{ (github.event_name == 'schedule' || inputs.nightly) && 'nightly' || '' }}
       - name: Install with install.sh, then update
         run: |
           archive=$(basename target/dist/piqueld-*-x86_64-linux.tar.gz)
