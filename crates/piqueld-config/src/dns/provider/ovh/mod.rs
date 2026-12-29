@@ -17,6 +17,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+use zeroize::Zeroizing;
 
 /// How long the API's clock is trusted before `/auth/time` is read again.
 const CLOCK: Duration = Duration::from_hours(1);
@@ -137,13 +138,18 @@ struct OvhRecord {
 }
 
 impl Ovh {
-    /// Signature of one request at API time `time`.
+    /// Signature of one request at API time `time`. The signed text is joined
+    /// in one allocation of its exact size, wiped from memory when dropped.
     fn signature(&self, method: &Method, url: &str, body: &str, time: i64) -> String {
-        let payload = format!(
-            "{}+{}+{method}+{url}+{body}+{time}",
+        let payload = [
             self.application_secret.expose(),
-            self.consumer_key.expose()
-        );
+            self.consumer_key.expose(),
+            method.as_str(),
+            url,
+            body,
+            &time.to_string(),
+        ];
+        let payload = Zeroizing::new(payload.join("+"));
         format!("$1${}", hex::encode(openssl::sha::sha1(payload.as_bytes())))
     }
 

@@ -1,10 +1,10 @@
 //! Locally managed Cloudflare Tunnels provisioned with a DNS account's token.
 use super::{ApiError, Cloudflare, Envelope, Object};
-use crate::TunnelCredentials;
+use crate::{Credential, TunnelCredentials};
+use hyper::body::Bytes;
 use piqueld_core::api::CloudflareAccount;
-use reqwest::{Client, StatusCode};
-use serde::Deserialize;
-use serde_json::json;
+use reqwest::{Client, StatusCode, header};
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -49,6 +49,30 @@ impl CloudflareTunnelError {
 struct OwnedZone {
     /// Absent if the token can't see the owner.
     account: Option<CloudflareAccount>,
+}
+
+/// The body that creates a tunnel.
+#[derive(Serialize)]
+struct NewTunnel<'a> {
+    /// `local`: `cloudflared` reads its configuration from its own host.
+    config_src: &'a str,
+    /// The tunnel's name.
+    name: &'a str,
+    /// The base64 secret its connectors authenticate with.
+    tunnel_secret: &'a str,
+}
+
+/// A connector's credentials file, with only the fields piqueld supports.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct ConnectorFile<'a> {
+    /// The Cloudflare account that owns the tunnel.
+    account_tag: &'a str,
+    /// The tunnel's ID.
+    #[serde(rename = "TunnelID")]
+    tunnel_id: String,
+    /// The base64 secret the connector authenticates with.
+    tunnel_secret: &'a str,
 }
 
 impl Cloudflare {
@@ -114,13 +138,22 @@ impl Cloudflare {
         let mut bytes = Zeroizing::new([0_u8; 32]);
         openssl::rand::rand_bytes(bytes.as_mut())?;
         let secret = Zeroizing::new(openssl::base64::encode_block(bytes.as_ref()));
-        let body = json!({"config_src":"local","name":name,"tunnel_secret":secret.as_str()});
-        let created: Envelope<Object> = self.call(http.post(url).json(&body)).await.map_err(|error| {
+        let body = Credential::json(&NewTunnel {
+            config_src: "local",
+            name,
+            tunnel_secret: &secret,
+        })
+        .map_err(|error| CloudflareTunnelError::Request(error.into()))?;
+        let request = http
+            .post(url)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Bytes::from_owner(body));
+        let created: Envelope<Object> = self.call(request).await.map_err(|error| {
             CloudflareTunnelError::request(error,
                 "Choose an unused tunnel name and check the token's Cloudflare Tunnel Edit permission for this account.")
         })?;
         let id = Uuid::parse_str(&created.result.id)?;
-        Ok(TunnelCredentials::local(id, account, &secret))
+        TunnelCredentials::local(id, account, &secret)
     }
 
     /// Deletes the disconnected tunnel with this ID.
@@ -144,12 +177,17 @@ impl Cloudflare {
 
 impl TunnelCredentials {
     /// A connector file containing only the three local tunnel fields.
-    fn local(id: Uuid, account: &str, secret: &str) -> Self {
-        let file = json!({"AccountTag":account,"TunnelID":id.to_string(),"TunnelSecret":secret});
-        Self {
+    fn local(id: Uuid, account: &str, secret: &str) -> Result<Self, CloudflareTunnelError> {
+        let mut file = Credential::json(&ConnectorFile {
+            account_tag: account,
+            tunnel_id: id.to_string(),
+            tunnel_secret: secret,
+        })
+        .map_err(|error| CloudflareTunnelError::Request(error.into()))?;
+        Ok(Self {
             id,
-            file: file.to_string().into(),
-        }
+            file: std::mem::take(&mut *file).into(),
+        })
     }
 
     /// Checks and normalizes a locally managed tunnel's credentials JSON.
@@ -177,6 +215,6 @@ impl TunnelCredentials {
         {
             return Err(invalid());
         }
-        Ok(Self::local(id, &fields.account, &secret))
+        Self::local(id, &fields.account, &secret)
     }
 }

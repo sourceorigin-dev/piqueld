@@ -20,7 +20,7 @@ pub use api::{TailnetTag, TailscaleApi, TailscaleApiError, VipService};
 use crate::unix_http::{UnixHttp, UnixHttpError};
 use hyper::Method;
 use piqueld_core::tailnet::{BackendState, TailnetPeer};
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::json;
 use std::{
     net::IpAddr,
@@ -90,10 +90,15 @@ impl LocalApi {
         self.http
             .checked(method, &format!("/localapi/v0/{path}"), body)
             .await
-            .map_err(|source| LocalApiError::Ask {
-                socket: self.socket().to_owned(),
-                source,
-            })
+            .map_err(|source| self.ask(source))
+    }
+
+    /// Wraps a failed request with the socket it was sent to.
+    fn ask(&self, source: UnixHttpError) -> LocalApiError {
+        LocalApiError::Ask {
+            socket: self.socket().to_owned(),
+            source,
+        }
     }
 
     /// Reads and decodes `/localapi/v0/<path>`; `what` names it in errors.
@@ -178,11 +183,21 @@ impl LocalApi {
     /// # Errors
     /// Fails when `tailscaled` does not answer or rejects either request.
     pub async fn start_with_auth_key(&self, auth_key: &str) -> Result<(), LocalApiError> {
-        let body = json!({"AuthKey": auth_key});
-        self.send(Method::POST, "start", Some(&body)).await?;
+        self.http
+            .checked_secret(Method::POST, "/localapi/v0/start", &Start { auth_key })
+            .await
+            .map_err(|source| self.ask(source))?;
         self.send(Method::POST, "login-interactive", None).await?;
         Ok(())
     }
+}
+
+/// The body that starts a node.
+#[derive(Serialize)]
+struct Start<'a> {
+    /// The auth key it joins the tailnet with.
+    #[serde(rename = "AuthKey")]
+    auth_key: &'a str,
 }
 
 /// The fields piqueld reads from a `tailscaled`'s status.
