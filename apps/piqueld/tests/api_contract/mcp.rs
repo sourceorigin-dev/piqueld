@@ -195,7 +195,13 @@ async fn retrying_an_apply_replays_its_operations() {
             .find(|tool| tool["name"] == name)
             .expect("tool");
         let plan = name != "apply_application";
-        assert_eq!(tool["annotations"]["readOnlyHint"], plan, "{name}");
+        let hints = &tool["annotations"];
+        assert_eq!(hints["readOnlyHint"], plan, "{name}");
+        assert_eq!(hints["destructiveHint"], !plan, "{name}");
+        assert_eq!(hints["openWorldHint"], !plan, "{name}");
+        if !plan {
+            assert_eq!(hints["idempotentHint"], false);
+        }
         let properties = &tool["inputSchema"]["properties"];
         assert_eq!(properties.get("idempotency_key").is_some(), !plan, "{name}");
     }
