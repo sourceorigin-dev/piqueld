@@ -8,8 +8,8 @@ use super::format::now_ms;
 use super::management::remember_tab;
 use super::observability::AuditTrail;
 use super::ui::{
-    Icon, PageHeader, TabSet, Tone, confirm, copy_button, empty, focus, key_values, loading,
-    text_field, when,
+    Icon, PageHeader, TabSet, Tone, checkbox, confirm, copy_button, empty, focus, key_values,
+    loading, text_field, when,
 };
 use crate::application::{Tab, named_tab};
 use crate::auth::{AgentClient, AgentStatus, McpSetup, TokenForm};
@@ -479,12 +479,12 @@ fn OAuthSetupStep(
     let ready = Memo::new(move |_| system.with(Option::is_some));
     let local = format!("{origin}/api/v1/mcp");
     let info = client.connect(&local);
-    let public = RwSignal::new(info.needs_public_url);
+    let dashboard = RwSignal::new(!info.needs_public_url);
     let endpoint = Memo::new(move |_| {
-        if public.get() {
-            system.with(|status| status.as_ref().and_then(|status| status.mcp_url.clone()))
-        } else {
+        if dashboard.get() {
             Some(local.clone())
+        } else {
+            system.with(|status| status.as_ref().and_then(|status| status.mcp_url.clone()))
         }
     });
     let manage = super::access::can(piqueld_client::access::Permission::Global(
@@ -503,22 +503,46 @@ fn OAuthSetupStep(
                     view! { <p class="hint">"Choose access when piqueld asks you to approve the connection."</p> }.into_any()
                 }}
             </header>
-            <div class="address-choices agent-network" role="radiogroup" aria-label="MCP connection">
-                {[(false, "Private network", "Use the dashboard URL from your tailnet or local network."),
-                  (true, "Public URL", "Use the public MCP hostname with OAuth.")].into_iter().map(|(value, label, note)| view! {
-                    <label class="address-choice">
-                        <span class="address-choice-head">
-                            <input type="radio" name="agent-network" prop:checked={move || public.get() == value}
-                                on:change={move |_| public.set(value)} />
-                            {label}
-                        </span>
-                        <span class="address-choice-note">{note}</span>
-                    </label>
-                }).collect_view()}
-            </div>
-            {move || (!public.get() && client.needs_public_url()).then(|| Tone::Warn.notice(
-                "Hosted clients cannot reach a private network. Use Public URL unless this dashboard already has a public HTTPS address."
-            ))}
+            {if client.needs_public_url() {
+                view! {
+                    <div class="stack-sm">
+                        <h3>"Public MCP connection"</h3>
+                        <p class="hint">
+                            {client.label()}" connects over the internet. The dedicated hostname serves only MCP and OAuth. Your dashboard can stay private."
+                        </p>
+                        <p class="hint">
+                            "Keep your browser connected to the dashboard to choose what the agent can do and approve access."
+                        </p>
+                        {origin.starts_with("https://").then(|| view! {
+                            <details>
+                                <summary>{move || if dashboard.get() {
+                                    "Advanced · Using the dashboard address"
+                                } else {
+                                    "Advanced connection settings"
+                                }}</summary>
+                                <p class="hint">"Only use this address if the dashboard is already reachable over public HTTPS."</p>
+                                {checkbox("Use the dashboard address", dashboard)}
+                            </details>
+                        })}
+                    </div>
+                }.into_any()
+            } else {
+                view! {
+                    <div class="address-choices agent-network" role="radiogroup" aria-label="MCP connection">
+                        {[(true, "Private network", "Use the dashboard URL from your tailnet or local network."),
+                          (false, "Public URL", "Use the public MCP hostname with OAuth.")].into_iter().map(|(value, label, note)| view! {
+                            <label class="address-choice">
+                                <span class="address-choice-head">
+                                    <input type="radio" name="agent-network" prop:checked={move || dashboard.get() == value}
+                                        on:change={move |_| dashboard.set(value)} />
+                                    {label}
+                                </span>
+                                <span class="address-choice-note">{note}</span>
+                            </label>
+                        }).collect_view()}
+                    </div>
+                }.into_any()
+            }}
             {move || match endpoint.get() {
                 Some(endpoint) => {
                     let info = client.connect(&endpoint);

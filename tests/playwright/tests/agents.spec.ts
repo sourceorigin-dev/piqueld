@@ -12,7 +12,7 @@ test('the dashboard creates an agent, pauses and resumes it, and shows what it w
   // Hosted web app presets link to connector/plugin settings instead of creating a token.
   await page.getByRole('button', { name: /Claude\s+Connect from claude\.ai/ }).click();
   await expect(page.locator('.wizard-head h2')).toBeFocused();
-  await expect(page.getByRole('radio', { name: /Public URL/ })).toBeChecked();
+  await expect(page.getByRole('radio', { name: /Private network/ })).toHaveCount(0);
   await expect(page.locator('.wizard-card .secret-box')).toHaveText(endpoint);
   await expect(page.getByRole('link', { name: 'Open claude.ai connectors' })).toHaveAttribute(
     'href',
@@ -97,7 +97,7 @@ test('a missing public MCP hostname can be set up from the client wizard', async
   await page.goto('/dashboard/agents/new');
   await page.getByRole('button', { name: /ChatGPT/ }).click();
   const card = page.locator('.wizard-card');
-  await expect(card.getByRole('radio', { name: /Public URL/ })).toBeChecked();
+  await expect(card.getByRole('heading', { name: 'Public MCP connection' })).toBeVisible();
   await expect(card.getByRole('link', { name: 'ChatGPT setup and troubleshooting' })).toBeVisible();
   await expect(card.getByRole('link', { name: 'Open ChatGPT Plugins' })).toHaveCount(0);
   await expect(card.locator('.secret-box')).toHaveCount(0);
@@ -106,6 +106,6 @@ test('a missing public MCP hostname can be set up from the client wizard', async
   await dialog.getByLabel('MCP hostname', { exact: true }).fill('assistant.example.com');
   await expect(dialog).toContainText('https://assistant.example.com/api/v1/mcp');
   await page.keyboard.press('Escape');
-  await card.getByRole('radio', { name: /Private network/ }).check();
-  await expect(card.locator('.secret-box')).toContainText(new URL(page.url()).origin);
+  await expect(card.getByRole('radio', { name: /Private network/ })).toHaveCount(0);
+  await expect(card.getByText('Use the dashboard address')).toHaveCount(0);
 });
