@@ -142,6 +142,11 @@ jobs:
       - uses: ./.github/actions/dist
         with:
           channel: ${{ (github.event_name == 'schedule' || inputs.nightly) && 'nightly' || '' }}
+      - name: Check SELinux installation and rollback on enforcing Fedora
+        run: |
+          sudo apt-get install --yes --no-install-recommends qemu-system-x86 genisoimage acl
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          bash apps/piqueld/selinux/test-vm.sh
       - name: Install with install.sh, then update
         run: |
           archive=$(basename target/dist/piqueld-*-x86_64-linux.tar.gz)

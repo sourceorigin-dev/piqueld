@@ -109,6 +109,17 @@ on the branch from Actions. With repository write access you can also run
 to exercise the nightly build. It publishes only from `main`. Check the run for the release
 commit before [publishing a version](releasing.md#release-a-version).
 
+The install job also starts a disposable Fedora 45 guest with SELinux
+enforcing. To run it locally after building the release with its policy,
+run `bash apps/piqueld/selinux/test-vm.sh` with KVM access, QEMU for x86
+and `genisoimage`. The guest installs Docker, checks the unattended
+install without `HOME`, applies the policy and confirms a change in the
+approved rules stops an update. It verifies the service and socket
+permissions after a reinstall, update and rollback. An unreachable dashboard
+must produce a warning and leave the new build running. The test removes
+the policy and checks the executable label. The guest sees only the read-only release
+directory. Its disk is discarded when the test ends.
+
 ## Test coverage
 
 `just coverage` writes `target/llvm-cov/html/index.html`. Use it to
