@@ -11,6 +11,7 @@
 //! ```
 
 use crate::Credential;
+use hyper::body::Bytes;
 use piqueld_core::manifest::TailnetService;
 pub use piqueld_core::names::{TailnetTag, TailnetTagError};
 use reqwest::{Method, StatusCode};
@@ -30,6 +31,10 @@ const API_BASE: &str = "https://api.tailscale.com";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// Cached OAuth access tokens refresh this long before they expire.
 const TOKEN_REFRESH_MARGIN: Duration = Duration::from_secs(60);
+/// The OAuth token request's form, without the client's ID and secret. Their
+/// encoding takes at most three bytes for each of theirs, so a buffer with
+/// room for all of it never grows and leaves a copy of the secret behind.
+const TOKEN_FORM: &str = "client_id=&client_secret=&grant_type=client_credentials";
 /// Maximum length of an API error message kept in diagnostics.
 const MAX_ERROR_BODY: usize = 256;
 
@@ -100,7 +105,7 @@ struct VipServiceList {
 #[derive(Deserialize)]
 struct OAuthTokenResponse {
     /// Short-lived bearer token.
-    access_token: String,
+    access_token: Zeroizing<String>,
     /// Token lifetime in seconds.
     #[serde(default)]
     expires_in: u64,
@@ -110,7 +115,7 @@ struct OAuthTokenResponse {
 #[derive(Deserialize)]
 struct CreatedAuthKey {
     /// The minted `tskey-auth-…` secret.
-    key: String,
+    key: Zeroizing<String>,
 }
 
 /// Error body Tailscale API endpoints return on failure.
@@ -317,7 +322,7 @@ impl TailscaleApi {
             .request_json(Method::POST, path, &body, "auth key request")
             .await?;
         let created: CreatedAuthKey = decode_json(&bytes, "auth key")?;
-        Ok(Zeroizing::new(created.key))
+        Ok(created.key)
     }
 
     /// Sends an authenticated API request, requiring a 2xx response.
@@ -326,7 +331,7 @@ impl TailscaleApi {
         method: Method,
         path: &str,
         body: Option<Vec<u8>>,
-    ) -> Result<Vec<u8>, TailscaleApiError> {
+    ) -> Result<Zeroizing<Vec<u8>>, TailscaleApiError> {
         let (status, bytes) = self.send_with_retry(method.clone(), path, body).await?;
         if status.is_success() {
             return Ok(bytes);
@@ -345,7 +350,7 @@ impl TailscaleApi {
         &self,
         method: Method,
         path: &str,
-    ) -> Result<Option<Vec<u8>>, TailscaleApiError> {
+    ) -> Result<Option<Zeroizing<Vec<u8>>>, TailscaleApiError> {
         match self.request(method, path, None).await {
             Ok(bytes) => Ok(Some(bytes)),
             Err(TailscaleApiError::Status { status: 404, .. }) => Ok(None),
@@ -361,7 +366,7 @@ impl TailscaleApi {
         path: &str,
         body: &impl Serialize,
         what: &'static str,
-    ) -> Result<Vec<u8>, TailscaleApiError> {
+    ) -> Result<Zeroizing<Vec<u8>>, TailscaleApiError> {
         let body = serde_json::to_vec(body)
             .map_err(|source| TailscaleApiError::Decode { what, source })?;
         self.request(method, path, Some(body)).await
@@ -374,7 +379,7 @@ impl TailscaleApi {
         method: Method,
         path: &str,
         body: Option<Vec<u8>>,
-    ) -> Result<(StatusCode, Vec<u8>), TailscaleApiError> {
+    ) -> Result<(StatusCode, Zeroizing<Vec<u8>>), TailscaleApiError> {
         let token = self.access_token(false).await?;
         let response = self
             .send_once(method.clone(), path, body.as_deref(), &token)
@@ -387,14 +392,15 @@ impl TailscaleApi {
             .await
     }
 
-    /// Sends one authenticated HTTP request and returns its status and body.
+    /// Sends one authenticated HTTP request and returns its status and a copy of
+    /// its body, which may hold a new auth key, wiped from memory when dropped.
     async fn send_once(
         &self,
         method: Method,
         path: &str,
         body: Option<&[u8]>,
         token: &str,
-    ) -> Result<(StatusCode, Vec<u8>), TailscaleApiError> {
+    ) -> Result<(StatusCode, Zeroizing<Vec<u8>>), TailscaleApiError> {
         let mut builder = self
             .http
             .request(method, format!("{}{path}", self.base_url))
@@ -406,7 +412,7 @@ impl TailscaleApi {
         }
         let response = builder.send().await?;
         let status = response.status();
-        let bytes = response.bytes().await?.to_vec();
+        let bytes = Zeroizing::new(response.bytes().await?.to_vec());
         Ok((status, bytes))
     }
 
@@ -421,12 +427,13 @@ impl TailscaleApi {
         {
             return Ok(cached.access_token.clone());
         }
-        let encoded = url::form_urlencoded::Serializer::new(String::new())
+        let client_secret = self.client_secret.expose();
+        let encoded = 3 * (self.client_id.len() + client_secret.len());
+        let mut body = Zeroizing::new(String::with_capacity(TOKEN_FORM.len() + encoded));
+        url::form_urlencoded::Serializer::new(&mut *body)
             .append_pair("client_id", &self.client_id)
-            .append_pair("client_secret", self.client_secret.expose())
-            .append_pair("grant_type", "client_credentials")
-            .finish();
-        let body = Zeroizing::new(encoded);
+            .append_pair("client_secret", client_secret)
+            .append_pair("grant_type", "client_credentials");
         let response = self
             .http
             .post(format!("{}/api/v2/oauth/token", self.base_url))
@@ -434,7 +441,7 @@ impl TailscaleApi {
                 reqwest::header::CONTENT_TYPE,
                 "application/x-www-form-urlencoded",
             )
-            .body(body.as_str().to_owned())
+            .body(Bytes::from_owner(body))
             .send()
             .await?;
         let status = response.status();
@@ -447,13 +454,12 @@ impl TailscaleApi {
             });
         }
         let parsed: OAuthTokenResponse = decode_json(&bytes, "OAuth token")?;
-        let access_token = Zeroizing::new(parsed.access_token);
         let expires_at = Instant::now() + Duration::from_secs(parsed.expires_in);
         *guard = Some(CachedToken {
-            access_token: access_token.clone(),
+            access_token: parsed.access_token.clone(),
             expires_at,
         });
-        Ok(access_token)
+        Ok(parsed.access_token)
     }
 }
 
