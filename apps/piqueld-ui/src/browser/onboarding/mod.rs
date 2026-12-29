@@ -155,7 +155,9 @@ impl Wizard {
     /// least as new.
     async fn reload(self) -> Result<(), String> {
         let client = Client::browser();
-        let unread = |error| format!("Could not read the setup steps: {error}");
+        let unread = |error: piqueld_client::ClientError| {
+            format!("Could not read the setup steps: {}", error.user_message())
+        };
         let plan = client.setup_plan(self.goal()).await.map_err(unread)?;
         let status = client.setup_status().await.map_err(unread)?;
         self.status.try_set(status);
@@ -219,7 +221,7 @@ impl Wizard {
             let client = Client::browser();
             let advance = match client.setup_advance(goal).await {
                 Ok(advance) => advance,
-                Err(error) => return self.reload().await.and(Err(error.to_string())),
+                Err(error) => return self.reload().await.and(Err(error.user_message())),
             };
             if let Some(restarting) = advance.address.map(Restarting::new) {
                 Self::forget();
@@ -232,7 +234,7 @@ impl Wizard {
                 self.status.try_set(status.clone());
             }
             self.plan.try_set(Some(advance.plan));
-            status.map(drop).map_err(|error| error.to_string())
+            status.map(drop).map_err(|error| error.user_message())
         });
     }
 

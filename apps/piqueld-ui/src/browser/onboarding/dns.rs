@@ -1,5 +1,6 @@
 //! The DNS providers behind the guided domain's zone step: adding one, and
 //! changing, deleting or checking again those that leave it blocked.
+use super::super::ClientErrorExt as _;
 use super::super::dns::{
     DnsProviderForm, UNUSED, confirm_delete, file_label, kind_label, provider_kind,
 };
@@ -24,6 +25,7 @@ impl Wizard {
             .with_untracked(|status| (status.dns_providers.clone(), status.dns_checks.clone()));
         let configured = providers.configured();
         let changeable = !providers.pinned;
+        let checked = RwSignal::new(false);
         let opened = RwSignal::new(!configured);
         let open = move |account: Option<&DnsProviderAccount>| {
             form.load(account);
@@ -141,21 +143,29 @@ impl Wizard {
                         <button
                             type="button"
                             class="btn btn-primary"
-                            on:click={move |_| self.save_dns_provider(form)}
+                            on:click={move |_| {
+                                checked.set(false);
+                                self.save_dns_provider(form);
+                            }}
                         >
-                            {move || if self.busy.get() { "Checking with the provider…" } else { "Save provider" }}
+                            {move || if self.busy.get() && !checked.get() { "Checking with the provider…" } else { "Save provider" }}
                         </button>
                     </Show>
                     <Show when={move || !(configured && opened.get())}>
                         <button
                             type="button"
                             class="btn btn-sm"
-                            on:click={move |_| self.check_dns_providers()}
+                            on:click={move |_| self.check_dns_providers(configured, checked)}
                         >
-                            "Check again"
+                            {move || if checked.get() && self.busy.get() { "Checking saved providers…" } else { "Check again" }}
                         </button>
                     </Show>
                 </div>
+                <Show when={move || checked.get() && !self.busy.get() && self.error.get().is_empty()}>
+                    <p class="hint" role="status">
+                        "No saved provider found. Select Save provider to check the details you entered."
+                    </p>
+                </Show>
                 <p class="hint">"Or on the host: " <code>{command}</code></p>
             </section>
         }
@@ -179,7 +189,7 @@ impl Wizard {
             Client::browser()
                 .setup_put_dns_provider(name.as_str(), &request)
                 .await
-                .map_err(|error| error.to_string())?;
+                .map_err(|error| error.user_message())?;
             self.reload().await
         });
     }
@@ -191,20 +201,23 @@ impl Wizard {
             self.run(async move {
                 let deleted = Client::browser().setup_delete_dns_provider(&name).await;
                 self.reload().await?;
-                deleted.map_err(|error| error.to_string())
+                deleted.map_err(|error| error.user_message())
             });
         });
     }
 
-    /// Has piqueld check every provider's credentials and zones, then reads
-    /// the plan again.
-    fn check_dns_providers(self) {
+    /// Checks saved providers. Keeps the form open if there are still none.
+    fn check_dns_providers(self, configured: bool, checked: RwSignal<bool>) {
+        checked.set(true);
         self.run(async move {
-            Client::browser()
+            let status = Client::browser()
                 .setup_refresh_dns()
                 .await
-                .map_err(|error| error.to_string())?;
-            self.reload().await
+                .map_err(|error| error.user_message())?;
+            if configured || status.dns_providers.configured() {
+                self.reload().await?;
+            }
+            Ok(())
         });
     }
 }
