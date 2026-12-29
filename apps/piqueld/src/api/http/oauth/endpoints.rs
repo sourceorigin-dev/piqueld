@@ -96,7 +96,7 @@ pub(super) async fn register(
 
 impl ClientError {
     /// How to correct a refused client without returning the submitted values.
-    const fn guidance(&self) -> &'static str {
+    fn guidance(&self) -> &'static str {
         match self {
             Self::InvalidId { .. } => {
                 "Use the registered client_id or the exact HTTPS URL of the client metadata document"
@@ -110,15 +110,22 @@ impl ClientError {
             Self::UnlistedRedirect(_) => {
                 "The redirect_uri must match a callback listed in the client metadata or registration. Check the callback in the MCP client"
             }
-            Self::Resolve { .. }
-            | Self::PrivateAddress { .. }
-            | Self::Fetch(_)
-            | Self::Status(_) => {
-                "piqueld could not load the client metadata document. Check that the client publishes it over public HTTPS or use dynamic client registration"
+            Self::PrivateAddress { .. } => {
+                "The client metadata hostname must resolve only to public addresses. Check its DNS records or use dynamic client registration"
             }
-            Self::Malformed(_) | Self::TooLarge => {
-                "Check that the client metadata document is valid JSON and at most 64 KiB, or use dynamic client registration"
+            Self::Fetch(error) if error.is_timeout() => {
+                "The client metadata request timed out. Check that the HTTPS endpoint responds within five seconds"
             }
+            Self::Resolve { .. } | Self::Fetch(_) => {
+                "piqueld could not reach the client metadata document. Check DNS and HTTPS connectivity from the server"
+            }
+            Self::Status(_) => {
+                "The client metadata endpoint returned an unsuccessful HTTP status. Check that the document is accessible without signing in or following redirects"
+            }
+            Self::Malformed(_) => {
+                "Check that the client metadata document is valid JSON with the required client fields"
+            }
+            Self::TooLarge => "Reduce the client metadata document to at most 64 KiB",
             Self::AuthMethod(_) | Self::NoPublicMethod => {
                 "This client must support token_endpoint_auth_method none. Choose public client registration without a client secret"
             }
@@ -132,7 +139,7 @@ impl ClientError {
 impl OAuthError {
     /// An error message for the client or consent page that omits request
     /// values and internal causes.
-    pub(super) const fn guidance(&self) -> &'static str {
+    pub(super) fn guidance(&self) -> &'static str {
         match self {
             Self::Client(error) => error.guidance(),
             Self::InvalidRequest(reason) => reason,
