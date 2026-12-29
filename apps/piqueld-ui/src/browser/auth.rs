@@ -792,7 +792,7 @@ fn SignIn(
         SignInPage::OperatorCannotApprove => view! {
             <h2>"Approve a sign-in"</h2>
             {Tone::Warn.notice(
-                "The host operator cannot approve device sign-ins, which sign piquelctl or the mobile app in as an account. Sign in with an account instead, or run piquelctl on the daemon host as root or the daemon's user, which needs no login.",
+                "The host operator cannot approve device sign-ins, which let a client act as an account. Sign in with an account instead, or run piquelctl on the daemon host as root or the daemon's user, which needs no login.",
             )}
             <div class="form-actions">
                 <Logout />
@@ -2319,7 +2319,7 @@ fn Credentials(
                 <div>
                     <h3 id="credentials-heading">"Sessions and API tokens"</h3>
                     <p>
-                        "Everything acting as this account: browser sessions, piquelctl and mobile app logins, and API tokens."
+                        "Everything acting as this account: browser sessions, mobile app and piquelctl logins, and API tokens."
                     </p>
                 </div>
                 <span class="btn-group">

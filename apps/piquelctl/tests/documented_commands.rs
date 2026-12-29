@@ -28,7 +28,7 @@ const ALSO_PIQUELD: [&str; 1] = ["update"];
 
 /// The words that follow "piquelctl" where a string literal only names the
 /// program.
-const PROSE: [&str; 9] = [
+const PROSE: [&str; 10] = [
     "comes",
     "commands",
     "connects",
@@ -37,6 +37,7 @@ const PROSE: [&str; 9] = [
     "on",
     "printed",
     "snapshot",
+    "stops",
     "waits",
 ];
 
