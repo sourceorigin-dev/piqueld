@@ -17,6 +17,7 @@ pub use cloudflare::{Cloudflare, CloudflareTunnelError};
 pub use ovh::Ovh;
 pub use piqueld_core::api::OvhEndpoint;
 
+use piqueld_core::ErrorChain as _;
 use piqueld_core::api::{DnsCredentials, DnsProviderName};
 
 use piqueld_core::manifest::Hostname;
@@ -325,6 +326,53 @@ pub struct DnsError {
 }
 
 impl DnsError {
+    /// Explains a failed zone check without including the request URL or HTTP response body.
+    #[must_use]
+    pub fn discovery_message(&self) -> String {
+        match &self.source {
+            ApiError::Request(error) => {
+                let denied = std::iter::successors(std::error::Error::source(error), |&cause| {
+                    cause.source()
+                })
+                .filter_map(|cause| cause.downcast_ref::<std::io::Error>())
+                .any(|cause| cause.kind() == std::io::ErrorKind::PermissionDenied);
+                let advice = if denied {
+                    "The host denied the request. Check outbound access for the piqueld service, including SELinux denials on enforcing hosts."
+                } else if error.is_timeout() {
+                    "The request timed out. Check the host's network and the provider's status."
+                } else if error.is_connect() {
+                    "Could not connect. Check DNS, outbound HTTPS and trusted certificates on the daemon host."
+                } else {
+                    "Could not complete the request. Check the provider's status and the daemon log."
+                };
+                format!("{self}: {advice}")
+            }
+            ApiError::Status { status, .. } => {
+                let advice = match *status {
+                    StatusCode::UNAUTHORIZED => {
+                        "Check that the credential is valid and has not expired."
+                    }
+                    StatusCode::FORBIDDEN => {
+                        "Check that the credential is valid, has not expired and can list zones for this account."
+                    }
+                    StatusCode::TOO_MANY_REQUESTS => {
+                        "The provider is rate limiting requests. Wait before retrying."
+                    }
+                    _ => "Check the provider's status and the daemon log.",
+                };
+                format!("{self}: HTTP {status}. {advice}")
+            }
+            ApiError::Decode(_) | ApiError::Record(_) => {
+                format!(
+                    "{self}: unexpected response. Check the provider's status and the daemon log."
+                )
+            }
+            ApiError::Unsupported(_) | ApiError::TooLarge(_) | ApiError::Pagination(_) => {
+                self.chain()
+            }
+        }
+    }
+
     /// Whether the provider can't or won't make this call at all, rather than
     /// failing this time: it doesn't support it, or the credentials lack the
     /// permission.

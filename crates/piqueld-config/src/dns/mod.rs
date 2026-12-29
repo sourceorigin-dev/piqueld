@@ -67,7 +67,7 @@ impl Discovery {
             }
             Err(error) => {
                 tracing::warn!(error = %error.chain_line(), "DNS zone discovery failed");
-                self.error = Some(error.chain());
+                self.error = Some(error.discovery_message());
                 let wait = Self::RETRY.saturating_mul(1 << self.failures.min(4));
                 self.failures += 1;
                 self.due = Some(now + wait.min(Self::MAX_RETRY));
