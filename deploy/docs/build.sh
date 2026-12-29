@@ -77,7 +77,13 @@ sed -i 's|<strong>Stable [^<]*</strong>|<strong>Page or version unavailable</str
 grep -q 'Page or version unavailable' "$work/public/404.html"
 (
     cd "$work/public"
-    echo 'Sitemap: https://docs.piqueld.dev/sitemap.xml' > robots.txt
+    cat > robots.txt <<'EOF'
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+Allow: /
+
+Sitemap: https://docs.piqueld.dev/sitemap.xml
+EOF
     shopt -s globstar
     echo '<?xml version="1.0" encoding="UTF-8"?>'
     echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'

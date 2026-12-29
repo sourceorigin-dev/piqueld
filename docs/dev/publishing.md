@@ -80,6 +80,34 @@ points to the Nightly ChatGPT guide and that the guide returns
 curl -fsSI https://docs.piqueld.dev/nightly/user/accounts/chatgpt.md
 ```
 
+## Check ChatGPT access
+
+Check search and direct requests separately. The [OpenAI crawler
+guide](https://developers.openai.com/api/docs/bots) lists the IP ranges for
+each. The two public sites allow `OAI-SearchBot` and `ChatGPT-User` in
+`robots.txt`. Direct requests may ignore this file. The settings for the
+training crawler, `GPTBot`, are independent.
+
+1. Fetch `/robots.txt` and `/llms.txt` on both hosts. Check the responses
+   served through Cloudflare, which can add its own directives. Open the
+   [Nightly guide](https://docs.piqueld.dev/nightly/user/accounts/chatgpt.md)
+   and check that it returns Markdown.
+2. Ask ChatGPT to open that exact URL and name the first tool the guide
+   suggests. Record the UTC time. Separately, search for the guide with
+   `site:docs.piqueld.dev`. A successful fetch doesn't guarantee indexing.
+3. In [Cloudflare AI Crawl Control](https://developers.cloudflare.com/ai-crawl-control/features/manage-ai-crawlers/)
+   and **Security → Analytics → Events**, filter by hostname and UTC time.
+   Look for `ChatGPT-User` for direct requests and `OAI-SearchBot` for
+   indexing. Compare **All requests** with **Allowed requests** in Metrics.
+   Verify the crawler identity or source IP. A user-agent string alone
+   doesn't establish who made the request.
+4. For a block or challenge, record the matching rule and Ray ID. Check
+   the [Search and Agents policies](https://developers.cloudflare.com/bots/additional-configurations/block-ai-bots/)
+   separately from Training. If the request reached the origin, compare
+   its status with the response at the edge. If no request appears,
+   remember that Events samples flagged traffic. Check the origin logs
+   before attributing the failure to a particular layer.
+
 ## Before you start
 
 These steps set up an instance that doesn't serve piqueld.dev yet. If the
