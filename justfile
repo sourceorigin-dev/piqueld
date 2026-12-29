@@ -217,6 +217,17 @@ ts-fmt: setup-typescript
 ts-audit:
     @pnpm audit --audit-level=moderate
 
+[doc("Update the TypeScript lockfile after editing package manifests.")]
+ts-install:
+    @pnpm install --ignore-scripts
+
+[doc("Pin a dependency in a TypeScript package, e.g. just ts-add mobile <dependency>.")]
+ts-add package dependency:
+    @pnpm --filter "@piqueld/$1" --fail-if-no-match add --save-exact --ignore-scripts "$2"
+
+[doc("Build and run the iOS app. See just mobile for subcommands.")]
+mod mobile 'apps/piqueld-mobile/mobile.just'
+
 # Development-only setup: pinned JS packages and a containerized browser.
 setup-playwright: setup-typescript
     @docker pull "mcr.microsoft.com/playwright:v$(node -p 'require("./tests/playwright/package.json").devDependencies["@playwright/test"]')-noble"
