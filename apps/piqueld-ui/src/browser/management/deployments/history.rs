@@ -181,11 +181,8 @@ pub(in crate::browser::management) fn DeploymentHistory() -> impl IntoView {
     }
 }
 
-/// One deployment in its environment's history, opening its page: its
-/// state, what brought it (see `ApplicationViewExt::deployment_title`), the
-/// configuration revision and commit it deploys, the attempt it is at once
-/// piqueld tried it again, and how long that attempt ran and when it ended,
-/// or while the page follows it running, its progress.
+/// Links to a deployment and shows its origin, creation time, revision and commit.
+/// Shows the latest attempt's state alongside its live progress or timing.
 #[component]
 fn DeploymentRow(
     /// The deployment to show.
@@ -207,36 +204,30 @@ fn DeploymentRow(
         <li class="list-row list-row-link deployment-row">
             {move || operation_badge(deployment.get().operation.state)} <span class="title">
                 <A href={href}>{move || context.deployment_title(&deployment.get().origin)}</A>
+                <small>"Created " {move || deployment.with(|d| when(d.operation.created_at_ms))}</small>
                 <small>{move || deployment.with(DeploymentFacts::commit)}</small>
             </span>
             <span class="tag">
                 {move || format!("Revision {}", deployment.get().operation.generation)}
             </span>
-            {move || {
-                let attempt = deployment.with(|deployment| deployment.operation.attempt);
-                (attempt > 1).then(|| view! { <span class="tag">{format!("Attempt {attempt}")}</span> })
-            }}
             {tag(|deployment| deployment.current_target, "Current target")}
             {tag(|deployment| deployment.last_successful, "Last successful")}
             <span class="meta">
+                {move || {
+                    let attempt = deployment.with(|d| d.operation.attempt);
+                    (attempt > 1).then(|| view! { "Attempt " {attempt} <br /> })
+                }}
                 {move || match live.get() {
                     Some(live) => live.compact_progress().into_any(),
-                    None => {
-                        deployment
-                            .with(|deployment| {
-                                let took = deployment
-                                    .duration_ms()
-                                    .map(|ms| format!("{} · ", duration(ms)));
-                                let operation = &deployment.operation;
-                                view! {
-                                    {took}
-                                    {when(
-                                        operation.finished_at_ms.unwrap_or(operation.updated_at_ms),
-                                    )}
-                                }
-                                    .into_any()
-                            })
-                    }
+                    None => deployment.with(|deployment| {
+                        let operation = &deployment.operation;
+                        let (label, at) = match operation.finished_at_ms {
+                            Some(at) => ("Finished ", at),
+                            None => ("Updated ", operation.updated_at_ms),
+                        };
+                        let took = deployment.duration_ms().map(|ms| format!(" · {}", duration(ms)));
+                        view! { {label} {when(at)} {took} }.into_any()
+                    }),
                 }}
             </span> <span class="chevron" aria-hidden="true">
                 {Icon::ChevronRight.view()}
