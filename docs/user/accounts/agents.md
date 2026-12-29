@@ -5,8 +5,9 @@ access you give it, and review its activity. You manage agents on the
 dashboard's **Agents** page or with `piquelctl agent`.
 
 [Create an agent](#create-an-agent), then [check its access](#check-access-from-an-mcp-client)
-before you give it a task. For a first task, try
-[monitoring a failed build](monitoring.md). Afterwards, [review its activity](#see-what-an-agent-did)
+before you give it a task. Try a [prompt for your agent](#prompts-to-try)
+or [investigate a failed build](monitoring.md). Afterwards,
+[review its activity](#see-what-an-agent-did)
 and [revoke it](#revoke-an-agent) when you're done.
 
 ## What an agent can do
@@ -142,6 +143,54 @@ claude mcp add --transport http piqueld https://piqueld.<tailnet>.ts.net/api/v1/
 ```
 
 Claude Code then reaches piqueld as the agent, with the agent's access.
+
+## Prompts to try
+
+Start with the first prompt. Choose the next one based on the permissions
+it reports. Replace `blog` and `production` with an application and
+environment the agent can read. These prompts ask for information or
+a plan. Review any proposed action before approving it.
+
+**Access and inventory**
+
+> Call `get_effective_grants` and explain what you can do on each
+> application. If you have `apps:read`, page through `list_applications` and
+> use `list_previews` for each readable application. Which environments
+> can you see?
+
+**Health and changes** (`apps:read`)
+
+> Use `get_overview` to find environments that need attention. Check
+> `get_environment_detail` for each one. Separate active deployments from
+> unhealthy services and flag missing or stale observations.
+
+**Installation readiness** (`system:read`)
+
+> Run `get_system_checks`. Which checks block deployment? Separate optional
+> features I haven't set up. Tell me what I need to do next.
+
+**Failed deployment** (`apps:read`, plus `logs:read` for logs)
+
+> Use `list_deployments` to find the latest failed deployment of blog
+> production. Use `get_operation_timeline` to identify the failed step
+> and attempt. If you can read logs, summarize the relevant error.
+> Stop before retrying.
+
+**Manifest review** (`apps:read` and `apps:write` on blog)
+
+> Read blog with `get_application`. Plan two replicas of the web service
+> with `plan_application`, using the ID and generation you read. Explain
+> the changes. Don't save or deploy anything.
+
+**Rollback options** (`apps:read`)
+
+> Check how blog production gets its releases. Use `list_deployments` to
+> find a successful release before the current one. If the environment
+> accepts promotions, review that release with `plan_promotion`. Otherwise
+> explain my restore options. Don't promote, restore or deploy anything.
+
+See [recovery and release verification](#recover-an-environment-and-verify-the-release)
+before acting on a recommendation.
 
 ## Let an agent check the installation
 
