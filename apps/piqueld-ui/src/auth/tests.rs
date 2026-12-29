@@ -261,7 +261,7 @@ fn agent_client_presets_produce_expected_setup_snippets() {
     let endpoint = "https://mcp.piqueld.example/api/v1/mcp";
     let claude_web = AgentClient::ClaudeWeb.connect(endpoint);
     assert_eq!(claude_web.snippet, endpoint);
-    assert!(claude_web.needs_public_url);
+    assert!(AgentClient::ClaudeWeb.needs_public_url());
     assert_eq!(
         claude_web.external.map(|action| action.url),
         Some("https://claude.ai/settings/connectors")
@@ -269,7 +269,7 @@ fn agent_client_presets_produce_expected_setup_snippets() {
 
     let chatgpt = AgentClient::ChatGpt.connect(endpoint);
     assert_eq!(chatgpt.snippet, endpoint);
-    assert!(chatgpt.needs_public_url);
+    assert!(AgentClient::ChatGpt.needs_public_url());
     assert_eq!(
         chatgpt.external.map(|action| action.url),
         Some("https://chatgpt.com/plugins")
@@ -280,7 +280,7 @@ fn agent_client_presets_produce_expected_setup_snippets() {
         claude_code.snippet,
         "claude mcp add --transport http piqueld https://mcp.piqueld.example/api/v1/mcp"
     );
-    assert!(!claude_code.needs_public_url);
+    assert!(!AgentClient::ClaudeCode.needs_public_url());
 
     let codex = AgentClient::Codex.connect(endpoint);
     assert_eq!(

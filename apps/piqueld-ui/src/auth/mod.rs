@@ -313,8 +313,6 @@ pub struct ClientConnect {
     pub steps: &'static [&'static str],
     /// Optional external button opening the client's connector settings.
     pub external: Option<ExternalAction>,
-    /// Whether this client runs in the cloud and requires a public HTTPS endpoint.
-    pub needs_public_url: bool,
 }
 
 impl AgentClient {
@@ -372,7 +370,6 @@ impl AgentClient {
                     label: "Open claude.ai connectors",
                     url: "https://claude.ai/settings/connectors",
                 }),
-                needs_public_url: true,
             },
             Self::ChatGpt => ClientConnect {
                 heading: "Connect ChatGPT",
@@ -389,7 +386,6 @@ impl AgentClient {
                     label: "Open ChatGPT Plugins",
                     url: "https://chatgpt.com/plugins",
                 }),
-                needs_public_url: true,
             },
             Self::ClaudeCode => ClientConnect {
                 heading: "Connect Claude Code",
@@ -402,7 +398,6 @@ impl AgentClient {
                     "Approve the request and choose the agent's access on piqueld's consent page.",
                 ],
                 external: None,
-                needs_public_url: false,
             },
             Self::Codex => ClientConnect {
                 heading: "Connect Codex",
@@ -414,7 +409,6 @@ impl AgentClient {
                     "Follow the browser prompt and choose the agent's access on piqueld's consent page.",
                 ],
                 external: None,
-                needs_public_url: false,
             },
             Self::SomewhereElse => ClientConnect {
                 heading: "Connect another MCP client",
@@ -427,7 +421,6 @@ impl AgentClient {
                     "When your client starts OAuth sign-in, choose the agent's access on piqueld's consent page.",
                 ],
                 external: None,
-                needs_public_url: false,
             },
         }
     }
