@@ -67,14 +67,17 @@ impl ImageReference {
     /// ```
     #[must_use]
     pub fn pinned(&self, digest: &Sha256Digest) -> RepositoryDigest {
-        RepositoryDigest(format!(
-            "{}@{digest}",
-            ImageParts::split(self.as_str()).name
-        ))
+        RepositoryDigest::of(ImageParts::split(self.as_str()).name, digest)
     }
 }
 
 impl RepositoryDigest {
+    /// The image `repository`, a valid repository name without a tag, holds
+    /// under `digest`.
+    pub(crate) fn of(repository: &str, digest: &Sha256Digest) -> Self {
+        Self(format!("{repository}@{digest}"))
+    }
+
     /// The canonical repository it pins, such as `ghcr.io/example/notes`; see
     /// [`crate::image_repository`].
     #[must_use]

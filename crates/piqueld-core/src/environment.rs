@@ -8,7 +8,7 @@
 
 use crate::manifest::{
     GitRepository, ManifestRevision, PreviewLimits, RepositoryManifest, ValidationError,
-    ValidationErrors, valid_git_branch,
+    ValidationErrors,
 };
 use crate::{
     ApiErrorCode, ApplicationName, EnvironmentId, EnvironmentName, GitBranch, GitCommit,
@@ -229,7 +229,8 @@ impl std::fmt::Display for EnvironmentSource {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, ToSchema)]
 pub struct TrackedBranch {
     /// Branch whose head is fetched; also `git.branch`.
-    branch: String,
+    #[schema(value_type = String)]
+    branch: GitBranch,
     /// Full commit fetched instead of the branch head, when pinned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     commit: Option<GitCommit>,
@@ -244,28 +245,23 @@ impl TrackedBranch {
     /// `commit`.
     pub fn new(branch: String, commit: Option<String>) -> Result<Self, ValidationErrors> {
         let mut errors = Vec::new();
-        if !valid_git_branch(&branch) {
+        let branch = GitBranch::parse(branch).map_err(|error| {
             errors.push(ValidationError::new(
                 ApiErrorCode::GitBranchInvalid,
                 "branch",
-                "branch must be a valid Git branch name",
+                error.to_string(),
             ));
-        }
-        let commit = match commit.map(GitCommit::parse).transpose() {
-            Ok(commit) => commit,
-            Err(error) => {
-                errors.push(ValidationError::new(
-                    ApiErrorCode::GitCommitInvalid,
-                    "commit",
-                    error.to_string(),
-                ));
-                None
-            }
-        };
-        if errors.is_empty() {
-            Ok(Self { branch, commit })
-        } else {
-            Err(ValidationErrors(errors))
+        });
+        let commit = commit.map(GitCommit::parse).transpose().map_err(|error| {
+            errors.push(ValidationError::new(
+                ApiErrorCode::GitCommitInvalid,
+                "commit",
+                error.to_string(),
+            ));
+        });
+        match (branch, commit) {
+            (Ok(branch), Ok(commit)) => Ok(Self { branch, commit }),
+            _ => Err(ValidationErrors(errors)),
         }
     }
 
@@ -288,7 +284,7 @@ impl TrackedBranch {
         match revision {
             ManifestRevision::Branch(branch) => Self::new(branch.clone(), None),
             ManifestRevision::Commit(commit) => {
-                Self::new(self.branch.clone(), Some(commit.clone()))
+                Self::new(self.branch.to_string(), Some(commit.clone()))
             }
         }
     }
@@ -296,7 +292,7 @@ impl TrackedBranch {
     /// The branch name.
     #[must_use]
     pub fn branch(&self) -> &str {
-        &self.branch
+        self.branch.as_str()
     }
 
     /// The pinned commit, if any.
@@ -311,7 +307,7 @@ impl TrackedBranch {
         RepositoryManifest {
             repository: GitRepository {
                 url: connection.repository.url.clone(),
-                branch: self.branch.clone(),
+                branch: self.branch.to_string(),
                 commit: self.commit.clone().map(String::from),
             },
             path: connection.path.clone(),
@@ -329,7 +325,7 @@ impl std::fmt::Display for TrackedBranch {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match &self.commit {
             Some(commit) => write!(formatter, "{}@{commit}", self.branch),
-            None => formatter.write_str(&self.branch),
+            None => formatter.write_str(self.branch()),
         }
     }
 }

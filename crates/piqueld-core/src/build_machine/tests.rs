@@ -2,7 +2,7 @@ use super::*;
 
 /// The endpoint `value` parses to.
 fn endpoint(value: &str) -> BuilderEndpoint {
-    BuilderEndpoint::try_from(value.to_owned()).expect("the builder endpoint is valid")
+    value.parse().expect("the builder endpoint is valid")
 }
 
 #[test]
@@ -26,10 +26,7 @@ fn a_builder_is_a_host_and_port_over_tls_or_tcp() {
         "tcp://fd7a::1:1234",
         "tls://:1234",
     ] {
-        assert!(
-            BuilderEndpoint::try_from(invalid.to_owned()).is_err(),
-            "{invalid}"
-        );
+        assert!(invalid.parse::<BuilderEndpoint>().is_err(), "{invalid}");
     }
 }
 
@@ -55,7 +52,8 @@ fn builds_stay_private_over_tls_or_on_loopback() {
 
 #[test]
 fn a_build_repository_is_on_a_named_registry_without_a_tag() {
-    let repository = BuildRepository::try_from("build.example.ts.net:5000/piqueld".to_owned())
+    let repository = "build.example.ts.net:5000/piqueld"
+        .parse::<BuildRepository>()
         .expect("the build repository is valid");
     let digest = Sha256Digest::parse(format!("sha256:{}", "a".repeat(64)))
         .expect("the sha256 digest is valid");
@@ -73,8 +71,7 @@ fn a_build_repository_is_on_a_named_registry_without_a_tag() {
         "build.example.ts.net:5000/other",
         "build.example.ts.net:5000/piqueld/sub",
     ] {
-        let other =
-            BuildRepository::try_from(other.to_owned()).expect("the build repository is valid");
+        let other: BuildRepository = other.parse().expect("the build repository is valid");
         assert_eq!(repository.digest_of(&other.image(&digest)), None);
     }
     for invalid in [
@@ -82,9 +79,6 @@ fn a_build_repository_is_on_a_named_registry_without_a_tag() {
         "registry.example/piqueld:v1",
         "registry.example/Piqueld",
     ] {
-        assert!(
-            BuildRepository::try_from(invalid.to_owned()).is_err(),
-            "{invalid}"
-        );
+        assert!(invalid.parse::<BuildRepository>().is_err(), "{invalid}");
     }
 }
