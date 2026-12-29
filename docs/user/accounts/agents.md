@@ -389,6 +389,18 @@ See [manifest settings](../reference/manifest-settings.md) for all fields.
 In the raw MCP `tools/list` response, `inputSchema.properties.body` refers
 to `$defs.ApplyApplicationRequest` in the same schema.
 
+## Review a tool before approving it
+
+MCP clients can use the hints in `tools/list` to decide when to ask
+for confirmation. A plan checks the proposed change without applying it.
+Installation checks can contact external services even though they
+don't change your applications.
+
+Review the application, environment and effects before approving a write.
+Saving a manifest can remove environments. A rollout can run jobs or
+replace services. Stopping an environment takes it offline. Deleting a
+preview discards its volume data. A tool hint never grants access.
+
 ## Retry a change after a lost response
 
 1. Before the first call, choose a unique key such as a UUID. On tools that

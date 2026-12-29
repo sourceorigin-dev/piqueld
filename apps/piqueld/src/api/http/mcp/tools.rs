@@ -92,27 +92,27 @@ mcp_tools! {
     PlanApplication = "plan_application" => "planApplication":
         r#"Validates without saving. For a new name, try `{"body":{"expected_generation":0,"manifest":{"api_version":"piqueld.dev/v1alpha1","kind":"Application","metadata":{"name":"hello"},"spec":{"services":[{"name":"web","source":{"type":"image","image":"nginx:alpine"}}]}}}}`. For updates, include the inspected `expected_application_id` and `expected_generation` in `body`."#;
     ApplyApplication = "apply_application" => "applyApplication":
-        "Saves the same `body` as `plan_application` and deploys when `deploy` is true. A save can start zero or more operations. Follow every `operation_ids[]` and `deletions[].operation_id` with `get_operation`. The top-level `operation_id` covers only the first deployment. On a generation conflict, inspect and plan again. Never force automatically.";
+        "Saves the same `body` as `plan_application`. With `apps:delete`, confirming removals can delete environments even without a deployment. Set `deploy` to true to deploy as well. A save can start zero or more operations. Follow every `operation_ids[]` and `deletions[].operation_id` with `get_operation`. The top-level `operation_id` covers only the first deployment. On a generation conflict, inspect and plan again. Never force automatically.";
     DeployEnvironment = "deploy_environment" => "deployEnvironment":
-        "Resolves sources again for a tracking environment. Confirm the target and `apps:deploy`, then pass the inspected `expected_generation` alongside `id`. Use a fresh key for new work.";
+        "Rolls out a tracking environment again, resolving sources and replacing running services as needed. Confirm the target and `apps:deploy`, then pass the inspected `expected_generation` alongside `id`. Use a fresh key for new work.";
     PlanPromotion = "plan_promotion" => "planPromotion":
         "Only promoted environments can accept a promotion. For an earlier release, set `body.release` to its ID. Review image availability, changes, new volumes, secrets and blockers. Without `apps:deploy` on the target application, recommend only.";
     PromoteEnvironment = "promote_environment" => "promoteEnvironment":
-        "Confirm a promoted target and `apps:deploy`. Repeat the planned `body.release` or `body.deployment` with `body.expected_generation`. Omitting both selects the current source deployment. Compare `release_id` with the plan and verify the requested release is live.";
+        "Replaces a promoted environment's release and can run deployment jobs. Confirm the target and `apps:deploy`. Repeat the planned `body.release` or `body.deployment` with `body.expected_generation`. Omitting both selects the current source deployment. Compare `release_id` with the plan and verify the requested release is live.";
     ReconcileEnvironment = "reconcile_environment" => "reconcileEnvironment":
         "Retries the latest operation with saved inputs. Returns work in progress unchanged unless a deletion has a recorded error, which it retries. Can start a stopped environment. Confirm the intended action and `apps:deploy` first.";
     StopEnvironment = "stop_environment" => "stopEnvironment":
-        "Stops an environment: scales its services to zero, keeping their configuration, volumes and secrets.";
+        "Takes an environment offline by scaling services to zero. Keeps configuration, volumes and secrets.";
     StartEnvironment = "start_environment" => "startEnvironment":
-        "Starts a stopped environment again.";
+        "Runs a stopped environment's services again. Public routes can start serving traffic.";
     CreatePreview = "create_preview" => "createPreview":
-        "Creates and deploys a preview of a branch of the application's manifest repository, or returns the existing preview of that branch.";
+        "Creates a preview and runs code from a branch of the application's manifest repository, or returns the existing preview of that branch.";
     DeployPreview = "deploy_preview" => "deployPreview":
-        "Deploys a preview again from the latest commit of its branch.";
+        "Replaces running preview services with code from the latest commit of the branch.";
     DeletePreview = "delete_preview" => "deletePreview":
-        "Deletes a preview with its services, secrets and volumes.";
+        "Deletes a preview with its services, secrets and volumes. Data in those volumes is lost.";
     GetSystemChecks = "get_system_checks" => "systemChecks":
-        "Checks the installation's readiness: each host check and optional feature, such as ingress, the tailnet node or backups, with what was found and the next step. You can't change settings: tell the person which step to take, in the dashboard's Settings or with `piquelctl`.";
+        "Checks installation readiness. Can contact the public URL and GitHub. Reports each host check and optional feature, such as ingress, the tailnet node or backups, with what was found and the next step. You can't change settings: tell the person which step to take, in the dashboard's Settings or with `piquelctl`.";
     GetTailscale = "get_tailscale" => "tailscale":
         "Gets how ready each Tailscale capability is: the dashboard node, the apps node for private routes, Tailscale Services and tailnet-bound tokens, with the next step. Login URLs are left out: the person approves devices themselves.";
     GetAddresses = "get_addresses" => "addresses":
@@ -446,10 +446,18 @@ impl Resolved {
         }
         let read_only = method == Method::GET
             || matches!(tool, McpTool::PlanApplication | McpTool::PlanPromotion);
-        let mut annotations = ToolAnnotations::new().read_only(read_only);
-        if method == Method::DELETE {
-            annotations = annotations.destructive(true);
-        }
+        let annotations = if read_only {
+            ToolAnnotations::new()
+                .read_only(true)
+                .destructive(false)
+                .open_world(tool == McpTool::GetSystemChecks)
+        } else {
+            ToolAnnotations::new()
+                .read_only(false)
+                .destructive(true)
+                .open_world(true)
+                .idempotent(false)
+        };
         let description = match operation["description"].as_str() {
             Some(detail) => format!("{}\n\n{detail}", tool.description()),
             None => tool.description().to_owned(),
