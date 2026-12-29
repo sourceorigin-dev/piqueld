@@ -17,9 +17,7 @@ use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos_router::NavigateOptions;
 use leptos_router::components::A;
-use leptos_router::hooks::{
-    query_signal_with_options, use_navigate, use_params_map, use_query_map,
-};
+use leptos_router::hooks::{use_location, use_navigate, use_params_map, use_query_map};
 use piqueld_client::{
     access::{AgentGrants, GrantError, Grants, Preset, Scope},
     audit::AuditFilter,
@@ -238,20 +236,17 @@ pub(super) fn NewAgentPage() -> impl IntoView {
     let initial_grants = Preset::ReadOnly
         .grants(&Scope::All)
         .intersection(&limit.get_untracked());
-    let (saved, remember) = query_signal_with_options::<String>(
-        "public",
-        NavigateOptions {
-            replace: true,
-            scroll: false,
-            ..NavigateOptions::default()
-        },
-    );
-    let resume = saved.get_untracked().and_then(|name| {
-        AgentClient::WEB
-            .into_iter()
-            .chain(AgentClient::OTHER)
-            .find(|client| slug(client.label()) == name)
-    });
+    let location = use_location();
+    let navigate = use_navigate();
+    let resume = location
+        .query
+        .with_untracked(|query| query.get("public"))
+        .and_then(|name| {
+            AgentClient::WEB
+                .into_iter()
+                .chain(AgentClient::OTHER)
+                .find(|client| slug(client.label()) == name)
+        });
     let step = RwSignal::new(resume.map_or(WizardStep::Client, WizardStep::OAuth));
     let dashboard = RwSignal::new(false);
     Effect::new(move |_| {
@@ -259,7 +254,26 @@ pub(super) fn NewAgentPage() -> impl IntoView {
             WizardStep::OAuth(client) if !dashboard.get() => Some(slug(client.label())),
             _ => None,
         };
-        remember.set(public);
+        let path = location.pathname.get_untracked();
+        let mut query = location.query.get_untracked();
+        if path != "/dashboard/agents/new" || query.get("public") == public {
+            return;
+        }
+        if let Some(client) = public {
+            query.replace("public", client);
+        } else {
+            query.remove("public");
+        }
+        let search = query.to_query_string();
+        let hash = location.hash.get_untracked();
+        navigate(
+            &format!("{path}{search}{hash}"),
+            NavigateOptions {
+                replace: true,
+                scroll: false,
+                ..NavigateOptions::default()
+            },
+        );
     });
     let grants = RwSignal::new(initial_grants);
     let name = RwSignal::new(String::new());
