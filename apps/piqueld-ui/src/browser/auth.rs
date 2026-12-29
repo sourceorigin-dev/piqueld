@@ -6,7 +6,7 @@ use super::ui::{
     FormModal, Icon, Modal, PageHeader, TabSet, Tone, checkbox, empty, loading, logo,
     one_time_secret, row_actions, text_field, when,
 };
-use super::{BestEffort, ClientErrorExt, UserError as _, reload};
+use super::{BestEffort, ClientErrorExt, reload};
 use crate::application::{Tab, named_tab};
 use crate::auth::{DeviceRequestLabels, Invite, SignInPage, TokenForm};
 use leptos::ev;
