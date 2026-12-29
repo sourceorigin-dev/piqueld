@@ -69,14 +69,18 @@ and a first read-only request.
 1. On the **Agents** page, select **New agent**.
 2. Pick your client (**Claude**, **ChatGPT**, **Claude Code**, **Codex**, or
    **Somewhere else**).
-3. Choose how your client reaches piqueld.
-   - **Private network** uses the dashboard address. Choose it on a machine
-     that can reach your dashboard over your tailnet or local network.
-     The address is only private if the dashboard itself is private.
-   - **Public URL** uses the [public MCP hostname](../networking/mcp.md).
-     Hosted clients start here. If no hostname is set, a user with
-     `settings:manage` can select **Set MCP hostname** here. Applying it
-     restarts piqueld.
+3. Check how your client reaches piqueld.
+   - **ChatGPT** and **Claude** connect over the internet through the
+     [public MCP hostname](../networking/mcp.md). If it's missing, an
+     administrator with `settings:manage` can select **Set MCP hostname**
+     here. Saving it restarts piqueld. Your browser needs access to the
+     dashboard for approval, even when the dashboard stays private.
+   - If your dashboard is already public over HTTPS, you can select
+     **Advanced connection settings**, then **Use the dashboard address**
+     instead. A private dashboard won't work, even over HTTPS.
+   - For local clients, **Private network** uses the dashboard address
+     on your tailnet or local network. **Public URL** uses the dedicated
+     MCP hostname.
 4. Copy the URL or run the command shown. Web apps link to their connector
    settings. On the consent page, approve the agent's access with your
    passkey. The OAuth connection works only at the address you chose.

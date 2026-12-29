@@ -17,13 +17,14 @@ and what it can do. Start with read-only access.
 ## Add your server
 
 1. In piqueld, open **Agents**, select **New agent**, then **ChatGPT**.
-2. Keep **Public URL** selected. If there's no endpoint yet, select
+2. Under **Public MCP connection**, check the endpoint.
+   If there's no endpoint yet, select
    **Set MCP hostname** or ask an administrator to set it. Saving the
    hostname restarts piqueld.
 3. Select **Copy** under **MCP endpoint URL**. Keep the whole address,
    including `/api/v1/mcp`.
 
-   ![Connect ChatGPT with Public URL selected and the OAuth settings below the endpoint](../../images/accounts/chatgpt.png)
+   ![Connect ChatGPT with the public MCP endpoint and OAuth settings](../../images/accounts/chatgpt.png)
 
 4. Select **Open ChatGPT Plugins**. In [Plugins](https://chatgpt.com/plugins),
    select **+**, then **Add custom MCP server**. You're adding your own
