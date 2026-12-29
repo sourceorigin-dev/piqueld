@@ -11,8 +11,8 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use piqueld_client::access::{GlobalPermission, Permission};
 use piqueld_client::system::{
-    DatabaseBackup, InstallMethod, InstalledBuild, UpdateAction, UpdateRun, UpdateRunPhase,
-    UpdateRunState, UpdateStatus,
+    DatabaseBackup, InstallMethod, InstalledBuild, UPDATES_CHANNEL, UpdateAction, UpdateRun,
+    UpdateRunPhase, UpdateRunState, UpdateStatus,
 };
 use piqueld_client::version::Channel;
 use piqueld_client::{Client, ClientError};
@@ -825,7 +825,7 @@ impl Panel {
                     Box::pin(async move {
                         let client = Client::browser();
                         client
-                            .put_setting("updates.channel", channel.as_str().into())
+                            .put_setting(UPDATES_CHANNEL, channel.as_str().into())
                             .await?;
                         if operate {
                             client.check_for_updates().await

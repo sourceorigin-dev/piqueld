@@ -7,8 +7,8 @@ use piqueld_client::{
     Client,
     access::{GlobalPermission, Permission},
     system::{
-        CloudflareAccount, DnsProviderName, DnsProviders, PublicTraffic, TunnelChange, TunnelOwner,
-        TunnelSource, TunnelState, TunnelStatus,
+        CloudflareAccount, DnsProviderName, DnsProviders, INGRESS_PUBLIC, PublicTraffic,
+        TunnelChange, TunnelOwner, TunnelSource, TunnelState, TunnelStatus,
     },
 };
 
@@ -285,7 +285,7 @@ impl Card {
                 self.outcome.run(
                     async move {
                         Client::browser()
-                            .put_setting("ingress.public", false.into())
+                            .put_setting(INGRESS_PUBLIC, false.into())
                             .await
                     },
                     |_| "Public traffic turned off.".into(),

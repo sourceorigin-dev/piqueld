@@ -1,5 +1,5 @@
 //! Cloudflare Tunnel ownership, public transport selection and recovery.
-use super::{ApplicationError, ApplicationService, Author, setup::PUBLIC};
+use super::{ApplicationError, ApplicationService, Author};
 use crate::ingress::{Ingress, NotRunning, Selected};
 use piqueld_config::{
     TunnelConfig, TunnelCredentials,
@@ -10,6 +10,7 @@ use piqueld_core::api::{
     DnsProviderName, PublicIngressStatus, PublicTraffic, SetupRouteSwitch, TunnelAccounts,
     TunnelChange, TunnelOwner, TunnelSource, TunnelState, TunnelStatus,
 };
+use piqueld_core::settings::INGRESS_PUBLIC;
 use piqueld_store::{
     Store, StoreError,
     tunnel::{StoredTunnel, TunnelWrite},
@@ -118,7 +119,7 @@ impl ApplicationService {
                 pinned: self
                     .configuration
                     .as_ref()
-                    .is_some_and(|c| c.daemon.settings.pins(PUBLIC)),
+                    .is_some_and(|c| c.daemon.settings.pins(INGRESS_PUBLIC)),
             },
             mode: PublicTraffic::of(enabled, tunnel.as_ref().is_some_and(|t| t.selected)),
             tunnel,
@@ -380,7 +381,7 @@ impl ApplicationService {
             ingress.select_tunnel(selected.map(Selected::from)).await;
         }
         if !public.enabled {
-            self.apply_setting_locked(author, PUBLIC, Some(true.into()))
+            self.apply_setting_locked(author, INGRESS_PUBLIC, Some(true.into()))
                 .await?;
         }
         self.tunnel_state().await

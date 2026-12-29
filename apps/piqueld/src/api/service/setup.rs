@@ -8,11 +8,7 @@ use piqueld_core::api::{
 };
 use piqueld_core::auth::SetupLinkAccess;
 use piqueld_core::manifest::Hostname;
-
-/// Public traffic switch shared with Settings.
-pub(super) const PUBLIC: &str = "ingress.public";
-/// Private traffic switch shared with Settings.
-pub(super) const PRIVATE: &str = "ingress.private";
+use piqueld_core::settings::{INGRESS_PRIVATE, INGRESS_PUBLIC};
 
 impl ApplicationService {
     /// Whether the first account exists, latched in memory once `true` so
@@ -143,12 +139,12 @@ impl ApplicationService {
             pinned: config.is_some_and(|config| config.settings.pins(key)),
         };
         Ok(SetupRoutes {
-            public: switch(PUBLIC, switches.public),
+            public: switch(INGRESS_PUBLIC, switches.public),
             mode: PublicTraffic::of(
                 switches.public,
                 cloudflare.as_ref().is_some_and(|tunnel| tunnel.selected),
             ),
-            private: switch(PRIVATE, switches.private),
+            private: switch(INGRESS_PRIVATE, switches.private),
             private_message: (private.enabled && !private.healthy && !private.message.is_empty())
                 .then_some(private.message),
             cloudflare,
@@ -175,7 +171,7 @@ impl ApplicationService {
             return Err(ApplicationError::SetupRestarting);
         }
         let (key, enabled) = match change {
-            SetupRouteChange::Off => (PUBLIC, false),
+            SetupRouteChange::Off => (INGRESS_PUBLIC, false),
             SetupRouteChange::Tunnel if self.tunnel_off() => {
                 return Err(Self::TUNNEL_OFF);
             }
@@ -188,9 +184,9 @@ impl ApplicationService {
                         "Select the public route mode before turning public traffic on.",
                     ));
                 }
-                (PUBLIC, true)
+                (INGRESS_PUBLIC, true)
             }
-            SetupRouteChange::Private { enabled } => (PRIVATE, enabled),
+            SetupRouteChange::Private { enabled } => (INGRESS_PRIVATE, enabled),
         };
         self.apply_setting_locked(author, key, Some(enabled.into()))
             .await?;

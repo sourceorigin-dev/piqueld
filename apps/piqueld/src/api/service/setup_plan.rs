@@ -12,6 +12,7 @@ use piqueld_core::api::{
 };
 use piqueld_core::auth::SetupLinkAccess;
 use piqueld_core::manifest::Hostname;
+use piqueld_core::settings::INGRESS_PRIVATE;
 
 impl ApplicationService {
     /// The steps that remain to reach `goal`, or the goal inferred from
@@ -421,7 +422,7 @@ impl ApplicationService {
                     "The configuration file turns private routes off.",
                 )
                 .next_step("Set private = true under [settings.ingress] in the configuration file, removing any [ingress.private] enabled or [settings.ingress] private_enabled, and restart piqueld.")
-                .action(CheckAction::configure(super::setup::PRIVATE))
+                .action(CheckAction::configure(INGRESS_PRIVATE))
             } else {
                 SetupStep::automatic(
                     Id::PrivateRoutes,
