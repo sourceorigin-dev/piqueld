@@ -17,9 +17,10 @@ crates: &crates
   - *workspace
   - crates/piqueld-core/**
 daemon: [apps/piqueld/**]
+apps: &apps [apps/**]
 rust:
   - *crates
-  - apps/**
+  - *apps
 deny: ['**/Cargo.toml']
 scripts: [apps/site/install.sh]
 ui: [apps/piqueld-ui/**]
