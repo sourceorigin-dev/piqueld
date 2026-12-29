@@ -101,6 +101,9 @@ pub enum ClientError {
     /// The redirect URI isn't one the client's metadata lists.
     #[error("the client's metadata does not list redirect_uri {0:?}")]
     UnlistedRedirect(String),
+    /// The registration body could not be decoded as client metadata.
+    #[error("the body must contain client metadata as JSON")]
+    Registration(#[source] axum::extract::rejection::JsonRejection),
     /// A registration lists no redirect URI, or more than
     /// [`REDIRECT_LIMIT`].
     #[error("a registration must list 1 to {REDIRECT_LIMIT} redirect_uris")]
@@ -127,6 +130,7 @@ impl ClientError {
             | Self::AuthMethod(_)
             | Self::NoPublicMethod
             | Self::UnlistedRedirect(_)
+            | Self::Registration(_)
             | Self::RedirectCount
             | Self::RegistrationTooLarge => "invalid_client_metadata",
         }

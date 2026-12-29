@@ -38,6 +38,9 @@ pub enum OAuthError {
     /// A parameter is missing or invalid.
     #[error("{0}")]
     InvalidRequest(&'static str),
+    /// The authorization request's query could not be decoded.
+    #[error("the query must contain authorization parameters")]
+    Query(#[source] axum::extract::rejection::QueryRejection),
     /// The token request's body isn't a form.
     #[error("the body must be a form of token parameters")]
     Form(#[source] axum::extract::rejection::FormRejection),
@@ -67,7 +70,7 @@ impl OAuthError {
     #[must_use]
     pub const fn code(&self) -> &'static str {
         match self {
-            Self::InvalidRequest(_) | Self::Form(_) | Self::Client(_) => {
+            Self::InvalidRequest(_) | Self::Query(_) | Self::Form(_) | Self::Client(_) => {
                 ApiErrorCode::InvalidRequest.as_str()
             }
             Self::InvalidGrant => "invalid_grant",

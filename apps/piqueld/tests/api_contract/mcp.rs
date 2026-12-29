@@ -968,6 +968,11 @@ async fn clients_without_a_metadata_document_register_themselves() {
         ("redirect_uris", json!([]), "invalid_client_metadata"),
         (
             "redirect_uris",
+            json!("private-marker"),
+            "invalid_client_metadata",
+        ),
+        (
+            "redirect_uris",
             json!(["http://evil.example/callback?state=private-marker"]),
             "invalid_redirect_uri",
         ),

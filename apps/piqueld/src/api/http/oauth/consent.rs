@@ -31,6 +31,7 @@ impl From<OAuthError> for ApiError {
         match error {
             OAuthError::Auth(error) => error.into(),
             OAuthError::InvalidRequest(_)
+            | OAuthError::Query(_)
             | OAuthError::Form(_)
             | OAuthError::Client(_)
             | OAuthError::InvalidGrant

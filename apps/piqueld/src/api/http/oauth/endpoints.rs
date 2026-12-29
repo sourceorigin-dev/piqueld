@@ -27,7 +27,7 @@ pub(super) async fn authorize(
     query: Result<Query<AuthorizationParams>, QueryRejection>,
 ) -> Response {
     let request = query
-        .map_err(|_| OAuthError::InvalidRequest("Missing or malformed sign-in parameters"))
+        .map_err(OAuthError::Query)
         .and_then(|Query(params)| AuthorizationRequest::parse(&params, &[issuer.resource()]));
     match request {
         Ok(request) => {
@@ -82,20 +82,13 @@ pub(super) async fn register(
     request: Result<Json<Registration>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
     let registered = request
-        .map_err(|_| {
-            (
-                "invalid_client_metadata",
-                "Send client metadata as JSON with a redirect_uris array",
-            )
-        })
-        .and_then(|Json(registration)| {
-            (registration.register(piqueld_store::now_secs()))
-                .map_err(|error| (error.registration_code(), error.guidance()))
-        });
+        .map_err(ClientError::Registration)
+        .and_then(|Json(registration)| registration.register(piqueld_store::now_secs()));
     match registered {
         Ok(registered) => (StatusCode::CREATED, Json(registered)).into_response(),
-        Err((code, description)) => {
-            let body = json!({"error": code, "error_description": description});
+        Err(error) => {
+            let body =
+                json!({"error": error.registration_code(), "error_description": error.guidance()});
             (StatusCode::BAD_REQUEST, Json(body)).into_response()
         }
     }
@@ -126,6 +119,7 @@ impl ClientError {
             Self::AuthMethod(_) | Self::NoPublicMethod => {
                 "This client must support token_endpoint_auth_method none. Choose public client registration without a client secret"
             }
+            Self::Registration(_) => "Send client metadata as JSON with a redirect_uris array",
             Self::RedirectCount => "Register 1 to 8 redirect_uris",
             Self::RegistrationTooLarge => "Shorten the client name or register fewer redirect_uris",
         }
@@ -139,6 +133,7 @@ impl OAuthError {
         match self {
             Self::Client(error) => error.guidance(),
             Self::InvalidRequest(reason) => reason,
+            Self::Query(_) => "Missing or malformed sign-in parameters",
             Self::Form(_) => "Send the token request as a URL-encoded form",
             Self::UnsupportedGrantType(_) => "Use grant_type authorization_code or refresh_token",
             Self::InvalidGrant => {
@@ -159,6 +154,7 @@ impl OAuthError {
                 StatusCode::INTERNAL_SERVER_ERROR
             }
             Self::InvalidRequest(_)
+            | Self::Query(_)
             | Self::Form(_)
             | Self::Client(_)
             | Self::InvalidGrant
