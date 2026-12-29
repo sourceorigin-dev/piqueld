@@ -8,7 +8,7 @@
 //!
 //! Every message after the request is binary: a one-byte tag, then the payload.
 
-use crate::{ServiceName, api::ErrorBody};
+use crate::{ServiceName, api::ErrorBody, json::contract_json};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -180,10 +180,6 @@ impl ExecFrame for ExecInput {
 }
 
 impl ExecFrame for ExecOutput {
-    #[expect(
-        clippy::expect_used,
-        reason = "Error bodies hold strings and JSON values, which always serialize."
-    )]
     fn encode(&self) -> Vec<u8> {
         match self {
             Self::Stdout(data) => frame(1, data),
@@ -191,12 +187,7 @@ impl ExecFrame for ExecOutput {
             Self::Exit(code) => frame(3, &code.to_be_bytes()),
             Self::Failed { status, error } => frame(
                 4,
-                &[
-                    &status.to_be_bytes()[..],
-                    &serde_json::to_vec(error)
-                        .expect("ErrorBody contains strings, validation errors, and JSON values"),
-                ]
-                .concat(),
+                &[&status.to_be_bytes()[..], contract_json(error).as_bytes()].concat(),
             ),
         }
     }
