@@ -1238,18 +1238,7 @@ pub(super) fn AuditPage() -> impl IntoView {
             description="Refused requests, changes, and reads of logs, configuration, and accounts. Without audit:read, only your own account's requests are shown."
         >
             <AuditVerify result={verified} />
-            <label class="field">
-                <span>"Outcome"</span>
-                <select on:change={move |event| {
-                    cursor.set(None);
-                    outcome.set(AuditOutcome::parse(&event_target_value(&event)));
-                }}>
-                    <option value="">"Any"</option>
-                    <option value="allowed">"Allowed"</option>
-                    <option value="denied">"Denied"</option>
-                    <option value="failed">"Failed"</option>
-                </select>
-            </label>
+            {outcome_filter(outcome, cursor)}
             <label class="field">
                 <span>"Credential"</span>
                 <select on:change={move |event| {
@@ -1267,6 +1256,27 @@ pub(super) fn AuditPage() -> impl IntoView {
             {move || verified.get().map(|(tone, message)| tone.notice(message))}
             <AuditTrail filter={filter} cursor={cursor} />
         </div>
+    }
+}
+
+/// An audit outcome selector that updates `outcome` and resets `cursor` on change.
+pub(super) fn outcome_filter(
+    outcome: RwSignal<Option<AuditOutcome>>,
+    cursor: RwSignal<Option<String>>,
+) -> impl IntoView {
+    view! {
+        <label class="field">
+            <span>"Outcome"</span>
+            <select on:change={move |event| {
+                cursor.set(None);
+                outcome.set(AuditOutcome::parse(&event_target_value(&event)));
+            }}>
+                <option value="">"Any"</option>
+                <option value="allowed">"Allowed"</option>
+                <option value="denied">"Denied"</option>
+                <option value="failed">"Failed"</option>
+            </select>
+        </label>
     }
 }
 

@@ -672,7 +672,13 @@ On the **Agents** page, select the agent, then open its **Activity** tab. It
 lists the agent's part of the [audit trail](../operations/audit.md), newest
 first. A new **Allowed** entry for `get_effective_grants` confirms the
 agent called that tool. Routine reads such as a successful application
-list don't appear. Select **Older requests** to read further back.
+list don't appear.
+
+Use **Outcome** to find the latest recorded request of each kind.
+**Allowed** shows successful requests, **Denied** shows refusals, and
+**Failed** shows requests that passed authorization but failed. Changing
+the filter returns you to the newest matches. Select **Older requests**
+to read further back.
 
 ![An agent's Activity tab: an allowed grant check, a service change and a refused application creation](../../images/accounts/agent-activity.png)
 
@@ -689,6 +695,10 @@ Each line is one request, newest first, as
 status, what it did and on what, and from where. Requests refused while the
 agent was paused are listed too, as `denied` with status 401. `--limit` and `--cursor` page through older
 requests. Your own agents' requests need no `audit:read`.
+
+To see the latest refusal for one agent, run
+`piquelctl audit --credential <id> --outcome denied --limit 1`.
+Use `allowed` for a success or `failed` for a failure after authorization.
 
 ## Revoke an agent
 
