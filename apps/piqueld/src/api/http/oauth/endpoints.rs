@@ -98,8 +98,11 @@ impl ClientError {
     /// How to correct a refused client without returning the submitted values.
     const fn guidance(&self) -> &'static str {
         match self {
-            Self::InvalidId { .. } | Self::Mismatch(_) => {
+            Self::InvalidId { .. } => {
                 "Use the registered client_id or the exact HTTPS URL of the client metadata document"
+            }
+            Self::Mismatch(_) => {
+                "The client_id in the metadata document must exactly match the document's HTTPS URL"
             }
             Self::InvalidRedirect { .. } => {
                 "Use an HTTPS redirect_uri or HTTP on loopback, without credentials, a fragment or an iss parameter"
