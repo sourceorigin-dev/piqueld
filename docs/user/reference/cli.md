@@ -872,7 +872,7 @@ source. For example:
 Error: piqueld API request failed: opening connection: No such file or directory (os error 2)
   Endpoint: Unix socket /tmp/piqueld.sock
   Endpoint source: flag --socket
-  Hint: Check the socket path and whether the daemon has created its socket.
+  Hint: Check the socket path. On a systemd host, run `systemctl status piqueld`. If the unit is missing after an interrupted install, rerun the installer.
 ```
 
 Configuration failures identify the source that needs attention; they do not

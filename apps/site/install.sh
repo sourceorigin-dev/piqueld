@@ -234,9 +234,9 @@ next_steps() {
     # The full path: some distributions leave /usr/local/bin off sudo's PATH.
     [ -n "$sudo" ] && [ "$member" = 0 ] && piquelctl="sudo $prefix/piquelctl"
     if [ "$socket" != /run/piqueld/piqueld.sock ]; then
-        say "The update units watch /run/piqueld. With a custom runtime directory, update on the host with sudo piqueld update."
+        say "The update units watch /run/piqueld. With a custom runtime directory, update on the host with ${sudo:+sudo }$prefix/piqueld update."
     fi
-    piquelctl="$piquelctl --socket '$socket'"
+    piquelctl="$piquelctl --socket $quoted_socket"
     # Releases before 0.2.0 call the command setup-link.
     setup=setup
     "$prefix/piquelctl" setup --help >/dev/null 2>&1 || setup='setup-link'
@@ -363,11 +363,12 @@ main() {
         fail "systemd could not start piqueld. Check: ${sudo:+sudo }systemctl status piqueld --no-pager -l"
     [ "$join" = 0 ] || as_root usermod --append --groups piqueld "$user"
     wait_for_daemon
+    quoted_socket="'$(printf '%s' "$socket" | sed "s/'/'\\\\''/g")'"
     # Tells the daemon which channel's updates to look for, in case an
     # operator chose another before.
     if { [ "$channel" != stable ] || [ -n "$chosen" ]; } && ! as_root "$prefix/piquelctl" --socket "$socket" settings set updates.channel "$channel"; then
         say "piqueld runs, but couldn't follow the $channel channel; see above, then run:"
-        say "  ${sudo:+sudo }$prefix/piquelctl --socket $socket settings set updates.channel $channel"
+        say "  ${sudo:+sudo }$prefix/piquelctl --socket $quoted_socket settings set updates.channel $channel"
     fi
     next_steps
 }
