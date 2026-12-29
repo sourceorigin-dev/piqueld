@@ -3,7 +3,7 @@
 use super::access::{GrantEditor, can, short_summary, summary};
 use super::management::remember_tab;
 use super::ui::{
-    FormModal, Icon, Modal, PageHeader, TabSet, Tone, checkbox, empty, loaded, loading, logo,
+    FormModal, Icon, Modal, PageHeader, TabSet, Tone, checkbox, empty, loading, logo,
     one_time_secret, row_actions, text_field, when,
 };
 use super::{BestEffort, ClientErrorExt, UserError as _, reload};
@@ -2440,12 +2440,42 @@ pub(super) fn OAuthConsentPage() -> impl IntoView {
             Client::browser()
                 .auth_oauth_client(&params)
                 .await
-                .user_error()
+                .map_err(|error| {
+                    let step = "piqueld MCP sign-in: checking the client before consent";
+                    let details = if let ClientError::Api { status, error } = &error {
+                        format!(
+                            "{step}\nHTTP {} ({})\nRequest ID: {}",
+                            status.as_u16(),
+                            error.code,
+                            error.request_id
+                        )
+                    } else {
+                        step.to_owned()
+                    };
+                    (error.user_message(), error.retry_read(), details)
+                })
         }
     });
-    let shown = loaded(client, "Checking the app…", move |client| {
-        view! { <OAuthConsent client={client} request={params.get_value()} /> }.into_any()
-    });
+    let shown = move || {
+        match client.get() {
+            None => loading("Checking the app…"),
+            Some(Ok(client)) => view! { <OAuthConsent client={client} request={params.get_value()} /> }.into_any(),
+            Some(Err((message, retry, details))) => view! {
+                <section class="card stack-sm">
+                    <h2>"Couldn't verify the app"</h2>
+                    {Tone::Bad.notice(message)}
+                    <p>"No access was granted. After correcting the settings, start sign-in again from your MCP client."</p>
+                    <div class="btn-group">
+                        {retry.then(|| view! {
+                            <button type="button" class="btn" on:click={move |_| client.refetch()}>"Check again"</button>
+                        })}
+                        {super::ui::copy_button("Copy error details", details)}
+                        {super::ui::guide("networking/mcp", "MCP sign-in help")}
+                    </div>
+                </section>
+            }.into_any(),
+        }
+    };
     let account = account_session();
     view! {
         <PageHeader

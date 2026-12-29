@@ -73,4 +73,8 @@ test('agents', async ({ page, daemon, cli, passkeys, request }) => {
   await expect(activity.getByRole('row').filter({ hasText: 'get_effective_grants' })).toContainText('Allowed');
   await expect(activity.getByRole('row').filter({ hasText: 'Denied' }).first()).toBeVisible();
   await shoot(page, 'accounts/agent-activity', activity);
+
+  await page.goto('/dashboard/oauth/authorize?response_type=code');
+  await expect(page.getByRole('heading', { name: "Couldn't verify the app" })).toBeVisible();
+  await shoot(page, 'accounts/agent-sign-in-error', page.locator('.card').filter({ hasText: "Couldn't verify the app" }));
 });
