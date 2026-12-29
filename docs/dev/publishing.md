@@ -97,18 +97,23 @@ training crawler, `GPTBot`, are independent.
    times in UTC. Separately, search for the guide with
    `site:docs.piqueld.dev`. A successful fetch doesn't guarantee indexing.
 3. In [Cloudflare Security Analytics](https://developers.cloudflare.com/security/analytics/),
-   open **Traffic**. Pick a time range that covers both requests. Filter
-   by host and path before filtering by user agent. Look for the `curl`
-   request and compare the response codes. **Events** only shows traffic
-   that a security feature flagged or acted on. Both views can be sampled.
+   open **Traffic**. Pick a time range that covers both requests. Select
+   **Add filter** and choose the host or path. If the field is missing,
+   look under **Top statistics** for the hostname or path and select
+   **Filter** next to it. You can also expand rows in **Sampled logs**
+   and check **Request details**. Compare the user agent and response
+   code with the `curl` request. Sampling can leave out either request.
 4. In [AI Crawl Control](https://developers.cloudflare.com/ai-crawl-control/features/analyze-ai-traffic/),
    compare **All requests** with **Allowed requests** for `ChatGPT-User`
    and `OAI-SearchBot` separately. Zero requests means Cloudflare reported
    no matching traffic. Verify crawler identity against the published IP
    ranges before attributing a request to OpenAI.
-5. For a block or challenge, find the matching rule and Ray ID in
-   **Events**. Check
-   the [Search and Agents policies](https://developers.cloudflare.com/bots/additional-configurations/block-ai-bots/)
+5. For a block or challenge, look up the Ray ID from the `cf-ray`
+   response header in **Events**. Check which service took action.
+   [Error 1010](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/)
+   means Cloudflare refused that client's browser signature. Another
+   client can get a different response for the same URL.
+   Check the [Search and Agents policies](https://developers.cloudflare.com/bots/additional-configurations/block-ai-bots/)
    separately from Training. If the request reached the origin, compare
    its status with the response at the edge.
 
