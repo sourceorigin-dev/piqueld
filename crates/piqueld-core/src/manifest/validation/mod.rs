@@ -189,24 +189,16 @@ pub fn safe_decode_path(path: &str) -> String {
 }
 
 /// Whether `value` is zero or more `[<digits>]` groups, e.g. `""` or `"[0][12]"`.
-fn valid_path_indices(mut value: &str) -> bool {
-    while !value.is_empty() {
-        let Some(after_open) = value.strip_prefix('[') else {
-            return false;
-        };
-        let Some(close) = after_open.find(']') else {
-            return false;
-        };
-        if close == 0
-            || !after_open[..close]
-                .bytes()
-                .all(|byte| byte.is_ascii_digit())
-        {
-            return false;
-        }
-        value = &after_open[close + 1..];
-    }
-    true
+fn valid_path_indices(value: &str) -> bool {
+    value.is_empty()
+        || value
+            .strip_prefix('[')
+            .and_then(|value| value.strip_suffix(']'))
+            .is_some_and(|indices| {
+                indices.split("][").all(|index| {
+                    !index.is_empty() && index.bytes().all(|byte| byte.is_ascii_digit())
+                })
+            })
 }
 
 /// Explains the mutually exclusive route destinations.

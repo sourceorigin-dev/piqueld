@@ -7,7 +7,9 @@ use super::{
 };
 use crate::{
     RouteName, ServiceName,
-    names::{AppsHostname, DNS_LABEL, is_lowercase_label, string_enum, validated_string},
+    names::{
+        AppsHostname, DNS_LABEL, is_lowercase_label, parse_port, string_enum, validated_string,
+    },
 };
 use serde::{Deserialize, Serialize};
 use std::{fmt, num::NonZeroU16};
@@ -314,11 +316,7 @@ validated_string!(
     |value: &str| value.len() <= 2048
         && RedirectUrl::parts(value).is_some_and(|(host, port, path)| {
             Hostname::parse(host).is_ok()
-                && port.is_none_or(|port| {
-                    !port.starts_with('0')
-                        && port.bytes().all(|b| b.is_ascii_digit())
-                        && port.parse::<NonZeroU16>().is_ok()
-                })
+                && port.is_none_or(|port| parse_port(port).is_some())
                 && path
                     .bytes()
                     .all(|b| b.is_ascii_graphic() && !b"?#{}\\".contains(&b))
@@ -580,9 +578,8 @@ impl ValidatedRoute {
     }
 
     /// Converts input already checked by manifest validation.
-    pub(super) fn from_input(route: input::Route, index: usize) -> Result<Self, ValidationErrors> {
-        let path = format!("spec.routes[{index}]");
-        let invalid = |error: &dyn fmt::Display| ValidationErrors::invalid_name(&path, error);
+    pub(super) fn from_input(route: input::Route, path: &str) -> Result<Self, ValidationErrors> {
+        let invalid = |error: &dyn fmt::Display| ValidationErrors::invalid_name(path, error);
         let literal = |template: Template| {
             template
                 .as_literal()

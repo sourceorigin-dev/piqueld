@@ -357,18 +357,12 @@ impl ValidatedSecretMount {
         values: Vec<input::SecretMount>,
         base: &str,
     ) -> Result<Vec<Self>, ValidationErrors> {
-        values
-            .into_iter()
-            .enumerate()
-            .map(|(index, secret)| {
-                Ok(Self {
-                    name: secret
-                        .name
-                        .into_text(|| format!("{base}.secrets[{index}].name"))?,
-                    target: secret.target,
-                })
+        ValidationErrors::convert_each(values, &format!("{base}.secrets"), |secret, path| {
+            Ok(Self {
+                name: secret.name.into_text(|| format!("{path}.name"))?,
+                target: secret.target,
             })
-            .collect()
+        })
     }
 
     /// Converts back to the editable input shape used for export.
@@ -439,6 +433,21 @@ impl ValidationErrors {
             .parse()
             .map_err(|source| Self::invalid_name(path, source))
     }
+
+    /// Converts each of the `values` at `base` with `convert`, which also
+    /// takes the value's own path, such as `spec.services[0]`. Returns the
+    /// first failure.
+    fn convert_each<T, U>(
+        values: Vec<T>,
+        base: &str,
+        convert: impl Fn(T, &str) -> Result<U, Self>,
+    ) -> Result<Vec<U>, Self> {
+        values
+            .into_iter()
+            .enumerate()
+            .map(|(index, value)| convert(value, &format!("{base}[{index}]")))
+            .collect()
+    }
 }
 
 impl ValidationError {
@@ -464,11 +473,9 @@ impl Template {
 
     /// Converts each element; `base` locates error paths.
     fn into_texts(values: Vec<Self>, base: &str) -> Result<Vec<String>, ValidationErrors> {
-        values
-            .into_iter()
-            .enumerate()
-            .map(|(index, value)| value.into_text(|| format!("{base}[{index}]")))
-            .collect()
+        ValidationErrors::convert_each(values, base, |value, path| {
+            value.into_text(|| path.to_owned())
+        })
     }
 
     /// Converts each map value, keeping its key; `base` locates error paths.
@@ -693,51 +700,42 @@ impl ValidatedSpec {
     /// failures here are a backstop; the first failing field is returned.
     pub(super) fn from_input(value: input::ApplicationSpec) -> Result<Self, ValidationErrors> {
         Ok(Self {
-            routes: value
-                .routes
-                .into_iter()
-                .enumerate()
-                .map(|(index, route)| super::ValidatedRoute::from_input(route, index))
-                .collect::<Result<_, _>>()?,
-            jobs: value
-                .jobs
-                .into_iter()
-                .enumerate()
-                .map(|(index, job)| ValidatedJob::from_input(job, index))
-                .collect::<Result<_, _>>()?,
-            exports: value
-                .exports
-                .into_iter()
-                .enumerate()
-                .map(|(index, export)| export.into_validated(index))
-                .collect::<Result<_, _>>()?,
-            imports: value
-                .imports
-                .into_iter()
-                .enumerate()
-                .map(|(index, import)| import.into_validated(index))
-                .collect::<Result<_, _>>()?,
+            routes: ValidationErrors::convert_each(
+                value.routes,
+                "spec.routes",
+                super::ValidatedRoute::from_input,
+            )?,
+            jobs: ValidationErrors::convert_each(
+                value.jobs,
+                "spec.jobs",
+                ValidatedJob::from_input,
+            )?,
+            exports: ValidationErrors::convert_each(
+                value.exports,
+                "spec.exports",
+                super::Export::into_validated,
+            )?,
+            imports: ValidationErrors::convert_each(
+                value.imports,
+                "spec.imports",
+                super::Import::into_validated,
+            )?,
             manifest: value.manifest,
             secrets: value.secrets,
-            services: value
-                .services
-                .into_iter()
-                .enumerate()
-                .map(|(index, service)| ValidatedService::from_input(service, index))
-                .collect::<Result<_, _>>()?,
-            volumes: value
-                .volumes
-                .into_iter()
-                .enumerate()
-                .map(|(index, volume)| {
+            services: ValidationErrors::convert_each(
+                value.services,
+                "spec.services",
+                ValidatedService::from_input,
+            )?,
+            volumes: ValidationErrors::convert_each(
+                value.volumes,
+                "spec.volumes",
+                |volume, path| {
                     Ok(ValidatedVolume {
-                        name: ValidationErrors::parse_name(
-                            &volume.name,
-                            format!("spec.volumes[{index}].name"),
-                        )?,
+                        name: ValidationErrors::parse_name(&volume.name, format!("{path}.name"))?,
                     })
-                })
-                .collect::<Result<_, ValidationErrors>>()?,
+                },
+            )?,
         })
     }
 
@@ -810,9 +808,8 @@ impl ValidatedSpec {
 }
 
 impl ValidatedJob {
-    /// Parses the job and referenced service names; `index` locates error paths.
-    fn from_input(value: input::Job, index: usize) -> Result<Self, ValidationErrors> {
-        let path = format!("spec.jobs[{index}]");
+    /// Parses the job and referenced service names; `path` locates errors.
+    fn from_input(value: input::Job, path: &str) -> Result<Self, ValidationErrors> {
         Ok(Self {
             name: ValidationErrors::parse_name(&value.name, format!("{path}.name"))?,
             service: ValidationErrors::parse_name(&value.service, format!("{path}.service"))?,
@@ -821,7 +818,7 @@ impl ValidatedJob {
                 value.environment,
                 &format!("{path}.environment"),
             )?,
-            secrets: ValidatedSecretMount::from_inputs(value.secrets, &path)?,
+            secrets: ValidatedSecretMount::from_inputs(value.secrets, path)?,
             run: value.run,
             timeout_seconds: value.timeout_seconds,
             volume_access: value.volume_access,
@@ -846,9 +843,8 @@ impl ValidatedJob {
 }
 
 impl ValidatedService {
-    /// Parses the service and mount volume names; `index` locates error paths.
-    fn from_input(value: input::Service, index: usize) -> Result<Self, ValidationErrors> {
-        let base = format!("spec.services[{index}]");
+    /// Parses the service and mount volume names; `base` locates error paths.
+    fn from_input(value: input::Service, base: &str) -> Result<Self, ValidationErrors> {
         Ok(Self {
             name: ValidationErrors::parse_name(&value.name, format!("{base}.name"))?,
             source: ValidatedSource::from_input(value.source, &format!("{base}.source"))?,
@@ -859,23 +855,22 @@ impl ValidatedService {
             )?,
             command: Template::into_texts(value.command, &format!("{base}.command"))?,
             arguments: Template::into_texts(value.arguments, &format!("{base}.arguments"))?,
-            secrets: ValidatedSecretMount::from_inputs(value.secrets, &base)?,
+            secrets: ValidatedSecretMount::from_inputs(value.secrets, base)?,
             files: value.files,
-            mounts: value
-                .mounts
-                .into_iter()
-                .enumerate()
-                .map(|(mount_index, mount)| {
+            mounts: ValidationErrors::convert_each(
+                value.mounts,
+                &format!("{base}.mounts"),
+                |mount, path| {
                     Ok(ValidatedMount {
                         volume: ValidationErrors::parse_name(
                             &mount.volume,
-                            format!("{base}.mounts[{mount_index}].volume"),
+                            format!("{path}.volume"),
                         )?,
                         target: mount.target,
                         read_only: mount.read_only,
                     })
-                })
-                .collect::<Result<_, ValidationErrors>>()?,
+                },
+            )?,
             healthcheck: value
                 .healthcheck
                 .map(|check| {
@@ -888,17 +883,11 @@ impl ValidatedService {
                     ValidatedResourceLimits::from_input(limits, &format!("{base}.resources"))
                 })
                 .transpose()?,
-            depends_on: value
-                .depends_on
-                .into_iter()
-                .enumerate()
-                .map(|(dependency_index, name)| {
-                    ValidationErrors::parse_name(
-                        &name,
-                        format!("{base}.depends_on[{dependency_index}]"),
-                    )
-                })
-                .collect::<Result<_, ValidationErrors>>()?,
+            depends_on: ValidationErrors::convert_each(
+                value.depends_on,
+                &format!("{base}.depends_on"),
+                |name, path| ValidationErrors::parse_name(&name, path),
+            )?,
             rollout: ValidatedRollout::from_input(value.rollout, &format!("{base}.rollout"))?,
             security: value.security,
             receives_telemetry: value.receives_telemetry,
