@@ -161,7 +161,7 @@ pub(super) fn Addresses(
     };
     view! {
         <section class="card">
-            <Show when={move || !mcp_only}>
+            {(!mcp_only).then(|| view! {
                 <header>
                     <div>
                         <h3>"Addresses"</h3>
@@ -173,7 +173,7 @@ pub(super) fn Addresses(
                         </span>
                     </div>
                 </header>
-            </Show>
+            })}
             <div class="stack-sm">
                 {move || {
                     (!card.opened.get())

@@ -259,9 +259,7 @@ pub(super) fn NewAgentPage() -> impl IntoView {
             WizardStep::OAuth(client) if !dashboard.get() => Some(slug(client.label())),
             _ => None,
         };
-        if public != saved.get_untracked() {
-            remember.set(public);
-        }
+        remember.set(public);
     });
     let grants = RwSignal::new(initial_grants);
     let name = RwSignal::new(String::new());
