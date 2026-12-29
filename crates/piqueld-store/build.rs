@@ -13,7 +13,7 @@ use std::{
 use piqueld_build::migrations::Migration;
 use sqlx::{
     Connection,
-    sqlite::{SqliteConnectOptions, SqliteConnection},
+    sqlite::{SqliteConnectOptions, SqliteConnection, SqliteSynchronous},
 };
 
 /// Embeds the migrations and builds the `SQLx` check database.
@@ -108,7 +108,8 @@ fn embed_migrations(manifest_dir: &Path) -> Result<(), Box<dyn Error>> {
         let options = SqliteConnectOptions::new()
             .filename(&database_path)
             .create_if_missing(true)
-            .foreign_keys(true);
+            .foreign_keys(true)
+            .synchronous(SqliteSynchronous::Off);
         let mut connection = SqliteConnection::connect_with(&options).await?;
         for (path, migration) in &migrations {
             sqlx::raw_sql(migration)
