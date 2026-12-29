@@ -177,11 +177,9 @@ impl Store {
             nonce: row.nonce,
             ciphertext: row.ciphertext,
         };
-        let bytes = SERVICES_SECRET.open(self, &envelope)?;
-        let secret = String::from_utf8(bytes.to_vec()).map_err(StoreError::corrupt)?;
         Ok(Some(StoredTailnetServices {
             oauth_client_id: row.oauth_client_id,
-            oauth_client_secret: Zeroizing::new(secret),
+            oauth_client_secret: SERVICES_SECRET.open_text(self, &envelope)?,
             tag,
         }))
     }
