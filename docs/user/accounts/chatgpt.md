@@ -29,8 +29,9 @@ and what it can do. Start with read-only access.
 4. Select **Open ChatGPT Plugins**. In [Plugins](https://chatgpt.com/plugins),
    select **+**, then **Add custom MCP server**. You're adding your own
    instance, so you won't need to find it in the directory.
-5. Give it a name you'll recognize, such as `piqueld home`, and a short
-   description. Under **Connection**, paste the URL you copied.
+5. Name the plugin after the instance, for example `piqueld home`.
+   Give it a short description such as “Check deployments on my home
+   server.” Under **Connection**, paste the URL you copied.
 6. Choose **OAuth**. If ChatGPT asks you to review the settings, use
    the following choices.
 
@@ -73,6 +74,18 @@ In **Agents**, select the agent to [change its access](agents.md#change-an-agent
 [pause it](agents.md#pause-or-resume-an-agent) or
 [revoke it](agents.md#revoke-an-agent). If it expires, connect again and
 approve a new agent.
+
+## Connect another instance
+
+Repeat [Add your server](#add-your-server) with the second instance's
+MCP URL. Give it a distinct name such as `piqueld work` and approve its
+access on that instance's dashboard. Each instance has its own agent.
+
+When you start a chat, select the plugin by name with `@`. Before asking
+for a change, have it call `get_system_status` and compare the public MCP
+URL it reports, when configured, with the one you copied. Ask it to call
+`get_effective_grants` to check its access on that instance. Two servers
+can have applications with the same name.
 
 ## Troubleshooting
 
