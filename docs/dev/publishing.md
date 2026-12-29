@@ -93,20 +93,24 @@ training crawler, `GPTBot`, are independent.
    [Nightly guide](https://docs.piqueld.dev/nightly/user/accounts/chatgpt.md)
    and check that it returns Markdown.
 2. Ask ChatGPT to open that exact URL and name the first tool the guide
-   suggests. Record the UTC time. Separately, search for the guide with
+   suggests. Fetch the same URL with `curl` for comparison. Record both
+   times in UTC. Separately, search for the guide with
    `site:docs.piqueld.dev`. A successful fetch doesn't guarantee indexing.
-3. In [Cloudflare AI Crawl Control](https://developers.cloudflare.com/ai-crawl-control/features/manage-ai-crawlers/)
-   and **Security → Analytics → Events**, filter by hostname and UTC time.
-   Look for `ChatGPT-User` for direct requests and `OAI-SearchBot` for
-   indexing. Compare **All requests** with **Allowed requests** in Metrics.
-   Verify the crawler identity or source IP. A user-agent string alone
-   doesn't establish who made the request.
-4. For a block or challenge, record the matching rule and Ray ID. Check
+3. In [Cloudflare Security Analytics](https://developers.cloudflare.com/security/analytics/),
+   open **Traffic**. Pick a time range that covers both requests. Filter
+   by host and path before filtering by user agent. Look for the `curl`
+   request and compare the response codes. **Events** only shows traffic
+   that a security feature flagged or acted on. Both views can be sampled.
+4. In [AI Crawl Control](https://developers.cloudflare.com/ai-crawl-control/features/analyze-ai-traffic/),
+   compare **All requests** with **Allowed requests** for `ChatGPT-User`
+   and `OAI-SearchBot` separately. Zero requests means Cloudflare reported
+   no matching traffic. Verify crawler identity against the published IP
+   ranges before attributing a request to OpenAI.
+5. For a block or challenge, find the matching rule and Ray ID in
+   **Events**. Check
    the [Search and Agents policies](https://developers.cloudflare.com/bots/additional-configurations/block-ai-bots/)
    separately from Training. If the request reached the origin, compare
-   its status with the response at the edge. If no request appears,
-   remember that Events samples flagged traffic. Check the origin logs
-   before attributing the failure to a particular layer.
+   its status with the response at the edge.
 
 ## Before you start
 
