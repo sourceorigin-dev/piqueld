@@ -325,6 +325,22 @@ pub struct CredentialView {
     pub oauth_client: Option<String>,
 }
 
+impl CredentialView {
+    /// The last MCP client's self-reported name and optional version, or
+    /// `None` if it supplied no nonblank name.
+    #[must_use]
+    pub fn mcp_client_label(&self) -> Option<String> {
+        let name = self.client_name.as_deref()?.trim();
+        if name.is_empty() {
+            return None;
+        }
+        Some(match self.client_version.as_deref().map(str::trim) {
+            None | Some("") => name.to_owned(),
+            Some(version) => format!("{name} {version}"),
+        })
+    }
+}
+
 /// A live host operator browser session, opened with a sign-in link.
 #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 pub struct OperatorSessionView {

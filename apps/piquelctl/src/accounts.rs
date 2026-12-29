@@ -1139,11 +1139,8 @@ report!(
                 let client = ClientRegistration::describe(client);
                 out.line(format_args!("  connected by {client}"))?;
             }
-            if let Some(client) = &credential.client_name {
-                let version = credential.client_version.as_deref().unwrap_or_default();
-                out.line(format_args!(
-                    "  last connected with MCP client {client} {version}"
-                ))?;
+            if let Some(client) = credential.mcp_client_label() {
+                out.line(format_args!("  last connected with MCP client {client}"))?;
             }
         }
         Ok(())

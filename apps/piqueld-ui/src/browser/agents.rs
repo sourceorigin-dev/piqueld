@@ -1086,10 +1086,9 @@ fn agent_details(agent: &CredentialView, owner: Option<String>) -> AnyView {
     } else {
         owner.unwrap_or_else(|| agent.user_id.clone())
     };
-    let client = agent.client_name.as_ref().map(|name| {
-        let version = agent.client_version.as_deref().unwrap_or_default();
-        ("Last MCP client", format!("{name} {version}").into_any())
-    });
+    let client = agent
+        .mcp_client_label()
+        .map(|label| ("Last MCP client", label.into_any()));
     let expires = agent
         .expires_at
         .map_or_else(|| "Never".into_any(), |at| when(at * 1000));
