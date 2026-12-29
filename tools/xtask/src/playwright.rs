@@ -5,6 +5,7 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use bollard::models::{ContainerCreateBody, HostConfig};
+use bollard::query_parameters::InspectImageOptions;
 use tokio::process::Command;
 
 use crate::Workspace;
@@ -28,8 +29,16 @@ impl Workspace {
         let mut shutdown = Shutdown::listen()?;
         let mount =
             |path: &str| format!("{}:/workspace/{path}:ro", self.root().join(path).display());
+        let image = format!("mcr.microsoft.com/playwright:v{version}-noble");
+        Engine::found(
+            engine
+                .inspect_image(&image, None::<InspectImageOptions>)
+                .await,
+        )
+        .context("inspect the browser's image")?
+        .with_context(|| format!("no image {image}: `just setup-playwright` pulls it"))?;
         let browser = ContainerCreateBody {
-            image: Some(format!("mcr.microsoft.com/playwright:v{version}-noble")),
+            image: Some(image),
             cmd: Some(
                 [
                     "node",
@@ -53,29 +62,24 @@ impl Workspace {
             }),
             ..ContainerCreateBody::default()
         };
-        let container = engine
-            .launch(None, browser)
+        engine
+            .with_container(browser, async |container| {
+                engine.wait_for_port(container, port).await?;
+                let status = Job::spawn(
+                    Command::new("pnpm")
+                        .args(["exec", "playwright", "test"])
+                        .args(args)
+                        .env(
+                            "PW_TEST_CONNECT_WS_ENDPOINT",
+                            format!("ws://127.0.0.1:{port}/"),
+                        )
+                        .env("TZ", "UTC")
+                        .current_dir(&tests),
+                )?
+                .finish(None, &mut shutdown)
+                .await?;
+                Ok(exit_code(status))
+            })
             .await
-            .context("start the browser; `just setup-playwright` pulls its image")?;
-        let result = async {
-            engine.wait_for_port(&container, port).await?;
-            let status = Job::spawn(
-                Command::new("pnpm")
-                    .args(["exec", "playwright", "test"])
-                    .args(args)
-                    .env(
-                        "PW_TEST_CONNECT_WS_ENDPOINT",
-                        format!("ws://127.0.0.1:{port}/"),
-                    )
-                    .env("TZ", "UTC")
-                    .current_dir(&tests),
-            )?
-            .finish(None, &mut shutdown)
-            .await?;
-            Ok(exit_code(status))
-        }
-        .await;
-        engine.remove(&container).await?;
-        result
     }
 }
