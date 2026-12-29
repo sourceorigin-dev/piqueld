@@ -22,8 +22,9 @@ CLI, or its HTTP API.
 - **Agents:** [connect ChatGPT](https://github.com/sourceorigin-dev/piqueld/blob/main/docs/user/accounts/chatgpt.md)
   or [another MCP client](https://github.com/sourceorigin-dev/piqueld/blob/main/docs/user/networking/mcp.md)
   with OAuth. You approve access in piqueld without copying a token.
-  For a coding agent that runs `piquelctl`, limit its API token to
-  `previews:deploy` and `previews:delete` for preview-only access.
+  To let a coding agent change only previews with `piquelctl`, scope its
+  API token to one application and grant only `previews:deploy` and
+  `previews:delete`.
 
 Registry credentials, arbitrary TCP/UDP ports, and multi-node clusters are not
 supported yet.
