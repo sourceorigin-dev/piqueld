@@ -37,10 +37,16 @@ byte for byte as `paths.rs` does; both clients' tests check
 packages (`just setup-typescript`).
 They refuse, rather than install them, when the packages are missing.
 
-`config.json` replaces endpoint request and response schemas with their existing
-`piqueld-core` types. Add a mapping when an endpoint introduces a new top-level
-wire type. Schemas outside this list are removed from the client-specific copy
-because the generated operations do not use duplicate model definitions.
+Requests and responses use their existing `piqueld-core` types, in place of
+duplicate model definitions. The generator derives each type from its schema's
+name. A type in `piqueld_core::api` works by itself, and so does a generic one
+with a single argument, such as `Envelope_Page_Event` for
+`Envelope<Page<Event>>`; one with more arguments isn't supported. A type in any
+other module needs its name listed under that module in `config.json`; until
+then the generated client doesn't compile. Generation fails on a name listed
+twice, on one no operation uses, and on two schemas whose names give the same
+Rust name. The client-specific copy keeps only the schemas its operations refer
+to.
 Parameter constraints are also removed from that private copy so generated
 methods keep primitive argument types; public wrappers and the server retain the
 existing validation behavior. The copy also drops the readiness endpoint's 403
@@ -63,5 +69,5 @@ doctest code.
 
 The served and checked-in specification remains the complete contract, including
 all JSON and TOML media types. Only the private copy passed to Progenitor is
-reduced. Edit endpoint annotations, the mapping configuration, or the generator;
+reduced. Edit endpoint annotations, `config.json`, or the generator;
 never edit generated Rust.

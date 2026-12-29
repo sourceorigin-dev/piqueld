@@ -14,13 +14,12 @@ mod manual;
 mod settings_reference;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
-use heck::{ToLowerCamelCase, ToSnakeCase};
+use heck::{ToLowerCamelCase, ToSnakeCase, ToUpperCamelCase};
 use manual::Manual;
 use piqueld::api::http::openapi_document;
 use piqueld_config::DaemonConfig;
 use piqueld_core::manifest::ApplicationManifest;
 use piqueld_generated::Artifacts;
-use serde::Deserialize;
 use serde_json::{Map, Value};
 use settings_reference::SettingsPage;
 use std::{
@@ -31,25 +30,76 @@ use std::{
     process::{Command, Stdio},
 };
 
-/// Client generation settings read from `tools/client-codegen/config.json`.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Config {
-    /// Schemas to replace with existing types.
-    replacements: Vec<Replacement>,
+/// What each name stands for.
+struct Names(BTreeMap<String, String>);
+
+impl Names {
+    /// Collects pairs of a name and what it stands for, refusing a second pair
+    /// for a name.
+    fn collect(pairs: impl IntoIterator<Item = (String, String)>) -> Result<Self> {
+        let mut names = BTreeMap::new();
+        for (name, meaning) in pairs {
+            if let Some(earlier) = names.insert(name.clone(), meaning.clone()) {
+                bail!("{name} stands for both {earlier} and {meaning}");
+            }
+        }
+        Ok(Self(names))
+    }
 }
 
-/// Maps an `OpenAPI` component schema onto an existing Rust type, so the client
-/// reuses `piqueld-core` types instead of generating duplicates.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Replacement {
-    /// Component schema name in the `OpenAPI` document.
-    schema: String,
-    /// Type name Progenitor would otherwise generate for the schema.
-    name: String,
-    /// Fully qualified Rust type used in its place.
-    rust_type: String,
+/// The `piqueld-core` module of each wire type outside `piqueld_core::api`.
+struct TypeModules(Names);
+
+impl TypeModules {
+    /// Parses `config`, `tools/client-codegen/config.json`, which lists type
+    /// names by module, refusing a name listed twice.
+    fn parse(config: &[u8]) -> Result<Self> {
+        let modules: BTreeMap<String, Vec<String>> = serde_json::from_slice(config)?;
+        Names::collect(
+            modules.into_iter().flat_map(|(module, names)| {
+                names.into_iter().map(move |name| (name, module.clone()))
+            }),
+        )
+        .map(Self)
+    }
+
+    /// The path of the type `name`: `bool` and `Vec` as they are, and any other
+    /// in its listed module, else in `piqueld_core::api`.
+    fn path(&self, name: &str) -> String {
+        if matches!(name, "bool" | "Vec") {
+            return name.to_owned();
+        }
+        let module = self
+            .0
+            .0
+            .get(name)
+            .map_or("piqueld_core::api", |module| module);
+        format!("{module}::{name}")
+    }
+
+    /// The type that `schema`, a component schema's name, describes. Utoipa
+    /// joins a generic type's name to its argument's with an underscore, so
+    /// `Envelope_Page_Event` is `Envelope<Page<Event>>`.
+    fn rust_type(&self, schema: &str) -> String {
+        match schema.split_once('_') {
+            Some((generic, argument)) => {
+                format!("{}<{}>", self.path(generic), self.rust_type(argument))
+            }
+            None => self.path(schema),
+        }
+    }
+
+    /// Checks that `schemas`, component schemas' names, use every listed type.
+    fn ensure_used(&self, schemas: &BTreeSet<String>) -> Result<()> {
+        let used: BTreeSet<_> = schemas.iter().flat_map(|name| name.split('_')).collect();
+        for name in self.0.0.keys() {
+            ensure!(
+                used.contains(name.as_str()),
+                "tools/client-codegen/config.json lists {name}, which no operation uses"
+            );
+        }
+        Ok(())
+    }
 }
 
 /// Renders every artifact before writing or checking any of them.
@@ -77,17 +127,17 @@ impl Generator {
             );
         }
 
-        let config: Config = serde_json::from_slice(
+        let modules = TypeModules::parse(
             &fs::read(
                 self.artifacts
                     .root()
                     .join("tools/client-codegen/config.json"),
             )
-            .context("read Progenitor configuration")?,
+            .context("read the wire types' modules")?,
         )
-        .context("parse Progenitor configuration")?;
+        .context("parse the wire types' modules")?;
         let operations = Operation::all(paths)?;
-        let client = self.generate_client(document.clone(), &config)?;
+        let client = self.generate_client(document.clone(), &modules)?;
         let document = format!("{}\n", serde_json::to_string_pretty(&document)?);
         let typescript_types = self.openapi_typescript(&document)?;
         let manifest_schema = ApplicationManifest::json_schema();
@@ -129,11 +179,12 @@ impl Generator {
 
     /// Generates the Progenitor client source for `crates/piqueld-client`.
     ///
-    /// The client wraps `crate::client::ClientState`, applies the configured type
-    /// replacements, routes response decoding through `crate::client::decode_response`,
+    /// The client wraps `crate::client::ClientState`, takes its request and
+    /// response types from `piqueld-core`, routes response decoding through `crate::client::decode_response`,
     /// and is formatted with the repository's `rustfmt` configuration.
-    fn generate_client(&self, mut document: Value, config: &Config) -> Result<String> {
-        Self::prepare_client_document(&mut document, config)?;
+    fn generate_client(&self, mut document: Value, modules: &TypeModules) -> Result<String> {
+        let schemas = Self::prepare_client_document(&mut document)?;
+        modules.ensure_used(&schemas)?;
         let spec = serde_json::from_value(document).context("parse OpenAPI 3.0 document")?;
 
         let mut settings = progenitor::GenerationSettings::default();
@@ -143,12 +194,14 @@ impl Generator {
         settings
             .with_inner_type(inner)
             .with_hooks(progenitor::HooksMode::Expected);
-        for replacement in &config.replacements {
-            settings.with_replacement(
-                &replacement.name,
-                &replacement.rust_type,
-                std::iter::empty(),
-            );
+        let replaced = schemas
+            .iter()
+            .map(|schema| (schema.to_upper_camel_case(), schema.clone()));
+        for (name, schema) in Names::collect(replaced)
+            .context("name the client's types")?
+            .0
+        {
+            settings.with_replacement(name, modules.rust_type(&schema), std::iter::empty());
         }
 
         let tokens = progenitor::Generator::build(&settings, &spec)
@@ -334,9 +387,9 @@ impl Generator {
     /// 3. Strips parameter constraints Progenitor cannot express (`nullable`, string
     ///    length and pattern, numeric bounds), mapping non-negative `int32`/`int64`
     ///    parameters to `uint32`/`uint64`.
-    /// 4. Drops every component schema except the replaced ones, which must exist,
-    ///    so shared models always come from `piqueld-core`.
-    fn prepare_client_document(document: &mut Value, config: &Config) -> Result<()> {
+    /// 4. Drops every component schema except those the remaining operations
+    ///    refer to directly, which must exist, and returns the kept names.
+    fn prepare_client_document(document: &mut Value) -> Result<BTreeSet<String>> {
         let paths = document
             .get_mut("paths")
             .and_then(Value::as_object_mut)
@@ -401,24 +454,45 @@ impl Generator {
             }
         }
 
+        let mut used = BTreeSet::new();
+        for path in paths.values() {
+            Self::collect_schemas(path, &mut used);
+        }
         let schemas = document
             .get_mut("components")
             .and_then(|components| components.get_mut("schemas"))
             .and_then(Value::as_object_mut)
             .context("OpenAPI document has no component schemas")?;
-        let retained = config
-            .replacements
-            .iter()
-            .map(|replacement| replacement.schema.as_str())
-            .collect::<BTreeSet<_>>();
-        for schema in &retained {
-            ensure!(
-                schemas.contains_key(*schema),
-                "missing mapped schema {schema}"
-            );
+        for schema in &used {
+            ensure!(schemas.contains_key(schema), "missing schema {schema}");
         }
-        schemas.retain(|name, _| retained.contains(name.as_str()));
-        Ok(())
+        schemas.retain(|name, _| used.contains(name));
+        Ok(used)
+    }
+
+    /// Adds to `names` the component schema that each `$ref` nested anywhere in
+    /// `value` names, without following it into that schema.
+    fn collect_schemas(value: &Value, names: &mut BTreeSet<String>) {
+        match value {
+            Value::Array(values) => {
+                for value in values {
+                    Self::collect_schemas(value, names);
+                }
+            }
+            Value::Object(object) => {
+                names.extend(
+                    object
+                        .get("$ref")
+                        .and_then(Value::as_str)
+                        .and_then(|reference| reference.strip_prefix("#/components/schemas/"))
+                        .map(str::to_owned),
+                );
+                for value in object.values() {
+                    Self::collect_schemas(value, names);
+                }
+            }
+            _ => {}
+        }
     }
 }
 
