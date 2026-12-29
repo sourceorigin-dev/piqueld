@@ -126,7 +126,10 @@ impl ClientError {
                 "Check that the client metadata document is valid JSON with the required client fields"
             }
             Self::TooLarge => "Reduce the client metadata document to at most 64 KiB",
-            Self::AuthMethod(_) | Self::NoPublicMethod => {
+            Self::NoPublicMethod => {
+                "Include none in token_endpoint_auth_methods_supported in the client metadata document"
+            }
+            Self::AuthMethod(_) => {
                 "This client must support token_endpoint_auth_method none. Choose public client registration without a client secret"
             }
             Self::Registration(_) => "Send client metadata as JSON with a redirect_uris array",
