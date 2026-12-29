@@ -191,22 +191,7 @@ impl Recipe {
                 libraries_only: true,
             },
             Self::OpenapiCheck => Scoping::Only(&["piqueld", "piquelctl"]),
-            Self::FmtCheck
-            | Self::LintCi
-            | Self::Audit
-            | Self::Unused
-            | Self::Standard
-            | Self::Msrv
-            | Self::UiCheck
-            | Self::CheckWasm
-            | Self::TestWasm
-            | Self::TsCheck
-            | Self::TsAudit
-            | Self::DockerTest
-            | Self::TestPlaywright
-            | Self::DocsScreenshots
-            | Self::ValidateCli
-            | Self::Docs => Scoping::Workspace,
+            _ => Scoping::Workspace,
         }
     }
 
@@ -220,21 +205,7 @@ impl Recipe {
                 Some("slow, so drafts skip it too; needs `just setup-playwright` first")
             }
             Self::ValidateCli => Some("runs on macOS, which drafts skip too"),
-            Self::FmtCheck
-            | Self::LintCi
-            | Self::Audit
-            | Self::Unused
-            | Self::Standard
-            | Self::Lint
-            | Self::Doc
-            | Self::OpenapiCheck
-            | Self::Test
-            | Self::DocTest
-            | Self::UiCheck
-            | Self::CheckWasm
-            | Self::TsCheck
-            | Self::TsAudit
-            | Self::Docs => None,
+            _ => None,
         }
     }
 }
