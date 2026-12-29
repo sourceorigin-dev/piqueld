@@ -54,6 +54,19 @@ async fn stop_child(child: &mut Child) {
     }
 }
 
+/// Returns `daemon` with what `setup` made. Otherwise stops `daemon`, and
+/// returns `setup`'s error, or `None` when `setup` is `None` because it was
+/// cancelled.
+async fn keep_ready<T>(
+    mut daemon: Child,
+    setup: Result<Option<T>, TailnetError>,
+) -> Result<Option<(Child, T)>, TailnetError> {
+    if !matches!(setup, Ok(Some(_))) {
+        stop_child(&mut daemon).await;
+    }
+    Ok(setup?.map(|made| (daemon, made)))
+}
+
 /// Resolves when `cancellation` fires, or stays pending when `None`.
 async fn cancelled(cancellation: Option<&CancellationToken>) {
     match cancellation {
@@ -173,7 +186,7 @@ impl Node {
     /// status compares with the node's. Returns `Ok(None)` when `cancellation`
     /// stops setup, after stopping `tailscaled`.
     async fn forward(
-        mut daemon: Child,
+        daemon: Child,
         tailscaled: Tailscaled,
         https_port: u16,
         public_url: Option<&str>,
@@ -181,18 +194,13 @@ impl Node {
         cancellation: Option<&CancellationToken>,
     ) -> Result<Option<Self>, TailnetError> {
         let setup = tokio::select! {
-            () = cancelled(cancellation) => {
-                stop_child(&mut daemon).await;
-                return Ok(None);
-            }
-            setup = Self::prepare_forward(&tailscaled, https_port) => setup,
+            () = cancelled(cancellation) => Ok(None),
+            setup = Self::prepare_forward(&tailscaled, https_port) => setup.map(Some),
         };
-        let (state, dns_name, expires_at_ms, listener, address) = match setup {
-            Ok(ready) => ready,
-            Err(error) => {
-                stop_child(&mut daemon).await;
-                return Err(error);
-            }
+        let Some((daemon, (state, dns_name, expires_at_ms, listener, address))) =
+            keep_ready(daemon, setup).await?
+        else {
+            return Ok(None);
         };
 
         let url = match https_port {
@@ -387,10 +395,7 @@ impl Node {
             }
         });
         let ready = tokio::select! {
-            () = cancelled(cancellation) => {
-                stop_child(&mut daemon).await;
-                return Ok(None);
-            }
+            () = cancelled(cancellation) => Ok(None),
             ready = wait::poll_until(STARTUP_TIMEOUT, STARTUP_POLL, || {
                 let started = if socket.exists() {
                     Some(Ok(()))
@@ -402,22 +407,17 @@ impl Node {
                     }
                 };
                 async move { started }
-            }) => ready,
-        };
-        match ready {
-            Some(Ok(())) => Ok(Some(daemon)),
-            Some(Err(error)) => {
-                stop_child(&mut daemon).await;
-                Err(error)
-            }
-            None => {
-                stop_child(&mut daemon).await;
-                Err(TailnetError::StartupTimedOut {
-                    socket: socket.to_owned(),
-                    timeout: STARTUP_TIMEOUT,
+            }) => ready
+                .unwrap_or_else(|| {
+                    Err(TailnetError::StartupTimedOut {
+                        socket: socket.to_owned(),
+                        timeout: STARTUP_TIMEOUT,
+                    })
                 })
-            }
-        }
+                .map(Some),
+        };
+        let ready = keep_ready(daemon, ready).await?;
+        Ok(ready.map(|(daemon, ())| daemon))
     }
 
     /// Subscribes to the node's periodically refreshed status.
@@ -497,9 +497,7 @@ impl Monitor {
     ) -> Result<(), TailnetError> {
         tokio::select! {
             () = cancellation.cancelled() => {
-                if let Err(error) = daemon.kill().await {
-                    log_error!(WARN, error, "failed to stop tailscaled");
-                }
+                stop_child(&mut daemon).await;
                 Ok(())
             }
             exit = daemon.wait() => {
