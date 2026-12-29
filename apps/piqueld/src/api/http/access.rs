@@ -565,10 +565,9 @@ impl Audit {
     }
 
     /// Records the request when it was refused, wrote state, signed someone
-    /// in, ran a command, or read sensitive data (logs, the daemon
-    /// configuration, manifest downloads, the account directory), and counts
-    /// refusals. Recording happens in the background (see
-    /// `ApplicationService::record_audit`); the response never waits. A
+    /// in, ran a command, read sensitive data or checked effective grants
+    /// over MCP. Counts refusals. Recording happens in the background
+    /// (see `ApplicationService::record_audit`). The response never waits. A
     /// success whose changes recorded themselves is not recorded again.
     fn record(self, state: &ApiState, answer: Answer) {
         let Answer {
