@@ -159,14 +159,9 @@ impl Store {
         author: impl Into<Author<'_>>,
     ) -> Result<(), StoreError> {
         let mut change = self.begin_integration_change(author).await?;
-        let deleted = sqlx::query!("DELETE FROM telemetry_export")
-            .execute(&mut *change.tx)
-            .await
-            .map_err(StoreError::database)?
-            .rows_affected();
-        if deleted == 0 {
-            return Err(StoreError::NotFound);
-        }
+        change
+            .delete(sqlx::query!("DELETE FROM telemetry_export"))
+            .await?;
         let message = "The telemetry collector was removed";
         let event = SecurityEvent::TelemetryExportChanged;
         change

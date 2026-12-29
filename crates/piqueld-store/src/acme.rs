@@ -2,11 +2,7 @@
 //! `piquelctl dns acme` or through the API, which apply to each field the
 //! configuration file leaves unset.
 use crate::{Author, SecurityEvent, Store, StoreError, now_ms};
-use piqueld_core::access::{GlobalPermission, Permission};
 use piqueld_core::api::AcmeSettings;
-
-/// The permission changing the saved ACME settings needs.
-const MANAGE: Permission = Permission::Global(GlobalPermission::SettingsManage);
 
 impl Store {
     /// The saved ACME account settings; `None` when none were saved.
@@ -32,10 +28,9 @@ impl Store {
         author: Author<'_>,
         settings: Option<&AcmeSettings>,
     ) -> Result<bool, StoreError> {
-        let mut tx = self.begin_immediate().await?;
-        author.actor.require_on(&mut tx, MANAGE, None).await?;
+        let mut change = self.begin_integration_change(author).await?;
         let previous = sqlx::query_as!(AcmeSettings, "SELECT directory, email FROM acme_account")
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&mut *change.tx)
             .await
             .map_err(StoreError::database)?;
         if previous.as_ref() == settings {
@@ -62,27 +57,19 @@ impl Store {
                     settings.email,
                     now
                 )
-                .execute(&mut *tx)
+                .execute(&mut *change.tx)
                 .await
                 .map_err(StoreError::database)?;
             }
             None => {
                 sqlx::query!("DELETE FROM acme_account")
-                    .execute(&mut *tx)
+                    .execute(&mut *change.tx)
                     .await
                     .map_err(StoreError::database)?;
             }
         }
-        Self::security_event_on(
-            &mut tx,
-            SecurityEvent::AcmeAccountChanged,
-            None,
-            &message,
-            author.actor.attribution(),
-        )
-        .await?;
-        author
-            .commit_recorded(tx, Some(&message), (None, None))
+        change
+            .commit(SecurityEvent::AcmeAccountChanged, &message, &message)
             .await?;
         Ok(true)
     }

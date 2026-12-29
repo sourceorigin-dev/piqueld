@@ -77,14 +77,9 @@ impl Store {
         author: impl Into<Author<'_>>,
     ) -> Result<(), StoreError> {
         let mut change = self.begin_integration_change(author).await?;
-        let deleted = sqlx::query!("DELETE FROM build_machine")
-            .execute(&mut *change.tx)
-            .await
-            .map_err(StoreError::database)?
-            .rows_affected();
-        if deleted == 0 {
-            return Err(StoreError::NotFound);
-        }
+        change
+            .delete(sqlx::query!("DELETE FROM build_machine"))
+            .await?;
         change
             .commit(
                 SecurityEvent::BuildMachineChanged,

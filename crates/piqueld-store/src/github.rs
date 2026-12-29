@@ -1,13 +1,22 @@
 //! The GitHub App: what GitHub says about it, and its private key and webhook
 //! secret, encrypted with the secret master key.
+use crate::integration::{IntegrationChange, Sealed};
 use crate::secrets::{Envelope, SecretOwner};
 use crate::{Author, SecurityEvent, Store, StoreError, now_ms};
-use piqueld_core::access::{GlobalPermission, Permission};
 use piqueld_core::github::{GithubApp, GithubLogin};
 use zeroize::Zeroizing;
 
-/// Connecting and disconnecting the GitHub App needs `settings:manage`.
-const MANAGE: Permission = Permission::Global(GlobalPermission::SettingsManage);
+/// Where the GitHub App's private key is encrypted.
+pub(crate) const PRIVATE_KEY: Sealed<'static> = Sealed {
+    owner: SecretOwner::GithubApp,
+    field: "private_key",
+};
+
+/// Where the GitHub App's webhook secret is encrypted.
+const WEBHOOK_SECRET: Sealed<'static> = Sealed {
+    owner: SecretOwner::GithubApp,
+    field: "webhook_secret",
+};
 
 /// A GitHub App GitHub has just created, with its credentials.
 pub struct NewGithubApp {
@@ -57,7 +66,7 @@ impl Store {
         };
         Ok(Some(GithubAppKey {
             id: row.app_id,
-            private_key: self.decrypt(SecretOwner::GithubApp, "private_key", 1, &envelope)?,
+            private_key: PRIVATE_KEY.open(self, &envelope)?,
         }))
     }
 
@@ -80,8 +89,7 @@ impl Store {
             nonce: row.nonce,
             ciphertext: row.ciphertext,
         };
-        self.decrypt(SecretOwner::GithubApp, "webhook_secret", 1, &envelope)
-            .map(Some)
+        WEBHOOK_SECRET.open(self, &envelope).map(Some)
     }
 
     /// The connected GitHub App, if one is.
@@ -113,43 +121,21 @@ impl Store {
         author: impl Into<Author<'_>>,
         app: NewGithubApp,
     ) -> Result<GithubApp, StoreError> {
-        let author = author.into();
-        let actor = author.actor;
-        let mut tx = self.begin_immediate().await?;
-        actor.require_on(&mut tx, MANAGE, None).await?;
+        let mut change = self.begin_integration_change(author).await?;
         if sqlx::query_scalar!(r#"SELECT 1 AS "found!: i64" FROM github_app"#)
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&mut *change.tx)
             .await
             .map_err(StoreError::database)?
             .is_some()
         {
             return Err(StoreError::GithubAppConnected);
         }
-        let cipher = self.verified_secret_cipher(&mut tx).await?;
-        let key = cipher
-            .encrypt(
-                SecretOwner::GithubApp,
-                "private_key",
-                1,
-                app.private_key.as_bytes(),
-            )
-            .map_err(StoreError::secret)?;
-        let webhook = app
-            .webhook_secret
-            .as_ref()
-            .map(|secret| {
-                cipher.encrypt(
-                    SecretOwner::GithubApp,
-                    "webhook_secret",
-                    1,
-                    secret.as_bytes(),
-                )
-            })
-            .transpose()
-            .map_err(StoreError::secret)?;
-        let (webhook_nonce, webhook_ciphertext) = webhook
-            .map(|envelope| (envelope.nonce, envelope.ciphertext))
-            .unzip();
+        let key = PRIVATE_KEY
+            .seal(self, &mut change.tx, app.private_key.as_bytes())
+            .await?;
+        let (webhook_nonce, webhook_ciphertext) = self
+            .seal_webhook_secret(&mut change, app.webhook_secret.as_ref())
+            .await?;
         let (owner, now) = (app.owner.as_str(), now_ms());
         sqlx::query!(
             "INSERT INTO github_app(singleton,app_id,slug,name,owner,organization,key_nonce,key_ciphertext,webhook_nonce,webhook_ciphertext,connected_at_ms) VALUES(1,?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
@@ -164,21 +150,13 @@ impl Store {
             webhook_ciphertext,
             now,
         )
-        .execute(&mut *tx)
+        .execute(&mut *change.tx)
         .await
         .map_err(StoreError::database)?;
         let message = format!("GitHub App {} of {owner} was connected", app.slug);
-        Self::security_event_on(
-            &mut tx,
-            SecurityEvent::GithubAppChanged,
-            None,
-            &message,
-            actor.attribution(),
-        )
-        .await?;
-        let change = format!("GitHub App {} ({}) of {owner} connected", app.slug, app.id);
-        author
-            .commit_recorded(tx, Some(&change), (None, None))
+        let audit = format!("GitHub App {} ({}) of {owner} connected", app.slug, app.id);
+        change
+            .commit(SecurityEvent::GithubAppChanged, &message, &audit)
             .await?;
         Ok(GithubApp {
             id: app.id,
@@ -189,6 +167,22 @@ impl Store {
             webhook: app.webhook_secret.is_some(),
             connected_at_ms: now,
         })
+    }
+
+    /// Encrypts `secret`, if any, in `change` and returns its nonce and
+    /// ciphertext columns, both `NULL` without one.
+    async fn seal_webhook_secret(
+        &self,
+        change: &mut IntegrationChange<'_, '_>,
+        secret: Option<&Zeroizing<String>>,
+    ) -> Result<(Option<Vec<u8>>, Option<Vec<u8>>), StoreError> {
+        let Some(secret) = secret else {
+            return Ok((None, None));
+        };
+        let envelope = WEBHOOK_SECRET
+            .seal(self, &mut change.tx, secret.as_bytes())
+            .await?;
+        Ok((Some(envelope.nonce), Some(envelope.ciphertext)))
     }
 
     /// Stores `secret` as the webhook secret of the connected GitHub App
@@ -208,27 +202,8 @@ impl Store {
         app_id: i64,
         secret: Option<&Zeroizing<String>>,
     ) -> Result<GithubApp, StoreError> {
-        let author = author.into();
-        let actor = author.actor;
-        let mut tx = self.begin_immediate().await?;
-        actor.require_on(&mut tx, MANAGE, None).await?;
-        let envelope = match secret {
-            Some(secret) => Some(
-                self.verified_secret_cipher(&mut tx)
-                    .await?
-                    .encrypt(
-                        SecretOwner::GithubApp,
-                        "webhook_secret",
-                        1,
-                        secret.as_bytes(),
-                    )
-                    .map_err(StoreError::secret)?,
-            ),
-            None => None,
-        };
-        let (nonce, ciphertext) = envelope
-            .map(|envelope| (envelope.nonce, envelope.ciphertext))
-            .unzip();
+        let mut change = self.begin_integration_change(author).await?;
+        let (nonce, ciphertext) = self.seal_webhook_secret(&mut change, secret).await?;
         let app = GithubApp::try_from(
             sqlx::query_as!(
                 GithubAppRow,
@@ -237,7 +212,7 @@ impl Store {
                 ciphertext,
                 app_id,
             )
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&mut *change.tx)
             .await
             .map_err(StoreError::database)?
             .ok_or(StoreError::NotFound)?,
@@ -247,20 +222,12 @@ impl Store {
             "Push delivery of GitHub App {} of {} was turned {state}",
             app.slug, app.owner
         );
-        Self::security_event_on(
-            &mut tx,
-            SecurityEvent::GithubAppChanged,
-            None,
-            &message,
-            actor.attribution(),
-        )
-        .await?;
-        let change = format!(
+        let audit = format!(
             "GitHub App {} ({}) of {} push delivery turned {state}",
             app.slug, app.id, app.owner
         );
-        author
-            .commit_recorded(tx, Some(&change), (None, None))
+        change
+            .commit(SecurityEvent::GithubAppChanged, &message, &audit)
             .await?;
         Ok(app)
     }
@@ -275,16 +242,13 @@ impl Store {
         &self,
         author: impl Into<Author<'_>>,
     ) -> Result<GithubApp, StoreError> {
-        let author = author.into();
-        let actor = author.actor;
-        let mut tx = self.begin_immediate().await?;
-        actor.require_on(&mut tx, MANAGE, None).await?;
+        let mut change = self.begin_integration_change(author).await?;
         let app = GithubApp::try_from(
             sqlx::query_as!(
                 GithubAppRow,
                 r#"DELETE FROM github_app RETURNING app_id,slug,name,owner,organization AS "organization: bool",webhook_nonce IS NOT NULL AS "webhook!: bool",connected_at_ms"#
             )
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&mut *change.tx)
             .await
             .map_err(StoreError::database)?
             .ok_or(StoreError::NotFound)?,
@@ -293,16 +257,8 @@ impl Store {
             "Deleted saved credentials for GitHub App {} ({}) of {}",
             app.slug, app.id, app.owner
         );
-        Self::security_event_on(
-            &mut tx,
-            SecurityEvent::GithubAppChanged,
-            None,
-            &message,
-            actor.attribution(),
-        )
-        .await?;
-        author
-            .commit_recorded(tx, Some(&message), (None, None))
+        change
+            .commit(SecurityEvent::GithubAppChanged, &message, &message)
             .await?;
         Ok(app)
     }

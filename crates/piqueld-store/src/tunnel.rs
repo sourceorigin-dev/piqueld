@@ -1,15 +1,10 @@
 //! Cloudflare Tunnel selection and encrypted connector credentials.
+use crate::integration::Sealed;
 use crate::secrets::{Envelope, SecretOwner};
 use crate::{Author, SecurityEvent, Store, StoreError};
-use piqueld_core::access::{GlobalPermission, Permission};
 use piqueld_core::api::{TunnelOwner, TunnelSource};
 use uuid::Uuid;
 use zeroize::Zeroizing;
-
-/// The permission to change public routing.
-const MANAGE: Permission = Permission::Global(GlobalPermission::SettingsManage);
-/// Field bound into the connector ciphertext.
-pub(crate) const FIELD: &str = "credentials";
 
 /// A saved Cloudflare Tunnel, without its secret.
 pub struct StoredTunnel {
@@ -24,6 +19,14 @@ pub struct StoredTunnel {
 }
 
 impl StoredTunnel {
+    /// Where the connector credentials of the tunnel `id` are encrypted.
+    pub(crate) const fn sealed(id: &str) -> Sealed<'_> {
+        Sealed {
+            owner: SecretOwner::CloudflareTunnel(id),
+            field: "credentials",
+        }
+    }
+
     /// Whether the connector still has its credentials.
     #[must_use]
     pub const fn source(&self) -> TunnelSource {
@@ -102,56 +105,49 @@ impl Store {
             nonce: row.nonce,
             ciphertext: row.ciphertext,
         };
-        let bytes = self.decrypt(SecretOwner::CloudflareTunnel(&id), FIELD, 1, &envelope)?;
+        let bytes = StoredTunnel::sealed(&id).open(self, &envelope)?;
         Ok(Some(Zeroizing::new(
             String::from_utf8(bytes.to_vec()).map_err(StoreError::corrupt)?,
         )))
     }
 
-    /// Applies `change` and records the actor and action without credentials.
+    /// Applies `write` and records the actor and action without credentials.
     ///
     /// # Errors
     /// Returns permission, encryption or storage errors.
     pub async fn write_tunnel(
         &self,
         author: Author<'_>,
-        change: TunnelWrite<'_>,
+        write: TunnelWrite<'_>,
     ) -> Result<(), StoreError> {
-        let mut tx = self.begin_immediate().await?;
-        author.actor.require_on(&mut tx, MANAGE, None).await?;
-        let message = match change {
+        let mut change = self.begin_integration_change(author).await?;
+        let message = match write {
             TunnelWrite::Save {
                 id,
                 owner,
                 credentials,
             } => {
                 let id = id.to_string();
-                let cipher = self.verified_secret_cipher(&mut tx).await?;
-                let secret = cipher
-                    .encrypt(
-                        SecretOwner::CloudflareTunnel(&id),
-                        FIELD,
-                        1,
-                        credentials.as_bytes(),
-                    )
-                    .map_err(StoreError::secret)?;
+                let secret = StoredTunnel::sealed(&id)
+                    .seal(self, &mut change.tx, credentials.as_bytes())
+                    .await?;
                 let manager = owner
                     .map(serde_json::to_string)
                     .transpose()
                     .map_err(StoreError::corrupt)?;
                 sqlx::query!("DELETE FROM cloudflare_tunnel WHERE nonce IS NULL")
-                    .execute(&mut *tx)
+                    .execute(&mut *change.tx)
                     .await
                     .map_err(StoreError::database)?;
                 sqlx::query!(
                     "INSERT INTO cloudflare_tunnel(singleton,tunnel_id,owner_json,selected,nonce,ciphertext)
                      VALUES(1,?1,?2,1,?3,?4)", id,manager,secret.nonce,secret.ciphertext)
-                    .execute(&mut *tx).await.map_err(StoreError::constraint)?;
+                    .execute(&mut *change.tx).await.map_err(StoreError::constraint)?;
                 format!("Selected Cloudflare Tunnel {id}")
             }
             TunnelWrite::Select(selected) => {
                 sqlx::query!("UPDATE cloudflare_tunnel SET selected=?1", selected)
-                    .execute(&mut *tx)
+                    .execute(&mut *change.tx)
                     .await
                     .map_err(StoreError::database)?;
                 if selected {
@@ -163,22 +159,14 @@ impl Store {
             }
             TunnelWrite::Forget => {
                 sqlx::query!("DELETE FROM cloudflare_tunnel")
-                    .execute(&mut *tx)
+                    .execute(&mut *change.tx)
                     .await
                     .map_err(StoreError::database)?;
                 "Removed the stored Cloudflare Tunnel".to_owned()
             }
         };
-        Self::security_event_on(
-            &mut tx,
-            SecurityEvent::TunnelChanged,
-            None,
-            &message,
-            author.actor.attribution(),
-        )
-        .await?;
-        author
-            .commit_recorded(tx, Some(&message), (None, None))
+        change
+            .commit(SecurityEvent::TunnelChanged, &message, &message)
             .await
     }
 }
