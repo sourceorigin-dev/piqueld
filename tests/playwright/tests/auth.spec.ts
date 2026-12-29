@@ -290,8 +290,7 @@ test('onboarding follows a move it did not ask for to the rotated link, once thi
   await expect(open).toHaveCount(0);
   expect(redirectedTo).toBeNull();
   answering = 'this-one';
-  await expect.poll(() => redirectedTo).toBe(`${targetOrigin}/dashboard/auth?moved`);
-  expect(new URL(page.url()).hash).toBe('#invite=rotated');
+  await expect(page).toHaveURL(`${targetOrigin}/dashboard/auth?moved#invite=rotated`);
 });
 
 test('rejects assertion replay, substituted user handles, and downgraded user verification', async ({ page, account, passkeys }) => {
