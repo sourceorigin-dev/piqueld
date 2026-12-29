@@ -1,6 +1,79 @@
 [
   {
     "version": {
+      "number": "0.3.0-nightly.20261229T024029",
+      "commit": "6c3829358e6d3c6832b54f17753a508e23756830",
+      "committed_at_ms": 1798512029000,
+      "channel": "nightly"
+    },
+    "sections": [
+      {
+        "heading": "Highlights",
+        "changes": [
+          "ChatGPT connection: Connect ChatGPT using its default OAuth registration, with dashboard guidance for registration and scopes.",
+          "OAuth issuer identification: HTTPS MCP callbacks identify the installation that authorized or denied the request.",
+          "Versioned guides: Dashboard documentation links open the installed release’s guide, and public guide URLs follow the stable channel.",
+          "Deployment and recovery guides: Follow updated walkthroughs to verify deployments, investigate failures, and choose recovery actions."
+        ]
+      },
+      {
+        "heading": "Other fixes and performance improvements · 5",
+        "changes": []
+      }
+    ],
+    "changelog": [
+      "docs(user): deploy and verify nginx without a CLI login (#1161)",
+      "docs(git): distinguish building an image from following a branch (#1164)",
+      "docs(user): follow a failed deployment to its cause (#1165)",
+      "docs(user): check the tested release before promoting or restoring (#1166)",
+      "docs: organize the book around deployment and recovery (#1163)",
+      "docs(ui): separate deployment plans from running previews (#1167)",
+      "docs(user): plan persistent data before replacing containers (#1168)",
+      "docs(dns): choose an address before configuring DNS (#1170)",
+      "docs(user): check backups and retention before changing the daemon (#1171)",
+      "docs(accounts): choose access and recover the original account (#1169)",
+      "docs: connect reference lookups to schemas and deployment sources (#1172)",
+      "docs: publish versioned guides from the stable channel (#1175)",
+      "docs: verify temporary access and investigate a report (#1178)",
+      "docs(ui): open guides for the installed release (#1185)",
+      "docs: plan private access and dashboard moves (#1180)",
+      "docs: match DNS and wildcard setup to the hostname (#1179)",
+      "docs(user): take the setup link straight to the dashboard (#1162)",
+      "docs: trace changes and disconnect telemetry receivers (#1176)",
+      "docs: verify GitHub delivery and remote image builds (#1177)",
+      "docs: choose a method without losing keyboard navigation or deep links (#1174)",
+      "docs: distinguish application recovery from daemon rollback (#1182)",
+      "fix(auth): let ChatGPT connect with its default OAuth registration (#1268)",
+      "docs(agents): walk through connecting ChatGPT to piqueld (#1269)",
+      "feat(ui): guide users through ChatGPT OAuth setup (#1271)",
+      "docs(dev): choose a test by the failure it should catch (#1181)",
+      "docs(dev): distinguish the requested rollout from the target under repair (#1184)",
+      "docs(dev): trace a route from acceptance to the gateway (#1275)",
+      "docs(dev): choose evidence for a missing event or diagnostic (#1276)",
+      "docs(dev): trace a sign-in across origins and sessions (#1277)",
+      "docs(dev): locate the source of a generated page and reproduce a screenshot (#1278)",
+      "docs(dev): diagnose partial releases and check the published book (#1279)",
+      "docs(dev): group contributor tasks, design decisions and maintenance (#1280)",
+      "docs(dev): find the right toolchain and trace a deployment (#1173)",
+      "docs(dev): follow a permission change through a write and an open stream (#1183)",
+      "docs(agents): surface built-in alerts when MCP users ask about monitoring (#1274)",
+      "fix(playwright): isolate screenshot repositories from Git hooks (#1288)",
+      "refactor(nix): put each credential of the module on one line (#1217)",
+      "fix: offer the install script and the release archive in the bug report form (#1221)",
+      "docs: correct the READMEs and decision records that drifted (#1188)",
+      "refactor(xtask): list only the checks check-changed treats specially (#1219)",
+      "test(cli): fail on any piquelctl command in the docs or hints that doesn't exist (#1244)",
+      "fix(ci): run the release checks when the updater's units change (#1220)",
+      "docs: say what must stay compatible across an update (#1187)",
+      "fix(just): keep the quotes around a recipe's arguments (#1215)",
+      "feat(auth): identify the OAuth issuer on MCP callbacks (#1272)",
+      "fix(xtask): remove Docker test containers even when creating them times out (#1218)",
+      "refactor(ci): build the release archive in one action (#1216)",
+      "ci(nix): catch broken NixOS modules before a pull request merges (#1250)"
+    ]
+  },
+  {
+    "version": {
       "number": "0.3.0-nightly.20261225T195914",
       "commit": "89712eb09885b3825efe5eeac835200d227dc663",
       "committed_at_ms": 1798228754000,
