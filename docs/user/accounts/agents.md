@@ -176,6 +176,22 @@ Preview quota and resource totals cover the whole installation. Only
 readable applications appear in the per-application counts and telemetry
 receivers.
 
+### If the agent sees no applications
+
+1. Ask it to call `list_applications` without a name filter or cursor.
+   An empty result means it sees no applications. A successful response
+   still confirms the connection works.
+2. Check `get_effective_grants` for `apps:read` on the applications you
+   expect. If access is missing, [review the agent's grants](#change-an-agents-access)
+   and your own. The list can't tell you whether other applications exist.
+3. To check installation readiness, ask for
+   [system checks](#let-an-agent-check-the-installation) if the agent has
+   `system:read`. An empty list tells you nothing about host setup.
+4. To start a new application with `apps:create`, ask the agent to
+   [plan a manifest](#plan-and-save-a-manifest-with-an-agent) with
+   `expected_generation` set to zero. Stop after `plan_application` to
+   review the plan without saving or deploying anything.
+
 ## See what is running
 
 Call `get_overview` or send `GET /api/v1/overview` with `apps:read`.
