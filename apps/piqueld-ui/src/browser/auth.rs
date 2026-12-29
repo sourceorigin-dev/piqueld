@@ -2452,7 +2452,15 @@ pub(super) fn OAuthConsentPage() -> impl IntoView {
                     } else {
                         step.to_owned()
                     };
-                    (error.user_message(), error.retry_read(), details)
+                    let retry = error.retry_read();
+                    let next = if retry {
+                        "No access was granted. Check again to retry the lookup without approving the app."
+                    } else if error.unauthorized() {
+                        "No access was granted. Sign in to the dashboard again, then reconnect from your MCP client."
+                    } else {
+                        "No access was granted. After correcting the settings, start sign-in again from your MCP client."
+                    };
+                    (error.user_message(), retry, details, next)
                 })
         }
     });
@@ -2460,11 +2468,11 @@ pub(super) fn OAuthConsentPage() -> impl IntoView {
         match client.get() {
             None => loading("Checking the app…"),
             Some(Ok(client)) => view! { <OAuthConsent client={client} request={params.get_value()} /> }.into_any(),
-            Some(Err((message, retry, details))) => view! {
+            Some(Err((message, retry, details, next))) => view! {
                 <section class="card stack-sm">
                     <h2>"Couldn't verify the app"</h2>
                     {Tone::Bad.notice(message)}
-                    <p>"No access was granted. After correcting the settings, start sign-in again from your MCP client."</p>
+                    <p>{next}</p>
                     <div class="btn-group">
                         {retry.then(|| view! {
                             <button type="button" class="btn" on:click={move |_| client.refetch()}>"Check again"</button>
