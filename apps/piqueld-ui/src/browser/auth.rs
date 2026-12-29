@@ -2443,12 +2443,12 @@ pub(super) fn OAuthConsentPage() -> impl IntoView {
                 .map_err(|error| {
                     let step = "piqueld MCP sign-in: checking the client before consent";
                     let details = if let ClientError::Api { status, error } = &error {
-                        format!(
-                            "{step}\nHTTP {} ({})\nRequest ID: {}",
-                            status.as_u16(),
-                            error.code,
-                            error.request_id
-                        )
+                        let summary = format!("{step}\nHTTP {} ({})", status.as_u16(), error.code);
+                        if error.request_id.is_empty() {
+                            summary
+                        } else {
+                            format!("{summary}\nRequest ID: {}", error.request_id)
+                        }
                     } else {
                         step.to_owned()
                     };
