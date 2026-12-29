@@ -27,10 +27,7 @@ impl Fixture {
     /// Saves the prebuilt application and starts a build of its `web`
     /// service, keeping 70,000 bytes of output for a day.
     async fn new() -> Self {
-        let temp = tempfile::tempdir().expect("tempdir succeeds");
-        let store = Store::open_unsynced(temp.path().join("state.db"))
-            .await
-            .expect("open unsynced succeeds");
+        let (temp, store) = Store::temporary().await;
         store.assume_settings(|settings| {
             settings.build_history.log_max_bytes = CAP;
             settings.build_history.log_retention_days = 1;

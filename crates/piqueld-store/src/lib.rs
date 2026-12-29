@@ -1496,62 +1496,8 @@ impl StoredEnvironmentRow {
     }
 }
 
-/// Fixtures shared with the daemon's tests.
 #[cfg(any(test, feature = "testing"))]
-#[expect(
-    clippy::expect_used,
-    reason = "A test fixture fails the test by panicking."
-)]
-impl Store {
-    /// The ID of `application`'s `production` environment.
-    ///
-    /// # Panics
-    /// If the application has none, or it can't be read.
-    pub async fn production(&self, application: &ApplicationId) -> EnvironmentId {
-        self.environments(application)
-            .await
-            .expect("environments succeeds")
-            .into_iter()
-            .find(|environment| environment.name == EnvironmentName::default_name())
-            .expect("a production environment")
-            .id
-    }
-
-    /// Waits until `ready` holds, checking it again after each write.
-    ///
-    /// # Panics
-    /// Never: the store outlives its write notifications.
-    pub async fn wait_until(&self, mut ready: impl AsyncFnMut() -> bool) {
-        let mut written = self.written();
-        while !ready().await {
-            written.changed().await.expect("the store is alive");
-        }
-    }
-    /// Creates the destination `name` with `settings`.
-    ///
-    /// # Panics
-    /// If `name` is invalid, or the store refuses the destination.
-    pub async fn add_destination(
-        &self,
-        name: &str,
-        url: &str,
-        settings: piqueld_core::observability::DestinationSettings,
-    ) {
-        use piqueld_core::observability::{DestinationName, DestinationRequest};
-        let request = DestinationRequest {
-            settings,
-            url: Some(url.into()),
-        };
-        self.put_notification_destination(
-            Actor::Daemon,
-            &DestinationName::parse(name).expect("the destination name parses"),
-            request,
-        )
-        .await
-        .expect("put notification destination succeeds");
-    }
-}
-
+mod fixtures;
 #[cfg(test)]
 mod testing;
 
@@ -1564,10 +1510,7 @@ mod tests {
     /// write lock instead of failing every later writer as busy.
     #[tokio::test]
     async fn released_connections_never_keep_a_transaction_open() {
-        let directory = tempfile::tempdir().expect("tempdir succeeds");
-        let store = Store::open_unsynced(directory.path().join("db"))
-            .await
-            .expect("open unsynced succeeds");
+        let (_directory, store) = Store::temporary().await;
         let mut connection = store.pool.acquire().await.expect("acquire succeeds");
         std::mem::forget(
             connection

@@ -548,7 +548,10 @@ async fn key_recovery_keeps_values_behind_a_corrupt_verifier() {
             .await
             .expect("the store can save application");
         if github {
-            connect_github_app(&store).await;
+            store
+                .connect_github_app(Daemon, crate::NewGithubApp::fixture(None))
+                .await
+                .expect("the GitHub App connects");
         } else {
             store
                 .put_stored_secret(Daemon, app.id(), "token", 0, b"original".to_vec(), None)
@@ -1053,10 +1056,7 @@ async fn secret_key_check_says_why_the_stored_secrets_are_unreadable() {
 /// Key recovery records what it discarded.
 #[tokio::test]
 async fn requested_secret_deletions_and_recovery_record_each_committed_stage() {
-    let temp = tempfile::tempdir().expect("a temporary directory is created");
-    let store = Store::open_unsynced(temp.path().join("db"))
-        .await
-        .expect("the store opens");
+    let (temp, store) = Store::temporary().await;
     let app = application();
     store
         .save_application(&ApplicationTemplate::from(&app), None, None)
@@ -1137,34 +1137,11 @@ async fn requested_secret_deletions_and_recovery_record_each_committed_stage() {
     );
 }
 
-/// Connects a GitHub App to `store`.
-async fn connect_github_app(store: &Store) {
-    store
-        .connect_github_app(
-            Daemon,
-            crate::NewGithubApp {
-                id: 7,
-                slug: "piqueld-test".into(),
-                name: "piqueld-test".into(),
-                owner: piqueld_core::github::GithubLogin::parse("example")
-                    .expect("the login is valid"),
-                organization: false,
-                private_key: "-----BEGIN RSA PRIVATE KEY-----".to_owned().into(),
-                webhook_secret: None,
-            },
-        )
-        .await
-        .expect("the GitHub App connects");
-}
-
 /// Key recovery records the DNS providers it deletes and disconnecting the
 /// GitHub App, even when they are all it discards.
 #[tokio::test]
 async fn key_recovery_records_the_dns_providers_and_github_app_it_discards() {
-    let temp = tempfile::tempdir().expect("a temporary directory is created");
-    let store = Store::open_unsynced(temp.path().join("db"))
-        .await
-        .expect("the store opens");
+    let (temp, store) = Store::temporary().await;
     let cloudflare =
         piqueld_core::api::DnsProviderName::parse("cloudflare").expect("the name parses");
     let credentials = piqueld_core::api::DnsCredentials::Cloudflare {
@@ -1178,7 +1155,10 @@ async fn key_recovery_records_the_dns_providers_and_github_app_it_discards() {
         .put_dns_provider(Daemon, &cloudflare, request)
         .await
         .expect("the DNS provider is stored");
-    connect_github_app(&store).await;
+    store
+        .connect_github_app(Daemon, crate::NewGithubApp::fixture(None))
+        .await
+        .expect("the GitHub App connects");
     store
         .put_tailnet_services_api(
             Daemon,

@@ -1,5 +1,5 @@
 use super::*;
-use crate::testing::{credential, user};
+use crate::testing::credential;
 use crate::{Actor, NewInvitation, NewPasskey, PasskeyOwner, now_secs};
 use piqueld_core::access::Grants;
 use piqueld_core::auth::CredentialKind;
@@ -54,7 +54,7 @@ async fn stored_addresses_rotate_setup_secret_and_reject_setup_after_init() {
             .is_some()
     );
 
-    store.seed_auth_user(&user("alice"), &Grants::admin()).await;
+    store.seed_admin("alice").await;
     assert!(matches!(
         store
             .set_addresses(Actor::Setup, &tailnet, Some("late-hash"))

@@ -234,10 +234,7 @@ async fn restores_exactly_what_the_deployment_ran() {
 /// than it pinned.
 #[tokio::test]
 async fn refuses_what_cannot_run_again() {
-    let temp = tempfile::tempdir().expect("tempdir succeeds");
-    let store = Store::open_unsynced(temp.path().join("db"))
-        .await
-        .expect("open unsynced succeeds");
+    let (temp, store) = Store::temporary().await;
     let app = notes();
     let environment = save(&store, &app).await;
     let succeeded = deploy(&store, &app, 'a', true).await;
