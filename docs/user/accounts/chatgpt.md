@@ -77,8 +77,9 @@ list is empty, [check the agent's access](agents.md#check-access-from-an-mcp-cli
 
 In **Agents**, select the agent to [change its access](agents.md#change-an-agents-access),
 [pause it](agents.md#pause-or-resume-an-agent) or
-[revoke it](agents.md#revoke-an-agent). If it expires, connect again and
-approve a new agent.
+[revoke it](agents.md#revoke-an-agent). If it expires, [sign in again](agents.md#reconnect-an-mcp-client).
+If you approved more than one agent, [identify the one ChatGPT uses](agents.md#identify-an-old-connection)
+before removing an old connection.
 
 ## Connect another instance
 
