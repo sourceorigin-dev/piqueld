@@ -11,6 +11,7 @@ checkout root, then [check the whole change](#checking-a-change).
 | Dashboard | `just ui-check` and try the [worktree build](development.md#browser) |
 | Wire contract | `just generate`, inspect the diff, then `just openapi-check` and `just ts-check` |
 | Engine behavior | Choose a [Docker suite](#docker-test-suites) |
+| Flake or NixOS modules | `just nix-check`, then the affected [release check](#release-checks) |
 
 ## Checking a change
 
@@ -62,6 +63,9 @@ exception needs the `approved-exception` label after the latest push.
 - Host builds exclude browser-only code. `just check-wasm` compiles the
   browser transport tests. `just test-wasm` runs them with a WebDriver
   and `wasm-bindgen-test-runner` (included in `nix develop` on Linux).
+- `just nix-check` evaluates the flake's packages, shells and NixOS modules
+  without building them. It misses mistakes in settings no VM test uses,
+  and whatever only a build or a running machine shows.
 - `just openapi-check` checks freshness without rewriting files.
   `just generate` updates them. Both need the
   [TypeScript workspace](typescript.md#before-you-start).

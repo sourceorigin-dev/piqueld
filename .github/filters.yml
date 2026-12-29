@@ -63,6 +63,14 @@ ui:
   - *crates
   - apps/piqueld-ui/**
   - scripts/install-wasm-tools.sh
+# The files the flake reads when it is evaluated, not the sources it builds.
+nix:
+  - *workspace
+  - flake.nix
+  - flake.lock
+  - nix/**
+  - '**/Cargo.toml'
+  - man/**
 cli:
   - *crates
   - apps/piquelctl/**
