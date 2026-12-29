@@ -22,7 +22,7 @@ on:
       - flake.lock
       - nix/**
       - apps/piqueld-ui/**
-      - apps/piqueld/piqueld.service
+      - apps/piqueld/piqueld*
       - apps/site/install.sh
       - man/**
       - tools/xtask/**
