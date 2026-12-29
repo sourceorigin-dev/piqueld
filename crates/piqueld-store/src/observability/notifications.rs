@@ -6,7 +6,7 @@ use piqueld_core::{
     api::Page,
     observability::{
         DeliveryState, Diagnostic, DiagnosticCode, EventFilter, EventScope, NotificationCategory,
-        NotificationDelivery, NotificationSubject,
+        NotificationDelivery,
     },
 };
 use sqlx::SqliteConnection;
@@ -81,7 +81,7 @@ impl Store {
                         id: r.id,
                         event_id: r.event_id,
                         destination: r.destination,
-                        subject: match Self::subject(&r.subject_json) {
+                        subject: match decode_json(&r.subject_json) {
                             Ok(subject) => subject,
                             Err(error) => return Some(Err(error)),
                         },
@@ -100,10 +100,6 @@ impl Store {
                 .collect::<Result<_, StoreError>>()?,
             next_cursor,
         })
-    }
-    /// Decodes a delivery's stored subject.
-    fn subject(json: &str) -> Result<NotificationSubject, StoreError> {
-        decode_json(json)
     }
     /// Retries a failed delivery only while its destination still exists,
     /// unchanged, enabled, receiving its category and, unless it is a recovery,
@@ -990,7 +986,7 @@ impl Store {
                 id: row.id,
                 event_id: row.event_id,
                 destination: row.destination,
-                subject: Self::subject(&row.subject_json)?,
+                subject: decode_json(&row.subject_json)?,
                 category,
                 state: DeliveryState::Pending,
                 attempts: row.attempts + 1,
