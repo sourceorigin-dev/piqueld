@@ -639,7 +639,8 @@ connection so it can request the list again.
 
 If sign-in stopped working, open **Agents** and check the agent's status
 and expiry on **Access**. With the CLI, run `piquelctl agent list` and
-match the agent by ID.
+match the agent by ID. After a refresh, expired and revoked agents no
+longer appear in either list.
 
 - If you paused it deliberately, leave it paused until you want to
   [resume access](#pause-or-resume-an-agent).
@@ -655,7 +656,8 @@ match the agent by ID.
 If you have several agents with similar names, select the connection
 you want to keep in your MCP client and ask it to call
 `get_effective_grants`. Look for a new **Allowed** entry at that time
-in each candidate's [activity](#see-what-an-agent-did). With the CLI,
+in each candidate's [activity](#see-what-an-agent-did). Reopen the tab
+if you had it open when the client called the tool. With the CLI,
 run `piquelctl agent activity <id>` for each ID.
 
 Keep the agent that recorded the call. Another agent may still serve
