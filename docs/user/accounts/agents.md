@@ -74,14 +74,23 @@ and a first read-only request.
    - **ChatGPT** and **Claude** connect over the internet through the
      [public MCP hostname](../networking/mcp.md). If it's missing, an
      administrator with `settings:manage` can select **Set MCP hostname**
-     here. Saving it restarts piqueld. Your browser needs access to the
-     dashboard for approval, even when the dashboard stays private.
+     here. Choose an unused name in a domain you control. The wizard
+     suggests an example from a healthy DNS provider when available.
+     Saving restarts piqueld. Keep the tab open or reload it to return
+     to the same client. Your browser needs access to the dashboard for
+     approval, even when the dashboard stays private.
    - If your dashboard is already public over HTTPS, you can select
      **Advanced connection settings**, then **Use the dashboard address**
      instead. A private dashboard won't work, even over HTTPS.
    - For local clients, **Private network** uses the dashboard address
      on your tailnet or local network. **Public URL** uses the dedicated
      MCP hostname.
+   ![Set a dedicated MCP hostname while connecting ChatGPT](../../images/accounts/agent-public-endpoint.png)
+
+   The public URL shows what piqueld serves. Before connecting, wait for
+   DNS and the HTTPS certificate and [check the endpoint from outside
+   your network](../networking/mcp.md#check-that-it-works).
+
 4. Copy the URL or run the command shown. Web apps link to their connector
    settings. On the consent page, approve the agent's access with your
    passkey. The OAuth connection works only at the address you chose.

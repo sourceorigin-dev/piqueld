@@ -19,6 +19,12 @@ test('agents', async ({ page, daemon, cli, passkeys, request }) => {
   const revoked = await cli.run(['logout'], admin);
   expect(revoked.code, revoked.stderr).toBe(0);
 
+  await rewrite(page, '/api/v1/system/addresses', data => { data.public_traffic = 'direct'; });
+  await page.goto('/dashboard/agents/new');
+  await page.getByRole('button', { name: /ChatGPT/ }).click();
+  await expect(page.getByRole('button', { name: 'Set MCP hostname' })).toBeVisible();
+  await shoot(page, 'accounts/agent-public-endpoint', page.locator('.wizard-card'));
+
   await rewrite(page, '/api/v1/system/status', data => { data.mcp_url = 'https://mcp.example.com/api/v1/mcp'; });
   await page.goto('/dashboard/agents/new');
   await page.getByRole('button', { name: /Claude Code/ }).click();

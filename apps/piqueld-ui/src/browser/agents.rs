@@ -11,13 +11,15 @@ use super::ui::{
     Icon, PageHeader, TabSet, Tone, checkbox, confirm, copy_button, empty, focus, key_values,
     loading, text_field, when,
 };
-use crate::application::{Tab, named_tab};
+use crate::application::{Tab, named_tab, slug};
 use crate::auth::{AgentClient, AgentStatus, McpSetup, TokenForm};
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos_router::NavigateOptions;
 use leptos_router::components::A;
-use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
+use leptos_router::hooks::{
+    query_signal_with_options, use_navigate, use_params_map, use_query_map,
+};
 use piqueld_client::{
     access::{AgentGrants, GrantError, Grants, Preset, Scope},
     audit::AuditFilter,
@@ -236,7 +238,31 @@ pub(super) fn NewAgentPage() -> impl IntoView {
     let initial_grants = Preset::ReadOnly
         .grants(&Scope::All)
         .intersection(&limit.get_untracked());
-    let step = RwSignal::new(WizardStep::Client);
+    let (saved, remember) = query_signal_with_options::<String>(
+        "public",
+        NavigateOptions {
+            replace: true,
+            scroll: false,
+            ..NavigateOptions::default()
+        },
+    );
+    let resume = saved.get_untracked().and_then(|name| {
+        AgentClient::WEB
+            .into_iter()
+            .chain(AgentClient::OTHER)
+            .find(|client| slug(client.label()) == name)
+    });
+    let step = RwSignal::new(resume.map_or(WizardStep::Client, WizardStep::OAuth));
+    let dashboard = RwSignal::new(false);
+    Effect::new(move |_| {
+        let public = match step.get() {
+            WizardStep::OAuth(client) if !dashboard.get() => Some(slug(client.label())),
+            _ => None,
+        };
+        if public != saved.get_untracked() {
+            remember.set(public);
+        }
+    });
     let grants = RwSignal::new(initial_grants);
     let name = RwSignal::new(String::new());
     let days = RwSignal::new(DEFAULT_DAYS.to_owned());
@@ -246,6 +272,7 @@ pub(super) fn NewAgentPage() -> impl IntoView {
     focus_on_step_change(step, card);
     let select_client = Callback::new(move |client: AgentClient| {
         creating.error.set(String::new());
+        dashboard.set(!client.needs_public_url());
         step.set(WizardStep::OAuth(client));
     });
     let start_manual = Callback::new(move |()| {
@@ -284,7 +311,7 @@ pub(super) fn NewAgentPage() -> impl IntoView {
                                     .into_any()
                             }
                             WizardStep::OAuth(client) => {
-                                view! { <OAuthSetupStep client={client} on_back={to_client} /> }.into_any()
+                                view! { <OAuthSetupStep client={client} dashboard={dashboard} on_back={to_client} /> }.into_any()
                             }
                             WizardStep::Access => {
                                 view! {
@@ -470,6 +497,8 @@ fn ChooseClient(
 fn OAuthSetupStep(
     /// Chosen OAuth client preset.
     client: AgentClient,
+    /// Use the dashboard address instead of the dedicated public endpoint.
+    dashboard: RwSignal<bool>,
     /// Returns to Step 1.
     on_back: Callback<()>,
 ) -> impl IntoView {
@@ -479,7 +508,6 @@ fn OAuthSetupStep(
     let ready = Memo::new(move |_| system.with(Option::is_some));
     let local = format!("{origin}/api/v1/mcp");
     let info = client.connect(&local);
-    let dashboard = RwSignal::new(!info.needs_public_url);
     let endpoint = Memo::new(move |_| {
         if dashboard.get() {
             Some(local.clone())
@@ -582,7 +610,7 @@ fn OAuthSetupStep(
                             {Tone::Info.notice("Ask an administrator to set the public MCP hostname under Settings, Networking, Addresses.")}
                             {super::ui::guide("networking/mcp", "Public MCP setup")}
                         }}>
-                            <super::addresses::Addresses />
+                            <super::addresses::Addresses mcp_only=true />
                         </Show>
                     </div>
                 }.into_any(),
