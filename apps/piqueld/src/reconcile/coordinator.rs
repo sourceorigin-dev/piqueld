@@ -406,14 +406,7 @@ impl<D: DockerApi> Controller<D> {
             return Box::pin(self.run_operation(latest, cancellation)).await;
         }
         if Self::retry_due(latest) {
-            if let Some(operation) = self
-                .store
-                .request_reconcile(application.id(), &latest.id)
-                .await?
-            {
-                Box::pin(self.run_operation(&operation, cancellation)).await?;
-            }
-            return Ok(());
+            return self.rerun(latest, cancellation).await;
         }
         let application = self.store.get(application.id()).await?;
         let observed = match self.docker.observe(application.id()).await {
@@ -475,15 +468,26 @@ impl<D: DockerApi> Controller<D> {
             if running {
                 return Box::pin(self.run_operation(latest, cancellation)).await;
             }
-            if let Some(operation) = self
-                .store
-                .request_reconcile(application.id(), &latest.id)
-                .await?
-            {
-                Box::pin(self.run_operation(&operation, cancellation)).await?;
-            }
+            return self.rerun(latest, cancellation).await;
         }
         Ok(())
+    }
+
+    /// Requests the finished `operation` again and runs it, unless a newer
+    /// one replaced it.
+    async fn rerun(
+        &self,
+        operation: &Operation,
+        cancellation: &CancellationToken,
+    ) -> Result<(), StoreError> {
+        let requested = self
+            .store
+            .request_reconcile(&operation.environment_id, &operation.id)
+            .await?;
+        match requested {
+            Some(operation) => Box::pin(self.run_operation(&operation, cancellation)).await,
+            None => Ok(()),
+        }
     }
 
     /// Runs `maintain_active`, recording non-journal failures as scan diagnostics so
@@ -717,12 +721,10 @@ impl<D: DockerApi> Controller<D> {
         self.store.prune_traffic().await?;
         self.sources.prune_snapshots(&self.store).await?;
         self.store.prune_deployment_history().await?;
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis();
-        let cutoff = |days| {
-            i64::try_from(now.saturating_sub(u128::from(days) * 86_400_000)).unwrap_or(i64::MAX)
+        let now = piqueld_store::wall_time_ms();
+        let cutoff = |days: u64| {
+            now.saturating_sub_unsigned(days.saturating_mul(86_400_000))
+                .max(0)
         };
         if operation_days > 0 {
             self.store
