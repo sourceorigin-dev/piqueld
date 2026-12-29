@@ -968,7 +968,7 @@ async fn clients_without_a_metadata_document_register_themselves() {
         ("redirect_uris", json!([]), "invalid_client_metadata"),
         (
             "redirect_uris",
-            json!(["http://evil.example/callback"]),
+            json!(["http://evil.example/callback?state=private-marker"]),
             "invalid_redirect_uri",
         ),
     ] {
@@ -977,6 +977,7 @@ async fn clients_without_a_metadata_document_register_themselves() {
         let refused = register(refused).await;
         assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{field}");
         assert_eq!(refused.json()["error"], error, "{}", refused.text());
+        assert!(!refused.text().contains("private-marker"));
     }
     let registered = register(registration).await;
     assert_eq!(
@@ -1011,7 +1012,11 @@ async fn clients_without_a_metadata_document_register_themselves() {
     assert_eq!(issued.status, StatusCode::OK, "{}", issued.text());
 
     let elsewhere = o
-        .authorize_as(client, "https://evil.example/callback", &challenge)
+        .authorize_as(
+            client,
+            "https://evil.example/callback?state=private-marker",
+            &challenge,
+        )
         .await;
     let (status, refused) = (o.website)
         .call(&o.owner, "POST", "/api/v1/auth/oauth/client", elsewhere)
@@ -1020,6 +1025,9 @@ async fn clients_without_a_metadata_document_register_themselves() {
         (status, &refused["code"]),
         (400, &json!("oauth_request_invalid"))
     );
+    let message = refused["message"].as_str().expect("a recovery step");
+    assert!(message.contains("redirect_uri"));
+    assert!(!message.contains("private-marker"));
 }
 
 /// Reads the JSON text from a history resource.

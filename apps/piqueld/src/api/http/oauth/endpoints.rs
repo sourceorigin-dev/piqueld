@@ -5,11 +5,11 @@ use super::{CONSENT_PATH, Issuer};
 use crate::api::http::ApiState;
 use crate::auth::{
     Auth,
-    oauth::{AuthorizationRequest, OAuthError, Registration, TokenForm, TokenRequest},
+    oauth::{AuthorizationRequest, ClientError, OAuthError, Registration, TokenForm, TokenRequest},
 };
 use axum::{
     Extension, Form, Json,
-    extract::{ConnectInfo, Query, State},
+    extract::{ConnectInfo, Query, State, rejection::QueryRejection},
     http::StatusCode,
     response::{IntoResponse, Redirect, Response},
 };
@@ -24,9 +24,12 @@ use std::net::SocketAddr;
 pub(super) async fn authorize(
     issuer: Issuer,
     State(state): State<ApiState>,
-    Query(params): Query<AuthorizationParams>,
+    query: Result<Query<AuthorizationParams>, QueryRejection>,
 ) -> Response {
-    match AuthorizationRequest::parse(&params, &[issuer.resource()]) {
+    let request = query
+        .map_err(|_| OAuthError::InvalidRequest("Missing or malformed sign-in parameters"))
+        .and_then(|Query(params)| AuthorizationRequest::parse(&params, &[issuer.resource()]));
+    match request {
         Ok(request) => {
             let website = Issuer::website(&state);
             let consent = format!("{}?{}", website.url(CONSENT_PATH), request.query());
@@ -34,7 +37,10 @@ pub(super) async fn authorize(
         }
         Err(error) => (
             StatusCode::BAD_REQUEST,
-            format!("This sign-in request is invalid: {error}"),
+            format!(
+                "This sign-in request is invalid: {}. Start sign-in again from the MCP client.",
+                error.guidance()
+            ),
         )
             .into_response(),
     }
@@ -76,10 +82,15 @@ pub(super) async fn register(
     request: Result<Json<Registration>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
     let registered = request
-        .map_err(|rejection| ("invalid_client_metadata", rejection.body_text()))
+        .map_err(|_| {
+            (
+                "invalid_client_metadata",
+                "Send client metadata as JSON with a redirect_uris array",
+            )
+        })
         .and_then(|Json(registration)| {
             (registration.register(piqueld_store::now_secs()))
-                .map_err(|error| (error.registration_code(), error.to_string()))
+                .map_err(|error| (error.registration_code(), error.guidance()))
         });
     match registered {
         Ok(registered) => (StatusCode::CREATED, Json(registered)).into_response(),
@@ -90,7 +101,55 @@ pub(super) async fn register(
     }
 }
 
+impl ClientError {
+    /// How to correct a refused client without returning the submitted values.
+    const fn guidance(&self) -> &'static str {
+        match self {
+            Self::InvalidId { .. } | Self::Mismatch(_) => {
+                "Use the registered client_id or the exact HTTPS URL of the client metadata document"
+            }
+            Self::InvalidRedirect { .. } => {
+                "Use an HTTPS redirect_uri or HTTP on loopback, without credentials, a fragment or an iss parameter"
+            }
+            Self::UnlistedRedirect(_) => {
+                "The redirect_uri must match a callback listed in the client metadata or registration. Check the callback in the MCP client"
+            }
+            Self::Resolve { .. }
+            | Self::PrivateAddress { .. }
+            | Self::Fetch(_)
+            | Self::Status(_) => {
+                "piqueld could not load the client metadata document. Check that the client publishes it over public HTTPS or use dynamic client registration"
+            }
+            Self::Malformed(_) | Self::TooLarge => {
+                "Check that the client metadata document is valid JSON and at most 64 KiB, or use dynamic client registration"
+            }
+            Self::AuthMethod(_) | Self::NoPublicMethod => {
+                "This client must support token_endpoint_auth_method none. Choose public client registration without a client secret"
+            }
+            Self::RedirectCount => "Register 1 to 8 redirect_uris",
+            Self::RegistrationTooLarge => "Shorten the client name or register fewer redirect_uris",
+        }
+    }
+}
+
 impl OAuthError {
+    /// An error message for the client or consent page that omits request
+    /// values and internal causes.
+    pub(super) const fn guidance(&self) -> &'static str {
+        match self {
+            Self::Client(error) => error.guidance(),
+            Self::InvalidRequest(reason) => reason,
+            Self::Form(_) => "Send the token request as a URL-encoded form",
+            Self::UnsupportedGrantType(_) => "Use grant_type authorization_code or refresh_token",
+            Self::InvalidGrant => {
+                "The code or refresh token is no longer valid for this client and endpoint. Reconnect from the MCP client to get a new grant"
+            }
+            Self::Auth(_) => {
+                "piqueld could not issue tokens. Ask the administrator to check the daemon logs before reconnecting"
+            }
+        }
+    }
+
     /// The RFC 6749 error response of a refused token request: 500 for a
     /// failure to store the tokens, which is logged, else 400.
     fn token_response(&self) -> Response {
@@ -105,7 +164,7 @@ impl OAuthError {
             | Self::InvalidGrant
             | Self::UnsupportedGrantType(_) => StatusCode::BAD_REQUEST,
         };
-        let body = json!({"error": self.code(), "error_description": self.to_string()});
+        let body = json!({"error": self.code(), "error_description": self.guidance()});
         (status, Json(body)).into_response()
     }
 }

@@ -287,6 +287,12 @@ certificate: you create the records, and your proxy gets the certificate.
 
 ## Troubleshooting
 
+Start with the step that failed. If the client can't discover the server,
+[check the public endpoint](#check-that-it-works). If the browser reached
+piqueld, check the client registration, callback and consent steps below.
+Start a new sign-in from the client after correcting a setting. Avoid
+sharing sign-in links, callback URLs, authorization codes or tokens.
+
 - **The client shows an error instead of the consent page, or the consent
   page says the request is invalid.** The message names what piqueld
   refused. A client ID must be an `https` address on a public host, its
@@ -301,9 +307,11 @@ certificate: you create the records, and your proxy gets the certificate.
   refused. A client that registers itself must be public
   (`token_endpoint_auth_method` `none`) and list 1 to 8 redirect addresses,
   each `https`, or `http` on `localhost`, `127.0.0.1` or `[::1]`.
-- **The client connects, then fails with `invalid_grant`.** The code was
-  used more than a minute after you approved it, or the agent was revoked.
-  Connect again.
+- **The token exchange or refresh fails with `invalid_grant`.** Check that
+  the client uses the same MCP endpoint throughout sign-in. Codes expire
+  after a minute. A code or refresh token can be used only once. If the
+  agent expired or was revoked, reconnect from the client and approve a
+  new agent. Never retry an old callback.
 
 - **Every path on the MCP hostname gets a 404.** Check that the daemon
   restarted after you set `mcp_hostname`, and that the hostname's DNS
