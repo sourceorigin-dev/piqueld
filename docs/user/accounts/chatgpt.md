@@ -4,6 +4,9 @@ Connect ChatGPT to your piqueld instance to check what's running or
 investigate a deployment. You choose which applications ChatGPT can see
 and what it can do. Start with read-only access.
 
+Already connected? Try a [prompt for your agent](agents.md#prompts-to-try)
+to check health, investigate a deployment or review a plan.
+
 ## Before you start
 
 - Sign in to the dashboard with your account and passkey. If the dashboard
