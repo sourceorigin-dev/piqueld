@@ -54,7 +54,7 @@ mcp_tools! {
     GetEffectiveGrants = "get_effective_grants" => "authMe":
         "Gets your identity and effective grants by application. previews:deploy allows creating and redeploying previews and reading their logs. previews:delete allows removing them. Deploying or promoting to regular environments requires apps:deploy, as does reconciling, starting or stopping any environment, even if you can plan a promotion.";
     ListApplications = "list_applications" => "listApplications":
-        "Lists visible applications and their environments. Pass `next_cursor` as `cursor` and call `list_previews` for each application to include previews.";
+        "Lists applications you can read and their environments. Follow `next_cursor` with `cursor` and use `list_previews` for previews. For an empty result, check the name filter and cursor, then call `get_effective_grants` to check `apps:read`. Report only what is visible. Check installation readiness separately with `get_system_checks` if you have `system:read`. With `apps:create`, offer `plan_application` for a new application without saving or deploying it.";
     GetApplication = "get_application" => "getApplication":
         "Gets the saved manifest, generation, environments and previews. Omits `drift` when the environments match the manifest's declarations.";
     ListPreviews = "list_previews" => "listPreviews":
@@ -90,7 +90,7 @@ mcp_tools! {
     GetEnvironmentLogs = "get_environment_logs" => "environmentLogs":
         "Gets the recent container output of an environment or preview: at most `tail` lines (1000 at most) from the last `since_seconds`.";
     PlanApplication = "plan_application" => "planApplication":
-        r#"Validates without saving. For a new name, try `{"body":{"expected_generation":0,"manifest":{"api_version":"piqueld.dev/v1alpha1","kind":"Application","metadata":{"name":"hello"},"spec":{"services":[{"name":"web","source":{"type":"image","image":"nginx:alpine"}}]}}}}`. For updates, include the inspected `expected_application_id` and `expected_generation` in `body`."#;
+        r#"Validates without saving. A new application requires apps:create. For an existing application, check apps:write on that application. For a new name, try `{"body":{"expected_generation":0,"manifest":{"api_version":"piqueld.dev/v1alpha1","kind":"Application","metadata":{"name":"hello"},"spec":{"services":[{"name":"web","source":{"type":"image","image":"nginx:alpine"}}]}}}}`. For updates, include the inspected `expected_application_id` and `expected_generation` in `body`."#;
     ApplyApplication = "apply_application" => "applyApplication":
         "Saves the same `body` as `plan_application`. With `apps:delete`, confirming removals can delete environments even without a deployment. Set `deploy` to true to deploy as well. A save can start zero or more operations. Follow every `operation_ids[]` and `deletions[].operation_id` with `get_operation`. The top-level `operation_id` covers only the first deployment. On a generation conflict, inspect and plan again. Never force automatically.";
     DeployEnvironment = "deploy_environment" => "deployEnvironment":

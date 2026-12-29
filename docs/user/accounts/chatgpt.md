@@ -102,6 +102,9 @@ can have applications with the same name.
   your server [serves OAuth registration](../networking/mcp.md#what-piqueld-serves).
 - **ChatGPT reports no supported scopes or OIDC configuration.** Both
   messages are expected. Leave the scopes empty and OIDC off.
+- **ChatGPT sees no applications.** [Check filters and effective
+  access](agents.md#if-the-agent-sees-no-applications) before changing
+  permissions or creating an application.
 - **The plugin is installed but ChatGPT can't call tools.** Select it
   in a new chat. Check the agent's expiry, status and
   [activity](agents.md#see-what-an-agent-did) in piqueld.
