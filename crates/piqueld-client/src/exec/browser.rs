@@ -6,7 +6,7 @@
 
 use super::exchange;
 use crate::{Client, ClientError};
-use futures_channel::mpsc::{UnboundedReceiver, unbounded};
+use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures_util::StreamExt;
 use std::{
     future::{Ready, ready},
@@ -23,6 +23,18 @@ enum SocketEvent {
     Message(Vec<u8>),
     /// The socket closed, with the browser's close event.
     Closed(CloseEvent),
+}
+
+impl SocketEvent {
+    /// Queues the event on `sender`, or drops it once the receiver is closed or
+    /// gone.
+    fn send(self, sender: &UnboundedSender<Self>) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the receiver is gone once the session is dropped, so nobody is waiting for events"
+        )]
+        let _ = sender.unbounded_send(self);
+    }
 }
 
 /// The socket and the handlers feeding its events to the [`Reader`]. Dropping
@@ -85,33 +97,19 @@ impl Client {
         let (sender, mut events) = unbounded();
         let opened = Closure::<dyn FnMut(Event)>::new({
             let sender = sender.clone();
-            move |_| {
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "the receiver is gone once the session is dropped, so nobody is waiting for events"
-                )]
-                let _ = sender.unbounded_send(SocketEvent::Open);
-            }
+            move |_| SocketEvent::Open.send(&sender)
         });
         let message = Closure::<dyn FnMut(MessageEvent)>::new({
             let sender = sender.clone();
             move |event: MessageEvent| {
                 if let Ok(data) = event.data().dyn_into::<js_sys::ArrayBuffer>() {
                     let data = js_sys::Uint8Array::new(&data).to_vec();
-                    #[expect(
-                        clippy::let_underscore_must_use,
-                        reason = "the receiver is gone once the session is dropped, so nobody is waiting for events"
-                    )]
-                    let _ = sender.unbounded_send(SocketEvent::Message(data));
+                    SocketEvent::Message(data).send(&sender);
                 }
             }
         });
         let closed = Closure::<dyn FnMut(CloseEvent)>::new(move |event| {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "the receiver is gone once the session is dropped, so nobody is waiting for events"
-            )]
-            let _ = sender.unbounded_send(SocketEvent::Closed(event));
+            SocketEvent::Closed(event).send(&sender);
         });
         socket.set_onopen(Some(opened.as_ref().unchecked_ref()));
         socket.set_onmessage(Some(message.as_ref().unchecked_ref()));
