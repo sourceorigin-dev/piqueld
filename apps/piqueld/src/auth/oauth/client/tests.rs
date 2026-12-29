@@ -1,6 +1,22 @@
 use super::*;
 
 #[test]
+fn an_old_registration_can_still_use_its_other_callback() {
+    let callback = "https://client.example/callback";
+    let reserved = "https://client.example/old?%69ss=other";
+    let registration = ClientRegistration::new(None, vec![reserved.into(), callback.into()]);
+    let id = registration.client_id();
+    let client = id.parse::<ClientId>().expect("existing client ID");
+    Client::registered(client, &registration)
+        .redirects_to(&callback.parse().expect("valid callback"))
+        .expect("listed callback");
+    assert!(matches!(
+        ClientId::registered(&registration),
+        Err(ClientError::InvalidRedirect { uri, .. }) if uri == reserved
+    ));
+}
+
+#[test]
 fn client_ids_are_canonical_https_urls_with_a_dns_host_and_a_path_or_registrations() {
     for valid in [
         "https://claude.ai/oauth/mcp-oauth-client-metadata",
@@ -88,6 +104,7 @@ fn documents_must_name_their_own_url_and_list_the_redirect_uri() {
         "http://claude.ai/api/mcp/auth_callback",
         "https://CLAUDE.ai:443/api/mcp/auth_callback",
         "https://claude.ai/api/mcp/auth_callback#fragment",
+        "https://claude.ai/api/mcp/auth_callback?%69ss=other",
         "https://claude.ai@evil.example/api/mcp/auth_callback",
         "javascript://claude.ai/%0aalert(1)//",
     ] {

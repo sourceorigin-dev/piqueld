@@ -22,6 +22,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use std::{str::FromStr, sync::Arc};
 
+/// The MCP endpoint, the protected resource.
+pub(crate) const MCP_PATH: &str = "/api/v1/mcp";
 /// Seconds an authorization code stays redeemable.
 const CODE_LIFETIME: i64 = 60;
 /// Seconds an access token lasts.
@@ -190,13 +192,21 @@ impl AuthorizationRequest {
         query.finish()
     }
 
-    /// Where the browser goes back to with `pairs`, and the request's
-    /// `state`.
+    /// The HTTPS issuer to return in authorization responses for this MCP resource.
+    pub(crate) fn response_issuer(resource: &str) -> Option<&str> {
+        let origin = resource.strip_suffix(MCP_PATH)?;
+        let (scheme, _) = origin.split_once("://")?;
+        scheme.eq_ignore_ascii_case("https").then_some(origin)
+    }
+
+    /// The callback URL with `pairs` and the request's `state`, if supplied.
+    /// For HTTPS resources, it also includes the issuer as `iss`.
     #[must_use]
     pub fn redirect<'a>(&'a self, pairs: &[(&'a str, &'a str)]) -> String {
         let state = self.state.as_deref().map(|state| ("state", state));
+        let issuer = Self::response_issuer(&self.resource).map(|origin| ("iss", origin));
         self.redirect_uri
-            .with_query(pairs.iter().copied().chain(state))
+            .with_query(pairs.iter().copied().chain(state).chain(issuer))
     }
 }
 

@@ -60,6 +60,14 @@ and dashboard can advertise different issuers on one installation.
 The resource URL must belong to the origin that issued the grant.
 Check discovery through the listener the client actually uses.
 
+For HTTPS, check that discovery advertises
+`authorization_response_iss_parameter_supported` and both approval and
+denial return the same `iss` as discovery's `issuer`
+([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207.html)). The validated
+resource determines the issuer. A public HTTPS MCP endpoint still
+returns `iss` when the dashboard uses HTTP. Only a plain HTTP MCP
+endpoint omits `iss`.
+
 ### Authorization
 
 The dashboard displays consent, but approval creates a limited agent.
@@ -79,6 +87,9 @@ Without a list, `token_endpoint_auth_method` must be `none` or absent.
 Registration checks only the single `token_endpoint_auth_method` field
 for public client authentication. It must be `none` or absent.
 The `dcr.` client ID carries the registration without a database entry.
+New registrations and the selected callback must omit the `iss` query
+parameter. When reusing an older ID, an unused callback with `iss`
+doesn't invalidate the other callbacks.
 The client supplies its own name. The consent page must
 distinguish that unverified name from the redirect URI receiving the code.
 
