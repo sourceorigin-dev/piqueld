@@ -18,6 +18,20 @@ If you need to [go back](#go-back-to-the-previous-version), check first
 whether the update changed the database. [Restoring a database backup](#restore-a-backup)
 discards later changes.
 
+## SELinux on script installations
+
+If you [installed the Fedora policy](../getting-started/selinux.md), the
+updater loads the new module before restarting. If loading fails,
+the update stops and reports the error. The current build keeps running.
+The systemd override restores the executable label on every start.
+
+Before an update, piqueld compares the bundled override and policy fingerprint
+with the approved copy. When they differ, review the changes and run the
+interactive installer. A local override with different systemd settings needs
+manual review. Rollback and backup restore keep the approved policy in place,
+even if the earlier build bundled different rules. Updating a host without
+the override leaves SELinux policy alone.
+
 ## Before you start
 
 Reading the update status needs `system:read`, checking now and installing

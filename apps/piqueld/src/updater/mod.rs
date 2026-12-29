@@ -1096,6 +1096,7 @@ impl Updater {
         self.set_phase(run, UpdateRunPhase::Downloading);
         self.unpack(build).await?;
         layout.check_config(&build.version, &self.config_path)?;
+        policy::Policy::refresh(layout, &build.version)?;
         let working = self.last_working().await?;
         self.switch(&build.version, working.as_deref(), run).await?;
         let cleaned = if working.is_some() {
