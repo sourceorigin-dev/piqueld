@@ -290,11 +290,12 @@ certificate: you create the records, and your proxy gets the certificate.
 If **Connect an app** says **Couldn't verify the app**, piqueld hasn't
 granted access. Select **Check again** after a connection or server
 failure. For a refused request, correct the settings and restart sign-in
-from the client. Where the browser allows copying, **Copy error details**
-copies the failed step and, for an API error, the HTTP status, error code
-and request ID. It leaves out the sign-in link and the error message.
+from the client. The page shows the failed step and, for an API error,
+the HTTP status, error code and request ID if available. Select **Copy**
+to copy these details without the sign-in link or error message. If the
+browser doesn't allow copying, select the text instead.
 
-![A refused request with Copy error details and a link to MCP sign-in help](../../images/accounts/agent-sign-in-error.png)
+![A refused request with error details, a Copy button and a link to MCP sign-in help](../../images/accounts/agent-sign-in-error.png)
 
 Start with the step that failed. If the client can't discover the server,
 [check the public endpoint](#check-that-it-works). If the browser reached

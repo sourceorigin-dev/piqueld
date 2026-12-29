@@ -2464,25 +2464,30 @@ pub(super) fn OAuthConsentPage() -> impl IntoView {
                 })
         }
     });
-    let shown = move || {
-        match client.get() {
-            None => loading("Checking the app…"),
-            Some(Ok(client)) => view! { <OAuthConsent client={client} request={params.get_value()} /> }.into_any(),
-            Some(Err((message, retry, details, next))) => view! {
-                <section class="card stack-sm">
-                    <h2>"Couldn't verify the app"</h2>
-                    {Tone::Bad.notice(message)}
-                    <p>{next}</p>
-                    <div class="btn-group">
-                        {retry.then(|| view! {
-                            <button type="button" class="btn" on:click={move |_| client.refetch()}>"Check again"</button>
-                        })}
-                        {super::ui::copy_button("Copy error details", details)}
-                        {super::ui::guide("networking/mcp", "MCP sign-in help")}
-                    </div>
-                </section>
-            }.into_any(),
+    let shown = move || match client.get() {
+        None => loading("Checking the app…"),
+        Some(Ok(client)) => {
+            view! { <OAuthConsent client={client} request={params.get_value()} /> }.into_any()
         }
+        Some(Err((message, retry, details, next))) => view! {
+            <section class="card stack-sm">
+                <h2>"Couldn't verify the app"</h2>
+                {Tone::Bad.notice(message)}
+                <p>{next}</p>
+                <pre class="secret-box">{details.clone()}</pre>
+                <div class="btn-group">
+                    {retry.then(|| view! {
+                        <button type="button" class="btn btn-sm" on:click={move |_| {
+                            client.set(None);
+                            client.refetch();
+                        }}>"Check again"</button>
+                    })}
+                    {super::ui::copy_button("Copy error details", details)}
+                    {super::ui::guide("networking/mcp", "MCP sign-in help")}
+                </div>
+            </section>
+        }
+        .into_any(),
     };
     let account = account_session();
     view! {
