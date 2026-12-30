@@ -65,6 +65,25 @@ impl Default for RouteDraft {
 }
 
 impl RouteDraft {
+    /// Makes the address a private Tailscale Service. An empty name is taken
+    /// from the draft's hostname if that is a tailnet one, with its domain; a
+    /// domain still missing becomes `domain`.
+    fn use_tailnet(&mut self, domain: Option<String>) {
+        self.tailnet = true;
+        self.visibility = Visibility::Private;
+        if self.tailnet_name.is_empty()
+            && let Some((service, parsed)) = Hostname::split_tailnet_route(&self.hostname)
+        {
+            self.tailnet_name = service.to_owned();
+            if self.tailnet_domain.is_none() {
+                self.tailnet_domain = Some(parsed.to_string());
+            }
+        }
+        if self.tailnet_domain.is_none() {
+            self.tailnet_domain = domain;
+        }
+    }
+
     /// The route input, or a message when a field is invalid.
     fn route(self) -> Result<Route, &'static str> {
         let (hostname, visibility) = if self.tailnet {
@@ -204,6 +223,302 @@ fn serves(deployed: &RouteStatus, route: &Route) -> bool {
     }
 }
 
+/// The fields of the route dialog, editing its draft.
+#[derive(Clone, Copy)]
+struct RouteForm {
+    /// The route being edited.
+    draft: RwSignal<RouteDraft>,
+    /// The tailnet's domain, once the daemon knows it.
+    domain: Signal<Option<String>>,
+}
+
+impl RouteForm {
+    /// The tailnet's domain: the edited route's, else the daemon's.
+    fn tailnet(self) -> Option<String> {
+        self.draft
+            .with(|route| route.tailnet_domain.clone())
+            .or_else(|| self.domain.get())
+    }
+
+    /// Every field, in order.
+    fn view(self) -> AnyView {
+        view! {
+            {self.address_kind()}
+            {self.address()}
+            <div class="form-grid">
+                <label class="field">
+                    <span>"Name"</span>
+                    <input
+                        type="text"
+                        placeholder="optional"
+                        prop:value={move || self.draft.with(|r| r.name.clone())}
+                        on:input={move |event| {
+                            self.draft.update(|r| r.name = event_target_value(&event));
+                        }}
+                    />
+                </label>
+                <label class="field">
+                    <span>"Visibility"</span>
+                    <select
+                        disabled={move || self.draft.with(|r| r.tailnet)}
+                        prop:value={move || self.draft.with(|r| r.visibility).to_string()}
+                        on:change={move |event| {
+                            if let Ok(visibility) = event_target_value(&event).parse() {
+                                self.draft.update(|r| r.visibility = visibility);
+                            }
+                        }}
+                    >
+                        <option value="private">"Private"</option>
+                        <option value="public">"Public"</option>
+                    </select>
+                </label>
+            </div>
+            <p class="hint">
+                "A name selects the same route in every environment and preview, whatever hostname it renders."
+            </p>
+            {self.destination()}
+        }
+        .into_any()
+    }
+
+    /// The choice between a custom domain and a Tailscale Service, shown once
+    /// the tailnet's domain is known.
+    fn address_kind(self) -> AnyView {
+        view! {
+            <Show when={move || self.tailnet().is_some()}>
+                <div class="field">
+                    <span>"Address"</span>
+                    <div class="segmented" role="radiogroup" aria-label="Address">
+                        <label>
+                            <input
+                                type="radio"
+                                name="route-address-kind"
+                                prop:checked={move || self.draft.with(|r| !r.tailnet)}
+                                on:change={move |_| {
+                                    self.draft.update(|r| r.tailnet = false);
+                                }}
+                            />
+                            "Domain"
+                        </label>
+                        <label>
+                            <input
+                                type="radio"
+                                name="route-address-kind"
+                                prop:checked={move || self.draft.with(|r| r.tailnet)}
+                                on:change={move |_| {
+                                    let domain = untrack(move || self.tailnet());
+                                    self.draft.update(|r| r.use_tailnet(domain));
+                                }}
+                            />
+                            "Tailnet"
+                        </label>
+                    </div>
+                </div>
+            </Show>
+        }
+        .into_any()
+    }
+
+    /// The hostname, or the name of the Tailscale Service.
+    fn address(self) -> AnyView {
+        view! {
+            <Show
+                when={move || self.draft.with(|r| r.tailnet)}
+                fallback={move || {
+                    view! {
+                        <label class="field">
+                            <span>"Hostname"</span>
+                            <input
+                                type="text"
+                                placeholder="app.example.com"
+                                prop:value={move || self.draft.with(|r| r.hostname.clone())}
+                                on:input={move |event| {
+                                    self.draft.update(|r| r.hostname = event_target_value(&event));
+                                }}
+                            />
+                        </label>
+                        <p class="hint">
+                            "A wildcard such as *.example.com routes every name one label below it. ${{ vars.<name> }} takes a variable, so each environment gets its own hostname."
+                        </p>
+                    }
+                }}
+            >
+                <label class="field">
+                    <span>"Tailnet name"</span>
+                    <span class="input-affix">
+                        <input
+                            type="text"
+                            placeholder="notes"
+                            autocomplete="off"
+                            spellcheck="false"
+                            prop:value={move || self.draft.with(|r| r.tailnet_name.clone())}
+                            on:input={move |event| {
+                                let domain = untrack(move || self.tailnet());
+                                self.draft.update(|r| {
+                                    r.tailnet_name = event_target_value(&event);
+                                    if r.tailnet_domain.is_none() {
+                                        r.tailnet_domain = domain;
+                                    }
+                                });
+                            }}
+                        />
+                        <span class="input-affix-suffix">
+                            {move || {
+                                self.tailnet()
+                                    .map_or_default(|domain| format!(".{domain}"))
+                            }}
+                        </span>
+                    </span>
+                </label>
+                <p class="hint">
+                    "Creates Tailscale Service "
+                    <code>
+                        {move || {
+                            let typed = self.draft.with(|r| r.tailnet_name.trim().to_owned());
+                            if typed.is_empty() {
+                                "svc:notes".to_owned()
+                            } else {
+                                format!("svc:{typed}")
+                            }
+                        }}
+                    </code>
+                    ", reachable only on your tailnet. Use "
+                    <code>"${{ env.slug }}"</code>
+                    " to give each environment or preview its own."
+                </p>
+            </Show>
+        }
+        .into_any()
+    }
+
+    /// The service and port the route leads to, or where it redirects.
+    fn destination(self) -> AnyView {
+        view! {
+            <label class="field">
+                <span>"Destination"</span>
+                <select
+                    prop:value={move || {
+                        if self.draft.with(|r| r.redirect) { "redirect" } else { "service" }
+                    }}
+                    on:change={move |event| {
+                        self.draft
+                            .update(|r| {
+                                r.redirect = event_target_value(&event) == "redirect";
+                            });
+                    }}
+                >
+                    <option value="service">"A service"</option>
+                    <option value="redirect">"A redirect"</option>
+                </select>
+            </label>
+            <Show
+                when={move || self.draft.with(|r| r.redirect)}
+                fallback={move || {
+                    view! {
+                        <div class="form-grid">
+                            <label class="field">
+                                <span>"Service"</span>
+                                <select
+                                    prop:value={move || self.draft.with(|r| r.service.clone())}
+                                    on:change={move |event| {
+                                        self.draft.update(|r| r.service = event_target_value(&event));
+                                    }}
+                                >
+                                    {editor().service_options()}
+                                </select>
+                            </label>
+                            <label class="field">
+                                <span>"HTTP port"</span>
+                                <input
+                                    type="number"
+                                    min="1"
+                                    max="65535"
+                                    prop:value={move || self.draft.with(|r| r.port.clone())}
+                                    on:input={move |event| {
+                                        self.draft.update(|r| r.port = event_target_value(&event));
+                                    }}
+                                />
+                            </label>
+                        </div>
+                    }
+                }}
+            >
+                <label class="field">
+                    <span>"Redirect to"</span>
+                    <input
+                        type="url"
+                        placeholder="https://example.com"
+                        prop:value={move || self.draft.with(|r| r.to.clone())}
+                        on:input={move |event| {
+                            self.draft.update(|r| r.to = event_target_value(&event));
+                        }}
+                    />
+                </label>
+                <div class="form-grid">
+                    <label class="field">
+                        <span>"Status"</span>
+                        <select
+                            prop:value={move || self.draft.with(|r| r.status.clone())}
+                            on:change={move |event| {
+                                self.draft.update(|r| r.status = event_target_value(&event));
+                            }}
+                        >
+                            <option value="308">"308 Permanent"</option>
+                            <option value="301">"301 Moved permanently"</option>
+                            <option value="307">"307 Temporary"</option>
+                            <option value="302">"302 Found"</option>
+                            <option value="303">"303 See other"</option>
+                        </select>
+                    </label>
+                    <label class="checkbox">
+                        <input
+                            type="checkbox"
+                            prop:checked={move || self.draft.with(|r| r.preserve_path)}
+                            on:change={move |event| {
+                                self.draft
+                                    .update(|r| r.preserve_path = event_target_checked(&event));
+                            }}
+                        />
+                        "Keep path and query"
+                    </label>
+                </div>
+            </Show>
+        }
+        .into_any()
+    }
+}
+
+/// The list row of a saved `route`, ending in `actions`. `deployed` pairs
+/// each deployed route with its environment's name; the row shows the state
+/// of those serving `route`.
+fn route_row(route: &Route, deployed: &[(String, RouteStatus)], actions: AnyView) -> AnyView {
+    let states = deployed
+        .iter()
+        .filter(|(_, status)| serves(status, route))
+        .map(|(environment, status)| {
+            view! {
+                <span class="route-state" title={status.message.clone()}>
+                    {environment.clone()}
+                    {route_tone(&status.state).badge(status.state.clone())}
+                </span>
+            }
+        })
+        .collect_view();
+    view! {
+        <li class="list-row">
+            <span class="title">
+                {route.hostname.to_string()}
+                <small>{destination(route)}</small>
+            </span>
+            {route.name.clone().map(|name| view! { <span class="tag">{name}</span> })}
+            {Tone::Neutral.badge(route.visibility.to_string())}
+            <span class="route-states">{states}</span>
+            {actions}
+        </li>
+    }
+    .into_any()
+}
+
 /// Route editor: one row per saved route, with the state of each of its
 /// deployments, added and edited in a dialog that saves at once. Below it,
 /// every deployed route's DNS and HTTPS state, from the dashboard readiness
@@ -212,19 +527,16 @@ fn serves(deployed: &RouteStatus, route: &Route) -> bool {
 pub(super) fn RouteSettings() -> impl IntoView {
     let context = editor();
     let dialog = RowDialog::<RouteDraft>::new("routes");
-    let draft = dialog.draft;
     let readiness = context.signals().readiness;
-    let tailnet_domain = Signal::derive(move || {
-        readiness
-            .get()
-            .and_then(|status| status.ingress.private.tailnet())
-            .map(|domain| domain.to_string())
-    });
-    let effective_tailnet = Signal::derive(move || {
-        draft
-            .with(|route| route.tailnet_domain.clone())
-            .or_else(|| tailnet_domain.get())
-    });
+    let form = RouteForm {
+        draft: dialog.draft,
+        domain: Signal::derive(move || {
+            readiness
+                .get()
+                .and_then(|status| status.ingress.private.tailnet())
+                .map(|domain| domain.to_string())
+        }),
+    };
     let deployed = Memo::new(move |_| {
         readiness.get().map_or_default(|status| {
             context.saved.with(|saved| {
@@ -288,36 +600,10 @@ pub(super) fn RouteSettings() -> impl IntoView {
                                     .into_iter()
                                     .enumerate()
                                     .map(|(index, route)| {
-                                        let states = deployed
-                                            .iter()
-                                            .filter(|(_, status)| serves(status, &route))
-                                            .map(|(environment, status)| {
-                                                view! {
-                                                    <span class="route-state" title={status.message.clone()}>
-                                                        {environment.clone()}
-                                                        {route_tone(&status.state).badge(
-                                                            status.state.clone(),
-                                                        )}
-                                                    </span>
-                                                }
-                                            })
-                                            .collect_view();
                                         let edited = RouteDraft::from(route.clone());
-                                        view! {
-                                            <li class="list-row">
-                                                <span class="title">
-                                                    {route.hostname.to_string()}
-                                                    <small>{destination(&route)}</small>
-                                                </span>
-                                                {route
-                                                    .name
-                                                    .clone()
-                                                    .map(|name| view! { <span class="tag">{name}</span> })}
-                                                {Tone::Neutral.badge(route.visibility.to_string())}
-                                                <span class="route-states">{states}</span>
-                                                {dialog.row_actions(index, edited, move || remove(index))}
-                                            </li>
-                                        }
+                                        let actions = dialog
+                                            .row_actions(index, edited, move || remove(index));
+                                        route_row(&route, &deployed, actions)
                                     })
                                     .collect_view()}
                             </ul>
@@ -332,243 +618,13 @@ pub(super) fn RouteSettings() -> impl IntoView {
                     error={context.error}
                     submit={dialog.title("Add route", "Save route")}
                     on_submit={Callback::new(move |()| {
-                        match draft.get_untracked().route() {
+                        match dialog.draft.get_untracked().route() {
                             Ok(route) => save(dialog.apply_row(context.manifest().spec.routes, route)),
                             Err(message) => context.set_error(Some(message.into())),
                         }
                     })}
                 >
-                    <Show when={move || effective_tailnet.get().is_some()}>
-                        <div class="field">
-                            <span>"Address"</span>
-                            <div class="segmented" role="radiogroup" aria-label="Address">
-                                <label>
-                                    <input
-                                        type="radio"
-                                        name="route-address-kind"
-                                        prop:checked={move || draft.with(|r| !r.tailnet)}
-                                        on:change={move |_| {
-                                            draft.update(|r| r.tailnet = false);
-                                        }}
-                                    />
-                                    "Domain"
-                                </label>
-                                <label>
-                                    <input
-                                        type="radio"
-                                        name="route-address-kind"
-                                        prop:checked={move || draft.with(|r| r.tailnet)}
-                                        on:change={move |_| {
-                                            let domain = effective_tailnet.get_untracked();
-                                            draft.update(|r| {
-                                                r.tailnet = true;
-                                                r.visibility = Visibility::Private;
-                                                if r.tailnet_name.is_empty()
-                                                    && let Some((service, parsed)) =
-                                                        Hostname::split_tailnet_route(&r.hostname)
-                                                {
-                                                    r.tailnet_name = service.to_owned();
-                                                    if r.tailnet_domain.is_none() {
-                                                        r.tailnet_domain = Some(parsed.to_string());
-                                                    }
-                                                }
-                                                if r.tailnet_domain.is_none() {
-                                                    r.tailnet_domain = domain;
-                                                }
-                                            });
-                                        }}
-                                    />
-                                    "Tailnet"
-                                </label>
-                            </div>
-                        </div>
-                    </Show>
-                    <Show
-                        when={move || draft.with(|r| r.tailnet)}
-                        fallback={move || {
-                            view! {
-                                <label class="field">
-                                    <span>"Hostname"</span>
-                                    <input
-                                        type="text"
-                                        placeholder="app.example.com"
-                                        prop:value={move || draft.with(|r| r.hostname.clone())}
-                                        on:input={move |event| {
-                                            draft.update(|r| r.hostname = event_target_value(&event));
-                                        }}
-                                    />
-                                </label>
-                                <p class="hint">
-                                    "A wildcard such as *.example.com routes every name one label below it. ${{ vars.<name> }} takes a variable, so each environment gets its own hostname."
-                                </p>
-                            }
-                        }}
-                    >
-                        <label class="field">
-                            <span>"Tailnet name"</span>
-                            <span class="input-affix">
-                                <input
-                                    type="text"
-                                    placeholder="notes"
-                                    autocomplete="off"
-                                    spellcheck="false"
-                                    prop:value={move || draft.with(|r| r.tailnet_name.clone())}
-                                    on:input={move |event| {
-                                        let domain = effective_tailnet.get_untracked();
-                                        draft.update(|r| {
-                                            r.tailnet_name = event_target_value(&event);
-                                            if r.tailnet_domain.is_none() {
-                                                r.tailnet_domain = domain;
-                                            }
-                                        });
-                                    }}
-                                />
-                                <span class="input-affix-suffix">
-                                    {move || {
-                                        effective_tailnet
-                                            .get()
-                                            .map_or_default(|domain| format!(".{domain}"))
-                                    }}
-                                </span>
-                            </span>
-                        </label>
-                        <p class="hint">
-                            "Creates Tailscale Service "
-                            <code>
-                                {move || {
-                                    let typed = draft.with(|r| r.tailnet_name.trim().to_owned());
-                                    if typed.is_empty() {
-                                        "svc:notes".to_owned()
-                                    } else {
-                                        format!("svc:{typed}")
-                                    }
-                                }}
-                            </code>
-                            ", reachable only on your tailnet. Use "
-                            <code>"${{ env.slug }}"</code>
-                            " to give each environment or preview its own."
-                        </p>
-                    </Show>
-                    <div class="form-grid">
-                        <label class="field">
-                            <span>"Name"</span>
-                            <input
-                                type="text"
-                                placeholder="optional"
-                                prop:value={move || draft.with(|r| r.name.clone())}
-                                on:input={move |event| {
-                                    draft.update(|r| r.name = event_target_value(&event));
-                                }}
-                            />
-                        </label>
-                        <label class="field">
-                            <span>"Visibility"</span>
-                            <select
-                                disabled={move || draft.with(|r| r.tailnet)}
-                                prop:value={move || draft.with(|r| r.visibility).to_string()}
-                                on:change={move |event| {
-                                    if let Ok(visibility) = event_target_value(&event).parse() {
-                                        draft.update(|r| r.visibility = visibility);
-                                    }
-                                }}
-                            >
-                                <option value="private">"Private"</option>
-                                <option value="public">"Public"</option>
-                            </select>
-                        </label>
-                    </div>
-                    <p class="hint">
-                        "A name selects the same route in every environment and preview, whatever hostname it renders."
-                    </p>
-                    <label class="field">
-                        <span>"Destination"</span>
-                        <select
-                            prop:value={move || {
-                                if draft.with(|r| r.redirect) { "redirect" } else { "service" }
-                            }}
-                            on:change={move |event| {
-                                draft
-                                    .update(|r| {
-                                        r.redirect = event_target_value(&event) == "redirect";
-                                    });
-                            }}
-                        >
-                            <option value="service">"A service"</option>
-                            <option value="redirect">"A redirect"</option>
-                        </select>
-                    </label>
-                    <Show
-                        when={move || draft.with(|r| r.redirect)}
-                        fallback={move || {
-                            view! {
-                                <div class="form-grid">
-                                    <label class="field">
-                                        <span>"Service"</span>
-                                        <select
-                                            prop:value={move || draft.with(|r| r.service.clone())}
-                                            on:change={move |event| {
-                                                draft.update(|r| r.service = event_target_value(&event));
-                                            }}
-                                        >
-                                            {context.service_options()}
-                                        </select>
-                                    </label>
-                                    <label class="field">
-                                        <span>"HTTP port"</span>
-                                        <input
-                                            type="number"
-                                            min="1"
-                                            max="65535"
-                                            prop:value={move || draft.with(|r| r.port.clone())}
-                                            on:input={move |event| {
-                                                draft.update(|r| r.port = event_target_value(&event));
-                                            }}
-                                        />
-                                    </label>
-                                </div>
-                            }
-                        }}
-                    >
-                        <label class="field">
-                            <span>"Redirect to"</span>
-                            <input
-                                type="url"
-                                placeholder="https://example.com"
-                                prop:value={move || draft.with(|r| r.to.clone())}
-                                on:input={move |event| {
-                                    draft.update(|r| r.to = event_target_value(&event));
-                                }}
-                            />
-                        </label>
-                        <div class="form-grid">
-                            <label class="field">
-                                <span>"Status"</span>
-                                <select
-                                    prop:value={move || draft.with(|r| r.status.clone())}
-                                    on:change={move |event| {
-                                        draft.update(|r| r.status = event_target_value(&event));
-                                    }}
-                                >
-                                    <option value="308">"308 Permanent"</option>
-                                    <option value="301">"301 Moved permanently"</option>
-                                    <option value="307">"307 Temporary"</option>
-                                    <option value="302">"302 Found"</option>
-                                    <option value="303">"303 See other"</option>
-                                </select>
-                            </label>
-                            <label class="checkbox">
-                                <input
-                                    type="checkbox"
-                                    prop:checked={move || draft.with(|r| r.preserve_path)}
-                                    on:change={move |event| {
-                                        draft
-                                            .update(|r| r.preserve_path = event_target_checked(&event));
-                                    }}
-                                />
-                                "Keep path and query"
-                            </label>
-                        </div>
-                    </Show>
+                    {form.view()}
                 </FormModal>
             </section>
             {move || {
