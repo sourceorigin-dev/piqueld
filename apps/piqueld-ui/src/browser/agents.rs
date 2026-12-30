@@ -6,7 +6,7 @@ use super::auth::{Access, Feedback, account_session, directory, manage, own_acco
 use super::dashboard_context;
 use super::format::now_ms;
 use super::management::remember_tab;
-use super::observability::AuditTrail;
+use super::observability::{AuditTrail, outcome_filter};
 use super::ui::{
     Icon, PageHeader, TabSet, Tone, checkbox, confirm, copy_button, empty, focus, key_values,
     loading, text_field, when,
@@ -1132,14 +1132,19 @@ fn AgentActivity(
     id: String,
 ) -> impl IntoView {
     let cursor = RwSignal::new(None::<String>);
-    let filter = AuditFilter {
-        credential_id: Some(id),
+    let outcome = RwSignal::new(None);
+    let filter = Signal::derive(move || AuditFilter {
+        credential_id: Some(id.clone()),
+        outcome: outcome.get(),
         ..AuditFilter::default()
-    };
+    });
     view! {
         <section class="stack-sm" aria-label="Activity">
-            <p class="hint">"Changes, refused requests, MCP grant checks and sensitive reads, newest first."</p>
-            <AuditTrail filter={Signal::stored(filter)} cursor={cursor} />
+            <div class="toolbar">
+                {outcome_filter(outcome, cursor)}
+                <p class="hint">"Changes, refused requests, MCP grant checks and sensitive reads, newest first."</p>
+            </div>
+            <AuditTrail filter={filter} cursor={cursor} />
         </section>
     }
 }
