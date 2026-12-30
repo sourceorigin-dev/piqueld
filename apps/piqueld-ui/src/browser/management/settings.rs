@@ -6,7 +6,7 @@ use super::super::ui::{
     FormModal, Icon, Modal, Tone, add_button, empty, remove_button, row_detail, text_field,
     text_input, when,
 };
-use super::{Draft, RowDialog, editor};
+use super::{Draft, FormList, RowDialog, Rows, editor};
 use crate::editor::{Choice, FileForm, HealthKind, Section, ServiceForm, SourceKind};
 use leptos::ev;
 use leptos::prelude::*;
@@ -798,9 +798,7 @@ impl Section {
             Section::General => general_fields(form),
             Section::Environment => pair_rows(
                 "Add variable",
-                form,
-                |v| &v.environment,
-                |v| &mut v.environment,
+                FormList::new(form, |v| &v.environment, |v| &mut v.environment),
             ),
             Section::Process => view! {
                 <div class="stack-sm">
@@ -808,13 +806,13 @@ impl Section {
                         <h4 class="hint mb-sm">
                             "Command"
                         </h4>
-                        {string_rows("Command element", form, |v| &v.command, |v| &mut v.command)}
+                        {string_rows("Command element", FormList::new(form, |v| &v.command, |v| &mut v.command))}
                     </div>
                     <div>
                         <h4 class="hint mb-sm">
                             "Arguments"
                         </h4>
-                        {string_rows("Argument", form, |v| &v.arguments, |v| &mut v.arguments)}
+                        {string_rows("Argument", FormList::new(form, |v| &v.arguments, |v| &mut v.arguments))}
                     </div>
                 </div>
             }
@@ -934,9 +932,7 @@ fn general_fields(form: RwSignal<ServiceForm>) -> AnyView {
                             </h4>
                             {pair_rows(
                                 "Add build argument",
-                                form,
-                                |v| &v.build_args,
-                                |v| &mut v.build_args,
+                                FormList::new(form, |v| &v.build_args, |v| &mut v.build_args),
                             )}
                         </div>
                     }
@@ -948,43 +944,12 @@ fn general_fields(form: RwSignal<ServiceForm>) -> AnyView {
     .into_any()
 }
 
-/// Editable list of strings (one element per row, no shell parsing) selected
-/// from the form by the `read`/`write` accessors.
-fn string_rows(
-    label: &'static str,
-    form: RwSignal<ServiceForm>,
-    read: fn(&ServiceForm) -> &Vec<String>,
-    write: fn(&mut ServiceForm) -> &mut Vec<String>,
-) -> AnyView {
+/// Editable strings, such as command elements: a row each, without shell
+/// parsing, and a button adding one, all labelled `label`.
+fn string_rows(label: &'static str, list: FormList<ServiceForm, String>) -> AnyView {
     view! {
-        <div class="form-list">
-            <For
-                each={move || (0..form.with(|v| read(v).len())).collect::<Vec<_>>()}
-                key={|i| *i}
-                children={move |i| {
-                    view! {
-                        <div class="form-row">
-                            {text_input(
-                                label,
-                                form,
-                                move |v| read(v).get(i).cloned().unwrap_or_default(),
-                                move |v, s| {
-                                    if let Some(value) = write(v).get_mut(i) {
-                                        *value = s;
-                                    }
-                                },
-                            )}
-                            {remove_button(move || {
-                                form.update(|v| {
-                                    write(v).remove(i);
-                                });
-                            })}
-                        </div>
-                    }
-                }}
-            />
-        </div>
-        {add_button(label, move || form.update(|v| write(v).push(String::new())))}
+        {list.elements(label)}
+        {add_button(label, move || list.push(String::new()))}
     }
     .into_any()
 }
@@ -1038,127 +1003,51 @@ fn dependency_fields(service: String, form: RwSignal<ServiceForm>) -> AnyView {
     .into_any()
 }
 
-/// Editable key/value rows, such as environment variables or build arguments,
-/// selected from the form by the `read`/`write` accessors.
-fn pair_rows(
-    add_label: &'static str,
-    form: RwSignal<ServiceForm>,
-    read: fn(&ServiceForm) -> &Vec<(String, String)>,
-    write: fn(&mut ServiceForm) -> &mut Vec<(String, String)>,
-) -> AnyView {
+/// Editable key/value rows, such as environment variables or build
+/// arguments, and a button labelled `add` adding one.
+fn pair_rows(add: &'static str, list: FormList<ServiceForm, (String, String)>) -> AnyView {
     view! {
-        <div class="form-list">
-            <For
-                each={move || (0..form.with(|v| read(v).len())).collect::<Vec<_>>()}
-                key={|i| *i}
-                children={move |i| {
-                    view! {
-                        <div class="form-row">
-                            {text_input(
-                                "Key",
-                                form,
-                                move |v| read(v).get(i).map_or_else(String::new, |v| v.0.clone()),
-                                move |v, s| {
-                                    if let Some(value) = write(v).get_mut(i) {
-                                        value.0 = s;
-                                    }
-                                },
-                            )}
-                            {text_input(
-                                "Value",
-                                form,
-                                move |v| read(v).get(i).map_or_else(String::new, |v| v.1.clone()),
-                                move |v, s| {
-                                    if let Some(value) = write(v).get_mut(i) {
-                                        value.1 = s;
-                                    }
-                                },
-                            )}
-                            {remove_button(move || {
-                                form.update(|v| {
-                                    write(v).remove(i);
-                                });
-                            })}
-                        </div>
-                    }
-                }}
-            />
-        </div>
-        {add_button(add_label, move || form.update(|v| write(v).push(Default::default())))}
+        {list.pairs("Key", "Value")}
+        {add_button(add, move || list.push(Default::default()))}
     }
     .into_any()
 }
 
 /// Volume mount rows: volume name, container path and read-only flag.
 fn mount_fields(form: RwSignal<ServiceForm>) -> AnyView {
+    let mounts = FormList::new(form, |v| &v.mounts, |v| &mut v.mounts);
     view! {
-        <div class="form-list">
-            <For
-                each={move || (0..form.with(|v| v.mounts.len())).collect::<Vec<_>>()}
-                key={|i| *i}
-                children={move |i| {
-                    view! {
-                        <div class="form-row">
-                            {text_input(
-                                "Volume",
-                                form,
-                                move |v| {
-                                    v.mounts.get(i).map_or_else(String::new, |v| v.volume.clone())
-                                },
-                                move |v, s| {
-                                    if let Some(value) = v.mounts.get_mut(i) {
-                                        value.volume = s;
-                                    }
-                                },
-                            )}
-                            {text_input(
-                                "Container path",
-                                form,
-                                move |v| {
-                                    v.mounts.get(i).map_or_else(String::new, |v| v.target.clone())
-                                },
-                                move |v, s| {
-                                    if let Some(value) = v.mounts.get_mut(i) {
-                                        value.target = s;
-                                    }
-                                },
-                            )} <label class="checkbox">
-                                <input
-                                    type="checkbox"
-                                    prop:checked={move || {
-                                        form.with(|v| v.mounts.get(i).is_some_and(|v| v.read_only))
-                                    }}
-                                    on:change={move |event| {
-                                        form.update(|v| {
-                                            if let Some(value) = v.mounts.get_mut(i) {
-                                                value.read_only = event_target_checked(&event);
-                                            }
-                                        });
-                                    }}
-                                />
-                                "Read only"
-                            </label>
-                            {remove_button(move || {
-                                form.update(|v| {
-                                    v.mounts.remove(i);
-                                });
-                            })}
-                        </div>
-                    }
-                }}
-            />
-        </div>
+        {mounts
+            .view(move |i| {
+                view! {
+                    <div class="form-row">
+                        {mounts.input(i, "Volume", |v| v.volume.clone(), |v, s| v.volume = s)}
+                        {mounts
+                            .input(i, "Container path", |v| v.target.clone(), |v, s| v.target = s)}
+                        <label class="checkbox">
+                            <input
+                                type="checkbox"
+                                prop:checked={move || mounts.field(i, |v| v.read_only)}
+                                on:change={move |event| {
+                                    mounts.edit(i, |v| v.read_only = event_target_checked(&event));
+                                }}
+                            />
+                            "Read only"
+                        </label>
+                        {remove_button(move || mounts.remove(i))}
+                    </div>
+                }
+                    .into_any()
+            })}
         {add_button(
             "Add mount",
             move || {
-                form.update(|v| {
-                    v.mounts
-                        .push(Mount {
-                            volume: String::new(),
-                            target: String::new(),
-                            read_only: false,
-                        });
-                });
+                mounts
+                    .push(Mount {
+                        volume: String::new(),
+                        target: String::new(),
+                        read_only: false,
+                    });
             },
         )}
     }
@@ -1168,99 +1057,76 @@ fn mount_fields(form: RwSignal<ServiceForm>) -> AnyView {
 /// File rows: container path, mode, and the inline content or, for files a
 /// repository-backed manifest declares, their repository path.
 fn file_fields(form: RwSignal<ServiceForm>) -> AnyView {
-    let read = |i: usize, field: fn(&FileForm) -> String| {
-        move |v: &ServiceForm| v.files.get(i).map_or_else(String::new, field)
-    };
-    let write = |i: usize, field: fn(&mut FileForm, String)| {
-        move |v: &mut ServiceForm, s: String| {
-            if let Some(file) = v.files.get_mut(i) {
-                field(file, s);
-            }
-        }
-    };
+    let files = FormList::new(form, |v| &v.files, |v| &mut v.files);
     view! {
-        <div class="form-list">
-            <For
-                each={move || (0..form.with(|v| v.files.len())).collect::<Vec<_>>()}
-                key={|i| *i}
-                children={move |i| {
-                    let repository = form
-                        .with_untracked(|v| {
-                            v.files
-                                .get(i)
-                                .is_some_and(|file| matches!(file.source, FileSource::Path(_)))
-                        });
-                    view! {
-                        <div class="stack-sm">
-                            <div class="form-row">
-                                {text_input(
+        {files
+            .view(move |i| {
+                let repository = untrack(move || {
+                    files.field(i, |file| matches!(file.source, FileSource::Path(_)))
+                });
+                view! {
+                    <div class="stack-sm">
+                        <div class="form-row">
+                            {files
+                                .input(
+                                    i,
                                     "Container path",
-                                    form,
-                                    read(i, |file| file.target.clone()),
-                                    write(i, |file, s| file.target = s),
+                                    |file| file.target.clone(),
+                                    |file, s| file.target = s,
                                 )}
-                                {text_input(
-                                    "Mode",
-                                    form,
-                                    read(i, |file| file.mode.clone()),
-                                    write(i, |file, s| file.mode = s),
-                                )}
-                                {remove_button(move || {
-                                    form.update(|v| {
-                                        v.files.remove(i);
-                                    });
-                                })}
-                            </div>
-                            {if repository {
-                                text_input(
-                                    "Repository path",
-                                    form,
-                                    read(
-                                        i,
-                                        |file| match &file.source {
-                                            FileSource::Path(path) => path.clone(),
-                                            FileSource::Content(_) => String::new(),
-                                        },
-                                    ),
-                                    write(i, |file, s| file.source = FileSource::Path(s)),
-                                )
-                            } else {
-                                view! {
-                                    <label class="field">
-                                        <span>"Content"</span>
-                                        <textarea
-                                            spellcheck="false"
-                                            rows="6"
-                                            prop:value={move || {
-                                                form.with(
-                                                    read(
-                                                        i,
-                                                        |file| match &file.source {
-                                                            FileSource::Content(content) => content.clone(),
-                                                            FileSource::Path(_) => String::new(),
-                                                        },
-                                                    ),
-                                                )
-                                            }}
-                                            on:input={move |event| {
-                                                form.update(|v| {
-                                                    write(
-                                                        i,
-                                                        |file, s| file.source = FileSource::Content(s),
-                                                    )(v, event_target_value(&event));
-                                                });
-                                            }}
-                                        ></textarea>
-                                    </label>
-                                }
-                                    .into_any()
-                            }}
+                            {files
+                                .input(i, "Mode", |file| file.mode.clone(), |file, s| file.mode = s)}
+                            {remove_button(move || files.remove(i))}
                         </div>
-                    }
-                }}
-            />
-        </div>
-        {add_button("Add file", move || form.update(|v| v.files.push(FileForm::default())))}
+                        {if repository {
+                            files
+                                .input(
+                                    i,
+                                    "Repository path",
+                                    |file| match &file.source {
+                                        FileSource::Path(path) => path.clone(),
+                                        FileSource::Content(_) => String::new(),
+                                    },
+                                    |file, s| file.source = FileSource::Path(s),
+                                )
+                        } else {
+                            view! {
+                                <label class="field">
+                                    <span>"Content"</span>
+                                    <textarea
+                                        spellcheck="false"
+                                        rows="6"
+                                        prop:value={move || {
+                                            files
+                                                .field(
+                                                    i,
+                                                    |file| match &file.source {
+                                                        FileSource::Content(content) => content.clone(),
+                                                        FileSource::Path(_) => String::new(),
+                                                    },
+                                                )
+                                        }}
+                                        on:input={move |event| {
+                                            files
+                                                .edit(
+                                                    i,
+                                                    |file| {
+                                                        file.source = FileSource::Content(
+                                                            event_target_value(&event),
+                                                        );
+                                                    },
+                                                );
+                                        }}
+                                    ></textarea>
+                                </label>
+                            }
+                                .into_any()
+                        }}
+                    </div>
+                }
+                    .into_any()
+            })}
+        {add_button("Add file", move || files.push(FileForm::default()))}
     }
     .into_any()
 }
@@ -1321,9 +1187,7 @@ fn health_fields(form: RwSignal<ServiceForm>) -> AnyView {
             <div class="mt-md">
                 {string_rows(
                     "Health command element",
-                    form,
-                    |v| &v.health_command,
-                    |v| &mut v.health_command,
+                    FormList::new(form, |v| &v.health_command, |v| &mut v.health_command),
                 )}
             </div>
         </Show>
