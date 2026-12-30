@@ -189,6 +189,7 @@ for (const list of ['with items', 'already empty']) {
       await checklist(page).getByRole('button', { name: 'Not needed: Telemetry export' }).click();
       await expect(checklist(page).getByRole('listitem')).toHaveText([/Build machine/]);
     } else {
+      await expect(checklist(page).getByRole('listitem')).toHaveCount(2);
       // Settings read the list before it was emptied.
       await page.route(url => url.pathname === path, route => route.fulfill({ json: { items: ['telemetry'] } }), { times: 1 });
     }
