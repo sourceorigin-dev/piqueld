@@ -190,8 +190,9 @@ or run `piquelctl doctor`. Both require `system:read`. **Public MCP endpoint**
 checks DNS, HTTPS and OAuth discovery from the daemon. It skips this check
 when you have no public MCP hostname. The check sends no credentials,
 registers no client and stops at the first problem. The expected 401 appears
-in the audit trail as a denial. Checks within ten seconds share the result
-to avoid repeated denials. After a fix, wait ten seconds and run it again.
+in the audit trail as a denial. To avoid repeated denials, the daemon
+reuses completed discovery results for ten seconds. After a fix, wait
+ten seconds and run the check again.
 
 A daemon can reach an address that a hosted client can't, or the reverse.
 Repeat the following checks from outside your network, without credentials.

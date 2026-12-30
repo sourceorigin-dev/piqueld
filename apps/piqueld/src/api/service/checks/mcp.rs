@@ -24,6 +24,8 @@ struct Discovery {
 impl ApplicationService {
     /// Checks the public endpoint's hostname, TLS, challenge and discovery
     /// documents, skipping installations without a public MCP hostname.
+    /// Holds the observation lock through discovery so concurrent callers
+    /// share a completed probe for [`PROBE_LIFETIME`].
     pub(super) async fn mcp_check(&self) -> SystemCheck {
         let Some(hostname) = self.mcp_hostname() else {
             return SystemCheck::new(
