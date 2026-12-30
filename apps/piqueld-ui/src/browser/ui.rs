@@ -6,6 +6,7 @@ use crate::state::ApplicationHealth;
 use leptos::ev;
 use leptos::prelude::*;
 use leptos::wasm_bindgen::JsCast;
+use leptos_router::components::A;
 use piqueld_client::version::{Channel, Version};
 use piqueld_client::{
     BuildState, OperationState, RouteName, TelemetryDestinationStatus, system::CheckState,
@@ -640,6 +641,23 @@ pub(super) fn key_values<K: IntoView + 'static, V: IntoView + 'static>(
                 })
                 .collect_view()}
         </dl>
+    }
+    .into_any()
+}
+
+/// The breadcrumb of a page, from its list at `href`, named `list`, to
+/// `page`.
+pub(super) fn breadcrumb(
+    href: &'static str,
+    list: &'static str,
+    page: impl IntoView + 'static,
+) -> AnyView {
+    view! {
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+            <A href={href}>{list}</A>
+            {Icon::ChevronRight.view()}
+            <span>{page}</span>
+        </nav>
     }
     .into_any()
 }

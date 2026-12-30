@@ -123,12 +123,7 @@ pub(super) fn LogViewer(
     #[prop(default = Signal::derive(|| 0), into)]
     prepend_revision: Signal<u64>,
 ) -> impl IntoView {
-    #[expect(
-        clippy::expect_used,
-        reason = "`App` provides log preferences before rendering any log panel."
-    )]
-    let preferences = use_context::<LogPreferences>()
-        .expect("App provides LogPreferences before rendering log panels");
+    let preferences = expect_context::<LogPreferences>();
     let timestamps = match kind {
         LogKind::Build => preferences.build_timestamps,
         LogKind::Application | LogKind::Service => preferences.timestamps,

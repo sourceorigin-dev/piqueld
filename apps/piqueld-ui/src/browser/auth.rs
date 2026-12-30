@@ -3,8 +3,8 @@
 use super::access::{GrantEditor, can, short_summary, summary};
 use super::management::remember_tab;
 use super::ui::{
-    FormModal, Icon, Modal, PageHeader, TabSet, Tone, checkbox, days_field, empty, loading, logo,
-    one_time_secret, row_actions, text_field, when,
+    FormModal, Icon, Modal, PageHeader, TabSet, Tone, breadcrumb, checkbox, days_field, empty,
+    loading, logo, one_time_secret, row_actions, text_field, when,
 };
 use super::{BestEffort, ClientErrorExt, reload};
 use crate::application::{Tab, named_tab};
@@ -401,13 +401,9 @@ struct AuthState {
 }
 
 impl AuthState {
-    /// The state `Gate` provides.
-    #[expect(
-        clippy::expect_used,
-        reason = "`Gate` provides the auth state before rendering its children."
-    )]
+    /// The state `Gate` provides. Panics when called outside it.
     fn get() -> Self {
-        use_context().expect("Gate provides AuthState before rendering its children")
+        expect_context()
     }
 
     /// Whether a session is established, so the dashboard may show.
@@ -1614,18 +1610,6 @@ fn Invitations(
     }
 }
 
-/// The breadcrumb of an account's page, from the directory to `account`.
-fn breadcrumb(account: impl IntoView + 'static) -> AnyView {
-    view! {
-        <nav class="breadcrumb" aria-label="Breadcrumb">
-            <A href="/dashboard/accounts">"Accounts"</A>
-            {Icon::ChevronRight.view()}
-            <span>{account}</span>
-        </nav>
-    }
-    .into_any()
-}
-
 /// Tabs of an account's page.
 const ACCOUNT_TABS: [Tab; 2] = [Tab::Profile, Tab::Access];
 
@@ -1704,7 +1688,7 @@ pub(super) fn AccountPage() -> impl IntoView {
         {move || match shown.get() {
             None => {
                 view! {
-                    {breadcrumb("Account")}
+                    {breadcrumb("/dashboard/accounts", "Accounts", "Account")}
                     {feedback.error_view()}
                     {move || {
                         feedback
@@ -1717,7 +1701,7 @@ pub(super) fn AccountPage() -> impl IntoView {
             }
             Some(None) => {
                 view! {
-                    {breadcrumb("Account")}
+                    {breadcrumb("/dashboard/accounts", "Accounts", "Account")}
                     <div class="stack-sm">
                         {Tone::Bad.notice("This account no longer exists, or you may not see it.")}
                         <div class="btn-group">
@@ -1738,7 +1722,7 @@ pub(super) fn AccountPage() -> impl IntoView {
                         user.get()
                             .map(|user| {
                                 view! {
-                                    {breadcrumb(user.username.clone())}
+                                    {breadcrumb("/dashboard/accounts", "Accounts", user.username.clone())}
                                     <header class="detail-head">
                                         <div class="detail-title">
                                             <h1>{user.username.clone()}</h1>

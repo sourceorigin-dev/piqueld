@@ -2,7 +2,7 @@
 //! trail.
 use super::card::Refresh;
 use super::format::{duration, now_ms, timestamp};
-use super::ui::{Icon, PageHeader, Tone, empty, key_values, loaded, metric, when};
+use super::ui::{Icon, PageHeader, Tone, breadcrumb, empty, key_values, loaded, metric, when};
 use super::{ClientErrorExt, UserError, access::can, dashboard_context, operation_events};
 use crate::diagnostics::{Advice, Failure};
 use crate::events::{EventFacts, StepName, words};
@@ -713,11 +713,7 @@ pub(super) fn DiagnosticPage() -> impl IntoView {
         async move { Client::browser().diagnostic(&id).await.user_error() }
     });
     view! {
-        <nav class="breadcrumb" aria-label="Breadcrumb">
-            <A href="/dashboard/errors">"Errors"</A>
-            {Icon::ChevronRight.view()}
-            <span>"Diagnostic"</span>
-        </nav>
+        {breadcrumb("/dashboard/errors", "Errors", "Diagnostic")}
         {loaded(
             data,
             "Loading diagnostic…",
