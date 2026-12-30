@@ -11,6 +11,7 @@ fn layout(root: &Path) -> Layout {
             units: root.join("units"),
         }),
         package: None,
+        binary: None,
         systemctl: root.join("systemctl"),
         setpriv: root.join("setpriv"),
     };
@@ -27,13 +28,33 @@ fn build(layout: &Layout, version: &str) {
     fs::write(directory.join("piquelctl"), version).expect("the CLI is written");
 }
 
-/// Makes the updater fail to write the link `link` in `directory`, as on a
-/// full disk, until the returned directory is made writable.
-fn block(directory: &Path, link: &str) -> PathBuf {
-    let staged = directory.join(format!(".{link}.new"));
-    fs::create_dir_all(staged.join("file")).expect("the link's place is taken");
-    fs::set_permissions(&staged, fs::Permissions::from_mode(0o555)).expect("it can't be cleared");
-    staged
+/// A directory nothing can be created in or deleted from, until dropped.
+struct ReadOnly(PathBuf);
+
+impl ReadOnly {
+    /// Makes `directory` read-only.
+    fn new(directory: PathBuf) -> Self {
+        fs::set_permissions(&directory, fs::Permissions::from_mode(0o555))
+            .expect("the directory is made read-only");
+        Self(directory)
+    }
+
+    /// Makes the updater fail to write the file or link `name` in
+    /// `directory`, as on a full disk.
+    fn block(directory: &Path, name: &str) -> Self {
+        let staged = directory.join(format!(".{name}.new"));
+        fs::create_dir_all(staged.join("file")).expect("the file's place is taken");
+        Self::new(staged)
+    }
+}
+
+impl Drop for ReadOnly {
+    fn drop(&mut self) {
+        if self.0.exists() {
+            fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755))
+                .expect("the directory is made writable");
+        }
+    }
 }
 
 /// Switching builds moves `current` and the binaries with it, and pruning
@@ -123,7 +144,7 @@ async fn a_status_that_cannot_be_written_does_not_stop_a_rollback() {
 const SYSTEMCTL: &str = r#"cd "$(dirname "$0")" || exit 1
 echo "systemctl $*" >>calls.log
 case "$*" in
-daemon-reload) ;;
+daemon-reload | "disable --now piqueld-update.path") ;;
 "stop piqueld") rm -f run/piqueld.sock ;;
 "start piqueld" | "restart piqueld")
     rm -f run/piqueld.sock
@@ -131,6 +152,11 @@ daemon-reload) ;;
     ;;
 *) exit 1 ;;
 esac"#;
+/// The script of a managed [`Host`]'s `bin/piqueld`, which runs the current
+/// build, or the package without one, as the module's launcher does.
+const LAUNCHER: &str = r#"cd "$(dirname "$0")/.." || exit 1
+if [ -e lib/current ]; then exec lib/current/piqueld "$@"; fi
+exec package/piqueld "$@""#;
 /// The name of a backup dated later than any run, as one that a build takes
 /// when it updates the database.
 const MIGRATION_BACKUP: &str = "pre-1-99999999999999";
@@ -193,6 +219,23 @@ impl Host {
         tokio::spawn(async move { axum::serve(listener, daemon).await });
         let updater = updater(layout, root.path());
         Self { root, updater }
+    }
+
+    /// A NixOS host with managed updates that runs piqueld 0.2.0, which
+    /// replaced the module's package, piqueld 0.1.0.
+    fn managed() -> Self {
+        let mut host = Self::new();
+        let root = host.root.path();
+        Self::write_build(root, &root.join("package"), "0.1.0", ":", "exit 1");
+        Self::write_script(&root.join("bin/piqueld"), LAUNCHER);
+        let layout = &mut host.updater.layout;
+        layout.host = None;
+        layout.package = Some(root.join("package/piqueld"));
+        layout.binary = Some(layout.build("0.2.0").join("piqueld"));
+        layout
+            .link("previous", "package")
+            .expect("previous is linked");
+        host
     }
 
     /// The script of a `setpriv` that runs the command as the current user,
@@ -308,6 +351,13 @@ esac"#
     /// Rolls back to the previous build.
     async fn rollback(&self) -> Result<()> {
         self.updater.run(UpdateAction::Rollback, None, None).await
+    }
+
+    /// Restores the pre-migration backup `backup`.
+    async fn restore(&self, backup: &str) -> Result<()> {
+        self.updater
+            .run(UpdateAction::Restore, Some(backup), None)
+            .await
     }
 
     /// The builds `current` and `previous` name.
@@ -612,12 +662,10 @@ fn builds_half_switched_never_roll_back_past_the_build_that_ran() {
             layout
                 .link("previous", from[1])
                 .expect("previous is linked");
-            let staged = block(&layout.builds, blocked);
+            let _blocked = ReadOnly::block(&layout.builds, blocked);
 
             let switched = layout.relink(to[0], Some(to[1]));
 
-            fs::set_permissions(&staged, fs::Permissions::from_mode(0o755))
-                .expect("it can be cleared again");
             let left = ["current", "previous"].map(|link| layout.linked(link));
             assert_ne!(left, links("0.3.0", "0.1.0"), "{blocked}: {switched:?}");
         }
@@ -648,23 +696,19 @@ async fn a_failed_rollback_goes_back_when_no_link_can_be_written() {
     Host::write_build(root, &layout.build("0.1.0"), "0.1.0", "exit 1", "exit 1");
     layout.link_binaries().expect("the binaries are linked");
     let bin = root.join("bin");
-    let blocked = [
+    let _blocked = [
         (&layout.builds, "current"),
         (&layout.builds, "previous"),
         (&bin, "piqueld"),
         (&bin, "piquelctl"),
     ]
-    .map(|(directory, link)| block(directory, link));
+    .map(|(directory, link)| ReadOnly::block(directory, link));
 
     let error = host
         .rollback()
         .await
         .expect_err("piqueld 0.1.0 doesn't start");
 
-    for staged in blocked {
-        fs::set_permissions(staged, fs::Permissions::from_mode(0o755))
-            .expect("it can be cleared again");
-    }
     assert_eq!(
         error.to_string(),
         "piqueld 0.1.0 didn't start, so piqueld 0.2.0 runs again; see: journalctl -u piqueld"
@@ -679,7 +723,7 @@ async fn reinstalling_after_a_rollback_keeps_the_build_that_ran() {
     let layout = &host.updater.layout;
     host.rollback().await.expect("the rollback succeeds");
     host.publish("0.2.0", ":", "exit 1");
-    block(&layout.builds, "previous");
+    let _blocked = ReadOnly::block(&layout.builds, "previous");
     Host::write_build(
         host.root.path(),
         &layout.build("0.2.0"),
@@ -700,15 +744,112 @@ async fn an_update_succeeds_when_an_old_build_cannot_be_deleted() {
     let host = Host::new();
     host.publish("0.3.0", ":", "exit 1");
     let old = host.updater.layout.build("0.1.0");
-    let set_mode = |mode| {
-        fs::set_permissions(&old, fs::Permissions::from_mode(mode)).expect("the mode changes");
-    };
-    set_mode(0o555);
+    let _read_only = ReadOnly::new(old.clone());
 
-    let updated = host.update("0.3.0").await;
+    host.update("0.3.0").await.expect("piqueld 0.3.0 runs");
 
-    set_mode(0o755);
-    updated.expect("piqueld 0.3.0 runs");
     assert!(old.exists(), "piqueld 0.1.0 couldn't be deleted");
     assert_eq!(host.recorded().state, UpdateRunState::Succeeded);
+}
+
+#[tokio::test]
+async fn an_update_replaces_a_unit_in_one_step() {
+    let host = Host::new();
+    let kept = host.root.path().join("kept.service");
+    fs::hard_link(host.root.path().join("units/piqueld.service"), &kept)
+        .expect("the installed unit is linked");
+    host.publish("0.3.0", ":", "exit 1");
+
+    host.update("0.3.0").await.expect("the update succeeds");
+
+    assert_eq!(
+        fs::read_to_string(&kept).expect("the replaced unit reads"),
+        "0.2.0"
+    );
+}
+
+/// Masked units stay masked, whether the build ships the updater's units or
+/// not, and the others are installed or removed.
+#[tokio::test]
+async fn an_update_leaves_a_masked_unit_masked() {
+    let updater = ["piqueld-update.path", "piqueld-update.service"];
+    for (masked, ships_updater) in [
+        (&["piqueld.service"][..], false),
+        (&updater[..1], true),
+        (&updater[1..], false),
+        (&updater[1..], true),
+        (&updater[..], false),
+    ] {
+        let host = Host::new();
+        let units = host.root.path().join("units");
+        for unit in UNITS {
+            fs::write(units.join(unit), "0.2.0").expect("the unit is installed");
+        }
+        for unit in masked {
+            fs::remove_file(units.join(unit)).expect("the unit is removed");
+            symlink("/dev/null", units.join(unit)).expect("the unit is masked");
+        }
+        if ships_updater {
+            fs::create_dir(host.root.path().join("files")).expect("the release is created");
+            for unit in updater {
+                fs::write(host.root.path().join("files").join(unit), "0.3.0")
+                    .expect("the unit is written");
+            }
+        }
+        host.publish("0.3.0", ":", "exit 1");
+
+        host.update("0.3.0").await.expect("the update succeeds");
+
+        for unit in UNITS {
+            let installed = units.join(unit);
+            if masked.contains(&unit) {
+                let target = fs::read_link(&installed).expect("the unit is a link");
+                assert_eq!(target, Path::new("/dev/null"), "{unit} of {masked:?}");
+            } else {
+                let kept = ships_updater || !updater.contains(&unit);
+                assert_eq!(installed.exists(), kept, "{unit}, {masked:?} masked");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_update_that_cannot_write_a_unit_leaves_the_old_build_running() {
+    let host = Host::new();
+    let units = host.root.path().join("units");
+    host.publish("0.3.0", ":", "exit 1");
+    let _blocked = ReadOnly::block(&units, "piqueld.service");
+
+    host.update("0.3.0")
+        .await
+        .expect_err("the unit can't be written");
+
+    let unit = fs::read_to_string(units.join("piqueld.service")).expect("the unit reads");
+    assert_eq!(unit, "0.2.0");
+    assert_eq!(host.answering().await, "0.2.0");
+    assert_eq!(host.links(), links("0.2.0", "0.1.0"));
+}
+
+#[tokio::test]
+async fn a_restore_that_cannot_return_to_the_package_says_what_runs() {
+    for (launched, says) in [
+        (LAUNCHER, "piqueld 0.2.0 runs again"),
+        (
+            "exec package/piqueld \"$@\"",
+            "piqueld 0.1.0 runs instead of piqueld 0.2.0; see: journalctl -u piqueld",
+        ),
+    ] {
+        let host = Host::managed();
+        let root = host.root.path();
+        let builds = &host.updater.layout.builds;
+        host.write_backup(MIGRATION_BACKUP, "0.2.0");
+        Host::write_script(&root.join("bin/piqueld"), launched);
+        Host::write_build(root, &builds.join("0.2.0"), "0.2.0", ":", "chmod 555 lib");
+
+        let restored = host.restore(MIGRATION_BACKUP).await;
+
+        drop(ReadOnly(builds.clone()));
+        let error = restored.expect_err("current can't be removed");
+        assert!(error.to_string().ends_with(says), "{error:#}");
+    }
 }

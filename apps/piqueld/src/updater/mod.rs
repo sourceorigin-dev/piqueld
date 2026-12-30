@@ -18,6 +18,7 @@ use piqueld_core::api::{
 use piqueld_core::version::{REPOSITORY_URL, Version};
 use sha2::{Digest, Sha256};
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -67,6 +68,9 @@ pub struct Layout {
     /// The managed mode module's package's `piqueld`, for
     /// [`InstalledBuild::Package`].
     package: Option<PathBuf>,
+    /// This process's binary, which the managed mode's launcher chose as it
+    /// does the daemon's.
+    binary: Option<PathBuf>,
     /// The `systemctl` that controls the service and its units.
     systemctl: PathBuf,
     /// The `setpriv` that restores a backup as the daemon's user.
@@ -92,6 +96,28 @@ struct HostFiles {
     units: PathBuf,
 }
 
+impl HostFiles {
+    /// Whether the unit `name` is masked: a link to `/dev/null`.
+    ///
+    /// # Errors
+    /// Fails when it can't be read.
+    fn masked(&self, name: &str) -> Result<bool> {
+        let unit = self.units.join(name);
+        match fs::read_link(&unit) {
+            Ok(target) => Ok(target == Path::new("/dev/null")),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidInput
+                ) =>
+            {
+                Ok(false)
+            }
+            Err(error) => Err(error).with_context(|| format!("read {}", unit.display())),
+        }
+    }
+}
+
 impl Layout {
     /// The install script's: builds in `/usr/local/lib/piqueld`, linked
     /// from `/usr/local/bin`, and units in `/etc/systemd/system`.
@@ -104,6 +130,7 @@ impl Layout {
                 units: PathBuf::from("/etc/systemd/system"),
             }),
             package: None,
+            binary: std::env::current_exe().ok(),
             systemctl: PathBuf::from("systemctl"),
             setpriv: PathBuf::from("setpriv"),
         }
@@ -118,6 +145,7 @@ impl Layout {
             builds,
             host: None,
             package,
+            binary: std::env::current_exe().ok(),
             systemctl: PathBuf::from("systemctl"),
             setpriv: PathBuf::from("setpriv"),
         }
@@ -281,7 +309,7 @@ impl Layout {
         if !self.is_managed() {
             return Some(current);
         }
-        let binary = std::env::current_exe().ok()?.canonicalize().ok()?;
+        let binary = self.binary.as_ref()?.canonicalize().ok()?;
         let build = self.build(&current).canonicalize().ok()?;
         binary.starts_with(build).then_some(current)
     }
@@ -303,12 +331,9 @@ impl Layout {
 
     /// Points the link `link` at the build `version`, atomically.
     fn link(&self, link: &str, version: &str) -> Result<()> {
-        let path = self.builds.join(link);
-        let staged = self.builds.join(format!(".{link}.new"));
-        remove(&staged)?;
-        std::os::unix::fs::symlink(version, &staged)
-            .with_context(|| format!("link {}", staged.display()))?;
-        fs::rename(&staged, &path).with_context(|| format!("replace {}", path.display()))
+        replace(&self.builds, link, |staged| {
+            std::os::unix::fs::symlink(version, staged)
+        })
     }
 
     /// Points `current` at the build `version`, and `previous` at the build
@@ -354,16 +379,13 @@ impl Layout {
             return Ok(());
         };
         for binary in ["piqueld", "piquelctl"] {
-            let path = host.bin.join(binary);
             let target = self.builds.join("current").join(binary);
-            if fs::read_link(&path).is_ok_and(|linked| linked == target) {
+            if fs::read_link(host.bin.join(binary)).is_ok_and(|linked| linked == target) {
                 continue;
             }
-            let staged = host.bin.join(format!(".{binary}.new"));
-            remove(&staged)?;
-            std::os::unix::fs::symlink(target, &staged)
-                .with_context(|| format!("link {}", staged.display()))?;
-            fs::rename(&staged, &path).with_context(|| format!("replace {}", path.display()))?;
+            replace(&host.bin, binary, |staged| {
+                std::os::unix::fs::symlink(target, staged)
+            })?;
         }
         Ok(())
     }
@@ -398,10 +420,11 @@ impl Layout {
     }
 
     /// Installs the build `version`'s units that differ, reloads systemd if
-    /// one did, and enables the updater's path unit when the build has it;
-    /// the managed mode's module defines its own. A build too old to have it
+    /// one did, and enables the updater's path unit when the build has it and
+    /// neither of the updater's units is masked. A build too old to have it
     /// can't run what it starts, so it loses the updater's units, as with the
-    /// install script.
+    /// install script. A masked unit is left alone, and the managed mode's
+    /// module defines its own.
     fn install_units(&self, version: &str) -> Result<()> {
         let Some(host) = &self.host else {
             return Ok(());
@@ -413,24 +436,39 @@ impl Layout {
                 continue;
             };
             let installed = host.units.join(name);
-            if fs::read(&installed).ok().as_deref() != Some(wanted.as_slice()) {
-                fs::write(&installed, wanted)
-                    .with_context(|| format!("write {}", installed.display()))?;
+            if !host.masked(name)?
+                && fs::read(&installed).ok().as_deref() != Some(wanted.as_slice())
+            {
+                replace(&host.units, name, |staged| {
+                    let mut file = fs::File::create_new(staged)?;
+                    file.write_all(&wanted)?;
+                    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o644))?;
+                    file.sync_all()
+                })?;
                 changed = true;
             }
         }
         let updates = self.build(version).join("piqueld-update.path").exists();
-        if !updates && host.units.join("piqueld-update.path").exists() {
-            self.systemctl(&["disable", "--now", "piqueld-update.path"])?;
+        if !updates {
             for name in ["piqueld-update.path", "piqueld-update.service"] {
-                remove(&host.units.join(name))?;
+                let installed = host.units.join(name);
+                if host.masked(name)? || !installed.exists() {
+                    continue;
+                }
+                if name == "piqueld-update.path" {
+                    self.systemctl(&["disable", "--now", name])?;
+                }
+                remove(&installed)?;
+                changed = true;
             }
-            changed = true;
         }
         if changed {
             self.systemctl(&["daemon-reload"])?;
         }
-        if updates {
+        if updates
+            && !host.masked("piqueld-update.path")?
+            && !host.masked("piqueld-update.service")?
+        {
             self.systemctl(&["enable", "--now", "piqueld-update.path"])?;
         }
         Ok(())
@@ -787,7 +825,6 @@ impl Updater {
     /// daemon's, so the staged file is created anew, never through a link,
     /// and given away through its descriptor.
     fn write_run(&self, run: &UpdateRun) -> Result<()> {
-        use std::io::Write;
         use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
         let data_dir = &self.config.server.data_dir;
         let owner =
@@ -950,14 +987,9 @@ impl Updater {
         Ok(())
     }
 
-    /// The version of the daemon that runs. In the managed mode, the
-    /// module's launcher starts the updater as it starts the daemon, from the
-    /// current build or the package, so it is this binary's.
+    /// The version the build that runs ([`Layout::running`]) reports.
     fn running_version(&self) -> Result<String> {
-        match self.layout.linked("current") {
-            Some(current) if !self.layout.is_managed() => self.layout.reported_version(&current),
-            _ => Ok(piqueld_core::version::NUMBER.to_owned()),
-        }
+        self.layout.reported_version(&self.layout.running_build())
     }
 
     /// Refuses a rollback from `current` to the build named `previous`, when the daemon that runs took the newest
@@ -1017,8 +1049,7 @@ impl Updater {
     /// which lists it, then starts `build` ([`Self::restore_target`]) on it,
     /// keeping the replaced state aside. A replaced `current` becomes `previous`
     /// if that link can be changed; the managed mode's package has none once it
-    /// runs. If the restore fails, or [`Self::switch`] leaves `current` as it
-    /// was, it tries to start the current build again.
+    /// runs. If the restore fails, or `current` can't be changed, it tries to start the current build again.
     ///
     /// # Errors
     /// Fails when `build` rejects the configuration, the restore fails, or
@@ -1030,26 +1061,24 @@ impl Updater {
         self.set_phase(run, UpdateRunPhase::Restoring);
         tracing::info!("Restoring {backup} for {}", target.describe());
         if let Err(error) = self.restore_compatible(&current, Some(Path::new(backup))) {
-            let again =
-                if self.layout.systemctl(&["start", SERVICE]).is_ok() && self.answers().await {
-                    format!(
-                        "{} runs again",
-                        InstalledBuild::from(current.as_str()).describe()
-                    )
-                } else {
-                    "piqueld didn't start again; see: journalctl -u piqueld".to_owned()
-                };
+            let again = self.start_again(&current).await;
             return Err(error.context(format!("couldn't restore {backup}; {again}")));
         }
         self.set_phase(run, UpdateRunPhase::Restarting);
         let (healthy, back) = if build == current {
-            let healthy =
-                self.layout.systemctl(&["restart", SERVICE]).is_ok() && self.answers().await;
+            let healthy = self.layout.systemctl(&["restart", SERVICE]).is_ok()
+                && self.answers().await.is_some();
             (healthy, String::new())
         } else if target == InstalledBuild::Package {
-            remove(&self.layout.builds.join("current"))?;
-            let healthy =
-                self.layout.systemctl(&["restart", SERVICE]).is_ok() && self.answers().await;
+            if let Err(error) = remove(&self.layout.builds.join("current")) {
+                let again = self.start_again(&current).await;
+                return Err(error.context(format!(
+                    "couldn't go back to {} after restoring {backup}; {again}",
+                    target.describe()
+                )));
+            }
+            let healthy = self.layout.systemctl(&["restart", SERVICE]).is_ok()
+                && self.answers().await.is_some();
             let back = format!(", and sudo piqueld update --version {current} returns to it");
             (healthy, back)
         } else {
@@ -1059,14 +1088,7 @@ impl Updater {
                     format!(", and sudo piqueld update rollback returns to piqueld {current}");
                 (healthy, back)
             } else {
-                let again =
-                    self.layout.systemctl(&["start", SERVICE]).is_ok() && self.answers().await;
-                let again = if again {
-                    "runs again on it"
-                } else {
-                    "didn't start either"
-                };
-                (false, format!("; piqueld {current} {again}"))
+                (false, format!("; {}", self.start_again(&current).await))
             }
         };
         ensure!(
@@ -1079,6 +1101,25 @@ impl Updater {
         }
         tracing::info!("{} runs on {backup}", target.describe());
         Ok(())
+    }
+
+    /// Starts the stopped service on `current`, the build it ran, and says
+    /// whether that build answers.
+    async fn start_again(&self, current: &str) -> String {
+        let build = InstalledBuild::from(current).describe();
+        let answering = match self.layout.systemctl(&["start", SERVICE]) {
+            Ok(()) => self.answers().await,
+            Err(_) => None,
+        };
+        match (answering, self.layout.reported_version(current)) {
+            (Some(answering), Ok(version)) if answering == version => {
+                format!("{build} runs again")
+            }
+            (Some(answering), _) => {
+                format!("piqueld {answering} runs instead of {build}; see: journalctl -u piqueld")
+            }
+            (None, _) => format!("{build} didn't start again; see: journalctl -u piqueld"),
+        }
     }
 
     /// Goes back from `from` to the managed mode module's package, by
@@ -1106,7 +1147,8 @@ impl Updater {
         let current = self.layout.builds.join("current");
         remove(&current)?;
         let started_ms = piqueld_store::now_ms();
-        let healthy = self.layout.systemctl(&["restart", SERVICE]).is_ok() && self.answers().await;
+        let healthy =
+            self.layout.systemctl(&["restart", SERVICE]).is_ok() && self.answers().await.is_some();
         if !healthy {
             ensure!(
                 failed_since_ms.is_none(),
@@ -1229,7 +1271,7 @@ impl Updater {
             .and_then(|()| layout.link_binaries())
             .and_then(|()| layout.systemctl(&["restart", SERVICE]));
         let healthy = match switched {
-            Ok(()) => self.answers().await,
+            Ok(()) => self.answers().await.is_some(),
             Err(error) => {
                 log_error!(WARN, *error, "couldn't start piqueld {version}");
                 false
@@ -1238,16 +1280,15 @@ impl Updater {
         Started { healthy, since_ms }
     }
 
-    /// Whether the daemon answers on its socket within [`START_TIMEOUT`].
-    async fn answers(&self) -> bool {
-        let Ok(daemon) = self.daemon() else {
-            return false;
-        };
+    /// The version of the daemon that answers on its socket within
+    /// [`START_TIMEOUT`], if one does.
+    async fn answers(&self) -> Option<String> {
+        let daemon = self.daemon().ok()?;
         piqueld_core::wait::poll_until(START_TIMEOUT, START_POLL, || async {
             daemon.system_status().await.ok()
         })
         .await
-        .is_some()
+        .map(|status| status.daemon_version)
     }
 
     /// Goes back from `failed`, which didn't start, to `ran`, with `previous`
@@ -1359,6 +1400,23 @@ fn run(command: &mut Command) -> Result<()> {
 
 #[cfg(test)]
 mod tests;
+
+/// Replaces `name` in `directory` in one step with the file or link `write`
+/// makes at the path it is given.
+///
+/// # Errors
+/// Fails, leaving `name` as it was, when `write` or the replacement does.
+fn replace(
+    directory: &Path,
+    name: &str,
+    write: impl FnOnce(&Path) -> std::io::Result<()>,
+) -> Result<()> {
+    let staged = directory.join(format!(".{name}.new"));
+    remove(&staged)?;
+    write(&staged).with_context(|| format!("write {}", staged.display()))?;
+    let path = directory.join(name);
+    fs::rename(&staged, &path).with_context(|| format!("replace {}", path.display()))
+}
 
 /// Removes the file, link or directory at `path`, if there is one. A link is
 /// removed, never followed.
