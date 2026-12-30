@@ -146,6 +146,19 @@ It shows:
 - The access editor: what the agent may do. It offers only the permissions
   agents may hold, and only within your own access. It starts read-only.
 
+Review **What this app can do** before you approve. It lists the
+applications for each action after applying your own access limits.
+Read-only access can include sensitive logs. The deploy preset can reach
+production and read preview logs. Developer access can also let the app
+edit and deploy its own code, which can read the application's secrets.
+None of these presets includes creating applications. Select `apps:create`
+separately if needed.
+
+![The developer preset can reach production and read logs but cannot create applications](../../images/accounts/agent-consent.png)
+
+A grant on every application also covers future ones. To change access
+later, [edit the agent's grants](../accounts/agents.md#change-an-agents-access).
+
 Select **Approve** to create the agent. If you signed in more than two
 minutes ago, the dashboard asks for your passkey first. Your browser then
 returns to the app, which finishes connecting within a minute. Select

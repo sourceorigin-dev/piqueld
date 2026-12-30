@@ -2573,7 +2573,9 @@ fn OAuthConsent(
                     {text_field("Agent name", name)}
                     {days_field(format!("Expires in days (at most {max_days})"), days, Some(max_days))}
                 </div>
+                <p class="hint">"Access starts with the read-only preset, limited to your permissions. Choose a preset or adjust individual permissions below."</p>
                 <GrantEditor initial={initial} value={grants} limit={Some(limit)} agent=true />
+                {move || grants.with(super::access::approval_summary)}
                 <div class="form-actions">
                     <button type="button" class="btn btn-primary" on:click={approve}>
                         "Approve"
