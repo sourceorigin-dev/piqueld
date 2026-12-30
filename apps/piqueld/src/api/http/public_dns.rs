@@ -1,8 +1,7 @@
 //! This server's public addresses, which direct public routes' managed A and
 //! AAAA records point at, and previews of the records a change publishes.
 use super::access::Audited;
-use super::{ApiError, ApiJson, ApiState, detached, ok, openapi::ApiErrors};
-use crate::api::ApplicationError;
+use super::{ApiError, ApiJson, ApiState, detached::DetachedChange, ok, openapi::ApiErrors};
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
 use piqueld_core::access::AppPermission;
@@ -41,9 +40,7 @@ pub(super) async fn set(
             .set_public_addresses(audited.author(&identity), Some(request.unique()))
             .await
     };
-    Ok(ok(
-        detached(change, ApplicationError::AddressesChange).await?
-    ))
+    Ok(ok(DetachedChange::Addresses.run(change).await?))
 }
 
 /// Forgets the saved public addresses, so none apply. piqueld stops keeping
@@ -63,9 +60,7 @@ pub(super) async fn reset(
             .set_public_addresses(audited.author(&identity), None)
             .await
     };
-    Ok(ok(
-        detached(change, ApplicationError::AddressesChange).await?
-    ))
+    Ok(ok(DetachedChange::Addresses.run(change).await?))
 }
 
 /// Previews what saving these public addresses changes in each public

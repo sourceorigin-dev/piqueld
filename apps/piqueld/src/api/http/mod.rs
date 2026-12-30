@@ -33,6 +33,7 @@ mod browser;
 mod build_machine;
 mod builds;
 mod deployments;
+mod detached;
 mod dns;
 mod editing;
 mod environments;
@@ -715,15 +716,6 @@ impl AllowRoutes {
             .collect();
         Arc::new(Self(routes))
     }
-}
-
-/// Completes a stored change even when its client disconnects. Maps a
-/// failed task through `stopped` and returns the change's result.
-async fn detached<T: Send + 'static>(
-    change: impl Future<Output = Result<T, crate::api::ApplicationError>> + Send + 'static,
-    stopped: fn(tokio::task::JoinError) -> crate::api::ApplicationError,
-) -> Result<T, crate::api::ApplicationError> {
-    tokio::spawn(change).await.map_err(stopped)?
 }
 
 /// Wraps `data` in the `{"data": ...}` envelope with 200 OK.

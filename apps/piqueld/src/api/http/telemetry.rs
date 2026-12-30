@@ -1,12 +1,11 @@
 //! The collector the daemon exports its own telemetry to: the `[telemetry]`
 //! endpoint, or one saved through the API.
-use crate::api::ApplicationError;
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
 use piqueld_core::api::{Envelope, TelemetryExport, TelemetryExportRequest};
 
 use super::access::Audited;
-use super::{ApiError, ApiJson, ApiState, detached, ok, openapi::ApiErrors};
+use super::{ApiError, ApiJson, ApiState, detached::DetachedChange, ok, openapi::ApiErrors};
 
 /// Reports the collector, its source, availability and whether headers
 /// are set. Header values stay private.
@@ -38,11 +37,7 @@ pub(super) async fn put_export(
 ) -> Result<impl IntoResponse, ApiError> {
     let change =
         async move { (state.put_telemetry_export(audited.author(&identity), request)).await };
-    Ok(ok(detached(
-        change,
-        ApplicationError::TelemetryExportChange,
-    )
-    .await?))
+    Ok(ok(DetachedChange::TelemetryExport.run(change).await?))
 }
 
 /// Removes the saved collector and stops exporting to it at once.
@@ -56,11 +51,7 @@ pub(super) async fn delete_export(
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
     let change = async move { (state.delete_telemetry_export(audited.author(&identity))).await };
-    Ok(ok(detached(
-        change,
-        ApplicationError::TelemetryExportChange,
-    )
-    .await?))
+    Ok(ok(DetachedChange::TelemetryExport.run(change).await?))
 }
 
 /// Sends one test log record to the collector in use.
