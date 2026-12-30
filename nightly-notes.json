@@ -1,6 +1,70 @@
 [
   {
     "version": {
+      "number": "0.3.0-nightly.20261230T021539",
+      "commit": "56ec69e25d1f3b81581f46919eb5e8b577490844",
+      "committed_at_ms": 1798596939000,
+      "channel": "nightly"
+    },
+    "sections": [
+      {
+        "heading": "Highlights",
+        "changes": [
+          "MCP setup: The wizard guides hosted clients to a public endpoint and resumes setup after a restart.",
+          "Connection verification: Verify ChatGPT setup with a read-only call and see the last client identified during MCP initialization.",
+          "Agent guidance: MCP clients receive clearer approval descriptions and guidance when their application list is empty.",
+          "Installation: Installs on image-based hosts no longer depend on editing Docker's group database and check the local daemon.",
+          "Updates: Script updates are recognized when the build directory resolves through a symlink.",
+          "Key recovery: Recovery discards nothing while a secret cannot be read."
+        ]
+      },
+      {
+        "heading": "Breaking changes and upgrading",
+        "changes": [
+          "Users of the piqueld-store Rust crate must adapt to CorruptCause::Utf8 holding Utf8Error; call .utf8_error() on FromUtf8Error before conversion.",
+          "Users of the piqueld Rust library must adapt TokenRequest secret fields to Zeroizing<String> and remove Debug usage for TokenForm, TokenRequest and GrantType."
+        ]
+      }
+    ],
+    "changelog": [
+      "test(ui): wait for the page to reach the rotated setup link (#1291)",
+      "refactor(core): state manifest grammars directly and share their checks (#1192)",
+      "refactor(core): build typed names and digests through one constructor (#1189)",
+      "docs(site): link to ChatGPT and MCP setup from the homepage and README (#1286)",
+      "refactor(core): serialize always-valid contract types in one place (#1191)",
+      "refactor(core): declare the setting keys code names with the settings (#1190)",
+      "build(store): build the query check database without waiting for the disk (#1223)",
+      "refactor(store): share the store's test fixtures with the daemon's tests (#1193)",
+      "refactor(store): remove small duplicates in events, settings and traffic (#1203)",
+      "refactor(reconcile): request and rerun an operation in one place (#1210)",
+      "refactor(store): change every stored integration the same way (#1212)",
+      "refactor(client): derive the generated client's type mapping (#1229)",
+      "refactor(config): send Tailscale API requests through one path (#1239)",
+      "refactor(docker): flatten how a service is updated and detached (#1234)",
+      "refactor(client): report browser socket events in one place (#1245)",
+      "refactor(docker): build registry requests and config references in one place each (#1235)",
+      "refactor(config): keep encoded requests that hold credentials in buffers that are wiped when dropped (#1281)",
+      "fix(packaging): let systemd grant Docker access and check the local daemon (#1256)",
+      "fix(daemon): recognise script updates through symlinked build directories (#1265)",
+      "feat(ui): lead hosted MCP clients to the public endpoint (#1299)",
+      "docs(agents): distinguish ChatGPT connections to different instances (#1304)",
+      "feat(agents): verify ChatGPT setup with a read-only tool call (#1300)",
+      "docs(agents): suggest MCP prompts by permission (#1303)",
+      "fix(agents): describe MCP tool effects before approval (#1305)",
+      "fix(agents): guide MCP clients through an empty application list (#1302)",
+      "refactor(config): keep encoded Tailscale API credentials in buffers that are wiped when dropped (#1282)",
+      "refactor(store)!: decrypt stored text secrets in one place (#1213)",
+      "refactor(tailnet): stop tailscaled in one place when setup fails (#1209)",
+      "refactor(auth)!: hold token request secrets in Zeroizing (#1207)",
+      "refactor(ingress): close every journal action in one place (#1206)",
+      "refactor(auth): shorten the account tests with two helpers (#1211)",
+      "refactor(ingress): bind private sockets in one place (#1208)",
+      "feat(ui): resume public MCP setup after a restart (#1306)",
+      "fix(store): discard nothing in key recovery while a secret can't be read (#1222)"
+    ]
+  },
+  {
+    "version": {
       "number": "0.3.0-nightly.20261229T024029",
       "commit": "6c3829358e6d3c6832b54f17753a508e23756830",
       "committed_at_ms": 1798512029000,
