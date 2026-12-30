@@ -1468,18 +1468,6 @@ pub fn setup_advance() -> String {
     String::from("/api/v1/setup/advance")
 }
 
-/// `POST /api/v1/setup/tunnel`
-#[must_use]
-pub fn setup_change_tunnel() -> String {
-    String::from("/api/v1/setup/tunnel")
-}
-
-/// `PUT /api/v1/setup/tailnet`
-#[must_use]
-pub fn setup_connect_tailnet() -> String {
-    String::from("/api/v1/setup/tailnet")
-}
-
 /// `DELETE /api/v1/setup/dns/providers/{name}`
 #[must_use]
 pub fn setup_delete_dns_provider(name: &str) -> String {
@@ -1487,12 +1475,6 @@ pub fn setup_delete_dns_provider(name: &str) -> String {
         "/api/v1/setup/dns/providers/{name}",
         name = encode_path(name)
     )
-}
-
-/// `DELETE /api/v1/setup/tailnet`
-#[must_use]
-pub fn setup_disconnect_tailnet() -> String {
-    String::from("/api/v1/setup/tailnet")
 }
 
 /// `POST /api/v1/setup/plan`
@@ -1516,12 +1498,6 @@ pub fn setup_refresh_dns() -> String {
     String::from("/api/v1/setup/dns/refresh")
 }
 
-/// `PUT /api/v1/setup/routes`
-#[must_use]
-pub fn setup_set_routes() -> String {
-    String::from("/api/v1/setup/routes")
-}
-
 /// `POST /api/v1/setup/session`
 #[must_use]
 pub fn setup_start_session() -> String {
@@ -1532,15 +1508,6 @@ pub fn setup_start_session() -> String {
 #[must_use]
 pub fn setup_status() -> String {
     String::from("/api/v1/setup")
-}
-
-/// `GET /api/v1/setup/tunnel/accounts/{provider}`
-#[must_use]
-pub fn setup_tunnel_accounts(provider: &str) -> String {
-    format!(
-        "/api/v1/setup/tunnel/accounts/{provider}",
-        provider = encode_path(provider)
-    )
 }
 
 /// `DELETE /api/v1/auth/accounts/{account}/hidden-setup-items`

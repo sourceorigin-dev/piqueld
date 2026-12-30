@@ -42,7 +42,7 @@ pub struct SetupStatus {
     pub routes: SetupRoutes,
 }
 
-/// A route switch and whether setup can change it.
+/// A route switch and whether the configuration file controls it.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 pub struct SetupRouteSwitch {
     /// Whether the switch is on.
@@ -73,24 +73,6 @@ pub struct SetupRoutes {
     pub private_addresses: Vec<String>,
     /// Pending Tailscale login for the apps node.
     pub login_url: Option<String>,
-}
-
-/// A single route change during setup. Turning public traffic on names how
-/// it arrives, which must be the selected one.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum SetupRouteChange {
-    /// Turn public traffic on, on ports 80 and 443 of the host.
-    Ports,
-    /// Turn public traffic on, through the selected Cloudflare Tunnel.
-    Tunnel,
-    /// Turn public traffic off. Private traffic is unchanged.
-    Off,
-    /// Turn private traffic on or off, whatever public traffic does.
-    Private {
-        /// Start the apps node when true.
-        enabled: bool,
-    },
 }
 
 /// The dashboard's move to a new address, which restarts piqueld.
