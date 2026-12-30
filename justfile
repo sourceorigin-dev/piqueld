@@ -15,8 +15,12 @@ validate-cli:
     @cargo nextest run --locked --package piquelctl --package piqueld-client --package piqueld-core
     @cargo test --locked --doc --package piqueld-client --package piqueld-core
 
-build-cli profile="release":
-    @cargo build --profile "$1" --locked --package piquelctl
+build-cli:
+    @cargo build --release --locked --package piquelctl
+
+[private]
+build-cli-dev:
+    @cargo build --locked --package piquelctl
 
 run *ARGS:
     @cargo run --locked --package piquelctl -- "$@"
@@ -172,7 +176,7 @@ setup-worktree:
     fi
     just dev config
     if [[ $OSTYPE == darwin* ]]; then
-        nice -n 10 just build-cli dev
+        nice -n 10 just build-cli-dev
     else
         nice -n 10 just build
     fi
@@ -225,7 +229,7 @@ docs-screenshots *ARGS: build-playwright
     @cargo xtask playwright --config screenshots.config.ts "$@"
 
 [private]
-build-playwright: (build-cli "dev")
+build-playwright: build-cli-dev
     @cargo build --locked --package piqueld --features embedded-ui --example browser_fixture
     @pnpm --dir tests/playwright typecheck
 
