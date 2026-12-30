@@ -869,11 +869,14 @@ impl From<ApplicationError> for ApiError {
                 ApiErrorCode::TunnelChangeFailed,
                 error.to_string(),
             ),
-            E::DnsProviderCheck(error) => Self::provider_check(
-                ApiErrorCode::DnsProviderCheckFailed,
-                "the DNS provider could not list the account's zones",
-                &error,
-            ),
+            E::DnsProviderCheck(error) => {
+                log_error!(WARN, error, "DNS provider check failed");
+                Self::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    ApiErrorCode::DnsProviderCheckFailed,
+                    format!("Provider not saved. {}", error.discovery_message()),
+                )
+            }
             E::BuildMachineCheck(error) => {
                 log_error!(WARN, error, "build machine check failed");
                 Self::new(

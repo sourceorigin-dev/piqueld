@@ -420,6 +420,11 @@ in Cloudflare. If the ID changes, update any manual CNAME records.
 - **`Choose a named Cloudflare DNS provider`.** No Cloudflare provider has
   that name. One from the configuration file needs a
   [`name`](../reference/configuration.md#name-a-provider) and a restart.
+- **The host denied the request.** The DNS check runs inside the piqueld
+  service. A successful `curl` in your shell doesn't test its access. On
+  SELinux hosts, run `ps -C piqueld -o label,pid` and check
+  `sudo ausearch -m AVC -ts recent -i` for `name_connect` denials for that
+  process. Check service network restrictions before replacing the token.
 - **`dns refresh` reports `Zone discovery failed` with `HTTP 403`.** The token
   is wrong or expired, or may lack **Zone › Zone › Read**.
 - **`dns refresh` lists `no zones`.** The token's zone resources don't include

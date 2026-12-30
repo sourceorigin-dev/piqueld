@@ -260,33 +260,35 @@ async fn api_errors_name_the_provider_and_zone_but_not_the_token() {
     assert!(!message.contains("token"), "{message}");
 }
 
-/// A discovery that fails keeps the provider's failure, with each cause
-/// once, for the status and the warning.
 #[tokio::test]
-async fn a_failed_discovery_reports_each_cause_once() {
-    let recorded = Recorded::serve(vec![(
-        Method::GET,
-        "/zones?per_page=50&page=1",
-        200,
-        "not JSON",
-    )])
-    .await;
-    let dns = crate::dns::Dns::new(vec![provider(recorded.url.clone()).into()])
-        .expect("the provider is valid");
+async fn failed_zone_checks_explain_the_error_without_echoing_the_provider_response() {
     let logs = piqueld_core::testing::Logs::default();
-    {
-        let _capture = logs.capture();
+    let _capture = logs.capture();
+    for (code, response, expected) in [
+        (403, "private diagnostic", "HTTP 403"),
+        (
+            200,
+            r#"{"result":"private diagnostic"}"#,
+            "unexpected response",
+        ),
+    ] {
+        let recorded = Recorded::serve(vec![(
+            Method::GET,
+            "/zones?per_page=50&page=1",
+            code,
+            response,
+        )])
+        .await;
+        let dns = crate::dns::Dns::new(vec![provider(recorded.url.clone()).into()])
+            .expect("the provider is valid");
         dns.discover().await;
+        let status = dns.status().await;
+        let message = &status[0].message;
+        assert!(message.contains(expected));
+        assert!(message.contains("list zones"));
+        assert!(!message.contains("private diagnostic"));
     }
-    let failure = "cloudflare list zones: unexpected response: expected ident at line 1 column 2";
-    assert_eq!(
-        dns.status().await[0].message,
-        format!("Zone discovery failed: {failure}")
-    );
-    assert_eq!(
-        logs.text(),
-        format!("DNS zone discovery failed error={failure}\n")
-    );
+    assert_eq!(logs.text().matches("DNS zone discovery failed").count(), 2);
 }
 
 #[tokio::test]

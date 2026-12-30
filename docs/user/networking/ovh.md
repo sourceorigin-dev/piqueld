@@ -171,9 +171,12 @@ and seeing the result `system:read`.
 
 ## Troubleshooting
 
-- **`dns refresh` reports `unhealthy` with `Zone discovery failed`.** The
-  message ends with OVHcloud's answer. An `HTTP 403` means the keys are wrong,
-  expired or missing a right from [the tables above](#create-the-api-keys).
+- **`dns refresh` reports `unhealthy` with `Zone discovery failed`.** For
+  `HTTP 403`, check that the keys are correct, haven't expired and allow
+  [`GET /domain/zone`](#create-the-api-keys). The status message omits the
+  response body. For details from OVHcloud, look for
+  `DNS zone discovery failed` in the daemon log.
+
   piqueld keeps using the zones it found before. It tries again after a
   minute, then less and less often, up to every 15 minutes.
 - **You replaced a key file, and nothing changed.** piqueld only reads the
