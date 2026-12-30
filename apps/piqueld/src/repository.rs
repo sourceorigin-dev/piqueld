@@ -1,8 +1,14 @@
 //! Repository contents for one deployment. Hosting events never supply revisions.
 
-use piqueld_core::manifest::valid_repository_path;
+use piqueld_core::{manifest::valid_repository_path, wait};
 use piqueld_docker::{DockerError, command::OutputLog};
-use std::{collections::BTreeMap, io, path::PathBuf, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    io,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 use tokio::sync::Mutex;
 
 /// A verified hosting event that asks sync to check matching connections.
@@ -88,11 +94,74 @@ impl<R: Clone> Revisions<R> {
     }
 }
 
+/// A private temporary directory, removed with everything in it when
+/// dropped. If something is still writing to it, a background task retries
+/// the removal for about a second. A removal that fails is logged.
+pub(crate) struct Scratch(PathBuf);
+
+impl Scratch {
+    /// Pause before each new attempt at a removal.
+    const RETRY: Duration = Duration::from_millis(100);
+    /// Most new attempts at a removal.
+    const RETRIES: usize = 10;
+
+    /// Creates a directory named `prefix` and a random suffix in `root`.
+    pub(crate) fn create(root: &Path, prefix: &str) -> io::Result<Self> {
+        let directory = tempfile::Builder::new().prefix(prefix).tempdir_in(root)?;
+        Ok(Self(directory.keep()))
+    }
+
+    /// Where the directory is.
+    pub(crate) fn path(&self) -> &Path {
+        &self.0
+    }
+
+    /// Waits [`Self::RETRY`] and tries again to remove `directory`, up to
+    /// [`Self::RETRIES`] times while it is still written to. Logs a removal
+    /// that fails.
+    async fn retry(directory: PathBuf) {
+        let mut retries = 0;
+        loop {
+            wait::pause(Self::RETRY).await;
+            retries += 1;
+            match tokio::fs::remove_dir_all(&directory).await {
+                Err(error) if Self::written(&error) && retries < Self::RETRIES => {}
+                removed => return Self::report(&directory, removed),
+            }
+        }
+    }
+
+    /// Whether a removal failed with `error` because files were added
+    /// meanwhile.
+    fn written(error: &io::Error) -> bool {
+        error.kind() == io::ErrorKind::DirectoryNotEmpty
+    }
+
+    /// Logs why `directory` could not be `removed`, if it wasn't.
+    fn report(directory: &Path, removed: io::Result<()>) {
+        if let Err(error) = removed {
+            log_error!(WARN, error, directory = %directory.display(), "removing a temporary directory failed");
+        }
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let removed = std::fs::remove_dir_all(&self.0);
+        match (&removed, tokio::runtime::Handle::try_current()) {
+            (Err(error), Ok(runtime)) if Self::written(error) => {
+                drop(runtime.spawn(Self::retry(std::mem::take(&mut self.0))));
+            }
+            _ => Self::report(&self.0, removed),
+        }
+    }
+}
+
 /// A private working tree and the immutable revision it contains.
 pub(crate) struct Checkout<R> {
     /// Temporary directory removed when the checkout is dropped.
-    directory: tempfile::TempDir,
-    /// Disk reservation released after the directory is removed.
+    directory: Scratch,
+    /// Disk reservation, released after `directory` is dropped.
     _disk: crate::git::DiskReservation,
     /// Revision actually checked out.
     pub(crate) revision: R,
@@ -132,11 +201,7 @@ impl TreeError {
 
 impl<R> Checkout<R> {
     /// Holds the directory and its disk reservation until the reader is done.
-    pub(crate) fn new(
-        directory: tempfile::TempDir,
-        disk: crate::git::DiskReservation,
-        revision: R,
-    ) -> Self {
+    pub(crate) fn new(directory: Scratch, disk: crate::git::DiskReservation, revision: R) -> Self {
         Self {
             directory,
             _disk: disk,
