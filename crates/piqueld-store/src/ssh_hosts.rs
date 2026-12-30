@@ -35,10 +35,10 @@ pub enum SshKeyChange {
     Replace(SshKeyPair),
 }
 
-/// Where `host`'s private key is encrypted.
-const fn sealed(host: &str) -> Sealed<'_> {
+/// Where the private key of the SSH repository `id` is encrypted.
+pub(crate) const fn sealed(id: &str) -> Sealed<'_> {
     Sealed {
-        owner: SecretOwner::SshRepository(host),
+        owner: SecretOwner::SshRepository(id),
         field: "private_key",
     }
 }
@@ -201,16 +201,6 @@ impl Store {
         change
             .commit(SecurityEvent::SshHostChanged, &message, &audit)
             .await
-    }
-
-    /// Whether `cipher` decrypts `envelope`, the saved key of `host`, for
-    /// checking a master key.
-    pub(crate) fn ssh_host_opens(
-        cipher: &crate::secrets::SecretCipher,
-        host: &str,
-        envelope: &Envelope,
-    ) -> bool {
-        sealed(host).opens(cipher, envelope)
     }
 
     /// A saved SSH repository from its row.

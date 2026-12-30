@@ -714,7 +714,8 @@ versions. File mounts use Docker's read-only 0444 permissions inside the contain
 
 Restore `secrets.key` from backup whenever possible. If it cannot be recovered,
 `piquelctl secrets recover-key --yes` discards **all stored values for every
-application on the daemon**. It refuses while the current key still works. It
+application on the daemon**. It refuses while the current key still works, and
+discards nothing if the database is too damaged to read the stored secrets. It
 needs `system:operate` and a
 [passkey sign-in within the last 2 minutes](../accounts/cli-and-tokens.md#confirm-a-sensitive-action),
 which `piquelctl` asks you to confirm in a browser and API tokens never have.
