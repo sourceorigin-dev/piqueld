@@ -7,6 +7,7 @@ mod agents;
 mod auth;
 mod build_machine;
 mod builds;
+mod card;
 mod dashboard;
 mod dashboard_move;
 mod dns;

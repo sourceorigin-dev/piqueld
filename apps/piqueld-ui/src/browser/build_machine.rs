@@ -1,8 +1,8 @@
 //! The build machine card in Settings: where images build, and connecting,
 //! changing or disconnecting the build machine.
 use super::builds::MachineCheck;
-use super::observability::{Outcome, Refresh};
-use super::ui::{Modal, Tone, guide, key_values, loaded, text_field};
+use super::card::{CardDialog, CardModal, Refresh};
+use super::ui::{Tone, guide, key_values, loaded, text_field};
 use super::{UserError, access::can, confirm};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -25,14 +25,13 @@ pub(super) fn BuildMachineCard(
         refresh.track();
         async move { Client::browser().build_machine().await.user_error() }
     });
-    let outcome = Outcome::new();
+    let dialog = CardDialog::new(|| ());
     let card = Card {
         refresh,
         dashboard: super::dashboard_context().refresh,
         settings,
-        outcome,
-        check: MachineCheck::new(outcome),
-        opened: RwSignal::new(false),
+        dialog,
+        check: MachineCheck::new(dialog.outcome),
         builder: RwSignal::new(String::new()),
         repository: RwSignal::new(String::new()),
         manage: can(Permission::Global(GlobalPermission::SettingsManage)),
@@ -45,18 +44,17 @@ pub(super) fn BuildMachineCard(
                 <p>"Build images on another machine's BuildKit, which pushes them to a registry this host pulls from."</p>
             </div></header>
             <div class="stack-sm">
-                {move || (!card.opened.get()).then(|| card.notice())}
+                {move || card.dialog.card_notice()}
                 {loaded(data, "Loading the build machine…", move |machine| card.body(&machine))}
             </div>
-            <Modal title="Connect a build machine" opened={card.opened} busy={card.outcome.busy}
-                on_close={move |()| card.outcome.message.set(None)}>
-                <Show when={move || card.opened.get()}>
-                    <fieldset disabled={move || card.outcome.busy.get()}>
+            <CardModal title="Connect a build machine" dialog={card.dialog}>
+                <Show when={move || card.dialog.is_open()}>
+                    <fieldset disabled={move || card.dialog.outcome.busy.get()}>
                         {card.form(data.get_untracked().and_then(Result::ok))}
                     </fieldset>
-                    {move || card.notice()}
+                    {move || card.dialog.outcome.notice()}
                 </Show>
-            </Modal>
+            </CardModal>
         </section>
     }
 }
@@ -70,12 +68,10 @@ struct Card {
     dashboard: Callback<()>,
     /// Reloads the settings when the connection may have changed.
     settings: Refresh,
-    /// The last action's result, and whether one runs.
-    outcome: Outcome,
+    /// The connection dialog, and the last action's result.
+    dialog: CardDialog,
     /// The manual check, as on the Builds page.
     check: MachineCheck,
-    /// Whether the connection dialog is open.
-    opened: RwSignal<bool>,
     /// The dialog's `BuildKit` address.
     builder: RwSignal<String>,
     /// The dialog's image repository.
@@ -91,11 +87,6 @@ impl Card {
     fn refresh_settings(self) {
         self.dashboard.run(());
         self.settings.request();
-    }
-
-    /// The last action's result.
-    fn notice(self) -> Option<AnyView> {
-        (self.outcome.message.get()).map(|(tone, message)| tone.notice(message))
     }
 
     /// Where images build, its latest check and the actions the account may
@@ -160,8 +151,7 @@ impl Card {
         let (builder, repository) = current.unwrap_or_default();
         self.builder.set(builder);
         self.repository.set(repository);
-        self.outcome.message.set(None);
-        self.opened.set(true);
+        self.dialog.open();
     }
 
     /// The pair the dialog names, or why it isn't one.
@@ -203,7 +193,7 @@ impl Card {
                     <button type="button" class="btn btn-primary btn-sm"
                         disabled={move || !filled() || problem().is_some()}
                         on:click={move |_| self.connect()}>
-                        {move || if self.outcome.busy.get() { "Checking…" } else { "Check and connect" }}
+                        {move || if self.dialog.outcome.busy.get() { "Checking…" } else { "Check and connect" }}
                     </button>
                 </div>
             </div>
@@ -215,10 +205,9 @@ impl Card {
         let Ok(pair) = self.pair() else {
             return;
         };
-        self.outcome.run(
+        self.dialog.submit(
             async move { Client::browser().put_build_machine(&pair).await },
             move |_| {
-                self.opened.set(false);
                 self.refresh_settings();
                 "Connected. Builds that start now run on the build machine.".into()
             },
@@ -242,7 +231,7 @@ impl Card {
             )
         };
         confirm(title, question, move || {
-            self.outcome.run(
+            self.dialog.outcome.run(
                 async move { Client::browser().delete_build_machine().await },
                 move |_| {
                     self.refresh_settings();

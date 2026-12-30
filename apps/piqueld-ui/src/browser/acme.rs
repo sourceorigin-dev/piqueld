@@ -1,7 +1,7 @@
 //! The certificate authority card on `/settings`: the ACME account DNS-01
 //! certificates are ordered with, and the dialog changing its directory or
 //! email.
-use super::observability::{Outcome, Refresh};
+use super::card::{Outcome, Refresh};
 use super::ui::{Modal, Tone, loaded, text_field};
 use super::{UserError, access::can, confirm};
 use leptos::prelude::*;
