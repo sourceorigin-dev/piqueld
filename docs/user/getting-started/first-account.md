@@ -352,6 +352,32 @@ Next, [deploy your first application](first-app.md).
   Your browser can open the address, but doesn't let the page check it. Make
   sure the address points at this host, then run `sudo piquelctl setup` there
   and open the link it prints.
+- **Caddy cannot read `/config/caddy/autosave.json`.** On the host, check
+  the owner and security labels of Caddy's three mounts. For the default
+  data directory, run:
+
+  ```console
+  sudo ls -ldZ /var/lib/piqueld/ingress/{config,config/caddy,config/caddy/autosave.json,data,control}
+  ```
+
+  Caddy runs as the daemon's user. Keep the file private. It can contain
+  private keys. On SELinux hosts, check for a denial with
+  `sudo ausearch -m AVC -ts recent -c caddy -i`. If SELinux denied Caddy
+  access, check the [container labels on the bind mounts](https://docs.docker.com/engine/storage/bind-mounts/#configure-the-selinux-label).
+  Leave the rest of the data directory private to piqueld.
+
+- **The apps node hasn't created `tailscaled.sock`.** The apps node is
+  separate from the dashboard's Tailscale node. Check that its container
+  can write to `ingress/tailscale/run` and `ingress/tailscale/state` in
+  piqueld's data directory and read `ingress/tailscale/config`. On SELinux
+  hosts, check `sudo ausearch -m AVC -ts recent -c tailscaled -i`. If
+  `tailscaled` failed to bind the socket and the container is still waiting
+  for it after you fixed the permissions, restart just the apps container.
+  Find its name with `sudo docker ps -a --filter name=piqueld-ingress- --format '{{.Names}}'`
+  and run `sudo docker restart NAME` with the name ending in `-tailscale`
+  for this installation. Keep the state directory, which holds the node's
+  identity. Continue with the same dashboard hostname.
+
 - **Your setup session expired, or piqueld restarted.** Run `piquelctl setup`
   again and open the link it prints. The link keeps working until the
   first account exists or the dashboard's address changes.

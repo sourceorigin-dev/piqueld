@@ -403,6 +403,23 @@ pub enum IngressError {
 }
 
 impl IngressError {
+    /// What the operator can check when the apps node's status is unavailable,
+    /// without exposing the host path or the `LocalAPI` response.
+    pub(super) fn node_status_message(&self) -> &'static str {
+        match self {
+            Self::NodeStatus(LocalApiError::Ask {
+                source: UnixHttpError::Connect { source, .. },
+                ..
+            }) if source.kind() == io::ErrorKind::NotFound => {
+                "Waiting for the apps node to create ingress/tailscale/run/tailscaled.sock. \
+                 If it stays missing, check that the container can write to its run and state directories."
+            }
+            _ => {
+                "The apps node's LocalAPI did not answer. Check the Tailscale container logs if this persists."
+            }
+        }
+    }
+
     /// The unmet host requirement behind this failure, if one is.
     #[must_use]
     pub fn unmet(&self) -> Option<&UnmetRequirement> {

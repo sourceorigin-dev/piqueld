@@ -133,6 +133,7 @@ impl Ingress {
             .store(false, std::sync::atomic::Ordering::SeqCst);
         let mut health = self.health.write().await;
         *self.tunnel.write() = selected.map(Arc::new);
+        self.diagnostics.lock().clear_tunnel();
         health.public = self.public_pending();
         self.invalidate_probes(&mut health, |visibility| visibility == Visibility::Public);
         self.tunnel_changed.notify_one();
@@ -294,7 +295,7 @@ impl Ingress {
             ),
             Ok(_) => (
                 false,
-                "cloudflared is not connected to Cloudflare. Check the tunnel credentials and outbound connectivity in daemon logs",
+                "cloudflared is disconnected. Check the tunnel credentials and outbound UDP and TCP on port 7844. Private routes use Tailscale independently.",
             ),
             Err(error) => {
                 log_error!(WARN, error, "cloudflared's state is unavailable");

@@ -20,7 +20,7 @@ use piqueld_core::Phase;
 use piqueld_core::wait;
 use piqueld_core::{
     DockerNetworkName,
-    api::PublicTraffic,
+    api::{LogTime, PublicTraffic},
     manifest::ValidatedRoute,
     resource::{APPLICATION_LABEL, INGRESS_LABEL, INSTANCE_LABEL, MANAGED_LABEL, label_flag_set},
 };
@@ -1189,14 +1189,23 @@ impl Ingress {
                 if line.contains(super::traffic::ACCESS_LOGGER) {
                     continue;
                 }
+                let (at_ns, line) = line
+                    .split_once(' ')
+                    .and_then(|(stamp, text)| Some((LogTime::parse(stamp)?.0, text)))
+                    .unwrap_or((0, &line));
                 if name == self.name {
+                    self.diagnostics.lock().caddy(at_ns, line);
                     tracing::info!(gateway=%name,caddy=%line,"Caddy diagnostic");
                 } else if name == self.tunnel_name() {
+                    self.diagnostics.lock().cloudflared(at_ns, line);
                     tracing::info!(tunnel=%name,cloudflared=%line,"cloudflared diagnostic");
-                } else if let crate::tailnet::Diagnostic::Message(line) =
-                    crate::tailnet::Diagnostic::from(line.as_str())
-                {
-                    tracing::debug!(node=%name,tailscale=%line,"apps tailnet node diagnostic");
+                } else {
+                    self.diagnostics.lock().tailscale(at_ns, line);
+                    if let crate::tailnet::Diagnostic::Message(line) =
+                        crate::tailnet::Diagnostic::from(line)
+                    {
+                        tracing::debug!(node=%name,tailscale=%line,"apps tailnet node diagnostic");
+                    }
                 }
             }
             since.insert(name, now);
