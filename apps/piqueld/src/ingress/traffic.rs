@@ -135,6 +135,7 @@ impl Traffic {
     async fn read(stream: UnixStream, counter: &parking_lot::Mutex<Counter>) {
         let mut reader = BufReader::new(stream);
         let mut line = Vec::new();
+        let mut skipping = false;
         loop {
             line.clear();
             let read = (&mut reader)
@@ -143,13 +144,15 @@ impl Traffic {
                 .await;
             match read {
                 Ok(0) => return,
-                Ok(_) if line.last() == Some(&b'\n') => {}
+                Ok(_) if line.last() == Some(&b'\n') => {
+                    if std::mem::take(&mut skipping) {
+                        continue;
+                    }
+                }
                 Ok(_) if (line.len() as u64) < MAX_LINE => return,
                 Ok(_) => {
-                    tracing::debug!("skipped an access log line longer than 1 MiB");
-                    let mut rest = Vec::new();
-                    if !matches!(reader.read_until(b'\n', &mut rest).await, Ok(1..)) {
-                        return;
+                    if !std::mem::replace(&mut skipping, true) {
+                        tracing::debug!("skipped an access log line longer than 1 MiB");
                     }
                     continue;
                 }
@@ -477,5 +480,28 @@ mod tests {
         let pages: Vec<_> = counter.tally.ranks.iter().collect();
         assert_eq!(pages.len(), 1);
         assert_eq!((pages[0].0.3.as_str(), *pages[0].1), ("/", 2));
+    }
+
+    #[tokio::test]
+    async fn an_overlong_line_is_skipped_whole() {
+        use tokio::io::AsyncWriteExt as _;
+        let line = r#"{"ts":1794834486832631131,"request":{"client_ip":"203.0.113.7","method":"GET","host":"app.example.com","uri":"/"},"duration":1,"size":15,"status":200,"piqueld_environment":"env-sc2dle","piqueld_service":"web","piqueld_hostname":"app.example.com"}"#;
+        let next = line.replace(r#""size":15"#, r#""size":16"#);
+        let (mut caddy, daemon) = UnixStream::pair().expect("the sockets connect");
+        let counter = parking_lot::Mutex::default();
+        let written = async {
+            let start = vec![b' '; usize::try_from(3 * MAX_LINE).expect("it fits")];
+            let lines = [&start, line.as_bytes(), b"\n", next.as_bytes(), b"\n"].concat();
+            caddy
+                .write_all(&lines)
+                .await
+                .expect("the lines are written");
+            drop(caddy);
+        };
+        tokio::join!(written, Traffic::read(daemon, &counter));
+        let totals: Vec<_> = (counter.lock().tally.hours.values())
+            .map(|counts| (counts.requests, counts.bytes_sent))
+            .collect();
+        assert_eq!(totals, [(1, 16)]);
     }
 }
