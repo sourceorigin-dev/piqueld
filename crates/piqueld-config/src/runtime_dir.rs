@@ -10,6 +10,7 @@ use thiserror::Error;
 use tokio::net::{UnixListener, UnixStream};
 
 use crate::directories::{DirectoryLock, validate_runtime_dir};
+use crate::unix_socket::UnixSocket;
 
 /// File name of the Unix API socket inside the runtime directory.
 pub const SOCKET_NAME: &str = "piqueld.sock";
@@ -155,11 +156,8 @@ impl RuntimeDir {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(BindError::Inspect(error)),
         }
-        let previous_umask =
-            rustix::process::umask(rustix::fs::Mode::RWXG | rustix::fs::Mode::RWXO);
-        let bound = UnixListener::bind(path);
-        rustix::process::umask(previous_umask);
-        let listener = bound.map_err(BindError::Listen)?;
+        let listener =
+            UnixSocket::bind_private(|| UnixListener::bind(path)).map_err(BindError::Listen)?;
         rustix::fs::chown(path, None, Some(rustix::process::getegid()))
             .map_err(BindError::Group)?;
         tokio::fs::set_permissions(path, std::fs::Permissions::from_mode(0o660))
