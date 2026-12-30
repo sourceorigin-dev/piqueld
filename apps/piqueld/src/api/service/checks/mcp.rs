@@ -1,6 +1,6 @@
 //! Public MCP discovery from the daemon's host. Only the configured origin
 //! receives requests, even if a document points elsewhere.
-use super::{ApplicationService, CHECK_TIMEOUT, CheckSettings};
+use super::{ApplicationService, CHECK_TIMEOUT, CheckSettings, McpObservation};
 use crate::auth::oauth::{
     AUTHORIZATION_SERVER_PATH, AUTHORIZE_PATH, MCP_PATH, PROTECTED_RESOURCE_MCP_PATH,
     REGISTER_PATH, TOKEN_PATH, mcp_challenge,
@@ -8,6 +8,10 @@ use crate::auth::oauth::{
 use piqueld_core::api::{CheckState, SystemCheck, SystemCheckId};
 use reqwest::{Client, StatusCode, header::WWW_AUTHENTICATE};
 use serde_json::{Map, Value};
+
+/// How long installation checks share one result. Each probe expects
+/// an HTTP 401, which the audit trail counts as a denial.
+const PROBE_LIFETIME: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// A credential-free check of one public MCP origin.
 struct Discovery {
@@ -32,6 +36,13 @@ impl ApplicationService {
         let host = hostname.as_str();
         let check = |message, step| Discovery::problem(host, message, step);
         let run = async {
+            let mut observed = self.mcp_observed.lock().await;
+            if let Some(last) = observed.as_ref()
+                && last.host == host
+                && last.at.elapsed() < PROBE_LIFETIME
+            {
+                return last.check.clone();
+            }
             let addresses = match tokio::net::lookup_host((host, 443)).await {
                 Ok(found) => found.collect::<Vec<_>>(),
                 Err(_) => Vec::new(),
@@ -51,12 +62,18 @@ impl ApplicationService {
                     "Check the daemon host’s HTTPS client and trust store.",
                 );
             };
-            Discovery {
+            let result = Discovery {
                 origin: format!("https://{host}"),
                 client,
             }
             .check()
-            .await
+            .await;
+            *observed = Some(McpObservation {
+                host: host.to_owned(),
+                at: tokio::time::Instant::now(),
+                check: result.clone(),
+            });
+            result
         };
         tokio::time::timeout(CHECK_TIMEOUT, run).await.unwrap_or_else(|_| {
             check("timed out during discovery.",
