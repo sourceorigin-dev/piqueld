@@ -8,8 +8,8 @@ use super::format::now_ms;
 use super::management::remember_tab;
 use super::observability::{AuditTrail, outcome_filter};
 use super::ui::{
-    Icon, PageHeader, TabSet, Tone, checkbox, confirm, copy_button, empty, focus, key_values,
-    loading, text_field, when,
+    ChoiceCard, Icon, PageHeader, TabSet, Tone, checkbox, confirm, copy_button, days_field, empty,
+    focus, key_values, loading, text_field, when,
 };
 use crate::application::{Tab, named_tab, slug};
 use crate::auth::{AgentClient, AgentStatus, McpSetup, TokenForm};
@@ -572,14 +572,14 @@ fn OAuthSetupStep(
                     <div class="address-choices agent-network" role="radiogroup" aria-label="MCP connection">
                         {[(true, "Private network", "Use the dashboard URL from your tailnet or local network."),
                           (false, "Public URL", "Use the public MCP hostname with OAuth.")].into_iter().map(|(value, label, note)| view! {
-                            <label class="address-choice">
-                                <span class="address-choice-head">
-                                    <input type="radio" name="agent-network" prop:checked={move || dashboard.get() == value}
-                                        on:change={move |_| dashboard.set(value)} />
-                                    {label}
-                                </span>
-                                <span class="address-choice-note">{note}</span>
-                            </label>
+                            <ChoiceCard
+                                name="agent-network"
+                                title={label}
+                                checked={Signal::derive(move || dashboard.get() == value)}
+                                choose={move || dashboard.set(value)}
+                            >
+                                {note}
+                            </ChoiceCard>
                         }).collect_view()}
                     </div>
                 }.into_any()
@@ -755,15 +755,7 @@ fn DetailsStep(
             <fieldset class="stack-sm" disabled={move || creating.busy.get()}>
                 <div class="form-grid">
                     {text_field("Agent name", name)}
-                    <label class="field">
-                        <span>"Expires in days"</span>
-                        <input
-                            type="number"
-                            min="1"
-                            prop:value={days}
-                            on:input={move |e| days.set(event_target_value(&e))}
-                        />
-                    </label>
+                    {days_field("Expires in days", days, None)}
                     {text_field("Tailnet user or tag (optional, e.g. tag:ci)", tailnet)}
                 </div>
                 <p class="hint">

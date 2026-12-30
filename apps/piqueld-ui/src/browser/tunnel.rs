@@ -1,6 +1,6 @@
 //! Cloudflare Tunnel setup in Settings.
 use super::card::{CardDialog, CardModal, Refresh};
-use super::ui::{Tone, loaded, text_field};
+use super::ui::{SecretField, Tone, loaded, text_field};
 use super::{UserError, access::can, confirm};
 use leptos::prelude::*;
 use piqueld_client::{
@@ -144,11 +144,7 @@ impl Setup {
     fn import(self) -> impl IntoView {
         let credentials = RwSignal::new(String::new());
         view! {
-            <label class="field">
-                <span>"Tunnel credentials JSON"</span>
-                <input type="password" autocomplete="off" prop:value={move || credentials.get()}
-                    on:input={move |event| credentials.set(event_target_value(&event))} />
-            </label>
+            <SecretField label="Tunnel credentials JSON" value={credentials} />
             <p class="hint">"Paste the contents of a locally managed tunnel’s JSON file. piqueld stores the credentials encrypted."</p>
             <div class="btn-group">
                 <button type="button" class="btn btn-sm btn-primary"
