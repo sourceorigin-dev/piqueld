@@ -287,6 +287,19 @@ certificate: you create the records, and your proxy gets the certificate.
 
 ## Troubleshooting
 
+If **Connect an app** says **Couldn't verify the app**, piqueld hasn't
+granted access. Select **Check again** after a connection or server
+failure. If your session expired or has limited access, sign in to the
+dashboard with your full account and reconnect from the client. For a
+client configuration error, correct the settings and restart sign-in.
+
+The page shows the failed step and, for an API error,
+the HTTP status, error code and request ID if available. Select **Copy**
+to copy these details without the sign-in link or error message. If the
+browser doesn't allow copying, select the text instead.
+
+![A refused request with error details, a Copy button and a link to MCP sign-in help](../../images/accounts/agent-sign-in-error.png)
+
 Start with the step that failed. If the client can't discover the server,
 [check the public endpoint](#check-that-it-works). If the browser reached
 piqueld, check the client registration, callback and consent steps below.

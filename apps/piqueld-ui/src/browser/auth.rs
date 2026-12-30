@@ -3,10 +3,10 @@
 use super::access::{GrantEditor, can, short_summary, summary};
 use super::management::remember_tab;
 use super::ui::{
-    FormModal, Icon, Modal, PageHeader, TabSet, Tone, checkbox, empty, loaded, loading, logo,
+    FormModal, Icon, Modal, PageHeader, TabSet, Tone, checkbox, empty, loading, logo,
     one_time_secret, row_actions, text_field, when,
 };
-use super::{BestEffort, ClientErrorExt, UserError as _, reload};
+use super::{BestEffort, ClientErrorExt, reload};
 use crate::application::{Tab, named_tab};
 use crate::auth::{DeviceRequestLabels, Invite, SignInPage, TokenForm};
 use leptos::ev;
@@ -16,7 +16,7 @@ use leptos_router::NavigateOptions;
 use leptos_router::components::A;
 use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
 use piqueld_client::{
-    Client, ClientError,
+    ApiErrorCode, Client, ClientError,
     access::{AgentGrants, GlobalPermission, Grants, Permission, Preset, Scope},
     auth::{
         Account, Ceremony, CeremonyFinish, CredentialView, DeviceRequest, Directory,
@@ -2440,12 +2440,57 @@ pub(super) fn OAuthConsentPage() -> impl IntoView {
             Client::browser()
                 .auth_oauth_client(&params)
                 .await
-                .user_error()
+                .map_err(|error| {
+                    let step = "piqueld MCP sign-in: checking the client before consent";
+                    let details = if let ClientError::Api { status, error } = &error {
+                        let summary = format!("{step}\nHTTP {} ({})", status.as_u16(), error.code);
+                        if error.request_id.is_empty() {
+                            summary
+                        } else {
+                            format!("{summary}\nRequest ID: {}", error.request_id)
+                        }
+                    } else {
+                        step.to_owned()
+                    };
+                    let retry = error.retry_read();
+                    let next = if retry {
+                        "No access was granted. Check again to retry the lookup without approving the app."
+                    } else if error.unauthorized() {
+                        "No access was granted. Sign in to the dashboard again, then reconnect from your MCP client."
+                    } else if matches!(&error, ClientError::Api { error, .. } if error.code == ApiErrorCode::CredentialScoped) {
+                        "No access was granted. Sign in with your full account, then reconnect from your MCP client."
+                    } else {
+                        "No access was granted. After correcting the settings, start sign-in again from your MCP client."
+                    };
+                    (error.user_message(), retry, details, next)
+                })
         }
     });
-    let shown = loaded(client, "Checking the app…", move |client| {
-        view! { <OAuthConsent client={client} request={params.get_value()} /> }.into_any()
-    });
+    let shown = move || match client.get() {
+        None => loading("Checking the app…"),
+        Some(Ok(client)) => {
+            view! { <OAuthConsent client={client} request={params.get_value()} /> }.into_any()
+        }
+        Some(Err((message, retry, details, next))) => view! {
+            <section class="card stack-sm">
+                <h2>"Couldn't verify the app"</h2>
+                {Tone::Bad.notice(message)}
+                <p>{next}</p>
+                <pre class="secret-box">{details.clone()}</pre>
+                <div class="btn-group">
+                    {retry.then(|| view! {
+                        <button type="button" class="btn btn-sm" on:click={move |_| {
+                            client.set(None);
+                            client.refetch();
+                        }}>"Check again"</button>
+                    })}
+                    {super::ui::copy_button("Copy error details", details)}
+                    {super::ui::guide("networking/mcp", "MCP sign-in help")}
+                </div>
+            </section>
+        }
+        .into_any(),
+    };
     let account = account_session();
     view! {
         <PageHeader
