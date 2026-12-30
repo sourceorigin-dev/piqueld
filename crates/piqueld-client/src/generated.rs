@@ -13774,13 +13774,12 @@ impl Client {
     }
     /*Checks the installation's health
 
-    Inspects the live installation read-only: the public URL and its
-    certificate, Docker against ingress requirements, ports 80/443, ingress,
-    DNS providers, the ACME account, the GitHub App, the webhook hostname, the
-    build machine, telemetry export, the secret key, the API socket, the
-    tailnet node, and backups. Each check's state (ready, pending, degraded,
-    blocked, disabled or unconfigured) sets whether it passes, warns, fails or
-    is skipped, with a next step and what it changes when action is needed.
+    Runs read-only checks of the host and optional features. From the
+    daemon's host these can contact the public URL, GitHub and the public
+    MCP endpoint, including its OAuth discovery documents.
+    Each check reports its state and result (pass, warn, fail or skip).
+    It may also suggest a next step and identify a configuration key,
+    command or restart.
     Returns 503 without effective configuration, or `server_busy` while two
     runs are already in progress.
 

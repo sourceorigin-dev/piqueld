@@ -632,6 +632,8 @@ pub enum SystemCheckId {
     GithubApp,
     /// A delivery confirmed that the webhook hostname reaches piqueld.
     WebhookHostname,
+    /// The public MCP hostname answers its OAuth discovery requests.
+    Mcp,
     /// A check a newer daemon added, which this client can't name.
     #[serde(other)]
     Other,
@@ -656,6 +658,7 @@ impl SystemCheckId {
             Self::Certificates => "Certificates",
             Self::GithubApp => "GitHub App",
             Self::WebhookHostname => "Webhook hostname",
+            Self::Mcp => "Public MCP endpoint",
             Self::Other => "Other check",
         }
     }

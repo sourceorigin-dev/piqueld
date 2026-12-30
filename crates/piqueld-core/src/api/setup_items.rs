@@ -45,6 +45,7 @@ impl SetupItem {
             | SystemCheckId::SecretKey
             | SystemCheckId::RuntimeDirectory
             | SystemCheckId::Tailnet
+            | SystemCheckId::Mcp
             | SystemCheckId::Backups
             | SystemCheckId::Other => None,
         }

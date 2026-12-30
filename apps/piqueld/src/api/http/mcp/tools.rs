@@ -112,7 +112,7 @@ mcp_tools! {
     DeletePreview = "delete_preview" => "deletePreview":
         "Deletes a preview with its services, secrets and volumes. Data in those volumes is lost.";
     GetSystemChecks = "get_system_checks" => "systemChecks":
-        "Checks installation readiness. Can contact the public URL and GitHub. Reports each host check and optional feature, such as ingress, the tailnet node or backups, with what was found and the next step. You can't change settings: tell the person which step to take, in the dashboard's Settings or with `piquelctl`.";
+        "Checks installation readiness. Can contact the public URL, public MCP endpoint and GitHub from the daemon’s host. Reports each host check and optional feature, such as ingress, the tailnet node or backups, with what was found and the next step. You can't change settings: tell the person which step to take, in the dashboard's Settings or with `piquelctl`.";
     GetTailscale = "get_tailscale" => "tailscale":
         "Gets how ready each Tailscale capability is: the dashboard node, the apps node for private routes, Tailscale Services and tailnet-bound tokens, with the next step. Login URLs are left out: the person approves devices themselves.";
     GetAddresses = "get_addresses" => "addresses":

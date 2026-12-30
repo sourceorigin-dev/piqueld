@@ -3,6 +3,8 @@
 //! expected. Checks owned by other parts of the daemon live with them, such
 //! as [`crate::ingress::Ingress::docker_check`].
 
+mod mcp;
+
 use super::{
     ApplicationError, ApplicationService, addresses::PublicHostname, github::GithubAnswer,
 };
@@ -197,6 +199,14 @@ impl CheckSettings {
         }
     }
 
+    /// Returns a client builder with a request timeout, no redirects and no proxy.
+    fn probe_client() -> reqwest::ClientBuilder {
+        reqwest::Client::builder()
+            .timeout(CHECK_TIMEOUT)
+            .redirect(reqwest::redirect::Policy::none())
+            .no_proxy()
+    }
+
     /// Requests piqueld's liveness probe at the origin `url`, within
     /// [`CHECK_TIMEOUT`] and without redirects or a proxy. An HTTPS origin
     /// needs a certificate this host trusts.
@@ -206,10 +216,7 @@ impl CheckSettings {
     pub(super) async fn request_liveness(mut url: url::Url) -> Result<(), LivenessError> {
         let origin = url.origin().ascii_serialization();
         url.set_path("/health");
-        let client = reqwest::Client::builder()
-            .timeout(CHECK_TIMEOUT)
-            .redirect(reqwest::redirect::Policy::none())
-            .no_proxy()
+        let client = Self::probe_client()
             .build()
             .map_err(LivenessError::Client)?;
         let response = client.get(url.clone()).send().await.map_err(|error| {
@@ -235,21 +242,32 @@ impl CheckSettings {
     /// Whether `response` carries piqueld's liveness body, `{"status":"ok"}`,
     /// with a `setup_id` or without.
     /// At most 1 KiB is read, so another site's page cannot stall the check.
-    async fn is_liveness(mut response: reqwest::Response) -> bool {
+    async fn is_liveness(response: reqwest::Response) -> bool {
+        Self::read_document(response, 1024)
+            .await
+            .is_some_and(|mut body| {
+                body.remove("setup_id");
+                serde_json::Value::Object(body) == serde_json::json!({"status": "ok"})
+            })
+    }
+
+    /// Reads a JSON object of at most `limit` bytes, or returns `None` if
+    /// the body is too large, incomplete or invalid.
+    async fn read_document(
+        mut response: reqwest::Response,
+        limit: usize,
+    ) -> Option<serde_json::Map<String, serde_json::Value>> {
         let mut body = Vec::new();
         loop {
             match response.chunk().await {
-                Ok(Some(chunk)) if body.len() + chunk.len() <= 1024 => {
+                Ok(Some(chunk)) if body.len() + chunk.len() <= limit => {
                     body.extend_from_slice(&chunk);
                 }
                 Ok(None) => break,
-                Ok(Some(_)) | Err(_) => return false,
+                Ok(Some(_)) | Err(_) => return None,
             }
         }
-        serde_json::from_slice::<serde_json::Map<_, _>>(&body).is_ok_and(|mut body| {
-            body.remove("setup_id");
-            serde_json::Value::Object(body) == serde_json::json!({"status": "ok"})
-        })
+        serde_json::from_slice(&body).ok()
     }
 
     /// Whether a request failed because rustls rejected the server's
@@ -350,6 +368,7 @@ impl ApplicationService {
             dns,
             certificates,
             [github, webhook],
+            mcp,
             secret_key,
             runtime,
         ) = tokio::join!(
@@ -363,6 +382,7 @@ impl ApplicationService {
             self.dns_check(),
             self.certificates_check(),
             self.github_checks(),
+            self.mcp_check(),
             self.store.secret_key_check(),
             settings.runtime_check(),
         );
@@ -382,6 +402,7 @@ impl ApplicationService {
                 certificates,
                 github,
                 webhook,
+                mcp,
                 self.builder_check(),
                 self.telemetry_check().await,
             ],

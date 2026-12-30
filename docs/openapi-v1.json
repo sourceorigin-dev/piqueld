@@ -18700,6 +18700,7 @@
           "certificates",
           "github_app",
           "webhook_hostname",
+          "mcp",
           "other"
         ],
         "type": "string"
@@ -42955,7 +42956,7 @@
     },
     "/api/v1/system/checks": {
       "get": {
-        "description": "Inspects the live installation read-only: the public URL and its\ncertificate, Docker against ingress requirements, ports 80/443, ingress,\nDNS providers, the ACME account, the GitHub App, the webhook hostname, the\nbuild machine, telemetry export, the secret key, the API socket, the\ntailnet node, and backups. Each check's state (ready, pending, degraded,\nblocked, disabled or unconfigured) sets whether it passes, warns, fails or\nis skipped, with a next step and what it changes when action is needed.\nReturns 503 without effective configuration, or `server_busy` while two\nruns are already in progress.",
+        "description": "Runs read-only checks of the host and optional features. From the\ndaemon's host these can contact the public URL, GitHub and the public\nMCP endpoint, including its OAuth discovery documents.\nEach check reports its state and result (pass, warn, fail or skip).\nIt may also suggest a next step and identify a configuration key,\ncommand or restart.\nReturns 503 without effective configuration, or `server_busy` while two\nruns are already in progress.",
         "operationId": "systemChecks",
         "responses": {
           "200": {

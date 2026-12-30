@@ -25,6 +25,23 @@ use zeroize::Zeroizing;
 
 /// The MCP endpoint, the protected resource.
 pub(crate) const MCP_PATH: &str = "/api/v1/mcp";
+/// Protected resource metadata for the MCP endpoint, where RFC 9728 puts it.
+pub(crate) const PROTECTED_RESOURCE_MCP_PATH: &str =
+    "/.well-known/oauth-protected-resource/api/v1/mcp";
+/// Authorization server metadata, for an issuer without a path.
+pub(crate) const AUTHORIZATION_SERVER_PATH: &str = "/.well-known/oauth-authorization-server";
+/// The authorization endpoint, which sends the browser to the consent page.
+pub(crate) const AUTHORIZE_PATH: &str = "/oauth/authorize";
+/// The token endpoint.
+pub(crate) const TOKEN_PATH: &str = "/oauth/token";
+/// The dynamic client registration endpoint (RFC 7591).
+pub(crate) const REGISTER_PATH: &str = "/oauth/register";
+
+/// Returns a Bearer challenge pointing to the MCP resource metadata on `origin`.
+pub(crate) fn mcp_challenge(origin: &str) -> String {
+    format!("Bearer resource_metadata=\"{origin}{PROTECTED_RESOURCE_MCP_PATH}\"")
+}
+
 /// Seconds an authorization code stays redeemable.
 const CODE_LIFETIME: i64 = 60;
 /// Seconds an access token lasts.
