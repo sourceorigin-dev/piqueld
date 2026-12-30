@@ -84,8 +84,27 @@ test('onboarding asks where to open piqueld, resumes the chosen address after a 
   await expect(steps.getByRole('listitem').filter({ hasText: 'DNS zone' })).toContainText('Blocked');
   await expect(page.getByRole('heading', { name: 'Add a DNS provider', exact: true })).toBeVisible();
 
+  const name = page.getByLabel('Name', { exact: true });
+  const token = page.getByLabel('API token', { exact: true });
+  await name.fill('main');
+  await token.fill('synthetic-token');
+  await page.route('**/api/v1/setup/dns/providers/main', route => route.fulfill({ status: 422, json: {
+    code: 'dns_provider_check_failed', message: 'Provider not saved. The host denied the connection.', request_id: 'check',
+  } }));
+  await page.getByRole('button', { name: 'Save provider', exact: true }).click();
+  await expect(page.getByText('Provider not saved. The host denied the connection.', { exact: true })).toBeVisible();
+  await expect(token).toHaveValue('synthetic-token');
+  const check = page.getByRole('button', { name: 'Check again', exact: true });
+  const refreshed = page.waitForResponse('**/api/v1/setup/dns/refresh');
+  await check.click();
+  expect((await refreshed).ok()).toBe(true);
+  await expect(page.getByText(/No saved provider found/)).toBeVisible();
+  await expect(name).toHaveValue('main');
+  await expect(token).toHaveValue('synthetic-token');
+
   await page.reload();
   await expect(domain).toBeVisible();
+  await expect(token).toHaveValue('');
   const status = await (await page.request.get(`${daemon.origin}/api/v1/setup`)).json();
   expect(status.data.routes.public.enabled).toBe(false);
 

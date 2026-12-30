@@ -89,11 +89,16 @@ Keep the link private. Anyone with it can create the first administrator.
 
       ![The tailnet node waiting for its approval, with an Approve in Tailscale button](../../images/getting-started/onboarding-tailscale-login.png)
 
-   For **Your own domain**, add the DNS provider account under
-   **Add a DNS provider**, then select **Turn on private routes**. That adds
-   a separate device to your tailnet, the apps node: approve it the same
-   way. If your provider doesn't manage the hostname's records, point them
-   at the apps node addresses shown.
+   For **Your own domain**, enter the account under **Add a DNS provider**.
+   Select **Save provider** to check the credentials and save the account.
+   If the check fails, fix the problem and select **Save provider** again.
+   **Check again** checks only saved providers and those in the configuration
+   file. It keeps your entries if no provider is set up yet.
+
+   Select **Turn on private routes** to add a separate device to your
+   tailnet, the apps node. Approve it the same way. If your provider
+   doesn't manage the hostname's records, point them at the apps node
+   addresses shown.
 
    ![The steps to dashboard.example.com, waiting for a DNS provider, with its form](../../images/getting-started/onboarding-domain.png)
 
