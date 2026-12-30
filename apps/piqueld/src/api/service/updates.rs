@@ -53,6 +53,19 @@ pub(super) struct Updates {
     /// Where the updater takes requests and records its runs; absent without
     /// a configuration, as in tests.
     directories: Option<Directories>,
+    /// The latest run this daemon asked for, when it couldn't be written to
+    /// [`crate::updater::RUN_FILE`]. The daemon holds the lock while it reads
+    /// or writes either; the updater writes the file without it.
+    unwritten: Mutex<Option<Unwritten>>,
+}
+
+/// A run that couldn't be written to [`crate::updater::RUN_FILE`].
+struct Unwritten {
+    /// The run, as it would have been written.
+    run: UpdateRun,
+    /// The file's content just after the failed write; `None` if it was
+    /// deleted or can't be read.
+    stale: Option<Vec<u8>>,
 }
 
 /// The daemon's directories the updater shares (see `crate::updater`).
@@ -62,6 +75,13 @@ struct Directories {
     data: PathBuf,
     /// The runtime directory, where the daemon writes its requests.
     runtime: PathBuf,
+}
+
+impl Directories {
+    /// The path of [`crate::updater::RUN_FILE`].
+    fn run_file(&self) -> PathBuf {
+        self.data.join(crate::updater::RUN_FILE)
+    }
 }
 
 /// What the last check of a channel found.
@@ -91,6 +111,7 @@ impl Updates {
             install: Self::install_method(),
             last: Mutex::default(),
             directories: None,
+            unwritten: Mutex::default(),
         })
     }
 
@@ -106,24 +127,29 @@ impl Updates {
                 data: config.server.data_dir.clone(),
                 runtime: config.server.runtime_dir.clone(),
             }),
+            unwritten: Mutex::default(),
         }
     }
 
-    /// The updater's latest run, from [`crate::updater::RUN_FILE`]. One the
-    /// updater never finished, such as on a reboot, has failed after
-    /// [`RUN_TIMEOUT`].
+    /// The updater's latest run: [`Self::unwritten`] until the updater writes
+    /// [`crate::updater::RUN_FILE`], then the file's. One the updater never
+    /// finished, such as on a reboot, has failed after [`RUN_TIMEOUT`]. `None`
+    /// without a configuration or a run, or when the file can't be read or
+    /// parsed; a parse error is logged. Locks `self.unwritten`.
     fn run(&self) -> Option<UpdateRun> {
-        let path = self
-            .directories
-            .as_ref()?
-            .data
-            .join(crate::updater::RUN_FILE);
-        let bytes = std::fs::read(&path).ok()?;
-        let mut run: UpdateRun = serde_json::from_slice(&bytes)
-            .inspect_err(
-                |error| log_error!(WARN, *error, path = %path.display(), "unreadable update run"),
-            )
-            .ok()?;
+        let path = self.directories.as_ref()?.run_file();
+        let mut unwritten = self.unwritten.lock();
+        let written = std::fs::read(&path).ok();
+        unwritten.take_if(|unwritten| written.is_some() && written != unwritten.stale);
+        let mut run = match &*unwritten {
+            Some(unwritten) => unwritten.run.clone(),
+            None => serde_json::from_slice(&written?)
+                .inspect_err(|error| {
+                    log_error!(WARN, *error, path = %path.display(), "unreadable update run");
+                })
+                .ok()?,
+        };
+        drop(unwritten);
         let timeout = i64::try_from(RUN_TIMEOUT.as_millis()).unwrap_or(i64::MAX);
         if run.in_progress() && now_ms() - run.started_at_ms > timeout {
             run.state = UpdateRunState::Failed.into();
@@ -134,6 +160,51 @@ impl Updates {
             );
         }
         Some(run)
+    }
+
+    /// Asks the updater for `request`, and reports it as `run`, which has
+    /// failed if the request can't be written. Locks `self.unwritten`.
+    /// # Errors
+    /// [`ApplicationError::UpdateFile`] when the request can't be written.
+    fn request(
+        &self,
+        directories: &Directories,
+        request: &UpdateRequest,
+        mut run: UpdateRun,
+    ) -> Result<(), ApplicationError> {
+        self.report(directories, &run);
+        ApplicationService::write_atomically(
+            &directories.runtime.join(crate::updater::REQUEST_FILE),
+            request,
+        )
+        .inspect_err(|_| {
+            run.state = UpdateRunState::Failed.into();
+            run.finished_at_ms = Some(now_ms());
+            run.message = Some("the daemon couldn't ask the updater; see its log".into());
+            self.report(directories, &run);
+        })
+    }
+
+    /// Writes `run` to [`crate::updater::RUN_FILE`]. If that fails, it logs the
+    /// error, deletes the file, and keeps `run` in [`Self::unwritten`] until
+    /// the next report or the updater's own. Locks `self.unwritten`.
+    fn report(&self, directories: &Directories, run: &UpdateRun) {
+        let path = directories.run_file();
+        let mut unwritten = self.unwritten.lock();
+        *unwritten = None;
+        if let Err(error) = ApplicationService::write_atomically(&path, run) {
+            log_error!(WARN, error, "couldn't record the requested update run");
+            match std::fs::remove_file(&path) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    log_error!(WARN, error, path = %path.display(), "couldn't delete the last update run");
+                }
+                _ => {}
+            }
+            *unwritten = Some(Unwritten {
+                run: run.clone(),
+                stale: std::fs::read(&path).ok(),
+            });
+        }
     }
 
     /// The data directory's pre-migration backups, newest first; none
@@ -498,7 +569,7 @@ impl ApplicationService {
                 None => return unavailable("a restore names its backup".into()),
             },
         };
-        let mut run = UpdateRun {
+        let run = UpdateRun {
             action: action.into(),
             version: version.clone(),
             state: UpdateRunState::Requested.into(),
@@ -517,19 +588,7 @@ impl ApplicationService {
             },
             _ => UpdateRequest::Rollback,
         };
-        let run_file = directories.data.join(crate::updater::RUN_FILE);
-        Self::write_atomically(&run_file, &run)?;
-        let requested = Self::write_atomically(
-            &directories.runtime.join(crate::updater::REQUEST_FILE),
-            &request,
-        );
-        if let Err(error) = requested {
-            run.state = UpdateRunState::Failed.into();
-            run.finished_at_ms = Some(now_ms());
-            run.message = Some("the daemon couldn't ask the updater; see its log".into());
-            Self::write_atomically(&run_file, &run)?;
-            return Err(error);
-        }
+        self.updates.request(directories, &request, run)?;
         Ok(self.update_status())
     }
 
@@ -844,5 +903,78 @@ mod tests {
             .await
             .expect("the store answers");
         assert!(!again, "the run was recorded once");
+    }
+
+    #[test]
+    fn a_status_that_cannot_be_written_does_not_stop_the_request() {
+        let temp = tempfile::tempdir().expect("a temporary directory");
+        let mut config = piqueld_config::DaemonConfig::default();
+        config.server.data_dir = temp.path().join("data");
+        config.server.runtime_dir = temp.path().join("run");
+        let updates = Updates::new()
+            .expect("the client is built")
+            .configured(&config);
+        let directories = updates
+            .directories
+            .as_ref()
+            .expect("the configuration names them");
+        for directory in [&directories.data, &directories.runtime] {
+            std::fs::create_dir(directory).expect("the directory is created");
+        }
+        let run = |state: UpdateRunState, started_at_ms| UpdateRun {
+            action: UpdateAction::Rollback.into(),
+            version: Some("0.1.0".into()),
+            state: state.into(),
+            phase: None,
+            message: None,
+            started_at_ms,
+            finished_at_ms: None,
+            backup: None,
+        };
+        updates.report(directories, &run(UpdateRunState::Succeeded, 1));
+        std::fs::create_dir(directories.run_file().with_extension("new"))
+            .expect("the status can't be staged");
+        let requested = run(UpdateRunState::Requested, now_ms());
+
+        updates
+            .request(directories, &UpdateRequest::Rollback, requested.clone())
+            .expect("the updater is asked");
+
+        assert!(
+            directories
+                .runtime
+                .join(crate::updater::REQUEST_FILE)
+                .exists()
+        );
+        assert_eq!(updates.run(), Some(requested.clone()));
+        assert!(!directories.run_file().exists());
+
+        let finished = run(
+            UpdateRunState::Succeeded,
+            requested.started_at_ms.saturating_sub(1),
+        );
+        std::fs::write(
+            directories.run_file(),
+            serde_json::to_vec(&finished).expect("the run is JSON"),
+        )
+        .expect("the updater records its run");
+        assert_eq!(updates.run(), Some(finished));
+        std::fs::remove_file(directories.run_file()).expect("the record is deleted");
+        assert_eq!(updates.run(), None, "the request doesn't come back");
+
+        std::fs::remove_dir_all(&directories.runtime).expect("requests can't be written");
+        let error = updates
+            .request(directories, &UpdateRequest::Rollback, requested)
+            .expect_err("the updater can't be asked");
+
+        assert!(
+            matches!(&error, ApplicationError::UpdateFile { path, .. } if path.starts_with(&directories.runtime)),
+            "{error:?}"
+        );
+        assert!(
+            updates
+                .run()
+                .is_some_and(|run| run.state == UpdateRunState::Failed)
+        );
     }
 }
