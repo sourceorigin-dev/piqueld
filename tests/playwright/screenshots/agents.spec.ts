@@ -78,6 +78,7 @@ test('agents', async ({ page, daemon, cli, passkeys, request }) => {
   const activity = page.getByRole('region', { name: 'Activity' });
   await expect(activity.getByRole('row').filter({ hasText: 'get_effective_grants' })).toContainText('Allowed');
   await expect(activity.getByRole('row').filter({ hasText: 'Denied' }).first()).toBeVisible();
+  await expect(activity.locator('dl')).toContainText('HTTP 403');
   await shoot(page, 'accounts/agent-activity', activity);
 
   await page.goto('/dashboard/oauth/authorize?response_type=code');

@@ -720,6 +720,12 @@ first. A new **Allowed** entry for `get_effective_grants` confirms the
 agent called that tool. Routine reads such as a successful application
 list don't appear.
 
+**Last success** and **Last failure** cover all retained requests for this
+agent, even when you filter the table. The latest refusal or failure shows
+its HTTP status and any missing permission. **None recorded** can mean
+the record expired or the request never identified the agent. To check a
+connection now, call `get_effective_grants` and reopen **Activity**.
+
 Use **Outcome** to find the latest recorded request of each kind.
 **Allowed** shows successful requests, **Denied** shows refusals, and
 **Failed** shows requests that passed authorization but failed. Changing
@@ -742,6 +748,7 @@ status, what it did and on what, and from where. Requests refused while the
 agent was paused are listed too, as `denied` with status 401. `--limit` and `--cursor` page through older
 requests. Your own agents' requests need no `audit:read`.
 
+Run `piquelctl agent activity <id> --summary` for the same two outcomes.
 To see the latest refusal for one agent, run
 `piquelctl agent activity <id> --outcome denied --limit 1`.
 Use `allowed` for a success or `failed` for a failure after authorization.
