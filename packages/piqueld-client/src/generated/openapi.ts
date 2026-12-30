@@ -5466,6 +5466,11 @@ export interface components {
             kind: string;
             /**
              * Format: int64
+             * @description Last successful OAuth token refresh in Unix seconds, if recorded.
+             */
+            last_refreshed_at?: number | null;
+            /**
+             * Format: int64
              * @description Last use, as Unix seconds.
              */
             last_used_at: number;

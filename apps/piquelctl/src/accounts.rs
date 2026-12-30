@@ -1146,6 +1146,12 @@ report!(
             if let Some(tailnet) = &credential.tailnet {
                 out.line(format_args!("  only from tailnet {tailnet}"))?;
             }
+            if let Some(at) = credential.last_refreshed_at {
+                out.line(format_args!(
+                    "  last OAuth refresh at {}",
+                    Timestamp::from_secs(at)
+                ))?;
+            }
             if let Some(client) = &credential.oauth_client {
                 let client = ClientRegistration::describe(client);
                 out.line(format_args!("  connected by {client}"))?;

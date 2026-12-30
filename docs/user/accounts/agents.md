@@ -65,6 +65,11 @@ the name the client reported during initialization and its version if
 provided. Both omit the entry when the name is blank. To verify a tool
 call, [check the agent's activity](#see-what-an-agent-did).
 
+**Last OAuth refresh** appears on the **Access** tab and in
+`piquelctl agent list` after the client first
+[renews its access](../networking/mcp.md#how-clients-sign-in).
+It shows the latest successful renewal. The agent's expiry stays the same.
+
 ## Create an agent
 
 ### In the dashboard
