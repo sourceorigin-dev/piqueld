@@ -8,6 +8,7 @@ use piqueld_config::DaemonConfig;
 use piqueld_core::api::{SettingSource, TailnetNodeRequest, TailnetStatus, TailscaleProgram};
 use piqueld_core::tailnet::BackendState;
 use std::future::Future;
+use std::io;
 use std::sync::Arc;
 use tokio::{sync::watch, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
@@ -307,13 +308,18 @@ impl Supervisor {
     /// Runs the node the API asks for until `cancellation`, stopping it
     /// before starting another. `serve` serves the website on a running
     /// node's listener, given its `MagicDNS` name and peer lookup, until
-    /// the token it gets is cancelled. A node that fails publishes why and
-    /// stays down until the API asks again.
-    pub async fn run<R>(
+    /// the token it gets is cancelled. A node that fails, or whose server does,
+    /// is published as failed and stays down until the API asks again.
+    pub async fn run(
         self,
         config: DaemonConfig,
         cancellation: CancellationToken,
-        serve: impl Fn(String, Arc<Whois>, NodeListener, CancellationToken) -> JoinHandle<R>,
+        serve: impl Fn(
+            String,
+            Arc<Whois>,
+            NodeListener,
+            CancellationToken,
+        ) -> JoinHandle<io::Result<()>>,
     ) {
         let enrollment = Arc::clone(&self.enrollment);
         self.run_with(cancellation, |request, status, run| {
@@ -329,10 +335,23 @@ impl Supervisor {
                 let (dns_name, whois) = (node.dns_name().to_owned(), node.whois());
                 let (listener, monitor) = node.listener(run.clone());
                 let api = serve(dns_name, whois, listener, run.clone());
-                let result = monitor.await;
-                run.cancel();
-                drop(api.await);
-                result.unwrap_or_else(|error| Err(TailnetError::Supervisor(error)))
+                let monitor = async {
+                    let result = monitor.await;
+                    run.cancel();
+                    result
+                };
+                let server = async {
+                    let result = api.await;
+                    run.cancel();
+                    result
+                };
+                let (supervised, api) = tokio::join!(monitor, server);
+                supervised.unwrap_or_else(|error| Err(TailnetError::Supervisor(error)))?;
+                match api {
+                    Ok(result) => result.map_err(TailnetError::Server),
+                    Err(error) if error.is_cancelled() => Ok(()),
+                    Err(error) => Err(TailnetError::ServerTask(error)),
+                }
             }
         })
         .await;
@@ -374,8 +393,9 @@ impl Supervisor {
     }
 
     /// Runs the node using `request` until `stop` is cancelled or it fails,
-    /// then waits for it to stop. A failure while `stop` is not cancelled is
-    /// published on `status`. No node runs for `None`.
+    /// then waits for it to stop. A failure is logged and published on
+    /// `status`. Once `stop` is cancelled, nothing is published, and only a
+    /// failure of the node's HTTP server is logged. No node runs for `None`.
     async fn node<F, Fut>(
         status: &StatusSlot,
         generation: u64,
@@ -401,11 +421,14 @@ impl Supervisor {
         let result = run_node(request.clone(), node_status, run.clone()).await;
         run.cancel();
         drop(relay.await);
-        if stop.is_cancelled() {
+        let Err(error) = result else {
             return;
-        }
-        if let Err(error) = result {
+        };
+        let stopping = stop.is_cancelled();
+        if !stopping || matches!(error, TailnetError::Server(_) | TailnetError::ServerTask(_)) {
             log_error!(ERROR, error, %request, "the tailnet node failed");
+        }
+        if !stopping {
             status.publish(
                 generation,
                 TailnetStatus {
