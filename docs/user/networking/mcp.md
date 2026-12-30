@@ -191,7 +191,7 @@ checks DNS, HTTPS and OAuth discovery from the daemon. It skips this check
 when you have no public MCP hostname. The check sends no credentials,
 registers no client and stops at the first problem. The expected 401 appears
 in the audit trail as a denial. To avoid repeated denials, the daemon
-reuses completed discovery results for ten seconds. After a fix, wait
+reuses the result, including a timeout, for ten seconds. After a fix, wait
 ten seconds and run the check again.
 
 A daemon can reach an address that a hosted client can't, or the reverse.

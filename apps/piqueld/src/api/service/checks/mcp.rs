@@ -8,8 +8,9 @@ use crate::auth::oauth::{
 use piqueld_core::api::{CheckAction, CheckState, SystemCheck, SystemCheckId};
 use reqwest::{Client, StatusCode, header::WWW_AUTHENTICATE};
 use serde_json::{Map, Value};
+use tokio::time::{Instant, timeout_at};
 
-/// How long installation checks reuse a completed probe of the same hostname.
+/// How long installation checks reuse a verdict for the same hostname.
 const PROBE_LIFETIME: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// A credential-free check of one public MCP origin.
@@ -23,8 +24,8 @@ struct Discovery {
 impl ApplicationService {
     /// Checks the public endpoint's hostname, TLS, challenge and discovery
     /// documents, skipping installations without a public MCP hostname.
-    /// Holds `mcp_observed` through discovery and reuses the result for
-    /// the same hostname within [`PROBE_LIFETIME`].
+    /// Waiting for `mcp_observed` and probing share one deadline. Callers
+    /// reuse the probe verdict, including a timeout, for [`PROBE_LIFETIME`].
     pub(super) async fn mcp_check(&self) -> SystemCheck {
         let Some(hostname) = self.mcp_hostname() else {
             return SystemCheck::new(
@@ -37,14 +38,23 @@ impl ApplicationService {
         };
         let host = hostname.as_str();
         let check = |message, step| Discovery::problem(host, message, step);
+        let timed_out = || {
+            check(
+                "timed out during discovery.",
+                "Check DNS and HTTPS routing. Repeat the unauthenticated POST from another network.",
+            )
+        };
+        let deadline = Instant::now() + CHECK_TIMEOUT;
+        let Ok(mut observed) = timeout_at(deadline, self.mcp_observed.lock()).await else {
+            return timed_out();
+        };
+        if let Some(last) = observed.as_ref()
+            && last.host == host
+            && last.at.elapsed() < PROBE_LIFETIME
+        {
+            return last.check.clone();
+        }
         let run = async {
-            let mut observed = self.mcp_observed.lock().await;
-            if let Some(last) = observed.as_ref()
-                && last.host == host
-                && last.at.elapsed() < PROBE_LIFETIME
-            {
-                return last.check.clone();
-            }
             let addresses = match tokio::net::lookup_host((host, 443)).await {
                 Ok(found) => found.collect::<Vec<_>>(),
                 Err(_) => Vec::new(),
@@ -64,23 +74,22 @@ impl ApplicationService {
                     "Check the daemon host’s HTTPS client and trust store.",
                 );
             };
-            let result = Discovery {
+            Discovery {
                 origin: format!("https://{host}"),
                 client,
             }
             .check()
-            .await;
-            *observed = Some(McpObservation {
-                host: host.to_owned(),
-                at: tokio::time::Instant::now(),
-                check: result.clone(),
-            });
-            result
+            .await
         };
-        tokio::time::timeout(CHECK_TIMEOUT, run).await.unwrap_or_else(|_| {
-            check("timed out during discovery.",
-                "Check DNS and HTTPS routing. Repeat the unauthenticated POST from another network.")
-        })
+        let result = timeout_at(deadline, run)
+            .await
+            .unwrap_or_else(|_| timed_out());
+        *observed = Some(McpObservation {
+            host: host.to_owned(),
+            at: Instant::now(),
+            check: result.clone(),
+        });
+        result
     }
 }
 
