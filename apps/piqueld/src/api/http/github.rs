@@ -69,9 +69,8 @@ pub(super) async fn connect(
     audited: Audited,
     ApiJson(code): ApiJson<GithubAppCode>,
 ) -> Result<impl IntoResponse, ApiError> {
-    Ok(ok(state
-        .connect_github_app(audited.author(&identity), &code)
-        .await?))
+    let change = async move { (state.connect_github_app(audited.author(&identity), &code)).await };
+    Ok(ok(detached(change, ApplicationError::GithubChange).await?))
 }
 
 /// Disconnects the GitHub App, and returns it.
