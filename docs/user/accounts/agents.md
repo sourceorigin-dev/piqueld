@@ -731,6 +731,10 @@ $ piquelctl agent activity 01a16b4f-0c2d-7a4e-9b5f-3d8e6a1c2b40
 2026-12-10 10:19:58Z  denied  401 GET /api/v1/applications  alice via agent  100.101.102.103
 ```
 
+Add `--outcome allowed`, `--outcome denied` or `--outcome failed` to
+filter the agent's activity. Combine it with `--limit 1` to see only
+the latest match.
+
 Each line is one request, newest first, as
 [`piquelctl audit`](../operations/audit.md) prints it: when, its outcome and
 status, what it did and on what, and from where. Requests refused while the

@@ -759,6 +759,10 @@ Arguments:
 
 Options:
 
+- `--outcome <OUTCOME>`: Only show the requests with this outcome.
+  - `allowed`: Authorized, and succeeded.
+  - `denied`: Refused: missing credentials or permission, or a target hidden from the caller.
+  - `failed`: Authorized, but failed.
 - `--cursor <CURSOR>`: Read the page after this cursor, which the previous page printed.
 - `--limit <LIMIT>`: Show at most this many items, from 1 to 100. Default: `50`.
 
