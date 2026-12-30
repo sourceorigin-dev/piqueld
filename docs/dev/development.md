@@ -137,11 +137,14 @@ instances whose worktrees no longer exist.
 
 ## Worktree setup
 
-`just setup-worktree` prepares a new worktree: it runs `just dev config`, then
-`just build`. T3 Code runs it when it creates a worktree, often several at
-once, so the build runs at low priority (`nice -n 10`) on half the CPUs it may
-use, unless Cargo's `build.jobs` setting or `CARGO_BUILD_JOBS` is set. Run it
-yourself to prepare a worktree T3 Code didn't create.
+T3 Code runs `just setup-worktree` when it creates a worktree. Run it
+yourself from the repository root for a worktree you created by hand.
+It runs `just dev config`, then builds the workspace on Linux. On macOS
+it runs the same configuration step and builds only the
+[CLI](../user/reference/cli.md#macos-support) in debug mode.
+
+The build runs at low priority (`nice -n 10`) on half the available CPUs
+unless you set Cargo's `build.jobs` or `CARGO_BUILD_JOBS`.
 
 ## Logs
 
