@@ -5,8 +5,13 @@ packages:
   - apps/piqueld-mobile
   - tests/playwright
 
-# Resolves only releases at least two weeks old, in minutes.
+# Minimum release age in minutes (two weeks).
 minimumReleaseAge: 20160
+# PQD-483: GHSA-p9q2-3w37-w9wr. Remove these exceptions on 2027-01-09 UTC.
+minimumReleaseAgeExclude:
+  - minimatch@11.0.25
+  - "@isaacs/nonrecursive-glob-match@1.1.13"
+  - brace-expansion@5.1.6
 strictPeerDependencies: true
 
 # Keeps axe-core on a release at least two weeks old; @axe-core/playwright
