@@ -14,11 +14,8 @@ async fn journaled_requests_commit_intent_and_record_sanitized_failures() {
         .await
         .expect("the journal records the phase");
     let labels = json!({});
-    let result = journal
-        .change(|docker| docker.create_bridge_network("edge", &labels))
-        .await;
     journal
-        .finish(result)
+        .run(journal.change(|docker| docker.create_bridge_network("edge", &labels)))
         .await
         .expect_err("the journal reports the failure");
 
@@ -62,10 +59,10 @@ async fn only_gateway_actions_credit_the_deployment_they_serve() {
     let gateway = ingress.journal(Phase::IngressConfigureRoutes, "gateway");
     gateway
         .await
-        .expect("the task joins")
-        .finish(Ok(()))
+        .expect("the journal records the phase")
+        .run(async { Ok(()) })
         .await
-        .expect("finish succeeds");
+        .expect("the journal records the outcome");
     let records = ingress.journal_as(
         DiagnosticCode::DnsRecordsFailed,
         Phase::IngressDnsCreate,
@@ -73,10 +70,10 @@ async fn only_gateway_actions_credit_the_deployment_they_serve() {
     );
     records
         .await
-        .expect("the task joins")
-        .finish(Ok(()))
+        .expect("the journal records the phase")
+        .run(async { Ok(()) })
         .await
-        .expect("finish succeeds");
+        .expect("the journal records the outcome");
 
     let events = engine.history().await;
     let actor = |phase: Phase| {

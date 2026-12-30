@@ -294,20 +294,20 @@ impl Ingress {
         let journal = self
             .journal(Phase::IngressConfigureRoutes, &self.node_name())
             .await?;
-        let result = async {
-            journal.request().await?;
-            if !served {
-                PrivateFile::at(self.serve_file()).write(serve).await?;
-            }
-            if !advertising {
-                (node.api.advertise_services(&wanted).await)
-                    .map_err(IngressError::AdvertiseServices)?;
-            }
-            tracing::info!(services=?wanted, "configured the apps node's Tailscale Services");
-            Ok(())
-        }
-        .await;
-        journal.finish(result).await
+        journal
+            .run(async {
+                journal.request().await?;
+                if !served {
+                    PrivateFile::at(self.serve_file()).write(serve).await?;
+                }
+                if !advertising {
+                    (node.api.advertise_services(&wanted).await)
+                        .map_err(IngressError::AdvertiseServices)?;
+                }
+                tracing::info!(services=?wanted, "configured the apps node's Tailscale Services");
+                Ok(())
+            })
+            .await
     }
 
     /// Prepares the node's directories, serve configuration for `accepted`,

@@ -933,15 +933,15 @@ impl Ingress {
                 let journal = self
                     .certificate_action(Phase::IngressCertificateDelete, &name.to_string())
                     .await?;
-                let result = async {
-                    journal.request().await?;
-                    PrivateFile::at(self.certificates.path(&name))
-                        .remove()
-                        .await
-                        .map_err(IngressError::DeleteCertificate)
-                }
-                .await;
-                journal.finish(result).await
+                journal
+                    .run(async {
+                        journal.request().await?;
+                        PrivateFile::at(self.certificates.path(&name))
+                            .remove()
+                            .await
+                            .map_err(IngressError::DeleteCertificate)
+                    })
+                    .await
             }
             .await;
             match result {
@@ -969,29 +969,30 @@ impl Ingress {
     ) -> Result<Stored> {
         let name = &due.name;
         let journal = self.certificate_action(phase, &name.to_string()).await?;
-        let result = async {
-            let stored = match &due.issuer {
-                Issuer::Dns { provider, zone } => {
-                    (self.order_certificate(&journal, name, (provider, zone), cancellation)).await?
-                }
-                Issuer::Tailnet(service) => {
-                    journal.request().await?;
-                    self.tailnet_certificate(name, service, due.min_validity)
-                        .await?
-                }
-            };
-            piqueld_config::directories::prepare_data_dir(
-                &self.certificates.directory.join("certificates"),
-            )
-            .await?;
-            let mut bundle = stored.bundle();
-            PrivateFile::at(self.certificates.path(name))
-                .write(std::mem::take(&mut *bundle).into_bytes())
+        journal
+            .run(async {
+                let stored = match &due.issuer {
+                    Issuer::Dns { provider, zone } => {
+                        (self.order_certificate(&journal, name, (provider, zone), cancellation))
+                            .await?
+                    }
+                    Issuer::Tailnet(service) => {
+                        journal.request().await?;
+                        self.tailnet_certificate(name, service, due.min_validity)
+                            .await?
+                    }
+                };
+                piqueld_config::directories::prepare_data_dir(
+                    &self.certificates.directory.join("certificates"),
+                )
                 .await?;
-            Ok(stored)
-        }
-        .await;
-        journal.finish(result).await
+                let mut bundle = stored.bundle();
+                PrivateFile::at(self.certificates.path(name))
+                    .write(std::mem::take(&mut *bundle).into_bytes())
+                    .await?;
+                Ok(stored)
+            })
+            .await
     }
 
     /// The certificate of a Tailscale Service the apps node hosts, valid for at
@@ -1111,8 +1112,9 @@ impl Ingress {
                 let journal = self
                     .certificate_action(Phase::IngressCertificateChallengeDelete, &challenge.name)
                     .await?;
-                let result = self.delete_challenge(&journal, &challenge, owner).await;
-                journal.finish(result).await
+                journal
+                    .run(self.delete_challenge(&journal, &challenge, owner))
+                    .await
             }
             .await;
             if let Err(error) = result {
