@@ -17,7 +17,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use piqueld_core::{
-    ApiErrorCode, ErrorChain as _,
+    ApiErrorCode,
     auth::oauth::{
         AuthorizationParams, ClientRegistration, OAuthApproval, OAuthApproved, OAuthClientView,
     },
@@ -25,18 +25,20 @@ use piqueld_core::{
 
 impl From<OAuthError> for ApiError {
     /// Invalid requests and refused clients are 400 `oauth_request_invalid`,
-    /// with every cause; failures to create the agent keep their own status.
+    /// with guidance for the client. Failures to create the agent keep
+    /// their own status.
     fn from(error: OAuthError) -> Self {
         match error {
             OAuthError::Auth(error) => error.into(),
             OAuthError::InvalidRequest(_)
+            | OAuthError::Query(_)
             | OAuthError::Form(_)
             | OAuthError::Client(_)
             | OAuthError::InvalidGrant
             | OAuthError::UnsupportedGrantType(_) => Self::new(
                 StatusCode::BAD_REQUEST,
                 ApiErrorCode::OAuthRequestInvalid,
-                error.chain(),
+                error.guidance(),
             ),
         }
     }
