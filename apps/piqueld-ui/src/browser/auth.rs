@@ -16,7 +16,7 @@ use leptos_router::NavigateOptions;
 use leptos_router::components::A;
 use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
 use piqueld_client::{
-    Client, ClientError,
+    ApiErrorCode, Client, ClientError,
     access::{AgentGrants, GlobalPermission, Grants, Permission, Preset, Scope},
     auth::{
         Account, Ceremony, CeremonyFinish, CredentialView, DeviceRequest, Directory,
@@ -2457,6 +2457,8 @@ pub(super) fn OAuthConsentPage() -> impl IntoView {
                         "No access was granted. Check again to retry the lookup without approving the app."
                     } else if error.unauthorized() {
                         "No access was granted. Sign in to the dashboard again, then reconnect from your MCP client."
+                    } else if matches!(&error, ClientError::Api { error, .. } if error.code == ApiErrorCode::CredentialScoped) {
+                        "No access was granted. Sign in with your full account, then reconnect from your MCP client."
                     } else {
                         "No access was granted. After correcting the settings, start sign-in again from your MCP client."
                     };

@@ -289,8 +289,11 @@ certificate: you create the records, and your proxy gets the certificate.
 
 If **Connect an app** says **Couldn't verify the app**, piqueld hasn't
 granted access. Select **Check again** after a connection or server
-failure. For a refused request, correct the settings and restart sign-in
-from the client. The page shows the failed step and, for an API error,
+failure. If your session expired or has limited access, sign in to the
+dashboard with your full account and reconnect from the client. For a
+client configuration error, correct the settings and restart sign-in.
+
+The page shows the failed step and, for an API error,
 the HTTP status, error code and request ID if available. Select **Copy**
 to copy these details without the sign-in link or error message. If the
 browser doesn't allow copying, select the text instead.
