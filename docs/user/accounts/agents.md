@@ -738,7 +738,7 @@ agent was paused are listed too, as `denied` with status 401. `--limit` and `--c
 requests. Your own agents' requests need no `audit:read`.
 
 To see the latest refusal for one agent, run
-`piquelctl audit --credential <id> --outcome denied --limit 1`.
+`piquelctl agent activity <id> --outcome denied --limit 1`.
 Use `allowed` for a success or `failed` for a failure after authorization.
 
 ## Revoke an agent

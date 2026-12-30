@@ -954,9 +954,17 @@ pub(crate) struct AuditArgs {
     /// API tokens.
     #[arg(long, value_name = "KIND")]
     kind: Option<String>,
+    /// The outcome filter and page to read.
+    #[command(flatten)]
+    requests: AuditPageArgs,
+}
+
+/// The outcome filter and paging shared by the audit trail and agent activity.
+#[derive(Debug, Args)]
+pub(crate) struct AuditPageArgs {
     /// Only show the requests with this outcome.
-    #[arg(long, value_parser = one_of!(AuditOutcome::ALL, AuditArgs::describe_outcome))]
-    outcome: Option<AuditOutcome>,
+    #[arg(long, value_parser = one_of!(AuditOutcome::ALL, AuditPageArgs::describe_outcome))]
+    pub(crate) outcome: Option<AuditOutcome>,
     /// Which page of requests to show.
     #[command(flatten)]
     page: crate::support::PageArgs,
@@ -980,17 +988,6 @@ pub(crate) enum AuditCommand {
 }
 
 impl AuditArgs {
-    /// What an outcome means, for `--help`.
-    fn describe_outcome(outcome: AuditOutcome) -> &'static str {
-        match outcome {
-            AuditOutcome::Allowed => "Authorized, and succeeded",
-            AuditOutcome::Denied => {
-                "Refused: missing credentials or permission, or a target hidden from the caller"
-            }
-            AuditOutcome::Failed => "Authorized, but failed",
-        }
-    }
-
     /// Prints one page of the audit trail, or verifies its chain.
     pub(crate) async fn run(&self, client: &Client, console: &mut Console) -> Result<()> {
         if let Some(AuditCommand::Verify) = self.command {
@@ -1017,20 +1014,34 @@ impl AuditArgs {
             username,
             credential_id: self.credential.clone(),
             credential_kind: self.kind.clone(),
-            outcome: self.outcome,
+            outcome: self.requests.outcome,
         };
-        Self::print(client, console, &filter, &self.page).await
+        self.requests.print(client, console, &filter).await
+    }
+}
+
+impl AuditPageArgs {
+    /// What an outcome means, for `--help`.
+    fn describe_outcome(outcome: AuditOutcome) -> &'static str {
+        match outcome {
+            AuditOutcome::Allowed => "Authorized, and succeeded",
+            AuditOutcome::Denied => {
+                "Refused: missing credentials or permission, or a target hidden from the caller"
+            }
+            AuditOutcome::Failed => "Authorized, but failed",
+        }
     }
 
-    /// Prints the `page` of the audit records `filter` selects.
+    /// Prints the requested page of audit records matching `filter`.
+    /// Returns an error if fetching or printing the page fails.
     pub(crate) async fn print(
+        &self,
         client: &Client,
         console: &mut Console,
         filter: &AuditFilter,
-        page: &crate::support::PageArgs,
     ) -> Result<()> {
         let page = client
-            .audit_events(filter, page.cursor.as_deref(), page.limit)
+            .audit_events(filter, self.page.cursor.as_deref(), self.page.limit)
             .await?;
         console.emit(&page)
     }

@@ -5,11 +5,10 @@
 //! them shares the token commands' printing and cascade, and their grants
 //! share the token commands' `--preset`, `--permission` and `--app`.
 use crate::{
-    accounts::{AuditArgs, CascadeArg, CredentialsReport, GrantArgs, Named, Names, owner},
+    accounts::{AuditPageArgs, CascadeArg, CredentialsReport, GrantArgs, Named, Names, owner},
     auth::confirmed,
     error::{CliError, ErrorKind, Result},
     output::{Console, reports::report},
-    support::PageArgs,
 };
 use clap::Subcommand;
 use piqueld_client::{
@@ -124,9 +123,9 @@ pub(crate) enum AgentCommand {
     Activity {
         /// Agent ID, from `agent list`.
         id: String,
-        /// Which page of requests to show.
+        /// The outcome filter and page to read.
         #[command(flatten)]
-        page: PageArgs,
+        requests: AuditPageArgs,
     },
 }
 
@@ -204,12 +203,13 @@ impl AgentCommand {
                     cascade.suffix(Named::One)
                 ))
             }
-            Self::Activity { id, page } => {
+            Self::Activity { id, requests } => {
                 let filter = AuditFilter {
                     credential_id: Some(id.clone()),
+                    outcome: requests.outcome,
                     ..AuditFilter::default()
                 };
-                AuditArgs::print(client, console, &filter, page).await
+                requests.print(client, console, &filter).await
             }
         }
     }
