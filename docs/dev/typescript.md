@@ -53,8 +53,10 @@ Pin it exactly, from the root:
 pnpm --filter @piqueld/<name> add --save-exact <dependency>
 ```
 
-pnpm resolves only releases at least two weeks old (`minimumReleaseAge` in
-`pnpm-workspace.yaml`), and refuses peer dependency ranges that don't match.
+By default, pnpm requires releases to be at least two weeks old. The
+`minimumReleaseAgeExclude` list in `pnpm-workspace.yaml` names the exact
+versions exempt from that wait. pnpm refuses peer dependency ranges that
+don't match.
 
 ## Generated code
 
