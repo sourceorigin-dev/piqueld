@@ -9,7 +9,9 @@ use piqueld_client::{
     Client, ClientError, Hostname,
     access::{GlobalPermission, Permission},
     github::WEBHOOK_PATH,
-    system::{Addresses, AddressesChange, McpHostnameRequest, WebhookHostnameRequest},
+    system::{
+        Addresses, AddressesChange, McpHostnameRequest, PublicTraffic, WebhookHostnameRequest,
+    },
 };
 
 /// The path of the MCP endpoint on each address serving it.
@@ -76,7 +78,9 @@ impl Public {
     /// Where its DNS record must point before saving it.
     const fn dns(self) -> &'static str {
         match self {
-            Self::Mcp => "Point its DNS record at this server first.",
+            Self::Mcp => {
+                "Unless piqueld manages DNS, point this dedicated name at the server, tunnel or reverse proxy. After the restart, check HTTPS from outside your network."
+            }
             Self::Webhooks => {
                 "Point its DNS record at this server, its Cloudflare Tunnel or your own reverse proxy first."
             }
@@ -134,7 +138,11 @@ impl Public {
 /// `settings:manage`. A hostname the configuration file sets says so and
 /// offers no changes.
 #[component]
-pub(super) fn Addresses() -> impl IntoView {
+pub(super) fn Addresses(
+    /// Show only public MCP setup in the agent wizard.
+    #[prop(default = false)]
+    mcp_only: bool,
+) -> impl IntoView {
     let refresh = Refresh::new();
     let data = LocalResource::new(move || {
         refresh.track();
@@ -153,23 +161,31 @@ pub(super) fn Addresses() -> impl IntoView {
     };
     view! {
         <section class="card">
-            <header>
-                <div>
-                    <h3>"Addresses"</h3>
-                    <p>"Move the dashboard, and manage the public hostnames for hosted agents and GitHub pushes."</p>
-                    <span class="btn-group">
-                        {super::ui::guide("networking/moving-the-dashboard", "Moving the dashboard")}
-                        {super::ui::guide("networking/mcp", "MCP setup")}
-                        {super::ui::guide("networking/webhooks", "Receiving webhooks")}
-                    </span>
-                </div>
-            </header>
+            {(!mcp_only).then(|| view! {
+                <header>
+                    <div>
+                        <h3>"Addresses"</h3>
+                        <p>"Move the dashboard, and manage the public hostnames for hosted agents and GitHub pushes."</p>
+                        <span class="btn-group">
+                            {super::ui::guide("networking/moving-the-dashboard", "Moving the dashboard")}
+                            {super::ui::guide("networking/mcp", "MCP setup")}
+                            {super::ui::guide("networking/webhooks", "Receiving webhooks")}
+                        </span>
+                    </div>
+                </header>
+            })}
             <div class="stack-sm">
                 {move || {
                     (!card.opened.get())
                         .then(|| card.outcome.message.get().map(|(tone, message)| tone.notice(message)))
                 }}
-                {loaded(data, "Loading the addresses…", move |addresses| card.body(&addresses))}
+                {loaded(data, "Loading the addresses…", move |addresses| {
+                    if mcp_only {
+                        card.mcp_setup(&addresses)
+                    } else {
+                        card.body(&addresses)
+                    }
+                })}
             </div>
             {card.dialog()}
             {card.mover.view()}
@@ -334,6 +350,45 @@ impl Card {
                 </span>
             </dd>
         }
+    }
+
+    /// Shows the public MCP hostname controls and the DNS and HTTPS
+    /// requirements for the current ingress mode.
+    fn mcp_setup(self, addresses: &Addresses) -> AnyView {
+        let dns = match addresses.public_traffic {
+            PublicTraffic::Direct => {
+                "Unless piqueld manages DNS for this name, point its A or AAAA record at the server. Wait for the gateway to get an HTTPS certificate."
+            }
+            PublicTraffic::Tunnel => {
+                "Unless piqueld manages DNS for this name, create a proxied CNAME to your Cloudflare Tunnel. Cloudflare serves HTTPS."
+            }
+            PublicTraffic::Off => {
+                "Public traffic is off. Enable public routes or point DNS at your own reverse proxy and configure it to serve MCP over HTTPS."
+            }
+        };
+        let example = move || {
+            self.signals
+                .system
+                .with(|status| {
+                    let zone = status
+                        .as_ref()?
+                        .dns
+                        .providers
+                        .iter()
+                        .filter(|provider| provider.healthy)
+                        .flat_map(|provider| &provider.zones)
+                        .next()?;
+                    Some(format!("mcp.{zone}"))
+                })
+                .unwrap_or_else(|| "mcp.example.com".to_owned())
+        };
+        view! {
+            <h3>"Set up a public endpoint"</h3>
+            <p class="hint">"Choose an unused hostname such as "<code>{example}</code>". Saving it restarts piqueld and returns you to this step."</p>
+            <p class="hint">{dns}</p>
+            <dl class="kv">{self.row(Public::Mcp, addresses)}</dl>
+            {super::ui::guide("networking/mcp", "Public MCP setup")}
+        }.into_any()
     }
 
     /// The dashboard's address, the MCP endpoint on it, the public MCP

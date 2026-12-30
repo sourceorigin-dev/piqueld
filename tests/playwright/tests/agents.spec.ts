@@ -106,6 +106,7 @@ test('a missing public MCP hostname can be set up from the client wizard', async
   await expect(card.getByRole('button', { name: 'Copy verification prompt' })).toHaveCount(0);
   await expect(card.getByRole('link', { name: 'View agents' })).toHaveAttribute('href', '/dashboard/agents');
   await expect(card.locator('.secret-box')).toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'Set webhook hostname' })).toHaveCount(0);
   await card.getByRole('button', { name: 'Set MCP hostname' }).click();
   const dialog = page.getByRole('dialog', { name: 'Public MCP hostname' });
   await dialog.getByLabel('MCP hostname', { exact: true }).fill('assistant.example.com');
@@ -113,4 +114,14 @@ test('a missing public MCP hostname can be set up from the client wizard', async
   await page.keyboard.press('Escape');
   await expect(card.getByRole('radio', { name: /Private network/ })).toHaveCount(0);
   await expect(card.getByText('Use the dashboard address')).toHaveCount(0);
+
+  const endpoint = 'https://assistant.example.com/api/v1/mcp';
+  await rewrite(page, '/api/v1/system/status', data => { data.mcp_url = endpoint; });
+  await page.reload();
+  await expect(card.getByRole('heading', { name: 'Connect ChatGPT' })).toBeVisible();
+  await expect(card.locator('.secret-box')).toHaveText(endpoint);
+  await card.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard\/agents\/new$/);
+  await page.reload();
+  await expect(card.getByRole('button', { name: /ChatGPT/ })).toBeVisible();
 });

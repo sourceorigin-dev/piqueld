@@ -23,7 +23,9 @@ to check health, investigate a deployment or review a plan.
 2. Under **Public MCP connection**, check the endpoint.
    If there's no endpoint yet, select
    **Set MCP hostname** or ask an administrator to set it. Saving the
-   hostname restarts piqueld.
+   hostname restarts piqueld. Keep the tab open or reload it to resume
+   ChatGPT setup. Once DNS and HTTPS are ready, [check the endpoint
+   from outside your network](../networking/mcp.md#check-that-it-works).
 3. Select **Copy** under **MCP endpoint URL**. Keep the whole address,
    including `/api/v1/mcp`.
 
