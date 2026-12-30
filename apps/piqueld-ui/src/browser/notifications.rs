@@ -7,7 +7,7 @@ use super::ui::{
     member_checkbox, text_field, when,
 };
 use super::{ClientErrorExt, UserError, access::can, confirm, dashboard_context};
-use crate::overview::{DestinationDraft, Receives};
+use crate::overview::{ApplicationRow, DestinationDraft, Receives};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use piqueld_client::{
@@ -57,11 +57,15 @@ fn Destinations(
     /// Reloads the list when requested.
     refresh: Refresh,
 ) -> impl IntoView {
-    let manage = can(Permission::Global(GlobalPermission::NotificationsManage));
-    let applications = dashboard_context().signals.applications;
-    let outcome = Outcome::new();
-    let form = DestinationForm::new();
-    let opened = RwSignal::new(false);
+    let card = Card {
+        refresh,
+        outcome: Outcome::new(),
+        form: DestinationForm::new(),
+        invalid: RwSignal::new(None),
+        opened: RwSignal::new(false),
+        applications: dashboard_context().signals.applications,
+        manage: can(Permission::Global(GlobalPermission::NotificationsManage)),
+    };
     let data = LocalResource::new(move || {
         refresh.track();
         async move {
@@ -71,134 +75,6 @@ fn Destinations(
                 .user_error()
         }
     });
-    let invalid = RwSignal::new(None::<String>);
-    let edit = move |destination: Option<NotificationDestination>| {
-        form.load(destination.as_ref());
-        invalid.set(None);
-        opened.set(true);
-    };
-    let save = move || match form.draft().request() {
-        Ok((name, request)) => {
-            opened.set(false);
-            outcome.run(
-                async move {
-                    Client::browser()
-                        .put_notification_destination(&name, &request)
-                        .await
-                },
-                |destination| format!("Saved {}.", destination.name),
-                refresh,
-            );
-        }
-        Err(message) => invalid.set(Some(message)),
-    };
-    let row = move |destination: NotificationDestination| {
-        let name = destination.name.to_string();
-        let (test, remove) = (name.clone(), name.clone());
-        let settings = destination.settings.clone();
-        let configured = destination.configured;
-        let source = if destination.overrides_stored {
-            "Configuration file overrides a saved destination"
-        } else {
-            "Configuration file"
-        };
-        view! {
-            <tr>
-                <td>
-                    <strong>{name.clone()}</strong>
-                    {configured.then(|| view! { <div class="muted">{source}</div> })}
-                </td>
-                <td>{settings.kind.to_string()}</td>
-                <td>
-                    {applications
-                        .with_untracked(|applications| {
-                            Receives {
-                                settings: &settings,
-                                applications,
-                            }
-                                .to_string()
-                        })}
-                </td>
-                <td>
-                    {if settings.enabled {
-                        Tone::Ok.badge("enabled")
-                    } else {
-                        Tone::Neutral.badge("disabled")
-                    }}
-                </td>
-                <td class="actions">
-                    {configured.then(|| Tone::Neutral.badge("Read-only"))}
-                    <Show when={move || !configured && manage.get()}>
-                        <span class="btn-group btn-group-end">
-                            <button
-                                type="button"
-                                class="btn btn-sm"
-                                disabled={move || outcome.busy.get()}
-                                on:click={
-                                    let name = test.clone();
-                                    move |_| {
-                                        let name = name.clone();
-                                        outcome.run(
-                                            async move {
-                                                Client::browser()
-                                                    .test_notification_destination(&name)
-                                                    .await
-                                            },
-                                            |test| match test.error {
-                                                None => "The test notification was acknowledged.".into(),
-                                                Some(error) => format!("The test notification failed: {error}"),
-                                            },
-                                            refresh,
-                                        );
-                                    }
-                                }
-                            >
-                                "Test"
-                            </button>
-                            <button
-                                type="button"
-                                class="btn btn-sm"
-                                disabled={move || outcome.busy.get()}
-                                on:click={
-                                    let destination = destination.clone();
-                                    move |_| edit(Some(destination.clone()))
-                                }
-                            >
-                                "Edit"
-                            </button>
-                            <button
-                                type="button"
-                                class="btn btn-ghost btn-sm"
-                                disabled={move || outcome.busy.get()}
-                                on:click={
-                                    let name = remove.clone();
-                                    move |_| {
-                                        let message = format!(
-                                            "Delete {name}? Its pending deliveries are cancelled.",
-                                        );
-                                        let name = name.clone();
-                                        confirm("Delete destination", message, move || {
-                                            outcome.run(
-                                                async move {
-                                                    Client::browser()
-                                                        .delete_notification_destination(&name)
-                                                        .await
-                                                },
-                                                |()| "Destination deleted.".into(),
-                                                refresh,
-                                            );
-                                        });
-                                    }
-                                }
-                            >
-                                "Delete"
-                            </button>
-                        </span>
-                    </Show>
-                </td>
-            </tr>
-        }
-    };
     view! {
         <section class="card">
             <header>
@@ -208,11 +84,11 @@ fn Destinations(
                         "Webhooks receiving notifications. Each chooses its categories, applications and previews; daemon notifications reach it whatever its applications."
                     </p>
                 </div>
-                <Show when={move || manage.get()}>
+                <Show when={move || card.manage.get()}>
                     <button
                         type="button"
                         class="btn btn-sm btn-primary"
-                        on:click={move |_| edit(None)}
+                        on:click={move |_| card.edit(None)}
                     >
                         {Icon::Plus.view()}
                         "Add destination"
@@ -220,7 +96,7 @@ fn Destinations(
                 </Show>
             </header>
             <div class="stack-sm">
-                {move || outcome.notice()}
+                {move || card.outcome.notice()}
                 {loaded(
                     data,
                     "Loading destinations…",
@@ -241,7 +117,10 @@ fn Destinations(
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {destinations.into_iter().map(row).collect_view()}
+                                        {destinations
+                                            .into_iter()
+                                            .map(|destination| card.row(destination))
+                                            .collect_view()}
                                     </tbody>
                                 </table>
                             </div>
@@ -250,21 +129,182 @@ fn Destinations(
                     },
                 )}
             </div>
-            <Modal title="Notification destination" opened={opened} wide=true>
-                {form.view()}
-                {move || invalid.get().map(|message| Tone::Bad.notice(message))}
+            {card.dialog()}
+        </section>
+    }
+}
+
+/// The destinations card's state, shared by its rows and dialog.
+#[derive(Clone, Copy)]
+struct Card {
+    /// Reloads the destinations and their deliveries.
+    refresh: Refresh,
+    /// The last request's result, and whether one is being sent.
+    outcome: Outcome,
+    /// The dialog's fields.
+    form: DestinationForm,
+    /// Why the dialog's destination can't be saved.
+    invalid: RwSignal<Option<String>>,
+    /// Whether the dialog is open.
+    opened: RwSignal<bool>,
+    /// The dashboard's applications, which name those a destination receives.
+    applications: RwSignal<Vec<ApplicationRow>>,
+    /// Whether the account may change destinations.
+    manage: Signal<bool>,
+}
+
+impl Card {
+    /// Opens the dialog on `destination`, or on a new one.
+    fn edit(self, destination: Option<&NotificationDestination>) {
+        self.form.load(destination);
+        self.invalid.set(None);
+        self.opened.set(true);
+    }
+
+    /// Closes the dialog and sends its destination. One that isn't valid
+    /// isn't sent: the dialog stays open and shows why.
+    fn save(self) {
+        let (name, request) = match self.form.draft().request() {
+            Ok(request) => request,
+            Err(message) => return self.invalid.set(Some(message)),
+        };
+        self.opened.set(false);
+        self.outcome.run(
+            async move {
+                Client::browser()
+                    .put_notification_destination(&name, &request)
+                    .await
+            },
+            |destination| format!("Saved {}.", destination.name),
+            self.refresh,
+        );
+    }
+
+    /// Sends a test notification to the destination `name`.
+    fn test(self, name: String) {
+        self.outcome.run(
+            async move { Client::browser().test_notification_destination(&name).await },
+            |test| match test.error {
+                None => "The test notification was acknowledged.".into(),
+                Some(error) => format!("The test notification failed: {error}"),
+            },
+            self.refresh,
+        );
+    }
+
+    /// Asks, then deletes the destination `name`.
+    fn delete(self, name: String) {
+        let message = format!("Delete {name}? Its pending deliveries are cancelled.");
+        confirm("Delete destination", message, move || {
+            self.outcome.run(
+                async move {
+                    Client::browser()
+                        .delete_notification_destination(&name)
+                        .await
+                },
+                |()| "Destination deleted.".into(),
+                self.refresh,
+            );
+        });
+    }
+
+    /// A destination's row, with its actions when the account may change
+    /// destinations and the configuration file doesn't set this one.
+    fn row(self, destination: NotificationDestination) -> AnyView {
+        let busy = move || self.outcome.busy.get();
+        let name = destination.name.to_string();
+        let settings = &destination.settings;
+        let configured = destination.configured;
+        let source = if destination.overrides_stored {
+            "Configuration file overrides a saved destination"
+        } else {
+            "Configuration file"
+        };
+        let kind = settings.kind.to_string();
+        let receives = self.applications.with_untracked(|applications| {
+            Receives {
+                settings,
+                applications,
+            }
+            .to_string()
+        });
+        let status = if settings.enabled {
+            Tone::Ok.badge("enabled")
+        } else {
+            Tone::Neutral.badge("disabled")
+        };
+        view! {
+            <tr>
+                <td>
+                    <strong>{name.clone()}</strong>
+                    {configured.then(|| view! { <div class="muted">{source}</div> })}
+                </td>
+                <td>{kind}</td>
+                <td>{receives}</td>
+                <td>{status}</td>
+                <td class="actions">
+                    {configured.then(|| Tone::Neutral.badge("Read-only"))}
+                    <Show when={move || !configured && self.manage.get()}>
+                        <span class="btn-group btn-group-end">
+                            <button
+                                type="button"
+                                class="btn btn-sm"
+                                disabled={busy}
+                                on:click={
+                                    let name = name.clone();
+                                    move |_| self.test(name.clone())
+                                }
+                            >
+                                "Test"
+                            </button>
+                            <button
+                                type="button"
+                                class="btn btn-sm"
+                                disabled={busy}
+                                on:click={
+                                    let destination = destination.clone();
+                                    move |_| self.edit(Some(&destination))
+                                }
+                            >
+                                "Edit"
+                            </button>
+                            <button
+                                type="button"
+                                class="btn btn-ghost btn-sm"
+                                disabled={busy}
+                                on:click={
+                                    let name = name.clone();
+                                    move |_| self.delete(name.clone())
+                                }
+                            >
+                                "Delete"
+                            </button>
+                        </span>
+                    </Show>
+                </td>
+            </tr>
+        }
+        .into_any()
+    }
+
+    /// The dialog adding or changing a destination.
+    fn dialog(self) -> impl IntoView {
+        view! {
+            <Modal title="Notification destination" opened={self.opened} wide=true>
+                {self.form.view()}
+                {move || self.invalid.get().map(|message| Tone::Bad.notice(message))}
                 <div class="form-actions">
                     <button
                         type="button"
                         class="btn btn-primary"
-                        disabled={move || outcome.busy.get()}
-                        on:click={move |_| save()}
+                        disabled={move || self.outcome.busy.get()}
+                        on:click={move |_| self.save()}
                     >
                         "Save destination"
                     </button>
                 </div>
             </Modal>
-        </section>
+        }
     }
 }
 
