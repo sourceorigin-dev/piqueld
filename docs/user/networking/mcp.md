@@ -268,6 +268,11 @@ piqueld signs clients in with OAuth 2.1's authorization code flow:
   minute.
 - Both stop working when the agent expires or is revoked.
 
+To check whether the client renewed its access, open the agent's **Access**
+tab or run `piquelctl agent show <id>`. **Last OAuth refresh** appears after
+piqueld records a successful refresh. The initial sign-in and ordinary tool
+calls don't set it. Refreshing doesn't extend the agent's expiry.
+
 ## Behind your own reverse proxy
 
 piqueld serves the MCP hostname whenever `mcp_hostname` is set, even with

@@ -547,7 +547,10 @@ impl OAuthFixture {
         }
     }
 
-    /// The ID of the agent Claude signed in as.
+    /// The directory entry for the agent Claude signed in as.
+    ///
+    /// # Panics
+    /// Panics if the directory lacks a credentials array or Claude's agent.
     async fn agent(&self) -> Value {
         let (_, directory) = (self.website)
             .call(&self.owner, "GET", "/api/v1/auth/directory", Value::Null)
@@ -557,7 +560,7 @@ impl OAuthFixture {
             .iter()
             .find(|credential| credential["oauth_client"] == CLAUDE)
             .expect("the agent is recorded with its client");
-        agent["id"].clone()
+        agent.clone()
     }
 
     /// Sends `request` to the MCP hostname, from a public address.
@@ -697,8 +700,10 @@ async fn claude_connects_with_oauth_until_a_refresh_token_is_reused() {
     let get_blog = call("get_application", &json!({"id": o.f.blog}));
     let reply = mcp(&o.public, "mcp.example.com", access, &get_blog).await;
     assert_eq!(reply.json()["result"]["isError"], false, "{}", reply.text());
+    let agent = o.agent().await;
+    assert!(agent["last_refreshed_at"].is_null());
     for (action, status) in [("pause_agent", 401), ("resume_agent", 200)] {
-        let change = json!({"action": action, "id": o.agent().await});
+        let change = json!({"action": action, "id": agent["id"]});
         let (changed, body) = (o.website)
             .call(&o.owner, "POST", "/api/v1/auth/manage", change)
             .await;
@@ -736,6 +741,9 @@ async fn claude_connects_with_oauth_until_a_refresh_token_is_reused() {
     let refresh = issued["refresh_token"].as_str().expect("a refresh token");
     let rotated = o.token(&rotation(refresh)).await;
     assert_eq!(rotated.status, StatusCode::OK, "{}", rotated.text());
+    let refreshed = o.agent().await;
+    assert!(refreshed["last_refreshed_at"].is_i64());
+    assert_eq!(refreshed["expires_at"], agent["expires_at"]);
     let reused = o.token(&rotation(refresh)).await;
     assert_eq!(reused.status, StatusCode::BAD_REQUEST);
     assert_eq!(reused.json()["error"], "invalid_grant");

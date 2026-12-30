@@ -233,6 +233,14 @@ impl Store {
         tokens
             .insert(&mut tx, &row.credential_id, &row.resource)
             .await?;
+        sqlx::query!(
+            "UPDATE auth_credentials SET last_refreshed_at=?1 WHERE id=?2",
+            now,
+            row.credential_id
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
         tx.commit().await.map_err(StoreError::database)?;
         Ok(true)
     }

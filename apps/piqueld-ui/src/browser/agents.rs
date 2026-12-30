@@ -1092,6 +1092,9 @@ fn agent_details(agent: &CredentialView, owner: Option<String>) -> AnyView {
     let expires = agent
         .expires_at
         .map_or_else(|| "Never".into_any(), |at| when(at * 1000));
+    let refresh = agent
+        .last_refreshed_at
+        .map(|at| ("Last OAuth refresh", when(at * 1000)));
     let tailnet = agent.tailnet.as_ref().map_or_else(
         || "Anywhere".to_owned(),
         |binding| format!("Only from tailnet {binding}"),
@@ -1119,7 +1122,7 @@ fn agent_details(agent: &CredentialView, owner: Option<String>) -> AnyView {
                 ("Expires", expires),
                 ("Last used", when(agent.last_used_at * 1000)),
                 ("Connects from", tailnet.into_any()),
-            ].into_iter().chain(client))}
+            ].into_iter().chain(client).chain(refresh))}
         </section>
     }
     .into_any()

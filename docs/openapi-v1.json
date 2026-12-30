@@ -2845,6 +2845,12 @@
             "description": "`browser`, `cli`, `token`, or `agent`.",
             "type": "string"
           },
+          "last_refreshed_at": {
+            "description": "Last successful OAuth token refresh in Unix seconds, if recorded.",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
           "last_used_at": {
             "description": "Last use, as Unix seconds.",
             "format": "int64",

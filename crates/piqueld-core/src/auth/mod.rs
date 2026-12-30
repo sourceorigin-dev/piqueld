@@ -323,6 +323,9 @@ pub struct CredentialView {
     /// agents created otherwise, and for other credentials.
     #[serde(default)]
     pub oauth_client: Option<String>,
+    /// Last successful OAuth token refresh in Unix seconds, if recorded.
+    #[serde(default)]
+    pub last_refreshed_at: Option<i64>,
 }
 
 impl CredentialView {

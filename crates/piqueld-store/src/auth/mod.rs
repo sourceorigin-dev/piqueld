@@ -1273,7 +1273,7 @@ impl Store {
         let now = now_secs();
         let (user, credential) = view.limits();
         let rows = sqlx::query!(
-            r#"SELECT id AS "id!",user_id,kind,name,last_used_at,expires_at,scoped AS "scoped: bool",tailnet,paused_at IS NOT NULL AS "paused!: bool",client_name,client_version,oauth_client FROM auth_credentials WHERE (expires_at IS NULL OR expires_at>?1) AND (kind!='browser' OR last_used_at>?1-?2) AND (?3 IS NULL OR user_id=?3) AND (?4 IS NULL OR id=?4) ORDER BY created_at"#,
+            r#"SELECT id AS "id!",user_id,kind,name,last_used_at,expires_at,scoped AS "scoped: bool",tailnet,paused_at IS NOT NULL AS "paused!: bool",client_name,client_version,oauth_client,last_refreshed_at FROM auth_credentials WHERE (expires_at IS NULL OR expires_at>?1) AND (kind!='browser' OR last_used_at>?1-?2) AND (?3 IS NULL OR user_id=?3) AND (?4 IS NULL OR id=?4) ORDER BY created_at"#,
             now,
             SESSION_IDLE_SECS,
             user,
@@ -1302,6 +1302,7 @@ impl Store {
                 client_name: row.client_name,
                 client_version: row.client_version,
                 oauth_client: row.oauth_client,
+                last_refreshed_at: row.last_refreshed_at,
             });
         }
         Ok(credentials)
