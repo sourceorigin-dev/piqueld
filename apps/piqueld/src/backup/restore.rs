@@ -66,8 +66,13 @@ pub enum Refusal {
     #[error("{} holds no database to roll back; restore the backup with piqueld restore", .0.display())]
     NoDatabase(PathBuf),
     /// A roll-back's backup belongs to another instance than the database.
-    #[error("the newest backup belongs to instance {0}, not the database's")]
-    OtherInstance(String),
+    #[error("backup {backup} belongs to instance {instance}, not the database's")]
+    OtherInstance {
+        /// The backup's name.
+        backup: String,
+        /// The backup's instance.
+        instance: String,
+    },
     /// A restore or roll-back stopped part way.
     #[error(
         "{} holds an unfinished restore, {}; run piqueld restore-compatible as the daemon's user to finish it",

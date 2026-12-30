@@ -249,7 +249,11 @@ impl Backups {
         let backup = directory.join(newest.name());
         let manifest = Self::manifest(&backup)?;
         if manifest.instance_id != live.instance_id.as_str() {
-            return Err(Refusal::OtherInstance(manifest.instance_id).into());
+            return Err(Refusal::OtherInstance {
+                backup: newest.name(),
+                instance: manifest.instance_id,
+            }
+            .into());
         }
         let staged = self.copy_verified(&backup, &manifest).await?;
         stop_ingress(&live.instance_id).await?;
