@@ -244,10 +244,17 @@ impl Layout {
         }
         let build = match binary.strip_prefix(self.builds.canonicalize().ok()?) {
             Ok(inside) => PathBuf::from(Build::version(inside.iter().next()?.to_str()?).ok()?),
-            Err(_) if self.is_managed() => PathBuf::from(InstalledBuild::Package.name()),
+            Err(_) if self.is_managed() => Self::package_link(&binary),
             Err(_) => return None,
         };
         Some((pid, build))
+    }
+
+    /// The target of a link to the package whose `piqueld` is `binary`:
+    /// `package` in its directory, such as `/nix/store/<package>/bin/package`.
+    /// No file has that name: it tells which package it is, and that it is one.
+    fn package_link(binary: &Path) -> PathBuf {
+        binary.with_file_name(InstalledBuild::Package.name())
     }
 
     /// The version the build `build`'s daemon reports, which names the
@@ -375,9 +382,57 @@ impl Layout {
     /// The build a rollback returns to: `previous`, while the current build
     /// runs ([`Self::running`]); when the module's package runs instead,
     /// rolling the system back returns to an older one.
-    pub(crate) fn previous(&self) -> Option<String> {
-        self.running()?;
-        self.linked("previous")
+    ///
+    /// # Errors
+    /// Fails when `previous` can't be read, or names a package that isn't
+    /// known to be the module's of today.
+    pub(crate) fn previous(&self) -> Result<Option<String>> {
+        let (Some(_), Some(ran)) = (self.running(), self.target("previous")?) else {
+            return Ok(None);
+        };
+        let previous = self.named("previous")?;
+        if previous.as_deref() == Some(InstalledBuild::Package.name()) {
+            let binary = self.daemon(InstalledBuild::Package.name())?;
+            let package = Self::package_link(&binary.canonicalize().unwrap_or(binary));
+            ensure!(
+                ran.is_absolute(),
+                "piqueld can't tell which of the NixOS module's packages ran here before, so it doesn't go back to today's"
+            );
+            ensure!(
+                ran == package,
+                "the NixOS module's package changed since it ran here, from {} to {}, and piqueld only goes back to one that ran: roll the system back first",
+                ran.with_file_name("piqueld").display(),
+                package.with_file_name("piqueld").display()
+            );
+        }
+        Ok(previous)
+    }
+
+    /// The build a link's `target` names.
+    fn name(target: &Path) -> &str {
+        target
+            .file_name()
+            .and_then(std::ffi::OsStr::to_str)
+            .unwrap_or_default()
+    }
+
+    /// What a link to `build`, the build that runs or the previous one, names
+    /// once it answers ([`Self::process`]): the package that runs or that
+    /// `previous` names, or only `package` when no process tells which runs.
+    ///
+    /// # Errors
+    /// Fails when `previous` can't be read.
+    fn expected(&self, build: &str) -> Result<PathBuf> {
+        let package = if InstalledBuild::from(build) != InstalledBuild::Package {
+            None
+        } else if self.running().is_some() {
+            self.target("previous")?
+        } else {
+            self.process().map(|(_, runs)| runs)
+        };
+        Ok(package
+            .filter(|package| package.ends_with(build))
+            .unwrap_or_else(|| PathBuf::from(build)))
     }
 
     /// Points the link `link` at `target`, a build, in one step, unless it
@@ -814,7 +869,7 @@ impl Updater {
                 Err(error) => Err(error),
             },
             UpdateAction::Rollback => {
-                run.version = self.layout.previous();
+                run.version = self.layout.linked("previous");
                 self.record(&run);
                 self.rollback(&mut run).await
             }
@@ -1064,7 +1119,7 @@ impl Updater {
     /// updated, and when the previous build doesn't start.
     async fn rollback(&self, run: &mut UpdateRun) -> Result<()> {
         let layout = &self.layout;
-        let (Some(current), Some(previous)) = (layout.running(), layout.previous()) else {
+        let (Some(current), Some(previous)) = (layout.running(), layout.previous()?) else {
             bail!("there is no previous build to roll back to");
         };
         ensure!(
@@ -1113,7 +1168,8 @@ impl Updater {
     /// may be the module's package ([`Layout::running`]).
     ///
     /// # Errors
-    /// Fails when there is no pre-migration backup named `backup`.
+    /// Fails when there is no pre-migration backup named `backup`, or the
+    /// previous build can't be told ([`Layout::previous`]).
     fn restore_target(&self, backup: &str) -> Result<String> {
         let backups = Backups::new(&self.config.server.data_dir).list()?;
         let (position, (_, manifest)) = backups
@@ -1121,18 +1177,17 @@ impl Updater {
             .enumerate()
             .find(|(_, (listed, _))| listed.name() == backup)
             .with_context(|| format!("there is no pre-migration backup named {backup}"))?;
-        let current = self.layout.running_build();
-        Ok(match self.layout.previous() {
-            Some(previous)
-                if position == 0
-                    && manifest.daemon_version == self.running_version()?
-                    && Version::numbered(&manifest.daemon_version)
-                        .is_newer_than_build(previous.as_str().into()) =>
-            {
-                previous
-            }
-            _ => current,
-        })
+        let previous = if position == 0 && manifest.daemon_version == self.running_version()? {
+            self.layout.previous()?
+        } else {
+            None
+        };
+        Ok(previous
+            .filter(|previous| {
+                Version::numbered(&manifest.daemon_version)
+                    .is_newer_than_build(previous.as_str().into())
+            })
+            .unwrap_or_else(|| self.layout.running_build()))
     }
 
     /// Restores the pre-migration backup `backup` with the current build,
@@ -1151,6 +1206,7 @@ impl Updater {
         let current = layout.running_build();
         let target = InstalledBuild::from(build).describe();
         layout.ensure_runs(build, &self.config_path)?;
+        let [expected, ran] = [layout.expected(build)?, layout.expected(&current)?];
         let working = if build == current {
             None
         } else {
@@ -1160,18 +1216,18 @@ impl Updater {
         self.set_phase(run, UpdateRunPhase::Restoring);
         tracing::info!("Restoring {backup} for {target}");
         if let Err(error) = self.restore_compatible(&current, Some(Path::new(backup))) {
-            let again = self.start_again(&current).await;
+            let again = self.start_again(&ran).await;
             return Err(error.context(format!("couldn't restore {backup}; {again}")));
         }
         self.set_phase(run, UpdateRunPhase::Restarting);
         let working = working.unwrap_or_else(|| PathBuf::from(&current));
         let started = if build == current {
             match layout.systemctl(&["restart", SERVICE]) {
-                Ok(()) => self.answers(build).await,
+                Ok(()) => self.answers(&expected).await,
                 Err(error) => Err(error),
             }
         } else {
-            self.start(build, |layout| {
+            self.start(&expected, |layout| {
                 let links = layout.leave(&working, build)?;
                 if let Err(error) = layout.link_current(build) {
                     layout.go_back(&links)?;
@@ -1195,7 +1251,7 @@ impl Updater {
         {
             format!(", and sudo piqueld update --version {current} returns to piqueld {current}")
         } else {
-            let again = self.start_again(&current).await;
+            let again = self.start_again(&ran).await;
             return Err(error.context(format!(
                 "couldn't go back to {target} after restoring {backup}; {again}"
             )));
@@ -1205,12 +1261,12 @@ impl Updater {
         )))
     }
 
-    /// Starts the stopped service on `current`, the build it ran, and says
-    /// whether that build answers.
-    async fn start_again(&self, current: &str) -> String {
-        let build = InstalledBuild::from(current).describe();
+    /// Starts the stopped service on `ran`, the build it ran, as
+    /// [`Self::answers`] takes it, and says whether that build answers.
+    async fn start_again(&self, ran: &Path) -> String {
+        let build = InstalledBuild::from(Layout::name(ran)).describe();
         let started = match self.layout.systemctl(&["start", SERVICE]) {
-            Ok(()) => self.answers(current).await,
+            Ok(()) => self.answers(ran).await,
             Err(error) => Err(error),
         };
         match started {
@@ -1343,26 +1399,31 @@ impl Updater {
         let since_ms = piqueld_store::now_ms();
         let ran = layout.running_build();
         layout.link_binaries()?;
+        let [expected, back] = [layout.expected(build)?, layout.expected(&ran)?];
         let links = layout.leave(working.unwrap_or(Path::new(&ran)), build)?;
         self.set_phase(run, UpdateRunPhase::Restarting);
         tracing::info!("Starting {target}");
-        if let Err(error) = self.start(build, |layout| layout.link_current(build)).await {
+        if let Err(error) = self
+            .start(&expected, |layout| layout.link_current(build))
+            .await
+        {
             log_error!(WARN, *error, "couldn't start {target}");
             self.set_phase(run, UpdateRunPhase::RollingBack);
-            return self.recover(build, &ran, &links, since_ms).await;
+            return self.recover(build, &back, &links, since_ms).await;
         }
         tracing::info!("{target} is running");
         Ok(())
     }
 
-    /// Installs the units of `build`, changes the links with `link`, then
-    /// restarts the service and waits for that build to answer.
-    async fn start(&self, build: &str, link: impl FnOnce(&Layout) -> Result<()>) -> Result<()> {
+    /// Installs the units of the build `expected` names, changes the links with `link`, then
+    /// restarts the service and waits for that build to answer
+    /// ([`Self::answers`]).
+    async fn start(&self, expected: &Path, link: impl FnOnce(&Layout) -> Result<()>) -> Result<()> {
         let layout = &self.layout;
-        layout.install_units(build)?;
+        layout.install_units(Layout::name(expected))?;
         link(layout)?;
         layout.systemctl(&["restart", SERVICE])?;
-        self.answers(build).await
+        self.answers(expected).await
     }
 
     /// The build whose daemon answers on `daemon`, as a link's target: the one
@@ -1375,42 +1436,42 @@ impl Updater {
     }
 
     /// Waits for the daemon to answer on its socket, then has `working` name
-    /// `build` ([`Layout::settle`]).
+    /// its build ([`Layout::settle`]).
     ///
     /// # Errors
     /// Fails when no build is known to answer within [`START_TIMEOUT`], or
-    /// when it is another one ([`Self::answering`]).
-    async fn answers(&self, build: &str) -> Result<()> {
+    /// when it is another one ([`Self::answering`]) than `expected`, from
+    /// [`Layout::expected`].
+    async fn answers(&self, expected: &Path) -> Result<()> {
         let daemon = self.daemon()?;
         let answering =
             piqueld_core::wait::poll_until(START_TIMEOUT, START_POLL, || self.answering(&daemon))
                 .await
                 .context("the daemon didn't answer, or its process couldn't be identified")?;
         ensure!(
-            answering.ends_with(build),
-            "{} runs instead",
-            answering
-                .file_name()
-                .and_then(std::ffi::OsStr::to_str)
-                .map_or_else(
-                    || answering.display().to_string(),
-                    |name| InstalledBuild::from(name).describe()
-                )
+            answering.ends_with(expected),
+            "{} runs instead{}",
+            InstalledBuild::from(Layout::name(&answering)).describe(),
+            if answering.is_absolute() {
+                format!(", {}", answering.with_file_name("piqueld").display())
+            } else {
+                String::new()
+            }
         );
         self.layout.settle(&answering);
         Ok(())
     }
 
     /// Goes back from `failed`, which didn't start, to `ran`, the build that
-    /// ran, and to `links`, the links before, then fails either way. When
+    /// ran, from [`Layout::expected`], and to `links`, the links before, then fails either way. When
     /// `failed` updated the database since `since_ms`, it first has `failed`
     /// restore the backup it took before ([`Self::restore_compatible`]). If
     /// that fails, `failed` stays `current`, and `update restore` of that
     /// backup tries again.
-    async fn recover(&self, failed: &str, ran: &str, links: &Links, since_ms: i64) -> Result<()> {
+    async fn recover(&self, failed: &str, ran: &Path, links: &Links, since_ms: i64) -> Result<()> {
         let restored = self.migrated_since(since_ms)?;
         let failed_build = InstalledBuild::from(failed).describe();
-        let ran_build = InstalledBuild::from(ran).describe();
+        let ran_build = InstalledBuild::from(Layout::name(ran)).describe();
         if let Some(backup) = &restored {
             tracing::warn!(
                 "{failed_build} didn't start after updating the database; restoring {} for {ran_build}",

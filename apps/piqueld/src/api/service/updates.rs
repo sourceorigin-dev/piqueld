@@ -158,10 +158,14 @@ impl Updates {
 
     /// The build `piqueld update rollback` returns to, on a host the install
     /// script set up or with NixOS's managed updates.
-    fn previous(&self) -> Option<String> {
-        (self.install == InstallMethod::Script)
-            .then(|| crate::updater::Layout::detect().previous())
-            .flatten()
+    ///
+    /// # Errors
+    /// Says why a rollback refuses the previous build.
+    fn previous(&self) -> anyhow::Result<Option<String>> {
+        if self.install != InstallMethod::Script {
+            return Ok(None);
+        }
+        crate::updater::Layout::detect().previous()
     }
 
     /// How this binary was installed, from where it runs: the Nix store, a
@@ -352,7 +356,7 @@ impl ApplicationService {
             release_notes: last.release_notes,
             checked_at_ms: last.checked_at_ms,
             error: last.error,
-            previous: self.updates.previous(),
+            previous: self.updates.previous().ok().flatten(),
             run: self.updates.run(),
             backups: Vec::new(),
             rollback_restores: None,
@@ -477,7 +481,12 @@ impl ApplicationService {
             },
             UpdateAction::Rollback => match &status.previous {
                 Some(previous) => Some(previous.clone()),
-                None => return unavailable("there is no previous build to roll back to".into()),
+                None => {
+                    return unavailable(self.updates.previous().err().map_or_else(
+                        || "there is no previous build to roll back to".to_owned(),
+                        |error| format!("{error:#}"),
+                    ));
+                }
             },
             UpdateAction::Restore => match backup {
                 Some(name) if status.backups.iter().any(|listed| listed.name == name) => {
