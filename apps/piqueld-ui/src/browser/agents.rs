@@ -238,6 +238,7 @@ pub(super) fn NewAgentPage() -> impl IntoView {
         .intersection(&limit.get_untracked());
     let location = use_location();
     let navigate = use_navigate();
+    let setup_path = location.pathname.get_untracked();
     let resume = location
         .query
         .with_untracked(|query| query.get("public"))
@@ -256,7 +257,7 @@ pub(super) fn NewAgentPage() -> impl IntoView {
         };
         let path = location.pathname.get_untracked();
         let mut query = location.query.get_untracked();
-        if path != "/dashboard/agents/new" || query.get("public") == public {
+        if path != setup_path || query.get("public") == public {
             return;
         }
         if let Some(client) = public {
