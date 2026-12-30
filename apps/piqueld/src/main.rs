@@ -502,8 +502,8 @@ fn load_config(
 /// connections, or a Unix socket) until cancellation, recording each
 /// connection's `C` (its peer address, or its Unix credentials) for
 /// throttling and host operator checks. In-flight connections get
-/// `SHUTDOWN_GRACE` to finish, and the task cancels the whole daemon when it
-/// exits for any reason.
+/// `SHUTDOWN_GRACE` to finish. The task cancels `cancellation` however it ends,
+/// a panic included.
 fn spawn_api<L, C>(listener: L, router: axum::Router, cancellation: CancellationToken) -> ApiTask
 where
     L: axum::serve::Listener,
@@ -513,6 +513,7 @@ where
 {
     info!(address = ?listener.local_addr(), "HTTP API listening");
     tokio::spawn(async move {
+        let _cancel_on_drop = cancellation.clone().drop_guard();
         let shutdown = cancellation.clone();
         let serve = IntoFuture::into_future(
             axum::serve(listener, router.into_make_service_with_connect_info::<C>())
@@ -524,7 +525,7 @@ where
             wait::pause(SHUTDOWN_GRACE).await;
         };
         tokio::pin!(grace);
-        let served = tokio::select! {
+        tokio::select! {
             result = &mut serve => result,
             () = &mut grace => {
                 tracing::warn!(
@@ -532,8 +533,6 @@ where
                 );
                 Ok(())
             }
-        };
-        cancellation.cancel();
-        served
+        }
     })
 }
