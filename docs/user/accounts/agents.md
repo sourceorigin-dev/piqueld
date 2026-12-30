@@ -720,11 +720,14 @@ first. A new **Allowed** entry for `get_effective_grants` confirms the
 agent called that tool. Routine reads such as a successful application
 list don't appear.
 
-**Last success** and **Last failure** cover all retained requests for this
-agent, even when you filter the table. The latest refusal or failure shows
-its HTTP status and any missing permission. **None recorded** can mean
-the record expired or the request never identified the agent. To check a
-connection now, call `get_effective_grants` and reopen **Activity**.
+**Last success** and **Last failure** show the latest audit entries you
+can see for this agent, even when you filter the table. The latest refusal
+or failure shows its HTTP status and any missing permission. **None visible**
+can mean the agent made only routine reads, the record expired or the
+request never identified the agent. With `accounts:manage` you can see
+other accounts' agents. You also need `audit:read` to see their activity.
+To check a connection now, call
+`get_effective_grants` and reopen **Activity**.
 
 Use **Outcome** to find the latest recorded request of each kind.
 **Allowed** shows successful requests, **Denied** shows refusals, and

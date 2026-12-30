@@ -1137,7 +1137,7 @@ fn AgentActivity(
             {loaded(summary, "Loading recent activity…", |history| {
                 key_values([("Last success", history.last_success), ("Last failure", history.last_failure)]
                     .map(|(label, request)| (label, request.map_or_else(
-                        || "None recorded".into_any(),
+                        || "None visible".into_any(),
                         |request| view! { {when(request.created_at_ms)}" · "{request.to_string()} }.into_any(),
                     ))))
             })}

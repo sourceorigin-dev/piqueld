@@ -282,7 +282,7 @@ report!(AgentActivitySummary, self, out, {
                 label,
                 format_args!("{} · {request}", Timestamp(request.created_at_ms)),
             )?,
-            None => out.label(label, "None recorded")?,
+            None => out.label(label, "None visible")?,
         }
     }
     Ok(())
