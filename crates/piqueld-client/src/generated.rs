@@ -13493,7 +13493,8 @@ impl Client {
     While the configuration file sets the dashboard's address, it only restores
     the saved one. Fails with 409 `dashboard_move_unavailable` when no move is
     pending, such as once an administrator signed in at the new address, or
-    when the configuration file no longer allows the previous address.
+    when the configuration file no longer allows the previous address, unless
+    it sets another where piqueld answers a request from its own host.
 
     Sends a `POST` request to `/api/v1/system/addresses/dashboard/rollback`
 

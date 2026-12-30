@@ -1,8 +1,11 @@
 //! Moving the dashboard to another address once accounts exist, and rolling
 //! back a move no administrator finished.
-use super::{AddressSources, ApplicationError, ApplicationService, Author, StartupError};
+use super::{
+    AddressSources, ApplicationError, ApplicationService, Author, StartupError,
+    checks::CheckSettings,
+};
 use crate::auth::{Auth, AuthError, Identity};
-use piqueld_config::{AuthConfig, DaemonConfig};
+use piqueld_config::{AuthConfig, ConfigError, DaemonConfig};
 use piqueld_core::{
     ErrorChain as _,
     api::{
@@ -88,20 +91,36 @@ impl ApplicationService {
     /// file sets the address.
     ///
     /// # Errors
-    /// Returns a conflict when no move is pending or the next start would
-    /// refuse the previous address, the store's refusal, or storage errors.
+    /// Returns a conflict when no move is pending, or when the next start
+    /// would refuse the previous address, unless the configuration file sets
+    /// another and piqueld answers there. Otherwise returns the store's
+    /// refusal, or storage errors.
     pub async fn roll_back_dashboard_move(
         &self,
         author: impl Into<Author<'_>>,
     ) -> Result<DashboardRollback, ApplicationError> {
         let _applying = self.addresses_applying.lock().await;
         if let Some(previous) = self.rollback_address().await? {
-            AddressSources::check_rollback(&self.store, &self.configuration()?.daemon, previous)
-                .await
-                .map_err(|error| match error {
-                    StartupError::Store(error) => error.into(),
-                    error => ApplicationError::RollbackAddress(Box::new(error)),
-                })?;
+            let config = &self.configuration()?.daemon;
+            match AddressSources::check_rollback(&self.store, config, previous).await {
+                Ok(()) => {}
+                Err(StartupError::Store(error)) => return Err(error.into()),
+                Err(
+                    error @ (StartupError::DashboardNodeOff(_)
+                    | StartupError::PublicUrl(_)
+                    | StartupError::Addresses(ConfigError::Invalid(_))),
+                ) if self.addresses().public_url_pinned() => {
+                    let url =
+                        AuthConfig::validate_origin(&self.public_url).map_err(AuthError::from)?;
+                    if let Err(reason) = CheckSettings::request_liveness(url).await {
+                        return Err(ApplicationError::PinnedRollback {
+                            reason: reason.chain(),
+                            source: Box::new(error),
+                        });
+                    }
+                }
+                Err(error) => return Err(ApplicationError::RollbackAddress(Box::new(error))),
+            }
         }
         let moved = self
             .store
