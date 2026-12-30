@@ -19,7 +19,7 @@ use piqueld_client::{
     Client,
     auth::RegistrationStart,
     setup::{SetupGoal, SetupMove, SetupPlan, SetupStatus, SetupStepId},
-    system::{CheckState, SettingSource},
+    system::{CheckAction, CheckState, SettingSource},
 };
 use std::time::Duration;
 
@@ -239,7 +239,8 @@ impl Wizard {
     }
 
     /// Reads the plan again while it is missing, after a failed first read,
-    /// or while its next step waits for a person or for piqueld. A successful
+    /// or while a nonautomatic step other than account registration is pending.
+    /// Also polls while piqueld retries private routes. A successful
     /// read replaces the shown status and plan where they changed and clears
     /// the error, unless an action or another poll committed since.
     /// An ended setup session shows an error; other failures retry quietly.
@@ -250,10 +251,13 @@ impl Wizard {
                 .with_untracked(|phase| matches!(phase, Phase::Guide(_)))
             && self.plan.with_untracked(|plan| {
                 plan.as_ref().is_none_or(|plan| {
-                    plan.next().is_some_and(|step| {
-                        step.state == CheckState::Pending
-                            && !step.automatic
-                            && step.id != SetupStepId::Account
+                    plan.next().is_some_and(|step| match step.state {
+                        CheckState::Pending => !step.automatic && step.id != SetupStepId::Account,
+                        CheckState::Blocked => {
+                            step.id == SetupStepId::PrivateRoutes
+                                && !matches!(step.action, Some(CheckAction::Configure { .. }))
+                        }
+                        _ => false,
                     })
                 })
             });

@@ -197,6 +197,11 @@ test('onboarding edits, deletes and checks again the DNS providers that block th
 });
 
 test('onboarding names the setting that blocks a step instead of asking for credentials again', async ({ page, daemon }) => {
+  let privateRoutes: Schemas['SetupStep'] = {
+    id: 'private_routes', state: 'blocked', message: 'The configuration file turns private routes off.', automatic: false,
+    next_step: 'Enable private routes in the configuration file and restart piqueld.',
+    action: { kind: 'configure', key: 'ingress.private' },
+  };
   await page.route('**/api/v1/setup/plan', route => route.fulfill({ json: { data: {
     goal: { kind: 'domain', hostname: 'dashboard.example.com' },
     url: daemon.origin,
@@ -205,11 +210,7 @@ test('onboarding names the setting that blocks a step instead of asking for cred
       {
         id: 'dns_zone', state: 'ready', message: 'A DNS provider manages the zone.', automatic: false,
       },
-      {
-        id: 'private_routes', state: 'blocked', message: 'The configuration file turns private routes off.', automatic: false,
-        next_step: 'Enable private routes in the configuration file and restart piqueld.',
-        action: { kind: 'configure', key: 'ingress.private' },
-      },
+      privateRoutes,
       { id: 'address', state: 'pending', message: `The dashboard is at ${daemon.origin}.`, automatic: true },
       { id: 'access', state: 'pending', message: "Waits for the dashboard's new address.", automatic: false },
       { id: 'account', state: 'pending', message: 'Open the setup link.', automatic: false },
@@ -223,6 +224,12 @@ test('onboarding names the setting that blocks a step instead of asking for cred
   await expect(page.getByRole('button', { name: 'Check again', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Add a DNS provider', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Turn on private routes', exact: true })).toHaveCount(0);
+
+  privateRoutes = { id: 'private_routes', state: 'blocked', message: 'Caddy cannot read its configuration.', automatic: false };
+  await page.getByRole('button', { name: 'Check again', exact: true }).click();
+  await expect(page.getByText(privateRoutes.message, { exact: true })).toBeVisible();
+  privateRoutes = { id: 'private_routes', state: 'ready', message: 'Private routes are ready.', automatic: false };
+  await expect(page.getByRole('button', { name: 'Move the dashboard', exact: true })).toBeVisible();
 });
 
 test('onboarding follows a move it did not ask for to the rotated link, once this piqueld answers there', async ({ page, daemon }) => {

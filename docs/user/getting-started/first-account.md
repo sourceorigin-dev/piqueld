@@ -100,6 +100,10 @@ Keep the link private. Anyone with it can create the first administrator.
    doesn't manage the hostname's records, point them at the apps node
    addresses shown.
 
+   If the gateway or apps node fails, **Private routes** shows what went
+   wrong. Leave the page open while you fix it. Onboarding checks again
+   automatically and keeps your hostname.
+
    ![The steps to dashboard.example.com, waiting for a DNS provider, with its form](../../images/getting-started/onboarding-domain.png)
 
    A step the configuration file blocks names the setting to change, such

@@ -432,14 +432,15 @@ impl ApplicationService {
         }
         let private = &ingress.private;
         if private.failed() {
-            let cause = if ingress.gateway {
-                &private.message
+            return if ingress.gateway {
+                step(CheckState::Blocked, &private.message).next_step(
+                    "Check that the apps node can start and join your tailnet. piqueld retries automatically and keeps your domain.",
+                )
             } else {
-                &ingress.message
+                step(CheckState::Blocked, &ingress.message).next_step(
+                    "Your domain needs the private gateway. piqueld retries automatically. You can keep this address and continue once the gateway is ready.",
+                )
             };
-            return step(CheckState::Blocked, cause).next_step(
-                "piqueld keeps retrying. On its host, `journalctl -u piqueld` says why it fails: fix that, then check again or run `piquelctl setup resume` with the same address.",
-            );
         }
         if routes.login_url.is_some() {
             return step(
