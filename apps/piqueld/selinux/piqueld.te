@@ -1,0 +1,27 @@
+policy_module(piqueld, 1.0)
+
+gen_require(`
+    type container_t, container_file_t, container_ro_file_t;
+    type init_var_lib_t, var_lib_t;
+')
+
+type piqueld_t;
+type piqueld_exec_t;
+init_daemon_domain(piqueld_t, piqueld_exec_t)
+init_nnp_daemon_domain(piqueld_t)
+unconfined_domain(piqueld_t)
+
+# The gateway connects to the daemon through its mounted control sockets.
+allow container_t piqueld_t:unix_stream_socket connectto;
+
+# Only the managed containers' bind mounts get container labels.
+type piqueld_ingress_t;
+files_type(piqueld_ingress_t)
+filetrans_pattern(piqueld_t, { init_var_lib_t var_lib_t }, piqueld_ingress_t, dir, "ingress")
+filetrans_pattern(piqueld_t, piqueld_ingress_t, container_file_t, dir, "control")
+filetrans_pattern(piqueld_t, piqueld_ingress_t, container_file_t, dir, "data")
+filetrans_pattern(piqueld_t, piqueld_ingress_t, container_file_t, dir, "config")
+filetrans_pattern(piqueld_t, piqueld_ingress_t, container_file_t, dir, "run")
+filetrans_pattern(piqueld_t, piqueld_ingress_t, container_file_t, dir, "state")
+filetrans_pattern(piqueld_t, piqueld_ingress_t, container_ro_file_t, dir, "tunnel")
+filetrans_pattern(piqueld_t, { init_var_lib_t var_lib_t }, container_file_t, dir, "telemetry")

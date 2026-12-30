@@ -6,6 +6,7 @@
 
 - [How piqueld works](user/introduction.md)
 - [Install piqueld](user/getting-started/install.md)
+  - [Check SELinux access](user/getting-started/selinux.md)
 - [Create your account](user/getting-started/first-account.md)
 - [Deploy your first application](user/getting-started/first-app.md)
 - [Dashboard](user/dashboard.md)

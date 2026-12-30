@@ -1,0 +1,7 @@
+/usr/local/lib/piqueld/[^/]+/piqueld    -- gen_context(system_u:object_r:piqueld_exec_t,s0)
+/var/usrlocal/lib/piqueld/[^/]+/piqueld -- gen_context(system_u:object_r:piqueld_exec_t,s0)
+/var/lib/piqueld/ingress(/tailscale)?   -d gen_context(system_u:object_r:piqueld_ingress_t,s0)
+/var/lib/piqueld/ingress/(config|control|data)(/.*)? gen_context(system_u:object_r:container_file_t,s0)
+/var/lib/piqueld/ingress/tailscale/(config|run|state)(/.*)? gen_context(system_u:object_r:container_file_t,s0)
+/var/lib/piqueld/ingress/tunnel(/.*)? gen_context(system_u:object_r:container_ro_file_t,s0)
+/var/lib/piqueld/telemetry(/.*)? gen_context(system_u:object_r:container_file_t,s0)

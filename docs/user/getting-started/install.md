@@ -39,6 +39,10 @@ Install piqueld [with the install script](#install-with-the-script),
 
 ## Install with the script
 
+On Fedora and other hosts with SELinux, [check the labels the service and
+its containers need](selinux.md) before connecting a domain. The installer
+leaves the host's policy alone.
+
 On the server, run this as your usual user. Review the proposed changes
 before you confirm.
 
