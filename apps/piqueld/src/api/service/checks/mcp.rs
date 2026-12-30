@@ -1,11 +1,11 @@
 //! Public MCP discovery from the daemon's host. Only the configured origin
 //! receives requests, even if a document points elsewhere.
-use super::{ApplicationService, CHECK_TIMEOUT, CheckSettings, McpObservation};
+use super::{ApplicationService, CHECK_TIMEOUT, CheckSettings, McpObservation, PublicHostname};
 use crate::auth::oauth::{
     AUTHORIZATION_SERVER_PATH, AUTHORIZE_PATH, MCP_PATH, PROTECTED_RESOURCE_MCP_PATH,
     REGISTER_PATH, TOKEN_PATH, mcp_challenge,
 };
-use piqueld_core::api::{CheckState, SystemCheck, SystemCheckId};
+use piqueld_core::api::{CheckAction, CheckState, SystemCheck, SystemCheckId};
 use reqwest::{Client, StatusCode, header::WWW_AUTHENTICATE};
 use serde_json::{Map, Value};
 
@@ -31,7 +31,8 @@ impl ApplicationService {
                 CheckState::Unconfigured,
                 "No public MCP hostname is set.",
             )
-            .next_step("For a hosted client, set the MCP hostname in Settings under Networking.");
+            .next_step("For a hosted client, set the MCP hostname in Settings under Networking or with `piquelctl addresses set-mcp <hostname>`.")
+            .action(CheckAction::configure(PublicHostname::Mcp.setting()));
         };
         let host = hostname.as_str();
         let check = |message, step| Discovery::problem(host, message, step);
@@ -109,7 +110,7 @@ impl Discovery {
             Err(_) => {
                 return problem(
                     "could not be reached over HTTPS.",
-                    "Check port 443, TLS and gateway routing. Try from another network too.",
+                    "Check port 443, TLS and routing through the gateway or your reverse proxy. Try from another network too.",
                 );
             }
         };
