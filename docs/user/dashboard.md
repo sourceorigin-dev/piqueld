@@ -265,13 +265,16 @@ shows why.
 
 An environment's or preview's **Deployments** tab lists its deployments, newest
 first, twenty at a time, with **Load older deployments** for the rest. Each row
-is titled by what brought it: "Deployment" for one built from the environment's
-source, "Promotion from \<environment>", "Restore", "Automatic rollback" or
-"Release redeployed". It shows the branch and commit it deploys, tagged with the
-configuration revision, marked **Current target** or **Last successful**, and
-how long it ran and when it ended. Once piqueld tried it again, such as to
-repair drift, it shows the attempt it is at, and the time is that attempt's. A running deployment shows its progress instead: the steps
-done, about how long is left, and a segment per step.
+shows when the deployment was **Created** under its title. The title tells you
+what started it, such as "Deployment" for a build from the environment's source,
+"Promotion from \<environment>", "Restore", "Automatic rollback" or "Release
+redeployed". The row also shows the branch and commit, configuration revision
+and whether this is the **Current target** or **Last successful** deployment.
+
+If piqueld retries a deployment, the creation time stays the same. For example,
+**Attempt 2** on a promotion can mean piqueld repaired drift in the same release.
+The finish time and duration belong to the latest attempt. While it runs, the
+row shows steps completed, estimated time left and a segment per step.
 
 Select a row to open the deployment's own page, whose address you can share or
 bookmark. Its header has its state, where it came from, its commit, revision
