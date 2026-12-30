@@ -14,6 +14,7 @@ fn layout(root: &Path) -> Layout {
         binary: None,
         systemctl: root.join("systemctl"),
         setpriv: root.join("setpriv"),
+        proc: root.join("proc"),
     };
     fs::create_dir_all(&layout.builds).expect("the builds directory is created");
     fs::create_dir_all(root.join("bin")).expect("the bin directory is created");
@@ -26,6 +27,19 @@ fn build(layout: &Layout, version: &str) {
     fs::create_dir_all(&directory).expect("the build is created");
     fs::write(directory.join("piqueld"), version).expect("the daemon is written");
     fs::write(directory.join("piquelctl"), version).expect("the CLI is written");
+}
+
+/// Points the link `name` at `build`.
+fn link_one(layout: &Layout, name: &str, build: &str) {
+    layout
+        .link(name, Some(Path::new(build)))
+        .expect("the build is linked");
+}
+
+/// Points `current` and `previous` at `builds`.
+fn link(layout: &Layout, builds: [&str; 2]) {
+    link_one(layout, "current", builds[0]);
+    link_one(layout, "previous", builds[1]);
 }
 
 /// A directory nothing can be created in or deleted from, until dropped.
@@ -58,20 +72,23 @@ impl Drop for ReadOnly {
 }
 
 /// Switching builds moves `current` and the binaries with it, and pruning
-/// keeps only the current and previous builds.
+/// keeps only the builds a link names, or all of them if a link can't be read.
 #[test]
-fn links_follow_the_current_build_and_pruning_keeps_the_previous() {
+fn links_follow_the_current_build_and_pruning_keeps_the_linked() {
     let temp = tempfile::tempdir().expect("a temporary directory");
     let layout = layout(temp.path());
-    for version in ["0.1.0", "0.2.0", "0.3.0"] {
+    for version in ["0.0.1", "0.1.0", "0.2.0", "0.3.0"] {
         build(&layout, version);
     }
     fs::create_dir(layout.builds.join(".0.4.0.partial")).expect("a leftover is created");
-    layout
-        .link("previous", "0.2.0")
-        .expect("previous is linked");
-    layout.link("current", "0.3.0").expect("current is linked");
+    link(&layout, ["0.3.0", "0.2.0"]);
     layout.link_binaries().expect("the binaries are linked");
+    let working = layout.builds.join("working");
+    fs::write(&working, "0.1.0").expect("a file takes the link's place");
+    layout.prune().expect_err("the link can't be read");
+    assert!(layout.build("0.1.0").exists(), "nothing was deleted");
+    fs::remove_file(&working).expect("the file is removed");
+    link_one(&layout, "working", "0.1.0");
 
     layout.prune().expect("old builds are pruned");
 
@@ -92,7 +109,10 @@ fn links_follow_the_current_build_and_pruning_keeps_the_previous() {
         })
         .collect();
     left.sort();
-    assert_eq!(left, ["0.2.0", "0.3.0", "current", "previous"]);
+    assert_eq!(
+        left,
+        ["0.1.0", "0.2.0", "0.3.0", "current", "previous", "working"]
+    );
 }
 
 /// A version names a build's directory, so one that would leave the builds
@@ -140,12 +160,16 @@ async fn a_status_that_cannot_be_written_does_not_stop_a_rollback() {
 /// The script of [`Host`]'s `systemctl`, which fails for an unknown command or
 /// service. Starting the service runs `bin/piqueld`, and links the socket the
 /// daemon answers on only if that succeeds. It succeeds either way, as for a
-/// `Type=simple` unit.
+/// `Type=simple` unit. The service's process is 1, whose binary each build
+/// that starts links as `proc/1/exe`, unless a script `show` says otherwise.
 const SYSTEMCTL: &str = r#"cd "$(dirname "$0")" || exit 1
-echo "systemctl $*" >>calls.log
+[ "$1" = show ] || echo "systemctl $*" >>calls.log
 case "$*" in
 daemon-reload | "disable --now piqueld-update.path") ;;
 "stop piqueld") rm -f run/piqueld.sock ;;
+"show --property=MainPID --value piqueld")
+    if [ -e show ]; then . ./show; else echo 1; fi
+    ;;
 "start piqueld" | "restart piqueld")
     rm -f run/piqueld.sock
     if bin/piqueld --config piqueld.toml; then ln -s daemon.sock run/piqueld.sock; fi
@@ -173,8 +197,8 @@ impl Host {
     fn new() -> Self {
         let root = tempfile::tempdir().expect("a temporary directory");
         let layout = layout(root.path());
-        for directory in ["units", "data", "run"] {
-            fs::create_dir(root.path().join(directory)).expect("the directory is created");
+        for directory in ["units", "data", "run", "proc/1"] {
+            fs::create_dir_all(root.path().join(directory)).expect("the directory is created");
         }
         fs::write(root.path().join("calls.log"), "").expect("the log is created");
         Self::write_script(&layout.systemctl, SYSTEMCTL);
@@ -184,10 +208,12 @@ impl Host {
         for version in ["0.1.0", "0.2.0"] {
             Self::write_build(root.path(), &layout.build(version), version, ":", "exit 1");
         }
-        layout
-            .link("previous", "0.1.0")
-            .expect("previous is linked");
-        layout.link("current", "0.2.0").expect("current is linked");
+        link(&layout, ["0.2.0", "0.1.0"]);
+        symlink(
+            layout.build("0.2.0").join("piqueld"),
+            root.path().join("proc/1/exe"),
+        )
+        .expect("the daemon's process is listed");
         for (file, installed) in [
             ("piqueld", "bin/piqueld"),
             ("piquelctl", "bin/piquelctl"),
@@ -212,7 +238,7 @@ impl Host {
             std::future::ready(axum::Json(serde_json::json!({"data": {
                 "status": "running",
                 "api_version": "v1",
-                "daemon_version": version.expect("a build started"),
+                "daemon_version": version.unwrap_or("0.2.0"),
                 "instance_id": "instance-test",
             }})))
         });
@@ -232,9 +258,7 @@ impl Host {
         layout.host = None;
         layout.package = Some(root.join("package/piqueld"));
         layout.binary = Some(layout.build("0.2.0").join("piqueld"));
-        layout
-            .link("previous", "package")
-            .expect("previous is linked");
+        link_one(layout, "previous", "package");
         host
     }
 
@@ -267,7 +291,8 @@ exec "$@""#
         Self::write_script(
             &directory.join("piqueld"),
             &format!(
-                r#"cd "{root}" || exit 1
+                r#"binary=$(readlink -f "$0")
+cd "{root}" || exit 1
 case "$#: $*" in
 "1: --version") echo "piqueld {version}" ;;
 "3: check-config --config {root}/piqueld.toml")
@@ -275,6 +300,7 @@ case "$#: $*" in
     ;;
 "2: --config piqueld.toml")
     echo "{version} starts" >>calls.log
+    ln -sf "$binary" proc/1/exe
     {start}
     ;;
 "4: --config {root}/piqueld.toml restore-compatible --backup="*)
@@ -358,6 +384,11 @@ esac"#
         self.updater
             .run(UpdateAction::Restore, Some(backup), None)
             .await
+    }
+
+    /// Stops the daemon, as if it crashed.
+    fn stop(&self) {
+        fs::remove_file(self.root.path().join("run/piqueld.sock")).expect("the daemon stops");
     }
 
     /// The builds `current` and `previous` name.
@@ -523,7 +554,7 @@ async fn an_updated_database_that_cannot_be_restored_keeps_its_build() {
 
     assert!(
         error.to_string().contains(&format!(
-            "sudo piqueld update restore {MIGRATION_BACKUP} restores it and goes back to piqueld 0.2.0"
+            "Once you fix the cause, run sudo piqueld update restore {MIGRATION_BACKUP}"
         )),
         "{error:#}"
     );
@@ -616,127 +647,234 @@ async fn a_second_updater_leaves_the_first_ones_status() {
     );
 }
 
-#[tokio::test(start_paused = true)]
-async fn an_interrupted_update_rolls_back_to_the_build_that_ran() {
-    let host = Host::new();
-    host.publish("0.3.0", "exit 1", "exit 1");
-    tokio::time::timeout(START_TIMEOUT / 2, host.update("0.3.0"))
-        .await
-        .expect_err("the updater stops while piqueld 0.3.0 starts");
-
-    host.rollback().await.expect("the rollback succeeds");
-
-    assert_eq!(host.answering().await, "0.2.0");
-    assert_eq!(host.links(), links("0.2.0", "0.3.0"));
-}
-
-#[tokio::test(start_paused = true)]
-async fn an_interrupted_rollback_rolls_back_to_the_build_that_ran() {
-    let host = Host::new();
-    Host::write_build(
-        host.root.path(),
-        &host.updater.layout.build("0.1.0"),
-        "0.1.0",
-        "exit 1",
-        "exit 1",
-    );
-    tokio::time::timeout(START_TIMEOUT / 2, host.rollback())
-        .await
-        .expect_err("the updater stops while piqueld 0.1.0 starts");
-
-    host.rollback().await.expect("the rollback succeeds");
-
-    assert_eq!(host.answering().await, "0.2.0");
-    assert_eq!(host.links(), links("0.2.0", "0.1.0"));
-}
-
+/// Wherever a switch stops, or its way back, a link names the last build that
+/// worked, and no other build is taken for it.
 #[test]
-fn builds_half_switched_never_roll_back_past_the_build_that_ran() {
-    let update = (["0.2.0", "0.1.0"], ["0.3.0", "0.2.0"]);
-    let going_back = (update.1, update.0);
-    for (from, to) in [update, going_back] {
-        for blocked in ["current", "previous"] {
-            let temp = tempfile::tempdir().expect("a temporary directory");
-            let layout = layout(temp.path());
-            layout.link("current", from[0]).expect("current is linked");
-            layout
-                .link("previous", from[1])
-                .expect("previous is linked");
-            let _blocked = ReadOnly::block(&layout.builds, blocked);
-
-            let switched = layout.relink(to[0], Some(to[1]));
-
-            let left = ["current", "previous"].map(|link| layout.linked(link));
-            assert_ne!(left, links("0.3.0", "0.1.0"), "{blocked}: {switched:?}");
+fn a_link_names_the_last_build_that_worked_at_every_step() {
+    for (working, current, previous, target) in [
+        ("0.2.0", "0.2.0", "0.1.0", "0.3.0"),
+        ("0.2.0", "0.2.0", "0.1.0", "0.1.0"),
+        ("0.2.0", "0.3.0", "0.2.0", "0.4.0"),
+        ("0.2.0", "0.3.0", "0.2.0", "0.2.0"),
+        ("0.2.0", "0.2.0", "0.2.0", "0.1.0"),
+    ] {
+        let temp = tempfile::tempdir().expect("a temporary directory");
+        let layout = layout(temp.path());
+        link(&layout, [current, previous]);
+        let named = || ["current", "previous"].map(|link| layout.linked(link));
+        let check = |step: &str| {
+            let left = named();
+            assert!(
+                left.contains(&Some(working.to_owned())),
+                "{current}, {previous} to {target}, {step}: {left:?}"
+            );
+        };
+        {
+            let _blocked = ReadOnly::block(&layout.builds, "previous");
+            if working != target && working != previous {
+                layout
+                    .leave(Path::new(working), target)
+                    .map(|_| ())
+                    .expect_err("previous can't be written");
+                assert_eq!(named(), links(current, previous));
+            }
         }
+
+        let before = layout
+            .leave(Path::new(working), target)
+            .expect("previous changes");
+        check("previous changed");
+        {
+            let _blocked = ReadOnly::block(&layout.builds, "current");
+            layout
+                .link_current(target)
+                .expect_err("current can't be written");
+            check("current couldn't change");
+        }
+        layout.link_current(target).expect("current changes");
+        check("current changed");
+        if current != target {
+            let _blocked = ReadOnly::block(&layout.builds, "current");
+            layout.go_back(&before).expect_err("current can't go back");
+            check("current couldn't go back");
+        }
+        {
+            let _blocked = ReadOnly::block(&layout.builds, "previous");
+            layout.go_back(&before).expect("current goes back");
+            check("only current went back");
+        }
+        layout.go_back(&before).expect("both go back");
+        assert_eq!(named(), links(current, previous));
     }
 }
 
-#[test]
-fn a_missing_current_link_does_not_stop_a_switch_to_the_previous_build() {
-    let temp = tempfile::tempdir().expect("a temporary directory");
-    let layout = layout(temp.path());
-    layout
-        .link("previous", "0.2.0")
-        .expect("previous is linked");
+/// The build that worked last doesn't answer when the switch starts, so no
+/// process says which it is.
+#[tokio::test(start_paused = true)]
+async fn a_rollback_returns_to_a_build_that_was_down_before_the_switch() {
+    let update = UpdateAction::Update;
+    let rollback = UpdateAction::Rollback;
+    for (action, start, interrupted) in [
+        (update, "exit 1", true),
+        (rollback, "exit 1", true),
+        (update, ":", false),
+    ] {
+        let host = Host::new();
+        let layout = &host.updater.layout;
+        link_one(layout, "working", "0.2.0");
+        host.publish("0.3.0", start, "exit 1");
+        Host::write_build(
+            host.root.path(),
+            &layout.build("0.1.0"),
+            "0.1.0",
+            start,
+            "exit 1",
+        );
+        host.stop();
+        let switch = async {
+            match action {
+                UpdateAction::Rollback => host.rollback().await,
+                _ => host.update("0.3.0").await,
+            }
+        };
+        let finished = tokio::time::timeout(START_TIMEOUT / 2, switch).await;
+        assert_eq!(finished.is_err(), interrupted, "{action:?}: {finished:?}");
 
-    layout
-        .relink("0.2.0", Some("package"))
-        .expect("the build is linked");
+        host.rollback().await.expect("the rollback succeeds");
 
-    let left = ["current", "previous"].map(|link| layout.linked(link));
-    assert_eq!(left, links("0.2.0", "package"));
+        assert_eq!(host.answering().await, "0.2.0", "{action:?}");
+        assert_eq!(layout.linked("current").as_deref(), Some("0.2.0"));
+        assert_eq!(layout.linked("working").as_deref(), Some("0.2.0"));
+    }
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_failed_rollback_goes_back_when_no_link_can_be_written() {
+async fn an_update_after_an_interrupted_one_keeps_the_build_that_ran() {
     let host = Host::new();
-    let layout = &host.updater.layout;
-    let root = host.root.path();
-    Host::write_build(root, &layout.build("0.1.0"), "0.1.0", "exit 1", "exit 1");
-    layout.link_binaries().expect("the binaries are linked");
-    let bin = root.join("bin");
-    let _blocked = [
-        (&layout.builds, "current"),
-        (&layout.builds, "previous"),
-        (&bin, "piqueld"),
-        (&bin, "piquelctl"),
-    ]
-    .map(|(directory, link)| ReadOnly::block(directory, link));
+    for version in ["0.3.0", "0.3.1"] {
+        host.publish(version, "exit 1", "exit 1");
+        tokio::time::timeout(START_TIMEOUT / 2, host.update(version))
+            .await
+            .expect_err("the updater stops while the build starts");
+        assert_eq!(host.links(), links(version, "0.2.0"));
+    }
+    host.publish("0.4.0", ":", "exit 1");
 
-    let error = host
-        .rollback()
-        .await
-        .expect_err("piqueld 0.1.0 doesn't start");
+    host.update("0.4.0").await.expect("the update succeeds");
 
-    assert_eq!(
-        error.to_string(),
-        "piqueld 0.1.0 didn't start, so piqueld 0.2.0 runs again; see: journalctl -u piqueld"
-    );
+    assert_eq!(host.links(), links("0.4.0", "0.2.0"));
+    assert!(!host.updater.layout.build("0.3.1").exists());
+    host.rollback().await.expect("the rollback succeeds");
     assert_eq!(host.answering().await, "0.2.0");
-    assert_eq!(host.links(), links("0.2.0", "0.1.0"));
 }
 
 #[tokio::test]
-async fn reinstalling_after_a_rollback_keeps_the_build_that_ran() {
+async fn an_update_keeps_every_build_until_one_is_known_to_work() {
     let host = Host::new();
-    let layout = &host.updater.layout;
-    host.rollback().await.expect("the rollback succeeds");
-    host.publish("0.2.0", ":", "exit 1");
-    let _blocked = ReadOnly::block(&layout.builds, "previous");
-    Host::write_build(
-        host.root.path(),
-        &layout.build("0.2.0"),
-        "0.2.0",
-        "chmod 755 lib/.previous.new",
-        "exit 1",
-    );
+    host.publish("0.3.0", ":", "exit 1");
+    host.stop();
 
-    host.update("0.2.0").await.expect("the update succeeds");
+    host.update("0.3.0").await.expect("the update succeeds");
 
-    assert_eq!(host.answering().await, "0.2.0");
-    assert!(layout.build("0.1.0").exists(), "piqueld 0.1.0 is kept");
-    assert_eq!(host.links(), links("0.2.0", "0.1.0"));
+    assert_eq!(host.links(), links("0.3.0", "0.2.0"));
+    assert!(host.updater.layout.build("0.1.0").exists());
+    host.publish("0.4.0", ":", "exit 1");
+    host.update("0.4.0").await.expect("the update succeeds");
+    assert!(!host.updater.layout.build("0.1.0").exists());
+
+    let staged = host.updater.layout.builds.join(".working.new");
+    let block = "mkdir -p lib/.working.new/file; chmod 555 lib/.working.new";
+    host.publish("0.5.0", block, "exit 1");
+    let updated = host.update("0.5.0").await;
+    drop(ReadOnly(staged));
+    updated.expect("piqueld 0.5.0 runs");
+    host.stop();
+    host.publish("0.6.0", ":", "exit 1");
+    host.update("0.6.0").await.expect("the update succeeds");
+    assert_eq!(host.links(), links("0.6.0", "0.5.0"));
+    assert!(host.updater.layout.build("0.4.0").exists());
+}
+
+/// A daemon that answers counts as the new build only if the service's
+/// process is known to be that build, before and after it answers.
+#[tokio::test(start_paused = true)]
+async fn a_build_whose_process_cannot_be_identified_is_rolled_back() {
+    for start in [
+        "echo echo 0 >show",
+        "echo 'echo 1; exit 1' >show",
+        "echo 'echo >>shown; pid=$(wc -l <shown); mkdir proc/$pid; cp -P proc/1/exe proc/$pid; echo $pid' >show; echo >shown",
+        r#"ln -sf "$binary (deleted)" proc/1/exe"#,
+    ] {
+        let host = Host::new();
+        let layout = &host.updater.layout;
+        let old = layout.build("0.2.0");
+        Host::write_build(host.root.path(), &old, "0.2.0", "rm -f show", "exit 1");
+        host.publish("0.3.0", start, "exit 1");
+
+        let error = host.update("0.3.0").await.expect_err(start);
+
+        assert!(
+            error.to_string().contains("so piqueld 0.2.0 runs again"),
+            "{start}: {error:#}"
+        );
+        assert_eq!(host.links(), links("0.2.0", "0.1.0"), "{start}");
+        assert_eq!(layout.linked("working").as_deref(), Some("0.2.0"));
+    }
+}
+
+/// `install.sh`'s links after it installs 0.4.0 over 0.3.0, which only counts
+/// as the previous build if no other one is known to have worked.
+#[test]
+fn the_install_script_keeps_the_build_that_worked() {
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../site/install.sh");
+    let script = fs::read_to_string(script).expect("the script reads");
+    let functions = script
+        .strip_suffix("main \"$@\"\n")
+        .expect("the script ends by running main");
+    for (working, before, after) in [
+        (Some("0.2.0"), "0.2.0", Some("0.2.0")),
+        (Some("0.1.0"), "0.2.0", Some("0.3.0")),
+        (None, "0.2.0", Some("0.3.0")),
+        (Some("0.4.0"), "0.4.0", None),
+    ] {
+        let temp = tempfile::tempdir().expect("a temporary directory");
+        let layout = layout(temp.path());
+        for version in ["0.2.0", "0.3.0", "0.4.0"] {
+            build(&layout, version);
+            Host::write_script(&layout.build(version).join("piqueld"), "");
+        }
+        link(&layout, ["0.3.0", before]);
+        layout
+            .link("working", working.map(Path::new))
+            .expect("the build is linked");
+
+        run(Command::new("sh")
+            .arg("-c")
+            .arg(format!(
+                "{functions}\nas_root() {{ \"$@\"; }}; version=0.4.0; builds=$1; link_build 0.3.0"
+            ))
+            .arg("install.sh")
+            .arg(&layout.builds))
+        .expect("the script links the build");
+
+        assert_eq!(layout.linked("current").as_deref(), Some("0.4.0"));
+        assert_eq!(layout.linked("previous").as_deref(), after);
+        assert_eq!(layout.linked("working"), None, "{working:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_switch_that_cannot_record_the_build_that_works_changes_nothing() {
+    for blocked in ["working", "previous"] {
+        let host = Host::new();
+        let _blocked = ReadOnly::block(&host.updater.layout.builds, blocked);
+
+        host.rollback().await.expect_err("the link can't change");
+
+        assert_eq!(host.links(), links("0.2.0", "0.1.0"), "{blocked}");
+        assert_eq!(host.calls(), ["0.1.0 checks its configuration"]);
+        assert_eq!(host.answering().await, "0.2.0");
+    }
 }
 
 #[tokio::test]
@@ -814,20 +952,63 @@ async fn an_update_leaves_a_masked_unit_masked() {
 }
 
 #[tokio::test]
-async fn an_update_that_cannot_write_a_unit_leaves_the_old_build_running() {
+async fn an_update_that_cannot_write_a_file_leaves_the_old_build_running() {
+    for (directory, file) in [("units", "piqueld.service"), ("bin", "piquelctl")] {
+        let host = Host::new();
+        host.publish("0.3.0", ":", "exit 1");
+        let _blocked = ReadOnly::block(&host.root.path().join(directory), file);
+
+        host.update("0.3.0")
+            .await
+            .expect_err("the file can't be written");
+
+        let unit = host.root.path().join("units/piqueld.service");
+        let unit = fs::read_to_string(unit).expect("the unit reads");
+        assert_eq!(unit, "0.2.0", "{file}");
+        assert_eq!(host.answering().await, "0.2.0", "{file}");
+        assert_eq!(host.links(), links("0.2.0", "0.1.0"), "{file}");
+    }
+}
+
+#[tokio::test]
+async fn a_restore_that_cannot_change_a_link_leaves_the_old_build_running() {
+    for (directory, link, says) in [
+        ("lib", "current", "piqueld 0.2.0 runs again"),
+        ("bin", "piquelctl", "piquelctl.new"),
+    ] {
+        let host = Host::new();
+        let layout = &host.updater.layout;
+        host.write_backup(MIGRATION_BACKUP, "0.2.0");
+        Host::write_build(host.root.path(), &layout.build("0.2.0"), "0.2.0", ":", ":");
+        let _blocked = ReadOnly::block(&host.root.path().join(directory), link);
+
+        let error = host
+            .restore(MIGRATION_BACKUP)
+            .await
+            .expect_err("the link can't change");
+
+        assert!(error.to_string().contains(says), "{error:#}");
+        assert_eq!(host.links(), links("0.2.0", "0.1.0"), "{link}");
+        assert_eq!(host.answering().await, "0.2.0", "{link}");
+    }
+}
+
+#[tokio::test]
+async fn a_restore_for_the_build_that_runs_only_restarts_it() {
     let host = Host::new();
+    let layout = &host.updater.layout;
+    layout.link_binaries().expect("the binaries are linked");
+    host.write_backup("pre-1-1", "0.1.0");
+    Host::write_build(host.root.path(), &layout.build("0.2.0"), "0.2.0", ":", ":");
     let units = host.root.path().join("units");
-    host.publish("0.3.0", ":", "exit 1");
-    let _blocked = ReadOnly::block(&units, "piqueld.service");
+    fs::write(units.join("piqueld.service"), "0.1.0").expect("another unit is installed");
+    let _unit = ReadOnly::block(&units, "piqueld.service");
+    let _working = ReadOnly::block(&layout.builds, "working");
 
-    host.update("0.3.0")
-        .await
-        .expect_err("the unit can't be written");
+    host.restore("pre-1-1").await.expect("the restore succeeds");
 
-    let unit = fs::read_to_string(units.join("piqueld.service")).expect("the unit reads");
-    assert_eq!(unit, "0.2.0");
-    assert_eq!(host.answering().await, "0.2.0");
     assert_eq!(host.links(), links("0.2.0", "0.1.0"));
+    assert_eq!(host.answering().await, "0.2.0");
 }
 
 #[tokio::test]
@@ -836,7 +1017,7 @@ async fn a_restore_that_cannot_return_to_the_package_says_what_runs() {
         (LAUNCHER, "piqueld 0.2.0 runs again"),
         (
             "exec package/piqueld \"$@\"",
-            "piqueld 0.1.0 runs instead of piqueld 0.2.0; see: journalctl -u piqueld",
+            "piqueld 0.2.0 didn't start again: the NixOS module's package runs instead; see: journalctl -u piqueld",
         ),
     ] {
         let host = Host::managed();

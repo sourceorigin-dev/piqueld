@@ -41,8 +41,8 @@ export PATH
 repository=https://github.com/sourceorigin-dev/piqueld
 prefix=/usr/local/bin
 man=/usr/local/share/man
-# Each build's directory, and the `current` and `previous` links to them,
-# which `piqueld update` maintains.
+# Each build's directory, and the `current`, `previous` and `working` links to
+# them, which `piqueld update` maintains.
 builds=/usr/local/lib/piqueld
 config=/etc/piqueld/config.toml
 unit=/etc/systemd/system/piqueld.service
@@ -55,6 +55,26 @@ say() {
 fail() {
     printf 'piqueld: error: %s\n' "$*" >&2
     exit 1
+}
+
+# Points `current` at $version, and `previous` at the build that `piqueld
+# update rollback` returns to: the last one `piqueld update` saw answer, which
+# `working` names, else $1, the build this replaces. Removes `previous` instead
+# when it names $version too. `piqueld update` then records which build answers
+# again.
+link_build() {
+    [ "$(readlink "$builds/current" 2>/dev/null || true)" != "$version" ] || return 0
+    answered=$(readlink "$builds/working" 2>/dev/null || true)
+    if [ -z "$answered" ] || [ ! -x "$builds/$answered/piqueld" ]; then
+        answered=$1
+    fi
+    if [ -n "$answered" ] && [ "$answered" != "$version" ]; then
+        as_root ln -sfn "$answered" "$builds/previous"
+    elif [ "$(readlink "$builds/previous" 2>/dev/null || true)" = "$version" ]; then
+        as_root rm -f "$builds/previous"
+    fi
+    as_root ln -sfn "$version" "$builds/current"
+    [ ! -L "$builds/working" ] || as_root rm -f "$builds/working"
 }
 
 # Runs a command as root, printing it first: through sudo, unless the script
@@ -309,9 +329,8 @@ main() {
     if [ -e "$files/piqueld.8" ]; then
         as_root install -m 0644 "$files/piqueld.8" "$files/piquelctl.1" "$builds/$version/"
     fi
-    # The build this replaces, which `piqueld update rollback` returns to:
-    # the current one, or the binaries older versions of this script copied
-    # to $prefix, kept as a build of their version.
+    # The build this replaces: the current one, or the binaries older versions
+    # of this script copied to $prefix, kept as a build of their version.
     current=$(readlink "$builds/current" 2>/dev/null || true)
     if [ -z "$current" ] && [ -f "$prefix/piqueld" ] && [ ! -L "$prefix/piqueld" ]; then
         current=$("$prefix/piqueld" --version | sed -n 's/^piqueld //p')
@@ -324,12 +343,7 @@ main() {
             done
         fi
     fi
-    if [ -n "$current" ] && [ "$current" != "$version" ]; then
-        as_root ln -sfn "$current" "$builds/previous"
-    fi
-    if [ "$(readlink "$builds/current" 2>/dev/null || true)" != "$version" ]; then
-        as_root ln -sfn "$version" "$builds/current"
-    fi
+    link_build "$current"
     # Replaces the binaries older versions of this script copied here.
     as_root ln -sfn "$builds/current/piqueld" "$prefix/piqueld"
     as_root ln -sfn "$builds/current/piquelctl" "$prefix/piquelctl"

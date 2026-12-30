@@ -228,6 +228,30 @@ Settings. To keep one off, forget it before rolling back:
 `piquelctl tailnet disconnect` for the node, or
 `piquelctl tunnel forget <id>` for the tunnel, once public traffic is off.
 
+An update deletes the older versions it no longer needs once the new one
+runs. It keeps the last version that worked, which a rollback returns to, even
+when you update again after an interrupted update. If piqueld doesn't know which
+one worked, as when the version you ran didn't answer before the first update
+that records it, it keeps them all, and the update's log names them. The next
+update deletes them. To return to one, such as 0.2.0, install it again, on the
+host:
+
+```console
+sudo piqueld update --version 0.2.0
+```
+
+That downloads 0.2.0 again, even if it was kept, so its release must still be
+published. Otherwise add `--from <directory>`, with the release's archive and
+`SHA256SUMS` you saved in that directory.
+
+It doesn't restore the database. If a newer version updated it since, 0.2.0
+can't read it and doesn't start, so piqueld goes back to the version you ran.
+With [`restore-compatible` on every start](backups.md#roll-back-on-every-start),
+as with NixOS's `restoreCompatible`, 0.2.0 instead restores the newest backup it
+can read as it starts, which discards every change since. The state it replaces
+is kept in a `rolled-back-<time>` directory of the data directory. Without such
+a backup, 0.2.0 doesn't start either.
+
 Rollback is refused when the version you run took the newest backup before updating
 the database, which older versions can't read, and `piquelctl` names that
 backup. Then go forward instead with `piqueld update --version`, or restore
@@ -303,7 +327,7 @@ back to them, run the install script again to go forward.
   too, such as on a full disk. That version stays installed, as the previous
   one can't read the database. Read why with `journalctl -u piqueld` and fix
   the cause, then run `sudo piqueld update restore <backup>` with the backup
-  it names, which restores it and goes back to the previous version.
+  it names. `piquelctl update status` says which version runs afterwards.
 - **A run shows as running, then as failed after 30 minutes.** The updater
   couldn't record how the run ended, such as on a full disk. The update,
   rollback or restore may have succeeded, even though you get a failure
