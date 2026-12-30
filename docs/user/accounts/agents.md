@@ -60,6 +60,11 @@ tab what it did.
 Without `accounts:manage`, the page only shows your own agents. With it, the
 page lists every account's agents, and the tag on each row names its owner.
 
+**Last MCP client** on the **Access** tab and `piquelctl agent list` show
+the name the client reported during initialization and its version if
+provided. Both omit the entry when the name is blank. To verify a tool
+call, [check the agent's activity](#see-what-an-agent-did).
+
 ## Create an agent
 
 ### In the dashboard
