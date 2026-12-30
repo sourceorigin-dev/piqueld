@@ -630,6 +630,42 @@ and prints the agent with its new access. Narrowing an agent's access takes
 effect at once and never asks for a passkey. Giving it a permission it didn't
 hold needs a recent passkey sign-in, as creating it does.
 
+## Reconnect an MCP client
+
+If tools are missing after a grant change, ask the client to call
+`get_effective_grants` and [check its access](#check-access-from-an-mcp-client).
+If it has the right grants, refresh the client's tool list or reopen the
+connection so it can request the list again.
+
+If sign-in stopped working, open **Agents** and check the agent's status
+and expiry on **Access**. With the CLI, run `piquelctl agent list` and
+match the agent by ID. After a refresh, expired and revoked agents no
+longer appear in either list.
+
+- If you paused it deliberately, leave it paused until you want to
+  [resume access](#pause-or-resume-an-agent).
+- If the client asks you to sign in again, or its OAuth agent expired
+  or was revoked, start sign-in from the client. [Approve a new agent](../networking/mcp.md#approve-on-the-consent-page)
+  with a distinct name so you can recognize it later.
+- If you set up the client with a manual token that expired or was
+  revoked, [create a new agent](#create-an-agent) and replace the token
+  in the client.
+
+### Identify an old connection
+
+If you have several agents with similar names, select the connection
+you want to keep in your MCP client and ask it to call
+`get_effective_grants`. Look for a new **Allowed** entry at that time
+in each candidate's [activity](#see-what-an-agent-did). Reopen the tab
+if you had it open when the client called the tool. With the CLI,
+run `piquelctl agent activity <id>` for each ID.
+
+Keep the agent that recorded the call. Another agent may still serve
+a different client. Once you've checked where it's used, pause the old
+agent and repeat the check on the connection you're keeping. Only
+[revoke the old agent](#revoke-an-agent) when you're sure you no longer
+need it. Revocation is permanent.
+
 ## Pause or resume an agent
 
 Pausing an agent stops it at once, without losing it: piqueld refuses its
