@@ -175,7 +175,7 @@ setup-worktree:
         export CARGO_BUILD_JOBS="$(( ($(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1) + 1) / 2 ))"
     fi
     just dev config
-    if [[ $OSTYPE == darwin* ]]; then
+    if [[ $(uname -s) == Darwin ]]; then
         nice -n 10 just build-cli-dev
     else
         nice -n 10 just build
