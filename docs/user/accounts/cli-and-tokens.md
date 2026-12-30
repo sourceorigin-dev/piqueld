@@ -338,9 +338,9 @@ $ piquelctl token revoke 01a16b4e-6995-79b2-bfb1-0f72630a4d96
 Info: revoked 01a16b4e-6995-79b2-bfb1-0f72630a4d96 and what it issued
 ```
 
-Your logins are listed as `piquelctl`, and browser sessions as `Browser`.
-Revoking one also revokes the tokens, logins, links and passkeys created
-through it; see
+Your logins are listed as `piquelctl` or `piqueld-mobile`, and browser
+sessions as `Browser`. Revoking one also revokes the tokens, logins, links and
+passkeys created through it; see
 [what revoking also revokes](accounts.md#what-revoking-also-revokes).
 `piquelctl` then prints `revoked <id> and what it issued`. A daemon without
 cascading revocation ignores that part for `token revoke`,

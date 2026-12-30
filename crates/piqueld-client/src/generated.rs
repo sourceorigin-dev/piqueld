@@ -7560,8 +7560,10 @@ impl Client {
     /*Cancels a device sign-in its client stopped waiting for
 
     Public. The request can then no longer be approved, and an approval not
-    yet polled issues nothing. Fails with 400 once a poll may have issued or
-    confirmed the login, and with 401 for expired or unknown codes.
+    yet polled issues nothing. Fails with 400 while a poll that may have
+    issued or confirmed the login hasn't ended the request, and with 401 for
+    expired and unknown codes and those of ended requests, such as a completed
+    one.
 
     Sends a `POST` request to `/api/v1/auth/device/cancel`
 
