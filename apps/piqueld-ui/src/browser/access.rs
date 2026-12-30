@@ -79,17 +79,23 @@ pub(super) fn approval_summary(grants: &Grants) -> AnyView {
         (EventsRead, "Read history and diagnostics"),
         (LogsRead, "Read runtime, build and job logs"),
         (Write, "Edit configuration that can reach production"),
-        (Deploy, "Deploy to any environment, including production"),
+        (
+            Deploy,
+            "Deploy, start and stop environments, including production",
+        ),
         (
             Delete,
-            "Delete applications and environments, including production",
+            "Remove environments, including production, by editing the manifest",
         ),
         (PreviewsDeploy, "Deploy previews and read their logs"),
-        (PreviewsDelete, "Delete previews"),
+        (PreviewsDelete, "Delete previews and their volumes"),
     ];
     let mut groups = BTreeMap::<_, Vec<_>>::new();
     for (permission, action) in actions {
-        let scope = grants.app_scope(permission);
+        let mut scope = grants.app_scope(permission);
+        if permission == Delete {
+            scope = scope.intersection(&grants.app_scope(Write));
+        }
         if !scope.is_empty() {
             groups
                 .entry(scope.applications().cloned())
@@ -124,9 +130,9 @@ pub(super) fn approval_summary(grants: &Grants) -> AnyView {
             <div>
                 <strong>"Installation"</strong>
                 <ul class="grant-list">
-                    {grants.has_global(GlobalPermission::SystemRead).then(|| view! { <li>{GlobalPermission::SystemRead.description()}</li> })}
+                    {grants.has_global(GlobalPermission::SystemRead).then(|| view! { <li>"Read installation checks, daemon events and integration status"</li> })}
                     <li>{if grants.has_global(GlobalPermission::AppsCreate) {
-                        "Can create applications. Access after creation still depends on your grants."
+                        "Can create applications. Creation grants no extra access. Only permissions covering future applications apply afterward."
                     } else {
                         "Cannot create applications."
                     }}</li>

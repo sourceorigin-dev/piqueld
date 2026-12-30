@@ -37,7 +37,7 @@ test('review access before approving an MCP client', async ({ page, daemon, pass
   await expect(impact).not.toContainText('production');
   const preset = page.getByLabel('Preset');
   await preset.selectOption('deploy');
-  await expect(impact).toContainText('including production');
+  await expect(impact).toContainText('start and stop environments, including production');
   await expect(impact).toContainText('Deploy previews and read their logs');
   await expect(impact).not.toContainText('Read runtime, build and job logs');
   await preset.selectOption('developer');
@@ -46,7 +46,13 @@ test('review access before approving an MCP client', async ({ page, daemon, pass
   const scope = page.locator('label').filter({ hasText: 'Application permissions apply to every application' });
   await shoot(page, 'accounts/agent-consent', page.locator('.oauth-consent .form-actions').last(), scope);
   await page.getByRole('checkbox', { name: /apps:create/ }).check();
-  await expect(impact).toContainText('Can create applications');
+  await expect(impact).toContainText('Creation grants no extra access');
+
+  await page.getByRole('checkbox', { name: /apps:delete/ }).check();
+  await expect(impact).toContainText('Remove environments');
+  await page.getByRole('checkbox', { name: /apps:write/ }).uncheck();
+  await expect(impact).not.toContainText('Remove environments');
+  await expect(impact).toContainText('Delete previews and their volumes');
 
   await register(page, limited, 'bob');
   await page.goto(consent);
