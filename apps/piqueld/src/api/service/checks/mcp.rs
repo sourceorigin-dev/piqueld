@@ -9,8 +9,7 @@ use piqueld_core::api::{CheckAction, CheckState, SystemCheck, SystemCheckId};
 use reqwest::{Client, StatusCode, header::WWW_AUTHENTICATE};
 use serde_json::{Map, Value};
 
-/// How long installation checks share one result. Each probe expects
-/// an HTTP 401, which the audit trail counts as a denial.
+/// How long installation checks reuse a completed probe of the same hostname.
 const PROBE_LIFETIME: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// A credential-free check of one public MCP origin.
@@ -24,8 +23,8 @@ struct Discovery {
 impl ApplicationService {
     /// Checks the public endpoint's hostname, TLS, challenge and discovery
     /// documents, skipping installations without a public MCP hostname.
-    /// Holds the observation lock through discovery so concurrent callers
-    /// share a completed probe for [`PROBE_LIFETIME`].
+    /// Holds `mcp_observed` through discovery and reuses the result for
+    /// the same hostname within [`PROBE_LIFETIME`].
     pub(super) async fn mcp_check(&self) -> SystemCheck {
         let Some(hostname) = self.mcp_hostname() else {
             return SystemCheck::new(

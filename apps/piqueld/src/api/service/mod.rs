@@ -331,7 +331,7 @@ pub struct ApplicationService {
     github_changing: Arc<tokio::sync::Mutex<()>>,
     /// Public hostname serving webhook deliveries, `ingress.webhook_hostname`.
     webhook_hostname: Option<piqueld_core::manifest::Hostname>,
-    /// The last public MCP probe, shared by concurrent installation checks.
+    /// The last completed public MCP probe, reused by `mcp_check`.
     mcp_observed: Arc<tokio::sync::Mutex<Option<checks::McpObservation>>>,
     /// Public hostname serving the MCP endpoint, `ingress.mcp_hostname`.
     mcp_hostname: Option<piqueld_core::manifest::Hostname>,
