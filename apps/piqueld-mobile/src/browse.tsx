@@ -1,6 +1,6 @@
 import type { Client, Schemas } from "@piqueld/client";
 import { useQuery } from "@tanstack/react-query";
-import { useLocalSearchParams } from "expo-router";
+import { useIsFocused, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { Alert, Linking } from "react-native";
 
@@ -102,10 +102,12 @@ function Remote<T>({
   load,
   children,
 }: ReadProps<T> & { profile: Profile }) {
+  const focused = useIsFocused();
   const resource = `deployments/${environment.id}/${deployment ?? ""}`;
   const query = useQuery(
     {
       ...profiles.read(profile, resource, load),
+      enabled: focused,
       staleTime: 0,
       retryOnMount: false,
       refetchOnMount: (query) => query.state.status !== "error",
