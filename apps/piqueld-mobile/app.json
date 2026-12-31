@@ -10,6 +10,21 @@
       "bundleIdentifier": "dev.piqueld.mobile",
       "supportsTablet": true
     },
-    "plugins": ["expo-router"]
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/wordmark-light.png",
+          "imageWidth": 198,
+          "backgroundColor": "#f2f2f7",
+          "dark": {
+            "image": "./assets/wordmark-dark.png",
+            "backgroundColor": "#000000"
+          }
+        }
+      ]
+    ],
+    "icon": "./assets/icon.png"
   }
 }
