@@ -38,7 +38,7 @@
     <button type="button" hidden>Retry now</button>
     <section>
       <p>On the host, run <code class="command">sudo piquelctl status</code></p>
-      <p>If the daemon is running, check that Caddy can connect to <code>ingress/control/<wbr>dashboard.sock</code> in piqueld’s data directory. On SELinux hosts, run <code>sudo piqueld doctor</code> and check for a <code>connectto</code> denial.</p>
+      <p>If the daemon is running, check that Caddy can connect to <code>ingress/control/<wbr>dashboard.sock</code> in piqueld’s data directory. On SELinux hosts, run <code>sudo piqueld doctor</code> and check the Caddy socket access result.</p>
     </section>
   </main>
   <script>
@@ -63,22 +63,28 @@
         clearTimeout(timeout);
       }
     }
-    let timer;
-    async function check(manual = false) {
-      if (retry.hasAttribute("aria-disabled")) return;
-      clearTimeout(timer);
-      retry.setAttribute("aria-disabled", "true");
-      if (manual) status.textContent = "Checking the connection…";
+    let timer = setTimeout(check, 2000);
+    async function check() {
+      timer = null;
       if (await healthy()) {
         location.reload();
         return;
       }
-      if (manual) status.textContent = "Still waiting. Retrying automatically…";
-      retry.removeAttribute("aria-disabled");
+      if (retry.hasAttribute("aria-disabled")) {
+        status.textContent = "Still waiting. Retrying…";
+        retry.removeAttribute("aria-disabled");
+      }
       timer = setTimeout(check, help.hidden ? 2000 : 10000);
     }
-    retry.onclick = () => check(true);
-    timer = setTimeout(check, 2000);
+    retry.onclick = () => {
+      if (retry.hasAttribute("aria-disabled")) return;
+      retry.setAttribute("aria-disabled", "true");
+      status.textContent = "Checking now…";
+      if (timer !== null) {
+        clearTimeout(timer);
+        check();
+      }
+    };
   </script>
 </body>
 </html>
