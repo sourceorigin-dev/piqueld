@@ -12,12 +12,11 @@ use super::{
 use crate::{backup::Backups, ingress::Ingress};
 use piqueld_core::ErrorChain as _;
 use piqueld_core::api::{
-    CheckAction, CheckState, PublicIngressStatus, PublicTraffic, SettingSource, SystemCheck,
-    SystemCheckId, SystemChecks, TailnetStatus,
+    CheckAction, CheckState, PublicTraffic, SettingSource, SystemCheck, SystemCheckId,
+    SystemChecks, TailnetStatus,
 };
 use piqueld_core::build_machine::{BuildMachinePart, WhenUnavailable};
 use piqueld_core::github::{GithubDelivery, GithubStatus};
-use piqueld_core::settings::{INGRESS_PRIVATE, INGRESS_PUBLIC};
 use std::{os::unix::fs::MetadataExt, path::PathBuf, time::Duration};
 
 /// Longest a check that talks to the network or Docker may take.
@@ -32,10 +31,6 @@ pub(super) struct McpObservation {
     /// Verdict shared with callers checking the same hostname.
     check: SystemCheck,
 }
-
-/// The next step of a check that a failing gateway degrades.
-const GATEWAY_DETAILS: &str =
-    "The ingress status on the Daemon status page and the daemon logs have details.";
 
 /// Effective settings the checks inspect, captured at startup once the
 /// tailnet node may have filled `auth.public_url`.
@@ -369,13 +364,13 @@ impl ApplicationService {
     pub async fn system_checks(&self) -> Result<SystemChecks, ApplicationError> {
         let settings = &self.configuration()?.checks;
         let ingress = self.ingress.as_deref();
+        let status = self.ingress_status().await;
         let tailnet = self.tailnet_status();
         let to_tailnet = self.move_to_tailnet(&tailnet).await;
         let (
             public_url,
             docker,
             ports,
-            gateway,
             dns,
             certificates,
             [github, webhook],
@@ -389,8 +384,7 @@ impl ApplicationService {
                 SystemCheckId::IngressPorts,
                 ingress.map(Ingress::ports_check)
             ),
-            self.gateway_check(),
-            self.dns_check(),
+            self.dns(),
             self.certificates_check(),
             self.github_checks(),
             self.mcp_check(),
@@ -408,8 +402,8 @@ impl ApplicationService {
                 settings.backups_check(),
             ],
             features: vec![
-                gateway,
-                dns,
+                self.gateway(&status).check(SystemCheckId::Ingress),
+                dns.check(SystemCheckId::Dns),
                 certificates,
                 github,
                 webhook,
@@ -449,172 +443,6 @@ impl ApplicationService {
             );
         }
         check
-    }
-
-    /// Reports whether the managed gateway serves routes: unconfigured
-    /// while `ingress.public` and `ingress.private` are unset, disabled once
-    /// either is set off and neither on, each only while the gateway stopped
-    /// or has not run yet, pending while the gateway or the apps node starts,
-    /// a person must log the apps node in or approve it, or a listener or
-    /// tunnel switch applies, degraded while the gateway, its tunnel or the
-    /// private listener fails.
-    async fn gateway_check(&self) -> SystemCheck {
-        let check = |state, message: &str| SystemCheck::new(SystemCheckId::Ingress, state, message);
-        let ingress = self.ingress_status().await;
-        let saved = self.store.settings().ingress;
-        if let Some(gateway) = &self.ingress {
-            if saved.serves() != ingress.enabled
-                || saved.public != (ingress.public != PublicIngressStatus::Off)
-                || saved.private != ingress.private.enabled
-            {
-                return check(
-                    CheckState::Pending,
-                    "the gateway is applying a change to its listeners",
-                );
-            }
-            if !ingress.enabled && !ingress.healthy && gateway.reconciled() {
-                return check(CheckState::Degraded, &ingress.message).next_step(GATEWAY_DETAILS);
-            }
-        }
-        if !ingress.enabled {
-            let unset = self.store.setting_views().into_iter().all(|setting| {
-                ![INGRESS_PUBLIC, INGRESS_PRIVATE].contains(&setting.key.as_str())
-                    || setting.source == SettingSource::Default
-            });
-            return if unset {
-                check(
-                    CheckState::Unconfigured,
-                    "public and private traffic are off, as they are by default, so piqueld serves no route",
-                )
-            } else {
-                check(
-                    CheckState::Disabled,
-                    "public and private traffic are turned off, so piqueld serves no route",
-                )
-            };
-        }
-        if !ingress.healthy {
-            return if self
-                .ingress
-                .as_ref()
-                .is_some_and(|gateway| !gateway.reconciled())
-            {
-                check(CheckState::Pending, &ingress.message)
-            } else {
-                check(CheckState::Degraded, &ingress.message).next_step(GATEWAY_DETAILS)
-            };
-        }
-        if self
-            .ingress
-            .as_ref()
-            .is_some_and(|gateway| !gateway.is_converged())
-        {
-            return check(
-                CheckState::Pending,
-                "the gateway is applying a change to how routes arrive",
-            );
-        }
-        if let PublicIngressStatus::Tunnel {
-            connected: false,
-            message,
-            ..
-        } = &ingress.public
-        {
-            return check(CheckState::Degraded, message).next_step(GATEWAY_DETAILS);
-        }
-        let private = &ingress.private;
-        if !private.healthy {
-            let node = self.apps_node(&ingress).check(SystemCheckId::Ingress);
-            let state = match node.state {
-                Some(CheckState::Pending) => CheckState::Pending,
-                Some(CheckState::Blocked) => CheckState::Degraded,
-                _ => {
-                    return check(
-                        CheckState::Degraded,
-                        &format!("private routes: {}", private.message),
-                    )
-                    .next_step(GATEWAY_DETAILS);
-                }
-            };
-            return SystemCheck {
-                next_step: node.next_step,
-                ..check(state, &format!("private routes: {}", node.message))
-            };
-        }
-        check(CheckState::Ready, "the managed gateway serves routes")
-    }
-
-    /// Reports the DNS providers' latest zone discovery: unconfigured
-    /// without a provider, pending while saved ones wait for Swarm or one has
-    /// no zone yet, degraded while one fails.
-    async fn dns_check(&self) -> SystemCheck {
-        let check = |state, message: String| SystemCheck::new(SystemCheckId::Dns, state, message);
-        let providers = match &self.ingress {
-            Some(ingress) => ingress.dns_status().await.providers,
-            None => Vec::new(),
-        };
-        if providers.len() <= self.file_dns_providers().len() {
-            let saved = match self.active_dns_accounts().await {
-                Ok(saved) => saved,
-                Err(error) => return check(CheckState::Degraded, error.chain()),
-            };
-            if !saved.is_empty() {
-                return check(
-                    CheckState::Pending,
-                    format!(
-                        "{} saved DNS provider(s) aren't loaded yet; piqueld loads them once Docker Swarm is ready",
-                        saved.len()
-                    ),
-                )
-                .next_step("If Docker Swarm is ready and this stays, restart piqueld to load them.")
-                .action(CheckAction::Restart);
-            }
-            if providers.is_empty() {
-                return check(
-                    CheckState::Unconfigured,
-                    "no DNS provider is set up, so routes' DNS records and certificates come from elsewhere".to_owned(),
-                );
-            }
-        }
-        let describe = |provider: &&piqueld_core::api::DnsProviderStatus| {
-            let name = provider
-                .name
-                .as_ref()
-                .map_or(provider.kind.as_str(), |name| name.as_str());
-            format!("{name}: {}", provider.message)
-        };
-        let failing = providers
-            .iter()
-            .filter(|provider| !provider.healthy)
-            .map(|provider| describe(&provider))
-            .collect::<Vec<_>>();
-        let waiting = providers
-            .iter()
-            .filter(|provider| provider.healthy && provider.zones.is_empty())
-            .map(|provider| describe(&provider))
-            .collect::<Vec<_>>();
-        let refresh = CheckAction::command("piquelctl dns refresh");
-        if !failing.is_empty() {
-            return check(CheckState::Degraded, failing.join("; "))
-                .next_step(
-                    "Fix the provider's credentials or zones, then run `piquelctl dns refresh`.",
-                )
-                .action(refresh);
-        }
-        if !waiting.is_empty() {
-            return check(CheckState::Pending, waiting.join("; "))
-                .next_step(
-                    "Wait for discovery, or run `piquelctl dns refresh`; if it still finds none, give the credentials access to a zone.",
-                )
-                .action(refresh);
-        }
-        check(
-            CheckState::Ready,
-            match providers.len() {
-                1 => "the DNS provider answered with its zones".to_owned(),
-                count => format!("all {count} DNS providers answered with their zones"),
-            },
-        )
     }
 
     /// Reports the ACME account DNS-01 certificates are ordered with:
@@ -789,32 +617,18 @@ impl ApplicationService {
         if let Some(gateway) = &self.ingress
             && addresses.public_traffic != PublicTraffic::Off
         {
-            let ingress = gateway.status().await;
-            let failure = match &ingress.public {
-                _ if !ingress.gateway => Some((gateway.reconciled(), ingress.message.as_str())),
-                _ if !gateway.is_converged() => Some((
-                    false,
-                    "the gateway is applying a change to how routes arrive",
-                )),
-                PublicIngressStatus::Tunnel {
-                    connected: false,
-                    message,
-                    ..
-                } => Some((true, message.as_str())),
+            let public = self
+                .public_routes(&gateway.status().await)
+                .check(SystemCheckId::WebhookHostname);
+            let yet = match public.state {
+                Some(CheckState::Degraded) => Some(""),
+                Some(CheckState::Pending) => Some(" yet"),
                 _ => None,
             };
-            if let Some((failed, reason)) = failure {
-                return if failed {
-                    verdict(
-                        CheckState::Degraded,
-                        format!("piqueld doesn't serve {url}: {reason}"),
-                    )
-                    .next_step(GATEWAY_DETAILS)
-                } else {
-                    verdict(
-                        CheckState::Pending,
-                        format!("piqueld doesn't serve {url} yet: {reason}"),
-                    )
+            if let Some(yet) = yet {
+                return SystemCheck {
+                    message: format!("piqueld doesn't serve {url}{yet}: {}", public.message),
+                    ..public
                 };
             }
         }
@@ -1037,11 +851,11 @@ mod tests {
     async fn default_ingress_is_unconfigured_until_a_pass_fails_to_stop_it() {
         let directory = tempfile::tempdir().expect("the temp dir is created");
         let (service, ingress) = super::super::dns::tests::service(directory.path(), false).await;
-        let check = service.gateway_check().await;
-        assert_eq!(check.state, Some(CheckState::Unconfigured), "{check:?}");
+        let check = service.gateway(&service.ingress_status().await);
+        assert_eq!(check.state(), CheckState::Unconfigured, "{check:?}");
         drop(ingress.refresh().await);
-        let check = service.gateway_check().await;
-        assert_eq!(check.state, Some(CheckState::Degraded), "{check:?}");
+        let check = service.gateway(&service.ingress_status().await);
+        assert_eq!(check.state(), CheckState::Degraded, "{check:?}");
     }
 
     /// A gateway that never came up fails the webhook hostname it serves.

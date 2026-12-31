@@ -1,12 +1,18 @@
 //! Whether the parts of an installation that several surfaces report on are
-//! ready: piqueld's two tailnet nodes. The installation checks, first-run
-//! setup and the Tailscale overview each show the [`Readiness`] decided here.
-use super::ApplicationService;
+//! ready: piqueld's two tailnet nodes, its gateway and its DNS providers. The
+//! installation checks, first-run setup and the Tailscale overview each show
+//! the [`Readiness`] decided here.
+use super::{ApplicationError, ApplicationService};
+use crate::ingress::{GatewayHealth, Ingress};
+use piqueld_config::dns::ZoneError;
+use piqueld_core::ErrorChain as _;
 use piqueld_core::api::{
-    BackendState, CheckAction, CheckState, IngressStatus, SettingSource, SetupStep, SetupStepId,
-    SystemCheck, SystemCheckId, TailnetStatus, TailscaleCapability, TailscaleCapabilityId,
-    TailscaleProgram,
+    BackendState, CheckAction, CheckState, DnsProviderStatus, IngressStatus, PublicIngressStatus,
+    SettingSource, SetupStep, SetupStepId, SystemCheck, SystemCheckId, TailnetStatus,
+    TailscaleCapability, TailscaleCapabilityId, TailscaleProgram,
 };
+use piqueld_core::manifest::Hostname;
+use piqueld_core::settings::{INGRESS_PRIVATE, INGRESS_PUBLIC};
 
 /// Where a part of the installation stands, what was found, and what to do
 /// about it.
@@ -235,6 +241,44 @@ impl Readiness {
             _ => Self::new(CheckState::Pending, &node.message),
         }
     }
+
+    /// The gateway or a listener of it that fails because of `cause`.
+    fn failing(cause: impl Into<String>) -> Self {
+        Self::new(CheckState::Degraded, cause).next_step(
+            "The ingress status on the Daemon status page and the daemon logs have details.",
+        )
+    }
+
+    /// The latest zone discovery of `provider`: pending until it finds a
+    /// zone, degraded while it fails or another provider claims a zone.
+    fn dns_provider(provider: &DnsProviderStatus) -> Self {
+        let name = (provider.name.as_ref()).map_or(provider.kind.as_str(), |name| name.as_str());
+        let found = |state| Self::new(state, format!("{name}: {}", provider.message));
+        let refresh = || CheckAction::command("piquelctl dns refresh");
+        if !provider.healthy {
+            found(CheckState::Degraded)
+                .next_step(
+                    "Fix the provider's credentials or zones, then run `piquelctl dns refresh`.",
+                )
+                .action(refresh())
+        } else if provider.zones.is_empty() {
+            found(CheckState::Pending)
+                .next_step(
+                    "Wait for discovery, or run `piquelctl dns refresh`; if it still finds none, give the credentials access to a zone.",
+                )
+                .action(refresh())
+        } else {
+            found(CheckState::Ready)
+        }
+    }
+}
+
+/// A part piqueld couldn't read the state of: degraded, with the error and
+/// its causes as the message.
+impl From<ApplicationError> for Readiness {
+    fn from(error: ApplicationError) -> Self {
+        Self::new(CheckState::Degraded, error.chain())
+    }
 }
 
 impl ApplicationService {
@@ -248,6 +292,214 @@ impl ApplicationService {
             mints: (self.ingress.as_ref()).is_some_and(|ingress| ingress.mints_apps_login()),
         };
         Readiness::apps_node(ingress, on, login)
+    }
+
+    /// Whether the managed gateway serves routes. While it is stopped or hasn't
+    /// run yet: unconfigured if `ingress.public` and `ingress.private` are
+    /// unset, else disabled. Pending while it, its tunnel or the apps node
+    /// starts, the node waits for a person, or a switch applies. Degraded while
+    /// the gateway, its tunnel, an application's network, the private listener
+    /// or the apps node fails.
+    pub(super) fn gateway(&self, ingress: &GatewayHealth) -> Readiness {
+        let saved = self.store.settings().ingress;
+        if self.ingress.is_some()
+            && (saved.serves() != ingress.enabled
+                || saved.public != (ingress.public != PublicIngressStatus::Off)
+                || saved.private != ingress.private.enabled)
+        {
+            return Readiness::new(
+                CheckState::Pending,
+                "the gateway is applying a change to its listeners",
+            );
+        }
+        if !ingress.enabled {
+            if !ingress.healthy && ingress.reconciled() {
+                return Readiness::failing(&ingress.message);
+            }
+            let unset = self.store.setting_views().into_iter().all(|setting| {
+                ![INGRESS_PUBLIC, INGRESS_PRIVATE].contains(&setting.key.as_str())
+                    || setting.source == SettingSource::Default
+            });
+            return if unset {
+                Readiness::new(
+                    CheckState::Unconfigured,
+                    "public and private traffic are off, as they are by default, so piqueld serves no route",
+                )
+            } else {
+                Readiness::new(
+                    CheckState::Disabled,
+                    "public and private traffic are turned off, so piqueld serves no route",
+                )
+            };
+        }
+        if !ingress.healthy && !ingress.awaits_tunnel() {
+            return self.unhealthy_gateway(ingress);
+        }
+        let public = self.public_routes(ingress);
+        if matches!(public.state, CheckState::Pending | CheckState::Degraded) {
+            return public;
+        }
+        let node = self.apps_node(ingress);
+        let message = format!("private routes: {}", node.message);
+        match node.state {
+            CheckState::Pending => Readiness { message, ..node },
+            CheckState::Blocked => Readiness {
+                state: CheckState::Degraded,
+                message,
+                ..node
+            },
+            _ if !ingress.private.healthy => {
+                Readiness::failing(format!("private routes: {}", ingress.private.message))
+            }
+            _ => Readiness::new(CheckState::Ready, "the managed gateway serves routes"),
+        }
+    }
+
+    /// Why the gateway in `ingress` isn't healthy: pending until its first
+    /// pass ends, and degraded after it.
+    fn unhealthy_gateway(&self, ingress: &GatewayHealth) -> Readiness {
+        if self.ingress.is_none() || ingress.reconciled() {
+            Readiness::failing(&ingress.message)
+        } else {
+            Readiness::new(CheckState::Pending, &ingress.message)
+        }
+    }
+
+    /// Whether public routes reach the gateway in `ingress`: pending until its
+    /// first pass ends, while a switch applies or its tunnel starts, degraded
+    /// while it or its tunnel fails, and disabled while public traffic is off.
+    pub(super) fn public_routes(&self, ingress: &GatewayHealth) -> Readiness {
+        if !ingress.gateway {
+            return self.unhealthy_gateway(ingress);
+        }
+        if !(self.ingress.as_deref()).is_none_or(Ingress::is_converged) {
+            return Readiness::new(
+                CheckState::Pending,
+                "the gateway is applying a change to how routes arrive",
+            );
+        }
+        match &ingress.public {
+            PublicIngressStatus::Off => {
+                Readiness::new(CheckState::Disabled, "public traffic is off")
+            }
+            PublicIngressStatus::Tunnel {
+                connected: false,
+                message,
+                ..
+            } => {
+                if ingress.tunnel_starting() {
+                    Readiness::new(CheckState::Pending, message)
+                } else {
+                    Readiness::failing(message)
+                }
+            }
+            PublicIngressStatus::Direct | PublicIngressStatus::Tunnel { .. } => {
+                Readiness::new(CheckState::Ready, "public routes reach the gateway")
+            }
+        }
+    }
+
+    /// Whether every DNS provider answered its latest zone discovery with its
+    /// zones: unconfigured without one, pending while saved ones aren't loaded,
+    /// degraded while piqueld can't read them, and otherwise as the worst of
+    /// them.
+    pub(super) async fn dns(&self) -> Readiness {
+        let loaded = self.dns_status().await.providers;
+        match self.dns_unloaded(loaded.len()).await {
+            Ok(None) => {}
+            Ok(Some(unloaded)) => return unloaded,
+            Err(error) => return error.into(),
+        }
+        let providers: Vec<_> = loaded.iter().map(Readiness::dns_provider).collect();
+        for state in [CheckState::Degraded, CheckState::Pending] {
+            let mut found = providers.iter().filter(|provider| provider.state == state);
+            if let Some(first) = found.next() {
+                return found.fold(first.clone(), |all, next| Readiness {
+                    message: format!("{}; {}", all.message, next.message),
+                    ..all
+                });
+            }
+        }
+        Readiness::new(
+            CheckState::Ready,
+            match providers.len() {
+                1 => "the DNS provider answered with its zones".to_owned(),
+                count => format!("all {count} DNS providers answered with their zones"),
+            },
+        )
+    }
+
+    /// Why piqueld can't use every DNS provider yet, having loaded `loaded` of
+    /// them: unconfigured while none is set up, pending while saved ones aren't
+    /// loaded. `None` once all are.
+    ///
+    /// # Errors
+    /// Why piqueld can't read the saved ones.
+    async fn dns_unloaded(&self, loaded: usize) -> Result<Option<Readiness>, ApplicationError> {
+        let providers = self.dns_providers().await?;
+        if !providers.configured() {
+            return Ok(Some(Readiness::new(
+                CheckState::Unconfigured,
+                "no DNS provider is set up, so routes' DNS records and certificates come from elsewhere",
+            )));
+        }
+        let missing =
+            (providers.file.len() + providers.active_accounts().count()).saturating_sub(loaded);
+        if missing == 0 {
+            return Ok(None);
+        }
+        self.active_dns_accounts().await?;
+        Ok(Some(
+            Readiness::new(
+                CheckState::Pending,
+                format!(
+                    "piqueld hasn't loaded {missing} saved DNS provider(s)"
+                ),
+            )
+            .next_step("piqueld loads them when it starts, and logs why if it can't. If this stays, restart piqueld.")
+            .action(CheckAction::Restart),
+        ))
+    }
+
+    /// Whether one DNS provider manages `hostname`'s zone and, unless the
+    /// dashboard has `moved` there, passed its last check: ready if so, and
+    /// blocked if not. Unconfigured without a provider, pending while saved
+    /// ones aren't loaded, and degraded while piqueld can't read them.
+    pub(super) async fn dns_zone(&self, hostname: &Hostname, moved: bool) -> Readiness {
+        let loaded = self.dns_status().await.providers.len();
+        match self.dns_unloaded(loaded).await {
+            Ok(None) => {}
+            Ok(Some(unloaded)) => return unloaded,
+            Err(error) => return error.into(),
+        }
+        let checked = match &self.ingress {
+            Some(ingress) if moved => ingress.check_dashboard_zone(hostname).await,
+            Some(ingress) => ingress.check_setup_zone(hostname).await,
+            None => Err(ZoneError::NoZone(hostname.clone())),
+        };
+        let Err(error) = checked else {
+            return Readiness::new(
+                CheckState::Ready,
+                format!("A DNS provider manages {hostname}'s zone."),
+            );
+        };
+        let (step, command) = match &error {
+            ZoneError::Conflict(_) => (
+                "Keep one provider for this zone. Remove the duplicate with `piquelctl dns provider delete NAME` or edit the configuration file and restart piqueld.".to_owned(),
+                "piquelctl dns provider list",
+            ),
+            ZoneError::NoZone(_) => (
+                format!("Change an account so that its zones contain {hostname}, store another that does, or check the providers' zones again."),
+                "piquelctl dns refresh",
+            ),
+            ZoneError::CheckFailed { .. } => (
+                "Fix the provider's credentials, or check again once the provider answers.".to_owned(),
+                "piquelctl dns refresh",
+            ),
+        };
+        Readiness::new(CheckState::Blocked, error.to_string())
+            .next_step(step)
+            .action(CheckAction::command(command))
     }
 }
 

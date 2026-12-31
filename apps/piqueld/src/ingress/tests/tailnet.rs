@@ -373,7 +373,13 @@ async fn tailnet_services_create_leave_manual_alone_and_delete_owned() {
     ingress
         .maintain_tailnet_services(start + Duration::from_secs(10), now_ms())
         .await;
-    let api_status = ingress.status().await.private.services_api.expect("status");
+    let api_status = ingress
+        .status()
+        .await
+        .status
+        .private
+        .services_api
+        .expect("status");
     assert!(api_status.healthy, "{api_status:?}");
 
     {
@@ -456,6 +462,7 @@ async fn tailnet_services_api_failure_reports_unhealthy_status() {
     let api_status = ingress
         .status()
         .await
+        .status
         .private
         .services_api
         .expect("services API status reported");

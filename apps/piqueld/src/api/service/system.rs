@@ -1,9 +1,10 @@
 //! Daemon status and dependency probes.
 
 use super::{ApplicationError, ApplicationService};
+use crate::ingress::GatewayHealth;
 use piqueld_core::access::Scope;
 use piqueld_core::api::{
-    DependencyStatus, DnsStatus, HostConfiguration, IngressStatus, ReadinessStatus, SystemStatus,
+    DependencyStatus, DnsStatus, HostConfiguration, ReadinessStatus, SystemStatus,
 };
 use piqueld_core::settings::{APPS_HOSTNAME, INGRESS_PRIVATE, SettingSpec};
 use std::time::Duration;
@@ -32,10 +33,7 @@ impl ApplicationService {
             version: Some(piqueld_core::version::Version::current()),
             instance_id: self.store.instance_id().to_string(),
             tailscale: self.tailnet_status(),
-            dns: match &self.ingress {
-                Some(ingress) => ingress.dns_status().await,
-                None => DnsStatus::default(),
-            },
+            dns: self.dns_status().await,
             previews,
             images: self
                 .images
@@ -55,6 +53,15 @@ impl ApplicationService {
                 .mcp_hostname
                 .as_ref()
                 .map(|hostname| format!("https://{hostname}/api/v1/mcp")),
+        }
+    }
+
+    /// The DNS providers piqueld has loaded, as of their latest zone
+    /// discovery, and the DNS-01 certificates; empty without managed ingress.
+    pub(super) async fn dns_status(&self) -> DnsStatus {
+        match &self.ingress {
+            Some(ingress) => ingress.dns_status().await,
+            None => DnsStatus::default(),
         }
     }
 
@@ -162,7 +169,7 @@ impl ApplicationService {
         );
         let database = database.is_ok_and(|result| result.is_ok());
         let (docker, swarm) = runtime.unwrap_or((false, false));
-        let mut ingress = self.ingress_status().await;
+        let mut ingress = self.ingress_status().await.status;
         ingress.routes = self
             .store
             .readable_routes(readable, ingress.routes)
@@ -188,10 +195,10 @@ impl ApplicationService {
     }
 
     /// Managed ingress status; empty when the daemon runs no ingress.
-    pub(super) async fn ingress_status(&self) -> IngressStatus {
+    pub(super) async fn ingress_status(&self) -> GatewayHealth {
         match &self.ingress {
             Some(ingress) => ingress.status().await,
-            None => IngressStatus::default(),
+            None => GatewayHealth::default(),
         }
     }
 

@@ -9,6 +9,7 @@ mod configuration;
 mod diagnostics;
 mod error;
 mod gateway;
+mod health;
 mod node;
 mod records;
 mod tailnet_services;
@@ -22,6 +23,8 @@ use certificates::Certificates;
 pub use error::{ControlError, IngressError};
 use futures_util::{StreamExt, stream};
 pub use gateway::UnmetRequirement;
+pub use health::GatewayHealth;
+use health::Pass;
 use piqueld_config::dns::Dns;
 use piqueld_config::unix_socket::UnixSocket;
 use piqueld_config::{DnsConfig, PrivateIngressConfig, TailnetServicesConfig, TunnelConfig};
@@ -143,8 +146,8 @@ pub struct Ingress {
     /// `update`; the pass's actions record its actor. `None` for the
     /// periodic repair pass, which the daemon makes on its own.
     requester: Mutex<Option<String>>,
-    /// The gateway's last reported status.
-    health: RwLock<IngressStatus>,
+    /// The gateway's last reported status, and what its pass found.
+    health: RwLock<GatewayHealth>,
     diagnostics: parking_lot::Mutex<diagnostics::Diagnostics>,
     /// Invalidates in-flight route probes when a completed pass changes
     /// listener availability. Read and advanced under the health lock.
@@ -253,7 +256,7 @@ impl Ingress {
             store,
             update: Mutex::new(()),
             requester: Mutex::new(None),
-            health: RwLock::new(IngressStatus {
+            health: RwLock::new(GatewayHealth::from(IngressStatus {
                 enabled,
                 healthy: false,
                 gateway: false,
@@ -264,7 +267,7 @@ impl Ingress {
                     ..PrivateIngressStatus::default()
                 },
                 routes: Vec::new(),
-            }),
+            })),
             probe_generation: std::sync::atomic::AtomicUsize::new(0),
             diagnostics: parking_lot::Mutex::default(),
             logs_since: Mutex::default(),
@@ -610,7 +613,7 @@ impl Ingress {
 
     /// Latest bounded background health snapshot, with the private listener
     /// `Failed` once it has been down too long; this never waits for Docker.
-    pub async fn status(&self) -> IngressStatus {
+    pub async fn status(&self) -> GatewayHealth {
         let mut status = self.health.read().await.clone();
         status.private.services_api = self.tailnet_services_status();
         self.diagnostics.lock().explain(&mut status);
@@ -890,7 +893,7 @@ impl Ingress {
         });
         let private = self.private_status(gateway, &accepted).await;
         self.node.observe(&private);
-        let public = self.public_status().await;
+        let (public, tunnel_starting) = self.public_status().await;
         let disconnected = matches!(
             public,
             PublicIngressStatus::Tunnel {
@@ -898,15 +901,23 @@ impl Ingress {
                 ..
             }
         );
-        let healthy = result.is_ok() && failures.is_empty() && !disconnected;
+        let applied = result.is_ok() && failures.is_empty();
+        let healthy = applied && !disconnected;
         self.observe_availability(healthy, &private).await;
         let mut health = self.health.write().await;
         self.record_listener_health(&mut health, healthy, gateway, public, private);
+        health.pass = Some(Pass {
+            applied,
+            tunnel_starting,
+        });
         health.message = match &result {
             Ok(()) if !failures.is_empty() => format!(
                 "Ingress degraded: {} application network(s) unavailable. See daemon logs for details.",
                 failures.len()
             ),
+            Ok(()) if tunnel_starting => {
+                "Caddy is running, and the Cloudflare Tunnel is starting, so public routes aren't reachable yet.".into()
+            }
             Ok(()) if disconnected => "Caddy is running, but the Cloudflare Tunnel is disconnected, so public routes are unreachable.".into(),
             Ok(()) if self.enabled() => {
                 "Caddy is running and routing configuration is applied".into()
@@ -988,12 +999,6 @@ impl Ingress {
     pub(crate) fn is_converged(&self) -> bool {
         self.gateway_converged
             .load(std::sync::atomic::Ordering::SeqCst)
-    }
-
-    /// Whether a gateway pass has finished since the daemon started, so the
-    /// status reflects an observed gateway rather than the initial guess.
-    pub(crate) fn reconciled(&self) -> bool {
-        self.unavailable.lock().is_some()
     }
 
     /// Records whether ingress is available: the public side is `healthy` and

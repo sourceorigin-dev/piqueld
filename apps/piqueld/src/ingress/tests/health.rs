@@ -176,7 +176,7 @@ async fn a_disabled_apps_node_is_unconfirmed_until_it_is_removed() {
             .synchronize()
             .await
             .expect_err("synchronizing fails");
-        let status = ingress.status().await.private;
+        let status = ingress.status().await.status.private;
         assert_eq!((status.enabled, status.healthy), (false, false));
         assert!(status.message.starts_with(message), "{}", status.message);
     }
