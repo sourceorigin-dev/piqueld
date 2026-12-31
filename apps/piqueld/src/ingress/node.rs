@@ -361,7 +361,7 @@ impl Ingress {
             } else if status.backend_state == BackendState::NeedsLogin {
                 "The apps node needs login: open Settings → Connections → Tailscale".into()
             } else if status.backend_state == BackendState::NeedsMachineAuth {
-                format!("The apps node {}", crate::tailnet::MACHINE_APPROVAL)
+                "The apps node waits for a tailnet admin to approve it in the Tailscale admin console's Machines page".into()
             } else {
                 format!("The apps node is {}", status.backend_state)
             },

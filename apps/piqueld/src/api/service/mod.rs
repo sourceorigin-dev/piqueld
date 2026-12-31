@@ -19,6 +19,7 @@ mod previews;
 mod promotions;
 mod public_dns;
 mod queries;
+mod readiness;
 mod restores;
 mod setup;
 mod setup_plan;

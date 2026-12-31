@@ -200,11 +200,12 @@ link at that address. Run these as root or piqueld's user, such as with `sudo`.
   sudo piquelctl setup --localhost
   ```
 
-The command prints each step as it goes. When a node needs approving, it
-warns with the Tailscale login URL: open it, sign in, and approve the
-device. The command waits for that, and for piqueld to restart at the new
-address, up to `--wait-timeout` (15 minutes by default). It then prints the
-setup link. Open it at that address and create your account as above.
+The command prints each step as it goes, with what you have to do for it.
+When a node needs approving, it warns with the Tailscale login URL: open it,
+sign in, and approve the device. The command waits for that, and for piqueld
+to restart at the new address, up to `--wait-timeout` (15 minutes by default).
+It then prints the setup link. Open it at that address and create your account
+as above.
 
 To see the steps without taking any:
 

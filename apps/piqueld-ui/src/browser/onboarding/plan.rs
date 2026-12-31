@@ -157,7 +157,10 @@ impl Wizard {
         }
         if step.state != CheckState::Blocked {
             return view! {
-                <p class="hint onboarding-subsection" role="status">"Waiting for piqueld…"</p>
+                <div class="hint onboarding-subsection" role="status">
+                    {next}
+                    <p>"Waiting for piqueld…"</p>
+                </div>
             }
             .into_any();
         }

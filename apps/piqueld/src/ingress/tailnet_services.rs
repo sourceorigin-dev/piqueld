@@ -519,6 +519,13 @@ impl Ingress {
             .map(|manager| manager.status())
     }
 
+    /// Whether a healthy OAuth client with a tag mints the key that logs the
+    /// apps node in.
+    pub(crate) fn mints_apps_login(&self) -> bool {
+        (self.tailnet_services.read().as_ref())
+            .is_some_and(|manager| manager.tag.is_some() && manager.status().healthy)
+    }
+
     /// Why a route on a Tailscale Service fails before certificate issuance:
     /// wrong tailnet domain, or a failed Tailscale API operation.
     pub(super) fn tailnet_route_problem(

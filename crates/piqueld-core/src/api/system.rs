@@ -530,7 +530,8 @@ string_enum! {
     pub enum CheckState {
         /// Set up and working.
         Ready => "ready",
-        /// Set up and on its way, such as a node still starting; warns.
+        /// Set up and on its way, such as a node still starting, or waiting
+        /// for a person, such as to approve one; warns.
         Pending => "pending",
         /// Works, but only partly, through a fallback, or not as intended; warns.
         Degraded => "degraded",

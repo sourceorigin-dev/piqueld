@@ -2,19 +2,16 @@
 //! stored in the database and handed to the running supervisor; the
 //! Tailscale Services OAuth client; and how ready each capability they give
 //! is.
-use super::{ApplicationError, ApplicationService, Author};
+use super::{ApplicationError, ApplicationService, Author, readiness::Readiness};
 use crate::auth::TokenPolicy;
 use crate::tailnet::{Enrollment, MissingProgram, TailnetControl};
 use piqueld_config::{Credential, TailscaleApiConfig};
 use piqueld_core::api::{
-    AppsHostname, BackendState, CheckState, PrivateIngressStatus, SettingSource, SystemCheck,
-    TailnetNodeRequest, TailnetServicesIntegration, TailnetServicesRequest, TailnetStatus,
-    TailscaleCapability, TailscaleCapabilityId, TailscaleOverview, TailscaleRequest,
+    AppsHostname, CheckState, SettingSource, TailnetNodeRequest, TailnetServicesIntegration,
+    TailnetServicesRequest, TailnetStatus, TailscaleCapability, TailscaleCapabilityId,
+    TailscaleOverview, TailscaleRequest,
 };
 use piqueld_store::{StoreError, StoredTailnetServices, TailnetServicesError};
-
-/// How to connect what's missing.
-const CONNECT_STEP: &str = "Connect Tailscale in Settings, or run `piquelctl tailnet connect`.";
 
 impl ApplicationService {
     /// How ready each Tailscale capability is, with the dashboard node and
@@ -28,15 +25,14 @@ impl ApplicationService {
         let bindings = TokenPolicy::new(config, self.tailnet.clone()).tailnet();
         let dashboard = self.tailnet_status();
         let services = self.tailnet_services_integration().await?;
-        let ingress = self.ingress_status().await;
+        let node = Readiness::dashboard_node(&dashboard);
+        let token_bindings = self.bindings_capability(node.state(), bindings);
+        let apps = self.apps_node(&self.ingress_status().await);
         let capabilities = vec![
-            Self::dashboard_capability(
-                &dashboard,
-                self.tailnet_check(self.move_to_tailnet().await),
-            ),
-            Self::apps_capability(&ingress.private, self.apps_login(&services)),
+            node.capability(TailscaleCapabilityId::DashboardNode),
+            apps.capability(TailscaleCapabilityId::AppsNode),
             Self::services_capability(&services),
-            self.bindings_capability(&dashboard, bindings),
+            token_bindings,
         ];
         Ok(TailscaleOverview {
             capabilities,
@@ -104,173 +100,42 @@ impl ApplicationService {
         Ok(())
     }
 
-    /// The dashboard node's readiness, from the installation check: a node
-    /// that serves is ready even where sign-in stays at another address.
-    fn dashboard_capability(dashboard: &TailnetStatus, check: SystemCheck) -> TailscaleCapability {
-        let capability = |state, message: String, next_step| TailscaleCapability {
-            id: TailscaleCapabilityId::DashboardNode,
-            state,
-            message,
-            next_step,
-        };
-        match &dashboard.url {
-            Some(url) if dashboard.healthy => capability(
-                CheckState::Ready,
-                format!("Serves the dashboard and API at {url}"),
-                None,
-            ),
-            _ if dashboard.source == SettingSource::Default => capability(
-                check.state.unwrap_or(CheckState::Unconfigured),
-                check.message,
-                Some(CONNECT_STEP.to_owned()),
-            ),
-            _ => capability(
-                check.state.unwrap_or(CheckState::Unconfigured),
-                check.message,
-                check.next_step,
-            ),
-        }
-    }
-
     /// Whether tokens can be bound to a tailnet identity: ready once
-    /// `bindings` allows it, pending while the dashboard node connects.
-    fn bindings_capability(
-        &self,
-        dashboard: &TailnetStatus,
-        bindings: bool,
-    ) -> TailscaleCapability {
+    /// `bindings` allows it, else blocked while the `dashboard` node is,
+    /// unconfigured while that is disabled or unconfigured, and pending
+    /// otherwise.
+    fn bindings_capability(&self, dashboard: CheckState, bindings: bool) -> TailscaleCapability {
         let capability = |state, message: &str, next_step: Option<&str>| TailscaleCapability {
             id: TailscaleCapabilityId::TokenBindings,
             state,
             message: message.to_owned(),
             next_step: next_step.map(str::to_owned),
         };
-        if bindings {
-            capability(
+        match dashboard {
+            _ if bindings => capability(
                 CheckState::Ready,
                 "Tokens and agents can be bound to a tailnet user or tag",
                 None,
-            )
-        } else if dashboard.enabled && dashboard.state == BackendState::Failed {
-            capability(
-                CheckState::Blocked,
-                "Available once the dashboard node serves",
-                Some("Connect the dashboard node again."),
-            )
-        } else if dashboard.enabled {
-            capability(
-                CheckState::Pending,
-                "Available once the dashboard node serves",
-                None,
-            )
-        } else {
-            capability(
+            ),
+            CheckState::Disabled | CheckState::Unconfigured => capability(
                 CheckState::Unconfigured,
                 "Binding a token to a tailnet user or tag needs a serving dashboard node or a dashboard hostname",
                 Some(if self.tailnet_off() {
                     TailnetControl::TURN_ON
                 } else {
-                    CONNECT_STEP
+                    Readiness::CONNECT_TAILSCALE
                 }),
-            )
-        }
-    }
-
-    /// The readiness of the apps node in `apps`, as
-    /// [`Self::tailscale_overview`] reports it.
-    ///
-    /// # Errors
-    /// Returns storage failures.
-    pub(super) async fn apps_node(
-        &self,
-        apps: &PrivateIngressStatus,
-    ) -> Result<TailscaleCapability, ApplicationError> {
-        let services = self.tailnet_services_integration().await?;
-        Ok(Self::apps_capability(apps, self.apps_login(&services)))
-    }
-
-    /// How piqueld logs the apps node in, with the OAuth client in
-    /// `services`.
-    fn apps_login(&self, services: &TailnetServicesIntegration) -> AppsLogin {
-        if (self.configuration.as_ref())
-            .is_some_and(|config| config.daemon.ingress.private.auth_key.is_some())
-        {
-            AppsLogin::StaticKey
-        } else if services.tag.is_some()
-            && (services.status.as_ref()).is_some_and(|status| status.healthy)
-        {
-            AppsLogin::Minted
-        } else if services.login_url.is_some() {
-            AppsLogin::Interactive
-        } else {
-            AppsLogin::Unlinked
-        }
-    }
-
-    /// The apps node's readiness `apps`: off while private routes are,
-    /// ready once it serves them, else waiting for its `login`, its approval
-    /// or start.
-    fn apps_capability(apps: &PrivateIngressStatus, login: AppsLogin) -> TailscaleCapability {
-        let capability = |state, message: &str, next_step: Option<&str>| TailscaleCapability {
-            id: TailscaleCapabilityId::AppsNode,
-            state,
-            message: message.to_owned(),
-            next_step: next_step.map(str::to_owned),
-        };
-        let state = BackendState::from(apps.state.clone());
-        if !apps.enabled {
-            capability(
-                CheckState::Disabled,
-                "Private routes are off, so the apps node doesn't run",
-                None,
-            )
-        } else if apps.healthy {
-            let name = apps.dns_name.as_deref().unwrap_or("The apps node");
-            capability(
-                CheckState::Ready,
-                &format!("{name} serves private routes"),
-                None,
-            )
-        } else if state == BackendState::NeedsLogin {
-            match login {
-                AppsLogin::Minted => capability(
-                    CheckState::Pending,
-                    "piqueld logs the apps node in with a key the OAuth client mints",
-                    None,
-                ),
-                AppsLogin::StaticKey => capability(
-                    CheckState::Pending,
-                    "piqueld logs the apps node in with the key in `[ingress.private] auth_key_file`",
-                    None,
-                ),
-                AppsLogin::Unlinked => capability(CheckState::Pending, &apps.message, None),
-                AppsLogin::Interactive => capability(
-                    CheckState::Blocked,
-                    "The apps node waits for a Tailscale login",
-                    Some(
-                        "Open its login link, or connect an OAuth client with a tag so piqueld logs it in.",
-                    ),
-                ),
-            }
-        } else if state == BackendState::NeedsMachineAuth {
-            capability(
+            ),
+            CheckState::Blocked => capability(
                 CheckState::Blocked,
-                "The apps node waits for approval",
-                Some("Approve it on the Machines page of the Tailscale admin console."),
-            )
-        } else if apps.failed() {
-            capability(
-                CheckState::Blocked,
-                &apps.message,
-                Some(match login {
-                    AppsLogin::StaticKey => {
-                        "piqueld keeps retrying, and its logs say why it fails. If Tailscale refuses the key in `[ingress.private] auth_key_file`, replace it, or remove it so a tagged OAuth client logs the node in, then restart piqueld."
-                    }
-                    _ => "piqueld keeps retrying. Its logs say why it fails.",
-                }),
-            )
-        } else {
-            capability(CheckState::Pending, &apps.message, None)
+                "Available once the dashboard node serves",
+                Some("Follow the dashboard node's next step."),
+            ),
+            CheckState::Ready | CheckState::Pending | CheckState::Degraded => capability(
+                CheckState::Pending,
+                "Available once the dashboard node serves",
+                None,
+            ),
         }
     }
 
@@ -512,6 +377,11 @@ impl ApplicationService {
         }
     }
 
+    /// The page where a person logs the apps node in, while it waits for one.
+    pub(super) fn apps_login_url(&self) -> Option<String> {
+        (self.ingress.as_ref()).and_then(|ingress| ingress.apps_login_url())
+    }
+
     /// Reports the Tailscale Services API integration: whether it is
     /// configured, where it comes from, its client ID and tag, and its live
     /// health status.
@@ -526,7 +396,7 @@ impl ApplicationService {
         let in_use = self.tailnet_services.pin().or(stored.as_ref());
         let ingress = self.ingress.as_ref();
         Ok(TailnetServicesIntegration {
-            login_url: ingress.and_then(|ingress| ingress.apps_login_url()),
+            login_url: self.apps_login_url(),
             configured: in_use.is_some(),
             source,
             stored: stored.is_some(),
@@ -616,18 +486,4 @@ impl ApplicationService {
             })
             .await;
     }
-}
-
-/// How piqueld logs a new apps node in.
-#[derive(Clone, Copy)]
-enum AppsLogin {
-    /// With a key a healthy, tagged OAuth client mints.
-    Minted,
-    /// With the key `[ingress.private] auth_key_file` sets, which stops
-    /// piqueld from minting one.
-    StaticKey,
-    /// Through its login link.
-    Interactive,
-    /// Through a login link Tailscale hasn't given yet.
-    Unlinked,
 }

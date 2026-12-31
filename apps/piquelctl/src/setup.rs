@@ -348,8 +348,8 @@ impl Cli {
         Self::print_link(console, client.auth_setup_link().await?, args.open).await
     }
 
-    /// Shows `step`, the next one, and the page where a person approves it
-    /// when it is new since `before`.
+    /// Shows `step`, the next one, and what it waits for a person to do: open
+    /// its page, when that is new since `before`, or its next step.
     fn show_step(
         console: &mut Console,
         step: &SetupStep,
@@ -361,6 +361,12 @@ impl Cli {
                 .warning(format_args!(
                     "a person must approve this on the tailnet: open {url}"
                 )),
+            None if !step.automatic
+                && matches!(step.state, CheckState::Pending | CheckState::Degraded)
+                && step.id != SetupStepId::Account =>
+            {
+                (step.next_step.iter()).try_for_each(|next| console.info(next))
+            }
             _ => Ok(()),
         }
     }
