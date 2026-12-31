@@ -64,8 +64,12 @@ export function describe(failure: Failure): string {
 
 export class SessionExpired extends Error {}
 
+function unauthorized(error: Failure): boolean {
+  return error.kind === "api" && error.status === 401;
+}
+
 function failure(error: Failure): Error {
-  return error.kind === "api" && error.status === 401
+  return unauthorized(error)
     ? new SessionExpired("This session expired or was revoked. Sign in again.")
     : new Error(describe(error));
 }
@@ -88,6 +92,7 @@ export async function readInstallation(session: Client, accountId: string, signa
     listApplications(session, signal),
   ]);
   signal.throwIfAborted();
+  if (!overview.ok && unauthorized(overview.failure)) throw failure(overview.failure);
   if (!applications.ok) throw failure(applications.failure);
   let data: Schemas["Overview"] | undefined;
   if (overview.ok) {
@@ -144,7 +149,5 @@ async function listApplications(
 /** Whether the daemon confirmed logout or already rejected the credential. */
 export async function revoke(session: Client): Promise<boolean> {
   const result = await settle(session.POST("/api/v1/auth/logout"));
-  return result.ok
-    ? responseObject(result.data) !== undefined
-    : result.failure.kind === "api" && result.failure.status === 401;
+  return result.ok ? responseObject(result.data) !== undefined : unauthorized(result.failure);
 }

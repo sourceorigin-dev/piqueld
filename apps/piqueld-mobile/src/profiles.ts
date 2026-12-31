@@ -18,6 +18,7 @@ export interface Profile {
   origin: string;
   account: Login["account"];
   signedIn: boolean;
+  generation: number;
 }
 
 interface Storage {
@@ -31,6 +32,7 @@ function valid(profile: Profile): boolean {
   const url = new URL(profile.origin);
   return (
     /^profile-[0-9]+$/.test(profile.id) &&
+    Number.isSafeInteger(profile.generation) &&
     typeof profile.name === "string" &&
     url.protocol === "https:" &&
     url.origin === profile.origin &&
@@ -49,7 +51,6 @@ export class Profiles {
   readonly #listeners = new Set<() => void>();
   #list: readonly Profile[] | undefined;
   #next = 1;
-  #generation = 0;
 
   constructor(storage: Storage, fetch: Transport = globalThis.fetch) {
     this.#storage = storage;
@@ -104,7 +105,6 @@ export class Profiles {
         this.#storage.setItem(index, JSON.stringify(this.#list));
         throw error;
       }
-      this.#generation++;
       this.queries.clear();
       this.queries.setQueryData(this.query(selected).queryKey, login.installation);
     }
@@ -121,6 +121,7 @@ export class Profiles {
       origin,
       account,
       signedIn: true,
+      generation: (previous?.generation ?? 0) + 1,
     };
     let oldToken;
     try {
@@ -139,6 +140,11 @@ export class Profiles {
     return profile;
   }
 
+  /** Resolve actions opened before a name change, but never against a newer login. */
+  #resolve(profile: Profile): Profile | undefined {
+    return this.#list?.find((p) => p.id === profile.id && p.generation === profile.generation);
+  }
+
   select(profile: Profile): void {
     const list = this.#list;
     if (list?.includes(profile) !== true) return;
@@ -147,22 +153,24 @@ export class Profiles {
   }
 
   rename(profile: Profile, name: string): void {
-    if (name.trim() === "" || this.#list === undefined) return;
-    this.#save(this.#list.map((p) => (p === profile ? { ...profile, name: name.trim() } : p)));
+    const current = this.#resolve(profile);
+    if (name.trim() === "" || this.#list === undefined || current === undefined) return;
+    this.#save(this.#list.map((p) => (p === current ? { ...current, name: name.trim() } : p)));
   }
 
   #forget(profile: Profile): void {
     const list = this.#list;
     if (list === undefined) return;
-    this.queries.removeQueries({ queryKey: [profile.id] });
     this.#storage.setItem(profile.id, "");
+    this.queries.removeQueries({ queryKey: [profile.id] });
     const signedOut = list.map((p) => (p === profile ? { ...profile, signedIn: false } : p));
     this.#publish(signedOut);
   }
 
   /** Forget locally at once, then report whether the daemon confirmed logout. */
-  end(profile: Profile, remove: boolean): void {
-    if (this.#list?.includes(profile) !== true) return;
+  end(target: Profile, remove: boolean): void {
+    const profile = this.#resolve(target);
+    if (profile === undefined || this.#list === undefined) return;
     const token = this.#token(profile);
     this.#forget(profile);
     if (token !== undefined) this.#revoke(profile, token);
@@ -178,11 +186,16 @@ export class Profiles {
   }
 
   query(profile: Profile) {
-    const generation = this.#generation;
     return queryOptions({
-      queryKey: [profile.id, profile.origin, profile.account.id, generation, "installation"],
+      queryKey: [
+        profile.id,
+        profile.origin,
+        profile.account.id,
+        profile.generation,
+        "installation",
+      ],
       queryFn: async ({ signal }): Promise<Installation> => {
-        if (generation !== this.#generation || this.#list?.[0] !== profile) {
+        if (this.#list?.[0] !== profile) {
           throw new Error("Select this profile first.");
         }
         try {
