@@ -19,6 +19,17 @@ pub(crate) enum KeyBinding {
     Matches,
 }
 
+/// A lost key recovery that discarded the stored secrets, from
+/// [`Store::recover_secret_key`].
+#[derive(Debug)]
+pub struct CommittedRecovery {
+    /// What it discarded.
+    pub report: SecretKeyRecovery,
+    /// The error from moving the lost key's file aside afterwards, if any. A
+    /// missing file is not an error.
+    pub key_retired: Result<(), StoreError>,
+}
+
 /// What a master key makes of the stored secrets.
 enum Ciphertext {
     /// Nothing is stored.
@@ -445,12 +456,13 @@ impl Store {
     /// # Errors
     /// [`SecretFailure::KeyUsable`] for a usable key, [`KeyFailure::VerifierCorrupt`]
     /// for a broken verifier, a non-lost key load error, permission/freshness refusal,
-    /// or storage errors. A stored secret that can't be read is one, and discards
-    /// nothing.
+    /// or storage errors, including a stored secret that can't be read. Nothing
+    /// is discarded when it returns an error. Failing to move the old key aside,
+    /// once the secrets are discarded, is in [`CommittedRecovery::key_retired`].
     pub async fn recover_secret_key(
         &self,
         author: impl Into<crate::Author<'_>>,
-    ) -> Result<SecretKeyRecovery, StoreError> {
+    ) -> Result<CommittedRecovery, StoreError> {
         let author = author.into();
         let actor = author.actor;
         let mut tx = self.begin_immediate().await?;
@@ -521,7 +533,7 @@ impl Store {
         &self,
         mut tx: crate::WriteTransaction<'_>,
         author: crate::Author<'_>,
-    ) -> Result<SecretKeyRecovery, StoreError> {
+    ) -> Result<CommittedRecovery, StoreError> {
         let usage = sqlx::query!("SELECT COUNT(*) AS versions, COUNT(DISTINCT environment_id) AS environments, COUNT(DISTINCT environment_id||char(0)||name) AS secrets FROM secret_versions WHERE available=1")
             .fetch_one(&mut *tx).await.map_err(StoreError::database)?;
         let stored = sqlx::query!("SELECT COUNT(*) AS versions, COUNT(DISTINCT application_id) AS applications, COUNT(DISTINCT application_id||char(0)||name) AS secrets FROM application_secret_versions WHERE available=1")
@@ -575,11 +587,7 @@ impl Store {
         let appended = author
             .record_on(&mut tx, 200, Some(&change), (None, None))
             .await?;
-        let writer = tx.commit_holding().await.map_err(StoreError::database)?;
-        appended.committed();
-        SecretCipher::retire(&self.secret_key_path, now).map_err(StoreError::secret)?;
-        drop(writer);
-        Ok(SecretKeyRecovery {
+        let report = SecretKeyRecovery {
             affected_environments: usage.environments,
             affected_applications: stored.applications,
             affected_secrets: usage.secrets + stored.secrets,
@@ -593,6 +601,15 @@ impl Store {
             disconnected_github_app: github_apps > 0,
             disconnected_tailnet_services: tailnet_services_api > 0,
             disconnected_tunnel: tunnels > 0,
+        };
+        let writer = tx.commit_holding().await.map_err(StoreError::database)?;
+        appended.committed();
+        let key_retired =
+            SecretCipher::retire(&self.secret_key_path, now).map_err(StoreError::secret);
+        drop(writer);
+        Ok(CommittedRecovery {
+            report,
+            key_retired,
         })
     }
 }

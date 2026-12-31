@@ -199,7 +199,9 @@ mod tests {
             .tunnel_credentials(id)
             .await
             .expect_err("the replacement key cannot read the connector");
-        let recovery = store.recover_secret_key(Daemon).await.expect("recover");
+        let recovery = (store.recover_secret_key(Daemon).await)
+            .expect("recover")
+            .report;
         assert!(recovery.disconnected_tunnel);
         assert!(
             store

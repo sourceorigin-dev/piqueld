@@ -448,7 +448,8 @@ async fn lost_key_recovery_discards_values_until_replacements_are_deployed() {
     let recovery = store
         .recover_secret_key(Daemon)
         .await
-        .expect("the store can recover secret key");
+        .expect("the store can recover secret key")
+        .report;
     assert_eq!(
         (
             recovery.affected_environments,
@@ -595,7 +596,8 @@ async fn key_recovery_needs_no_verifier() {
     let recovery = store
         .recover_secret_key(Daemon)
         .await
-        .expect("the store can recover secret key");
+        .expect("the store can recover secret key")
+        .report;
     assert_eq!(recovery.discarded_versions, 1);
 }
 
@@ -1188,7 +1190,8 @@ async fn key_recovery_records_the_dns_providers_and_github_app_it_discards() {
     let recovery = store
         .recover_secret_key(author)
         .await
-        .expect("the lost key is recovered");
+        .expect("the lost key is recovered")
+        .report;
     assert_eq!(recovery.deleted_telemetry_collectors, 1);
     assert_eq!(
         store.telemetry_export().await.expect("list collector"),
