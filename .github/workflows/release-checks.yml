@@ -1,8 +1,5 @@
-# Release builds of piqueld, checked after merging instead of before: `nix`,
-# `package` (publish --dry-run) and `install` (dist, then install.sh). The
-# midnight run on main also publishes the build `install` checked as the
-# nightly channel's (`nightly`). What they cover, when they run and the cache
-# notes are in docs/dev/validation.md.
+# Build the archive once. The install and Fedora jobs test it in parallel
+# before nightly publication. See docs/dev/validation.md for triggers.
 
 name: Release checks
 
@@ -24,6 +21,8 @@ on:
       - apps/piqueld-ui/**
       - apps/piqueld/piqueld*
       - apps/piqueld/selinux/**
+      - apps/piqueld/src/doctor.rs
+      - apps/piqueld/src/updater/**
       - apps/site/install.sh
       - man/**
       - tools/xtask/**
@@ -129,24 +128,72 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo xtask publish --dry-run
 
-  # Builds the release archive, then installs it with install.sh as a user
-  # would; the second run is an update. Shares the release workflow's cache.
-  install:
-    name: install
+  dist:
+    name: release archive
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      fedora: ${{ github.event_name == 'schedule' || inputs.nightly || steps.changes.outputs.fedora == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Check for installer, update or SELinux changes
+        if: github.event_name == 'push'
+        id: changes
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # A merge queue push can include more than one commit.
+          git cat-file -e "$BEFORE" || git fetch --no-tags --depth=1 origin "$BEFORE"
+          changed=$(git diff --name-only --no-renames "$BEFORE" HEAD -- \
+            apps/site/install.sh 'apps/piqueld/piqueld*' apps/piqueld/selinux \
+            apps/piqueld/src/doctor.rs apps/piqueld/src/updater tools/xtask/src/dist.rs \
+            .github/actions/dist .github/workflows/release-checks.yml)
+          if [[ -n "$changed" ]]; then echo "fedora=true" >>"$GITHUB_OUTPUT"; fi
       - uses: ./.github/actions/dist
         with:
           channel: ${{ (github.event_name == 'schedule' || inputs.nightly) && 'nightly' || '' }}
-      - name: Check SELinux installation and rollback on enforcing Fedora
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: dist
+          path: target/dist
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+
+  fedora:
+    name: SELinux on Fedora
+    needs: dist
+    if: needs.dist.outputs.fedora == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - &download
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: target/dist
+      - name: Check installation and rollback on enforcing Fedora
         run: |
+          sudo apt-get update -qq
           sudo apt-get install --yes --no-install-recommends qemu-system-x86 genisoimage acl
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           bash apps/piqueld/selinux/test-vm.sh
+
+  install:
+    name: install
+    needs: dist
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *download
       - name: Install with install.sh, then update
         run: |
           archive=$(basename target/dist/piqueld-*-x86_64-linux.tar.gz)
@@ -201,19 +248,12 @@ jobs:
       - name: Show the daemon's logs
         if: failure()
         run: sudo journalctl --unit piqueld --no-pager
-      - if: github.event_name == 'schedule' || inputs.nightly
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: nightly
-          path: target/dist
-          retention-days: 3
 
-  # Publishes the nightly the install job built and installed
-  # (.github/actions/nightly). One nightly publish runs at a time, here or in
+  # Publish the tested archive. One nightly publish runs at a time, here or in
   # the release workflow, so the channel's pointers name the newest commit.
   nightly:
     name: nightly
-    needs: [nix, package, install]
+    needs: [nix, package, install, fedora]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.nightly)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -239,10 +279,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 8
         run: cargo build --locked --package xtask
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: nightly
-          path: target/dist
+      - *download
       - uses: ./.github/actions/nightly
         with:
           commit: ${{ github.sha }}

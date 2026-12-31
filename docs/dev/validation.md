@@ -109,8 +109,13 @@ on the branch from Actions. With repository write access you can also run
 to exercise the nightly build. It publishes only from `main`. Check the run for the release
 commit before [publishing a version](releasing.md#release-a-version).
 
-The install job also starts a disposable Fedora 45 guest with SELinux
-enforcing. To run it locally after building the release with its policy,
+Release checks build the archive once. A disposable Fedora 45 guest tests
+it with SELinux enforcing in parallel with the usual install job. The Fedora
+test runs on nightlies and on pushes to `main` that change the installer,
+systemd units, SELinux files, `piqueld doctor`, updater, archive builder or
+release checks workflow. Both jobs must pass before the nightly can publish.
+
+To run the Fedora test locally after building the release with its policy,
 run `bash apps/piqueld/selinux/test-vm.sh` with KVM access, QEMU for x86
 and `genisoimage`. The guest installs Docker, checks the unattended
 install without `HOME`, applies the policy and confirms a change in the
