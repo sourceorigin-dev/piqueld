@@ -62,6 +62,7 @@ echo "degraded dashboard detected without rollback" >/dev/ttyS0
 cp /root/original /etc/piqueld/config.toml
 piqueld update rollback
 verify_service "$version"
+piqueld doctor
 piqueld doctor --remove --yes
 test ! -e "$override"
 semodule -l >/root/modules

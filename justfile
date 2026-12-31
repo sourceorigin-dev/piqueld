@@ -38,7 +38,7 @@ fmt-check:
 # Lints the GitHub workflows and the shell scripts.
 lint-ci:
     @actionlint
-    @shellcheck scripts/*.sh apps/site/install.sh
+    @shellcheck scripts/*.sh apps/piqueld/selinux/*.sh apps/site/install.sh
 
 # Clippy, warnings denied: workspace, wasm32, each crate alone; then Dylint, workspace and wasm32.
 lint *ARGS:

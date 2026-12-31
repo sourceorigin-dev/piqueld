@@ -144,7 +144,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check for installer, update or SELinux changes
-        if: github.event_name == 'push'
+        if: github.event_name != 'schedule' && !inputs.nightly
         id: changes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -188,6 +188,10 @@ jobs:
         with:
           name: dist
           path: target/dist
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/fedora-cloud
+          key: fedora-cloud-${{ hashFiles('apps/piqueld/selinux/test-vm.sh') }}
       - name: Check installation and rollback on enforcing Fedora
         run: |
           sudo apt-get update -qq
