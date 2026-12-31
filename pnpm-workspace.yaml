@@ -8,6 +8,9 @@ packages:
 # Minimum release age in minutes (two weeks).
 minimumReleaseAge: 20160
 minimumReleaseAgeExclude:
+  # Expo and Metro: GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525. Remove on 2027-01-02 UTC.
+  - ws@7.5.16
+  - ws@8.23.4
   # PQD-483: GHSA-p9q2-3w37-w9wr. Remove these three on 2027-01-09 UTC.
   - minimatch@11.0.25
   - "@isaacs/nonrecursive-glob-match@1.1.13"
