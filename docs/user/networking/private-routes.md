@@ -584,6 +584,8 @@ It prints the protocol and key exchange it negotiated, such as
 
 ## Troubleshooting
 
+- **Waiting for the dashboard** means the gateway can't reach piqueld.
+  [Check the dashboard socket and SELinux access](../getting-started/first-account.md#troubleshooting).
 - **A program can't connect while a browser can, with an error such as
   `handshake failure`, `HandshakeFailure` or `tlsv1 alert`.** The program
   lacks the key exchange private routes require; see

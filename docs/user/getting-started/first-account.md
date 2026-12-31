@@ -372,6 +372,15 @@ Next, [deploy your first application](first-app.md).
   access, check the [container labels on the bind mounts](https://docs.docker.com/engine/storage/bind-mounts/#configure-the-selinux-label).
   Leave the rest of the data directory private to piqueld.
 
+- **Waiting for the dashboard** on your own domain means the browser
+  reached the gateway. The page checks for recovery automatically and
+  shows troubleshooting steps after 15 seconds. If `sudo piquelctl status`
+  shows piqueld is running, check that Caddy can connect to
+  `ingress/control/dashboard.sock` in piqueld's data directory. On SELinux
+  hosts, [check access with `sudo piqueld doctor`](selinux.md), then run
+  `sudo ausearch -m AVC -ts recent -c caddy -i` and look for the socket
+  name and a `connectto` denial.
+
 - **The apps node hasn't created `tailscaled.sock`.** The apps node is
   separate from the dashboard's Tailscale node. Check that its container
   can write to `ingress/tailscale/run` and `ingress/tailscale/state` in
