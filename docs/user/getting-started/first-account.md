@@ -375,12 +375,11 @@ Next, [deploy your first application](first-app.md).
 - **Waiting for the dashboard** on your own domain means the browser
   reached the gateway. The page checks for recovery automatically and
   shows troubleshooting steps after 15 seconds. If `sudo piquelctl status`
-  shows piqueld is ready, check that Caddy can connect to
+  shows piqueld is running, check that Caddy can connect to
   `ingress/control/dashboard.sock` in piqueld's data directory. On SELinux
   hosts, [check access with `sudo piqueld doctor`](selinux.md), then run
   `sudo ausearch -m AVC -ts recent -c caddy -i` and look for the socket
-  name. A `connectto` denial concerns the connection between processes.
-  Changing the socket file's permissions won't resolve it.
+  name and a `connectto` denial.
 
 - **The apps node hasn't created `tailscaled.sock`.** The apps node is
   separate from the dashboard's Tailscale node. Check that its container
