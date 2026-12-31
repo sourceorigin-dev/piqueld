@@ -26,6 +26,29 @@ and none appeared, [check the branch first](../applications/deploy-on-push.md#tr
 | Waiting for healthy replicas | [Service logs](#read-logs-and-build-output) and the [health check](../applications/services.md#health-checks) port and path |
 | Several applications at once | **Daemon status** → **Run checks** for [installation problems](#watch-the-daemon-itself) |
 
+## Inspect a deployment on iPhone
+
+1. [Sign in to the iPhone app](../accounts/cli-and-tokens.md#approve-the-mobile-app)
+   and check the account and dashboard address. You need
+   [`apps:read`](../accounts/permissions.md) on the application.
+2. Tap **Applications**, then the application and its environment.
+   **Needs attention** narrows the list to applications with a failed or
+   degraded environment.
+3. Check the environment's state, then choose a row under **Recent
+   deployments**. The app lists up to ten, newest first. **Current target**
+   marks the version piqueld is trying to run, even if a newer build failed.
+4. Read the result and check the configuration revision and attempt.
+   For a failure, compare the summary with the failed row under **Steps**.
+   Tap **Refresh** to check for another attempt.
+5. For older deployments, logs or recovery, tap **Open in dashboard**.
+   The app is read-only. The link opens the same page on the profile's
+   dashboard in your browser. Check which account the browser is using.
+
+The Git commit and runtime health appear when the daemon reports them.
+If step history has expired, you can still see the deployment result.
+If the item disappears, go back and check the list. Someone may have
+removed it or changed your access.
+
 ## Check the recovery
 
 Open the environment's **Overview**. Under **Runtime status**, **Release**

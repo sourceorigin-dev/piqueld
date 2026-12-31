@@ -36,6 +36,18 @@ export default function RootLayout() {
         <Stack.Screen name="add-profile" options={{ title: "Add profile" }} />
         <Stack.Screen name="profiles/[profile]/index" options={{ title: "Overview" }} />
         <Stack.Screen name="profiles/[profile]/applications" options={{ title: "Applications" }} />
+        <Stack.Screen
+          name="profiles/[profile]/applications/[application]"
+          options={{ title: "Environments" }}
+        />
+        <Stack.Screen
+          name="profiles/[profile]/applications/[application]/[environment]"
+          options={{ title: "Environment", headerLargeTitleEnabled: false }}
+        />
+        <Stack.Screen
+          name="profiles/[profile]/applications/[application]/[environment]/[deployment]"
+          options={{ title: "Deployment", headerLargeTitleEnabled: false }}
+        />
       </Stack>
     </ThemeProvider>
   );

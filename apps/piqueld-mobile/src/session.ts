@@ -65,6 +65,19 @@ export function describe(failure: Failure): string {
   }
 }
 
+export class ResourceUnavailable extends Error {}
+
+export function resourceFailure(error: Failure): Error {
+  if (error.kind === "denied")
+    return new ResourceUnavailable("You need apps:read access to this application.");
+  if (error.kind === "api" && (error.status === 404 || error.status === 410)) {
+    return new ResourceUnavailable(
+      "This item was removed or is no longer visible to your account.",
+    );
+  }
+  return failure(error);
+}
+
 export class SessionExpired extends Error {}
 export class Unreachable extends Error {}
 export class PermissionDenied extends Error {}

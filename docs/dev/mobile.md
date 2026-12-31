@@ -23,7 +23,10 @@ Run `just mobile` from the repository root to list the mobile commands.
 3. On **Profiles**, tap **Sample installation**. The overview shows two
    problems. Tap **Applications**, then change **All applications** to
    **Needs attention**. Only **billing** and **search** should remain.
-4. Save a change to the text in `apps/piqueld-mobile/src/app/index.tsx`.
+4. Tap **search**, then **production** and the failed **Revision 5**.
+   Check **Wait for healthy replicas** under **Steps**. Go back and open
+   **Revision 4**. Its result should be **Succeeded**.
+5. Save a change to the text in `apps/piqueld-mobile/src/app/index.tsx`.
    Go back to **Profiles** to see it. Most screen edits appear immediately.
 
 Once the debug app is installed, you can restart just the development
@@ -68,16 +71,17 @@ a server when you filter the list.
 [Expo Router](https://docs.expo.dev/router/basics/core-concepts/) maps
 files in `src/app/` to screens. The root layout defines a navigation
 stack. Opening a profile puts its overview on top of **Profiles**.
-Going back removes the overview. The profile ID in the route tells both
-the overview and the application list which installation to show.
+Going back removes the overview. Each screen resolves the profile ID
+against the selected login. The application, environment and deployment
+screens also take the IDs of the items you opened.
 
 The sample data in `src/sample.ts` uses types from `@piqueld/client`.
 It needs no session and never enters the query cache.
 
 `src/profiles.ts` pairs each HTTPS origin with the account's immutable ID.
 Expo SecureStore keeps the profile list, selected profile first, and a
-separate token per profile in the iOS keychain. Only the local profile ID
-goes into navigation. Opening a saved profile checks the account again
+separate token per profile in the iOS keychain. The origin, account and
+token stay out of navigation. Opening a saved profile checks the account again
 before reading its data.
 
 Use `ProfileScreen` in `src/profileScreen.tsx` for screens that read the
@@ -190,6 +194,15 @@ just mobile ios
 2. Set its title in `src/app/_layout.tsx` and link to it from another screen.
 3. If the screen shows a new API state, give it a label in `src/status.ts`.
 4. Run `just ts-check` and try the screen with `just mobile dev`.
+
+## Inspect a deployment
+
+`src/deployments.ts` requests summaries for the recent history, then reads
+the selected deployment and its operation timeline. `src/browse.tsx` uses
+`Profiles.read` for both screens. To check the browser link, use a
+disposable HTTPS daemon with a non-default port. Open a deployment, tap
+**Open in dashboard** and check the host, port and deployment ID in the
+browser. The sample installation has no dashboard link.
 
 ## Sign in to a daemon
 

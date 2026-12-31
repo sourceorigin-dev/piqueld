@@ -126,7 +126,8 @@ export interface RowProps {
  */
 export function Row({ title, detail, value, tone = "muted", onPress, hint, busy }: RowProps) {
   const palette = usePalette();
-  const stacked = useWindowDimensions().fontScale >= STACKED_FONT_SCALE;
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = fontScale >= STACKED_FONT_SCALE || width / fontScale < 350;
   const label = [title, detail, value].filter((part) => part !== undefined).join(", ");
   const content = (
     <>

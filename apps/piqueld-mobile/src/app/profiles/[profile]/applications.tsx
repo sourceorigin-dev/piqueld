@@ -4,11 +4,14 @@
  */
 
 import { Host, Picker } from "@expo/ui";
+import { router } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { Dashboard, Unavailable } from "../../../browse.tsx";
+import { running } from "../../../deploymentStatus.ts";
 import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
-import { environmentStatus, needsAttention } from "../../../status.ts";
+import { needsAttention } from "../../../status.ts";
 import { Row, Section } from "../../../ui.tsx";
 
 /** Which applications the list shows. */
@@ -26,15 +29,18 @@ export default function Applications() {
 
 function Content({ profile }: { profile: ViewProfile }) {
   const [filter, setFilter] = useState<Filter>("all");
+  if (profile.overview === undefined) return <Unavailable />;
   const applications = profile.applications.map((application) => {
-    const environments = application.environments.map(({ name, status }) => ({
-      name,
-      state: status?.state ?? "not_deployed",
+    const environments = application.environments.map((environment) => ({
+      name: environment.name,
+      status: running(environment),
     }));
     return {
       application,
       environments,
-      attention: environments.some(({ state }) => needsAttention(state)),
+      attention: application.environments.some(({ status }) =>
+        needsAttention(status?.state ?? "not_deployed"),
+      ),
     };
   });
   const shown = filter === "all" ? applications : applications.filter(({ attention }) => attention);
@@ -60,14 +66,20 @@ function Content({ profile }: { profile: ViewProfile }) {
             detail={
               environments.length === 0
                 ? "No environments"
-                : environments
-                    .map(({ name, state }) => `${name}: ${environmentStatus[state].label}`)
-                    .join(", ")
+                : environments.map(({ name, status }) => `${name}: ${status.label}`).join(", ")
             }
+            hint="Shows this application’s environments"
+            onPress={() => {
+              router.push({
+                pathname: "/profiles/[profile]/applications/[application]",
+                params: { profile: profile.id, application: application.id },
+              });
+            }}
             {...(attention ? { value: "Needs attention", tone: "bad" as const } : {})}
           />
         ))}
       </Section>
+      <Dashboard profile={profile} />
     </>
   );
 }

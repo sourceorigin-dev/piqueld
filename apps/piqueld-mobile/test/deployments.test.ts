@@ -1,0 +1,104 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { dashboard, inspect, recent } from "../src/deployments.ts";
+import { failureSummary, running } from "../src/deploymentStatus.ts";
+import { sample, sampleDeployments } from "../src/sample.ts";
+import { daemon, ResourceUnavailable, SessionExpired } from "../src/session.ts";
+
+const origin = "https://one.example:8443";
+const environment = sample.applications.find((app) => app.name === "search")?.environments[0];
+assert.ok(environment !== undefined);
+const [failed, previous] = sampleDeployments(environment);
+assert.ok(failed !== undefined && previous !== undefined);
+const { operation } = failed;
+const signal = new AbortController().signal;
+const history = `/api/v1/environments/${environment.id}/deployments`;
+
+function fakeDaemon(reply: (request: Request) => Response) {
+  return daemon(origin, (request) => Promise.resolve(reply(request)));
+}
+
+void test("the selected deployment keeps the dashboard origin and excludes snapshot values and diagnostics", async () => {
+  const calls: string[] = [];
+  const client = fakeDaemon((request) => {
+    const { pathname, searchParams } = new URL(request.url);
+    calls.push(`${request.method} ${pathname}`);
+    if (pathname === history) {
+      assert.equal(searchParams.get("view"), "summary");
+      return Response.json({ data: { items: [previous, failed] } });
+    }
+    if (pathname === `${history}/${operation.id}`) {
+      return Response.json({
+        data: {
+          operation,
+          current_target: true,
+          variables: { "git.sha": failed.git_sha, other: "private" },
+        },
+      });
+    }
+    return Response.json({
+      data: {
+        operation,
+        steps: [{ phase: "wait_for_service", state: "failed", diagnostic: { message: "private" } }],
+      },
+    });
+  });
+  const selected = (await recent(client, signal, environment.id))[1];
+  assert.ok(selected !== undefined);
+  const detail = await inspect(client, signal, environment.id, selected.operation.id);
+  assert.equal(detail.git_sha, failed.git_sha);
+  assert.equal(detail.steps?.[0]?.state, "failed");
+  assert.match(failureSummary(detail.operation), /indexer/);
+  assert.doesNotMatch(
+    failureSummary({ ...operation, error_message: "Wait timed out.\nprivate output" }),
+    /private/,
+  );
+  assert.ok(!JSON.stringify(detail).includes("private"));
+  assert.deepEqual(calls, [
+    `GET ${history}`,
+    `GET ${history}/${operation.id}`,
+    `GET /api/v1/operations/${operation.id}/timeline`,
+  ]);
+  assert.equal(
+    dashboard(origin, environment.application_id, environment, operation.id),
+    `${origin}/dashboard/applications/app-search/environments/app-search-production/deployments/${operation.id}`,
+  );
+  const preview = {
+    ...environment,
+    kind: { type: "preview" as const, branch: "feature", slug: "feature" },
+  };
+  assert.equal(
+    dashboard(origin, preview.application_id, preview, operation.id),
+    `${origin}/dashboard/applications/app-search/previews/app-search-production/deployments/${operation.id}`,
+  );
+});
+
+void test("a missing timeline preserves the result, but revoked access never shows a snapshot", async () => {
+  let status = 410;
+  const client = fakeDaemon((request) => {
+    if (request.url.endsWith("/timeline")) {
+      return Response.json(
+        { code: "unavailable", message: "private", request_id: "1" },
+        { status },
+      );
+    }
+    return Response.json({ data: { operation: previous.operation, variables: {} } });
+  });
+  const read = () => inspect(client, signal, environment.id, previous.operation.id);
+  const detail = await read();
+  assert.equal(detail.operation.state, "succeeded");
+  assert.equal(detail.steps, undefined);
+  assert.equal(detail.git_sha, null);
+  assert.equal(running({ ...environment, run_state: "stopped" }).label, "Stopped");
+  status = 404;
+  await assert.rejects(read(), ResourceUnavailable);
+  status = 403;
+  await assert.rejects(read(), ResourceUnavailable);
+  status = 401;
+  await assert.rejects(read(), SessionExpired);
+  await assert.rejects(
+    inspect(client, signal, environment.id, operation.id),
+    /unexpected deployment/,
+  );
+});

@@ -4,8 +4,10 @@ import { QueryClient, queryOptions } from "@tanstack/react-query";
 import { liveness, readHealth } from "./health.ts";
 import {
   daemon,
+  readAccount,
   readInstallation,
   revoke,
+  ResourceUnavailable,
   SessionExpired,
   type Login,
   type Transport,
@@ -145,7 +147,13 @@ export class Profiles {
 
   /** Resolve actions opened before a name change, but never against a newer login. */
   #resolve(profile: Profile): Profile | undefined {
-    return this.#list?.find((p) => p.id === profile.id && p.generation === profile.generation);
+    return this.#list?.find(
+      (p) =>
+        p.id === profile.id &&
+        p.generation === profile.generation &&
+        p.origin === profile.origin &&
+        p.account.id === profile.account.id,
+    );
   }
 
   select(target: Profile): void {
@@ -243,12 +251,27 @@ export class Profiles {
           return data;
         } catch (error) {
           const current = this.list()?.[0];
-          if (!signal.aborted && error instanceof SessionExpired && current?.id === profile.id) {
-            this.#forget(current);
+          if (!signal.aborted && current !== undefined && this.#resolve(profile) === current) {
+            if (error instanceof SessionExpired) this.#forget(current);
+            if (error instanceof ResourceUnavailable) {
+              void this.queries.invalidateQueries({ queryKey: this.query(current).queryKey });
+            }
           }
           throw error;
         }
       },
+    });
+  }
+
+  /** Verify the selected account before reading a resource under its own cache key. */
+  read<T>(
+    profile: Profile,
+    resource: string,
+    load: (session: Client, signal: AbortSignal) => Promise<T>,
+  ) {
+    return this.#query(profile, resource, async (session, accountId, signal) => {
+      const account = await readAccount(session, accountId, signal);
+      return { account, result: await load(session, signal) };
     });
   }
 }
