@@ -38,7 +38,7 @@
     <button type="button" hidden>Retry now</button>
     <section>
       <p>On the host, run <code class="command">sudo piquelctl status</code></p>
-      <p>If the daemon is running, check that Caddy can connect to <code>ingress/control/<wbr>dashboard.sock</code> in piqueld’s data directory. On SELinux hosts, run <code>sudo piqueld doctor</code> and check the Caddy socket access result.</p>
+      <p>If the daemon is running, check that Caddy can connect to <code>ingress/control/<wbr>dashboard.sock</code> in piqueld’s data directory. On SELinux hosts, run <code>sudo piqueld doctor</code> to check whether the policy allows Caddy to connect to piqueld.</p>
     </section>
   </main>
   <script>
@@ -63,6 +63,7 @@
         clearTimeout(timeout);
       }
     }
+    let manualRetries = 0;
     let timer = setTimeout(check, 2000);
     async function check() {
       timer = null;
@@ -71,7 +72,7 @@
         return;
       }
       if (retry.hasAttribute("aria-disabled")) {
-        status.textContent = "Still waiting. Retrying…";
+        status.textContent = `Retry ${++manualRetries} failed. Retrying…`;
         retry.removeAttribute("aria-disabled");
       }
       timer = setTimeout(check, help.hidden ? 2000 : 10000);
