@@ -84,6 +84,7 @@ export function failure(error: Failure): Error {
 /** Verify the account that owns this session before reading its data. */
 export async function readAccount(session: Client, accountId: string, signal: AbortSignal) {
   const me = await settle(session.GET("/api/v1/auth/me", { signal }));
+  signal.throwIfAborted();
   if (!me.ok) throw failure(me.failure);
   if (
     responseObject(me.data) === undefined ||
@@ -97,7 +98,6 @@ export async function readAccount(session: Client, accountId: string, signal: Ab
   if (me.data.user.id !== accountId) {
     throw new SessionExpired("The session doesn't match the approved account. Sign in again.");
   }
-  signal.throwIfAborted();
   const { id, username } = me.data.user;
   return { id, username };
 }

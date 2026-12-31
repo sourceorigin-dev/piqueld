@@ -1,12 +1,12 @@
 /** A profile’s deployment checks, ingress and findings for visible applications. */
 import type { ReadinessStatus, Schemas } from "@piqueld/client";
 import { useQuery } from "@tanstack/react-query";
-import { Stack, router, useIsFocused } from "expo-router";
-import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { AppState, RefreshControl } from "react-native";
+import { Stack, router } from "expo-router";
+import { useState, type ReactNode } from "react";
+import { RefreshControl } from "react-native";
 
 import { polling, unavailable } from "../../../health.ts";
-import { ProfileScreen, profiles } from "../../../profileScreen.tsx";
+import { ProfileScreen, profiles, useProfileVisible } from "../../../profileScreen.tsx";
 import type { Profile } from "../../../profiles.ts";
 import { sample } from "../../../sample.ts";
 import { PermissionDenied, responseObject } from "../../../session.ts";
@@ -38,13 +38,6 @@ function Sample() {
   );
 }
 
-function subscribe(listener: () => void) {
-  const subscription = AppState.addEventListener("change", listener);
-  return () => {
-    subscription.remove();
-  };
-}
-
 function observed(ms: number): string {
   return new Date(ms).toLocaleString([], { dateStyle: "short", timeStyle: "medium" });
 }
@@ -54,8 +47,7 @@ function errorTone(error: Error) {
 }
 
 function Live({ profile, children }: { profile: Profile; children: ReactNode }) {
-  const active = useSyncExternalStore(subscribe, () => AppState.currentState === "active");
-  const visible = useIsFocused() && active;
+  const visible = useProfileVisible();
   const http = useQuery(
     { ...profiles.liveness(profile), ...polling, subscribed: visible },
     profiles.queries,

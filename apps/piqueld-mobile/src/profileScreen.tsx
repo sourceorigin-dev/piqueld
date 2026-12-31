@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { useSyncExternalStore, type ComponentType, type ReactNode } from "react";
-import { ActionSheetIOS, Alert } from "react-native";
+import { ActionSheetIOS, Alert, AppState } from "react-native";
 
 import { Profiles, type Profile } from "./profiles.ts";
 import { sample } from "./sample.ts";
@@ -24,6 +24,18 @@ profiles.onUnconfirmed = ({ origin, account }) => {
     `The previous login for ${account.username} on ${origin} may still work. Revoke that piqueld-mobile session under Sessions and API tokens on the dashboard.`,
   );
 };
+
+function subscribe(listener: () => void) {
+  const subscription = AppState.addEventListener("change", listener);
+  return () => {
+    subscription.remove();
+  };
+}
+
+export function useProfileVisible() {
+  const active = useSyncExternalStore(subscribe, () => AppState.currentState === "active");
+  return useIsFocused() && active;
+}
 
 export function useProfiles() {
   return useSyncExternalStore(profiles.subscribe, profiles.list);
@@ -156,7 +168,8 @@ export function ProfileScreen({
 }
 
 function Connected({ profile, content: Content }: { profile: Profile; content: Content }) {
-  const query = useQuery(profiles.query(profile), profiles.queries);
+  const visible = useProfileVisible();
+  const query = useQuery({ ...profiles.query(profile), subscribed: visible }, profiles.queries);
   if (query.isError && !query.isFetching)
     return (
       <Section footer={query.error.message}>
@@ -168,7 +181,7 @@ function Connected({ profile, content: Content }: { profile: Profile; content: C
         />
       </Section>
     );
-  if (query.isPending || query.isError || !query.isFetchedAfterMount)
+  if (query.isPending || query.isError || query.isFetching || !query.isFetchedAfterMount)
     return (
       <Section>
         <Row title="Reading the daemon" busy />
