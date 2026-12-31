@@ -167,7 +167,10 @@ async function readPreview(
 function selectedData<T>(result: Result<{ data: T }>) {
   if (result.ok) return envelope(result.data);
   const error = result.failure;
-  if (error.kind === "api" && (error.status === 404 || error.error.code === "path_invalid"))
+  if (
+    error.kind === "api" &&
+    (error.status === 404 || error.error.code === "environment_id_invalid")
+  )
     return undefined;
   throw failure(error);
 }
