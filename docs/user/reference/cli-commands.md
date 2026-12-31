@@ -848,7 +848,7 @@ Options:
 - `--domain <HOSTNAME>`: HOSTNAME on your tailnet, through the private gateway.
 
   It needs a DNS provider managing HOSTNAME's zone, and private traffic, whose apps node a person approves on the tailnet. Setup never turns public traffic on.
-- `--open`: Also open the setup link in your default browser, waiting up to a minute for the browser to open it.
+- `--open`: Also open the setup link in your default browser, waiting up to a minute for the browser to open it. Needs `xdg-open`, or `open` on macOS.
 - `--no-wait`: Take the steps piqueld can take, then stop instead of waiting for a person or a restart. Run `piquelctl setup resume` with the same address to go on.
 
 Commands:
@@ -899,7 +899,7 @@ Options:
 - `--domain <HOSTNAME>`: HOSTNAME on your tailnet, through the private gateway.
 
   It needs a DNS provider managing HOSTNAME's zone, and private traffic, whose apps node a person approves on the tailnet. Setup never turns public traffic on.
-- `--open`: Also open the setup link in your default browser, waiting up to a minute for the browser to open it.
+- `--open`: Also open the setup link in your default browser, waiting up to a minute for the browser to open it. Needs `xdg-open`, or `open` on macOS.
 - `--no-wait`: Take the steps piqueld can take, then stop instead of waiting for a person or a restart. Run `piquelctl setup resume` with the same address to go on.
 
 ## `piquelctl profiles`
@@ -1294,7 +1294,7 @@ Options:
 
 Check this CLI's connection and the installation's health.
 
-Shows the resolved endpoint and credential, then each daemon check as pass, warn, fail, or skip with a next step. Exits 6 when a check fails.
+Shows the resolved endpoint and credential, then each daemon check as ready, pending, degraded, blocked, disabled or unconfigured, with a next step when one is needed. Exits 6 when a check is blocked.
 
 ```text
 piquelctl doctor [OPTIONS]

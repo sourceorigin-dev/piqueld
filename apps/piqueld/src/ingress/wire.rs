@@ -128,9 +128,9 @@ impl super::Ingress {
         .await
     }
 
-    /// Opens an action of the background DNS or certificate loops, whose
-    /// failure is classified as `code`. They run outside `update` and serve
-    /// no deployment, so the daemon is the actor.
+    /// Opens an action of the background DNS, certificate or Tailscale
+    /// Services loops, whose failure is classified as `code`. They run outside
+    /// `update` and serve no deployment, so the daemon is the actor.
     pub(super) async fn journal_as(
         &self,
         code: DiagnosticCode,

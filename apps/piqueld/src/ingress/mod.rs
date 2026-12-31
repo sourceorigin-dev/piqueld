@@ -664,7 +664,8 @@ impl Ingress {
     }
 
     /// Repairs lifecycle/configuration, probes public HTTPS, and maintains
-    /// certificates and DNS records, independently of deployments.
+    /// certificates, DNS records and Tailscale Services, independently of
+    /// deployments.
     pub async fn run(&self, cancellation: CancellationToken) {
         tokio::join!(
             self.run_gateway(&cancellation),
