@@ -3,18 +3,40 @@
  * status bar follow the system appearance.
  */
 
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
+import { clearLastNotificationResponse, useLastNotificationResponse } from "expo-notifications";
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
 import { useColorScheme } from "react-native";
 
+import { alertKey } from "@/alerts.ts";
 import { sheet } from "@/header.tsx";
+import { changeProfile, profiles } from "@/profileScreen.tsx";
 import { usePalette } from "@/theme.ts";
 import { ToastHost } from "@/toast.tsx";
 
 /** Keeps the profiles under a link that opens another screen. */
 export const unstable_settings = { anchor: "profiles/index" };
 
+/** Open the profile a tapped alert is about, or the list when this phone no longer has it. */
+function useTappedAlert(): void {
+  const tapped = useLastNotificationResponse();
+  useEffect(() => {
+    if (tapped === undefined || tapped === null) return;
+    const key = alertKey(tapped.notification.request.content.data);
+    clearLastNotificationResponse();
+    changeProfile(() => {
+      const profile = key === undefined ? undefined : profiles.alerted(key);
+      router.dismissTo("/profiles");
+      if (profile === undefined) return;
+      profiles.select(profile);
+      router.push({ pathname: "/profiles/[profile]", params: { profile: profile.id } });
+    });
+  }, [tapped]);
+}
+
 export default function RootLayout() {
+  useTappedAlert();
   const dark = useColorScheme() === "dark";
   const palette = usePalette();
   const base = dark ? DarkTheme : DefaultTheme;

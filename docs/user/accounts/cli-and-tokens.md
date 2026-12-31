@@ -182,10 +182,41 @@ away, tap **Remove unavailable pin**.
 Pull down on any screen to read it again. Screens also refresh by themselves while
 you look at them, faster during a deployment, and stop when you leave the
 app. The phone contacts only the selected dashboard.
+[Alerts](#get-alerts-on-iphone) are off until you turn them on.
 
 **Couldn’t refresh** means the last read failed, and says how old the data on
 screen is. For a private dashboard, reconnect Tailscale and tap **Try
 again**. If the session expired or was revoked, tap **Sign in again**.
+
+### Get alerts on iPhone
+
+An iPhone can be alerted when a build, a deployment, a service or piqueld
+itself fails, and when it recovers, even while it can't reach the dashboard. An
+administrator first [registers the installation with the push
+relay](../operations/push-relay.md).
+
+1. Tap the person icon at the top left of **Home** and choose **Alerts**.
+   **Unavailable** means the installation isn't registered, or its piqueld is
+   too old for alerts.
+2. Turn on **Alerts on this iPhone**, and allow notifications when iOS asks.
+3. Tap **Send a test alert**. It arrives within a few seconds.
+
+Tap an alert to open **Home** for the profile it is about. The alert says only
+what kind of failure it is: **Home** shows the rest, once the iPhone reaches
+the dashboard. You get alerts only about
+[what your account may read](../operations/push-relay.md#what-phones-are-alerted-of).
+
+Each profile has its own switch. Turning it off stops the alerts for that
+profile, and so does signing out once the daemon
+[confirms it](#sign-out-on-iphone). After you sign in again, turn them on again.
+
+**Home** shows **Alerts on this iPhone** when they need your attention. Tap it:
+
+- **Blocked**: tap **Open Settings**, and allow notifications there.
+- **May not arrive**: the screen says why.
+- **Stopped**: they ended without you turning them off, as when an administrator
+  turned the registration off. Turn them on again. If the screen shows
+  **Unavailable**, an administrator has to turn the registration on first.
 
 ### Switch accounts on iPhone
 
@@ -209,7 +240,7 @@ no requests.
    and asks the daemon to revoke only that session.
 
 If you see **Sign-out unconfirmed**, the login may still work on the
-daemon. When you can reach the dashboard, [revoke the
+daemon, and its alerts may still arrive. When you can reach the dashboard, [revoke the
 `piqueld-mobile` session](accounts.md#revoke-sessions-and-tokens) for that
 account.
 

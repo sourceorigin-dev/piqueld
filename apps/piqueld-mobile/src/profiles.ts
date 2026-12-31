@@ -1,6 +1,17 @@
 import type { Client } from "@piqueld/client";
 import { infiniteQueryOptions, QueryClient, queryOptions } from "@tanstack/react-query";
 
+import {
+  changeAlerts,
+  confirmed,
+  readAlerts,
+  Superseded,
+  Unanswered,
+  type AlertChange,
+  type Alerts,
+  type Kept,
+  type Phone,
+} from "./alerts.ts";
 import { liveness, readHealth } from "./health.ts";
 import {
   daemon,
@@ -25,6 +36,10 @@ export interface Profile {
   signedIn: boolean;
   pins?: string[];
   generation: number;
+  /** The key alerts name this login by, while they are on. */
+  alertKey?: string | undefined;
+  /** See {@link Kept.pending}. */
+  pendingAlerts?: Kept["pending"];
 }
 
 /** Part of a list, and the cursor of the part after it. */
@@ -51,7 +66,9 @@ function valid(profile: Profile): boolean {
     url.protocol === "https:" &&
     url.origin === profile.origin &&
     typeof profile.account.id === "string" &&
-    typeof profile.account.username === "string"
+    typeof profile.account.username === "string" &&
+    ["undefined", "string"].includes(typeof profile.alertKey) &&
+    [undefined, "allow", "stop"].includes(profile.pendingAlerts)
   );
 }
 
@@ -63,6 +80,11 @@ export class Profiles {
   readonly #storage: Storage;
   readonly #fetch: Transport;
   readonly #listeners = new Set<() => void>();
+  readonly #sent: Kept["sent"] = new Map();
+  /** The last change to each profile's alerts, by the profile's ID. */
+  readonly #changes = new Map<string, AbortController>();
+  /** The last request of those changes, which the next one waits for. */
+  readonly #requests = new Map<string, Promise<Alerts>>();
   #list: readonly Profile[] | undefined;
   #next = 1;
 
@@ -82,7 +104,9 @@ export class Profiles {
       this.#publish(
         saved.map((profile) => {
           this.#next = Math.max(this.#next, Number(profile.id.slice("profile-".length)) + 1);
-          return { ...profile, signedIn: this.#token(profile) !== undefined };
+          return this.#token(profile) === undefined
+            ? { ...profile, signedIn: false, alertKey: undefined, pendingAlerts: undefined }
+            : { ...profile, signedIn: true };
         }),
       );
     } catch {
@@ -149,6 +173,7 @@ export class Profiles {
       oldToken = previous === undefined ? undefined : this.#token(previous);
       const next = [profile, ...list.filter((p) => p !== previous)];
       this.#save(next, token);
+      this.#supersede(profile);
     } catch (error) {
       this.#revoke(profile, token);
       throw error;
@@ -198,10 +223,16 @@ export class Profiles {
   #forget(profile: Profile): void {
     const list = this.#list;
     if (list === undefined) return;
+    this.#supersede(profile);
     this.#storage.setItem(profile.id, "");
     this.queries.removeQueries({ queryKey: [profile.id] });
-    const signedOut = list.map((p) => (p === profile ? { ...profile, signedIn: false } : p));
-    this.#publish(signedOut);
+    const signedOut = {
+      ...profile,
+      signedIn: false,
+      alertKey: undefined,
+      pendingAlerts: undefined,
+    };
+    this.#publish(list.map((p) => (p === profile ? signedOut : p)));
   }
 
   /** Forget locally at once, then report whether the daemon confirmed logout. */
@@ -268,6 +299,127 @@ export class Profiles {
       const preview = await readPreview(session, selection, signal);
       return preview ?? null;
     });
+  }
+
+  /** The profile an alert named `key` is about. */
+  alerted(key: string): Profile | undefined {
+    return this.#list?.find((p) => p.alertKey === key);
+  }
+
+  #kept(profile: Profile): Kept {
+    const current = () => this.#resolve(profile);
+    return {
+      get key() {
+        return current()?.alertKey;
+      },
+      get pending() {
+        return current()?.pendingAlerts;
+      },
+      sent: this.#sent,
+    };
+  }
+
+  #supersede(profile: Profile): void {
+    this.#changes.get(profile.id)?.abort(new Superseded());
+  }
+
+  #keepAlerts(
+    profile: Profile,
+    alertKey: string | undefined,
+    pendingAlerts?: Kept["pending"],
+  ): void {
+    const current = this.#resolve(profile);
+    if (this.#list === undefined || current?.signedIn !== true) return;
+    if (current.alertKey === alertKey && current.pendingAlerts === pendingAlerts) return;
+    this.#save(this.#list.map((p) => (p === current ? { ...p, alertKey, pendingAlerts } : p)));
+  }
+
+  /** Keep what the daemon said of alerts, unless the user has yet to see that it ended them. */
+  #keepAnswer(profile: Profile, answer: Alerts): void {
+    const kept = this.#kept(profile);
+    const { key, stopped, unconfirmed } = confirmed(answer, kept);
+    if (stopped !== undefined) return;
+    const open = unconfirmed === true || (key !== undefined && kept.pending === "stop");
+    this.#keepAlerts(profile, key, open ? kept.pending : undefined);
+  }
+
+  /**
+   * The user left the alerts that the daemon ended, with the key `stopped`. They saw that only
+   * if the last read succeeded, as an error can hide it.
+   */
+  acknowledgeStopped(stopped: string): void {
+    const profile = this.alerted(stopped);
+    if (profile === undefined || profile.pendingAlerts !== undefined) return;
+    const read = this.queries.getQueryState(this.#key(profile, "alerts"));
+    if (read?.status === "success") this.#keepAlerts(profile, undefined);
+  }
+
+  /** Whether this phone is alerted about `profile`, giving its daemon the phone’s current token. */
+  alerts(profile: Profile, phone: Phone) {
+    const query = this.read(profile, "alerts", async (session, signal) => {
+      const answer = await readAlerts(session, phone, this.#kept(profile), signal);
+      signal.throwIfAborted();
+      this.#keepAnswer(profile, answer);
+      return answer;
+    });
+    const select = (answer: Alerts) => confirmed(answer, this.#kept(profile));
+    return { ...query, staleTime: 0, select };
+  }
+
+  /**
+   * Turn this phone's alerts on or off, or test them, and show the daemon's answer. An earlier
+   * change is given up or, once sent, finishes first, so the last one wins. One that fails or is
+   * given up reads the alerts again. If this phone can't save that they are off, that fails only
+   * when an earlier turn-on is still saved, as they would stay unconfirmed.
+   */
+  async changeAlerts(profile: Profile, phone: Phone, change: AlertChange): Promise<Alerts> {
+    this.#requireSelected(profile);
+    const token = this.#token(profile);
+    if (token === undefined) throw new SessionExpired("Sign in again.");
+    this.#supersede(profile);
+    const controller = new AbortController();
+    const { signal } = controller;
+    this.#changes.set(profile.id, controller);
+    const query = this.alerts(profile, phone);
+    await this.queries.cancelQueries(query);
+    const session = daemon(profile.origin, this.#fetch, token);
+    const kept = this.#kept(profile);
+    const send = async (request: () => Promise<Alerts>) => {
+      await this.#requests.get(profile.id)?.catch(() => undefined);
+      signal.throwIfAborted();
+      const { pending } = kept;
+      if (change !== "test")
+        this.#keepAlerts(profile, kept.key, pending === "allow" ? pending : change);
+      const answer = request();
+      this.#requests.set(profile.id, answer);
+      const alerts = await answer.catch((error: unknown) => {
+        if (!(error instanceof Unanswered)) this.#keepAlerts(profile, kept.key, pending);
+        throw error;
+      });
+      if (this.#resolve(profile)?.signedIn === true) {
+        void this.queries.cancelQueries(query);
+        this.queries.setQueryData(query.queryKey, alerts);
+        if (change === "test") this.#keepAnswer(profile, alerts);
+        else
+          try {
+            this.#keepAlerts(profile, alerts.key);
+          } catch (error) {
+            if (kept.pending !== "stop") throw error;
+          }
+      }
+      return alerts;
+    };
+    try {
+      const alerts = await changeAlerts(session, phone, kept, change, send);
+      signal.throwIfAborted();
+      return confirmed(alerts, kept);
+    } catch (error) {
+      void this.queries.cancelQueries(query).then(() => this.queries.invalidateQueries(query));
+      signal.throwIfAborted();
+      const current = this.#resolve(profile);
+      if (error instanceof SessionExpired && current !== undefined) this.#forget(current);
+      throw error;
+    }
   }
 
   /** Load with this profile’s session. An expired session signs the profile out. */
