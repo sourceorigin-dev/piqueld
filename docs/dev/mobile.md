@@ -1,0 +1,190 @@
+# Mobile app
+
+Run piqueld in the iOS simulator or on your iPhone. The app comes with
+a sample installation, so you can explore it without a daemon or a login.
+
+Run `just mobile` from the repository root to list the mobile commands.
+
+## Run the app while you change it
+
+1. On your development Mac, install the full Xcode app, an iOS simulator
+   runtime and CocoaPods. Open Xcode to finish setup. The standalone
+   Command Line Tools lack the simulator. Install the
+   [TypeScript tools](typescript.md#before-you-start).
+2. From the repository root, run the following command. It installs the
+   locked packages, builds the app, opens it in Simulator and starts the
+   development server. Leave the terminal open.
+
+   ```console
+   just mobile dev
+   ```
+
+3. On **Profiles**, tap **Sample installation**. The overview shows two
+   problems. Tap **Applications**, then change **All applications** to
+   **Needs attention**. Only **billing** and **search** should remain.
+4. Save a change to the text in `apps/piqueld-mobile/src/app/index.tsx`.
+   Go back to **Profiles** to see it. Most screen edits appear immediately.
+
+Once the debug app is installed, you can restart just the development
+server and open **piqueld** yourself. Run all recipes from the repository root.
+
+```console
+just mobile start
+```
+
+## Use the simulator in T3 Code
+
+In a thread on the Mac, open **Device** in the right panel. Start an
+iPhone simulator, or attach to the one already running. The
+[T3 Device panel](https://t3.codes/docs/devices) streams the simulator
+and sends it your input. Xcode and the iOS runtime still run on the Mac.
+
+Run `just mobile dev` on that Mac. Once the app opens, use the panel to
+try larger text, dark mode and VoiceOver. For another session with the
+same build, run `just mobile start` and open **piqueld** on the simulator.
+
+## What runs where
+
+The app has two parts. You usually change only the second.
+
+1. **The native app** is the program iOS installs. On the first build,
+   [Expo generates an Xcode project](https://docs.expo.dev/workflow/continuous-native-generation/)
+   from the packages, settings in `app.json` and plugins such as Expo Router.
+   CocoaPods connects native libraries to the project. Xcode compiles the
+   program, including React Native and Hermes, the JavaScript engine.
+2. **The screens and their behavior** live in TypeScript. Metro runs on
+   your Mac, converts the TypeScript to JavaScript and serves it to the
+   debug app. Hermes runs that code on the device. Fast Refresh sends
+   edits to the running app. A release build would include the code and
+   assets in the app itself.
+
+For example, the applications filter is a SwiftUI picker from
+[Expo UI](https://docs.expo.dev/versions/latest/sdk/ui/). Picking **Needs
+attention** changes a value in the screen's memory. React works out
+which rows to show. React Native updates the iOS views. Nothing goes to
+a server when you filter the list.
+
+[Expo Router](https://docs.expo.dev/router/basics/core-concepts/) maps
+files in `src/app/` to screens. The root layout defines a navigation
+stack. Opening a profile puts its overview on top of **Profiles**.
+Going back removes the overview. The profile ID in the route tells both
+the overview and the application list which installation to show.
+
+The sample data in `src/profiles.ts` uses types from `@piqueld/client`.
+TypeScript checks that the sample has the shape the daemon's API promises.
+The app doesn't fetch data or save profiles yet.
+
+## When to rebuild
+
+| Change | What to do |
+| --- | --- |
+| Text, layout, sample data or filtering | Save with the development server running. |
+| Closed the terminal or restarted the Mac | Run `just mobile start` and reopen the installed app. |
+| Native dependency, Expo plugin, bundle identifier or URL scheme | Regenerate the project, then rebuild and reinstall the app. |
+
+Regeneration **replaces** `apps/piqueld-mobile/ios/`, including any local
+edits there. Git ignores that directory. Keep changes in the app configuration
+or a plugin. To regenerate and run in the simulator, use these commands.
+
+```console
+just mobile prebuild
+just mobile dev
+```
+
+## Run on your iPhone
+
+1. In **Xcode → Settings → Accounts**, add your Apple Account. Select the
+   team enrolled in the Apple Developer Program if you have one. Under
+   **Manage Certificates**, choose **+ → Apple Development** if you
+   don't already have a development certificate on this Mac.
+2. Unlock the iPhone and connect it to the Mac with a cable. Open
+   **Xcode → Open Developer Tool → Device Hub** (in older Xcode versions,
+   **Window → Devices and Simulators**). Select your phone, follow the
+   pairing prompts and tap **Trust** on the phone. Keep both devices on
+   the same local network so the app can reach Metro.
+3. On the iPhone, open **Settings → Privacy & Security → Developer Mode**.
+   Enable it, restart the phone and confirm **Turn On**. If the setting
+   is missing, [start pairing in Xcode](https://developer.apple.com/documentation/xcode/managing-your-simulated-and-physical-devices-in-device-hub/)
+   first.
+4. Run the following command. Select the iPhone and, if asked, your
+   development certificate.
+
+   ```console
+   just mobile device
+   ```
+
+5. Open **Sample installation** and check the same two problems. Try
+   larger text, dark mode and VoiceOver.
+
+The simulator needs no Apple account or signing secrets. On an iPhone,
+the **bundle identifier** (`dev.piqueld.mobile`) identifies the app.
+Xcode uses the private key in your Mac's keychain to sign the build.
+A **provisioning profile** ties your team, certificate, app and permitted
+devices together. Keep signing materials out of Git. A free
+[Personal Team](https://developer.apple.com/support/compare-memberships/)
+profile expires after seven days. Rebuild and install again when it expires.
+
+Paid membership lets you distribute builds through TestFlight and the
+App Store. TestFlight users install through Apple's app and need neither
+Developer Mode nor a connection to your Mac for a release build.
+
+## Check a change
+
+```console
+just ts-check
+just mobile bundle
+```
+
+These work on Linux too. The first checks formatting, lint, types and
+workspace tests. The second packages the iOS JavaScript and assets in
+`apps/piqueld-mobile/dist/`. It catches missing imports but doesn't
+compile an iOS app.
+
+CI runs the workspace TypeScript checks for changes to the app. Build
+and test iOS locally on your Mac. To check compilation without installing
+or launching the app, run the command below. It **replaces the generated
+project** and prints the path to the unsigned simulator app.
+
+```console
+just mobile ios
+```
+
+## Add a screen
+
+1. In `apps/piqueld-mobile`, create `src/app/<path>.tsx`. Export the screen
+   as the default. Use `Screen`, `Section` and `Row` from `src/ui.tsx` for
+   safe areas, system text size, appearance and VoiceOver labels.
+2. Set its title in `src/app/_layout.tsx` and link to it from another screen.
+3. If the screen shows a new API state, give it a label in `src/status.ts`.
+4. Run `just ts-check` and try the screen with `just mobile dev`.
+
+## The sign-in return address
+
+`app.json` registers the `piqueld-mobile` scheme with iOS. The route
+`src/app/auth/return.tsx` reserves `piqueld-mobile://auth/return` for
+a future browser sign-in. Anyone can open it. It carries no credentials
+and proves nothing about sign-in. The route ignores all parameters and
+returns to the previous screen, or to **Profiles** on a cold start.
+
+## Optional cloud builds
+
+If your Mac is unavailable, the free tier of
+[EAS Build](https://docs.expo.dev/build/introduction/) is an optional
+fallback for manual development builds. It requires uploading source
+to Expo. The project owner must authorize setup and decide who manages
+signing credentials for device builds. The project has no EAS configuration
+or automated distribution.
+
+Local builds need no Expo account. The recipes disable Expo CLI telemetry.
+The app uses no Expo hosting, remote updates or analytics. Fast Refresh
+only changes the running development app. A change to a distributed app
+currently needs a new build, even if you only changed TypeScript.
+
+## Troubleshooting
+
+- **The debug app can't reach Metro.** Run `just mobile start`. On an
+  iPhone, check local network access and that the phone can reach the Mac.
+- **Xcode can't register the bundle identifier.** Another team may own
+  it. Change `ios.bundleIdentifier` in `app.json` locally to a unique ID.
+  [Regenerate the project](#when-to-rebuild) and run `just mobile device`.
+  Keep the personal identifier out of the commit.

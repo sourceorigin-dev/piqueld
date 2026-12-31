@@ -85,6 +85,7 @@
 - [Choose a test suite](dev/contract-coverage.md)
 - [Check your change](dev/validation.md)
 - [Work on TypeScript packages](dev/typescript.md)
+- [Build the mobile app](dev/mobile.md)
 - [Edit the book](dev/documentation.md)
 
 # Architecture

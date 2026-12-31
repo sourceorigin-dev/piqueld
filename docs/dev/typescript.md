@@ -1,7 +1,8 @@
 # TypeScript packages
 
-The [Playwright browser tests](https://github.com/sourceorigin-dev/piqueld/tree/main/tests/playwright)
-and the API client in `packages/piqueld-client` share a pnpm workspace.
+The [Playwright browser tests](https://github.com/sourceorigin-dev/piqueld/tree/main/tests/playwright),
+the API client in `packages/piqueld-client` and the [mobile app](mobile.md) in
+`apps/piqueld-mobile` share a pnpm workspace.
 Run the recipes from the repository root.
 
 - For an existing package, [check the change](#check-a-change).
@@ -33,7 +34,7 @@ Use `just ts-fmt` to format and `just ts-audit` to check dependencies.
 3. Install from the root, to record the package in `pnpm-lock.yaml`:
 
    ```console
-   pnpm install
+   just ts-install
    ```
 
 4. To test it, add `packages/<name>/test/tsconfig.json`, extending
@@ -47,10 +48,11 @@ Use `just ts-fmt` to format and `just ts-audit` to check dependencies.
 
 ## Add a dependency
 
-Pin it exactly, from the root:
+From the root, use the package name without `@piqueld/`, for example
+`mobile`. The recipe pins the exact version.
 
 ```console
-pnpm --filter @piqueld/<name> add --save-exact <dependency>
+just ts-add <name> <dependency>
 ```
 
 By default, pnpm requires releases to be at least two weeks old. The
@@ -70,5 +72,10 @@ its package, declaration files included, as the base sets `skipLibCheck` to
 
 ## Limits
 
-The Playwright tests keep their own `tsconfig.json`, and `pnpm check`
+The mobile app sets `skipLibCheck`: the declarations Expo and React
+Navigation ship don't compile under `exactOptionalPropertyTypes`. Only
+declaration files are skipped, so the app's sources and the client's, which
+it imports as `.ts`, are checked as strictly as the rest.
+
+The Playwright tests keep their own `tsconfig.json`, and `just ts-check`
 type-checks them with it. Prettier and ESLint skip them.

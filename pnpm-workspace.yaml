@@ -1,5 +1,5 @@
 # The TypeScript workspace, installed from the one pnpm-lock.yaml: the API
-# client package, the mobile app once it exists, and the browser tests.
+# client package, the mobile app, and the browser tests.
 packages:
   - packages/*
   - apps/piqueld-mobile
@@ -7,14 +7,24 @@ packages:
 
 # Minimum release age in minutes (two weeks).
 minimumReleaseAge: 20160
-# PQD-483: GHSA-p9q2-3w37-w9wr. Remove these exceptions on 2027-01-09 UTC.
 minimumReleaseAgeExclude:
+  # Expo and Metro: GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525. Remove on 2027-01-02 UTC.
+  - ws@7.5.16
+  - ws@8.23.4
+  # PQD-483: GHSA-p9q2-3w37-w9wr. Remove these three on 2027-01-09 UTC.
   - minimatch@11.0.25
   - "@isaacs/nonrecursive-glob-match@1.1.13"
   - brace-expansion@5.1.6
+  # Expo CLI: GHSA-9qhm-wq3j-j774 and GHSA-j9p8-jr9h-jf4f. Remove on 2027-01-11 UTC.
+  - node-forge@1.5.0
 strictPeerDependencies: true
 
 # Keeps axe-core on a release at least two weeks old; @axe-core/playwright
-# accepts any 4.14 patch.
+# accepts any 4.14 patch. Moves the Expo CLI's @expo/fingerprint off minimatch
+# 10, which GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4 affect; 11 keeps the
+# Minimatch class it uses. Moves the simple-plist that Expo's xcode package
+# uses off plist 3, which GHSA-rwwr-mcmf-whxp affects.
 overrides:
   axe-core: 4.14.0
+  "@expo/fingerprint>minimatch": 11.0.25
+  "simple-plist>plist": 5.1.2
