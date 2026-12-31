@@ -17,10 +17,7 @@ export function useSelection(profile: ViewProfile) {
     environment: string;
     deployment: string;
   }>();
-  const application =
-    profile.overview === undefined
-      ? undefined
-      : profile.applications.find((app) => app.id === params.application);
+  const application = profile.applications.find((app) => app.id === params.application);
   const environment = application?.environments.find(
     (env) => env.id === params.environment && env.application_id === application.id,
   );

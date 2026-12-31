@@ -7,7 +7,7 @@ import { Host, Picker } from "@expo/ui";
 import { router, useLocalSearchParams } from "expo-router";
 import { StyleSheet, View } from "react-native";
 
-import { Dashboard, Unavailable } from "../../../browse.tsx";
+import { Dashboard } from "../../../browse.tsx";
 import { running } from "../../../deploymentStatus.ts";
 import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
 import { needsAttention } from "../../../status.ts";
@@ -29,7 +29,6 @@ export default function Applications() {
 function Content({ profile }: { profile: ViewProfile }) {
   const params = useLocalSearchParams<{ filter?: string }>();
   const filter = params.filter === "attention" ? "attention" : "all";
-  if (profile.overview === undefined) return <Unavailable />;
   const applications = profile.applications.map((application) => {
     const environments = application.environments.map((environment) => ({
       name: environment.name,
