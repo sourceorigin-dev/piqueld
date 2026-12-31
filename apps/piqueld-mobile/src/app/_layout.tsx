@@ -5,11 +5,21 @@
 
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useColorScheme } from "react-native";
+import { useEffect } from "react";
+import { AppState, useColorScheme } from "react-native";
 
+import { profiles } from "../profileScreen.tsx";
 import { usePalette } from "../theme.ts";
 
 export default function RootLayout() {
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void profiles.queries.invalidateQueries();
+    });
+    return () => {
+      subscription.remove();
+    };
+  }, []);
   const dark = useColorScheme() === "dark";
   const palette = usePalette();
   const base = dark ? DarkTheme : DefaultTheme;

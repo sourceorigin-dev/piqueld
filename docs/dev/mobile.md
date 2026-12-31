@@ -71,10 +71,20 @@ stack. Opening a profile puts its overview on top of **Profiles**.
 Going back removes the overview. The profile ID in the route tells both
 the overview and the application list which installation to show.
 
-The sample data in `src/profiles.ts` uses types from `@piqueld/client`.
-TypeScript checks that the sample has the shape the daemon's API promises.
-A signed-in profile holds what its session read once, at sign-in. The app
-keeps it in memory only, so closing the app forgets it.
+The sample data in `src/sample.ts` uses types from `@piqueld/client`.
+It needs no session and never enters the query cache.
+
+`src/profiles.ts` pairs each HTTPS origin with the account's immutable ID.
+Expo SecureStore keeps the profile list, selected profile first, and a
+separate token per profile in the iOS keychain. Only the local profile ID
+goes into navigation. Opening a saved profile checks the account again
+before reading its data.
+
+Use `ProfileScreen` in `src/profileScreen.tsx` for screens that read the
+installation. TanStack Query keeps the overview and applications in memory
+under the profile ID, origin, account ID and login generation. Switching
+clears the cache and aborts its requests. Returning to the foreground
+refreshes the open installation.
 
 ## When to rebuild
 
@@ -197,8 +207,24 @@ its parameters and leaves the current screen in place. A cold launch opens
 Leaving the screen or tapping **Cancel sign-in** asks the daemon to cancel
 the request, even if the start response arrives later. If a poll returns a
 token after cancellation or expiry, the app calls `POST /api/v1/auth/logout`
-with that token. Both cleanup requests need a working connection. The app
-keeps the session in memory only.
+with that token. Both cleanup requests need a working connection.
+
+### Check profile isolation
+
+1. On a disposable pair of HTTPS daemons, sign in to two accounts on one
+   and one account on the other. Give them different applications to read.
+2. Switch profiles while a list loads. Check the address, account and
+   applications together. Rename one profile and reopen the app. It
+   should appear first with the new name.
+3. Revoke that session on the dashboard. Reopen the profile and tap
+   **Sign in again**. Check that the other two still work.
+4. Disconnect the phone and remove a signed-in profile. Check for
+   **Sign-out unconfirmed**, then reconnect and revoke it on the dashboard.
+
+`test/profiles.test.ts` runs the switching and revocation cases with a
+fake keychain and daemons that share an application ID.
+
+### Try sign-in
 
 To try it, run a disposable daemon whose dashboard has an HTTPS address
 your Mac or iPhone reaches through Tailscale, such as

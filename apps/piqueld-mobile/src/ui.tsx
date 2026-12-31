@@ -355,11 +355,11 @@ const styles = StyleSheet.create({
   },
 });
 
-/** What a profile's screens show once the profile no longer exists. */
+/** What a profile's screens show when the route no longer names the selected profile. */
 export function MissingProfile() {
   return (
     <Screen>
-      <Section footer="This profile no longer exists on this device.">
+      <Section footer="Choose a profile to open on this device.">
         <Row
           title="Back to profiles"
           hint="Shows the installations you can open"

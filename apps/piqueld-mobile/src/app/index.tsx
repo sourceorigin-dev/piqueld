@@ -1,38 +1,61 @@
-/** The first screen: the installations the app can show, and adding one. */
-
 import { router } from "expo-router";
 
-import { useProfiles } from "../profiles.ts";
+import { changeProfile, profiles, useProfiles } from "../profileScreen.tsx";
+import { sample } from "../sample.ts";
 import { Button, Row, Screen, Section } from "../ui.tsx";
 
+function open(profile: string): void {
+  router.push({ pathname: "/profiles/[profile]", params: { profile } });
+}
+
 export default function Profiles() {
-  const profiles = useProfiles();
+  const list = useProfiles();
   return (
     <Screen>
-      <Section
-        title="Installations"
-        footer="The sample installation shows made-up data, so you can try the app without a piqueld daemon. The app keeps a daemon you sign in to until it closes."
-      >
-        {profiles.map((profile) => (
-          <Row
-            key={profile.id}
-            title={profile.name}
-            detail={
-              profile.session === undefined ? "Sample data" : profile.session.account.username
-            }
-            hint="Opens its overview"
+      {list === undefined ? (
+        <Section footer="Couldn’t read saved profiles. Unlock this iPhone and try again.">
+          <Button title="Try again" onPress={profiles.restore} />
+        </Section>
+      ) : (
+        <Section title="Installations">
+          {list.map((profile, index) => (
+            <Row
+              key={profile.id}
+              title={profile.name}
+              detail={
+                profile.name === new URL(profile.origin).host
+                  ? profile.account.username
+                  : `${profile.account.username}\n${profile.origin}`
+              }
+              {...(!profile.signedIn
+                ? { value: "Signed out" }
+                : index === 0
+                  ? { value: "Selected", tone: "ok" as const }
+                  : {})}
+              hint="Opens this profile"
+              onPress={() => {
+                changeProfile(() => {
+                  profiles.select(profile);
+                  open(profile.id);
+                });
+              }}
+            />
+          ))}
+          <Button
+            title="Add profile"
+            hint="Signs in to your daemon’s dashboard"
             onPress={() => {
-              router.push({ pathname: "/profiles/[profile]", params: { profile: profile.id } });
+              router.push("/add-profile");
             }}
           />
-        ))}
-      </Section>
+        </Section>
+      )}
       <Section>
-        <Button
-          title="Add profile"
-          hint="Signs in to your daemon's dashboard"
+        <Row
+          title={sample.name}
+          detail="Explore with made-up data"
           onPress={() => {
-            router.push("/add-profile");
+            open(sample.id);
           }}
         />
       </Section>

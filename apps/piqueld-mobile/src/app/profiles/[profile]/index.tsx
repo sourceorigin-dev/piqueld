@@ -5,34 +5,33 @@
 
 import { Stack, router } from "expo-router";
 
-import { useRouteProfile } from "../../../profiles.ts";
+import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
 import { operationLabel, problemStatus } from "../../../status.ts";
-import { Headline, MissingProfile, Row, Screen, Section, clock } from "../../../ui.tsx";
+import { Headline, Row, Section, clock } from "../../../ui.tsx";
 
 export default function Overview() {
-  const profile = useRouteProfile();
-  if (profile === undefined) return <MissingProfile />;
-  const { overview, session } = profile;
+  return <ProfileScreen content={Content} />;
+}
+
+function Content({ profile }: { profile: ViewProfile }) {
+  const { overview } = profile;
   const header = <Stack.Screen options={{ title: profile.name }} />;
-  const account =
-    session === undefined ? null : <Row title="Signed in as" value={session.account.username} />;
   if (overview === undefined) {
     return (
-      <Screen>
+      <>
         {header}
         <Headline
           title="No application access"
           detail="Ask an administrator for apps:read access to view the overview."
           tone="muted"
         />
-        <Section>{account}</Section>
-      </Screen>
+      </>
     );
   }
   const healthy = overview.healthy_replicas ?? undefined;
   const desired = overview.desired_replicas ?? undefined;
   return (
-    <Screen>
+    <>
       {header}
       <Headline
         title={
@@ -83,7 +82,6 @@ export default function Overview() {
         />
         <Row title="Environments" value={String(overview.environments)} />
         <Row title="Previews" value={String(overview.previews)} />
-        {account}
         {healthy === undefined || desired === undefined ? null : (
           <Row
             title="Healthy replicas"
@@ -92,6 +90,6 @@ export default function Overview() {
           />
         )}
       </Section>
-    </Screen>
+    </>
   );
 }
