@@ -1234,10 +1234,11 @@ interrupted. `wait` uses the same codes, except that supersession is a
 conflict (3): it waits for one deployment, so another one running is not success.
 
 Use `piquelctl setup` on the daemon host to print the link that sets up the
-installation and creates the first account (`--open` also opens it in the default
-browser, and waits up to a minute for the browser to open it, with a warning if
-it doesn't);
-only the Unix socket serves it. A link to `localhost` comes with the
+installation and creates the first account; only the Unix socket serves it.
+`--open` also opens it in the default browser, and waits up to a minute for the
+browser to open it. If that fails or takes longer, it warns you to open the link
+yourself. If `xdg-open`, or `open` on macOS, is missing, it prints the link and
+exits 1. A link to `localhost` comes with the
 `ssh -L` command that forwards its port. While `server.listen_mode` is `off` and
 nothing else serves the dashboard, it prints no link and says what to configure
 (exit 3). `--localhost` moves a dashboard whose chosen address never came up back

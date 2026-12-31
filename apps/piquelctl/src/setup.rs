@@ -59,7 +59,7 @@ pub(crate) struct SetupArgs {
     #[command(flatten)]
     goal: GoalArgs,
     /// Also open the setup link in your default browser, waiting up to a
-    /// minute for the browser to open it.
+    /// minute for the browser to open it. Needs `xdg-open`, or `open` on macOS.
     #[arg(long)]
     open: bool,
     /// Take the steps piqueld can take, then stop instead of waiting for a

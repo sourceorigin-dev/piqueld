@@ -4872,7 +4872,7 @@ export interface components {
          */
         AuditEvent: {
             /**
-             * @description Method and route template, e.g. `POST /api/v1/applications/{id}/deploy`.
+             * @description Method and route template, e.g. `POST /api/v1/environments/{id}/deploy`.
              *     A change recorded with it adds what it committed, e.g.
              *     `POST /api/v1/environments/{id}/deploy generation 4 operation 0190…`
              *     or `POST /api/v1/auth/manage account "0190…" grants (apps:read)`; a
@@ -7494,7 +7494,7 @@ export interface components {
                 /** @description Items in this page. */
                 items: {
                     /**
-                     * @description Method and route template, e.g. `POST /api/v1/applications/{id}/deploy`.
+                     * @description Method and route template, e.g. `POST /api/v1/environments/{id}/deploy`.
                      *     A change recorded with it adds what it committed, e.g.
                      *     `POST /api/v1/environments/{id}/deploy generation 4 operation 0190…`
                      *     or `POST /api/v1/auth/manage account "0190…" grants (apps:read)`; a

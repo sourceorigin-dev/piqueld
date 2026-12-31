@@ -26,7 +26,7 @@ pub struct AuditEvent {
     pub id: i64,
     /// Unix milliseconds.
     pub created_at_ms: i64,
-    /// Method and route template, e.g. `POST /api/v1/applications/{id}/deploy`.
+    /// Method and route template, e.g. `POST /api/v1/environments/{id}/deploy`.
     /// A change recorded with it adds what it committed, e.g.
     /// `POST /api/v1/environments/{id}/deploy generation 4 operation 0190…`
     /// or `POST /api/v1/auth/manage account "0190…" grants (apps:read)`; a

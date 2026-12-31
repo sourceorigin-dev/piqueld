@@ -115,8 +115,8 @@ constant_string!(
     /// [`APPLICATION_KIND`], the `kind` of every validated application.
     Kind = APPLICATION_KIND
 );
-/// Envelope version for the specification hash. Version 2 hashes only the
-/// canonical spec, so cosmetic metadata changes no longer redeploy services.
+/// Version hashed with the canonical specification and its repository files.
+/// Metadata isn't hashed, so changing it doesn't redeploy services.
 const SPEC_HASH_VERSION: &str = "piqueld-spec-hash/v2";
 
 /// Validated domain application before canonical collection ordering.

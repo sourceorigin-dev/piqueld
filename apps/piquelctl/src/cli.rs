@@ -474,7 +474,8 @@ pub(crate) enum Command {
     /// Check this CLI's connection and the installation's health.
     ///
     /// Shows the resolved endpoint and credential, then each daemon check as
-    /// pass, warn, fail, or skip with a next step. Exits 6 when a check fails.
+    /// ready, pending, degraded, blocked, disabled or unconfigured, with a next
+    /// step when one is needed. Exits 6 when a check is blocked.
     Doctor,
     /// Check the daemon's DNS providers, and store their accounts.
     Dns {
