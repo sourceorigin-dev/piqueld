@@ -26,7 +26,9 @@ Keep the link private. Anyone with it can create the first administrator.
 
    It prints a link such as `http://localhost:7845/dashboard/auth#invite=…` or
    `https://piqueld.<tailnet>.ts.net/dashboard/auth#invite=…`. Add `--open` to
-   also open it in the host's browser.
+   also open it in the host's browser: the command then waits up to a minute
+   for the browser to open the link, and warns you to open it yourself if
+   that fails.
 
    A link to `localhost` is at piqueld's localhost listener, on
    `server.port`, and comes with the command that forwards that port. On

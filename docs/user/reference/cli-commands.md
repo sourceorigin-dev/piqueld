@@ -43,7 +43,7 @@ Global options:
   Give an origin without a path, query or credentials, such as `http://127.0.0.1:7845` or `https://piqueld.example.ts.net`. It overrides `PIQUELD_URL`, `PIQUELD_SOCKET` and the profile's endpoint.
 - `--timeout <DURATION>`: Give up on the command after this long, such as `500ms`, `30s`, `2m` or `1h`.
 
-  A number without a unit is seconds. The limit also applies to each request. Confirmation prompts and waiting for an operation don't count towards it, and it doesn't limit the session of `app exec` and `preview exec`, or how long `login` waits for your approval. `PIQUELD_TIMEOUT` and a profile's `timeout` replace the default. Default: `30s`.
+  A number without a unit is seconds. The limit also applies to each request. Confirmation prompts and waiting for an operation don't count towards it, and it doesn't limit the session of `app exec` and `preview exec`, how long `login` waits for your approval, or how long `setup --open` and `github connect` wait for a browser. `PIQUELD_TIMEOUT` and a profile's `timeout` replace the default. Default: `30s`.
 - `--wait-timeout <DURATION>`: Stop waiting for an operation after this long, such as `5m` or `1h`.
 
   A number without a unit is seconds. Each wait, such as for a deployment, gets its own limit. Stopping to wait doesn't cancel the operation: the daemon goes on with it. `PIQUELD_WAIT_TIMEOUT` replaces the default. Default: `15m`.
@@ -848,7 +848,7 @@ Options:
 - `--domain <HOSTNAME>`: HOSTNAME on your tailnet, through the private gateway.
 
   It needs a DNS provider managing HOSTNAME's zone, and private traffic, whose apps node a person approves on the tailnet. Setup never turns public traffic on.
-- `--open`: Also open the setup link in your default browser.
+- `--open`: Also open the setup link in your default browser, waiting up to a minute for the browser to open it.
 - `--no-wait`: Take the steps piqueld can take, then stop instead of waiting for a person or a restart. Run `piquelctl setup resume` with the same address to go on.
 
 Commands:
@@ -899,7 +899,7 @@ Options:
 - `--domain <HOSTNAME>`: HOSTNAME on your tailnet, through the private gateway.
 
   It needs a DNS provider managing HOSTNAME's zone, and private traffic, whose apps node a person approves on the tailnet. Setup never turns public traffic on.
-- `--open`: Also open the setup link in your default browser.
+- `--open`: Also open the setup link in your default browser, waiting up to a minute for the browser to open it.
 - `--no-wait`: Take the steps piqueld can take, then stop instead of waiting for a person or a restart. Run `piquelctl setup resume` with the same address to go on.
 
 ## `piquelctl profiles`

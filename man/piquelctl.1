@@ -63,7 +63,7 @@ Give an origin without a path, query or credentials, such as \fBhttp://127.0.0.1
 Give up on the command after this long, such as \fB500ms\fR, \fB30s\fR, \fB2m\fR or \fB1h\fR.
 .RS
 .PP
-A number without a unit is seconds. The limit also applies to each request. Confirmation prompts and waiting for an operation don\*(Aqt count towards it, and it doesn\*(Aqt limit the session of \fBapp exec\fR and \fBpreview exec\fR, or how long \fBlogin\fR waits for your approval. \fBPIQUELD_TIMEOUT\fR and a profile\*(Aqs \fBtimeout\fR replace the default. Default: \fB30s\fR.
+A number without a unit is seconds. The limit also applies to each request. Confirmation prompts and waiting for an operation don\*(Aqt count towards it, and it doesn\*(Aqt limit the session of \fBapp exec\fR and \fBpreview exec\fR, how long \fBlogin\fR waits for your approval, or how long \fBsetup \-\-open\fR and \fBgithub connect\fR wait for a browser. \fBPIQUELD_TIMEOUT\fR and a profile\*(Aqs \fBtimeout\fR replace the default. Default: \fB30s\fR.
 .RE
 .TP
 \fB\-\-wait\-timeout\fR \fI<DURATION>\fR

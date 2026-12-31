@@ -175,7 +175,8 @@ pub(crate) struct Cli {
     /// A number without a unit is seconds. The limit also applies to each
     /// request. Confirmation prompts and waiting for an operation don't count
     /// towards it, and it doesn't limit the session of `app exec` and
-    /// `preview exec`, or how long `login` waits for your approval.
+    /// `preview exec`, how long `login` waits for your approval, or how long
+    /// `setup --open` and `github connect` wait for a browser.
     /// `PIQUELD_TIMEOUT` and a profile's `timeout` replace the default.
     #[arg(
         long,
