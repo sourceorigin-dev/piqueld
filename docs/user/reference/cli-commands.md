@@ -759,6 +759,7 @@ Arguments:
 
 Options:
 
+- `--summary`: Show the last recorded success and the last denied or failed request.
 - `--outcome <OUTCOME>`: Only show the requests with this outcome.
   - `allowed`: Authorized, and succeeded.
   - `denied`: Refused: missing credentials or permission, or a target hidden from the caller.

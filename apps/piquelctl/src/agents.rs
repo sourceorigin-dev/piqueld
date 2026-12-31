@@ -15,6 +15,7 @@ use piqueld_client::{
     Client,
     audit::AuditFilter,
     auth::{CredentialKind, CredentialView, Manage, SensitiveAction},
+    observability::{AgentActivitySummary, Timestamp},
     tailnet::TailnetBinding,
 };
 use serde::Serialize;
@@ -123,6 +124,9 @@ pub(crate) enum AgentCommand {
     Activity {
         /// Agent ID, from `agent list`.
         id: String,
+        /// Show the last recorded success and the last denied or failed request.
+        #[arg(long, conflicts_with_all = ["outcome", "cursor", "limit"])]
+        summary: bool,
         /// The outcome filter and page to read.
         #[command(flatten)]
         requests: AuditPageArgs,
@@ -203,7 +207,14 @@ impl AgentCommand {
                     cascade.suffix(Named::One)
                 ))
             }
-            Self::Activity { id, requests } => {
+            Self::Activity {
+                id,
+                requests,
+                summary,
+            } => {
+                if *summary {
+                    return console.emit(&client.agent_activity_summary(id).await?);
+                }
                 let filter = AuditFilter {
                     credential_id: Some(id.clone()),
                     outcome: requests.outcome,
@@ -259,4 +270,20 @@ report!(once AgentReport, self, out, {
         "  claude mcp add --transport http piqueld {} --header \"Authorization: Bearer {}\"",
         self.mcp_url, self.token
     ))
+});
+
+report!(AgentActivitySummary, self, out, {
+    for (label, request) in [
+        ("Last success", &self.last_success),
+        ("Last failure", &self.last_failure),
+    ] {
+        match request {
+            Some(request) => out.label(
+                label,
+                format_args!("{} · {request}", Timestamp(request.created_at_ms)),
+            )?,
+            None => out.label(label, "None visible")?,
+        }
+    }
+    Ok(())
 });

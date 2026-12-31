@@ -3,14 +3,14 @@
 //! its access changes and its audit trail shows.
 use super::access::{GrantEditor, grants as session_grants, short_summary};
 use super::auth::{Access, Feedback, account_session, directory, manage, own_account};
-use super::dashboard_context;
 use super::format::now_ms;
 use super::management::remember_tab;
 use super::observability::{AuditTrail, outcome_filter};
 use super::ui::{
     ChoiceCard, Icon, PageHeader, TabSet, Tone, breadcrumb, checkbox, confirm, copy_button,
-    days_field, empty, focus, key_values, loading, text_field, when,
+    days_field, empty, focus, key_values, loaded, loading, text_field, when,
 };
+use super::{UserError, dashboard_context};
 use crate::application::{Tab, named_tab, slug};
 use crate::auth::{AgentClient, AgentStatus, McpSetup, TokenForm};
 use leptos::ev::SubmitEvent;
@@ -19,6 +19,7 @@ use leptos_router::NavigateOptions;
 use leptos_router::components::A;
 use leptos_router::hooks::{use_location, use_navigate, use_params_map, use_query_map};
 use piqueld_client::{
+    Client,
     access::{AgentGrants, GrantError, Grants, Preset, Scope},
     audit::AuditFilter,
     auth::{CredentialKind, CredentialView, Directory, Manage},
@@ -1116,6 +1117,16 @@ fn AgentActivity(
 ) -> impl IntoView {
     let cursor = RwSignal::new(None::<String>);
     let outcome = RwSignal::new(None);
+    let agent = id.clone();
+    let summary = LocalResource::new(move || {
+        let agent = agent.clone();
+        async move {
+            Client::browser()
+                .agent_activity_summary(&agent)
+                .await
+                .user_error()
+        }
+    });
     let filter = Signal::derive(move || AuditFilter {
         credential_id: Some(id.clone()),
         outcome: outcome.get(),
@@ -1123,6 +1134,13 @@ fn AgentActivity(
     });
     view! {
         <section class="stack-sm" aria-label="Activity">
+            {loaded(summary, "Loading recent activity…", |history| {
+                key_values([("Last success", history.last_success), ("Last failure", history.last_failure)]
+                    .map(|(label, request)| (label, request.map_or_else(
+                        || "None visible".into_any(),
+                        |request| view! { {when(request.created_at_ms)}" · "{request.to_string()} }.into_any(),
+                    ))))
+            })}
             <div class="toolbar">
                 {outcome_filter(outcome, cursor)}
                 <p class="hint">"Changes, refused requests, MCP grant checks and sensitive reads, newest first."</p>

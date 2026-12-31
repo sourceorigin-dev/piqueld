@@ -3,11 +3,97 @@
 //! also holds how sizes, counts, times and durations read for people.
 use crate::{
     Client, ClientError, Event, Page,
+    audit::{AuditEvent, AuditFilter, AuditOutcome},
+    auth::CredentialKind,
     client::{EnvelopedCall, GeneratedCall, check_page_limit},
 };
 pub use piqueld_core::observability::*;
 
+/// Latest retained requests attributed to one agent, across all pages.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct AgentActivitySummary {
+    /// Most recent allowed request, if any.
+    pub last_success: Option<RecordedRequest>,
+    /// Most recent denied or failed request, if any.
+    pub last_failure: Option<RecordedRequest>,
+}
+
+/// The audit timestamp and outcome of a request, without request data.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct RecordedRequest {
+    /// Unix milliseconds from the audit trail.
+    pub created_at_ms: i64,
+    /// Whether the daemon allowed, refused or failed the request.
+    pub outcome: AuditOutcome,
+    /// HTTP response status.
+    pub status: u16,
+    /// Permission the request lacked, when known.
+    pub permission: Option<String>,
+}
+
+impl From<AuditEvent> for RecordedRequest {
+    fn from(event: AuditEvent) -> Self {
+        Self {
+            created_at_ms: event.created_at_ms,
+            outcome: event.outcome,
+            status: event.status,
+            permission: event.permission,
+        }
+    }
+}
+
+impl std::fmt::Display for RecordedRequest {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(out, "{} · HTTP {}", self.outcome, self.status)?;
+        if let Some(permission) = &self.permission {
+            write!(out, " · requires {permission}")?;
+        } else if self.outcome != AuditOutcome::Allowed
+            && let Some(reason) = http::StatusCode::from_u16(self.status)
+                .ok()
+                .and_then(|code| code.canonical_reason())
+        {
+            write!(out, " {reason}")?;
+        }
+        Ok(())
+    }
+}
+
 impl Client {
+    /// Reads the latest successful and unsuccessful audit entries for agent
+    /// credential `id`, subject to the same visibility as [`Self::audit_events`].
+    /// # Errors
+    /// Returns transport, decoding or API errors from any of the three reads.
+    pub async fn agent_activity_summary(
+        &self,
+        id: &str,
+    ) -> Result<AgentActivitySummary, ClientError> {
+        let latest = |outcome| async move {
+            let filter = AuditFilter {
+                credential_id: Some(id.to_owned()),
+                credential_kind: Some(CredentialKind::Agent.to_string()),
+                outcome: Some(outcome),
+                ..AuditFilter::default()
+            };
+            self.audit_events(&filter, None, 1)
+                .await
+                .map(|page| page.items.into_iter().next())
+        };
+        let (allowed, denied, failed) = futures_util::future::try_join3(
+            latest(AuditOutcome::Allowed),
+            latest(AuditOutcome::Denied),
+            latest(AuditOutcome::Failed),
+        )
+        .await?;
+        Ok(AgentActivitySummary {
+            last_success: allowed.map(Into::into),
+            last_failure: denied
+                .into_iter()
+                .chain(failed)
+                .max_by_key(|event| event.id)
+                .map(Into::into),
+        })
+    }
+
     /// Reads a filtered page of durable history.
     /// # Errors
     /// Returns invalid page size, transport, decoding or API errors.
@@ -44,10 +130,10 @@ impl Client {
     /// Returns invalid page size, transport, decoding or API errors.
     pub async fn audit_events(
         &self,
-        filter: &piqueld_core::audit::AuditFilter,
+        filter: &AuditFilter,
         cursor: Option<&str>,
         limit: u16,
-    ) -> Result<Page<piqueld_core::audit::AuditEvent>, ClientError> {
+    ) -> Result<Page<AuditEvent>, ClientError> {
         check_page_limit("audit", limit)?;
         self.generated
             .list_audit(
