@@ -9,5 +9,5 @@
     "skipLibCheck": true,
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "modules/**/*.ts"]
+  "include": ["app.config.ts", "src", "modules/**/*.ts"]
 }

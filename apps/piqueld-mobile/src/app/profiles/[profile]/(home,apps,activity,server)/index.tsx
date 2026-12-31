@@ -1,6 +1,7 @@
 import type { Schemas } from "@piqueld/client";
 import { router, Stack } from "expo-router";
 
+import { AlertsProblem, openAlerts } from "@/alerts.tsx";
 import { deploymentLink } from "@/browse.tsx";
 import { deploymentId } from "@/deployments.ts";
 import { running } from "@/deploymentStatus.ts";
@@ -82,6 +83,13 @@ function ProfileMenu() {
               : {
                   group: [
                     {
+                      title: "Alerts",
+                      icon: "bell",
+                      run: () => {
+                        openAlerts(login.id);
+                      },
+                    },
+                    {
                       title: "Rename",
                       icon: "pencil",
                       detail: `${login.account.username} on ${new URL(login.origin).host}`,
@@ -137,6 +145,7 @@ function Content({ profile }: { profile: ViewProfile }) {
           title="No applications to show"
           detail="Ask an administrator for apps:read access to follow deployments here."
         />
+        <AlertsProblem />
         <Daemon profile={profile.id} rows={rows} />
       </>
     );
@@ -148,6 +157,7 @@ function Content({ profile }: { profile: ViewProfile }) {
           <Row title="Problems and rollouts" detail={denied.message} {...failure(denied)} />
         </Section>
       )}
+      <AlertsProblem />
       {overview === undefined ? null : <Findings profile={profile.id} overview={overview} />}
       <Pinned profile={profile} />
       <Daemon profile={profile.id} rows={rows} />
