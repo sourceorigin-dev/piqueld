@@ -33,7 +33,7 @@ loses the answer keeps its access. A subscription another installation owns
 is answered as missing, 404, like one that doesn't exist. These endpoints'
 refusals carry a `RelayError` whose `code` is a `RelayErrorCode`.
 
-The relay admits 60 requests a minute per installation and 30 enrollments a
+The relay admits 720 requests a minute per installation and 30 enrollments a
 minute in all (`INSTALLATION_REQUESTS`, `ENROLLMENTS`), answering 429 with
 `Retry-After` beyond them, and holds at most 50 subscriptions per
 installation (`MAX_SUBSCRIPTIONS`).
@@ -80,8 +80,19 @@ the daemon later records per subscription must belong to the current
 ## Providers
 
 `Provider` delivers a `DeviceAlert`, the profile key and category, to one
-token. The relay holds the providers' credentials; until it has one, its
+token. The relay holds the providers' credentials; without any, its
 `Unconfigured` provider answers 503 `provider_unavailable`.
+
+`Apns` delivers through Apple's HTTP/2 API, to its production servers for
+`apns` tokens and its sandbox for `apns_sandbox`. Apple gets a fixed title and
+sentence for the category, for the phone to show, and the profile key and
+category under `body`, which the app reads when the alert is tapped. It
+authenticates with an ES256 token it signs anew every 40 minutes, and has
+Apple give up on a phone that stays off for an hour.
+
+Apple's answers 410, for an app that was removed, and `BadDeviceToken` remove
+the subscription. Every other refusal is answered 503 and keeps it, so a
+wrong key or topic never unsubscribes anyone.
 
 ## Run it locally
 
@@ -92,3 +103,13 @@ cargo run --locked --package piqueld-relay -- --database /tmp/relay.db
 It serves HTTP on `127.0.0.1:8470` for a reverse proxy that terminates
 HTTPS. Point a development instance at it with
 `[push] relay_url = "http://127.0.0.1:8470"` and turn `push.enabled` on.
+
+To deliver to iPhones, it needs the push key of the Apple developer team that
+signs the app, from **Certificates, Identifiers & Profiles**, then **Keys**:
+
+| Option | Is |
+| --- | --- |
+| `--apns-key` | The key's `.p8` file |
+| `--apns-key-id` | The key's ID |
+| `--apns-team` | The team's ID |
+| `--apns-topic` | The app's bundle ID, `dev.piqueld.mobile` unless given |

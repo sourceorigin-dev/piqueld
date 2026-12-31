@@ -4,7 +4,7 @@
 
 use clap::Parser;
 use piqueld_core::ErrorChain as _;
-use piqueld_relay::{Relay, Unconfigured};
+use piqueld_relay::{Apns, ApnsKey, Provider, Relay, Unconfigured};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -26,6 +26,45 @@ struct Arguments {
     /// created if missing.
     #[arg(long)]
     database: PathBuf,
+    /// Apple's push key; without one the relay refuses every alert.
+    #[command(flatten)]
+    apns: Option<ApnsArguments>,
+    /// The bundle ID of the app whose phones are alerted.
+    #[arg(long, default_value = "dev.piqueld.mobile")]
+    apns_topic: String,
+}
+
+/// The key Apple issued to send alerts with, named by all three or none.
+#[derive(clap::Args)]
+struct ApnsArguments {
+    /// The key's `.p8` file, as Apple offers it for download.
+    #[arg(long = "apns-key", required = false, requires_all = ["key_id", "team"])]
+    key: PathBuf,
+    /// The key's ID.
+    #[arg(long = "apns-key-id", required = false, requires = "key")]
+    key_id: String,
+    /// The Apple developer team that owns the key.
+    #[arg(long = "apns-team", required = false, requires = "key")]
+    team: String,
+}
+
+impl Arguments {
+    /// The provider that delivers alerts.
+    ///
+    /// # Errors
+    /// The key can't be read, or the HTTP client can't be built.
+    fn provider(&self) -> Result<Arc<dyn Provider>, Box<dyn std::error::Error>> {
+        let Some(apns) = &self.apns else {
+            tracing::warn!("no --apns-key, so every alert is refused");
+            return Ok(Arc::new(Unconfigured));
+        };
+        let pem = std::fs::read(&apns.key)
+            .map_err(|error| format!("couldn't read {}: {error}", apns.key.display()))?;
+        let key = ApnsKey::new(apns.team.clone(), apns.key_id.clone(), &pem).map_err(|error| {
+            format!("{} isn't a push key: {}", apns.key.display(), error.chain())
+        })?;
+        Ok(Arc::new(Apns::new(key, self.apns_topic.clone())?))
+    }
 }
 
 #[tokio::main]
@@ -48,7 +87,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .journal_mode(SqliteJournalMode::Wal),
         )
         .await?;
-    let relay = Relay::open(pool, Arc::new(Unconfigured)).await?;
+    let relay = Relay::open(pool, arguments.provider()?).await?;
     let pruning = relay.clone();
     tokio::spawn(async move {
         let mut ticks = piqueld_core::wait::ticks(PRUNE_INTERVAL);

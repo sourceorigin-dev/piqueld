@@ -18,10 +18,23 @@ pub enum ProviderError {
     /// The relay has no credentials for the platform.
     #[error("the relay has no credentials for {0}")]
     Unconfigured(Platform),
-    /// The provider failed or couldn't be reached, for a fixed reason that
-    /// holds nothing of the request or its token.
-    #[error("{0} failed: {1}")]
-    Failed(Platform, &'static str),
+    /// The provider couldn't be reached. The error leaves out the URL, which
+    /// may hold the token.
+    #[error("couldn't reach {0}")]
+    Unreachable(Platform, #[source] reqwest::Error),
+    /// The provider refused the alert for a reason other than its token.
+    #[error("{platform} refused with {status}: {reason}")]
+    Refused {
+        /// The provider's platform.
+        platform: Platform,
+        /// Its answer's status.
+        status: reqwest::StatusCode,
+        /// Its name for the reason.
+        reason: String,
+    },
+    /// The request couldn't be signed.
+    #[error("couldn't sign the provider's token")]
+    Sign(#[from] openssl::error::ErrorStack),
 }
 
 /// Delivers alerts to phones.

@@ -113,7 +113,7 @@ and are kept for at most 30 days.
 
 While registered, piqueld checks in every hour, which keeps the installation
 from expiring, and replaces its secret every day. The relay limits each
-installation to 60 requests a minute.
+installation to 720 requests a minute.
 
 ## Limits
 
