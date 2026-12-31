@@ -112,8 +112,12 @@ commit before [publishing a version](releasing.md#release-a-version).
 Release checks build the archive once. A disposable Fedora 45 guest tests
 it with SELinux enforcing in parallel with the usual install job. The Fedora
 test runs on nightlies and on pushes to `main` that change the installer,
-systemd units, SELinux files, `piqueld doctor`, updater, archive builder or
-release checks workflow. Both jobs must pass before the nightly can publish.
+systemd units, SELinux files, daemon commands, updater, archive builder or
+release checks workflow. Pushes compare against the last successful push
+so a cancelled run cannot hide a change. Use `-f nightly=true` to include
+Fedora on a branch. Both jobs must pass before this workflow publishes a
+nightly. [Stable tags](releasing.md#release-a-version) publish a nightly
+through a separate workflow.
 
 To run the Fedora test locally after building the release with its policy,
 run `bash apps/piqueld/selinux/test-vm.sh` with KVM access, QEMU for x86

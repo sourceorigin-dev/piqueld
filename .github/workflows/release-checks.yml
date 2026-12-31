@@ -21,7 +21,9 @@ on:
       - apps/piqueld-ui/**
       - apps/piqueld/piqueld*
       - apps/piqueld/selinux/**
+      - apps/piqueld/src/cli.rs
       - apps/piqueld/src/doctor.rs
+      - apps/piqueld/src/main.rs
       - apps/piqueld/src/updater/**
       - apps/site/install.sh
       - man/**
@@ -132,24 +134,31 @@ jobs:
     name: release archive
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
     outputs:
       fedora: ${{ github.event_name == 'schedule' || inputs.nightly || steps.changes.outputs.fedora == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          fetch-depth: 2
       - name: Check for installer, update or SELinux changes
         if: github.event_name == 'push'
         id: changes
         env:
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # A merge queue push can include more than one commit.
-          git cat-file -e "$BEFORE" || git fetch --no-tags --depth=1 origin "$BEFORE"
-          changed=$(git diff --name-only --no-renames "$BEFORE" HEAD -- \
+          # A later push can cancel a relevant run before Fedora finishes.
+          base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-checks.yml/runs?branch=main&event=push&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // empty') || base=
+          if [[ -z "$base" ]] || ! git fetch --no-tags --depth=1 origin "$base"; then
+            echo "fedora=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only --no-renames "$base" HEAD -- \
             apps/site/install.sh 'apps/piqueld/piqueld*' apps/piqueld/selinux \
-            apps/piqueld/src/doctor.rs apps/piqueld/src/updater tools/xtask/src/dist.rs \
+            apps/piqueld/src/{cli,doctor,main}.rs apps/piqueld/src/updater tools/xtask/src/dist.rs \
             .github/actions/dist .github/workflows/release-checks.yml)
           if [[ -n "$changed" ]]; then echo "fedora=true" >>"$GITHUB_OUTPUT"; fi
       - uses: ./.github/actions/dist

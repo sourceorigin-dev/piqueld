@@ -4,9 +4,9 @@ set -Eeuo pipefail
 export PATH=/usr/local/bin:/usr/sbin:/usr/bin
 export SYSTEMD_PAGER=cat
 export HOME=/root
-trap 'echo "SELinux test failed on line $LINENO" >/dev/ttyS0' ERR
+trap 'echo "SELinux test failed on line $LINENO: $BASH_COMMAND" >/dev/ttyS0' ERR
 test "$(getenforce)" = Enforcing
-dnf -y install moby-engine container-selinux libselinux-utils git openssh-clients
+dnf -qy install moby-engine container-selinux libselinux-utils git openssh-clients >/dev/ttyS0 2>&1
 systemctl start docker
 cd /mnt/release
 set -- piqueld-*-x86_64-linux.tar.gz
