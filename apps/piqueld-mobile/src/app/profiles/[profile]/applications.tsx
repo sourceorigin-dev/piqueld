@@ -4,8 +4,7 @@
  */
 
 import { Host, Picker } from "@expo/ui";
-import { router } from "expo-router";
-import { useState } from "react";
+import { router, useLocalSearchParams } from "expo-router";
 import { StyleSheet, View } from "react-native";
 
 import { Dashboard, Unavailable } from "../../../browse.tsx";
@@ -28,7 +27,8 @@ export default function Applications() {
 }
 
 function Content({ profile }: { profile: ViewProfile }) {
-  const [filter, setFilter] = useState<Filter>("all");
+  const params = useLocalSearchParams<{ filter?: string }>();
+  const filter = params.filter === "attention" ? "attention" : "all";
   if (profile.overview === undefined) return <Unavailable />;
   const applications = profile.applications.map((application) => {
     const environments = application.environments.map((environment) => ({
@@ -48,7 +48,9 @@ function Content({ profile }: { profile: ViewProfile }) {
         <Host matchContents>
           <Picker<Filter>
             selectedValue={filter}
-            onValueChange={setFilter}
+            onValueChange={(filter) => {
+              router.setParams({ filter });
+            }}
             accessibilityLabel="Show applications"
           >
             <Picker.Item label="All applications" value="all" />
