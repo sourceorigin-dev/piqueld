@@ -222,7 +222,11 @@ export class Profiles {
   }
 
   query(profile: Profile) {
-    return { ...this.#query(profile, "installation", readInstallation), staleTime: 0 };
+    const installation = this.#query(profile, "installation", (...args) => {
+      void this.queries.resetQueries({ queryKey: this.health(profile).queryKey });
+      return readInstallation(...args);
+    });
+    return { ...installation, staleTime: 0 };
   }
 
   #query<T extends { account: Login["account"] }>(
@@ -254,7 +258,7 @@ export class Profiles {
           if (!signal.aborted && current !== undefined && this.#resolve(profile) === current) {
             if (error instanceof SessionExpired) this.#forget(current);
             if (error instanceof ResourceUnavailable) {
-              void this.queries.resetQueries({ queryKey: this.query(current).queryKey });
+              void this.queries.invalidateQueries({ queryKey: this.query(current).queryKey });
             }
           }
           throw error;
