@@ -2,6 +2,7 @@
 
 use crate::EnvironmentId;
 use crate::names::{compared_as_string, string_enum};
+use crate::observability::DiagnosticCode;
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use utoipa::ToSchema;
@@ -128,13 +129,35 @@ pub struct Operation {
 }
 
 impl Operation {
+    /// Whether a blocker prevented the operation from converging.
+    #[must_use]
+    pub fn was_blocked(&self) -> bool {
+        matches!(
+            self.error_code.as_deref().and_then(DiagnosticCode::parse),
+            Some(
+                DiagnosticCode::OwnershipConflict
+                    | DiagnosticCode::DockerConfigurationConflict
+                    | DiagnosticCode::ServiceUpdateFailed
+                    | DiagnosticCode::PlanBlocked
+            )
+        )
+    }
+
+    /// Whether a deployment failed on a blocker and must wait for a start
+    /// if its environment stops before rollout.
+    #[must_use]
+    pub fn blocked_deployment(&self) -> bool {
+        self.kind != OperationKind::Delete
+            && self.state == OperationState::Failed
+            && self.was_blocked()
+    }
+
     /// Earliest automatic retry after a transient failure, in Unix milliseconds.
     /// The coordinator still has to find the operation current and runnable.
     #[must_use]
     pub fn retry_at_ms(&self) -> Option<i64> {
         if !matches!(self.state, OperationState::Failed | OperationState::Running)
-            || !crate::observability::DiagnosticCode::parse(self.error_code.as_deref()?)?
-                .retryable()
+            || !DiagnosticCode::parse(self.error_code.as_deref()?)?.retryable()
         {
             return None;
         }
@@ -212,8 +235,7 @@ string_enum! {
     pub enum RuntimeHealth {
         /// No service of the environment runs.
         Absent => "absent",
-        /// Every service is converged, scaled to zero and has no live task,
-        /// as a stopped environment wants.
+        /// No service owned by the stopped environment has replicas or live tasks.
         Stopped => "stopped",
         /// Every expected service runs converged.
         Ready => "ready",

@@ -1373,13 +1373,17 @@ can still continue, active-target repair keeps the dependencies it started or
 updated and the services stopped for a job. Once a job has failed,
 the deployment was cancelled, or an ownership or immutable configuration
 conflict blocks the deployment's plan, and the job's container has stopped,
-repair returns them to the running deployment: dependencies roll back and
-stopped services start again. Data the job changed is not reverted. A
-deployment blocked by a conflict rolls out again once the conflict is
-resolved; if one of its jobs that stops services already succeeded, the
-services it stopped stay stopped until then, since they would run against migrated data. The application
-stays degraded, and failed jobs are not retried automatically; deploy again
-after fixing the cause. Each job succeeds at most once per deployment, except after a
+repair returns those dependencies to the previous deployment. It skips
+services stopped by successful jobs, even while preparing a replacement.
+A later job can still start a dependency with the image its deployment
+specifies. Data the job changed is not reverted.
+
+A deployment blocked by a conflict resumes once you resolve the conflict.
+If you also stopped the environment, start it to resume the deployment.
+The application stays degraded after a job fails. Deploy again after
+fixing the cause.
+
+Each job succeeds at most once per deployment, except after a
 [roll-back of piqueld itself](../operations/backups.md#what-a-roll-back-undoes): a
 retried deployment skips jobs that already succeeded, and after a daemon
 restart, or when Docker could not report a job's status, a still-running job is

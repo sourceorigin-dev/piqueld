@@ -672,7 +672,10 @@ hello` and `piquelctl app start hello` do the same.
 A stopped environment stays stopped until you start it, deploy it, promote
 into it, reconcile it, as `piquelctl env reconcile` does, or
 [restore](restore.md) one of its deployments that succeeded: each of those
-starts it again.
+starts it again. If a conflict blocked a deployment before rollout, stopping
+the environment also stops the services its jobs needed. The deployment
+waits for you to start the environment even after you clear the conflict.
+
 Pushes don't deploy it meanwhile. Starting or reconciling it deploys the
 latest commit of its branch that it missed, if it
 [deploys on push](deploy-on-push.md#deploy-every-push). Previews can't be

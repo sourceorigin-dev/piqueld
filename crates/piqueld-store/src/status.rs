@@ -52,24 +52,29 @@ impl Store {
         state: ApplicationState,
         message: Option<&str>,
     ) -> Result<bool, StoreError> {
-        let now = now_ms();
-        let state = state.as_str();
         let mut tx = self.begin_immediate().await?;
-        let changed = sqlx::query!("UPDATE environment_status SET state=?1,message=?2,updated_at_ms=?3 WHERE (state!=?1 OR message IS NOT ?2) AND environment_id=(SELECT environment_id FROM operations WHERE id=?4) AND ?4=(SELECT latest.id FROM operations latest WHERE latest.environment_id=environment_status.environment_id ORDER BY latest.created_at_ms DESC,latest.id DESC LIMIT 1)",state,message,now,operation_id)
-            .execute(&mut *tx).await.map_err(StoreError::database)?.rows_affected();
-        if changed == 1 {
-            Self::operation_event(
-                &mut tx,
-                operation_id,
-                EventKind::StatusChanged,
-                Some(state),
-                now,
-            )
-            .await?;
-        }
+        Self::set_status_for_operation_on(&mut tx, operation_id, state, message).await?;
         let current=sqlx::query_scalar!("SELECT id FROM operations WHERE environment_id=(SELECT environment_id FROM operations WHERE id=?1) ORDER BY created_at_ms DESC,id DESC LIMIT 1",operation_id).fetch_optional(&mut *tx).await.map_err(StoreError::database)?.flatten();
         tx.commit().await.map_err(StoreError::database)?;
         Ok(current.as_deref() == Some(operation_id))
+    }
+
+    /// Updates status in `tx` if `operation_id` is still the latest operation.
+    pub(super) async fn set_status_for_operation_on(
+        tx: &mut SqliteConnection,
+        operation_id: &str,
+        state: ApplicationState,
+        message: Option<&str>,
+    ) -> Result<(), StoreError> {
+        let now = now_ms();
+        let state = state.as_str();
+        let changed = sqlx::query!("UPDATE environment_status SET state=?1,message=?2,updated_at_ms=?3 WHERE (state!=?1 OR message IS NOT ?2) AND environment_id=(SELECT environment_id FROM operations WHERE id=?4) AND ?4=(SELECT latest.id FROM operations latest WHERE latest.environment_id=environment_status.environment_id ORDER BY latest.created_at_ms DESC,latest.id DESC LIMIT 1)",state,message,now,operation_id)
+            .execute(&mut *tx).await.map_err(StoreError::database)?.rows_affected();
+        if changed == 1 {
+            Self::operation_event(tx, operation_id, EventKind::StatusChanged, Some(state), now)
+                .await?;
+        }
+        Ok(())
     }
 
     /// Unconditionally upserts an environment's status within `tx`, clearing
@@ -87,9 +92,10 @@ impl Store {
     }
 
     /// Records a meaningful observed health transition without overwriting intent
-    /// progress. Health is `absent` with no services, `ready` when every expected
-    /// service is observed and converged, `stopped` once a stopped environment runs
-    /// no replica or task, else `degraded`. Expected are the services of the
+    /// progress. A stopped environment is `stopped` when no owned replica or
+    /// task runs, else `degraded`. Otherwise health is `absent` with no services,
+    /// `ready` when every expected service is observed and converged, else
+    /// `degraded`. Expected are the services of the
     /// operation's target while in progress, else of the active target, none once
     /// deleted. Records `health_changed` when the value changes; the observation
     /// time refreshes then, or once a scan interval old.
@@ -115,13 +121,15 @@ impl Store {
         .await
         .map_err(StoreError::database)?;
         let stopped = sqlx::query_scalar!(
-            r#"SELECT e.stopped AS "stopped!: bool" FROM operations o JOIN environments e ON e.id=o.environment_id WHERE o.id=?1"#,
+            r#"SELECT e.id AS "id!" FROM operations o JOIN environments e ON e.id=o.environment_id WHERE o.id=?1 AND e.stopped=1 AND o.kind!='delete'"#,
             operation_id
         )
         .fetch_optional(&mut *tx)
         .await
         .map_err(StoreError::database)?
-        .unwrap_or_default();
+        .as_deref()
+        .map(decode_name::<EnvironmentId>)
+        .transpose()?;
         let recorded = sqlx::query!(
             "SELECT s.runtime_health,s.health_observed_at_ms,s.healthy_replicas,s.desired_replicas FROM environment_status s JOIN operations o ON o.environment_id=s.environment_id WHERE o.id=?1",
             operation_id
@@ -130,40 +138,40 @@ impl Store {
         .await
         .map_err(StoreError::database)?;
         tx.commit().await.map_err(StoreError::database)?;
-        let desired = if stopped {
+        let desired = if stopped.is_some() {
             0
         } else {
             expected.iter().map(|service| service.replicas).sum::<i64>()
         };
-        let matching = |name: &str| {
-            observed
-                .services
-                .iter()
-                .find(|service| service.name == name)
+        let services = || {
+            observed.services.iter().filter(|service| {
+                stopped
+                    .as_ref()
+                    .is_none_or(|id| service.is_owned_by(self.instance_id(), id))
+            })
         };
+        let matching = |name: &str| services().find(|service| service.name == name);
         let healthy = expected
             .iter()
             .filter_map(|service| matching(&service.name))
             .map(|service| i64::from(service.healthy_replicas()))
             .sum::<i64>();
-        let health = if observed.services.is_empty() {
+        let health = if stopped.is_some() {
+            if services().all(|service| {
+                service.replicas == 0 && service.tasks.iter().all(|task| !task.state.is_live())
+            }) {
+                RuntimeHealth::Stopped
+            } else {
+                RuntimeHealth::Degraded
+            }
+        } else if observed.services.is_empty() {
             RuntimeHealth::Absent
         } else if expected
             .iter()
             .all(|service| matching(&service.name).is_some())
-            && observed
-                .services
-                .iter()
-                .all(|service| service.convergence == piqueld_core::Convergence::Converged)
+            && services().all(|service| service.convergence == piqueld_core::Convergence::Converged)
         {
-            let down = observed.services.iter().all(|service| {
-                service.replicas == 0 && service.tasks.iter().all(|task| !task.state.is_live())
-            });
-            if stopped && down {
-                RuntimeHealth::Stopped
-            } else {
-                RuntimeHealth::Ready
-            }
+            RuntimeHealth::Ready
         } else {
             RuntimeHealth::Degraded
         };

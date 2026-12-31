@@ -160,6 +160,77 @@ async fn failed_or_timed_out_job_dependencies_prevent_jobs_and_other_services() 
 }
 
 #[tokio::test]
+async fn stopped_blocked_deployment_waits_for_start_without_running_prerequisites() {
+    for deployed in [true, false] {
+        let harness = ControllerHarness::new().await;
+        if deployed {
+            let mut initial = manifest_with_job_dependencies();
+            initial.spec.jobs.clear();
+            let first = harness.apply(initial, None).await;
+            harness.finish(&first).await;
+        }
+        *harness.docker.conflicting_job.lock().await = Some("migrate".into());
+        let mut replacement = manifest_with_job_dependencies();
+        replacement.spec.jobs[0].stop_service = true;
+        let mut upgrade = replacement.spec.jobs[0].clone();
+        upgrade.name = "upgrade-db".into();
+        upgrade.service = "db".into();
+        replacement.spec.jobs.insert(0, upgrade);
+        let blocked = harness.apply(replacement, None).await;
+        assert_eq!(
+            harness.scan_result(&blocked).await,
+            (OperationState::Failed, Some("ownership_conflict".into()))
+        );
+        assert_eq!(harness.started_jobs().await, ["upgrade-db"]);
+        let id = &blocked.environment_id;
+        harness
+            .docker
+            .stall_convergence
+            .store(true, Ordering::SeqCst);
+        harness
+            .applications()
+            .stop(id)
+            .await
+            .expect("stop succeeds");
+        for _ in 0..3 {
+            harness.scan().await;
+            let replicas: Vec<_> = harness
+                .observe(id)
+                .await
+                .services
+                .iter()
+                .map(|service| service.replicas)
+                .collect();
+            assert_eq!(
+                (harness.operation(&blocked.id).await.attempt, replicas),
+                (1, vec![0; if deployed { 2 } else { 0 }])
+            );
+        }
+        harness
+            .store
+            .record_health(&blocked.id, &harness.observe(id).await)
+            .await
+            .expect("record health");
+        let status = harness.store.status(id).await.expect("status");
+        assert_eq!(status.runtime_health.as_deref(), Some("stopped"));
+        harness
+            .docker
+            .stall_convergence
+            .store(false, Ordering::SeqCst);
+        *harness.docker.conflicting_job.lock().await = None;
+        harness.scan().await;
+        assert_eq!(harness.operation(&blocked.id).await.attempt, 1);
+        harness
+            .applications()
+            .reconcile(id, None)
+            .await
+            .expect("reconcile starts the environment");
+        harness.finish(&blocked).await;
+        assert_eq!(harness.started_jobs().await, ["upgrade-db", "migrate"]);
+    }
+}
+
+#[tokio::test]
 async fn failed_migration_rolls_back_prerequisites_and_repairs_active_services() {
     for existing_dependencies in [false, true] {
         let harness = ControllerHarness::new().await;
