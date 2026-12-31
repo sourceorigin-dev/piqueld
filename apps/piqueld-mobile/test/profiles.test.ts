@@ -9,7 +9,7 @@ const ada = { id: "1", username: "ada" };
 const first = { origin: "https://one.example", account: ada, token: "one-ada" };
 const second = { origin: "https://two.example", account: ada, token: "two-ada" };
 const other = { origin: first.origin, account: { id: "2", username: "ben" }, token: "one-ben" };
-const empty = { overview: undefined, applications: [] };
+const empty = { applications: [] };
 
 /** Two daemons with the same application ID, but different views per credential. */
 class Phone {
@@ -37,8 +37,6 @@ class Phone {
     switch (pathname) {
       case "/api/v1/auth/me":
         return Response.json({ user: login.account });
-      case "/api/v1/overview":
-        return Response.json({ data: { problems: [], active: [] } });
       case "/api/v1/applications":
         if (this.delay?.token === token) {
           this.delayedSignal = init.signal;

@@ -6,8 +6,9 @@ import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppState, RefreshControl } from "react-native";
 
 import { polling, unavailable } from "../../../health.ts";
-import { ProfileScreen, profiles, type ViewProfile } from "../../../profileScreen.tsx";
+import { ProfileScreen, profiles } from "../../../profileScreen.tsx";
 import type { Profile } from "../../../profiles.ts";
+import { sample } from "../../../sample.ts";
 import { operationLabel, problemStatus } from "../../../status.ts";
 import { Button, Headline, Row, Screen, Section } from "../../../ui.tsx";
 
@@ -15,12 +16,12 @@ export default function Overview() {
   return <ProfileScreen content={Sample} live={Live} />;
 }
 
-function Sample({ profile }: { profile: ViewProfile }) {
+function Sample() {
   return (
     <>
-      <Stack.Screen options={{ title: profile.name }} />
+      <Stack.Screen options={{ title: sample.name }} />
       <Headline title="Ready to deploy" detail="Sample data. No live checks." tone="ok" />
-      <ApplicationLink id={profile.id} overview={profile.overview} />
+      <ApplicationLink id={sample.id} overview={sample.overview} />
       <Checks
         http={<Row title="HTTP" value="Live" tone="ok" />}
         status={{
@@ -31,7 +32,7 @@ function Sample({ profile }: { profile: ViewProfile }) {
           ingress: { enabled: true, healthy: true, message: "", routes: [] },
         }}
       />
-      <Applications overview={profile.overview} />
+      <Applications overview={sample.overview} />
     </>
   );
 }

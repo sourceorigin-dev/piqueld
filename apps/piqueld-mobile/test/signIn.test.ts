@@ -79,8 +79,6 @@ class Daemon {
           grants: [{ permission: "apps:read" }],
           scoped: false,
         });
-      case "/api/v1/overview":
-        return Response.json({ data: { problem_count: 0, problems: [], active: [] } });
       case "/api/v1/applications":
         return Response.json({ data: { items: [], next_cursor: null } });
       default:

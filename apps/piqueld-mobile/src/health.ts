@@ -1,13 +1,10 @@
-import { settle, type Client, type ReadinessStatus } from "@piqueld/client";
+import { isReadiness, settle, type Client, type ReadinessStatus } from "@piqueld/client";
 
 import {
   envelope,
   failure,
-  overviewData,
   PermissionDenied,
   readAccount,
-  readOverview,
-  responseObject,
   send,
   SessionExpired,
   Unreachable,
@@ -38,18 +35,21 @@ async function readiness(session: Client, signal: AbortSignal): Promise<Readines
     if (reply.failure.kind === "not_ready") return reply.failure.readiness;
     throw failure(reply.failure);
   }
-  const data = envelope(reply.data);
-  if (
-    typeof data?.ready !== "boolean" ||
-    ![data.database, data.docker, data.swarm]
-      .map(responseObject)
-      .every(
-        (check) =>
-          check?.status === "ready" ||
-          (check?.status === "failed" && typeof check.message === "string"),
-      )
-  )
-    throw new Error("The dashboard sent an invalid readiness check.");
+  if (!isReadiness(reply.data)) throw new Error("The dashboard sent an invalid readiness check.");
+  return reply.data.data;
+}
+
+async function readOverview(session: Client, signal: AbortSignal) {
+  const overview = await settle(session.GET("/api/v1/overview", { signal }));
+  if (!overview.ok) {
+    if (overview.failure.kind === "denied" && overview.failure.error.code === "permission_denied")
+      return undefined;
+    throw failure(overview.failure);
+  }
+  const data = envelope(overview.data);
+  if (!Array.isArray(data?.problems) || !Array.isArray(data.active)) {
+    throw new Error("The dashboard sent an invalid overview.");
+  }
   return data;
 }
 
@@ -76,7 +76,7 @@ export async function readHealth(session: Client, accountId: string, signal: Abo
   const account = await readAccount(session, accountId, signal);
   const [dependencies, applications] = await Promise.all([
     observe(readiness(session, signal)),
-    observe(readOverview(session, signal).then(overviewData)),
+    observe(readOverview(session, signal)),
   ]);
   return { account, dependencies, applications };
 }

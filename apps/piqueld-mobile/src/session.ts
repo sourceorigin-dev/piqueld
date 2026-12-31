@@ -10,7 +10,6 @@ import {
 export type Transport = (request: Request, init: RequestInit) => Promise<Response>;
 
 export interface Installation {
-  overview: Schemas["Overview"] | undefined;
   applications: Schemas["ApplicationSummary"][];
 }
 
@@ -103,34 +102,13 @@ export async function readAccount(session: Client, accountId: string, signal: Ab
   return { id, username };
 }
 
-export function readOverview(session: Client, signal: AbortSignal) {
-  return settle(session.GET("/api/v1/overview", { signal }));
-}
-
-export function overviewData(overview: Result<Schemas["Envelope_Overview"]>) {
-  if (!overview.ok) {
-    if (overview.failure.kind === "denied" && overview.failure.error.code === "permission_denied")
-      return undefined;
-    throw failure(overview.failure);
-  }
-  const data = envelope(overview.data);
-  if (!Array.isArray(data?.problems) || !Array.isArray(data.active)) {
-    throw new Error("The dashboard sent an invalid overview.");
-  }
-  return data;
-}
-
 /** Read the installation only after verifying the account that owns this session. */
 export async function readInstallation(session: Client, accountId: string, signal: AbortSignal) {
   const account = await readAccount(session, accountId, signal);
-  const [overview, applications] = await Promise.all([
-    readOverview(session, signal),
-    listApplications(session, signal),
-  ]);
+  const applications = await listApplications(session, signal);
   signal.throwIfAborted();
-  if (!overview.ok && unauthorized(overview.failure)) throw failure(overview.failure);
   if (!applications.ok) throw failure(applications.failure);
-  return { account, overview: overviewData(overview), applications: applications.data };
+  return { account, applications: applications.data };
 }
 
 /** Every application `session` may read, page by page. */
