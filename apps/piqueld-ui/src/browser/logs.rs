@@ -1,4 +1,5 @@
 //! Shared log viewer, stream filter, and persisted display preferences.
+use super::Alive;
 use super::format::Clock;
 use super::ui::checkbox;
 use crate::log_output::LogLine;
@@ -140,6 +141,7 @@ pub(super) fn LogViewer(
     let previous_prepend = StoredValue::new(0);
     let height = StoredValue::new(0);
     let updating = StoredValue::new(false);
+    let alive = Alive::new();
     let record = move |node: &web_sys::HtmlDivElement| {
         position.set(node.scroll_top());
         follow.set(node.scroll_height() - node.client_height() - node.scroll_top() <= 24);
@@ -154,7 +156,7 @@ pub(super) fn LogViewer(
         let old_position = position.get_untracked();
         let old_height = height.get_value();
         updating.set_value(true);
-        request_animation_frame(move || {
+        alive.animation_frame(move || {
             if let Some(node) = container.get() {
                 let target = if prepend {
                     old_position + node.scroll_height() - old_height
