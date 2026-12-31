@@ -422,6 +422,17 @@ impl Alive {
     fn get(&self) -> bool {
         self.0.load(Ordering::Relaxed)
     }
+
+    /// Runs `frame` in the next animation frame, unless the owning component
+    /// unmounts first.
+    fn animation_frame(&self, frame: impl FnOnce() + 'static) {
+        let alive = self.clone();
+        request_animation_frame(move || {
+            if alive.get() {
+                frame();
+            }
+        });
+    }
 }
 
 /// Context provided by `DashboardLayout` to all nested dashboard routes.

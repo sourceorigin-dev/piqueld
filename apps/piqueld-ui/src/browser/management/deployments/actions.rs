@@ -75,13 +75,14 @@ pub(in crate::browser::management) fn DeploymentActions() -> impl IntoView {
             expected_application_id: Some(app.application.id().clone()),
         };
         let environment = context.environment_id();
-        context.busy.set(true);
-        context.set_error(None);
-        spawn_local(async move {
-            match Client::browser()
-                .plan_application(&request, Some(&environment))
-                .await
-            {
+        let target = environment.clone();
+        context.run(
+            async move {
+                Client::browser()
+                    .plan_application(&request, Some(&target))
+                    .await
+            },
+            move |result| match result {
                 Ok(plan) => {
                     if context.environment_id() == environment
                         && context
@@ -96,9 +97,8 @@ pub(in crate::browser::management) fn DeploymentActions() -> impl IntoView {
                     }
                 }
                 Err(error) => context.set_error(Some(error.user_message())),
-            }
-            context.busy.set(false);
-        });
+            },
+        );
     };
     Effect::new(move |_| {
         context.saved.track();

@@ -10,7 +10,7 @@ use super::ui::{
     ChoiceCard, Icon, PageHeader, TabSet, Tone, breadcrumb, checkbox, confirm, copy_button,
     days_field, empty, focus, key_values, loaded, loading, text_field, when,
 };
-use super::{UserError, dashboard_context};
+use super::{Alive, UserError, dashboard_context};
 use crate::application::{Tab, named_tab, slug};
 use crate::auth::{AgentClient, AgentStatus, McpSetup, TokenForm};
 use leptos::ev::SubmitEvent;
@@ -212,11 +212,12 @@ fn agent_row(agent: CredentialView, owner: String) -> AnyView {
 /// Focuses the active wizard step's heading whenever `step` changes after the
 /// initial mount.
 fn focus_on_step_change(step: RwSignal<WizardStep>, card: NodeRef<leptos::html::Section>) {
+    let alive = Alive::new();
     Effect::new(move |previous: Option<WizardStep>| {
         let current = step.get();
         if previous.is_some_and(|prev| prev != current) {
-            request_animation_frame(move || {
-                if let Some(section) = card.try_get_untracked().flatten()
+            alive.animation_frame(move || {
+                if let Some(section) = card.get_untracked()
                     && let Ok(Some(heading)) = section.query_selector(".wizard-head h2")
                 {
                     focus(&heading);

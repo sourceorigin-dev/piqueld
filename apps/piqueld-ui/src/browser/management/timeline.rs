@@ -185,9 +185,8 @@ impl LiveTimeline {
         }
         if !self.settled.get_value() {
             let settled = self.settled;
-            request_animation_frame(move || {
-                let _ = settled.try_set_value(true);
-            });
+            self.alive
+                .with_value(|alive| alive.animation_frame(move || settled.set_value(true)));
         }
         follow
     }
@@ -1129,9 +1128,10 @@ fn StepOutput(
     let label = step.to_string();
     let notice = RwSignal::new(None::<&'static str>);
     let tail = NodeRef::<leptos::html::Pre>::new();
+    let frames = alive.clone();
     Effect::new(move |_| {
         lines.track();
-        request_animation_frame(move || {
+        frames.animation_frame(move || {
             if let Some(tail) = tail.get_untracked() {
                 tail.set_scroll_top(tail.scroll_height());
             }
@@ -1233,6 +1233,8 @@ fn EventFeed(
     let pending = StoredValue::new_local(Vec::<Event>::new());
     let settled = StoredValue::new(false);
     let stream = StoredValue::new_local(None::<EventStream>);
+    let alive = Alive::new();
+    let frames = alive.clone();
     let flush = move || {
         let arrived = pending.try_update_value(std::mem::take).unwrap_or_default();
         events.update(|events| {
@@ -1241,14 +1243,14 @@ fn EventFeed(
             }
             events.truncate(FEED);
         });
-        request_animation_frame(move || {
-            let _ = settled.try_set_value(true);
-        });
+        frames.animation_frame(move || settled.set_value(true));
     };
     let url = format!("{}?operation_id={operation}", paths::stream_events());
     let history = operation_events(&operation);
     let last = StoredValue::new(0_i64);
+    let frames = alive.clone();
     let open = move || {
+        let (frames, flush) = (frames.clone(), flush.clone());
         let url = match last.get_value() {
             0 => url.clone(),
             id => format!("{url}&cursor=v1:{id}"),
@@ -1268,14 +1270,13 @@ fn EventFeed(
                     })
                     .unwrap_or(false);
                 if first {
-                    request_animation_frame(flush);
+                    frames.animation_frame(flush.clone());
                 }
             },
             || {},
         ));
     };
     open();
-    let alive = Alive::new();
     Effect::new(move |was: Option<u64>| {
         let attempt = attempt.get();
         let rerun = was.is_some_and(|was| was != attempt);

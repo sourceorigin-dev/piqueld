@@ -1,6 +1,6 @@
 //! Shared presentational primitives: icons, badges, notices, page chrome, dialogs, and inputs.
-use super::BestEffort;
 use super::format::{relative, timestamp};
+use super::{Alive, BestEffort};
 use crate::application::{Tab, slug};
 use crate::state::ApplicationHealth;
 use leptos::ev;
@@ -776,6 +776,7 @@ pub(super) fn Search(
     let opened = RwSignal::new(false);
     let button = NodeRef::<leptos::html::Button>::new();
     let input = NodeRef::<leptos::html::Input>::new();
+    let alive = StoredValue::new(Alive::new());
     Effect::new(move |_| {
         if let Some(field) = input.get() {
             focus(&field);
@@ -784,10 +785,12 @@ pub(super) fn Search(
     let close = move || {
         query.set(String::new());
         opened.set(false);
-        request_animation_frame(move || {
-            if let Some(button) = button.try_get_untracked().flatten() {
-                focus(&button);
-            }
+        alive.with_value(|alive| {
+            alive.animation_frame(move || {
+                if let Some(button) = button.get_untracked() {
+                    focus(&button);
+                }
+            });
         });
     };
     view! {
