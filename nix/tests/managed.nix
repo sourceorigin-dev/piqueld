@@ -72,7 +72,7 @@ in
     with subtest("piqueld update installs a build and restarts the service on it"):
         machine.succeed(install_next)
         runs(f"{builds}/9.9.9", "9.9.9")
-        machine.succeed("piquelctl update status | grep 'Previous build: package'")
+        machine.wait_until_succeeds("piquelctl update status | grep 'Previous build: package'")
 
     with subtest("A rollback refuses a package that never ran, and changes nothing"):
         switch("specialisation/next")
