@@ -170,31 +170,26 @@ export function ProfileScreen({
 function Connected({ profile, content: Content }: { profile: Profile; content: Content }) {
   const visible = useProfileVisible();
   const query = useQuery({ ...profiles.query(profile), subscribed: visible }, profiles.queries);
-  if (query.isError && !query.isFetching)
-    return (
-      <Section footer={query.error.message}>
-        <Button
-          title="Try again"
-          onPress={() => {
-            void query.refetch();
-          }}
-        />
-      </Section>
-    );
-  const hidden = !visible || query.isFetching;
-  const data = query.isSuccess && query.isFetchedAfterMount ? query.data : undefined;
+  const show = visible && query.isSuccess && query.isFetchedAfterMount && !query.isFetching;
   return (
     <>
-      {data === undefined || hidden ? (
+      {query.isError && !query.isFetching ? (
+        <Section footer={query.error.message}>
+          <Button
+            title="Try again"
+            onPress={() => {
+              void query.refetch();
+            }}
+          />
+        </Section>
+      ) : show ? null : (
         <Section>
           <Row title="Reading the daemon" busy />
         </Section>
-      ) : null}
-      {data === undefined ? null : (
-        <Activity mode={hidden ? "hidden" : "visible"}>
-          <Content profile={{ ...profile, ...data }} />
-        </Activity>
       )}
+      <Activity mode={show ? "visible" : "hidden"}>
+        <Content profile={{ ...profile, applications: show ? query.data.applications : [] }} />
+      </Activity>
     </>
   );
 }
