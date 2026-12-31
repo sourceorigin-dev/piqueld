@@ -221,8 +221,8 @@ notification permission. It still needs a route to the dashboard for live data.
    Switch between profiles and compare each account, address and findings.
    Open the failure and [check the dashboard link](#inspect-a-deployment).
 4. Withdraw the first account's application grant on the test daemon.
-   Tap **Refresh** on the deployment. Check that the screen leaves
-   **Reading deployments** and the previous details disappear. Go back
+   Tap **Refresh** on the deployment. Check that **No longer available**
+   replaces the previous details. Go back
    to the overview and check that the finding is gone.
 5. On a test phone using a tailnet-only dashboard, disconnect Tailscale.
    Return to the app and refresh. Check for **Unreachable**, then reconnect
