@@ -4,8 +4,8 @@ use super::{
     ApplicationState, EnvironmentId, Operation, OperationKind, OperationState, Store, StoreError,
     decode_name, new_id, now_ms,
 };
-use piqueld_core::EventKind;
 use piqueld_core::observability::{DeploymentFailure, DiagnosticCode};
+use piqueld_core::{EventKind, api::DeploymentOrigin};
 use sqlx::SqliteConnection;
 
 /// Raw `operations` columns as stored; `decode` validates them into an `Operation`.
@@ -482,9 +482,9 @@ impl Store {
             .await.map_err(StoreError::database)?.rows_affected())
     }
 
-    /// Starts a new operation for `environment` within `tx` (see
-    /// `start_operation`) and, unless it deletes, snapshots the manifest its
-    /// source deploys into deployment history (see `capture_deployment`).
+    /// Starts an operation of `kind` for `environment` in `tx` at `now`.
+    /// Unless deleting, starts the environment and records the deployment
+    /// in history (see `capture_deployment`).
     pub(super) async fn insert_operation(
         tx: &mut SqliteConnection,
         environment: &EnvironmentId,
@@ -493,21 +493,30 @@ impl Store {
     ) -> Result<Operation, StoreError> {
         let operation = Self::start_operation(tx, environment, kind, now).await?;
         if kind != OperationKind::Delete {
+            Self::mark_stopped_on(tx, environment.as_str(), false, now).await?;
             Self::capture_deployment(tx, &operation.id, environment).await?;
         }
         Ok(operation)
     }
 
-    /// Starts a refresh of `environment` within `tx` (see `start_operation`)
-    /// and marks it `pending`, both at `now`, without capturing its
-    /// deployment: for callers that record a deployment of their own. Returns
-    /// the started operation.
+    /// Starts a refresh in `tx` at `now` and marks `environment` pending.
+    /// Starts the environment unless `origin` is an automatic rollback.
     pub(super) async fn start_refresh_on(
         tx: &mut SqliteConnection,
         environment: &EnvironmentId,
+        origin: &DeploymentOrigin,
         now: i64,
     ) -> Result<Operation, StoreError> {
         let operation = Self::start_operation(tx, environment, OperationKind::Refresh, now).await?;
+        if !matches!(
+            origin,
+            DeploymentOrigin::Restore {
+                rolled_back: Some(_),
+                ..
+            }
+        ) {
+            Self::mark_stopped_on(tx, environment.as_str(), false, now).await?;
+        }
         Self::write_status(tx, environment.as_str(), ApplicationState::Pending, now).await?;
         Ok(operation)
     }
@@ -515,9 +524,7 @@ impl Store {
     /// Starts a new operation for `environment` within `tx`:
     /// 1. supersedes any requested or running operation, recording events and attempt snapshots;
     /// 2. inserts a `requested` operation at its application's current generation;
-    /// 3. records the kind's request event;
-    /// 4. starts the environment unless it deletes it: deploying a stopped
-    ///    environment starts it.
+    /// 3. records the kind's request event.
     ///
     /// Its creation time is `now`, or just after the environment's newest
     /// operation's if the clock went back since: every query takes the
@@ -547,9 +554,6 @@ impl Store {
             OperationKind::Delete => EventKind::DeletionRequested,
         };
         Self::operation_event(tx, &id, event, None, now).await?;
-        if kind != OperationKind::Delete {
-            Self::mark_stopped_on(tx, environment_id, false, now).await?;
-        }
         Self::operation_on(tx, &id).await
     }
 }

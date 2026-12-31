@@ -67,6 +67,45 @@ async fn fail_second_rollout(
 }
 
 #[tokio::test]
+async fn automatic_rollback_preserves_an_accepted_stop() {
+    let harness = ControllerHarness::new().await;
+    let (_, second) = deploy_twice(
+        &harness,
+        manifest(Some(Rollback::Automatic)),
+        &harness.docker.fail_convergence,
+    )
+    .await;
+    let id = &second.environment_id;
+    harness
+        .applications()
+        .stop(id)
+        .await
+        .expect("stop succeeds");
+    assert_eq!(
+        harness.scan_result(&second).await,
+        (OperationState::Failed, Some("service_update_failed".into()))
+    );
+    let rollback = harness.latest(id).await;
+    assert_ne!(rollback.id, second.id);
+    harness
+        .docker
+        .fail_convergence
+        .store(false, Ordering::SeqCst);
+    harness.finish(&rollback).await;
+    assert_eq!(
+        (
+            harness
+                .store
+                .is_stopped(id)
+                .await
+                .expect("stop state loads"),
+            harness.replicas_of(id).await
+        ),
+        (true, 0)
+    );
+}
+
+#[tokio::test]
 async fn a_failed_rollout_restores_the_last_successful_deployment() {
     let harness = ControllerHarness::new().await;
     let (first, second) = fail_second_rollout(&harness, manifest(Some(Rollback::Automatic))).await;

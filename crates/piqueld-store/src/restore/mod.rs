@@ -229,7 +229,11 @@ impl Store {
         }
         let mut target = Self::restorable_on(tx, environment.id(), deployment).await?;
         let now = now_ms();
-        let operation = Self::start_refresh_on(tx, environment.id(), now).await?;
+        let origin = DeploymentOrigin::Restore {
+            deployment: deployment.to_owned(),
+            rolled_back: rolled_back.map(str::to_owned),
+        };
+        let operation = Self::start_refresh_on(tx, environment.id(), &origin, now).await?;
         let row = sqlx::query!(
             "SELECT manifest_json,template_json FROM deployments WHERE id=?1",
             deployment
@@ -245,11 +249,7 @@ impl Store {
         let bindings = std::mem::take(&mut target.bindings);
         Box::pin(Self::bind_links_from_on(tx, &mut target, &bindings)).await?;
         Self::bind_volumes_on(tx, &mut target).await?;
-        let origin = serde_json::to_string(&DeploymentOrigin::Restore {
-            deployment: deployment.to_owned(),
-            rolled_back: rolled_back.map(str::to_owned),
-        })
-        .map_err(StoreError::corrupt)?;
+        let origin = serde_json::to_string(&origin).map_err(StoreError::corrupt)?;
         sqlx::query!("INSERT INTO deployments(id,environment_id,manifest_json,template_json,variables_json,warnings_json,generation,created_at_ms,release_id,origin_json) SELECT o.id,o.environment_id,d.manifest_json,d.template_json,d.variables_json,d.warnings_json,o.generation,o.created_at_ms,d.release_id,?3 FROM operations o JOIN deployments d ON d.id=?2 WHERE o.id=?1",operation.id,deployment,origin)
             .execute(&mut *tx).await.map_err(StoreError::database)?;
         sqlx::query!("INSERT INTO deployment_inputs(operation_id,application_json,repository_commit,fetched,tracked_branch) SELECT ?1,application_json,repository_commit,fetched,tracked_branch FROM deployment_inputs WHERE operation_id=?2",operation.id,deployment)

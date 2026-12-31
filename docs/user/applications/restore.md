@@ -110,7 +110,8 @@ values its variables had, its images, and the versions of its secrets.
 piqueld fetches and builds nothing, and never uses a newer secret version.
 It works for any environment, including
 [promoted ones](environments.md#promote-releases), and starts a
-[stopped](environments.md#stop-an-environment) environment again.
+[stopped](environments.md#stop-an-environment) environment again when you
+request the restore yourself.
 
 The restored deployment becomes the one piqueld keeps running. The saved
 configuration doesn't change, though: the environment's next deployment
@@ -169,7 +170,7 @@ sets how long it waits, 2 minutes by default. Each environment chooses what
 happens then:
 
 - **Automatic** restores the environment's last successful deployment at once,
-  as a restore by hand would.
+  keeping the environment stopped if you stopped it during the rollout.
 - **Manual** leaves the environment on the failed deployment until you deploy
   it again or restore a deployment.
 
