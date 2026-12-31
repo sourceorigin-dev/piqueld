@@ -887,6 +887,12 @@ impl Updater {
                 Err(error) => Err(error),
             },
         };
+        if result.is_ok() {
+            run.message = self.health_warning().await;
+            if let Some(message) = &run.message {
+                tracing::warn!("{message}");
+            }
+        }
         run.phase = None;
         run.finished_at_ms = Some(piqueld_store::now_ms());
         match &result {
@@ -898,6 +904,26 @@ impl Updater {
         }
         self.record(&run);
         result
+    }
+
+    /// Checks the restarted daemon's dependencies, allowing a brief startup delay.
+    async fn health_warning(&self) -> Option<String> {
+        let client = match self.daemon() {
+            Ok(client) => client,
+            Err(error) => {
+                log_error!(WARN, *error, "could not verify dependencies after restart");
+                return Some("piqueld started, but its health checks were unavailable. Run sudo piqueld doctor on the host to check again.".into());
+            }
+        };
+        let check = async {
+            crate::doctor::after_restart(&client).await?;
+            piqueld_core::wait::pause(START_POLL).await;
+            crate::doctor::after_restart(&client).await
+        };
+        match tokio::time::timeout(crate::doctor::CHECK_TIMEOUT, check).await {
+            Ok(warning) => warning,
+            Err(_) => Some("piqueld started, but its health checks timed out. Run sudo piqueld doctor on the host to check again.".into()),
+        }
     }
 
     /// Reads and deletes the [`UpdateRequest`] the daemon wrote to `path`,

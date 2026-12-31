@@ -62,7 +62,7 @@ piqueld doctor
 .PP
 Check the local service, \fBSELinux\fR labels and live dependencies.
 .PP
-Run as root on the server. Host checks run even when the daemon cannot answer. A failed check exits nonzero.
+Run as root on the server. Host checks run even when the daemon cannot answer. The command exits nonzero if a check fails or the dashboard HTTPS probe reports a warning.
 .PP
 \fBpiqueld doctor\fR [OPTIONS]
 .TP
