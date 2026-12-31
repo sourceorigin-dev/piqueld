@@ -25,7 +25,7 @@ export function dashboard(
   return deployment === undefined ? link : `${link}/deployments/${encodeURIComponent(deployment)}`;
 }
 
-export function validDeploymentId(id: string): boolean {
+export function validDeploymentId(id: unknown): id is string {
   return typeof id === "string" && /^[\w-]+$/.test(id);
 }
 

@@ -96,7 +96,7 @@ export function Read<T>({
   );
 }
 
-/** An access error already triggers a fresh installation read and remount. */
+/** Retry transient failures on mount, but keep access errors visible until the next visit. */
 function retryOnMount({ state }: { state: { error: Error | null } }) {
   return !(state.error instanceof ResourceUnavailable);
 }

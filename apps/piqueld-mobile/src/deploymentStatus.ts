@@ -49,8 +49,7 @@ export function optionalText(value: unknown): string | null {
   return text === "" ? null : text;
 }
 
-export function stepName(phase: Schemas["Phase"] | undefined): string {
-  if (phase === undefined) return "Unknown step";
+export function stepName(phase: Schemas["Phase"]): string {
   const label = Object.hasOwn(phases, phase) ? phases[phase] : undefined;
   return label ?? phase.charAt(0).toUpperCase() + phase.slice(1).replaceAll("_", " ");
 }
@@ -60,5 +59,7 @@ export function failureSummary(operation: Schemas["Operation"]): string {
   const firstLine = optionalText(error_message)?.split(/[\r\n]/, 1)[0];
   const summary = firstLine ?? optionalText(error_code) ?? "No failure details recorded.";
   const message = summary.length > 240 ? `${summary.slice(0, 239)}…` : summary;
-  return phase === undefined || phase === null ? message : `${stepName(phase)}. ${message}`;
+  return typeof phase === "string" && phase.trim() !== ""
+    ? `${stepName(phase)}. ${message}`
+    : message;
 }
