@@ -265,16 +265,16 @@ impl<D: DockerApi> Controller<D> {
     /// still releases is retried, without counting against the attempts, for up
     /// to [`NETWORK_RELEASE`], so the next attempt finds it gone. Cancellation
     /// interrupts the backoff sleep, which happens outside the mutation lock.
-    pub(super) async fn retry<F, Fut>(
+    pub(super) async fn retry<T, F, Fut>(
         &self,
         operation: &Operation,
         journal: &JournalAction,
         cancellation: &CancellationToken,
         mut call: F,
-    ) -> Result<(), OperationError>
+    ) -> Result<T, OperationError>
     where
         F: FnMut() -> Fut,
-        Fut: Future<Output = Result<(), DockerError>>,
+        Fut: Future<Output = Result<T, DockerError>>,
     {
         let attempts = self.retry.attempts;
         let started = tokio::time::Instant::now();
@@ -291,7 +291,7 @@ impl<D: DockerApi> Controller<D> {
                 call().await
             };
             let error = match result {
-                Ok(()) => return Ok(()),
+                Ok(value) => return Ok(value),
                 Err(error) if error.is_terminal() => {
                     log_error!(ERROR, error, "Docker operation rejected");
                     return Err(error.into());

@@ -72,6 +72,30 @@ impl Store {
         Ok(Some((target, run.unconfirmed)))
     }
 
+    /// Closes an interrupted migration that Docker cannot resume. The newest
+    /// build belongs to this attempt. The previous run keeps its own exit
+    /// code, if known, when this attempt starts a fresh container.
+    ///
+    /// # Errors
+    /// Returns a storage error.
+    pub async fn finish_replaced_migration(
+        &self,
+        operation: &str,
+        job: &str,
+        code: Option<i64>,
+    ) -> Result<(), StoreError> {
+        self.write(sqlx::query!(
+            "UPDATE builds SET state='failed',exit_code=?3 WHERE state='interrupted' AND exit_code IS NULL
+             AND id=(SELECT id FROM builds WHERE operation_id=?1 AND job=?2 ORDER BY id DESC LIMIT 1 OFFSET 1)",
+            operation,
+            job,
+            code
+        ))
+        .await
+        .map_err(StoreError::database)?;
+        Ok(())
+    }
+
     /// Records the exit code observed during cleanup of job run `id`.
     ///
     /// # Errors
