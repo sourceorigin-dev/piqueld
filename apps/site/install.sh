@@ -394,6 +394,8 @@ main() {
     as_root systemctl restart piqueld ||
         fail "systemd could not start piqueld. Check: ${sudo:+sudo }systemctl status piqueld --no-pager -l"
     [ "$join" = 0 ] || as_root usermod --append --groups piqueld "$user"
+    # Provisioners such as cloud-init may run without a home for piquelctl.
+    export HOME="${HOME:-$work}"
     wait_for_daemon
     quoted_socket="'$(printf '%s' "$socket" | sed "s/'/'\\\\''/g")'"
     # Tells the daemon which channel's updates to look for, in case an

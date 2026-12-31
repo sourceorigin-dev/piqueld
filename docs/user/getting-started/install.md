@@ -113,7 +113,8 @@ curl -fsSL https://piqueld.dev/install.sh | PIQUELD_VERSION=0.1.0 sh
 ```
 
 To install without questions, such as from a provisioning script, pass
-`--yes`. It also adds the user running the script to the `piqueld` group:
+`--yes`. Provisioners can run it without setting `HOME`. It also adds
+the user running the script to the `piqueld` group:
 
 ```console
 curl -fsSL https://piqueld.dev/install.sh | sh -s -- --yes
