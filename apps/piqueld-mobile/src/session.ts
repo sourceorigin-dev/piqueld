@@ -115,13 +115,64 @@ export async function readAccount(session: Client, accountId: string, signal: Ab
   return { id, username };
 }
 
-/** Read the installation only after verifying the account that owns this session. */
-export async function readInstallation(session: Client, accountId: string, signal: AbortSignal) {
+export interface Selection {
+  application: string;
+  environment: string;
+}
+
+/** Verify the account and read its visible applications, including the selected preview. */
+export async function readInstallation(
+  session: Client,
+  accountId: string,
+  signal: AbortSignal,
+  selection?: Selection,
+) {
   const account = await readAccount(session, accountId, signal);
   const applications = await listApplications(session, signal);
   signal.throwIfAborted();
   if (!applications.ok) throw failure(applications.failure);
+  if (selection !== undefined) {
+    const app = applications.data.find((item) => item.id === selection.application);
+    if (app !== undefined && !app.environments.some((env) => env.id === selection.environment)) {
+      const preview = await readPreview(session, selection, signal);
+      if (preview !== undefined) app.environments.push(preview);
+    }
+  }
   return { account, applications: applications.data };
+}
+
+async function readPreview(
+  session: Client,
+  { application, environment }: Selection,
+  signal: AbortSignal,
+) {
+  const options = { params: { path: { id: environment } }, signal };
+  const [detail, state] = await Promise.all([
+    settle(session.GET("/api/v1/environments/{id}", options)),
+    settle(session.GET("/api/v1/environments/{id}/status", options)),
+  ]);
+  signal.throwIfAborted();
+  const preview = selectedData(detail);
+  const status = selectedData(state);
+  if (
+    preview?.id !== environment ||
+    preview.application_id !== application ||
+    preview.kind?.type !== "preview" ||
+    status?.environment_id !== environment
+  )
+    return undefined;
+  return { ...preview, status };
+}
+
+function selectedData<T>(result: Result<{ data: T }>) {
+  if (result.ok) return envelope(result.data);
+  const error = result.failure;
+  if (
+    error.kind === "api" &&
+    (error.status === 404 || error.error.code === "environment_id_invalid")
+  )
+    return undefined;
+  throw failure(error);
 }
 
 /** Every application `session` may read, page by page. */

@@ -174,7 +174,18 @@ export function ProfileScreen({
 
 function Connected({ profile, content: Content }: { profile: Profile; content: Content }) {
   const visible = useProfileVisible();
-  const query = useQuery({ ...profiles.query(profile), subscribed: visible }, profiles.queries);
+  const { application, environment } = useLocalSearchParams<{
+    application?: string;
+    environment?: string;
+  }>();
+  const selection =
+    application !== undefined && environment !== undefined
+      ? { application, environment }
+      : undefined;
+  const query = useQuery(
+    { ...profiles.query(profile, selection), subscribed: visible },
+    profiles.queries,
+  );
   const show = visible && query.isSuccess && query.isFetchedAfterMount && !query.isFetching;
   return (
     <>

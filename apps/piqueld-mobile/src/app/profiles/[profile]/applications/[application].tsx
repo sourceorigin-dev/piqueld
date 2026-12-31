@@ -1,6 +1,4 @@
-import { router } from "expo-router";
-
-import { Dashboard, Unavailable, useSelection } from "../../../../browse.tsx";
+import { Dashboard, deploymentLink, Unavailable, useSelection } from "../../../../browse.tsx";
 import { running } from "../../../../deploymentStatus.ts";
 import { ProfileScreen, type ViewProfile } from "../../../../profileScreen.tsx";
 import { Row, Section } from "../../../../ui.tsx";
@@ -25,17 +23,7 @@ function Content({ profile }: { profile: ViewProfile }) {
               value={status.label}
               tone={status.tone}
               {...(environment.kind?.type === "preview" ? { detail: "Preview" } : {})}
-              hint="Shows recent deployments"
-              onPress={() => {
-                router.push({
-                  pathname: "/profiles/[profile]/applications/[application]/[environment]",
-                  params: {
-                    profile: profile.id,
-                    application: application.id,
-                    environment: environment.id,
-                  },
-                });
-              }}
+              {...deploymentLink(profile.id, application.id, environment.id)}
             />
           );
         })}

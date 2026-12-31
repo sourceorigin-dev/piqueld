@@ -31,10 +31,12 @@ and none appeared, [check the branch first](../applications/deploy-on-push.md#tr
 1. [Sign in to the iPhone app](../accounts/cli-and-tokens.md#approve-the-mobile-app)
    and check the account and dashboard address. You need
    [`apps:read`](../accounts/permissions.md) on the application.
-2. Tap **Applications**, then the application and its environment.
-   **Needs attention** narrows the list to applications with a failed or
-   degraded environment.
-3. Check the environment's state, then choose a row under **Recent
+2. Tap a **Deployment failed** row under **Needs attention**. If the
+   daemon identifies the deployment, the app opens its result directly.
+   To browse instead, tap **Applications**, then the application and its
+   environment. The **Needs attention** filter narrows the list to
+   applications with a failed or degraded environment.
+3. If you're on the environment screen, choose a row under **Recent
    deployments**. The app lists up to ten, newest first. **Current target**
    marks the version piqueld is trying to run, even if a newer build failed.
 4. Read the result and check the configuration revision and attempt.

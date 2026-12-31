@@ -59,7 +59,7 @@ The app has two parts. You usually change only the second.
 2. **The screens and their behavior** live in TypeScript. Metro runs on
    your Mac, converts the TypeScript to JavaScript and serves it to the
    debug app. Hermes runs that code on the device. Fast Refresh sends
-   edits to the running app. A release build would include the code and
+   edits to the running app. A release build includes the code and
    assets in the app itself.
 
 For example, the applications filter is a SwiftUI picker from
@@ -182,6 +182,70 @@ Paid membership lets you distribute builds through TestFlight and the
 App Store. TestFlight users install through Apple's app and need neither
 Developer Mode nor a connection to your Mac for a release build.
 
+## Install a private build
+
+1. [Pair the iPhone and set up signing](#run-on-your-iphone). Use the same
+   team and bundle identifier to update an existing installation. Installing
+   replaces the build on that phone. Keep existing profiles by updating
+   in place.
+2. From a clean checkout on the Mac, run these commands. Choose
+   the paired iPhone when prompted.
+
+   ```console
+   git rev-parse --short=12 HEAD
+   just mobile release
+   ```
+
+3. Stop any Metro server you started. Disconnect the cable, quit the app
+   and open it from the Home Screen. Under **Sample installation**, check
+   that **Build** matches the commit you printed. A `-dirty` suffix means
+   tracked files differed when you built it.
+
+Xcode signs a Release build with the screens and assets bundled. It runs
+without a development server, a hosted build service, a piqueld relay or
+notification permission. It still needs a route to the dashboard for live data.
+
+## Verify a private build
+
+1. Open **Sample installation**. Under **Needs attention**, tap **search,
+   production**. Check **Failed**, **Revision 5**, **Attempt 2** and the
+   failed **Wait for healthy replicas** step for **indexer**. Go back and
+   tap **billing, production** to see recent deployments. Under **In
+   progress**, **storefront, staging** opens a running deployment.
+2. On disposable HTTPS installations, [approve two test profiles](../user/accounts/cli-and-tokens.md#approve-the-mobile-app).
+   Give one account access to an application with a failed deployment.
+   Limit the second to another application. Use an [older supported
+   daemon](#supported-daemons) for one profile. Avoid signing in again
+   to an existing account and address pair, which replaces that login.
+3. Quit and reopen the app. Check that the second profile comes first.
+   Switch between profiles and compare each account, address and findings.
+   Open the failure and [check the dashboard link](#inspect-a-deployment).
+4. Withdraw the first account's application grant on the test daemon.
+   Tap **Refresh** on the deployment. Check that **No longer available**
+   replaces the previous details. Go back
+   to the overview and check that the finding is gone.
+5. On a test phone using a tailnet-only dashboard, disconnect Tailscale.
+   Return to the app and refresh. Check for **Unreachable**, then reconnect
+   and check that **Last checked** advances.
+6. On the first test profile, tap **Manage** and **Remove profile**.
+   Confirm the account and address before removing it. Reopen the app
+   and check that the other account still works.
+
+Record the **Build** value, iPhone model, iOS and daemon versions, and
+which steps passed in the pull request. List simulator, sample and local
+API checks separately. A simulated network error doesn't exercise Tailscale.
+
+### Supported daemons
+
+Mobile sign-in requires an initialized daemon with a matching HTTPS
+`public_url` and [mobile device approval](architecture/authentication.md#device-login).
+The first nightly with that approval is `v0.3.0-nightly.20261231T023119`.
+The app checks the reply to the start request for `"client": "mobile"`.
+If it's missing, the app cancels the request and asks you to update piqueld.
+An older daemon can omit ingress details. An expired timeline or an
+unsupported timeline endpoint leaves the result visible with **Step
+history unavailable**.
+
 ## Check a change
 
 ```console
@@ -216,10 +280,17 @@ just mobile ios
 
 `src/deployments.ts` requests summaries for the recent history, then reads
 the selected deployment and its operation timeline. `src/browse.tsx` uses
-`Profiles.read` for both screens. To check the browser link, use a
+`Profiles.read` for both screens. Application summaries omit previews.
+For a finding outside the listed environments, `src/session.ts` reads
+`GET /api/v1/environments/{id}` and its `/status` in parallel. It checks
+that the preview belongs to the selected application and the status
+belongs to that preview. Neither request needs to list Git branches.
+
+To check the browser link, use a
 disposable HTTPS daemon with a non-default port. Open a deployment, tap
 **Open in dashboard** and check the host, port and deployment ID in the
-browser. The sample installation has no dashboard link.
+browser. For a preview, check that the path contains `/previews/`. The
+sample installation has no dashboard link.
 
 ## Sign in to a daemon
 
@@ -305,6 +376,13 @@ currently needs a new build, even if you only changed TypeScript.
 
 ## Troubleshooting
 
+- **The installed build asks for Metro or the revision is wrong.** Check
+  the selected device and [install a private build](#install-a-private-build)
+  from the intended checkout. Rebuilding the JavaScript bundle alone
+  doesn't update the phone.
+- **The app opens but the dashboard doesn't.** Open the same HTTPS address
+  on the phone and check its hostname, port, certificate and Tailscale
+  connection. The app refuses the plain HTTP address from `just dev`.
 - **The debug app can't reach Metro.** Run `just mobile start`. On an
   iPhone, check local network access and that the phone can reach the Mac.
 - **Xcode can't register the bundle identifier.** Another team may own

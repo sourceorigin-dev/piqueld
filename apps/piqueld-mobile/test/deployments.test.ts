@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { dashboard, inspect, recent } from "../src/deployments.ts";
+import { dashboard, deploymentId, inspect, recent } from "../src/deployments.ts";
 import { failureSummary } from "../src/deploymentStatus.ts";
 import { sample, sampleDeployments } from "../src/sample.ts";
-import { daemon, ResourceUnavailable } from "../src/session.ts";
+import { daemon, readInstallation, ResourceUnavailable } from "../src/session.ts";
 
 const origin = "https://one.example:8443";
 const environment = sample.applications.find((app) => app.name === "search")?.environments[0];
@@ -18,6 +18,42 @@ const history = `/api/v1/environments/${environment.id}/deployments`;
 function fakeDaemon(reply: (request: Request) => Response) {
   return daemon(origin, (request) => Promise.resolve(reply(request)));
 }
+
+void test("only deployment findings and deploy operations open a specific revision", () => {
+  const problem = sample.overview.problems.find((item) => item.kind === "deployment_failed");
+  const [change] = sample.overview.active;
+  assert.ok(problem !== undefined && change !== undefined);
+  assert.equal(deploymentId(problem), operation.id);
+  assert.equal(deploymentId({ ...problem, operation_id: null }), undefined);
+  assert.equal(deploymentId({ ...problem, kind: "environment_failed" }), undefined);
+  assert.equal(deploymentId({ ...problem, kind: "long_running" }), undefined);
+  assert.equal(deploymentId(change), change.operation_id);
+  assert.equal(deploymentId({ ...change, kind: "delete" }), undefined);
+});
+
+void test("a preview omitted from application summaries opens under its own application", async () => {
+  const selection = { application: environment.application_id, environment: "env-preview" };
+  const preview = { ...environment, id: selection.environment, kind: { type: "preview" } };
+  const client = fakeDaemon((request) => {
+    const path = new URL(request.url).pathname;
+    if (path === "/api/v1/auth/me") return Response.json({ user: { id: "1", username: "ada" } });
+    if (path === "/api/v1/applications")
+      return Response.json({ data: { items: [{ id: selection.application, environments: [] }] } });
+    if (path === "/api/v1/environments/env-preview") return Response.json({ data: preview });
+    assert.equal(path, "/api/v1/environments/env-preview/status");
+    return Response.json({ data: { environment_id: preview.id } });
+  });
+  const read = async () =>
+    (await readInstallation(client, "1", signal, selection)).applications[0]?.environments[0];
+  const selected = await read();
+  assert.ok(selected !== undefined);
+  assert.equal(
+    dashboard(origin, selection.application, selected),
+    `${origin}/dashboard/applications/app-search/previews/env-preview`,
+  );
+  preview.application_id = "app-billing";
+  assert.equal(await read(), undefined);
+});
 
 void test("the selected deployment keeps the dashboard origin and excludes snapshot values and diagnostics", async () => {
   const calls: string[] = [];

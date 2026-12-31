@@ -1,6 +1,6 @@
 import type { Client, Schemas } from "@piqueld/client";
 import { useQuery } from "@tanstack/react-query";
-import { useIsFocused, useLocalSearchParams, useRoute } from "expo-router";
+import { router, useIsFocused, useLocalSearchParams, useRoute } from "expo-router";
 import type { ReactNode } from "react";
 import { Alert, Linking } from "react-native";
 
@@ -9,6 +9,35 @@ import { profiles, type ViewProfile } from "./profileScreen.tsx";
 import type { Profile } from "./profiles.ts";
 import { ResourceUnavailable } from "./session.ts";
 import { Button, Row, Section } from "./ui.tsx";
+
+/** Open the same screen from an overview row or the application list. */
+export function deploymentLink(
+  profile: string,
+  application: string,
+  environment: string,
+  deployment?: string,
+) {
+  const params = { profile, application, environment };
+  return {
+    hint:
+      deployment === undefined
+        ? "Shows recent deployments"
+        : "Shows the deployment result and steps",
+    onPress: () => {
+      if (deployment === undefined) {
+        router.push({
+          pathname: "/profiles/[profile]/applications/[application]/[environment]",
+          params,
+        });
+      } else {
+        router.push({
+          pathname: "/profiles/[profile]/applications/[application]/[environment]/[deployment]",
+          params: { ...params, deployment },
+        });
+      }
+    },
+  };
+}
 
 /** Resolve route IDs only within this login's visible applications. */
 export function useSelection(profile: ViewProfile) {

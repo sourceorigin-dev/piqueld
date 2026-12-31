@@ -29,6 +29,13 @@ export function validDeploymentId(id: unknown): id is string {
   return typeof id === "string" && /^[\w-]+$/.test(id);
 }
 
+/** Only deployments have a detail screen. A long-running operation can also be a deletion. */
+export function deploymentId(item: Schemas["Problem"] | Schemas["ActiveChange"]) {
+  const deployment =
+    item.kind === "deployment_failed" || item.kind === "apply" || item.kind === "refresh";
+  return deployment && validDeploymentId(item.operation_id) ? item.operation_id : undefined;
+}
+
 function checkOperation(operation: Operation, environment: string, id?: string): void {
   if (
     responseObject(operation)?.environment_id !== environment ||
