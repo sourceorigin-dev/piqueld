@@ -1061,7 +1061,7 @@ fn file_fields(form: RwSignal<ServiceForm>) -> AnyView {
     view! {
         {files
             .view(move |i| {
-                let repository = untrack(move || {
+                let repository = Memo::new(move |_| {
                     files.field(i, |file| matches!(file.source, FileSource::Path(_)))
                 });
                 view! {
@@ -1078,7 +1078,7 @@ fn file_fields(form: RwSignal<ServiceForm>) -> AnyView {
                                 .input(i, "Mode", |file| file.mode.clone(), |file, s| file.mode = s)}
                             {remove_button(move || files.remove(i))}
                         </div>
-                        {if repository {
+                        {move || if repository.get() {
                             files
                                 .input(
                                     i,
