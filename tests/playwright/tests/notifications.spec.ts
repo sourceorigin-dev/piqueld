@@ -44,7 +44,7 @@ test('destinations are added, refused with a reason in their dialog, tested, edi
     await expect(row).toContainText('Enabled');
 
     await row.getByRole('button', { name: 'Test', exact: true }).click();
-    await expect(page.getByText('The test notification failed: Receiver returned HTTP 403 Forbidden', { exact: true })).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveText('The test notification failed: Receiver returned HTTP 403 Forbidden');
     expect(received).toEqual([{ text: '🔔 Test notification', unfurl_links: false, unfurl_media: false }]);
 
     // Editing shows the saved destination, without the earlier error, and
@@ -57,10 +57,10 @@ test('destinations are added, refused with a reason in their dialog, tested, edi
     await expect(kind).toHaveValue('slack');
     await dialog.getByRole('checkbox', { name: 'Previews', exact: true }).check();
     await dialog.getByRole('button', { name: 'Save destination', exact: true }).click();
-    await expect(page.getByText('Saved ops.')).toBeVisible();
+    await expect(page.getByRole('status').getByText('Saved ops.')).toBeVisible();
     await expect(row).toContainText('previews');
     await row.getByRole('button', { name: 'Test', exact: true }).click();
-    await expect(page.getByText('The test notification was acknowledged.')).toBeVisible();
+    await expect(page.getByRole('status').getByText('The test notification was acknowledged.')).toBeVisible();
     expect(received).toHaveLength(2);
 
     await row.getByRole('button', { name: 'Delete', exact: true }).click();
