@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 # As in the release checks: rust-cache's key hashes the CARGO*, RUST* and CC*
-# variables, so the build restores the cache of their install job only while
+# variables, so the build restores the cache of their dist job only while
 # they match.
 env:
   CARGO_TERM_COLOR: always

@@ -222,7 +222,7 @@ publishing, fix the cause and run the same command again (see
 The tag starts the
 [release workflow](https://github.com/sourceorigin-dev/piqueld/actions/workflows/release.yml),
 which builds the release binaries and creates the GitHub release, in about as
-long as the `install` job of the release checks. It then makes the version the
+long as the `release archive` job of the release checks. It then makes the version the
 stable [channel's](#channels) newest build. If that last step fails, rerun the
 workflow: it keeps the published release and only moves the channel's
 pointers. The workflow takes the reviewed notes from the tagged commit.

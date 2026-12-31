@@ -109,6 +109,27 @@ on the branch from Actions. With repository write access you can also run
 to exercise the nightly build. It publishes only from `main`. Check the run for the release
 commit before [publishing a version](releasing.md#release-a-version).
 
+Release checks build the archive once. A disposable Fedora 45 guest tests
+it with SELinux enforcing in parallel with the usual install job. The Fedora
+test runs on nightlies and when the installer, systemd units, SELinux
+files, daemon commands, updater, archive builder or release checks workflow
+change. Pushes to `main` and manual runs compare against the last successful
+push to `main` so a cancelled run cannot hide a change. If that commit is
+unavailable, the test runs. Both jobs must pass before this workflow
+publishes a nightly. [Stable tags](releasing.md#release-a-version) publish
+a nightly through a separate workflow.
+
+To run the Fedora test locally after building the release with its policy,
+run `bash apps/piqueld/selinux/test-vm.sh` with KVM access, QEMU for x86
+and `genisoimage`. The guest installs Docker, checks the unattended
+install without `HOME`, applies the policy and confirms a change in the
+approved rules stops an update. It verifies the service and socket
+permissions after a reinstall, update and rollback. An unreachable dashboard
+must produce a warning and leave the new build running. The test removes
+the policy and checks the executable label. The guest sees only the read-only release
+directory. The script verifies the cached image in `target/fedora-cloud`
+before each boot and discards the guest's changes at shutdown.
+
 ## Test coverage
 
 `just coverage` writes `target/llvm-cov/html/index.html`. Use it to

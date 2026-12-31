@@ -65,6 +65,7 @@ deny:
 scripts:
   - *workspace
   - scripts/**
+  - apps/piqueld/selinux/*.sh
   - apps/site/install.sh
 ui:
   - *crates
