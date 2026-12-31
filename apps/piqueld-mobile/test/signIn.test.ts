@@ -10,7 +10,14 @@ import { afterEach, beforeEach, mock, test } from "node:test";
 import { setImmediate as settled } from "node:timers/promises";
 
 import { redirectSystemPath } from "../src/app/+native-intent.ts";
+import { Profiles } from "../src/profiles.ts";
+import type { Transport } from "../src/session.ts";
 import { RETURN_URI, SignIn } from "../src/signIn.ts";
+
+function begin(origin: string, fetch: Transport): SignIn {
+  const profiles = new Profiles({ getItem: () => null, setItem: () => undefined }, fetch);
+  return SignIn.begin(origin, (login, data) => profiles.add(login, data), fetch);
+}
 
 const origin = "https://piqueld.example.ts.net:8443";
 const user = { id: "user_1", username: "ada", display_name: "" };
@@ -116,14 +123,14 @@ void test("an address keeps its port and loses its path; http and credentials ar
 void test("a daemon whose dashboard is elsewhere, or that predates mobile sign-in, is refused", async () => {
   const elsewhere = new Daemon([]);
   elsewhere.publicUrl = "https://piqueld.example.ts.net";
-  const moved = SignIn.begin(origin, elsewhere.fetch);
+  const moved = begin(origin, elsewhere.fetch);
   await settled();
   assert.equal(moved.state.step, "ended");
   assert.deepEqual(elsewhere.paths, ["/api/v1/auth/status"]);
 
   const old = new Daemon([]);
   old.client = null;
-  const outdated = SignIn.begin(origin, old.fetch);
+  const outdated = begin(origin, old.fetch);
   await settled();
   assert.equal(outdated.state.step, "ended");
   assert.deepEqual(old.paths, [
@@ -140,7 +147,7 @@ void test("polls at the interval, slows down when told, and verifies the session
     pending,
     complete,
   ]);
-  const signIn = SignIn.begin(origin, daemon.fetch);
+  const signIn = begin(origin, daemon.fetch);
   await settled();
   assert.equal(step(signIn), "waiting");
   assert.equal(SignIn.current, signIn);
@@ -163,7 +170,7 @@ void test("polls at the interval, slows down when told, and verifies the session
   const { state } = signIn;
   assert.ok(state.step === "signed_in");
   assert.equal(state.profile.origin, origin);
-  assert.equal(state.profile.session?.account.id, "user_1");
+  assert.equal(state.profile.account.id, "user_1");
   const me = daemon.requests.find(({ path }) => path === "/api/v1/auth/me");
   assert.equal(me?.authorization, "Bearer secret");
   assert.equal(SignIn.current, undefined);
@@ -172,16 +179,13 @@ void test("polls at the interval, slows down when told, and verifies the session
 });
 
 void test("a denial or an expiry ends the sign-in", async () => {
-  const denied = SignIn.begin(
-    origin,
-    new Daemon([() => Response.json({ status: "denied" })]).fetch,
-  );
+  const denied = begin(origin, new Daemon([() => Response.json({ status: "denied" })]).fetch);
   await settled();
   await elapse(5_000);
   assert.deepEqual(denied.state, { step: "ended", ended: { kind: "denied" } });
 
   const daemon = new Daemon([]);
-  const expired = SignIn.begin(origin, daemon.fetch);
+  const expired = begin(origin, daemon.fetch);
   await settled();
   await elapse(600_000);
   assert.deepEqual(expired.state, { step: "ended", ended: { kind: "expired" } });
@@ -190,7 +194,7 @@ void test("a denial or an expiry ends the sign-in", async () => {
 void test("a session collected after cancelling is signed out", async () => {
   const answer = Promise.withResolvers<Response>();
   const daemon = new Daemon([() => answer.promise]);
-  const signIn = SignIn.begin(origin, daemon.fetch);
+  const signIn = begin(origin, daemon.fetch);
   await settled();
   mock.timers.setTime(8_000);
   signIn.wake();
@@ -219,7 +223,7 @@ void test("the approval link must open this dashboard with the displayed code", 
   ]) {
     const daemon = new Daemon([]);
     daemon.link = link;
-    const signIn = SignIn.begin(origin, daemon.fetch);
+    const signIn = begin(origin, daemon.fetch);
     await settled();
     assert.equal(step(signIn), "ended");
     assert.equal(daemon.paths.at(-1), "/api/v1/auth/device/cancel");
@@ -234,7 +238,7 @@ void test("a network failure retries on schedule without redirects or cookies", 
     complete,
   ]);
   const options: RequestInit[] = [];
-  const signIn = SignIn.begin(origin, (request, init) => {
+  const signIn = begin(origin, (request, init) => {
     options.push(init);
     return daemon.fetch(request);
   });
@@ -255,7 +259,7 @@ void test("a network failure retries on schedule without redirects or cookies", 
 void test("leaving while start is in flight cancels the request as soon as its code arrives", async () => {
   const daemon = new Daemon([]);
   const release = Promise.withResolvers<undefined>();
-  const signIn = SignIn.begin(origin, async (request, init) => {
+  const signIn = begin(origin, async (request, init) => {
     const response = await daemon.fetch(request);
     if (request.url.endsWith("/start")) {
       await release.promise;
@@ -274,7 +278,7 @@ void test("leaving while start is in flight cancels the request as soon as its c
 void test("expiry ends a stalled poll and discards a late session", async () => {
   const answer = Promise.withResolvers<Response>();
   const daemon = new Daemon([() => answer.promise]);
-  const signIn = SignIn.begin(origin, daemon.fetch);
+  const signIn = begin(origin, daemon.fetch);
   await settled();
   await elapse(5_000);
   await elapse(595_000);
@@ -288,7 +292,7 @@ void test("expiry ends a stalled poll and discards a late session", async () => 
 void test("a session for another account is signed out before reading any installation data", async () => {
   const daemon = new Daemon([complete]);
   daemon.account = { ...user, id: "another" };
-  const signIn = SignIn.begin(origin, daemon.fetch);
+  const signIn = begin(origin, daemon.fetch);
   await settled();
   await elapse(5_000);
   assert.equal(step(signIn), "ended");

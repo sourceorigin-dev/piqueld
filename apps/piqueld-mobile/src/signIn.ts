@@ -5,19 +5,21 @@
  * polling the daemon it started with. Nothing the browser hands back is read.
  */
 
+import { settle, type Client, type Schemas } from "@piqueld/client";
+
+import { WrongAccount, type Profile } from "./profiles.ts";
 import {
-  createClient,
-  settle,
-  type Client,
-  type ClientOptions,
-  type Failure,
-  type Result,
-  type Schemas,
-} from "@piqueld/client";
+  daemon,
+  describe,
+  readInstallation,
+  responseObject,
+  revoke,
+  type Transport,
+  type Login,
+  type Installation,
+} from "./session.ts";
 
-import type { Profile } from "./profiles.ts";
-
-type Transport = (request: Request, init: RequestInit) => Promise<Response>;
+type Save = (login: Login, installation: Installation) => Profile;
 
 /** The dashboard returns here after either decision. */
 export const RETURN_URI = "piqueld-mobile://auth/return";
@@ -52,36 +54,9 @@ export type SignInState =
     }
   /** Approved: reading the daemon with the new session to check it works. */
   | { step: "verifying" }
-  /** Signed in, with what the session read. */
+  /** The verified session was saved. */
   | { step: "signed_in"; profile: Profile }
   | { step: "ended"; ended: Ended };
-
-/** Reject an empty or non-object JSON reply before using the generated fields. */
-function responseObject<T>(value: T): T | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value) ? value : undefined;
-}
-
-/** Read the data object of an enveloped API reply. */
-function envelope<T>(reply: { data: T }): T | undefined {
-  return responseObject(responseObject(reply)?.data);
-}
-
-/** What the app shows for a request that failed to reach the daemon or was refused. */
-function describe(failure: Failure): string {
-  switch (failure.kind) {
-    case "denied":
-    case "api":
-      return failure.error.message;
-    case "not_ready":
-      return "The daemon isn't ready yet. Try again in a moment.";
-    case "invalid_response":
-      return `Something other than piqueld answered with status ${String(failure.status)}. Check the address.`;
-    case "cancelled":
-      return "The request was cancelled.";
-    case "transport":
-      return "Can't reach this address. Check that Tailscale is connected and the address is right.";
-  }
-}
 
 /**
  * One sign-in to the daemon at `origin`: from checking the address to a
@@ -95,7 +70,8 @@ export class SignIn {
 
   /** The dashboard's origin, which every request of the sign-in goes to. */
   readonly origin: string;
-  readonly #fetch: NonNullable<ClientOptions["fetch"]>;
+  readonly #fetch: Transport;
+  readonly #save: Save;
   readonly #client: Client;
   readonly #abort = new AbortController();
   readonly #listeners = new Set<() => void>();
@@ -107,15 +83,11 @@ export class SignIn {
   #nextAt = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
-  private constructor(origin: string, fetch: Transport) {
+  private constructor(origin: string, save: Save, fetch: Transport) {
     this.origin = origin;
-    this.#fetch = (request) =>
-      fetch(request, {
-        redirect: "error",
-        credentials: "omit",
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]),
-      });
-    this.#client = createClient({ baseUrl: origin, fetch: this.#fetch });
+    this.#save = save;
+    this.#fetch = fetch;
+    this.#client = daemon(origin, fetch);
   }
 
   /**
@@ -143,12 +115,12 @@ export class SignIn {
 
   /**
    * Starts signing in to the dashboard at `origin`, from `SignIn.origin`,
-   * cancelling any sign-in already in progress. `fetch` sends its requests;
-   * the global `fetch` by default.
+   * cancelling any sign-in already in progress. `save` stores the verified login.
+   * `fetch` sends its requests, using the global `fetch` by default.
    */
-  static begin(origin: string, fetch: Transport = globalThis.fetch): SignIn {
+  static begin(origin: string, save: Save, fetch: Transport = globalThis.fetch): SignIn {
     void SignIn.current?.cancel();
-    const signIn = new SignIn(origin, fetch);
+    const signIn = new SignIn(origin, save, fetch);
     SignIn.current = signIn;
     void signIn.#start();
     return signIn;
@@ -369,107 +341,35 @@ export class SignIn {
     this.wake();
   }
 
-  /** A client of the daemon that signs its requests with `token`. */
-  #session(token: string): Client {
-    return createClient({
-      baseUrl: this.origin,
-      authorization: () => `Bearer ${token}`,
-      fetch: this.#fetch,
-    });
-  }
-
-  /**
-   * Reads the daemon with the session `token` of `user`: who it signs in,
-   * the applications and, when permitted, the overview. Signs the session
-   * out on error or cancellation.
-   */
+  /** Verify the approver and revoke a new session on failure or cancellation. */
   async #verify(token: string, user: Schemas["User"]): Promise<void> {
     this.#set({ step: "verifying" });
-    const session = this.#session(token);
-    const { signal } = this.#abort;
-    const reject = (message: string): Promise<void> => {
-      if (!this.#cancelled()) this.#fail(message);
+    const session = daemon(this.origin, this.#fetch, token);
+    let data;
+    try {
+      data = await readInstallation(session, user.id, this.#abort.signal);
+    } catch (error) {
+      if (!this.#cancelled())
+        this.#fail(error instanceof Error ? error.message : "Can't check the session.");
       return this.#signOut(token);
-    };
-    const me = await settle(session.GET("/api/v1/auth/me", { signal }));
-    if (!me.ok) return reject(describe(me.failure));
-    if (
-      responseObject(me.data) === undefined ||
-      !("user" in me.data) ||
-      responseObject(me.data.user)?.id !== user.id
-    ) {
-      return reject("The new session signs in someone other than the approver.");
     }
     if (this.#cancelled()) return this.#signOut(token);
-    const [overview, applications] = await Promise.all([
-      settle(session.GET("/api/v1/overview", { signal })),
-      this.#applications(session, signal),
-    ]);
-    if (this.#cancelled()) return this.#signOut(token);
-    if (!applications.ok) return reject(describe(applications.failure));
-    let data: Schemas["Overview"] | undefined;
-    if (overview.ok) {
-      data = envelope(overview.data);
-      if (!Array.isArray(data?.problems) || !Array.isArray(data.active)) {
-        return reject("The dashboard sent an invalid overview.");
-      }
-    } else if (
-      overview.failure.kind !== "denied" ||
-      overview.failure.error.code !== "permission_denied"
-    ) {
-      return reject(describe(overview.failure));
-    }
-    const { host } = new URL(this.origin);
-    this.#set({
-      step: "signed_in",
-      profile: {
-        id: `daemon-${host}`,
-        name: host,
-        origin: this.origin,
-        session: { account: me.data.user, client: session },
-        overview: data,
-        applications: applications.data,
-      },
-    });
-  }
-
-  /** Every application `session` may read, page by page. */
-  async #applications(
-    session: Client,
-    signal: AbortSignal,
-  ): Promise<Result<Schemas["ApplicationSummary"][]>> {
-    const items: Schemas["ApplicationSummary"][] = [];
-    const seen = new Set<string>();
-    let cursor: string | undefined;
-    for (;;) {
-      const page = await settle(
-        session.GET("/api/v1/applications", {
-          params: { query: cursor === undefined ? {} : { cursor } },
-          signal,
-        }),
+    const { account, ...installation } = data;
+    let profile;
+    try {
+      profile = this.#save({ origin: this.origin, account, token }, installation);
+    } catch (error) {
+      this.#fail(
+        error instanceof WrongAccount
+          ? error.message
+          : "Couldn’t save the login. Unlock this iPhone and try again.",
       );
-      if (!page.ok) return page;
-      const data = envelope(page.data);
-      cursor = data?.next_cursor ?? undefined;
-      if (!Array.isArray(data?.items) || (cursor !== undefined && seen.has(cursor))) {
-        return {
-          ok: false,
-          failure: {
-            kind: "invalid_response",
-            status: page.status,
-            body: page.data,
-            requestId: page.requestId,
-          },
-        };
-      }
-      items.push(...data.items);
-      if (cursor === undefined) return { ...page, data: items };
-      seen.add(cursor);
+      return;
     }
+    this.#set({ step: "signed_in", profile });
   }
 
-  /** Revokes session `token` on the daemon, as far as it can be reached. */
   async #signOut(token: string): Promise<void> {
-    await settle(this.#session(token).POST("/api/v1/auth/logout"));
+    await revoke(daemon(this.origin, this.#fetch, token));
   }
 }

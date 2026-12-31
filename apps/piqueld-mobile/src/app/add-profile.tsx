@@ -6,12 +6,12 @@
  * Leaving the screen cancels a sign-in in progress.
  */
 
-import { router, useFocusEffect } from "expo-router";
+import { Stack, router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
 
-import { profiles } from "../profiles.ts";
+import { profiles, useProfiles } from "../profileScreen.tsx";
 import { RETURN_URI, SignIn, type Ended } from "../signIn.ts";
 import { usePalette, type Tone } from "../theme.ts";
 import { Button, Field, Headline, Row, Screen, Section, clock } from "../ui.tsx";
@@ -44,7 +44,10 @@ function noSubscription(): () => void {
 }
 
 export default function AddProfile() {
+  const { reauth } = useLocalSearchParams<{ reauth?: string }>();
+  const expected = useProfiles()?.find((profile) => profile.id === reauth);
   const [address, setAddress] = useState("");
+  const dashboard = expected?.origin ?? address;
   const [problem, setProblem] = useState<string | undefined>();
   const [signIn, setSignIn] = useState<SignIn | undefined>();
   const [browser, setBrowser] = useState<"closed" | "open" | "failed">("closed");
@@ -61,7 +64,6 @@ export default function AddProfile() {
         if (state.step !== "signed_in" && state.step !== "ended") return;
         WebBrowser.dismissAuthSession();
         if (state.step !== "signed_in") return;
-        profiles.add(state.profile);
         router.replace({ pathname: "/profiles/[profile]", params: { profile: state.profile.id } });
       };
       const stop = signIn.subscribe(finish);
@@ -75,7 +77,7 @@ export default function AddProfile() {
   );
 
   const start = (): void => {
-    const parsed = SignIn.origin(address);
+    const parsed = SignIn.origin(dashboard);
     if (!parsed.ok) {
       setProblem(parsed.problem);
       return;
@@ -83,7 +85,11 @@ export default function AddProfile() {
     setProblem(undefined);
     setBrowser("closed");
     setAddress(parsed.origin);
-    setSignIn(SignIn.begin(parsed.origin));
+    setSignIn(
+      SignIn.begin(parsed.origin, (login, installation) =>
+        profiles.add(login, installation, expected),
+      ),
+    );
   };
 
   const approve = (attempt: SignIn, link: string): void => {
@@ -172,6 +178,7 @@ export default function AddProfile() {
   const ended = state?.step === "ended" ? state.ended : undefined;
   return (
     <Screen>
+      {expected === undefined ? null : <Stack.Screen options={{ title: "Sign in again" }} />}
       {ended === undefined ? null : (
         <Headline
           title={endings[ended.kind].title}
@@ -179,36 +186,42 @@ export default function AddProfile() {
           tone={endings[ended.kind].tone}
         />
       )}
-      <Section
-        title="Dashboard address"
-        footer={
-          problem ??
-          "Connect to Tailscale and enter your dashboard’s HTTPS address. Include the port if it isn’t 443."
-        }
-      >
-        <Field
-          label="Dashboard address"
-          value={address}
-          onChangeText={(text) => {
-            setAddress(text);
-            setProblem(undefined);
-          }}
-          onSubmitEditing={start}
-          placeholder="https://piqueld.example:8443"
-          clearButtonMode="while-editing"
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoFocus={ended === undefined}
-          keyboardType="url"
-          textContentType="URL"
-          returnKeyType="go"
-        />
-      </Section>
+      {expected !== undefined ? (
+        <Section footer="Approve on the dashboard with this account.">
+          <Row title={expected.account.username} detail={expected.origin} />
+        </Section>
+      ) : (
+        <Section
+          title="Dashboard address"
+          footer={
+            problem ??
+            "Connect to Tailscale and enter your dashboard’s HTTPS address. Include the port if it isn’t 443."
+          }
+        >
+          <Field
+            label="Dashboard address"
+            value={address}
+            onChangeText={(text) => {
+              setAddress(text);
+              setProblem(undefined);
+            }}
+            onSubmitEditing={start}
+            placeholder="https://piqueld.example:8443"
+            clearButtonMode="while-editing"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoFocus={ended === undefined}
+            keyboardType="url"
+            textContentType="URL"
+            returnKeyType="go"
+          />
+        </Section>
+      )}
       <Section>
         <Button
           title={ended === undefined ? "Continue" : "Start again"}
           hint="Checks the address and asks the daemon for a sign-in code"
-          disabled={address.trim() === ""}
+          disabled={dashboard.trim() === ""}
           onPress={start}
         />
       </Section>

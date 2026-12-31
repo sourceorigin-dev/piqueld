@@ -1,0 +1,163 @@
+import { useQuery } from "@tanstack/react-query";
+import { router, useLocalSearchParams } from "expo-router";
+import * as SecureStore from "expo-secure-store";
+import { useSyncExternalStore, type ComponentType } from "react";
+import { ActionSheetIOS, Alert } from "react-native";
+
+import { Profiles, type Profile } from "./profiles.ts";
+import { sample } from "./sample.ts";
+import type { Installation } from "./session.ts";
+import { Button, MissingProfile, Row, Screen, Section } from "./ui.tsx";
+
+export const profiles = new Profiles({
+  getItem: SecureStore.getItem,
+  setItem: (key, value) => {
+    SecureStore.setItem(key, value, {
+      keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+    });
+  },
+});
+
+profiles.onUnconfirmed = ({ origin, account }) => {
+  Alert.alert(
+    "Sign-out unconfirmed",
+    `This iPhone forgot the login for ${account.username}, but ${origin} may still accept it. Revoke the piqueld-mobile session under Sessions and API tokens on the dashboard.`,
+  );
+};
+
+export function useProfiles() {
+  return useSyncExternalStore(profiles.subscribe, profiles.list);
+}
+
+export function changeProfile(change: () => void): void {
+  try {
+    change();
+  } catch {
+    Alert.alert("Couldn’t update profiles", "Unlock this iPhone and try again.");
+  }
+}
+
+function manage(profile: Profile): void {
+  const remove = "Remove profile";
+  const signOut = "Sign out";
+  const options = ["Rename", ...(profile.signedIn ? [signOut] : []), remove, "Cancel"];
+  const identity = `${profile.account.username} on ${profile.origin}`;
+  ActionSheetIOS.showActionSheetWithOptions(
+    {
+      title: profile.name,
+      message: identity,
+      options,
+      cancelButtonIndex: options.length - 1,
+      destructiveButtonIndex: options.indexOf(remove),
+    },
+    (index) => {
+      const action = options[index];
+      if (action === "Rename") {
+        Alert.prompt(
+          "Rename profile",
+          profile.origin,
+          [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: "Save",
+              onPress: (name) => {
+                if (name !== undefined)
+                  changeProfile(() => {
+                    profiles.rename(profile, name);
+                  });
+              },
+            },
+          ],
+          "plain-text",
+          profile.name,
+        );
+      } else if (action === remove || action === signOut) {
+        const effect =
+          action === remove
+            ? "Remove this profile from this iPhone."
+            : "Keep this profile so you can sign in again.";
+        const warning = profile.signedIn
+          ? " If the daemon is offline, the session may remain valid there."
+          : "";
+        Alert.alert(`${action}?`, `${identity}\n${effect}${warning}`, [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: action,
+            style: "destructive",
+            onPress: () => {
+              changeProfile(() => {
+                profiles.end(profile, action === remove);
+                router.dismissTo("/");
+              });
+            },
+          },
+        ]);
+      }
+    },
+  );
+}
+
+export type ViewProfile = Installation & Pick<Profile, "id" | "name">;
+type Content = ComponentType<{ profile: ViewProfile }>;
+
+/** Keep the account and daemon visible even when the profile can't load. */
+export function ProfileScreen({ content: Content }: { content: Content }) {
+  const { profile: id } = useLocalSearchParams<{ profile: string }>();
+  const current = useProfiles()?.[0];
+  if (id === sample.id)
+    return (
+      <Screen>
+        <Content profile={sample} />
+      </Screen>
+    );
+  if (current?.id !== id) return <MissingProfile />;
+  return (
+    <Screen>
+      <Section>
+        <Row
+          title={current.account.username}
+          detail={current.origin}
+          value="Manage"
+          hint="Rename, sign out or remove this profile"
+          onPress={() => {
+            manage(current);
+          }}
+        />
+      </Section>
+      {current.signedIn ? (
+        <Connected key={id} profile={current} content={Content} />
+      ) : (
+        <Section footer="This profile is signed out. Sessions expire after 30 days and can be revoked on the dashboard.">
+          <Button
+            title="Sign in again"
+            onPress={() => {
+              router.replace({ pathname: "/add-profile", params: { reauth: id } });
+            }}
+          />
+        </Section>
+      )}
+    </Screen>
+  );
+}
+
+function Connected({ profile, content: Content }: { profile: Profile; content: Content }) {
+  const query = useQuery(profiles.query(profile), profiles.queries);
+  if (query.isError)
+    return (
+      <Section footer={query.error.message}>
+        <Button
+          title="Try again"
+          onPress={() => {
+            void query.refetch();
+          }}
+        />
+      </Section>
+    );
+  if (query.isPending)
+    return (
+      <Section>
+        <Row title="Reading the daemon" busy />
+      </Section>
+    );
+  return <Content profile={{ ...profile, ...query.data }} />;
+}

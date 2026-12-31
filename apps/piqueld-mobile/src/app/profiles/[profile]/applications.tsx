@@ -7,9 +7,9 @@ import { Host, Picker } from "@expo/ui";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { useRouteProfile } from "../../../profiles.ts";
+import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
 import { environmentStatus, needsAttention } from "../../../status.ts";
-import { MissingProfile, Row, Screen, Section } from "../../../ui.tsx";
+import { Row, Section } from "../../../ui.tsx";
 
 /** Which applications the list shows. */
 type Filter = "all" | "attention";
@@ -21,9 +21,11 @@ const empty: Record<Filter, string> = {
 };
 
 export default function Applications() {
-  const profile = useRouteProfile();
+  return <ProfileScreen content={Content} />;
+}
+
+function Content({ profile }: { profile: ViewProfile }) {
   const [filter, setFilter] = useState<Filter>("all");
-  if (profile === undefined) return <MissingProfile />;
   const applications = profile.applications.map((application) => {
     const environments = application.environments.map(({ name, status }) => ({
       name,
@@ -37,7 +39,7 @@ export default function Applications() {
   });
   const shown = filter === "all" ? applications : applications.filter(({ attention }) => attention);
   return (
-    <Screen>
+    <>
       <View style={styles.filter}>
         <Host matchContents>
           <Picker<Filter>
@@ -66,7 +68,7 @@ export default function Applications() {
           />
         ))}
       </Section>
-    </Screen>
+    </>
   );
 }
 

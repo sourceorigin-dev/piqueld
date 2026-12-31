@@ -160,8 +160,38 @@ the request ends.
 The app's login shows as a **Cli** login named `piqueld-mobile` under
 [**Sessions and API tokens**](accounts.md#revoke-sessions-and-tokens) and in
 `piquelctl token list`. It lasts 30 days, and you revoke it like any other.
-The app forgets the login when it closes, but the login stays valid until it
-expires or you revoke it.
+
+### Switch accounts on iPhone
+
+Each profile pairs one dashboard address with one account. The iPhone
+keeps its login in the keychain. Use **Add profile** again for another
+dashboard or a different account on the same dashboard. Signing in to the
+same pair replaces its login and asks the daemon to revoke the old one.
+
+1. Go back to **Profiles** and tap the profile you want. The last one you
+   opened appears first when you reopen the app.
+2. Check the account and dashboard address at the top of the overview or
+   application list. Tap **Manage** and choose **Rename** to give the
+   profile a name on this iPhone.
+
+**Sample installation** uses made-up data and leaves your selection alone.
+
+### Sign out on iPhone
+
+1. Open the profile and tap **Manage**.
+2. Choose **Sign out** to keep its name and address, or **Remove profile**
+   to forget the profile too.
+3. Check the account and address, then confirm. The app forgets that login
+   and asks the daemon to revoke only that session.
+
+If you see **Sign-out unconfirmed**, the login may still work on the
+daemon. When you can reach the dashboard, [revoke the
+`piqueld-mobile` session](accounts.md#revoke-sessions-and-tokens) for that
+account.
+
+After sign-out, expiry or revocation, open the saved profile and tap
+**Sign in again**. Approve with the account shown on the phone. To use
+another account, go back to **Profiles** and tap **Add profile**.
 
 ### Sign in over plain HTTP
 

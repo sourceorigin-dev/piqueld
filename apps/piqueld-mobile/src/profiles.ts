@@ -1,150 +1,82 @@
-/**
- * The installations the app can show: a built-in sample installation of
- * made-up data, and the daemons signed in to since the app started. Signed-in
- * profiles live only in memory until the app closes.
- */
+import { QueryClient, queryOptions } from "@tanstack/react-query";
 
-import type { Client, Schemas } from "@piqueld/client";
-import { useLocalSearchParams } from "expo-router";
-import { useSyncExternalStore } from "react";
+import {
+  daemon,
+  readInstallation,
+  revoke,
+  SessionExpired,
+  type Login,
+  type Installation,
+  type Transport,
+} from "./session.ts";
 
-/** A signed-in daemon's session. */
-export interface Session {
-  /** The account the session signs in. */
-  account: Schemas["User"];
-  /** Reads the daemon with the session's token. */
-  client: Client;
-}
+export class WrongAccount extends Error {}
 
-/** An installation the app shows, and what it last read from it. */
 export interface Profile {
-  /** Identifies the profile in the app's routes: the dashboard's host and port. */
   id: string;
-  /** What the profile is called. */
   name: string;
-  /** The daemon's dashboard origin. */
   origin: string;
-  /** The session it was read with; `undefined` for the sample, whose data is made up. */
-  session: Session | undefined;
-  /** Unavailable when the account lacks application read access. */
-  overview: Schemas["Overview"] | undefined;
-  applications: Schemas["ApplicationSummary"][];
+  account: Login["account"];
+  signedIn: boolean;
 }
 
-const now = Date.now();
-const minutes = (count: number): number => now - count * 60_000;
-
-/** An application of the sample installation, with an environment of each name and state. */
-function application(
-  name: string,
-  environments: [string, Schemas["ApplicationState"]][],
-): Schemas["ApplicationSummary"] {
-  const id = `app-${name}`;
-  return {
-    id,
-    name,
-    generation: 4,
-    delete_intent: false,
-    created_at_ms: minutes(60 * 24 * 30),
-    updated_at_ms: minutes(12),
-    environments: environments.map(([environment, state]) => ({
-      id: `${id}-${environment}`,
-      application_id: id,
-      name: environment,
-      source: { type: "saved" },
-      delete_intent: false,
-      created_at_ms: minutes(60 * 24 * 30),
-      updated_at_ms: minutes(12),
-      status: { environment_id: `${id}-${environment}`, state, updated_at_ms: minutes(2) },
-    })),
-  };
+interface Storage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
 }
 
-const applications = [
-  application("billing", [
-    ["production", "degraded"],
-    ["staging", "ready"],
-  ]),
-  application("docs", [["production", "ready"]]),
-  application("internal-tools", []),
-  application("search", [["production", "failed"]]),
-  application("storefront", [
-    ["production", "ready"],
-    ["staging", "deploying"],
-  ]),
-];
+const index = "piqueld.profiles.v1";
 
-const sample: Profile = {
-  id: "sample",
-  name: "Sample installation",
-  origin: "https://piqueld.example",
-  session: undefined,
-  applications,
-  overview: {
-    as_of_ms: minutes(1),
-    fresh_since_ms: minutes(10),
-    applications: applications.length,
-    environments: 6,
-    previews: 1,
-    healthy_replicas: 17,
-    desired_replicas: 19,
-    missing_observations: 0,
-    stale_observations: 0,
-    newest_observation_ms: minutes(1),
-    oldest_observation_ms: minutes(4),
-    problem_count: 2,
-    problems: [
-      {
-        kind: "deployment_failed",
-        application: "search",
-        application_id: "app-search",
-        environment: "production",
-        environment_id: "app-search-production",
-        preview: false,
-        reason: "The indexer service exited with status 1 before passing its health check.",
-        observed_at_ms: minutes(8),
-        attempt: 2,
-      },
-      {
-        kind: "unhealthy",
-        application: "billing",
-        application_id: "app-billing",
-        environment: "production",
-        environment_id: "app-billing-production",
-        preview: false,
-        reason: "1 of 3 api replicas is failing its health check.",
-        observed_at_ms: minutes(3),
-      },
-    ],
-    active_count: 1,
-    active: [
-      {
-        kind: "apply",
-        state: "running",
-        application: "storefront",
-        application_id: "app-storefront",
-        environment: "staging",
-        environment_id: "app-storefront-staging",
-        operation_id: "op-storefront-staging-5",
-        preview: false,
-        attempt: 1,
-        target_generation: 5,
-        current_generation: 4,
-        updated_at_ms: minutes(1),
-      },
-    ],
-  },
-};
+function valid(profile: Profile): boolean {
+  const url = new URL(profile.origin);
+  return (
+    /^profile-[0-9]+$/.test(profile.id) &&
+    typeof profile.name === "string" &&
+    url.protocol === "https:" &&
+    url.origin === profile.origin &&
+    typeof profile.account.id === "string" &&
+    typeof profile.account.username === "string"
+  );
+}
 
-/** The profiles, in the order the app lists them: the sample first. */
-class Profiles {
-  #list: readonly Profile[] = [sample];
+/** The most recently selected profile comes first. Tokens stay in their own keychain items. */
+export class Profiles {
+  readonly queries = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  readonly #storage: Storage;
+  readonly #fetch: Transport;
   readonly #listeners = new Set<() => void>();
+  #list: readonly Profile[] | undefined;
+  #next = 1;
+  #generation = 0;
 
-  /** Every profile. */
-  list = (): readonly Profile[] => this.#list;
+  constructor(storage: Storage, fetch: Transport = globalThis.fetch) {
+    this.#storage = storage;
+    this.#fetch = fetch;
+    this.restore();
+  }
 
-  /** Calls `listener` whenever the list changes; returns what stops it. */
+  restore = (): void => {
+    try {
+      const saved = JSON.parse(this.#storage.getItem(index) ?? "[]") as Profile[];
+      if (!saved.every(valid) || new Set(saved.map((p) => p.id)).size !== saved.length) {
+        this.#publish(undefined);
+        return;
+      }
+      this.#publish(
+        saved.map((profile) => {
+          this.#next = Math.max(this.#next, Number(profile.id.slice("profile-".length)) + 1);
+          return { ...profile, signedIn: this.#token(profile) !== undefined };
+        }),
+      );
+    } catch {
+      this.#publish(undefined);
+    }
+  };
+
+  list = (): readonly Profile[] | undefined => this.#list;
+
   subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
     return () => {
@@ -152,24 +84,129 @@ class Profiles {
     };
   };
 
-  /** Adds `profile`, in place of any with its ID. */
-  add(profile: Profile): void {
-    const others = this.#list.filter(({ id }) => id !== profile.id);
-    this.#list = [...others, profile];
+  #publish(list: readonly Profile[] | undefined): void {
+    this.#list = list;
     for (const listener of this.#listeners) listener();
   }
-}
 
-/** The app's profiles. */
-export const profiles = new Profiles();
+  #token(profile: Profile): string | undefined {
+    const value = this.#storage.getItem(profile.id);
+    return value === null || value === "" ? undefined : value;
+  }
 
-/** Every profile; re-renders when one is added. */
-export function useProfiles(): readonly Profile[] {
-  return useSyncExternalStore(profiles.subscribe, profiles.list);
-}
+  #save(list: readonly Profile[], login?: { token: string; installation: Installation }): void {
+    this.#storage.setItem(index, JSON.stringify(list));
+    const selected = list[0];
+    if (selected !== undefined && login !== undefined) {
+      try {
+        this.#storage.setItem(selected.id, login.token);
+      } catch (error) {
+        this.#storage.setItem(index, JSON.stringify(this.#list));
+        throw error;
+      }
+      this.#generation++;
+      this.queries.clear();
+      this.queries.setQueryData(this.query(selected).queryKey, login.installation);
+    }
+    this.#publish(list);
+  }
 
-/** The profile the current route's `[profile]` segment names, or `undefined` if there is none. */
-export function useRouteProfile(): Profile | undefined {
-  const { profile } = useLocalSearchParams<{ profile: string }>();
-  return useProfiles().find(({ id }) => id === profile);
+  /** Select the login's exact origin and immutable account, keeping its local name. */
+  add({ origin, account, token }: Login, installation: Installation, expected?: Profile): Profile {
+    const list = this.#list;
+    const previous = list?.find((p) => p.origin === origin && p.account.id === account.id);
+    const profile = {
+      id: previous?.id ?? `profile-${String(this.#next++)}`,
+      name: previous?.name ?? new URL(origin).host,
+      origin,
+      account,
+      signedIn: true,
+    };
+    let oldToken;
+    try {
+      if (list === undefined) throw new Error("Profiles unavailable");
+      if (expected !== undefined && expected !== previous) {
+        throw new WrongAccount("Approve with the account shown on this profile.");
+      }
+      oldToken = previous === undefined ? undefined : this.#token(previous);
+      const next = [profile, ...list.filter((p) => p !== previous)];
+      this.#save(next, { token, installation });
+    } catch (error) {
+      this.#revoke(profile, token);
+      throw error;
+    }
+    if (oldToken !== undefined && oldToken !== token) this.#revoke(profile, oldToken);
+    return profile;
+  }
+
+  select(profile: Profile): void {
+    const list = this.#list;
+    if (list?.includes(profile) !== true) return;
+    this.queries.clear();
+    if (profile !== list[0]) this.#save([profile, ...list.filter((p) => p !== profile)]);
+  }
+
+  rename(profile: Profile, name: string): void {
+    if (name.trim() === "" || this.#list === undefined) return;
+    this.#save(this.#list.map((p) => (p === profile ? { ...profile, name: name.trim() } : p)));
+  }
+
+  #forget(profile: Profile): void {
+    const list = this.#list;
+    if (list === undefined) return;
+    this.queries.removeQueries({ queryKey: [profile.id] });
+    this.#storage.setItem(profile.id, "");
+    const signedOut = list.map((p) => (p === profile ? { ...profile, signedIn: false } : p));
+    this.#publish(signedOut);
+  }
+
+  /** Forget locally at once, then report whether the daemon confirmed logout. */
+  end(profile: Profile, remove: boolean): void {
+    if (this.#list?.includes(profile) !== true) return;
+    const token = this.#token(profile);
+    this.#forget(profile);
+    if (token !== undefined) this.#revoke(profile, token);
+    if (remove) this.#save(this.#list.filter((p) => p.id !== profile.id));
+  }
+
+  onUnconfirmed?: (profile: Profile) => void;
+
+  #revoke(profile: Profile, token: string): void {
+    void revoke(daemon(profile.origin, this.#fetch, token)).then((confirmed) => {
+      if (!confirmed) this.onUnconfirmed?.(profile);
+    });
+  }
+
+  query(profile: Profile) {
+    const generation = this.#generation;
+    return queryOptions({
+      queryKey: [profile.id, profile.origin, profile.account.id, generation, "installation"],
+      queryFn: async ({ signal }): Promise<Installation> => {
+        if (generation !== this.#generation || this.#list?.[0] !== profile) {
+          throw new Error("Select this profile first.");
+        }
+        try {
+          const token = this.#token(profile);
+          if (token === undefined) throw new SessionExpired("Sign in again.");
+          const { account, overview, applications } = await readInstallation(
+            daemon(profile.origin, this.#fetch, token),
+            profile.account.id,
+            signal,
+          );
+          signal.throwIfAborted();
+          const current = this.list()?.[0];
+          if (current?.id === profile.id && current.account.username !== account.username) {
+            this.#save([{ ...current, account }, ...this.#list.slice(1)]);
+          }
+          return { overview, applications };
+        } catch (error) {
+          const current = this.list()?.[0];
+          if (!signal.aborted && error instanceof SessionExpired && current?.id === profile.id) {
+            this.#forget(current);
+          }
+          throw error;
+        }
+      },
+    });
+  }
 }
