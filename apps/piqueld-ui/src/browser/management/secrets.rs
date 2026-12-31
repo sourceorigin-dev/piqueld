@@ -145,8 +145,9 @@ impl<T: Send + Sync + 'static> Copy for SecretList<T> {}
 
 impl<T: Send + Sync + 'static> SecretList<T> {
     /// Reads the list with `request`, now and on each `reload`. Changes to it
-    /// report in `feedback`.
+    /// report in `feedback`, and a failed read's error starts with `name`.
     fn load<F: Future<Output = Result<Vec<T>, ClientError>>>(
+        name: &'static str,
         feedback: Feedback,
         request: impl Fn() -> F + Copy + Send + Sync + 'static,
     ) -> Self {
@@ -169,7 +170,7 @@ impl<T: Send + Sync + 'static> SecretList<T> {
                         items.set(loaded);
                         ready.set(true);
                     }
-                    Err(e) => failure.fail(e.user_message(), &e),
+                    Err(e) => failure.fail(format!("{name}: {}", e.user_message()), &e),
                 }
             });
         });
@@ -328,7 +329,7 @@ impl SecretStore {
             context,
             mounts,
             changed,
-            list: SecretList::load(Feedback::new(), move || {
+            list: SecretList::load("Secret store", Feedback::new(), move || {
                 let id = context.id();
                 async move { Client::browser().stored_secrets(&id).await }
             }),
@@ -788,11 +789,11 @@ impl EnvironmentSecretLists {
         let feedback = Feedback::new();
         Self {
             context,
-            generated: SecretList::load(feedback, move || {
+            generated: SecretList::load("Generated secrets", feedback, move || {
                 let id = context.environment_id();
                 async move { Client::browser().secrets(&id).await }
             }),
-            stored: SecretList::load(feedback, move || {
+            stored: SecretList::load("Secret store", feedback, move || {
                 let id = context.id();
                 async move { Client::browser().stored_secrets(&id).await }
             }),
