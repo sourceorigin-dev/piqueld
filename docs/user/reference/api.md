@@ -926,17 +926,19 @@ retries within ten seconds. Their hostnames stay reserved, and their
 certificates and managed DNS records stay in place, so starting serves them
 again within ten seconds.
 `EnvironmentView.run_state` is `stopped` (`running` otherwise, and from daemons
-older than stopping), its runtime health `stopped` once every service has
-scaled down, and its sync state `stopped`: pushes don't deploy it, and sync
-deploys the head it missed once it starts. A stopped environment that receives
-telemetry gets none.
+older than stopping). Runtime health becomes `stopped` once no service this
+instance owns for the environment has replicas or live tasks, even if a
+migration removed a service. Its sync state is `stopped`. Pushes don't deploy
+it, and sync deploys the head it missed once it starts. A stopped environment
+that receives telemetry gets none.
 
 Stopping responds 202 with the environment's latest operation. When its
 deployment had rolled out and has ended, the operation runs again with its saved
 inputs and no replicas, so the services stop within seconds; a deployment still
 in progress continues, rolling out with no replicas. A deployment that ended
-before rolling out is not retried: active-target repair scales down what the
-environment runs. Stopping needs `apps:deploy`, takes an optional
+before rolling out waits for a start if a conflict blocked it. Repair scales
+down the active deployment and removes leftover job dependencies if nothing
+has rolled out yet. Stopping needs `apps:deploy`, takes an optional
 `expected_generation`, and returns 404 before the environment's first
 deployment and 409 `application_busy` while it is deleted.
 

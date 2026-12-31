@@ -213,6 +213,21 @@ impl ResolvedApplication {
             .dependencies_of(job.container.logical_name.as_str())
     }
 
+    /// Docker names of services the target's jobs need at startup.
+    #[must_use]
+    pub fn job_prerequisites(&self) -> BTreeSet<&str> {
+        let dependencies = self
+            .jobs
+            .iter()
+            .flat_map(|job| self.job_dependencies(job))
+            .collect::<BTreeSet<_>>();
+        self.services
+            .iter()
+            .filter(|service| dependencies.contains(service.logical_name.as_str()))
+            .map(|service| service.name.as_str())
+            .collect()
+    }
+
     /// Projects route intent into runtime networks only when ingress is enabled.
     ///
     /// Shorthand for `with_ingress_routes` with no previously accepted routes.

@@ -1,9 +1,9 @@
 //! The coordinator loop: scans environments, starts their operations and
 //! repairs drift.
 use super::{
-    ApplicationState, Arc, BlockedPlan, CancellationToken, Controller, DockerApi, Duration, Notify,
-    Operation, OperationError, OperationKind, OperationState, Plan, PlanRequest, StoreError,
-    StoredEnvironment,
+    ActionKind, ApplicationState, Arc, BlockedPlan, CancellationToken, Controller, DockerApi,
+    Duration, Notify, Operation, OperationError, OperationKind, OperationState, Plan, PlanRequest,
+    StoreError, StoredEnvironment,
 };
 use futures_util::{FutureExt, StreamExt, future::BoxFuture, stream::FuturesUnordered};
 use piqueld_core::{
@@ -447,6 +447,14 @@ impl<D: DockerApi> Controller<D> {
         if prepared.is_none() && !application.delete_intent() {
             return Ok(());
         }
+        if (latest.state == OperationState::Succeeded && plan.requires_execution())
+            || latest.was_blocked()
+        {
+            if running {
+                return Box::pin(self.run_operation(latest, cancellation)).await;
+            }
+            return self.rerun(latest, cancellation).await;
+        }
         if !plan.requires_execution()
             && !application.delete_intent()
             && !Self::failure_outlives_converged_plan(latest)
@@ -454,21 +462,6 @@ impl<D: DockerApi> Controller<D> {
             self.store
                 .set_status_for_operation(&latest.id, ApplicationState::Ready, None)
                 .await?;
-        }
-        let was_blocked = matches!(
-            Self::failure(latest),
-            Some(
-                DiagnosticCode::OwnershipConflict
-                    | DiagnosticCode::DockerConfigurationConflict
-                    | DiagnosticCode::ServiceUpdateFailed
-                    | DiagnosticCode::PlanBlocked
-            )
-        );
-        if (latest.state == OperationState::Succeeded && plan.requires_execution()) || was_blocked {
-            if running {
-                return Box::pin(self.run_operation(latest, cancellation)).await;
-            }
-            return self.rerun(latest, cancellation).await;
         }
         Ok(())
     }
@@ -522,7 +515,7 @@ impl<D: DockerApi> Controller<D> {
             && operation.state != OperationState::Cancelled
             && !Self::job_failed(operation)
             && !(operation.state == OperationState::Failed
-                && self.conflict_blocks(&prepared, observed).await?)
+                && self.conflict_blocks(operation, &prepared, observed).await?)
         {
             targets.push(prepared);
         }
@@ -541,15 +534,19 @@ impl<D: DockerApi> Controller<D> {
         Ok(targets)
     }
 
-    /// Whether a conflict blocks planning `target` against `observed`: one
-    /// only an operator resolves, unlike a failed service update, which
-    /// restoring the active target would clear.
+    /// Whether `operation` is waiting for a start or a conflict prevents
+    /// planning `target` against `observed`. Restoring the active target
+    /// can clear a failed service update.
     async fn conflict_blocks(
         &self,
+        operation: &Operation,
         target: &piqueld_core::ResolvedApplication,
         observed: &piqueld_core::ObservedApplication,
     ) -> Result<bool, StoreError> {
         let stopped = self.store.is_stopped(&target.id).await?;
+        if stopped && operation.blocked_deployment() {
+            return Ok(true);
+        }
         let desired = self.runtime_target(target, &[], observed, stopped).await?;
         let plan = Plan::from_request(&PlanRequest::Reconcile { desired }, observed);
         Ok(plan.is_blocked()
@@ -588,7 +585,9 @@ impl<D: DockerApi> Controller<D> {
     /// Applies at most `Plan::next_repair` per call (see `repair_once`),
     /// except in a stopped environment, whose services scale down without
     /// waiting, so it applies repairs until one would have to wait. Skips
-    /// deletions and promoted operations.
+    /// deletions and promoted operations. After a stopped deployment
+    /// ends, scales down existing services and removes obsolete
+    /// prerequisites without waiting for absent services to return.
     async fn maintain_active(
         &self,
         id: &EnvironmentId,
@@ -599,41 +598,50 @@ impl<D: DockerApi> Controller<D> {
             return Ok(());
         }
         let app = self.store.get(id).await?;
-        let Some(target) = app.resolved else {
+        let stopped = app.environment.stopped();
+        let stopping = stopped && operation.state.terminal();
+        let target = app.resolved.as_ref();
+        if target.is_none() && !stopping {
             return Ok(());
-        };
-        let bound = target.services.len() + target.networks.len() + 1;
-        for _ in 0..bound {
-            if !self.repair_once(id, operation_id, &target).await?
-                || !self.store.is_stopped(id).await?
+        }
+        let mut bound = target.map_or(0, |target| {
+            target.services.len() + target.networks.len() + 1
+        });
+        if stopping {
+            let observed = self.docker.observe(id).await?;
+            if !observed
+                .services
+                .iter()
+                .any(|service| service.is_owned_by(self.store.instance_id(), id))
             {
+                return Ok(());
+            }
+            bound += observed.services.len() + observed.networks.len();
+        }
+        for _ in 0..bound {
+            if !self.repair_once(id, operation_id, target, stopped).await? || !stopped {
                 break;
             }
         }
         Ok(())
     }
 
-    /// Applies `Plan::next_repair` toward `target`, the active target, under
-    /// the global mutation lock and in its own journal entry, and returns
-    /// whether it did. Skips blocked plans, operations no longer the latest
-    /// or promoted since, environments stopped or started since, and
-    /// removals that would drop resources still
-    /// referenced by routes awaiting cutover. While the deployment may still
-    /// roll out, prepared job prerequisites and services stopped for a job
-    /// are left to it. Until the next promotion, skips repairs for services
-    /// stopped by successful jobs.
+    /// Applies one repair toward `target` under the mutation lock and records
+    /// it in the journal. Returns whether it applied a repair. Skips stale
+    /// operations. Preserves resources needed by pending jobs, route cutover
+    /// or a deployment that can still roll out.
+    /// Never restores services stopped by successful jobs before the next
+    /// promotion. When stopped, removes obsolete owned services before
+    /// checking the remaining plan for blockers or convergence.
     async fn repair_once(
         &self,
         id: &EnvironmentId,
         operation_id: &str,
-        target: &piqueld_core::ResolvedApplication,
+        target: Option<&piqueld_core::ResolvedApplication>,
+        stopped: bool,
     ) -> Result<bool, OperationError> {
         let accepted_routes = self.store.applied_routes(id).await?;
         let mut observed = self.docker.observe(id).await?;
-        let stopped = self.store.is_stopped(id).await?;
-        let mut desired = self
-            .runtime_target(target, &accepted_routes, &observed, stopped)
-            .await?;
         let _guard = self.mutations.lock().await;
         if self
             .store
@@ -645,10 +653,41 @@ impl<D: DockerApi> Controller<D> {
         {
             return Ok(false);
         }
+        let protected = self
+            .protected_targets(&self.store.operation(operation_id).await?, &observed)
+            .await?;
         let migrated = self.store.migrations_since_promotion(id).await?;
-        desired
-            .services
-            .retain(|service| !service.stopped_by(&migrated));
+        let keep = |service: &piqueld_core::DesiredService| !service.stopped_by(&migrated);
+        let can_remove =
+            accepted_routes.is_empty() || target.is_some_and(|app| app.routes == accepted_routes);
+        let prerequisites = protected
+            .iter()
+            .flat_map(piqueld_core::ResolvedApplication::job_prerequisites)
+            .collect::<std::collections::BTreeSet<_>>();
+        if stopped
+            && can_remove
+            && let Some(service) = observed.services.iter().find(|found| {
+                found.is_owned_by(self.store.instance_id(), id)
+                    && !prerequisites.contains(found.name.as_str())
+                    && !target.is_some_and(|app| {
+                        app.services
+                            .iter()
+                            .any(|service| service.name.as_str() == found.name && keep(service))
+                    })
+            })
+        {
+            let action = ActionKind::RemoveService {
+                name: service.name.clone(),
+            };
+            return self.apply_repair(id, operation_id, &action).await;
+        }
+        let Some(target) = target else {
+            return Ok(false);
+        };
+        let mut desired = self
+            .runtime_target(target, &accepted_routes, &observed, stopped)
+            .await?;
+        desired.services.retain(keep);
         if stopped {
             desired.services.retain_mut(|service| {
                 let Some(found) = observed.services.iter().find(|found| {
@@ -696,10 +735,7 @@ impl<D: DockerApi> Controller<D> {
         if plan.is_blocked() {
             return Ok(false);
         }
-        for prepared in self
-            .protected_targets(&self.store.operation(operation_id).await?, &observed)
-            .await?
-        {
+        for prepared in protected {
             let prepared = self
                 .runtime_target(&prepared, &accepted_routes, &observed, false)
                 .await?;
@@ -708,29 +744,32 @@ impl<D: DockerApi> Controller<D> {
         let Some(action) = plan.next_repair() else {
             return Ok(false);
         };
-        if action.kind.destructive()
-            && !accepted_routes.is_empty()
-            && target.routes != accepted_routes
-        {
+        if action.kind.destructive() && !can_remove {
             return Ok(false);
         }
+        self.apply_repair(id, operation_id, &action.kind).await
+    }
+
+    /// Journals and applies one repair under the caller's mutation lock.
+    async fn apply_repair(
+        &self,
+        id: &EnvironmentId,
+        operation_id: &str,
+        action: &ActionKind,
+    ) -> Result<bool, OperationError> {
         let ownership = self.ownership_labels(id);
         let journal = self
             .store
             .begin_action(
                 Some(operation_id),
-                action.kind.phase(),
-                Some(action.kind.resource_name()),
+                action.phase(),
+                Some(action.resource_name()),
             )
             .await?;
         let result = async {
-            let secrets = self
-                .service_secrets(action.kind.secrets(), &ownership)
-                .await?;
+            let secrets = self.service_secrets(action.secrets(), &ownership).await?;
             self.request_once(&journal, async {
-                Ok(self
-                    .mutate_action(&action.kind, &ownership, &secrets)
-                    .await?)
+                Ok(self.mutate_action(action, &ownership, &secrets).await?)
             })
             .await
         }

@@ -559,6 +559,7 @@ impl Store {
     }
 
     /// Reopens the latest terminal operation against its own prepared target.
+    /// Leaves a stopped environment's blocked, unpromoted deployment alone.
     /// # Errors
     /// Returns a storage error; stale observations return None.
     pub async fn request_reconcile(
@@ -566,12 +567,36 @@ impl Store {
         id: &EnvironmentId,
         previous_operation_id: &str,
     ) -> Result<Option<Operation>, StoreError> {
-        let operation = self.operation(previous_operation_id).await?;
+        let mut tx = self.begin_immediate().await?;
+        let operation = Self::operation_on(&mut tx, previous_operation_id).await?;
         if operation.environment_id != *id || !operation.state.terminal() {
             return Ok(None);
         }
-        match self.retry_operation(&operation).await {
-            Ok(operation) => Ok(Some(operation)),
+        if operation.blocked_deployment() {
+            let stopped = sqlx::query_scalar!(
+                "SELECT e.stopped FROM environments e JOIN operations o ON o.environment_id=e.id WHERE o.id=?1 AND o.promoted=0",
+                previous_operation_id
+            )
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(StoreError::database)?;
+            if stopped == Some(1) {
+                Self::set_status_for_operation_on(
+                    &mut tx,
+                    previous_operation_id,
+                    ApplicationState::Degraded,
+                    Some("start the environment to retry the blocked deployment"),
+                )
+                .await?;
+                tx.commit().await.map_err(StoreError::database)?;
+                return Ok(None);
+            }
+        }
+        match Self::retry_operation_on(&mut tx, &operation).await {
+            Ok((operation, _)) => {
+                tx.commit().await.map_err(StoreError::database)?;
+                Ok(Some(operation))
+            }
             Err(StoreError::IllegalTransition) => Ok(None),
             Err(error) => Err(error),
         }

@@ -335,6 +335,7 @@ impl Store {
     ///
     /// # Errors
     /// Returns a storage error or `IllegalTransition` if superseded.
+    #[cfg(test)]
     pub(crate) async fn retry_operation(
         &self,
         operation: &Operation,

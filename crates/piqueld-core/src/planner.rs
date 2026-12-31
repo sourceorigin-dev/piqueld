@@ -665,7 +665,7 @@ impl Plan {
     /// job prerequisites, or restart a service stopped for a job: its own
     /// service, or one mounting a volume it uses exclusively. A
     /// prerequisite's wait remains only while it is still converging, so it
-    /// gates active dependents without blocking their repair. Applies only while the deployment may still roll out.
+    /// gates active dependents without blocking their repair. Also applies while a superseded job is stopping.
     /// `prepared` is the target as its prerequisites were planned, with the
     /// link networks its imports add.
     pub fn preserve_job_prerequisites(
@@ -673,17 +673,7 @@ impl Plan {
         prepared: &ResolvedApplication,
         observed: &ObservedApplication,
     ) {
-        let dependencies = prepared
-            .jobs
-            .iter()
-            .flat_map(|job| prepared.job_dependencies(job))
-            .collect::<BTreeSet<_>>();
-        let services = prepared
-            .services
-            .iter()
-            .filter(|service| dependencies.contains(service.logical_name.as_str()))
-            .map(|service| service.name.to_string())
-            .collect::<BTreeSet<_>>();
+        let services = prepared.job_prerequisites();
         let stopped = self
             .actions
             .iter()
@@ -709,10 +699,10 @@ impl Plan {
                 !services.contains(service.name.as_str())
                     && !stopped.contains(service.name.as_str())
             }
-            ActionKind::RemoveService { name } => !services.contains(name),
+            ActionKind::RemoveService { name } => !services.contains(name.as_str()),
             ActionKind::WaitForService { service, .. } => {
                 !stopped.contains(service)
-                    && (!services.contains(service)
+                    && (!services.contains(service.as_str())
                         || !observed.services.iter().any(|found| {
                             found.name == *service && found.convergence == Convergence::Converged
                         }))
