@@ -133,7 +133,9 @@ Export the PNGs in `apps/piqueld-mobile/assets/` from the repository's SVGs.
   iOS rounds the corners.
 - For `wordmark-light.png` and `wordmark-dark.png`, render
   `docs/images/wordmark.svg` at 594 × 168 on a transparent background
-  in each appearance. The launch screen and **Profiles** share these files.
+  in each appearance. If your renderer ignores `prefers-color-scheme`,
+  set the name's fill to `#18181b` for light mode and `#ececf1` for dark
+  mode when exporting. The launch screen and **Profiles** share these files.
 
 Rebuild and reinstall the app. Check the icon on the Home Screen, then
 launch the app in light and dark mode. The name beside the mark should
