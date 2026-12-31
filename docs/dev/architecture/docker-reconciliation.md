@@ -71,6 +71,9 @@ the previous writers' containers to exit. Removing their Swarm services
 alone leaves a race.
 
 Check the recorded run and its pending cleanup separately on restart.
+If the last job exited successfully before the daemon requested cleanup,
+remove its service before starting the next job's dependencies. A later
+run may still need to resume, even when earlier jobs succeeded.
 Before removing a migration, cleanup checks for an exit since
 the last poll. A superseded or timed-out job can finish during removal. If its exit
 is unknown, keep its services down without marking the run successful.

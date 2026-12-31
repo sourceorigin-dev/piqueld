@@ -45,7 +45,7 @@ impl<D: DockerApi> Controller<D> {
         if !restore && !target.jobs.is_empty() {
             self.retry_job_cleanup(&operation.environment_id).await?;
         }
-        let succeeded = self.store.succeeded_jobs(&operation.id).await?;
+        let (succeeded, latest_succeeded) = self.store.job_progress(&operation.id).await?;
         let jobs = target
             .jobs
             .iter()
@@ -70,7 +70,7 @@ impl<D: DockerApi> Controller<D> {
             )
             .await?;
         let ownership = self.ownership_labels(&operation.environment_id);
-        let stale = if jobs.is_empty() {
+        let stale = if jobs.is_empty() || latest_succeeded {
             JobRuns::All
         } else {
             JobRuns::Except(&operation.id)

@@ -1033,6 +1033,46 @@ async fn unknown_job_status_keeps_the_run_for_a_retry() {
 }
 
 #[tokio::test]
+async fn restart_cleans_a_completed_migration_before_resuming_the_next_job() {
+    let mut harness = ControllerHarness::new().await;
+    let mut input = manifest_with_jobs(&["migrate", "verify"], 300);
+    input.spec.jobs[0].volume_access = piqueld_core::manifest::JobVolumeAccess::Exclusive;
+    let mut worker = input.spec.services[0].clone();
+    worker.name = "worker".into();
+    worker.mounts.clear();
+    worker.depends_on = vec!["web".into()];
+    input.spec.services.push(worker);
+    input.spec.jobs[1].service = "worker".into();
+    let operation = harness.apply(input, None).await;
+    let output = harness.docker.hold_job_output.lock().await;
+    let shutdown = CancellationToken::new();
+    tokio::select! {
+        result = harness.controller.scan(&shutdown) => panic!("scan ended before reading the output: {result:?}"),
+        reading = tokio::time::timeout(EVENTUALLY, harness.docker.job_output_reads.above(0)) => reading.expect("migration finished"),
+    }
+    drop(output);
+    let (run, _) = harness.latest_run(&operation.environment_id).await;
+    harness
+        .store
+        .build_exit_code(run.id, 0)
+        .await
+        .expect("exit recorded before cleanup");
+
+    harness.reopen().await;
+    harness.docker.hold_jobs.store(true, Ordering::SeqCst);
+    let (scanned, ()) = tokio::join!(harness.controller.scan(&shutdown), async {
+        harness.wait_for_job_starts(2).await;
+        shutdown.cancel();
+    });
+    scanned.expect("the scan succeeds");
+    assert_eq!(harness.docker.jobs.lock().await.len(), 1);
+    harness.reopen().await;
+    harness.docker.hold_jobs.store(false, Ordering::SeqCst);
+    harness.finish(&operation).await;
+    assert_eq!(harness.started_jobs().await, ["migrate", "verify"]);
+}
+
+#[tokio::test]
 async fn recorded_success_survives_a_crash_before_cleanup() {
     let mut harness = ControllerHarness::new().await;
     let operation = harness.apply(migration(), None).await;
