@@ -70,7 +70,7 @@ async fn generations_deploy_reconcile_and_event_pagination_share_the_http_contra
             .all(|event| event.id > first_page.items.last().expect("the last item exists").id)
     );
     let deletion = client
-        .delete_application_with_generation(first.application_id.as_str(), Some(2))
+        .delete_application_with_preconditions(first.application_id.as_str(), Some(2), false, &[])
         .await
         .expect("the application deletes");
     assert_eq!(deletion.generation, 3);
@@ -79,9 +79,11 @@ async fn generations_deploy_reconcile_and_event_pagination_share_the_http_contra
         .await
         .expect_err("a deploy during deletion is rejected");
     let repeated = client
-        .delete_application_with_generation(
+        .delete_application_with_preconditions(
             first.application_id.as_str(),
             Some(deletion.generation),
+            false,
+            &[],
         )
         .await
         .expect("the application deletes");
@@ -452,7 +454,12 @@ async fn mutations_require_preconditions_but_reconcile_uses_current_intent() {
     assert_eq!(
         api_error(
             api.client
-                .delete_application_with_generation(accepted.application_id.as_str(), None)
+                .delete_application_with_preconditions(
+                    accepted.application_id.as_str(),
+                    None,
+                    false,
+                    &[]
+                )
                 .await
                 .expect_err("the delete is rejected")
         )
@@ -462,7 +469,12 @@ async fn mutations_require_preconditions_but_reconcile_uses_current_intent() {
     assert_eq!(
         api_error(
             api.client
-                .delete_application_with_generation(accepted.application_id.as_str(), Some(1))
+                .delete_application_with_preconditions(
+                    accepted.application_id.as_str(),
+                    Some(1),
+                    false,
+                    &[]
+                )
                 .await
                 .expect_err("the delete is rejected")
         )
@@ -562,7 +574,12 @@ async fn forced_apply_retargets_reused_names_and_creates_absent_names() {
         .expect("the forced deploy succeeds");
     let deletion = api
         .client
-        .delete_application_with_generation(original.application_id.as_str(), Some(1))
+        .delete_application_with_preconditions(
+            original.application_id.as_str(),
+            Some(1),
+            false,
+            &[],
+        )
         .await
         .expect("the application deletes");
     api.finish_deletion(&deletion).await;

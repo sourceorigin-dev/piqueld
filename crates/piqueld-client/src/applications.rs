@@ -126,19 +126,6 @@ impl Client {
             .await
     }
 
-    /// Deletes an application and all its environments only if the supplied
-    /// intent revision still matches; absence is rejected.
-    /// # Errors
-    /// Returns transport, API, or decoding errors.
-    pub async fn delete_application_with_generation(
-        &self,
-        id: &str,
-        expected: Option<u64>,
-    ) -> Result<DeletedApplication, ClientError> {
-        self.delete_application_with_preconditions(id, expected, false, &[])
-            .await
-    }
-
     /// Deletes an application and all its environments with a revision
     /// precondition or an explicit force override. `environments` must name
     /// every environment when there are several; forcing never skips that.
@@ -178,23 +165,6 @@ impl Client {
             .plan_application(environment, None, None, request)
             .data()
             .await
-    }
-
-    /// Creates an application from TOML, requiring its name to be absent.
-    ///
-    /// # Errors
-    /// Returns [`ClientError`] when transport, decoding, or API response handling fails.
-    pub async fn apply_application_toml(
-        &self,
-        manifest: &str,
-    ) -> Result<SavedApplication, ClientError> {
-        self.apply_application_toml_with_preconditions(
-            manifest,
-            Some(0),
-            None,
-            &ApplyOptions::default(),
-        )
-        .await
     }
 
     /// Applies TOML to the inspected identity and revision, unless `options`

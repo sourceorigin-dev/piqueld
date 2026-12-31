@@ -216,9 +216,10 @@ async fn replacement_cancels_previous_work_and_retry_reuses_the_failed_operation
         .await
         .expect("the operation loads");
     let retried = store
-        .retry_operation(&failed)
+        .request_reconcile(&failed.environment_id, &failed.id)
         .await
-        .expect("retry operation succeeds");
+        .expect("request reconcile succeeds")
+        .expect("the operation is retried");
     assert_eq!(retried.id, replaced.id);
     assert_eq!(retried.state, OperationState::Requested);
     assert_eq!(retried.error_code, None);

@@ -154,14 +154,6 @@ impl BollardDocker {
         })
     }
 
-    /// Builds images on `machine`'s build machine, whenever it has one,
-    /// instead of the engine.
-    #[must_use]
-    pub fn with_build_machine(mut self, machine: super::BuildMachine) -> Self {
-        self.builder = machine;
-        self
-    }
-
     /// The build machine images build on, if any.
     #[must_use]
     pub fn build_machine(&self) -> &super::BuildMachine {

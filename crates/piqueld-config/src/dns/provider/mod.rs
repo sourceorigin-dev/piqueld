@@ -503,7 +503,7 @@ impl DnsProvider {
     ///
     /// # Errors
     /// Returns the provider's API failure.
-    pub async fn zones(&self, http: &reqwest::Client) -> Result<Vec<Zone>, DnsError> {
+    pub(crate) async fn zones(&self, http: &reqwest::Client) -> Result<Vec<Zone>, DnsError> {
         dispatch!(self, provider => provider.zones(http).await)
             .map_err(self.error("list zones", None))
     }

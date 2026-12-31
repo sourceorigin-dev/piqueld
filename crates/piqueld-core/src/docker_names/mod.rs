@@ -63,7 +63,7 @@ impl DockerConfigName {
 impl DockerNetworkName {
     /// Whether this is the canonical private or ingress network for an application.
     #[must_use]
-    pub fn is_for_application(&self, id: &EnvironmentId) -> bool {
+    pub(crate) fn is_for_application(&self, id: &EnvironmentId) -> bool {
         self == &Self::for_application(id) || self == &Self::for_ingress(id)
     }
 

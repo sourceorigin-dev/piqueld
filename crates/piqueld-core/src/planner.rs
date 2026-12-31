@@ -244,13 +244,13 @@ impl ActionKind {
     /// Whether executing the plan runs this action: a retained volume is
     /// only reported.
     #[must_use]
-    pub const fn runs(&self) -> bool {
+    pub(crate) const fn runs(&self) -> bool {
         !matches!(self, Self::RetainVolume { .. })
     }
 
     /// The timeline step running this action is journaled as.
     #[must_use]
-    pub fn step(&self) -> crate::timeline::StepKey {
+    pub(crate) fn step(&self) -> crate::timeline::StepKey {
         crate::timeline::StepKey {
             phase: self.phase(),
             resource: Some(self.resource_name().to_owned()),
@@ -315,7 +315,7 @@ impl PlanAction {
 
     /// Creates an action with its planning reason.
     #[must_use]
-    pub fn new(kind: ActionKind, reason: ActionReason) -> Self {
+    pub(crate) fn new(kind: ActionKind, reason: ActionReason) -> Self {
         Self { kind, reason }
     }
 
@@ -333,7 +333,7 @@ impl PlanAction {
 
     /// Creates a non-mutating service removal wait.
     #[must_use]
-    pub fn wait_for_service_removal(service: &str) -> Self {
+    pub(crate) fn wait_for_service_removal(service: &str) -> Self {
         Self::new(
             ActionKind::WaitForServiceRemoval {
                 service: service.into(),
@@ -392,7 +392,7 @@ impl PlanDiagnostic {
 
     /// A diagnostic about `resource`. Only errors block execution.
     #[must_use]
-    pub fn new(
+    pub(crate) fn new(
         code: ApiErrorCode,
         severity: DiagnosticSeverity,
         resource: impl Into<String>,
@@ -451,14 +451,6 @@ impl Plan {
             .filter(|action| action.kind.runs())
             .map(|action| action.kind.step())
             .collect()
-    }
-
-    /// Returns whether the plan contains runtime mutations.
-    #[must_use]
-    pub fn has_mutations(&self) -> bool {
-        self.actions
-            .iter()
-            .any(|action| action.kind.mutates_runtime())
     }
 
     /// Builds a plan for the requested desired/observed transition.
@@ -752,8 +744,8 @@ impl Plan {
         });
     }
 
-    /// The first action that executing the plan runs (see
-    /// [`ActionKind::runs`]), if any.
+    /// The first action that executing the plan runs, if any: a retained
+    /// volume is only reported.
     #[must_use]
     pub fn first_run(&self) -> Option<&PlanAction> {
         self.actions.iter().find(|action| action.kind.runs())

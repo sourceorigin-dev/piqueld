@@ -198,7 +198,7 @@ pub struct HealthTiming<T = u32> {
 
 impl<T> HealthTiming<T> {
     /// Each setting with its manifest field name.
-    pub fn fields(self) -> [(&'static str, T); 4] {
+    pub(crate) fn fields(self) -> [(&'static str, T); 4] {
         [
             ("interval_seconds", self.interval_seconds),
             ("timeout_seconds", self.timeout_seconds),
@@ -219,11 +219,11 @@ impl HealthExecution {
 
 impl ValidatedHealthCheck {
     /// Probe interval applied when a check declares none.
-    pub const DEFAULT_INTERVAL_SECONDS: u32 = 10;
+    pub(crate) const DEFAULT_INTERVAL_SECONDS: u32 = 10;
     /// Probe timeout applied when a check declares none.
-    pub const DEFAULT_TIMEOUT_SECONDS: u32 = 3;
+    pub(crate) const DEFAULT_TIMEOUT_SECONDS: u32 = 3;
     /// Startup grace applied when a check declares none.
-    pub const DEFAULT_START_PERIOD_SECONDS: u32 = 0;
+    pub(crate) const DEFAULT_START_PERIOD_SECONDS: u32 = 0;
     /// Consecutive failures tolerated when a check declares no retries.
     pub const DEFAULT_RETRIES: u32 = 3;
 
@@ -246,7 +246,7 @@ impl ValidatedHealthCheck {
 
     /// The check's timing, whichever variant declared it.
     #[must_use]
-    pub const fn timing(&self) -> HealthTiming {
+    pub(crate) const fn timing(&self) -> HealthTiming {
         match *self {
             Self::Http {
                 interval_seconds,
@@ -621,7 +621,7 @@ impl ValidatedHealthCheck {
 
     /// Converts back to the editable input shape used for export.
     #[must_use]
-    pub fn to_input(&self) -> input::HealthCheck {
+    pub(crate) fn to_input(&self) -> input::HealthCheck {
         let timing = self.timing();
         match self {
             Self::Http { port, path, .. } => input::HealthCheck::Http {
@@ -660,7 +660,7 @@ impl ValidatedResourceLimits {
 
     /// Converts back to the editable input shape used for export.
     #[must_use]
-    pub fn to_input(&self) -> input::ResourceLimits {
+    pub(crate) fn to_input(&self) -> input::ResourceLimits {
         input::ResourceLimits {
             cpu_millis: self.cpu_millis.map(Typed::Literal),
             memory_bytes: self.memory_bytes.map(Typed::Literal),
@@ -762,7 +762,7 @@ impl ValidatedSpec {
 
     /// Where the value of the secret `name` comes from.
     #[must_use]
-    pub fn secret_source(&self, name: &str) -> SecretSource {
+    pub(crate) fn secret_source(&self, name: &str) -> SecretSource {
         SecretSource::of(name, &self.secrets)
     }
 
@@ -902,7 +902,7 @@ impl ValidatedService {
 
     /// Whether an explicit start-first order lets two tasks share a writable volume.
     #[must_use]
-    pub fn rollout_overlaps_writable_volume(&self) -> bool {
+    pub(crate) fn rollout_overlaps_writable_volume(&self) -> bool {
         self.rollout
             .overlaps_writable_volume(self.read_only_mounts())
     }

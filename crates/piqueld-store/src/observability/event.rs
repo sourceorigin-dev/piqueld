@@ -391,6 +391,7 @@ impl Store {
     /// Reads legacy oldest-first event pages from every scope.
     /// # Errors
     /// Returns storage or pagination errors.
+    #[cfg(any(test, feature = "testing"))]
     pub async fn events(
         &self,
         environment: Option<&EnvironmentId>,

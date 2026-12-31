@@ -115,7 +115,7 @@ impl Export {
 impl ValidatedExport {
     /// Converts back to the editable input shape.
     #[must_use]
-    pub fn to_input(&self) -> Export {
+    pub(crate) fn to_input(&self) -> Export {
         Export {
             service: self.service.to_string(),
             applications: self.applications.iter().map(ToString::to_string).collect(),
@@ -148,7 +148,7 @@ impl Import {
 impl ValidatedImport {
     /// Converts back to the editable input shape.
     #[must_use]
-    pub fn to_input(&self) -> Import {
+    pub(crate) fn to_input(&self) -> Import {
         Import {
             application: self.application.to_string(),
             service: self.service.to_string(),

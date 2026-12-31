@@ -39,7 +39,7 @@ impl Addresses {
 
     /// The dashboard origin's domain, if it has one.
     #[must_use]
-    pub fn website(&self) -> Option<Hostname> {
+    pub(crate) fn website(&self) -> Option<Hostname> {
         let origin = url::Url::parse(&self.origin()?).ok()?;
         Hostname::parse_canonical(origin.domain()?).ok()
     }

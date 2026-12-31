@@ -562,7 +562,7 @@ settings! {
 }
 
 /// The former keys of renamed settings, each with its key now.
-pub const RENAMED: &[(&str, &str)] = &[
+pub(crate) const RENAMED: &[(&str, &str)] = &[
     ("ingress.enabled", INGRESS_PUBLIC),
     ("ingress.private_enabled", INGRESS_PRIVATE),
 ];
@@ -654,7 +654,7 @@ impl SettingSpec {
 
     /// Its description: its doc comment as prose, a paragraph per line.
     #[must_use]
-    pub fn description(&self) -> String {
+    pub(crate) fn description(&self) -> String {
         self.doc
             .split("\n\n")
             .map(|paragraph| paragraph.split_whitespace().collect::<Vec<_>>().join(" "))
@@ -664,7 +664,7 @@ impl SettingSpec {
 
     /// The values it takes, as the API reports them.
     #[must_use]
-    pub fn kind(&self) -> SettingKind {
+    pub(crate) fn kind(&self) -> SettingKind {
         self.values.kind()
     }
 
@@ -958,9 +958,9 @@ impl SettingLayers {
         }
     }
 
-    /// Moves each value stored under a former key in [`RENAMED`] to its key
-    /// now, unless a value is already stored there, and returns the former
-    /// keys moved. `ingress.private_enabled` is removed instead, leaving
+    /// Moves each value stored under a setting's former key to its key now,
+    /// unless a value is already stored there, and returns the former keys
+    /// moved. `ingress.private_enabled` is removed instead, leaving
     /// `ingress.private` at its default, unless `ingress.enabled` was pinned
     /// or stored on.
     pub fn upgrade_renamed(&mut self) -> Vec<&'static str> {

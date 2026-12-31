@@ -1,9 +1,11 @@
 //! Applications: the saved manifest their environments share, and atomic
 //! revision checks.
 use super::{
-    ApplicationId, ApplicationRow, ApplicationState, EnvironmentRow, Operation, OperationKind,
-    Paging, ResolvedApplication, Store, StoreError, StoredApplication, decode_json, now_ms,
+    ApplicationId, ApplicationRow, EnvironmentRow, Paging, Store, StoreError, StoredApplication,
+    decode_json,
 };
+#[cfg(any(test, feature = "testing"))]
+use super::{ApplicationState, Operation, OperationKind, ResolvedApplication, now_ms};
 use crate::EnvironmentError;
 use piqueld_core::manifest::ApplicationTemplate;
 use piqueld_core::{
@@ -72,6 +74,7 @@ impl Store {
     /// # Errors
     /// Returns storage, revision, name collision, environment selection, or
     /// pending-deletion errors.
+    #[cfg(any(test, feature = "testing"))]
     pub async fn save_application(
         &self,
         app: &ApplicationTemplate,

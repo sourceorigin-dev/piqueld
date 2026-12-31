@@ -29,7 +29,7 @@ pub fn label_flag_set(value: Option<&str>) -> bool {
 }
 
 /// The prefix of every label piqueld sets.
-pub const LABEL_PREFIX: &str = "io.piqueld.";
+pub(crate) const LABEL_PREFIX: &str = "io.piqueld.";
 /// Label marking a resource as managed by piqueld.
 pub const MANAGED_LABEL: &str = "io.piqueld.managed";
 /// Label carrying the control-plane instance identity.

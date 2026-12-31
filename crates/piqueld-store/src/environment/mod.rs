@@ -506,6 +506,7 @@ impl Store {
     /// Deletes an environment without a precondition. See `delete_environment_on`.
     /// # Errors
     /// Returns storage, absence, or illegal transition errors.
+    #[cfg(any(test, feature = "testing"))]
     pub async fn request_delete(&self, id: &EnvironmentId) -> Result<Operation, StoreError> {
         let mut tx = self.begin_immediate().await?;
         let environment = Self::existing_environment_on(&mut tx, id).await?;
@@ -517,6 +518,7 @@ impl Store {
     /// Deploys saved configuration without changing its generation.
     /// # Errors
     /// Returns storage, deletion-intent, or revision errors.
+    #[cfg(any(test, feature = "testing"))]
     pub async fn request_deploy(
         &self,
         id: &EnvironmentId,

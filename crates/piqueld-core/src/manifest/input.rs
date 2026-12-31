@@ -338,7 +338,7 @@ pub struct PreviewConfig {
 impl PreviewConfig {
     /// Whether every setting has its default, so exports can omit the block.
     #[must_use]
-    pub fn is_default(&self) -> bool {
+    pub(crate) fn is_default(&self) -> bool {
         *self == Self::default()
     }
 }

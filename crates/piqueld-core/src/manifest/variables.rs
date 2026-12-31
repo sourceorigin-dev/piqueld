@@ -311,7 +311,7 @@ pub enum TemplateError {
 impl TemplateError {
     /// The stable validation code for this error.
     #[must_use]
-    pub const fn code(&self) -> ApiErrorCode {
+    pub(crate) const fn code(&self) -> ApiErrorCode {
         match self {
             Self::Unterminated | Self::Malformed(_) => ApiErrorCode::TemplateInvalid,
             Self::Reserved(_) => ApiErrorCode::VariableReserved,
@@ -465,7 +465,7 @@ pub enum RenderTarget {
 impl RenderTarget {
     /// `env.name` and `env.slug`.
     #[must_use]
-    pub fn name(&self) -> &str {
+    pub(crate) fn name(&self) -> &str {
         match self {
             Self::Environment(name) => name.as_str(),
             Self::Preview(slug) => slug.as_str(),
@@ -528,7 +528,7 @@ impl RenderContext {
     /// Renders saved configuration outside any deployment, e.g. to reserve
     /// the hostnames an environment will serve.
     #[must_use]
-    pub const fn saved(target: RenderTarget) -> Self {
+    pub(crate) const fn saved(target: RenderTarget) -> Self {
         Self {
             target,
             git: None,

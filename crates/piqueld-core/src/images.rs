@@ -147,7 +147,7 @@ impl BuiltImage {
 
     /// The image ID or repository digest, as Docker takes it.
     #[must_use]
-    pub fn as_str(&self) -> &str {
+    pub(crate) fn as_str(&self) -> &str {
         match self {
             Self::Local(id) => id.as_str(),
             Self::Pushed(digest) => digest.as_str(),
