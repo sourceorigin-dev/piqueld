@@ -1237,8 +1237,15 @@ error or a key file that is not private to the daemon user (fix the host and
 retry the request that failed). It returns 503 `storage_unavailable`, or 500
 `stored_state_corrupt` for an invalid application or environment ID, discarding
 nothing, when a damaged database keeps it from reading the stored secrets, even
-if the key is missing (restore the database from backup). Discarded versions are
-marked unavailable; metadata, running Docker services and their secrets are
+if the key is missing (restore the database from backup). The same codes can
+also come once everything was discarded. `secret_storage_unavailable` then means
+piqueld couldn't move the lost key's file aside, or moved it but couldn't sync
+its directory: if `secrets.key` is still there, move it yourself before storing
+new values. `storage_unavailable` or `stored_state_corrupt` then means piqueld
+couldn't read the saved Cloudflare Tunnel, which keeps running with the
+discarded credentials: restart piqueld once the database reads again. When both
+fail, piqueld returns the key file's error and logs the tunnel's. Discarded
+versions are marked unavailable; metadata, running Docker services and their secrets are
 preserved. Recreate the stored [notification destinations](../operations/notifications.md)
 and the SSH repositories and DNS provider accounts that recovery deletes. Entries declared in the
 configuration file stay active. Recovery deletes the saved telemetry collector

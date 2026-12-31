@@ -50,7 +50,7 @@ pub use observability::{
     ConfiguredDestination, ContainerCursors, DestinationError, HistoryBounds, HistoryCursor,
     Incident, RetryError, traffic,
 };
-pub use secret::{SecretDeletion, SecretFailure, SecretPrecondition};
+pub use secret::{CommittedRecovery, SecretDeletion, SecretFailure, SecretPrecondition};
 mod operation;
 mod overview;
 mod preview;

@@ -151,6 +151,36 @@ async fn a_named_file_provider_overrides_the_stored_account() {
     (lookup("other").await).expect_err("the stored account needs the lost key");
 }
 
+/// A key recovery that can't move the lost key aside says so, and still
+/// takes the stored accounts it discarded out of use.
+#[tokio::test]
+async fn a_recovery_that_cannot_move_the_key_drops_stored_accounts() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let directory = tempfile::tempdir().expect("the temp dir is created");
+    let (service, ingress) = service(directory.path(), true).await;
+    let name = DnsProviderName::parse("main").expect("the name parses");
+    let request = DnsProviderRequest {
+        credentials: Some(DnsCredentials::Cloudflare {
+            api_token: "stored".into(),
+        }),
+        manage_records: None,
+    };
+    (service.store.put_dns_provider(Daemon, &name, request).await).expect("the account is stored");
+    service.restore_dns_providers().await;
+    assert_eq!(ingress.dns_status().await.providers.len(), 1);
+
+    std::fs::write(directory.path().join("secrets.key"), [42; 32]).expect("the key is lost");
+    let set_mode = |mode| {
+        std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(mode))
+            .expect("the directory's mode is set");
+    };
+    set_mode(0o500);
+    let recovery = service.recover_secret_key(Daemon).await;
+    set_mode(0o700);
+    recovery.expect_err("the key can't be moved aside");
+    assert_eq!(ingress.dns_status().await.providers, []);
+}
+
 /// Forgetting the stored connector beneath a file pin leaves the pinned one
 /// selected, and is the only change allowed.
 #[tokio::test]

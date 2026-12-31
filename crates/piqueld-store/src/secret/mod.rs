@@ -7,6 +7,7 @@ mod deletion;
 pub use deletion::SecretDeletion;
 mod collection;
 mod key;
+pub use key::CommittedRecovery;
 mod stored;
 pub use stored::SecretPrecondition;
 

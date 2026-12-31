@@ -656,35 +656,39 @@ impl ApplicationService {
     }
 
     /// Recovers from a lost master key by discarding every stored and generated
-    /// secret value; see `Store::recover_secret_key`.
+    /// secret value, then takes the discarded credentials out of use; see
+    /// `Store::recover_secret_key`.
     /// # Errors
     /// Returns an error if the current key still works or is not lost, or
-    /// storage errors.
+    /// storage errors. Once the values are discarded, every step still runs:
+    /// it returns the error from moving the lost key aside or, without one,
+    /// from restoring the tunnel, and logs the others.
     pub async fn recover_secret_key(
         &self,
         author: impl Into<Author<'_>>,
     ) -> Result<piqueld_core::api::SecretKeyRecovery, ApplicationError> {
         let _applying = self.addresses_applying.lock().await;
-        let recovery = self.store.recover_secret_key(author).await;
-        let removed = match &recovery {
-            Ok(report) => report.deleted_telemetry_collectors > 0,
-            Err(StoreError::Secret(piqueld_store::SecretFailure::Source(_))) => {
-                matches!(self.store.telemetry_export().await, Ok(None))
-            }
-            Err(_) => false,
-        };
-        if removed {
+        let piqueld_store::CommittedRecovery {
+            report,
+            key_retired,
+        } = self.store.recover_secret_key(author).await?;
+        if report.deleted_telemetry_collectors > 0 {
             self.apply_telemetry_export().await;
         }
-        let recovery = recovery?;
-        if recovery.disconnected_tunnel
-            && let Some(ingress) = &self.ingress
-        {
-            Self::restore_tunnel(ingress, &self.store, self.tunnel_config()).await?;
-        }
+        let tunnel_restored = match &self.ingress {
+            Some(ingress) if report.disconnected_tunnel => {
+                Self::restore_tunnel(ingress, &self.store, self.tunnel_config()).await
+            }
+            _ => Ok(()),
+        };
         self.restore_dns_providers().await;
         self.apply_tailnet_services().await;
-        Ok(recovery)
+        self.apply_tailnet_node().await;
+        if let (Err(_), Err(error)) = (&key_retired, &tunnel_restored) {
+            log_error!(ERROR, *error, "could not restore the Cloudflare Tunnel");
+        }
+        key_retired.and(tunnel_restored)?;
+        Ok(report)
     }
 
     /// Lists an environment's generated secrets without exposing their values.

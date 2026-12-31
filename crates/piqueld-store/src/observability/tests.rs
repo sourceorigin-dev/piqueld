@@ -591,7 +591,8 @@ async fn key_recovery_preserves_pending_deliveries_to_file_destinations() {
     let recovery = store
         .recover_secret_key(Actor::Daemon)
         .await
-        .expect("recover");
+        .expect("recover")
+        .report;
     assert_eq!(recovery.deleted_destinations, 1);
     let (delivery, receiver) = store
         .claim_delivery()
