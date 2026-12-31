@@ -662,8 +662,10 @@ how many images this installation built that image cleanup kept, and the size
 of those it removed since the daemon started. With a build machine, a
 Registry images row shows how many images this host's builds pushed are
 still in the build registry, how many cleanup deleted since the daemon started, and
-why the last cleanup couldn't delete them all, if it couldn't. Green and red labels state
-each result in text, and one refresh updates the complete dashboard status.
+why the last cleanup couldn't delete them all, if it couldn't. Colored labels state
+each result in text. The ingress, tailnet node and DNS provider rows use the states
+of the [installation checks](reference/cli.md#installation-checks), so a node that
+starts or waits for a login is **Pending**, not failing. One refresh updates the complete dashboard status.
 These diagnostics never disable configuration controls.
 
 ## Inspect a build

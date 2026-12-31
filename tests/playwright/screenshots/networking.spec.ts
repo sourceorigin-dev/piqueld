@@ -108,7 +108,7 @@ test('tailnet connections', async ({ page, account }) => {
   const capability = (id: string, state: string, message: string) => ({ id, state, message });
   await rewrite(page, '/api/v1/system/tailscale', data => {
     Object.assign(data.dashboard, {
-      enabled: true, source: 'changed', hostname: 'piqueld', state: 'Running', healthy: true,
+      enabled: true, source: 'changed', hostname: 'piqueld', state: 'Running', healthy: true, readiness: 'ready',
       dns_name: 'piqueld.tail1234.ts.net.', url: 'https://piqueld.tail1234.ts.net',
       public_url_matches: true, message: 'Running',
     });
@@ -133,7 +133,7 @@ test('tailnet connections', async ({ page, account }) => {
 
   await rewrite(page, '/api/v1/system/tailscale', data => {
     Object.assign(data.dashboard, {
-      enabled: true, source: 'changed', hostname: 'piqueld', state: 'NeedsLogin',
+      enabled: true, source: 'changed', hostname: 'piqueld', state: 'NeedsLogin', readiness: 'pending',
       login_url: 'https://login.example.com/dashboard', message: 'Waiting for a Tailscale login',
     });
     data.services.login_url = 'https://login.example.com/apps';

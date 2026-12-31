@@ -862,24 +862,45 @@ pub(super) fn text_input<T: Send + Sync + 'static>(
     .into_any()
 }
 
-/// A `.status-list` row: what is checked, its state, what was found, and
-/// what to do next, if anything.
+/// A `.status-list` row for one component: its `name`, a `tone`d `label` and
+/// a `summary`. With `details`, the row opens to show them.
 pub(super) fn status_row(
-    label: &'static str,
-    state: CheckState,
-    message: String,
-    next_step: Option<String>,
+    name: impl Into<String>,
+    tone: impl Into<Tone>,
+    label: impl Into<String>,
+    summary: impl IntoView + 'static,
+    details: Option<AnyView>,
 ) -> AnyView {
-    let tone = Tone::from(state);
-    let next = next_step.map(|step| view! { <br /> "Next step: " {step} });
-    view! {
-        <li class="status-row" data-tone={tone.attr()}>
-            <strong>{label}</strong>
-            {tone.badge(state.as_str())}
-            <span class="status-summary">{message} {next}</span>
-        </li>
+    let (name, tone) = (name.into(), tone.into());
+    let head = view! {
+        <strong>{name}</strong>
+        {tone.badge(label)}
+        <span class="status-summary">{summary}</span>
+    };
+    match details {
+        Some(details) => view! {
+            <li>
+                <details class="status-more">
+                    <summary>
+                        <span class="status-row" data-tone={tone.attr()}>
+                            {head}
+                            <span class="chevron" aria-hidden="true">
+                                {Icon::ChevronRight.view()}
+                            </span>
+                        </span>
+                    </summary>
+                    <div class="status-details">{details}</div>
+                </details>
+            </li>
+        }
+        .into_any(),
+        None => view! {
+            <li class="status-row" data-tone={tone.attr()}>
+                {head}
+            </li>
+        }
+        .into_any(),
     }
-    .into_any()
 }
 
 /// Labelled text input bound to a whole string signal.

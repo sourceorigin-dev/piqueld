@@ -445,7 +445,7 @@ in Cloudflare. If the ID changes, update any manual CNAME records.
   over UDP and TCP. Keep inbound ports closed. The daemon logs include
   `cloudflared`'s own logs. While it is disconnected, public routes are
   unreachable. In the dashboard's **System status**, the **Public traffic**
-  row shows **Tunnel disconnected**, and **HTTPS ingress** shows **Unhealthy**.
+  row shows **Tunnel disconnected**, and **HTTPS ingress** shows **Degraded**.
   If the logs show `TLS handshake with edge error: remote error: tls:
   handshake failure` or `CRYPTO_ERROR 0x128`, the TLS handshake with the
   other end failed. One cause is something between the host and Cloudflare,

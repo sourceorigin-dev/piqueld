@@ -58,7 +58,15 @@ impl Wizard {
             .steps
             .iter()
             .filter(|step| step.id != SetupStepId::Account)
-            .map(|step| status_row(step.id.label(), step.state, step.message.clone(), None))
+            .map(|step| {
+                status_row(
+                    step.id.label(),
+                    step.state,
+                    step.state.as_str(),
+                    step.message.clone(),
+                    None,
+                )
+            })
             .collect_view();
         let next = plan.next().cloned();
         view! {

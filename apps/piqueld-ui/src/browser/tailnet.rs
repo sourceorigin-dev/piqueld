@@ -9,8 +9,9 @@ use piqueld_client::{
     Client, ClientError,
     access::{GlobalPermission, Permission},
     system::{
-        BackendState, SettingSource, TailnetHostname, TailnetNodeRequest, TailnetServicesRequest,
-        TailnetStatus, TailnetTag, TailscaleOverview, TailscaleProgram, TailscaleRequest,
+        BackendState, CheckState, SettingSource, TailnetHostname, TailnetNodeRequest,
+        TailnetServicesRequest, TailnetStatus, TailnetTag, TailscaleOverview, TailscaleProgram,
+        TailscaleRequest,
     },
 };
 use std::time::Duration;
@@ -464,12 +465,18 @@ impl Card {
             <ul class="status-list">
                 {capabilities
                     .into_iter()
-                    .map(|capability| status_row(
-                        capability.id.label(),
-                        capability.state,
-                        capability.message,
-                        capability.next_step,
-                    ))
+                    .map(|capability| {
+                        let next = capability
+                            .next_step
+                            .map(|step| view! { <br /> "Next step: " {step} });
+                        status_row(
+                            capability.id.label(),
+                            capability.state,
+                            capability.state.as_str(),
+                            view! { {capability.message} " " {next} },
+                            None,
+                        )
+                    })
                     .collect_view()}
             </ul>
             {address}
@@ -633,7 +640,7 @@ fn running(name: &str, status: &TailnetStatus) -> AnyView {
         .url
         .clone()
         .unwrap_or_else(|| format!("https://{}", name.trim_end_matches('.')));
-    let tone = if status.healthy { Tone::Ok } else { Tone::Warn };
+    let tone = Tone::from(CheckState::reported(status.readiness, status.healthy));
     let message = status.message.clone();
     let note = match (status.healthy, status.public_url_matches) {
         (true, true) => None,
@@ -645,7 +652,7 @@ fn running(name: &str, status: &TailnetStatus) -> AnyView {
             }
             .into_any(),
         ),
-        (false, _) => Some(Tone::Warn.notice(message)),
+        (false, _) => Some(tone.notice(message)),
     };
     view! {
         <dl class="kv">
