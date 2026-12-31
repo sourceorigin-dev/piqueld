@@ -17,8 +17,9 @@ release, which `just release` sets; see
 
 The other files:
 
-- `robots.txt` points crawlers to `sitemap.xml`, which lists the home page.
-  `llms.txt` links to the book's Markdown indexes and the Nightly guides
+- `robots.txt` points crawlers to the site's sitemap.
+- `sitemap.xml` lists the home page.
+- `llms.txt` links to the book's Markdown indexes and the Nightly guides
   for ChatGPT and other MCP clients.
 - `install.sh`, served at <https://piqueld.dev/install.sh>, installs piqueld
   from its latest GitHub release; the `install` job of the

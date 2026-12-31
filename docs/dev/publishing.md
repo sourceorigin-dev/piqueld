@@ -72,14 +72,6 @@ archives. Each edition's `llms.txt` links to its own Markdown chapters.
 mdBook expands included files and publishes each chapter alongside its
 HTML page. The page links to the Markdown with `rel="alternate"`.
 
-After publishing, check that the [site index](https://piqueld.dev/llms.txt)
-points to the Nightly ChatGPT guide and that the guide returns
-`Content-Type: text/markdown`.
-
-```console
-curl -fsSI https://docs.piqueld.dev/nightly/user/accounts/chatgpt.md
-```
-
 ## Before you start
 
 These steps set up an instance that doesn't serve piqueld.dev yet. If the
@@ -175,7 +167,9 @@ describe how this works.
 
 ## Check that it works
 
-The site serves the marketing pages and the book:
+Check that both sites serve their pages, sitemaps and Markdown indexes.
+The [site index](https://piqueld.dev/llms.txt) should link to the Nightly
+ChatGPT guide, which should return `Content-Type: text/markdown`.
 
 ```console
 curl --fail --head https://piqueld.dev/
@@ -185,6 +179,7 @@ curl --fail https://piqueld.dev/sitemap.xml
 curl --fail https://docs.piqueld.dev/sitemap.xml
 curl --fail https://piqueld.dev/llms.txt
 curl --fail https://docs.piqueld.dev/llms.txt
+curl --fail --head https://docs.piqueld.dev/nightly/user/accounts/chatgpt.md
 ```
 
 `piquelctl status` shows the telemetry receiver connected. Open

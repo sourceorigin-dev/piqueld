@@ -23,6 +23,13 @@ daemon version on the first line. The CLI's own version can differ.
   For an exact match, open the repository at the commit shown by
   `piquelctl status` and read its `docs/` directory.
 
+## Share the guide with an agent
+
+Give the agent the `llms.txt` link for your edition. The index links to
+each chapter in Markdown. Use [Stable](https://docs.piqueld.dev/llms.txt),
+[Nightly](https://docs.piqueld.dev/nightly/llms.txt) or the index under
+your version, such as [0.2.0](https://docs.piqueld.dev/v0.2.0/llms.txt).
+
 ## Where dashboard links go
 
 When the dashboard knows the running daemon's build, a stable release
