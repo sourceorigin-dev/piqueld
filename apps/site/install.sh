@@ -352,6 +352,13 @@ main() {
             done
         fi
     fi
+    getent passwd piqueld >/dev/null ||
+        as_root useradd --system --user-group --home-dir /var/lib/piqueld \
+            --no-create-home --shell "$(command -v nologin || echo /bin/false)" piqueld
+    if [ ! -e "$config" ]; then
+        default_config "$work/config.toml"
+        as_root install -D -m 0640 -g piqueld "$work/config.toml" "$config"
+    fi
     if [ -e /sys/fs/selinux/enforce ] && [ -f "$files/piqueld.pp" ]; then
         if ! "$builds/$version/piqueld" doctor --install --help >/dev/null 2>&1; then
             say "SELinux policy unchanged. This build could not offer automatic setup. See https://docs.piqueld.dev/user/getting-started/selinux.html"
@@ -369,13 +376,6 @@ main() {
         as_root install -d -m 0755 "$man/man8" "$man/man1"
         as_root ln -sfn "$builds/current/piqueld.8" "$man/man8/piqueld.8"
         as_root ln -sfn "$builds/current/piquelctl.1" "$man/man1/piquelctl.1"
-    fi
-    getent passwd piqueld >/dev/null ||
-        as_root useradd --system --user-group --home-dir /var/lib/piqueld \
-            --no-create-home --shell "$(command -v nologin || echo /bin/false)" piqueld
-    if [ ! -e "$config" ]; then
-        default_config "$work/config.toml"
-        as_root install -D -m 0640 -g piqueld "$work/config.toml" "$config"
     fi
     as_root install -m 0644 "$builds/current/piqueld.service" "$unit"
     # Runs the updates the daemon asks for; a build too old to have them
