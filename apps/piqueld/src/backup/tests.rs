@@ -68,27 +68,19 @@ async fn outdated(data_dir: &Path) -> String {
 /// Records `version` as the schema of the database in `data_dir`, as a
 /// daemon of that version would.
 async fn set_schema(data_dir: &Path, version: u64) {
-    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(data_dir.join(DATABASE));
-    let pool = sqlx::SqlitePool::connect_with(options)
-        .await
-        .expect("the database opens");
-    sqlx::query(&format!("PRAGMA user_version = {version}"))
-        .execute(&pool)
-        .await
-        .expect("the version changes");
-    sqlx::query("UPDATE instance_metadata SET schema_version=?1")
-        .bind(i64::try_from(version).expect("the version fits"))
-        .execute(&pool)
-        .await
-        .expect("the recorded version changes");
-    pool.close().await;
+    let sql = format!(
+        "PRAGMA user_version = {version}; UPDATE instance_metadata SET schema_version = {version}"
+    );
+    tamper(data_dir, &sql).await;
 }
 
 /// Runs `sql` on the database in `data_dir`, or a backup, without checking
-/// constraints,
-/// as damage outside the daemon could leave it.
+/// constraints, as damage outside the daemon could leave it. Waits for a
+/// dropped store to finish closing, and closes the database before returning.
 async fn tamper(data_dir: &Path, sql: &str) {
-    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(data_dir.join(DATABASE));
+    let options = sqlx::sqlite::SqliteConnectOptions::new()
+        .filename(data_dir.join(DATABASE))
+        .busy_timeout(std::time::Duration::from_mins(1));
     let mut connection = sqlx::ConnectOptions::connect(&options)
         .await
         .expect("the database opens");
@@ -96,6 +88,9 @@ async fn tamper(data_dir: &Path, sql: &str) {
         .execute(&mut connection)
         .await
         .expect("the database changes");
+    sqlx::Connection::close(connection)
+        .await
+        .expect("the database closes");
 }
 
 /// The backups' names in `data_dir`, sorted, unfinished ones included.
@@ -933,7 +928,6 @@ async fn a_roll_back_is_reported_once_the_daemon_starts() {
         .await
         .expect("the roll-back is reported");
     assert!(!data_dir.join(RollBackReport::FILE).exists());
-    drop(store);
     let options = sqlx::sqlite::SqliteConnectOptions::new().filename(data_dir.join(DATABASE));
     let pool = sqlx::SqlitePool::connect_with(options)
         .await
@@ -971,7 +965,6 @@ async fn a_report_of_a_roll_back_that_never_began_is_dropped() {
         .await
         .expect("the report is dropped");
     assert!(!data_dir.join(RollBackReport::FILE).exists());
-    drop(store);
     let options = sqlx::sqlite::SqliteConnectOptions::new().filename(data_dir.join(DATABASE));
     let pool = sqlx::SqlitePool::connect_with(options)
         .await
