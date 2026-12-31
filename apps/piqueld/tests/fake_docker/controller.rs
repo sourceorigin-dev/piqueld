@@ -242,6 +242,37 @@ async fn unavailable_action_journal_prevents_runtime_mutations() {
 }
 
 #[tokio::test]
+async fn a_failed_action_that_cannot_be_recorded_keeps_its_error() {
+    let harness = ControllerHarness::new().await;
+    harness.create().await;
+    harness.scan().await;
+    let mut connection = harness.database().await;
+    sqlx::query("CREATE TRIGGER reject_failure BEFORE INSERT ON events WHEN NEW.kind='action_failed' BEGIN SELECT RAISE(FAIL,'journal unavailable'); END")
+        .execute(&mut connection)
+        .await
+        .expect("the statement executes");
+    harness
+        .docker
+        .deny_network_removal
+        .store(true, Ordering::Relaxed);
+    let deletion = harness.delete().await;
+
+    assert_eq!(
+        harness.scan_result(&deletion).await,
+        (OperationState::Running, Some("ownership_conflict".into()))
+    );
+    assert_eq!(harness.open_actions().await, 0);
+
+    harness
+        .docker
+        .deny_network_removal
+        .store(false, Ordering::Relaxed);
+    harness.expire_backoff(&deletion).await;
+    harness.scan().await;
+    harness.assert_deleted(&deletion).await;
+}
+
+#[tokio::test]
 async fn full_scan_records_one_docker_failure_for_overlapping_observers() {
     let harness = ControllerHarness::new().await;
     let operation = harness.create().await;

@@ -112,19 +112,21 @@ impl<D: DockerApi> Controller<D> {
         result
     }
 
-    /// Closes `journal` with `result`'s outcome, then returns `result`.
-    /// Failing to record the outcome fails instead.
+    /// Closes `journal` with `result`'s outcome, then returns `result`, or
+    /// the storage error recording its success.
     pub(super) async fn close_action<T>(
         &self,
         journal: &JournalAction,
         result: Result<T, OperationError>,
     ) -> Result<T, OperationError> {
-        self.record_outcome(journal, &result).await?;
-        result
+        self.store
+            .end_action(journal, result, OperationError::diagnostic)
+            .await
     }
 
     /// Closes `journal` with `result`'s outcome, with its diagnostic when it
-    /// failed.
+    /// failed. Fails only when a success can't be recorded
+    /// ([`piqueld_store::Store::finish_action`]).
     pub(super) async fn record_outcome<T>(
         &self,
         journal: &JournalAction,
