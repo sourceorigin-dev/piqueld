@@ -167,10 +167,11 @@ just mobile ios
 `piquelctl login` does. `src/signIn.ts` runs each attempt:
 
 1. It turns the address into an HTTPS origin and keeps any port. It checks
-   that `GET /api/v1/auth/status` names that origin as `public_url`.
+   that `GET /api/v1/auth/status` names that origin as `public_url`. The app
+   sends no cookies and refuses redirects on every API request.
 2. It starts a request with `"client": "mobile"`. It refuses a daemon that
-   doesn't echo the client, or whose `verification_uri_complete` is on
-   another origin.
+   doesn't echo the client. The approval link must point to
+   `/dashboard/auth#device=<code>` on that origin with the same user code.
 3. The screen shows the origin, the user code and the address the daemon
    sees. **Open dashboard** opens the approval page in
    [`expo-web-browser`](https://docs.expo.dev/versions/latest/sdk/webbrowser/)'s
@@ -178,22 +179,24 @@ just mobile ios
    prompt stays on the dashboard's origin there.
 4. It polls the daemon it started with at the start response's `interval`,
    5 seconds longer after each `slow_down`, until the request expires. A
-   poll that can't reach the daemon is retried.
-5. It reads `GET /api/v1/auth/me`, the overview and the applications with
-   the new token, then opens the profile. If a read fails, it signs the
-   session out.
+   poll that can't reach the daemon is retried. Each API request times out
+   after 30 seconds. The code can expire while a poll is in flight.
+5. It checks that `GET /api/v1/auth/me` with the new token identifies the
+   approver before reading the overview and the applications. If any read
+   fails, the app asks the daemon to revoke the session.
 
 The browser closing, the app returning to the foreground and
 `piqueld-mobile://auth/return` all only call `SignIn.wake`. That polls as
 soon as the interval allows, and does nothing more when called again.
-Anyone can open the return address. `src/app/auth/return.tsx` ignores its
-parameters, so it can't carry a credential, an origin or an outcome.
+Anyone can open the return address. `src/app/+native-intent.ts` discards
+its parameters and leaves the current screen in place. A cold launch opens
+**Profiles**. Only the original daemon can supply the result.
 
 Leaving the screen or tapping **Cancel sign-in** asks the daemon to cancel
-the request. An approval the app hasn't collected issues nothing. A token
-that a poll already in flight collects is signed out with
-`POST /api/v1/auth/logout`. The token lives only in that profile's client,
-in memory.
+the request, even if the start response arrives later. If a poll returns a
+token after cancellation or expiry, the app calls `POST /api/v1/auth/logout`
+with that token. Both cleanup requests need a working connection. The app
+keeps the session in memory only.
 
 To try it, run a disposable daemon whose dashboard has an HTTPS address
 your Mac or iPhone reaches through Tailscale, such as

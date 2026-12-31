@@ -6,18 +6,15 @@
  * Leaving the screen cancels a sign-in in progress.
  */
 
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
 
 import { profiles } from "../profiles.ts";
-import { SignIn, type Ended } from "../signIn.ts";
+import { RETURN_URI, SignIn, type Ended } from "../signIn.ts";
 import { usePalette, type Tone } from "../theme.ts";
 import { Button, Field, Headline, Row, Screen, Section, clock } from "../ui.tsx";
-
-/** The address the dashboard's approval page returns to, which only brings the app back. */
-const RETURN_URI = "piqueld-mobile://auth/return";
 
 /** How each way a sign-in ends reads. */
 const endings: Record<Ended["kind"], { title: string; tone: Tone }> = {
@@ -33,9 +30,9 @@ function endedDetail(ended: Ended): string {
     case "denied":
       return "Someone denied the request on the dashboard. Start again to sign in.";
     case "expired":
-      return "Nobody approved the request within 10 minutes. Start again to sign in.";
+      return "The code is no longer valid. Start again for a new code.";
     case "cancelled":
-      return "Nothing was signed in.";
+      return "Start again when you’re ready.";
     case "failed":
       return ended.message;
   }
@@ -50,28 +47,32 @@ export default function AddProfile() {
   const [address, setAddress] = useState("");
   const [problem, setProblem] = useState<string | undefined>();
   const [signIn, setSignIn] = useState<SignIn | undefined>();
-  const [browserOpen, setBrowserOpen] = useState(false);
+  const [browser, setBrowser] = useState<"closed" | "open" | "failed">("closed");
   const state = useSyncExternalStore(signIn?.subscribe ?? noSubscription, () => signIn?.state);
 
-  useEffect(() => {
-    if (signIn === undefined) return;
-    const foreground = AppState.addEventListener("change", (next) => {
-      if (next === "active") signIn.wake();
-    });
-    const stop = signIn.subscribe(() => {
-      const { state } = signIn;
-      if (state.step !== "signed_in" && state.step !== "ended") return;
-      WebBrowser.dismissAuthSession();
-      if (state.step !== "signed_in") return;
-      profiles.add(state.profile);
-      router.replace({ pathname: "/profiles/[profile]", params: { profile: state.profile.id } });
-    });
-    return () => {
-      stop();
-      foreground.remove();
-      void signIn.cancel();
-    };
-  }, [signIn]);
+  useFocusEffect(
+    useCallback(() => {
+      if (signIn === undefined) return;
+      const foreground = AppState.addEventListener("change", (next) => {
+        if (next === "active") signIn.wake();
+      });
+      const finish = (): void => {
+        const { state } = signIn;
+        if (state.step !== "signed_in" && state.step !== "ended") return;
+        WebBrowser.dismissAuthSession();
+        if (state.step !== "signed_in") return;
+        profiles.add(state.profile);
+        router.replace({ pathname: "/profiles/[profile]", params: { profile: state.profile.id } });
+      };
+      const stop = signIn.subscribe(finish);
+      finish();
+      return () => {
+        stop();
+        foreground.remove();
+        void signIn.cancel();
+      };
+    }, [signIn]),
+  );
 
   const start = (): void => {
     const parsed = SignIn.origin(address);
@@ -80,20 +81,33 @@ export default function AddProfile() {
       return;
     }
     setProblem(undefined);
+    setBrowser("closed");
     setAddress(parsed.origin);
     setSignIn(SignIn.begin(parsed.origin));
   };
 
   const approve = (attempt: SignIn, link: string): void => {
-    setBrowserOpen(true);
-    void WebBrowser.openAuthSessionAsync(link, RETURN_URI)
-      .catch(() => undefined)
-      .finally(() => {
-        setBrowserOpen(false);
+    setBrowser("open");
+    void WebBrowser.openAuthSessionAsync(link, RETURN_URI).then(
+      () => {
+        if (SignIn.current === attempt) setBrowser("closed");
         attempt.wake();
-      });
+      },
+      () => {
+        if (SignIn.current === attempt) setBrowser("failed");
+      },
+    );
   };
 
+  const cancel = (
+    <Button
+      title="Cancel sign-in"
+      destructive
+      onPress={() => {
+        void signIn?.cancel();
+      }}
+    />
+  );
   const step = state?.step;
   if (signIn !== undefined && state?.step === "waiting") {
     return (
@@ -102,13 +116,20 @@ export default function AddProfile() {
         <Code code={state.userCode} />
         <Section>
           <Button
-            title={browserOpen ? "Dashboard open" : "Open dashboard"}
+            title={browser === "open" ? "Dashboard open" : "Open dashboard"}
             hint="Opens the approval page, where you sign in with your passkey"
-            disabled={browserOpen}
+            disabled={browser === "open"}
             onPress={() => {
               approve(signIn, state.link);
             }}
           />
+          {browser === "failed" ? (
+            <Row
+              title="Couldn’t open the dashboard"
+              detail="Tap Open dashboard to try again."
+              tone="bad"
+            />
+          ) : null}
           {state.unreachable ? (
             <Row title="Can't reach the daemon" value="Retrying" tone="warn" busy />
           ) : (
@@ -116,17 +137,11 @@ export default function AddProfile() {
           )}
           <Row title="Expires at" value={clock(state.expiresAt)} />
           {state.requester === undefined ? null : (
-            <Row title="The daemon sees this phone as" value={state.requester} />
+            <Row title="Request from" detail={state.requester} />
           )}
         </Section>
         <Section footer="Approving signs this app in as you, with your access. Approve only a request you started here, showing this code.">
-          <Button
-            title="Cancel sign-in"
-            destructive
-            onPress={() => {
-              void signIn.cancel();
-            }}
-          />
+          {cancel}
         </Section>
       </Screen>
     );
@@ -148,13 +163,7 @@ export default function AddProfile() {
             title={step === "checking" ? "Asking for a sign-in request" : "Reading the daemon"}
             busy
           />
-          <Button
-            title="Cancel sign-in"
-            destructive
-            onPress={() => {
-              void signIn.cancel();
-            }}
-          />
+          {cancel}
         </Section>
       </Screen>
     );
@@ -174,7 +183,7 @@ export default function AddProfile() {
         title="Dashboard address"
         footer={
           problem ??
-          "The HTTPS address you open the piqueld dashboard at, with its port unless it is 443. Your iPhone reaches it through Tailscale, so it needn't be public."
+          "Connect to Tailscale and enter your dashboard’s HTTPS address. Include the port if it isn’t 443."
         }
       >
         <Field
@@ -185,7 +194,8 @@ export default function AddProfile() {
             setProblem(undefined);
           }}
           onSubmitEditing={start}
-          placeholder="https://piqueld.example.ts.net"
+          placeholder="https://piqueld.example:8443"
+          clearButtonMode="while-editing"
           autoCapitalize="none"
           autoCorrect={false}
           autoFocus={ended === undefined}
@@ -208,6 +218,7 @@ export default function AddProfile() {
 
 /** The most the system text size can multiply the code's size by. */
 const CODE_MAX_SCALE = 1.4;
+const codeHint = "Check that the dashboard shows this code before you approve.";
 
 /**
  * The request's user code, large enough to compare at a glance with the
@@ -218,7 +229,7 @@ function Code({ code }: { code: string }) {
   return (
     <View
       accessible
-      accessibilityLabel={`Code ${code.split("").join(" ")}`}
+      accessibilityLabel={`Code ${code.split("").join(" ")}. ${codeHint}`}
       style={[styles.code, { backgroundColor: palette.surface }]}
     >
       <Text
@@ -230,9 +241,7 @@ function Code({ code }: { code: string }) {
       >
         {code}
       </Text>
-      <Text style={[styles.codeHint, { color: palette.muted }]}>
-        Check the dashboard shows this code before you approve.
-      </Text>
+      <Text style={[styles.codeHint, { color: palette.muted }]}>{codeHint}</Text>
     </View>
   );
 }

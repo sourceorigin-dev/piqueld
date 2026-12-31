@@ -146,11 +146,15 @@ through Tailscale. The dashboard doesn't need to be public.
    or switch to the app yourself. The app then opens the installation's
    overview.
 
-The app collects its login from the daemon itself: going back to the app
-carries neither the login, the code nor your decision. Approving signs in
-whoever started the request, so deny one you didn't start, even if someone sent
-you its link. Your passkey stays with the dashboard's address, in the browser:
-passkeys only work there.
+Only approve a request you started on your phone. The app collects its
+login from the daemon. The return link only brings the app back to the
+foreground. You use your passkey on the dashboard in the browser.
+
+If the address check fails, use the dashboard's exact HTTPS hostname and
+port. The app won't follow API redirects. If Tailscale disconnects while
+you wait, reconnect it. The app keeps checking until the code expires.
+Tap **Cancel sign-in** to stop or **Start again** to get a new code after
+the request ends.
 
 The app's login shows as a **Cli** login named `piqueld-mobile` under
 [**Sessions and API tokens**](accounts.md#revoke-sessions-and-tokens) and in

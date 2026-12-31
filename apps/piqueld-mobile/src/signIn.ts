@@ -17,6 +17,11 @@ import {
 
 import type { Profile } from "./profiles.ts";
 
+type Transport = (request: Request, init: RequestInit) => Promise<Response>;
+
+/** The dashboard returns here after either decision. */
+export const RETURN_URI = "piqueld-mobile://auth/return";
+
 /** Why a sign-in ended without a session. */
 export type Ended =
   /** Someone denied the request on the approval page. */
@@ -51,6 +56,16 @@ export type SignInState =
   | { step: "signed_in"; profile: Profile }
   | { step: "ended"; ended: Ended };
 
+/** Reject an empty or non-object JSON reply before using the generated fields. */
+function responseObject<T>(value: T): T | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value : undefined;
+}
+
+/** Read the data object of an enveloped API reply. */
+function envelope<T>(reply: { data: T }): T | undefined {
+  return responseObject(responseObject(reply)?.data);
+}
+
 /** What the app shows for a request that failed to reach the daemon or was refused. */
 function describe(failure: Failure): string {
   switch (failure.kind) {
@@ -80,23 +95,27 @@ export class SignIn {
 
   /** The dashboard's origin, which every request of the sign-in goes to. */
   readonly origin: string;
-  readonly #fetch: ClientOptions["fetch"];
+  readonly #fetch: NonNullable<ClientOptions["fetch"]>;
   readonly #client: Client;
   readonly #abort = new AbortController();
   readonly #listeners = new Set<() => void>();
   #state: SignInState = { step: "checking" };
   #deviceCode: string | undefined;
   /** Milliseconds between polls, the daemon's interval plus any `slow_down`. */
-  #interval = 5_000;
-  /** When the next poll is due, in Unix milliseconds. */
+  #interval = 0;
+  /** The next poll time in Unix milliseconds, or the expiry time while polling. */
   #nextAt = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
-  #polling = false;
 
-  private constructor(origin: string, fetch: ClientOptions["fetch"]) {
+  private constructor(origin: string, fetch: Transport) {
     this.origin = origin;
-    this.#fetch = fetch;
-    this.#client = createClient({ baseUrl: origin, ...(fetch === undefined ? {} : { fetch }) });
+    this.#fetch = (request) =>
+      fetch(request, {
+        redirect: "error",
+        credentials: "omit",
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]),
+      });
+    this.#client = createClient({ baseUrl: origin, fetch: this.#fetch });
   }
 
   /**
@@ -127,7 +146,7 @@ export class SignIn {
    * cancelling any sign-in already in progress. `fetch` sends its requests;
    * the global `fetch` by default.
    */
-  static begin(origin: string, fetch?: ClientOptions["fetch"]): SignIn {
+  static begin(origin: string, fetch: Transport = globalThis.fetch): SignIn {
     void SignIn.current?.cancel();
     const signIn = new SignIn(origin, fetch);
     SignIn.current = signIn;
@@ -154,7 +173,23 @@ export class SignIn {
    * sign-in ended, does nothing more.
    */
   wake(): void {
-    if (this.#state.step === "waiting" && !this.#polling) this.#schedule(this.#nextAt);
+    if (this.#state.step !== "waiting") return;
+    clearTimeout(this.#timer);
+    const now = Date.now();
+    const { expiresAt } = this.#state;
+    if (now >= expiresAt) {
+      this.#end({ kind: "expired" });
+      return;
+    }
+    const due = now >= this.#nextAt;
+    if (due) this.#nextAt = expiresAt;
+    this.#timer = setTimeout(
+      () => {
+        this.wake();
+      },
+      Math.min(this.#nextAt, expiresAt) - now,
+    );
+    if (due) void this.#poll(this.#state);
   }
 
   /**
@@ -211,11 +246,8 @@ export class SignIn {
       this.#fail(describe(status.failure));
       return;
     }
-    const dashboard = SignIn.origin(status.data.public_url);
-    if (!dashboard.ok || dashboard.origin !== this.origin) {
-      this.#fail(
-        `This daemon's dashboard is at ${status.data.public_url}. Enter that address instead.`,
-      );
+    if (responseObject(status.data)?.public_url !== this.origin) {
+      this.#fail("The dashboard address doesn't match this daemon. Check the hostname and port.");
       return;
     }
     if (!status.data.initialized) {
@@ -225,26 +257,39 @@ export class SignIn {
       return;
     }
     const started = await settle(
-      this.#client.POST("/api/v1/auth/device/start", { body: { client: "mobile" }, signal }),
+      this.#client.POST("/api/v1/auth/device/start", { body: { client: "mobile" } }),
     );
     if (!started.ok) {
       if (!this.#cancelled()) this.#fail(describe(started.failure));
       return;
     }
-    const start = started.data;
+    const start = responseObject(started.data);
+    if (typeof start?.device_code !== "string" || start.device_code === "") {
+      if (!this.#cancelled()) this.#fail("The dashboard didn't send a sign-in request.");
+      return;
+    }
     this.#deviceCode = start.device_code;
     if (this.#cancelled()) return this.#cancelRequest();
     if (start.client !== "mobile") {
       this.#fail("This daemon is too old to sign in the app. Update piqueld, then try again.");
       return this.#cancelRequest();
     }
-    const link = start.verification_uri_complete ?? undefined;
-    if (link === undefined || !URL.canParse(link) || new URL(link).origin !== this.origin) {
-      this.#fail("The daemon's approval page isn't on this dashboard's address.");
+    const link = start.verification_uri_complete;
+    if (
+      typeof start.user_code !== "string" ||
+      !/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(start.user_code) ||
+      link !== `${this.origin}/dashboard/auth#device=${start.user_code}` ||
+      !Number.isSafeInteger(start.interval) ||
+      start.interval <= 0 ||
+      !Number.isSafeInteger(start.expires_in) ||
+      start.expires_in <= 0
+    ) {
+      this.#fail("The sign-in request is invalid. Check the dashboard address and try again.");
       return this.#cancelRequest();
     }
-    this.#interval = Math.max(start.interval, 1) * 1_000;
+    this.#interval = start.interval * 1_000;
     const now = Date.now();
+    this.#nextAt = now + this.#interval;
     this.#set({
       step: "waiting",
       userCode: start.user_code,
@@ -253,35 +298,21 @@ export class SignIn {
       expiresAt: now + start.expires_in * 1_000,
       unreachable: false,
     });
-    this.#schedule(now + this.#interval);
+    this.wake();
   }
 
-  /** Polls at `at`, in Unix milliseconds, or at expiry if that comes first. */
-  #schedule(at: number): void {
-    if (this.#state.step !== "waiting") return;
-    clearTimeout(this.#timer);
-    this.#nextAt = at;
-    const due = Math.min(at, this.#state.expiresAt);
-    this.#timer = setTimeout(() => void this.#poll(), Math.max(0, due - Date.now()));
-  }
-
-  async #poll(): Promise<void> {
-    const waiting = this.#state;
+  /** A poll in flight leaves only the expiry timer running. */
+  async #poll(waiting: Extract<SignInState, { step: "waiting" }>): Promise<void> {
     const deviceCode = this.#deviceCode;
-    if (waiting.step !== "waiting" || deviceCode === undefined) return;
-    if (Date.now() >= waiting.expiresAt) {
-      this.#end({ kind: "expired" });
-      return;
-    }
-    this.#polling = true;
+    if (deviceCode === undefined) return;
     const polled = await settle(
       this.#client.POST("/api/v1/auth/device/poll", { body: { device_code: deviceCode } }),
     );
-    this.#polling = false;
-    const next = Date.now() + this.#interval;
-    if (this.#cancelled()) {
-      const token = polled.ok ? polled.data.token : undefined;
-      if (typeof token === "string") await this.#signOut(token);
+    clearTimeout(this.#timer);
+    const reply = polled.ok ? responseObject(polled.data) : undefined;
+    if (this.#state !== waiting || Date.now() >= waiting.expiresAt) {
+      if (this.#state === waiting) this.#end({ kind: "expired" });
+      if (typeof reply?.token === "string") await this.#signOut(reply.token);
       return;
     }
     if (!polled.ok) {
@@ -292,42 +323,52 @@ export class SignIn {
         );
         return;
       }
-      if (failure.kind === "denied") {
-        this.#fail(
-          failure.error.code === "reauthentication_required"
-            ? "The approval came too long after signing in with the passkey. Start again, and approve right after signing in."
-            : failure.error.message,
-        );
+      if (failure.kind === "denied" && failure.error.code === "reauthentication_required") {
+        this.#fail("Start again and approve right after signing in with your passkey.");
         return;
       }
-      this.#set({ ...waiting, unreachable: true });
-      this.#schedule(next);
+      const retry =
+        failure.kind === "transport" ||
+        ("status" in failure && (failure.status === 429 || failure.status >= 500));
+      if (!retry) {
+        this.#fail(describe(failure));
+        return;
+      }
+      this.#resume(waiting, true);
       return;
     }
-    const { status, token, user } = polled.data;
-    switch (status) {
+    switch (reply?.status) {
       case "authorization_pending":
-        this.#set({ ...waiting, unreachable: false });
-        this.#schedule(next);
-        return;
       case "slow_down":
-        this.#interval += 5_000;
-        this.#set({ ...waiting, unreachable: false });
-        this.#schedule(Date.now() + this.#interval);
+        if (reply.status === "slow_down") this.#interval += 5_000;
+        this.#resume(waiting, false);
         return;
       case "denied":
         this.#end({ kind: "denied" });
         return;
-      case "complete":
-        if (typeof token !== "string" || user === undefined || user === null) {
+      case "complete": {
+        const { token, user } = reply;
+        if (typeof token !== "string" || token === "") {
           this.#fail("The daemon approved the sign-in but sent no session.");
           return;
         }
-        await this.#verify(token, user);
-        return;
+        if (typeof user?.id !== "string" || user.id === "") {
+          this.#fail("The dashboard didn't identify the approver.");
+          return this.#signOut(token);
+        }
+        return this.#verify(token, user);
+      }
+      case undefined:
       default:
-        this.#fail(`The daemon answered "${status}", which this app doesn't know.`);
+        this.#fail("The dashboard sent an unexpected sign-in response. Try again.");
     }
+  }
+
+  /** Schedule the next poll and update the connection status if it changed. */
+  #resume(waiting: Extract<SignInState, { step: "waiting" }>, unreachable: boolean): void {
+    this.#nextAt = Date.now() + this.#interval;
+    if (waiting.unreachable !== unreachable) this.#set({ ...waiting, unreachable });
+    this.wake();
   }
 
   /** A client of the daemon that signs its requests with `token`. */
@@ -335,7 +376,7 @@ export class SignIn {
     return createClient({
       baseUrl: this.origin,
       authorization: () => `Bearer ${token}`,
-      ...(this.#fetch === undefined ? {} : { fetch: this.#fetch }),
+      fetch: this.#fetch,
     });
   }
 
@@ -348,34 +389,40 @@ export class SignIn {
     this.#set({ step: "verifying" });
     const session = this.#session(token);
     const { signal } = this.#abort;
-    const [me, overview, applications] = await Promise.all([
-      settle(session.GET("/api/v1/auth/me", { signal })),
+    const reject = (message: string): Promise<void> => {
+      if (!this.#cancelled()) this.#fail(message);
+      return this.#signOut(token);
+    };
+    const me = await settle(session.GET("/api/v1/auth/me", { signal }));
+    if (!me.ok) return reject(describe(me.failure));
+    if (
+      responseObject(me.data) === undefined ||
+      !("user" in me.data) ||
+      responseObject(me.data.user)?.id !== user.id
+    ) {
+      return reject("The new session signs in someone other than the approver.");
+    }
+    if (this.#cancelled()) return this.#signOut(token);
+    const [overview, applications] = await Promise.all([
       settle(session.GET("/api/v1/overview", { signal })),
       this.#applications(session, signal),
     ]);
     if (this.#cancelled()) return this.#signOut(token);
-    for (const result of [me, overview, applications]) {
-      if (!result.ok) {
-        await this.#signOut(token);
-        this.#fail(`The new session didn't work: ${describe(result.failure)}`);
-        return;
-      }
-    }
-    if (!me.ok || !overview.ok || !applications.ok) return;
-    if (!("user" in me.data) || me.data.user.id !== user.id) {
-      await this.#signOut(token);
-      this.#fail("The new session signs in someone other than the approver.");
-      return;
+    if (!overview.ok) return reject(describe(overview.failure));
+    if (!applications.ok) return reject(describe(applications.failure));
+    const data = envelope(overview.data);
+    if (!Array.isArray(data?.problems) || !Array.isArray(data.active)) {
+      return reject("The dashboard sent an invalid overview.");
     }
     const { host } = new URL(this.origin);
     this.#set({
       step: "signed_in",
       profile: {
-        id: host,
+        id: `daemon-${host}`,
         name: host,
         origin: this.origin,
-        session: { account: user, client: session },
-        overview: overview.data.data,
+        session: { account: me.data.user, client: session },
+        overview: data,
         applications: applications.data,
       },
     });
@@ -387,6 +434,7 @@ export class SignIn {
     signal: AbortSignal,
   ): Promise<Result<Schemas["ApplicationSummary"][]>> {
     const items: Schemas["ApplicationSummary"][] = [];
+    const seen = new Set<string>();
     let cursor: string | undefined;
     for (;;) {
       const page = await settle(
@@ -396,9 +444,22 @@ export class SignIn {
         }),
       );
       if (!page.ok) return page;
-      items.push(...page.data.data.items);
-      cursor = page.data.data.next_cursor ?? undefined;
+      const data = envelope(page.data);
+      cursor = data?.next_cursor ?? undefined;
+      if (!Array.isArray(data?.items) || (cursor !== undefined && seen.has(cursor))) {
+        return {
+          ok: false,
+          failure: {
+            kind: "invalid_response",
+            status: page.status,
+            body: page.data,
+            requestId: page.requestId,
+          },
+        };
+      }
+      items.push(...data.items);
       if (cursor === undefined) return { ...page, data: items };
+      seen.add(cursor);
     }
   }
 
