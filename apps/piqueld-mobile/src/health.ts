@@ -3,6 +3,7 @@ import { settle, type Client, type ReadinessStatus } from "@piqueld/client";
 import {
   envelope,
   failure,
+  overviewData,
   PermissionDenied,
   readAccount,
   readOverview,
@@ -75,7 +76,7 @@ export async function readHealth(session: Client, accountId: string, signal: Abo
   const account = await readAccount(session, accountId, signal);
   const [dependencies, applications] = await Promise.all([
     observe(readiness(session, signal)),
-    observe(readOverview(session, signal)),
+    observe(readOverview(session, signal).then(overviewData)),
   ]);
   return { account, dependencies, applications };
 }

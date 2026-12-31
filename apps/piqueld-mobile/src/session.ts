@@ -103,8 +103,11 @@ export async function readAccount(session: Client, accountId: string, signal: Ab
   return { id, username };
 }
 
-export async function readOverview(session: Client, signal: AbortSignal) {
-  const overview = await settle(session.GET("/api/v1/overview", { signal }));
+export function readOverview(session: Client, signal: AbortSignal) {
+  return settle(session.GET("/api/v1/overview", { signal }));
+}
+
+export function overviewData(overview: Result<Schemas["Envelope_Overview"]>) {
   if (!overview.ok) {
     if (overview.failure.kind === "denied" && overview.failure.error.code === "permission_denied")
       return undefined;
@@ -125,8 +128,9 @@ export async function readInstallation(session: Client, accountId: string, signa
     listApplications(session, signal),
   ]);
   signal.throwIfAborted();
+  if (!overview.ok && unauthorized(overview.failure)) throw failure(overview.failure);
   if (!applications.ok) throw failure(applications.failure);
-  return { account, overview, applications: applications.data };
+  return { account, overview: overviewData(overview), applications: applications.data };
 }
 
 /** Every application `session` may read, page by page. */

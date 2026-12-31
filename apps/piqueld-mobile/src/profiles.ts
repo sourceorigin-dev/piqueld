@@ -207,7 +207,7 @@ export class Profiles {
   }
 
   query(profile: Profile) {
-    return this.#query(profile, "installation", readInstallation);
+    return { ...this.#query(profile, "installation", readInstallation), staleTime: 0 };
   }
 
   #query<T extends { account: Login["account"] }>(

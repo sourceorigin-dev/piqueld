@@ -168,7 +168,7 @@ function Connected({ profile, content: Content }: { profile: Profile; content: C
         />
       </Section>
     );
-  if (query.isPending || query.isError)
+  if (query.isPending || query.isError || !query.isFetchedAfterMount)
     return (
       <Section>
         <Row title="Reading the daemon" busy />
