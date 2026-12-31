@@ -5,11 +5,14 @@
 //! install script set piqueld up or with NixOS's managed updates.
 
 use super::{ApplicationError, ApplicationService};
+use crate::backup::{Backups, Compatibility, Manifest, PreMigration, WayBack};
+use crate::updater::NoPrevious;
+use anyhow::Context as _;
 use parking_lot::Mutex;
 use piqueld_config::UpdatesConfig;
 use piqueld_core::api::{
-    DatabaseBackup, InstallMethod, ReleaseNotes, RequestedAction, UpdateAction, UpdateRequest,
-    UpdateRun, UpdateRunState, UpdateStatus,
+    DatabaseBackup, InstallMethod, InstalledBuild, ReleaseNotes, RequestedAction, UpdateAction,
+    UpdateRequest, UpdateRun, UpdateRunState, UpdateStatus,
 };
 use piqueld_core::version::{Channel, Feed, Version};
 use piqueld_core::{ErrorChain as _, EventKind};
@@ -37,6 +40,8 @@ const RUN_POLL: Duration = Duration::from_mins(1);
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 /// Time to wait for optional notes.
 const NOTES_TIMEOUT: Duration = Duration::from_secs(5);
+/// Time the previous build may take to say which schema it reads.
+const SCHEMA_TIMEOUT: Duration = Duration::from_secs(30);
 /// Time to leave for sending the update status back to the caller.
 const RESPONSE_MARGIN: Duration = Duration::from_secs(2);
 
@@ -57,6 +62,17 @@ pub(super) struct Updates {
     /// [`crate::updater::RUN_FILE`]. The daemon holds the lock while it reads
     /// or writes either; the updater writes the file without it.
     unwritten: Mutex<Option<Unwritten>>,
+    /// The previous build that [`Self::ask_previous`] last asked.
+    asked: Mutex<Option<Asked>>,
+}
+
+/// A previous build asked for the newest schema version it reads.
+struct Asked {
+    /// The build.
+    build: String,
+    /// The newest schema version it reads, `None` if it was released before
+    /// `piqueld schema-version`, or why asking it failed.
+    schema: Result<Option<u64>, String>,
 }
 
 /// A run that couldn't be written to [`crate::updater::RUN_FILE`].
@@ -112,6 +128,7 @@ impl Updates {
             last: Mutex::default(),
             directories: None,
             unwritten: Mutex::default(),
+            asked: Mutex::default(),
         })
     }
 
@@ -128,6 +145,7 @@ impl Updates {
                 runtime: config.server.runtime_dir.clone(),
             }),
             unwritten: Mutex::default(),
+            asked: Mutex::default(),
         }
     }
 
@@ -209,34 +227,116 @@ impl Updates {
 
     /// The data directory's pre-migration backups, newest first; none
     /// without a configuration, as in tests, or when they can't be listed.
-    fn backups(&self) -> Vec<DatabaseBackup> {
+    fn backups(&self) -> Vec<(PreMigration, Manifest)> {
         let Some(directories) = &self.directories else {
             return Vec::new();
         };
-        crate::backup::Backups::new(&directories.data)
+        Backups::new(&directories.data)
             .list()
             .inspect_err(|error| log_error!(WARN, *error, "couldn't list the backups"))
             .unwrap_or_default()
-            .into_iter()
-            .map(|(backup, manifest)| DatabaseBackup {
-                name: backup.name(),
-                created_at_ms: manifest.created_at_ms,
-                schema_version: manifest.schema_version,
-                taken_by: manifest.daemon_version,
-            })
-            .collect()
     }
 
-    /// The build `piqueld update rollback` returns to, on a host the install
-    /// script set up or with NixOS's managed updates.
+    /// The previous build ([`crate::updater::Layout::previous`]).
+    /// [`NoPrevious`] also without a configuration, or on a host neither the
+    /// install script nor NixOS's managed updates set up.
     ///
     /// # Errors
-    /// Says why a rollback refuses the previous build.
-    fn previous(&self) -> anyhow::Result<Option<String>> {
-        if self.install != InstallMethod::Script {
-            return Ok(None);
+    /// Fails when it can't be told.
+    fn installed_before(&self) -> anyhow::Result<Result<String, NoPrevious>> {
+        if self.install != InstallMethod::Script || self.directories.is_none() {
+            return Ok(Err(NoPrevious::default()));
         }
         crate::updater::Layout::detect().previous()
+    }
+
+    /// Asks the previous build which schema it reads, for up to
+    /// [`SCHEMA_TIMEOUT`], and keeps the answer, or the error, for
+    /// [`Self::previous`]. Logs an error unless it repeats the one kept. Does
+    /// nothing when that build has already answered, or when there is no
+    /// previous build or it can't be told. Locks `self.asked`, but not while it
+    /// waits.
+    async fn ask_previous(&self) {
+        let Ok(Ok(build)) = self.installed_before() else {
+            return;
+        };
+        let answered = |asked: &Asked| asked.build == build && asked.schema.is_ok();
+        if self.asked.lock().as_ref().is_some_and(answered) {
+            return;
+        }
+        let ask = async {
+            let command = crate::updater::Layout::detect().schema_command(&build)?;
+            let mut command = tokio::process::Command::from(command);
+            let output = tokio::time::timeout(SCHEMA_TIMEOUT, command.kill_on_drop(true).output());
+            crate::updater::Layout::printed_schema(output.await.context("it took too long")?)
+        };
+        let schema = ask
+            .await
+            .with_context(|| format!("ask piqueld {build} which database schema it reads"));
+        let mut asked = self.asked.lock();
+        let schema = schema.map_err(|error| {
+            let why = format!("{error:#}");
+            if !matches!(&*asked, Some(Asked { schema: Err(kept), .. }) if *kept == why) {
+                log_error!(WARN, *error, "couldn't ask the previous build");
+            }
+            why
+        });
+        *asked = Some(Asked { build, schema });
+    }
+
+    /// The previous build ([`Self::installed_before`]), and what a rollback
+    /// to it does with the database, given `backups` ([`Self::backups`]).
+    /// Locks `self.asked`.
+    ///
+    /// # Errors
+    /// Says why that can't be told, such as before [`Self::ask_previous`] has
+    /// the build's answer.
+    fn previous(
+        &self,
+        backups: &[(PreMigration, Manifest)],
+    ) -> anyhow::Result<Result<(String, WayBack), NoPrevious>> {
+        let build = match self.installed_before()? {
+            Ok(build) => build,
+            Err(none) => return Ok(Err(none)),
+        };
+        let schema = match &*self.asked.lock() {
+            Some(asked) if asked.build == build => {
+                asked.schema.clone().map_err(anyhow::Error::msg)?
+            }
+            _ => anyhow::bail!(
+                "piqueld hasn't heard yet from {} which database it reads; try again in a minute",
+                InstalledBuild::from(build.as_str()).describe()
+            ),
+        };
+        let compatibility = schema.map_or_else(
+            || Compatibility::Versions {
+                running: piqueld_core::version::NUMBER.to_owned(),
+                previous: build.as_str().into(),
+            },
+            |previous| Compatibility::Schemas {
+                database: piqueld_store::SCHEMA_VERSION,
+                previous,
+            },
+        );
+        let way = compatibility.way_back(backups);
+        Ok(Ok((build, way)))
+    }
+
+    /// The build to start on a restore of the backup `name`, one of `backups`
+    /// ([`Self::backups`]): the previous one if going back to it needs that
+    /// backup, else the one that runs. Locks `self.asked`.
+    ///
+    /// # Errors
+    /// Fails as [`Self::previous`] does.
+    fn restore_target(
+        &self,
+        name: &str,
+        backups: &[(PreMigration, Manifest)],
+    ) -> anyhow::Result<String> {
+        Ok(match self.previous(backups)? {
+            Ok((previous, WayBack::Restore(backup))) if backup.name() == name => previous,
+            _ => crate::updater::Layout::detect().running_build(),
+        })
     }
 
     /// How this binary was installed, from where it runs: the Nix store, a
@@ -413,6 +513,12 @@ impl ApplicationService {
         } else {
             LastCheck::default()
         };
+        let backups = self.updates.backups();
+        let (previous, restores) = match self.updates.previous(&backups) {
+            Ok(Ok((previous, WayBack::Keep))) => (Some(previous), None),
+            Ok(Ok((previous, WayBack::Restore(backup)))) => (Some(previous), Some(backup.name())),
+            Ok(Ok((_, WayBack::Stranded)) | Err(_)) | Err(_) => (None, None),
+        };
         UpdateStatus {
             available: last
                 .latest
@@ -427,12 +533,19 @@ impl ApplicationService {
             release_notes: last.release_notes,
             checked_at_ms: last.checked_at_ms,
             error: last.error,
-            previous: self.updates.previous().ok().flatten(),
+            previous,
             run: self.updates.run(),
-            backups: Vec::new(),
-            rollback_restores: None,
+            backups: backups
+                .into_iter()
+                .map(|(backup, manifest)| DatabaseBackup {
+                    name: backup.name(),
+                    created_at_ms: manifest.created_at_ms,
+                    schema_version: manifest.schema_version,
+                    taken_by: manifest.daemon_version,
+                })
+                .collect(),
+            rollback_restores: restores,
         }
-        .with_backups(self.updates.backups())
     }
 
     /// Checks the channel's feed now. The first time it finds a newer build
@@ -550,18 +663,23 @@ impl ApplicationService {
                     ));
                 }
             },
-            UpdateAction::Rollback => match &status.previous {
-                Some(previous) => Some(previous.clone()),
-                None => {
-                    return unavailable(self.updates.previous().err().map_or_else(
-                        || "there is no previous build to roll back to".to_owned(),
-                        |error| format!("{error:#}"),
-                    ));
-                }
+            UpdateAction::Rollback => match self.updates.previous(&self.updates.backups()) {
+                Ok(Ok((previous, way))) => match way.refusal(previous.as_str().into()) {
+                    Some(refusal) => return unavailable(refusal),
+                    None => Some(previous),
+                },
+                Ok(Err(none)) => return unavailable(none.to_string()),
+                Err(error) => return unavailable(format!("{error:#}")),
             },
             UpdateAction::Restore => match backup {
                 Some(name) if status.backups.iter().any(|listed| listed.name == name) => {
-                    Some(status.restores_to(name))
+                    match self.updates.restore_target(name, &self.updates.backups()) {
+                        Ok(build) => Some(build),
+                        Err(error) => {
+                            let why = PreMigration::untold(name);
+                            return unavailable(format!("{why}: {error:#}"));
+                        }
+                    }
                 }
                 Some(name) => {
                     return unavailable(format!("there is no pre-migration backup named {name}"));
@@ -584,8 +702,9 @@ impl ApplicationService {
         let request = UpdateRequest {
             action: match (action, version, &run.backup) {
                 (UpdateAction::Update, Some(version), _) => RequestedAction::Update { version },
-                (UpdateAction::Restore, _, Some(backup)) => RequestedAction::Restore {
+                (UpdateAction::Restore, build, Some(backup)) => RequestedAction::Restore {
                     backup: backup.clone(),
+                    build,
                 },
                 _ => RequestedAction::Rollback,
             },
@@ -645,14 +764,18 @@ impl ApplicationService {
         Ok(())
     }
 
-    /// Records the updater's latest run once it finished
-    /// ([`Self::record_finished_run`]), at once, then every [`RUN_POLL`],
-    /// until cancelled, so a run that restarted the daemon notifies as it
-    /// starts, and one that didn't within a minute.
+    /// Records the updater's latest run once it finished, which notifies
+    /// ([`Self::record_finished_run`]), then asks the previous build which
+    /// schema it reads, until it answers ([`Updates::ask_previous`]). Does both
+    /// at once, then again [`RUN_POLL`] after each time, until cancelled.
     pub(super) async fn watch_update_runs(&self, cancellation: CancellationToken) {
         loop {
             if let Err(error) = self.record_finished_run().await {
                 log_error!(ERROR, error, "couldn't record the updater's run");
+            }
+            tokio::select! {
+                () = cancellation.cancelled() => return,
+                () = self.updates.ask_previous() => {}
             }
             tokio::select! {
                 () = cancellation.cancelled() => return,

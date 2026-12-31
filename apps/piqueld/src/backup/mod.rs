@@ -17,6 +17,7 @@ mod rotation;
 mod staging;
 #[cfg(test)]
 mod tests;
+mod way_back;
 
 pub use error::{BackupError, StagingKept};
 use piqueld_store::{DatabaseCopy, DatabaseFile, DatabaseIdentity, SCHEMA_VERSION};
@@ -42,6 +43,7 @@ use std::{
     },
     path::{Path, PathBuf},
 };
+pub use way_back::{Compatibility, WayBack};
 
 /// The backup layout [`Manifest::format`] names.
 const FORMAT: u32 = 1;
@@ -177,6 +179,18 @@ impl Backups {
             .map(|backup| (directory.join(backup.name()), backup)))
     }
 
+    /// The newest pre-migration backup with its manifest, or `None` without
+    /// one.
+    ///
+    /// # Errors
+    /// Returns the error listing the backups or reading the manifest, or why
+    /// this binary can't restore it.
+    pub fn newest(&self) -> Result<Option<(PreMigration, Manifest)>> {
+        self.latest_before_migration()?
+            .map(|(path, backup)| Ok((backup, Self::manifest(&path)?)))
+            .transpose()
+    }
+
     /// The pre-migration backups, newest first, with their manifests. One
     /// whose manifest doesn't read, or that this binary can't restore, is
     /// left out.
@@ -198,17 +212,16 @@ impl Backups {
             .collect())
     }
 
-    /// The newest pre-migration backup, and the version of the daemon that
-    /// took it, before updating the database.
+    /// The schema version of the data directory's database, zero without one.
     ///
     /// # Errors
-    /// Returns the error listing the backups or reading the manifest.
-    pub fn latest_migration(&self) -> Result<Option<(PathBuf, String)>> {
-        let Some((backup, _)) = self.latest_before_migration()? else {
-            return Ok(None);
-        };
-        let manifest = Self::manifest(&backup)?;
-        Ok(Some((backup, manifest.daemon_version)))
+    /// Fails when the database can't be read, or a restore is unfinished.
+    pub async fn schema_version(&self) -> Result<u64> {
+        self.ensure_restore_complete()?;
+        Ok(self
+            .identity()
+            .await?
+            .map_or(0, |identity| identity.schema_version))
     }
 
     /// Writes a backup of the data directory into `destination`, an empty

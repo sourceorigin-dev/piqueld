@@ -856,8 +856,7 @@ impl Panel {
             match restores {
                 Some((backup, taken)) => {
                     let message = format!(
-                        "Go back to {target}? piqueld {} updated the database, which {target} can't read, so this restores the backup taken on {}, before that update, and discards every change since. The state it replaces is kept in the data directory.",
-                        status.current.number,
+                        "Go back to {target}? A newer piqueld updated the database, which {target} can't read, so this restores the newest backup it can read, taken on {}, and discards every change since. The state it replaces is kept in the data directory.",
                         timestamp(taken)
                     );
                     confirm("Restore and roll back", message, move || {
@@ -916,8 +915,8 @@ struct Controls {
     choose: Callback<String>,
     /// Installs the newest build, once confirmed.
     install: Callback<()>,
-    /// Goes back to the previous build, once confirmed, restoring the backup
-    /// the running build took when it updated the database.
+    /// Goes back to the previous build, once confirmed, restoring a backup it
+    /// can read when it can't read the database.
     roll_back: Callback<()>,
     /// Restores a backup of the database, once confirmed.
     restore: Callback<DatabaseBackup>,

@@ -10,9 +10,10 @@
 
 pub mod policy;
 
-use crate::backup::Backups;
+use crate::backup::{Backups, Compatibility, PreMigration, WayBack};
 use anyhow::{Context, Result, bail, ensure};
 use piqueld_config::DaemonConfig;
+use piqueld_config::directories::DirectoryLock;
 use piqueld_core::api::{
     InstalledBuild, RequestedAction, UpdateAction, UpdateRequest, UpdateRun, UpdateRunPhase,
     UpdateRunState,
@@ -24,6 +25,42 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
+
+/// What [`Updater::run`] does.
+#[derive(Clone, Copy, Debug)]
+pub enum Job<'a> {
+    /// Install a published build.
+    Update {
+        /// Its version, or the channel's newest one for `None`.
+        version: Option<&'a str>,
+        /// The directory that holds its release archive and `SHA256SUMS`, or
+        /// `None` to download them from its GitHub release.
+        from: Option<&'a Path>,
+    },
+    /// Return to the previous build.
+    Rollback,
+    /// Restore a pre-migration backup of the database.
+    Restore {
+        /// Its name.
+        backup: &'a str,
+        /// The name of the build to start on it: the one that runs or the
+        /// previous one. For `None`, the previous one if going back to it needs
+        /// this backup, else the one that runs.
+        build: Option<&'a str>,
+    },
+}
+
+/// Why there is no build to roll back to.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub(crate) struct NoPrevious(String);
+
+impl Default for NoPrevious {
+    /// Says only that there is no previous build.
+    fn default() -> Self {
+        Self("there is no previous build to roll back to".to_owned())
+    }
+}
 
 /// The service the install script installs.
 const SERVICE: &str = "piqueld";
@@ -80,7 +117,7 @@ pub struct Layout {
     binary: Option<PathBuf>,
     /// The `systemctl` that controls the service and its units.
     systemctl: PathBuf,
-    /// The `setpriv` that restores a backup as the daemon's user.
+    /// The `setpriv` that runs a build as the daemon's user.
     setpriv: PathBuf,
     /// Where the kernel lists processes.
     proc: PathBuf,
@@ -322,6 +359,54 @@ impl Layout {
             .to_owned())
     }
 
+    /// The newest database schema version the build `build` reads, or `None`
+    /// for one released before `piqueld schema-version`.
+    ///
+    /// # Errors
+    /// Fails when the build doesn't run, or fails to print its schema version.
+    fn schema_version(&self, build: &str) -> Result<Option<u64>> {
+        Self::printed_schema(self.schema_command(build)?.output())
+            .with_context(|| format!("ask piqueld {build} which database schema it reads"))
+    }
+
+    /// The build `build`'s `piqueld schema-version`, whose output
+    /// [`Self::printed_schema`] reads.
+    ///
+    /// # Errors
+    /// Fails for the package when the launcher named none.
+    pub(crate) fn schema_command(&self, build: &str) -> Result<Command> {
+        let mut command = Command::new(self.daemon(build)?);
+        command.arg("schema-version");
+        Ok(command)
+    }
+
+    /// The schema version in `output`, a `piqueld schema-version`'s, or `None`
+    /// when it exited as for an unknown command.
+    ///
+    /// # Errors
+    /// Fails when it didn't run, failed otherwise or printed no number.
+    pub(crate) fn printed_schema(
+        output: std::io::Result<std::process::Output>,
+    ) -> Result<Option<u64>> {
+        const UNKNOWN_COMMAND: i32 = 2;
+        let output = output.context("run piqueld schema-version")?;
+        if output.status.code() == Some(UNKNOWN_COMMAND) {
+            return Ok(None);
+        }
+        ensure!(
+            output.status.success(),
+            "piqueld schema-version failed ({}): {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+        let printed = String::from_utf8_lossy(&output.stdout);
+        printed
+            .trim()
+            .parse()
+            .map(Some)
+            .with_context(|| format!("piqueld schema-version printed {printed:?}"))
+    }
+
     /// Runs the build `build`'s `piqueld check-config` on the daemon's
     /// configuration, `config`.
     fn check_config(&self, build: &str, config: &Path) -> Result<()> {
@@ -416,38 +501,46 @@ impl Layout {
 
     /// The name of the build that runs ([`Self::running`]), the module's
     /// package when it isn't `current`.
-    fn running_build(&self) -> String {
+    pub(crate) fn running_build(&self) -> String {
         self.running()
             .unwrap_or_else(|| InstalledBuild::Package.name().to_owned())
     }
 
-    /// The build a rollback returns to: `previous`, while the current build
-    /// runs ([`Self::running`]); when the module's package runs instead,
-    /// rolling the system back returns to an older one.
+    /// The build a rollback returns to, which `previous` names. [`NoPrevious`]
+    /// without that link, when `current` isn't the build that runs
+    /// ([`Self::running`]), or when `previous` names a package that isn't
+    /// known to be the module's current one.
     ///
     /// # Errors
-    /// Fails when `previous` can't be read, or names a package that isn't
-    /// known to be the module's of today.
-    pub(crate) fn previous(&self) -> Result<Option<String>> {
-        let (Some(_), Some(ran)) = (self.running(), self.target("previous")?) else {
-            return Ok(None);
+    /// Fails when `previous` can't be read, or the module's package isn't named
+    /// or can't be found.
+    pub(crate) fn previous(&self) -> Result<std::result::Result<String, NoPrevious>> {
+        let (Some(_), Some(ran), Some(previous)) = (
+            self.running(),
+            self.target("previous")?,
+            self.named("previous")?,
+        ) else {
+            return Ok(Err(NoPrevious::default()));
         };
-        let previous = self.named("previous")?;
-        if previous.as_deref() == Some(InstalledBuild::Package.name()) {
-            let binary = self.daemon(InstalledBuild::Package.name())?;
-            let package = Self::package_link(&binary.canonicalize().unwrap_or(binary));
-            ensure!(
-                ran.is_absolute(),
-                "piqueld can't tell which of the NixOS module's packages ran here before, so it doesn't go back to today's"
+        if previous == InstalledBuild::Package.name() {
+            let binary = self.daemon(&previous)?;
+            let package = Self::package_link(
+                &binary
+                    .canonicalize()
+                    .with_context(|| format!("find {}", binary.display()))?,
             );
-            ensure!(
-                ran == package,
-                "the NixOS module's package changed since it ran here, from {} to {}, and piqueld only goes back to one that ran: roll the system back first",
-                ran.with_file_name("piqueld").display(),
-                package.with_file_name("piqueld").display()
-            );
+            if !ran.is_absolute() {
+                return Ok(Err(NoPrevious("piqueld can't tell which of the NixOS module's packages ran here before, so it doesn't go back to today's".to_owned())));
+            }
+            if ran != package {
+                return Ok(Err(NoPrevious(format!(
+                    "the NixOS module's package changed since it ran here, from {} to {}, and piqueld only goes back to one that ran: roll the system back first",
+                    ran.with_file_name("piqueld").display(),
+                    package.with_file_name("piqueld").display()
+                ))));
+            }
         }
-        Ok(previous)
+        Ok(Ok(previous))
     }
 
     /// The build a link's `target` names.
@@ -873,37 +966,35 @@ impl Updater {
         })
     }
 
-    /// Runs `action`, recording its progress in [`RUN_FILE`] for the daemon
-    /// to report: an update to `target`, a version, or the channel's newest
-    /// build, a rollback, or a restore of the backup `target`. The run is
-    /// recorded as started at `started_at_ms`, or now for `None`. Holds the
-    /// builds' lock from before the first record until it returns.
+    /// Runs `job`, recording its progress in [`RUN_FILE`] for the daemon to
+    /// report. The run is recorded as started at `started_at_ms`, or now for
+    /// `None`. Holds the builds' lock from before the first record until it
+    /// returns.
     ///
     /// # Errors
-    /// Fails as [`Self::update`], [`Self::rollback`] and [`Self::restore`]
-    /// do.
-    pub async fn run(
-        &self,
-        action: UpdateAction,
-        target: Option<&str>,
-        from: Option<&Path>,
-        started_at_ms: Option<i64>,
-    ) -> Result<()> {
+    /// Fails when the builds can't be locked, as while another update runs, or
+    /// as [`Self::target`], [`Self::update`], [`Self::rollback`],
+    /// [`Self::restore_target`] and [`Self::restore`] do.
+    pub async fn run(&self, job: Job<'_>, started_at_ms: Option<i64>) -> Result<()> {
         let _lock = self.layout.lock()?;
-        let restore = action == UpdateAction::Restore;
+        let (action, version, backup) = match job {
+            Job::Update { version, .. } => (UpdateAction::Update, version, None),
+            Job::Rollback => (UpdateAction::Rollback, None, None),
+            Job::Restore { backup, build } => (UpdateAction::Restore, build, Some(backup)),
+        };
         let mut run = UpdateRun {
             action: action.into(),
-            version: target.filter(|_| !restore).map(str::to_owned),
+            version: version.map(str::to_owned),
             state: UpdateRunState::Running.into(),
             phase: None,
             message: None,
             started_at_ms: started_at_ms.unwrap_or_else(piqueld_store::now_ms),
             finished_at_ms: None,
-            backup: target.filter(|_| restore).map(str::to_owned),
+            backup: backup.map(str::to_owned),
         };
         self.record(&run);
-        let result = match action {
-            UpdateAction::Update => match self.target(target, from).await {
+        let result = match job {
+            Job::Update { version, from } => match self.target(version, from).await {
                 Ok(build) => {
                     run.version = Some(build.version.clone());
                     self.record(&run);
@@ -911,20 +1002,17 @@ impl Updater {
                 }
                 Err(error) => Err(error),
             },
-            UpdateAction::Rollback => {
+            Job::Rollback => {
                 run.version = self.layout.linked("previous");
                 self.record(&run);
                 self.rollback(&mut run).await
             }
-            UpdateAction::Restore => match target.context("a restore names its backup") {
-                Ok(backup) => match self.restore_target(backup) {
-                    Ok(build) => {
-                        run.version = Some(build.clone());
-                        self.record(&run);
-                        self.restore(backup, &build, &mut run).await
-                    }
-                    Err(error) => Err(error),
-                },
+            Job::Restore { backup, build } => match self.restore_target(backup, build) {
+                Ok(build) => {
+                    run.version = Some(build.clone());
+                    self.record(&run);
+                    self.restore(backup, &build, &mut run).await
+                }
                 Err(error) => Err(error),
             },
         };
@@ -1030,16 +1118,19 @@ impl Updater {
                     return Err(error);
                 }
                 drop(lock);
-                self.run(UpdateAction::Update, Some(&version), None, started_at_ms)
-                    .await
+                let job = Job::Update {
+                    version: Some(&version),
+                    from: None,
+                };
+                self.run(job, started_at_ms).await
             }
-            RequestedAction::Rollback => {
-                self.run(UpdateAction::Rollback, None, None, started_at_ms)
-                    .await
-            }
-            RequestedAction::Restore { backup } => {
-                self.run(UpdateAction::Restore, Some(&backup), None, started_at_ms)
-                    .await
+            RequestedAction::Rollback => self.run(Job::Rollback, started_at_ms).await,
+            RequestedAction::Restore { backup, build } => {
+                let job = Job::Restore {
+                    backup: &backup,
+                    build: build.as_deref(),
+                };
+                self.run(job, started_at_ms).await
             }
         }
     }
@@ -1171,7 +1262,8 @@ impl Updater {
         layout.check_config(&build.version, &self.config_path)?;
         policy::Policy::refresh(layout, &build.version)?;
         let working = self.last_working().await?;
-        self.switch(&build.version, working.as_deref(), run).await?;
+        self.switch(&build.version, working.as_deref(), None, run)
+            .await?;
         let cleaned = if working.is_some() {
             layout.prune()
         } else {
@@ -1183,29 +1275,31 @@ impl Updater {
         Ok(())
     }
 
-    /// Goes back to the previous build ([`Self::switch`]), unless the current
-    /// one updated the database since it was installed: it did if it took the
-    /// newest pre-migration backup, and an older previous build can't read
-    /// that database; a newer one, after a rollback, can. After the managed
-    /// mode's first update, the previous build is the module's package
+    /// Goes back to the previous build ([`Self::switch`]), unless it can't
+    /// read the database ([`Self::way_back`]). After the managed mode's first
+    /// update, the previous build is the module's package
     /// ([`InstalledBuild::Package`]).
     ///
     /// # Errors
-    /// Fails when there is no previous build, when the database was
-    /// updated, and when the previous build doesn't start.
+    /// Fails when there is no previous build, when it can't read the database
+    /// or that can't be told, and when it doesn't start.
     async fn rollback(&self, run: &mut UpdateRun) -> Result<()> {
         let layout = &self.layout;
-        let (Some(current), Some(previous)) = (layout.running(), layout.previous()?) else {
-            bail!("there is no previous build to roll back to");
-        };
+        let previous = layout.previous()??;
+        let current = layout.running_build();
         ensure!(
             current != previous,
             "piqueld {current} is both the current and the previous build: there is nothing to roll back to"
         );
-        self.refuse_migrated(&current, &previous)?;
+        let (way, lock) = self
+            .way_back(&current, &previous)
+            .context("couldn't tell whether the previous build reads the database")?;
+        if let Some(refusal) = way.refusal(previous.as_str().into()) {
+            bail!(refusal);
+        }
         layout.ensure_runs(&previous, &self.config_path)?;
         let working = self.last_working().await?;
-        self.switch(&previous, working.as_deref(), run).await
+        self.switch(&previous, working.as_deref(), lock, run).await
     }
 
     /// The version the build that runs ([`Layout::running`]) reports.
@@ -1213,57 +1307,132 @@ impl Updater {
         self.layout.reported_version(&self.layout.running_build())
     }
 
-    /// Refuses a rollback from `current` to the build named `previous`, when the daemon that runs took the newest
-    /// pre-migration backup and `previous` is older: it updated the database,
-    /// which older builds can't read. A newer previous build, after a
-    /// rollback, reads it.
-    fn refuse_migrated(&self, current: &str, previous: &str) -> Result<()> {
-        let running = self.running_version()?;
-        let previous = InstalledBuild::from(previous);
-        if Version::numbered(&running).is_newer_than_build(previous)
-            && let Some((backup, migrated_by)) =
-                Backups::new(&self.config.server.data_dir).latest_migration()?
-            && migrated_by == running
-        {
-            let target = previous.describe();
-            let name = backup.file_name().map_or_else(
-                || backup.display().to_string(),
-                |name| name.to_string_lossy().into_owned(),
-            );
-            bail!(
-                "rollback only returns to builds older than piqueld {current}, which updated the database: to go to a newer build, run piqueld update --version <version>; to go back to {target}, restore the backup it took before with piqueld update restore {name}, which discards every change since"
-            );
-        }
-        Ok(())
-    }
-
-    /// The build a restore of `backup` starts: the previous build when
-    /// `backup` is the newest, the one that runs took it before updating the
-    /// database, and the previous build is older, as a rollback does, else
-    /// the one that runs, which updates it again. In the managed mode, that
-    /// may be the module's package ([`Layout::running`]).
+    /// What tells whether the build `previous` reads a database. `database`
+    /// gives its schema version, or `None` when the build that runs was
+    /// released before `piqueld schema-version`. It is called only when
+    /// `previous` reports the version it reads.
     ///
     /// # Errors
-    /// Fails when there is no pre-migration backup named `backup`, or the
-    /// previous build can't be told ([`Layout::previous`]).
-    fn restore_target(&self, backup: &str) -> Result<String> {
-        let backups = Backups::new(&self.config.server.data_dir).list()?;
-        let (position, (_, manifest)) = backups
-            .iter()
-            .enumerate()
-            .find(|(_, (listed, _))| listed.name() == backup)
-            .with_context(|| format!("there is no pre-migration backup named {backup}"))?;
-        let previous = if position == 0 && manifest.daemon_version == self.running_version()? {
-            self.layout.previous()?
-        } else {
-            None
+    /// Fails when `database` does, or a build can't be asked.
+    fn compatibility<'a>(
+        &self,
+        previous: &'a str,
+        database: impl FnOnce() -> Result<Option<u64>>,
+    ) -> Result<Compatibility<'a>> {
+        if let Some(reads) = self.layout.schema_version(previous)?
+            && let Some(database) = database()?
+        {
+            return Ok(Compatibility::Schemas {
+                database,
+                previous: reads,
+            });
+        }
+        Ok(Compatibility::Versions {
+            running: self.running_version()?,
+            previous: previous.into(),
+        })
+    }
+
+    /// What a rollback from the build `current`, which runs, to `previous`
+    /// does with the database, and the data directory's lock, or `None` when a
+    /// piqueld holds it. While the caller keeps the lock, no piqueld can update
+    /// the database.
+    ///
+    /// # Errors
+    /// Fails when the data directory can't be locked for another reason, when a
+    /// build, the database or the list of backups can't be read, or, for
+    /// [`Compatibility::Versions`], the newest backup. Also fails while a
+    /// piqueld holds the lock and `current` may still update the database past
+    /// what `previous` reads.
+    fn way_back(&self, current: &str, previous: &str) -> Result<(WayBack, Option<DirectoryLock>)> {
+        let data_dir = &self.config.server.data_dir;
+        let lock = match DirectoryLock::acquire(data_dir) {
+            Ok(lock) => Some(lock),
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => None,
+            Err(error) => {
+                return Err(error).with_context(|| format!("lock {}", data_dir.display()));
+            }
         };
-        Ok(previous
-            .filter(|previous| {
-                Version::numbered(&manifest.daemon_version)
-                    .is_newer_than_build(previous.as_str().into())
-            })
-            .unwrap_or_else(|| self.layout.running_build()))
+        let backups = Backups::new(data_dir);
+        let compatibility = self.compatibility(previous, || self.database_schema(current))?;
+        let Compatibility::Schemas {
+            previous: reads, ..
+        } = compatibility
+        else {
+            let newest: Vec<_> = backups.newest()?.into_iter().collect();
+            return Ok((compatibility.way_back(&newest), lock));
+        };
+        let way = compatibility.way_back(&backups.list()?);
+        ensure!(
+            way != WayBack::Keep
+                || lock.is_some()
+                || self.layout.schema_version(current)? <= Some(reads),
+            "piqueld {current} runs but hasn't finished updating the database, which {} can't read afterwards: wait until it has, or stop it, as with sudo systemctl stop piqueld, then roll back again",
+            InstalledBuild::from(previous).describe()
+        );
+        Ok((way, lock))
+    }
+
+    /// The schema version of the daemon's database, which the build `current`
+    /// reads as the daemon's user, or `None` for a build released before
+    /// `piqueld schema-version`.
+    ///
+    /// # Errors
+    /// Fails when the database can't be read, or a restore is unfinished.
+    fn database_schema(&self, current: &str) -> Result<Option<u64>> {
+        Layout::printed_schema(
+            self.as_daemon(current)?
+                .args(["schema-version", "--database"])
+                .output(),
+        )
+    }
+
+    /// The build a restore of `backup` starts: `chosen`, or else the previous
+    /// build when it can't read the schema of the one that runs, and `backup`
+    /// is the newest it can read ([`Compatibility::way_back`]), else the one
+    /// that runs. In the managed mode, that may be the module's package
+    /// ([`Layout::running`]). With `chosen`, it asks no build which databases
+    /// it reads.
+    ///
+    /// # Errors
+    /// Fails when there is no pre-migration backup named `backup`, when
+    /// `chosen` neither runs nor is the previous build, or when the build to
+    /// start can't be told.
+    fn restore_target(&self, backup: &str, chosen: Option<&str>) -> Result<String> {
+        let backups = Backups::new(&self.config.server.data_dir).list()?;
+        let (listed, _) = backups
+            .iter()
+            .find(|(listed, _)| listed.name() == backup)
+            .with_context(|| format!("there is no pre-migration backup named {backup}"))?;
+        let running = self.layout.running_build();
+        if chosen == Some(running.as_str()) {
+            return Ok(running);
+        }
+        let previous = self
+            .layout
+            .previous()
+            .with_context(|| PreMigration::untold(backup))?
+            .ok();
+        if let Some(chosen) = chosen {
+            ensure!(
+                previous.as_deref() == Some(chosen),
+                "{} neither runs nor is the previous build now, so nothing was restored: restore {backup} again",
+                InstalledBuild::from(chosen).describe()
+            );
+            return Ok(chosen.to_owned());
+        }
+        let Some(previous) = previous else {
+            return Ok(running);
+        };
+        let way = self
+            .compatibility(&previous, || self.layout.schema_version(&running))
+            .with_context(|| PreMigration::untold(backup))?
+            .way_back(&backups);
+        Ok(if way == WayBack::Restore(*listed) {
+            previous
+        } else {
+            running
+        })
     }
 
     /// Restores the pre-migration backup `backup` with the current build,
@@ -1463,13 +1632,20 @@ impl Updater {
 
     /// Replaces the build that runs with `build`, and makes `working`
     /// ([`Self::last_working`]), or the build that runs for `None`, the
-    /// previous one ([`Layout::leave`]).
+    /// previous one ([`Layout::leave`]). Holds `lock`, the data directory's,
+    /// until `current` has changed, and drops it before the service restarts.
     ///
     /// # Errors
     /// Fails, leaving the service and the builds' links as they were, when a
     /// binary's link or `previous` can't be changed. Also fails when the daemon
     /// doesn't start on `build`, after [`Self::recover`].
-    async fn switch(&self, build: &str, working: Option<&Path>, run: &mut UpdateRun) -> Result<()> {
+    async fn switch(
+        &self,
+        build: &str,
+        working: Option<&Path>,
+        lock: Option<DirectoryLock>,
+        run: &mut UpdateRun,
+    ) -> Result<()> {
         let layout = &self.layout;
         let target = InstalledBuild::from(build).describe();
         let since_ms = piqueld_store::now_ms();
@@ -1480,7 +1656,11 @@ impl Updater {
         self.set_phase(run, UpdateRunPhase::Restarting);
         tracing::info!("Starting {target}");
         if let Err(error) = self
-            .start(&expected, |layout| layout.link_current(build))
+            .start(&expected, move |layout| {
+                layout.link_current(build)?;
+                drop(lock);
+                Ok(())
+            })
             .await
         {
             log_error!(WARN, *error, "couldn't start {target}");
@@ -1581,35 +1761,47 @@ impl Updater {
     }
 
     /// Stops the service, then runs the build `version`'s `piqueld
-    /// restore-compatible` as the data directory's owner, the daemon's user,
-    /// with the service's groups ([`Layout::groups`]): it restores the
-    /// pre-migration backup named by `backup`'s last component, or the newest
-    /// backup that build can open, and moves the state it replaces into a
-    /// `rolled-back-<time>` directory.
+    /// restore-compatible` as the daemon's user ([`Self::as_daemon`]): it
+    /// restores the pre-migration backup named by `backup`'s last
+    /// component, or the newest backup that build can open, and moves the
+    /// state it replaces into a `rolled-back-<time>` directory.
     ///
     /// # Errors
     /// Fails when the service doesn't stop, or the restore fails.
     fn restore_compatible(&self, version: &str, backup: Option<&Path>) -> Result<()> {
-        use std::os::unix::fs::MetadataExt;
         self.layout.systemctl(&["stop", SERVICE])?;
+        run(self.as_daemon(version)?.arg("restore-compatible").args(
+            backup.and_then(Path::file_name).map(|name| {
+                let mut argument = std::ffi::OsString::from("--backup=");
+                argument.push(name);
+                argument
+            }),
+        ))
+        .with_context(|| format!("restore the database for piqueld {version}"))
+    }
+
+    /// The build `version`'s `piqueld` with the daemon's configuration, run as
+    /// the data directory's owner, the daemon's user, with the service's
+    /// groups ([`Layout::groups`]).
+    ///
+    /// # Errors
+    /// Fails when the data directory or the groups can't be read, or for a
+    /// package the launcher didn't name.
+    fn as_daemon(&self, version: &str) -> Result<Command> {
+        use std::os::unix::fs::MetadataExt;
         let data_dir = &self.config.server.data_dir;
         let owner =
             fs::metadata(data_dir).with_context(|| format!("read {}", data_dir.display()))?;
-        run(Command::new(&self.layout.setpriv)
+        let mut command = Command::new(&self.layout.setpriv);
+        command
             .arg(format!("--reuid={}", owner.uid()))
             .arg(format!("--regid={}", owner.gid()))
             .arg(format!("--groups={}", self.layout.groups(owner.uid())?))
             .arg("--")
             .arg(self.layout.daemon(version)?)
             .arg("--config")
-            .arg(&self.config_path)
-            .arg("restore-compatible")
-            .args(backup.and_then(Path::file_name).map(|name| {
-                let mut argument = std::ffi::OsString::from("--backup=");
-                argument.push(name);
-                argument
-            })))
-        .with_context(|| format!("restore the database for piqueld {version}"))
+            .arg(&self.config_path);
+        Ok(command)
     }
 
     /// The backup the daemon took before updating the database, if it did
