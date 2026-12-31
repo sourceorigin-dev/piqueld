@@ -38,4 +38,5 @@ ios: prebuild
 
 [doc("Install a standalone Release build on a connected iPhone without starting Metro.")]
 release: _setup
-    @EXPO_PUBLIC_PIQUELD_REVISION="$(git describe --always --exclude='*' --abbrev=12 --dirty)" pnpm exec expo run:ios --configuration Release --device --no-bundler
+    @revision="$(git describe --always --exclude='*' --abbrev=12 --dirty)" && \
+        EXPO_PUBLIC_PIQUELD_REVISION="$revision" pnpm exec expo run:ios --configuration Release --device --no-bundler

@@ -214,9 +214,9 @@ notification permission. It still needs a route to the dashboard for live data.
    progress**, **storefront, staging** opens a running deployment.
 2. On disposable HTTPS installations, [approve two test profiles](../user/accounts/cli-and-tokens.md#approve-the-mobile-app).
    Give one account access to an application with a failed deployment.
-   Limit the second to another application. Use an older daemon for one
-   profile. Avoid signing in again to an existing account and address
-   pair, which replaces that login.
+   Limit the second to another application. Use an [older supported
+   daemon](#supported-daemons) for one profile. Avoid signing in again
+   to an existing account and address pair, which replaces that login.
 3. Quit and reopen the app. Check that the second profile comes first.
    Switch between profiles and compare each account, address and findings.
    Open the failure and [check the dashboard link](#inspect-a-deployment).
