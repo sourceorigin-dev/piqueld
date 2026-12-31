@@ -477,17 +477,20 @@ fn invalid_configuration_reports_its_source_without_exposing_values() {
     }
 }
 
+/// The TCP port is a connected client's own: macOS drops connections to a
+/// port that is only bound, rather than refusing them.
 #[test]
 fn refused_connections_identify_the_listening_endpoint_check() {
     let fixture = ProfilesFixture::new();
     let socket = fixture.directory.path().join("stopped.sock");
     drop(std::os::unix::net::UnixListener::bind(&socket).expect("the listener binds"));
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("the listener binds");
-    let port = listener
+    let address = listener.local_addr().expect("the listener has an address");
+    let client = std::net::TcpStream::connect(address).expect("the client connects");
+    let port = client
         .local_addr()
-        .expect("the listener has an address")
+        .expect("the client has an address")
         .port();
-    drop(listener);
     let url = format!("http://127.0.0.1:{port}");
     let dns_url = format!("http://localhost.:{port}");
     for (flag, endpoint) in [

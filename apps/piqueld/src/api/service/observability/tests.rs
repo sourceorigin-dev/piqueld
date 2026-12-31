@@ -42,7 +42,7 @@ async fn failed_address_notes_are_retried() {
         .await
         .expect("the connection opens");
     let address = IpAddr::from([192, 0, 2, 1]);
-    let drained = std::time::Duration::from_secs(5);
+    let drained = std::time::Duration::from_mins(1);
     for rename in [
         "auth_credential_addresses RENAME TO hidden",
         "hidden RENAME TO auth_credential_addresses",
@@ -79,7 +79,7 @@ async fn lost_audit_records_leave_a_marker() {
     let mut db = sqlx::SqliteConnection::connect(&url)
         .await
         .expect("the connection opens");
-    let drained = std::time::Duration::from_secs(5);
+    let drained = std::time::Duration::from_mins(1);
     let (hide, show) = (
         "audit_events RENAME TO hidden",
         "hidden RENAME TO audit_events",

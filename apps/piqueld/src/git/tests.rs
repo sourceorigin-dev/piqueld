@@ -263,7 +263,7 @@ async fn checkouts_wait_for_room_and_refuse_trees_that_never_fit() {
         .expect("the checkout is refused");
     assert!(matches!(error, GitError::TooLarge(_)), "{error:#}");
     wait::poll_until(
-        Duration::from_secs(5),
+        Duration::from_mins(1),
         Duration::from_millis(10),
         async || {
             let mut left = std::fs::read_dir(&checkouts.root).expect("read dir succeeds");

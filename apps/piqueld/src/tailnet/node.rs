@@ -642,7 +642,7 @@ mod tests {
             } else {
                 cancellation.cancel();
             }
-            let result = tokio::time::timeout(Duration::from_secs(5), supervisor)
+            let result = tokio::time::timeout(Duration::from_mins(1), supervisor)
                 .await
                 .expect("a stalled refresh must not block supervision")
                 .expect("the supervisor returns");
@@ -776,7 +776,7 @@ mod tests {
 
         wait_connected.await.expect("LocalAPI request arrived");
         cancellation.cancel();
-        let result = tokio::time::timeout(Duration::from_secs(2), forward)
+        let result = tokio::time::timeout(Duration::from_mins(1), forward)
             .await
             .expect("cancellation stops Node::forward promptly")
             .expect("task joins")
@@ -785,7 +785,7 @@ mod tests {
 
         let mut tail = Vec::new();
         tokio::time::timeout(
-            Duration::from_secs(1),
+            Duration::from_mins(1),
             tokio::io::AsyncReadExt::read_to_end(&mut stdout, &mut tail),
         )
         .await

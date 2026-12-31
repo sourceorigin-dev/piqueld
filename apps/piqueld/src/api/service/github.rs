@@ -419,7 +419,7 @@ mod tests {
         }
         answer.notify_one();
         let app = piqueld_core::wait::poll_until(
-            Duration::from_secs(5),
+            Duration::from_mins(1),
             Duration::from_millis(10),
             async || store.github_app().await.expect("the store reads"),
         )

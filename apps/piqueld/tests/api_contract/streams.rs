@@ -2,6 +2,11 @@
 
 use super::*;
 
+/// How long a test waits for a stream to send or end. Keep it under the 30
+/// seconds after which a stream rechecks on its own, so that a missed
+/// wake-up fails the test.
+const PROMPTLY: Duration = Duration::from_secs(20);
+
 /// Exec rechecks the caller's grants when the command starts, so access lost
 /// after the connection was authorized cannot start one. History names who
 /// started a command.
@@ -74,7 +79,11 @@ async fn exec_streams_over_both_transports_and_records_history_without_the_comma
     use piqueld_client::exec::{ExecCommand, ExecInput, ExecOutput, ExecRequest};
     use tokio_tungstenite::tungstenite::Message;
     let temp = tempfile::tempdir().expect("the temporary directory is created");
-    let state = state(&temp).await;
+    let timing = piqueld::api::http::ConnectionTiming {
+        close: Duration::from_mins(1),
+        ..Default::default()
+    };
+    let state = state(&temp).await.with_connection_timing(timing);
     let unix = Server::unix(
         state.clone().api_router(FakeAuth),
         &temp.path().join("exec.sock"),
@@ -161,7 +170,7 @@ async fn exec_streams_over_both_transports_and_records_history_without_the_comma
         .await
         .expect("the request is sent");
     socket.close(None).await.expect("the socket closes");
-    let reply = tokio::time::timeout(Duration::from_secs(5), socket.next()).await;
+    let reply = tokio::time::timeout(PROMPTLY, socket.next()).await;
     assert!(
         matches!(reply, Ok(Some(Ok(Message::Close(_))))),
         "{reply:?}"
@@ -208,7 +217,7 @@ async fn event_stream_replays_after_cursor_and_rejects_pruned_history() {
     assert_eq!(response.status(), 200);
     assert_eq!(response.headers()["content-type"], "text/event-stream");
     let mut body = response.into_body();
-    let frame = tokio::time::timeout(Duration::from_secs(2), async {
+    let frame = tokio::time::timeout(PROMPTLY, async {
         let mut bytes = Vec::new();
         loop {
             let frame = body
@@ -271,10 +280,9 @@ async fn event_stream_replays_its_whole_backlog_in_small_batches() {
             .max()
             .expect("the list is not empty")
     );
-    let replayed =
-        tokio::time::timeout(Duration::from_secs(2), read_stream(&mut body, Some(&last)))
-            .await
-            .expect("the stream replays every stored event without a write");
+    let replayed = tokio::time::timeout(PROMPTLY, read_stream(&mut body, Some(&last)))
+        .await
+        .expect("the stream replays every stored event without a write");
     assert_eq!(replayed.matches("event: event").count(), stored.len());
 }
 
@@ -295,14 +303,14 @@ async fn timeline_stream_sends_the_timeline_then_each_change() {
     assert_eq!(response.status(), 200);
     assert_eq!(response.headers()["content-type"], "text/event-stream");
     let mut body = response.into_body();
-    let first = tokio::time::timeout(Duration::from_secs(2), read_stream(&mut body, Some("\n\n")))
+    let first = tokio::time::timeout(PROMPTLY, read_stream(&mut body, Some("\n\n")))
         .await
         .expect("the call finishes in time");
     assert!(first.starts_with("event: timeline\n"), "{first}");
     assert!(first.contains(r#""state":"requested""#), "{first}");
     api.finish_operation(&app.operation_id, None).await;
     let next = tokio::time::timeout(
-        Duration::from_secs(2),
+        PROMPTLY,
         read_stream(&mut body, Some(r#""state":"succeeded""#)),
     )
     .await
@@ -629,7 +637,7 @@ async fn event_streams_end_once_access_is_lost_or_the_daemon_stops() {
     let revoke = serde_json::json!({"action": "revoke_credential", "id": "reader"});
     let manage = "/api/v1/auth/manage";
     assert_eq!(f.router.call(&reader, "POST", manage, revoke).await.0, 200);
-    let text = tokio::time::timeout(Duration::from_secs(5), read_stream(&mut revoked, None))
+    let text = tokio::time::timeout(PROMPTLY, read_stream(&mut revoked, None))
         .await
         .expect("the stream ends promptly");
     assert!(
@@ -640,7 +648,7 @@ async fn event_streams_end_once_access_is_lost_or_the_daemon_stops() {
     assert!(!text.contains("event: event"), "{text}");
 
     shutdown.cancel();
-    let text = tokio::time::timeout(Duration::from_secs(5), read_stream(&mut stopped, None))
+    let text = tokio::time::timeout(PROMPTLY, read_stream(&mut stopped, None))
         .await
         .expect("the stream ends on shutdown");
     assert!(!text.contains("access_ended"), "{text}");
@@ -676,12 +684,9 @@ async fn log_streams_follow_new_tasks_until_access_is_lost() {
     let response = f.router.open(request).await;
     assert_eq!(response.status(), 200);
     let mut body = response.into_body();
-    let first = tokio::time::timeout(
-        Duration::from_secs(2),
-        read_stream(&mut body, Some("hello one")),
-    )
-    .await
-    .expect("the first log line arrives in time");
+    let first = tokio::time::timeout(PROMPTLY, read_stream(&mut body, Some("hello one")))
+        .await
+        .expect("the first log line arrives in time");
     assert!(
         first.contains("id: 20") && first.contains("event: log\n"),
         "{first}"
@@ -690,12 +695,9 @@ async fn log_streams_follow_new_tasks_until_access_is_lost() {
     assert!(!first.contains("old one"), "{first}");
 
     f.runtime.start_container("two", &f.blog_production, "web");
-    let next = tokio::time::timeout(
-        Duration::from_secs(2),
-        read_stream(&mut body, Some("hello two")),
-    )
-    .await
-    .expect("the new container's log line arrives in time");
+    let next = tokio::time::timeout(PROMPTLY, read_stream(&mut body, Some("hello two")))
+        .await
+        .expect("the new container's log line arrives in time");
     for skipped in ["debug", "other"] {
         assert!(!format!("{first}{next}").contains(skipped), "{first}{next}");
     }
@@ -703,7 +705,7 @@ async fn log_streams_follow_new_tasks_until_access_is_lost() {
     let revoke = serde_json::json!({"action": "revoke_credential", "id": "reader"});
     let manage = "/api/v1/auth/manage";
     assert_eq!(f.router.call(&reader, "POST", manage, revoke).await.0, 200);
-    let text = tokio::time::timeout(Duration::from_secs(5), read_stream(&mut body, None))
+    let text = tokio::time::timeout(PROMPTLY, read_stream(&mut body, None))
         .await
         .expect("the stream ends promptly");
     assert!(

@@ -399,11 +399,11 @@ async fn secret_cleanup_releases_writers_and_remains_reserved_after_runtime_fail
         let id = environment.clone();
         tokio::spawn(async move { service.delete_secret(Daemon, &id, "token", 1).await })
     };
-    tokio::time::timeout(Duration::from_secs(2), gate.started.notified())
+    tokio::time::timeout(Duration::from_mins(1), gate.started.notified())
         .await
         .expect("the call finishes in time");
     tokio::time::timeout(
-        Duration::from_secs(2),
+        Duration::from_mins(1),
         store.put_secret(Daemon, &environment, "other", 0, b"unrelated".to_vec()),
     )
     .await

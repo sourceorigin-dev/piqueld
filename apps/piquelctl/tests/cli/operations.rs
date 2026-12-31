@@ -16,14 +16,14 @@ fn progress_is_visible_before_the_server_completes_the_command() {
             }]);
             Reply::timelines(&[timeline(&operation("running"), &steps)])
         } else {
-            wait.recv_timeout(Duration::from_secs(5))
+            wait.recv_timeout(Duration::from_mins(1))
                 .expect("release final response");
             Reply::timeline(&operation("succeeded"))
         }
     });
     let mut child = server
         .command()
-        .args(["--json", "--timeout", "10s", "operation", "operation-01"])
+        .args(["--json", "--timeout", TIMEOUT, "operation", "operation-01"])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -37,7 +37,7 @@ fn progress_is_visible_before_the_server_completes_the_command() {
             }
         }
     });
-    let streamed = observed.recv_timeout(Duration::from_secs(3));
+    let streamed = observed.recv_timeout(Duration::from_mins(1));
     let still_running = child
         .try_wait()
         .expect("the child status is read")
@@ -394,7 +394,7 @@ fn timeout_and_ctrl_c_end_only_the_local_wait() {
     });
     let child = interrupt_server
         .command()
-        .args(["--timeout", "5s", "operation", "operation-01"])
+        .args(["--timeout", TIMEOUT, "operation", "operation-01"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

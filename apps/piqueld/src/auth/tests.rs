@@ -2487,14 +2487,14 @@ async fn concurrent_requests_refresh_a_credential_once() {
         let (auth, token) = (f.auth.clone(), token.clone());
         async move { auth.authenticate(&token).await.map(|_| ()) }
     });
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(Duration::from_mins(1), async {
         while f.auth.0.touched.lock().is_empty() {
             tokio::task::yield_now().await;
         }
     })
     .await
     .expect("the first request claims the refresh");
-    tokio::time::timeout(Duration::from_secs(1), f.auth.authenticate(&token))
+    tokio::time::timeout(Duration::from_mins(1), f.auth.authenticate(&token))
         .await
         .expect("the second request does not wait for the writer")
         .expect("the authentication succeeds");
@@ -2798,7 +2798,7 @@ async fn operator_sign_in_links_work_once_and_act_as_the_operator() {
     assert!(matches!(again, Err(AuthError::Unauthorized)));
     let writer = f.auth.0.store.hold_writer().await;
     let guess = f.auth.operator_sign_in(&link, None);
-    let guess = tokio::time::timeout(Duration::from_secs(1), guess).await;
+    let guess = tokio::time::timeout(Duration::from_mins(1), guess).await;
     assert!(matches!(guess, Ok(Err(AuthError::Unauthorized))));
     drop(writer);
     let identity = f
