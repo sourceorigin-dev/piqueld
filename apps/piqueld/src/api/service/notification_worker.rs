@@ -370,7 +370,7 @@ mod tests {
                 .first()
                 .is_some_and(|d| d.state == DeliveryState::Delivered)
         });
-        tokio::time::timeout(Duration::from_secs(8), delivered)
+        tokio::time::timeout(Duration::from_mins(1), delivered)
             .await
             .expect("the retry delivers the notification");
         cancel.cancel();

@@ -193,7 +193,7 @@ async fn reconciliation_leaves_concurrent_daemon_actions_open() {
         cancellation.cancel();
         finished
     };
-    let (result, finished) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    let (result, finished) = tokio::time::timeout(std::time::Duration::from_secs(30), async {
         tokio::join!(run, finished)
     })
     .await

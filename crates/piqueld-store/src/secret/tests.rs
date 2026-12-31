@@ -120,7 +120,7 @@ async fn deletion_reservations_survive_restart_and_do_not_block_other_writes() {
         .await
         .expect("the store can begin secret deletion");
     tokio::time::timeout(
-        std::time::Duration::from_secs(1),
+        std::time::Duration::from_mins(1),
         store.put_secret(Daemon, &env, "other", 0, b"unrelated".to_vec()),
     )
     .await

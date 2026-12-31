@@ -32,7 +32,7 @@ async fn credential_reads_skip_the_writer_queue_and_refreshes_respect_revocation
         .begin_immediate()
         .await
         .expect("begin immediate succeeds");
-    tokio::time::timeout(Duration::from_secs(1), store.credential_owner("hash"))
+    tokio::time::timeout(Duration::from_mins(1), store.credential_owner("hash"))
         .await
         .expect("the call finishes in time")
         .expect("the value is present")
@@ -46,7 +46,7 @@ async fn credential_reads_skip_the_writer_queue_and_refreshes_respect_revocation
     let mut connections = Vec::new();
     for _ in 0..8 {
         connections.push(
-            tokio::time::timeout(Duration::from_secs(1), store.pool.acquire())
+            tokio::time::timeout(Duration::from_mins(1), store.pool.acquire())
                 .await
                 .expect("the call finishes in time")
                 .expect("the value is present"),

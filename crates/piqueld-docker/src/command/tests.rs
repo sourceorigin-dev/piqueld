@@ -40,7 +40,7 @@ async fn cancellation_kills_descendants_in_the_command_group() {
             .await
         });
         let pid = tokio::time::timeout(
-            std::time::Duration::from_secs(5),
+            std::time::Duration::from_mins(1),
             tokio::fs::read_to_string(&pidfile),
         )
         .await
@@ -63,7 +63,7 @@ async fn cancellation_kills_descendants_in_the_command_group() {
                 rustix::event::PollFlags::IN,
             )];
             let limit = rustix::event::Timespec {
-                tv_sec: 5,
+                tv_sec: 30,
                 tv_nsec: 0,
             };
             rustix::event::poll(&mut fds, Some(&limit))

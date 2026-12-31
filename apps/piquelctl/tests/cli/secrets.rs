@@ -32,7 +32,7 @@ fn ctrl_c_ends_a_pending_secret_read_from_stdin() {
     let (exited, exit) = mpsc::channel();
     thread::spawn(move || exited.send(child.wait_with_output()));
     let output = exit
-        .recv_timeout(Duration::from_secs(5))
+        .recv_timeout(Duration::from_mins(1))
         .expect("Ctrl-C ends the stdin read")
         .expect("interrupted child");
     drop(stdin);

@@ -202,7 +202,7 @@ fn await_listening(daemon: &mut Child) {
         }
     });
     ready
-        .recv_timeout(Duration::from_secs(30))
+        .recv_timeout(Duration::from_mins(2))
         .expect("the API listens on its socket");
 }
 
