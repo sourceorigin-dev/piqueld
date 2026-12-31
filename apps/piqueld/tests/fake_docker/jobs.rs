@@ -1066,6 +1066,35 @@ async fn recorded_success_survives_a_crash_before_cleanup() {
 }
 
 #[tokio::test]
+async fn a_fresh_failure_cannot_resolve_a_missing_migration_run() {
+    let harness = ControllerHarness::new().await;
+    let first = harness.apply(manifest(), None).await;
+    harness.finish(&first).await;
+    let mut candidate = manifest_with_exclusive_job();
+    candidate.spec.jobs[0].timeout_seconds = 1;
+    harness.docker.fail_job_status.store(true, Ordering::SeqCst);
+    let operation = harness.apply(candidate, None).await;
+    assert_eq!(
+        harness.scan_result(&operation).await,
+        (OperationState::Failed, Some("docker_request_failed".into()))
+    );
+    harness.docker.jobs.lock().await.clear();
+    harness
+        .docker
+        .fail_job_status
+        .store(false, Ordering::SeqCst);
+    harness.docker.job_exit.store(3, Ordering::SeqCst);
+    harness.expire_backoff(&operation).await;
+    assert_eq!(
+        harness.scan_result(&operation).await,
+        (OperationState::Failed, Some("job_failed".into()))
+    );
+    assert_eq!(harness.started_jobs().await, ["migrate", "migrate"]);
+    harness.scan().await;
+    assert!(harness.owned_services().await.is_empty());
+}
+
+#[tokio::test]
 async fn retry_skips_a_migration_that_finished_during_cleanup() {
     let harness = ControllerHarness::new().await;
     let first = harness.apply(manifest(), None).await;

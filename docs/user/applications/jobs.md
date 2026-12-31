@@ -309,8 +309,10 @@ that both versions can run beside.
 A job that times out or gets interrupted can still finish while Docker
 removes it. Without a confirmed exit code, piqueld keeps the affected
 services down until rollout. This includes tasks Docker rejects without
-an exit code. Retrying in a new container cannot confirm how the
-previous one exited.
+an exit code. If a launch was interrupted and Docker has no container,
+piqueld cannot tell whether the job ever ran. Even a failed retry in a
+new container leaves those services down. Deploy a compatible version
+to bring them back.
 
 With either `stop_service` or exclusive volume access, a later job can
 still need a stopped service as a startup dependency. piqueld starts the

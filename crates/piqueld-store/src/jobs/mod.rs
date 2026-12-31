@@ -6,8 +6,8 @@ use sqlx::SqliteConnection;
 impl Store {
     /// Returns jobs whose services repair must leave down since the last
     /// promotion of `environment`. Includes successful jobs, failures with
-    /// no exit code (including rejected tasks), and interrupted jobs until
-    /// another attempt resumes them.
+    /// no exit code (including rejected tasks), and unfinished jobs until
+    /// another attempt resumes or replaces them.
     ///
     /// # Errors
     /// Returns a storage or decoding error.
@@ -22,7 +22,7 @@ impl Store {
                JOIN json_each(o.target_json,'$.jobs') j ON json_extract(j.value,'$.logical_name')=b.job
                WHERE o.environment_id=?1 AND b.job IS NOT NULL
                AND (b.state='succeeded' OR b.exit_code=0 OR (b.exit_code IS NULL AND
-                    (b.state='failed' OR (b.state='interrupted' AND b.id=(
+                    (b.state='failed' OR (b.state IN ('running','interrupted') AND b.id=(
                         SELECT MAX(run.id) FROM builds run WHERE run.operation_id=o.id AND run.job=b.job)))))
                AND (o.created_at_ms,o.id) > (SELECT created_at_ms,id FROM operations
                     WHERE environment_id=?1 AND promoted=1 ORDER BY created_at_ms DESC,id DESC LIMIT 1)"#,
@@ -84,12 +84,15 @@ impl Store {
         job: &str,
         code: Option<i64>,
     ) -> Result<(), StoreError> {
+        let now = crate::now_ms();
         self.write(sqlx::query!(
-            "UPDATE builds SET state='failed',exit_code=?3 WHERE state='interrupted' AND exit_code IS NULL
+            "UPDATE builds SET state='failed',exit_code=?3,finished_at_ms=COALESCE(finished_at_ms,?4)
+             WHERE state IN ('running','interrupted') AND exit_code IS NULL
              AND id=(SELECT id FROM builds WHERE operation_id=?1 AND job=?2 ORDER BY id DESC LIMIT 1 OFFSET 1)",
             operation,
             job,
-            code
+            code,
+            now
         ))
         .await
         .map_err(StoreError::database)?;
