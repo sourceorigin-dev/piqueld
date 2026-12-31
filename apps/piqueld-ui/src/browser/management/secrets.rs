@@ -129,7 +129,7 @@ struct SecretList<T: Send + Sync + 'static> {
     ready: RwSignal<bool>,
     /// The outcome of loading and changing the secrets.
     feedback: Feedback,
-    /// Reads the secrets again, unless a read is running.
+    /// Reads the secrets again, in place of a read still running.
     reload: Callback<()>,
 }
 
@@ -150,22 +150,23 @@ impl<T: Send + Sync + 'static> SecretList<T> {
     ) -> Self {
         let items = RwSignal::new(Vec::new());
         let ready = RwSignal::new(false);
-        let loading = RwSignal::new(false);
+        let latest = StoredValue::new(0_u64);
         let reload = Callback::new(move |()| {
-            if loading.get_untracked() {
-                return;
-            }
-            loading.set(true);
+            latest.update_value(|read| *read += 1);
+            let read = latest.get_value();
             ready.set(false);
             spawn_local(async move {
-                match request().await {
+                let result = request().await;
+                if latest.try_get_value() != Some(read) {
+                    return;
+                }
+                match result {
                     Ok(loaded) => {
                         items.set(loaded);
                         ready.set(true);
                     }
                     Err(e) => feedback.fail(e.user_message(), &e),
                 }
-                loading.set(false);
             });
         });
         reload.run(());
@@ -286,7 +287,7 @@ impl AccessForm {
                 </div>
                 {checkbox("Previews", self.previews)}
                 <p class="hint">
-                    "Previews do not exist yet; the setting is kept for them. Access applies to later deployments; running ones keep their versions."
+                    "Access applies to later deployments; running ones keep their versions."
                 </p>
             </div>
         }
@@ -1034,7 +1035,7 @@ fn GeneratedSecretSettings() -> impl IntoView {
             ApplicationEdit::GeneratedSecrets(saved),
             DeclarationDraft::rows,
         ),
-        Err(message) => context.error.set(Some(message)),
+        Err(message) => context.set_error(Some(message)),
     };
     view! {
         <section class="card">

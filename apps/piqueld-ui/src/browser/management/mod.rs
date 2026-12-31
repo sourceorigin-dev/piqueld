@@ -95,10 +95,10 @@ struct EditorContext {
     /// The dashboard's confirmation dialog, whose open question may act on
     /// the saved view by position.
     confirmation: super::ui::Confirmation,
-    /// The error shown to the user; `None` when there is none.
-    error: RwSignal<Option<String>>,
-    /// ID of the diagnostic event behind `error`, for a link to it.
-    diagnostic_id: RwSignal<Option<String>>,
+    /// The problem shown to the user; `None` when there is none.
+    problem: RwSignal<Option<Problem>>,
+    /// The message of `problem`; `None` when there is none.
+    error: Memo<Option<String>>,
     /// The success message shown to the user; empty when there is none.
     notice: RwSignal<String>,
     /// The page's tabs; `tabs.selected` is the shown one.
@@ -108,6 +108,15 @@ struct EditorContext {
     creating_environment: RwSignal<bool>,
 }
 
+/// Why the editor's last action failed.
+#[derive(Clone)]
+struct Problem {
+    /// The message shown to the user.
+    message: String,
+    /// ID of the diagnostic event behind it, for a link to it.
+    diagnostic_id: Option<String>,
+}
+
 impl EditorContext {
     /// Provides the editor of `initial`, the application as saved, to the
     /// calling component's children, and returns it. `page` is the one they
@@ -115,6 +124,7 @@ impl EditorContext {
     fn provide(initial: ApplicationView, page: Page) -> Self {
         let query = leptos_router::hooks::use_query_map();
         let saved = RwSignal::new(initial);
+        let problem = RwSignal::new(None::<Problem>);
         let shown = match &page {
             Page::Environment(environment)
             | Page::Preview(environment)
@@ -139,8 +149,10 @@ impl EditorContext {
             busy: RwSignal::new(false),
             uncertain: RwSignal::new(false),
             confirmation: expect_context(),
-            error: RwSignal::new(None),
-            diagnostic_id: RwSignal::new(None),
+            problem,
+            error: Memo::new(move |_| {
+                problem.with(|problem| problem.as_ref().map(|problem| problem.message.clone()))
+            }),
             notice: RwSignal::new(String::new()),
             tabs: TabSet::new(
                 page.tabs_label(),
@@ -609,10 +621,12 @@ impl EditorContext {
             .with_value(|page| matches!(page, Page::Environment(_)))
     }
 
-    /// Replaces the editor error and clears any diagnostic link.
+    /// Replaces the editor error, with no diagnostic link.
     fn set_error(self, error: Option<String>) {
-        self.diagnostic_id.set(None);
-        self.error.set(error);
+        self.problem.set(error.map(|message| Problem {
+            message,
+            diagnostic_id: None,
+        }));
     }
 
     /// Shows a request failure. Transport failures mark the editor `uncertain`
@@ -622,8 +636,10 @@ impl EditorContext {
             self.uncertain.set(true);
             self.set_error(Some("The request outcome is unknown. Reload saved configuration and deployment history before another action.".into()));
         } else {
-            self.set_error(Some(error.user_message()));
-            self.diagnostic_id.set(error.diagnostic_id());
+            self.problem.set(Some(Problem {
+                message: error.user_message(),
+                diagnostic_id: error.diagnostic_id(),
+            }));
         }
     }
 
@@ -1202,19 +1218,18 @@ fn EditorFeedback() -> impl IntoView {
             </p>
             {move || {
                 context
-                    .error
+                    .problem
                     .get()
-                    .map(|e| {
+                    .map(|problem| {
                         Tone::Bad.notice(view! {
-                                <span>{e}</span>
+                                <span>{problem.message}</span>
                                 <span>
                                     "Your form edits have been kept. Reload to review the latest saved configuration; edits stay until you save or discard them."
                                 </span>
                                 <div class="btn-group">
                                     {context.reload_button()}
-                                    {context
+                                    {problem
                                         .diagnostic_id
-                                        .get()
                                         .filter(|_| context.can(AppPermission::EventsRead))
                                         .map(|id| {
                                             view! {
