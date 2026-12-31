@@ -52,6 +52,8 @@ pub(crate) struct PageArgs {
 /// Set while a blocking operator read or an `exec` session is in progress;
 /// see `interactive`.
 static INTERACTION_ACTIVE: AtomicBool = AtomicBool::new(false);
+/// Set while the command ends itself on Ctrl-C; see [`interruptible`].
+static HANDLES_INTERRUPTS: AtomicBool = AtomicBool::new(false);
 /// The current [`Waiting`]'s number, or 0 while the command doesn't wait.
 static WAITING: AtomicU64 = AtomicU64::new(0);
 /// The number the last [`Waiting`] took.
@@ -87,6 +89,20 @@ pub(crate) async fn interactive<T>(session: impl Future<Output = T>) -> T {
     let output = session.await;
     set_interaction(false);
     output
+}
+
+/// Runs `session` as [`interactive`] does, for a session that ends itself on
+/// Ctrl-C, SIGTERM or SIGHUP: the supervisor in `main` leaves them to it.
+pub(crate) async fn interruptible<T>(session: impl Future<Output = T>) -> T {
+    HANDLES_INTERRUPTS.store(true, Ordering::SeqCst);
+    let output = interactive(session).await;
+    HANDLES_INTERRUPTS.store(false, Ordering::SeqCst);
+    output
+}
+
+/// Returns whether the command ends itself on Ctrl-C, SIGTERM and SIGHUP.
+pub(crate) fn handles_interrupts() -> bool {
+    HANDLES_INTERRUPTS.load(Ordering::SeqCst)
 }
 
 /// Marks the command as waiting for the daemon until dropped. The supervisor

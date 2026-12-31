@@ -4,7 +4,7 @@ use crate::form;
 use piqueld_client::{
     ApplicationId,
     access::{AgentGrants, Grants, Permission, Scope},
-    auth::{CredentialView, DeviceRequest, Manage, Session},
+    auth::{CredentialView, DeviceClient, DeviceRequest, Manage, Session},
     tailnet::TailnetBinding,
 };
 use std::{collections::BTreeSet, num::NonZeroU32};
@@ -97,15 +97,70 @@ impl SignInPage {
     }
 }
 
-/// Labels for a pending CLI login on its approval page.
+/// The approver's decision on a pending device request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeviceDecision {
+    /// Sign the client in, or confirm its login.
+    Approve,
+    /// Refuse it: the client stops waiting.
+    Deny,
+}
+
+/// Labels for a pending device login on its approval page.
 pub trait DeviceRequestLabels {
+    /// The client asking, e.g. `piquelctl`.
+    fn client_label(&self) -> &'static str;
+    /// The approve button's label, e.g. `Approve CLI login`.
+    fn approve_label(&self) -> &'static str;
     /// Where the request originated, e.g. `network address 192.0.2.1`.
     fn requester_label(&self) -> String;
     /// Coarse age, e.g. `less than a minute ago` or `2 minutes ago`.
     fn age_label(&self) -> String;
+    /// What the page says once the request is decided, e.g. `CLI approved.
+    /// You can return to your terminal.`
+    fn decided(&self, decision: DeviceDecision) -> &'static str;
 }
 
 impl DeviceRequestLabels for DeviceRequest {
+    fn client_label(&self) -> &'static str {
+        match self.client {
+            DeviceClient::Cli => "piquelctl",
+            DeviceClient::Mobile => "piqueld mobile app",
+        }
+    }
+
+    fn approve_label(&self) -> &'static str {
+        match (self.client, self.confirms.is_some()) {
+            (DeviceClient::Cli, false) => "Approve CLI login",
+            (DeviceClient::Cli, true) => "Confirm CLI login",
+            (DeviceClient::Mobile, false) => "Approve mobile app",
+            (DeviceClient::Mobile, true) => "Confirm mobile app login",
+        }
+    }
+
+    fn decided(&self, decision: DeviceDecision) -> &'static str {
+        match (self.client, decision, self.confirms.is_some()) {
+            (DeviceClient::Cli, DeviceDecision::Approve, false) => {
+                "CLI approved. You can return to your terminal."
+            }
+            (DeviceClient::Cli, DeviceDecision::Approve, true) => {
+                "CLI login confirmed. piquelctl continues by itself."
+            }
+            (DeviceClient::Cli, DeviceDecision::Deny, _) => {
+                "CLI login denied. piquelctl stops waiting."
+            }
+            (DeviceClient::Mobile, DeviceDecision::Approve, false) => {
+                "Mobile app approved. Returning you to the app."
+            }
+            (DeviceClient::Mobile, DeviceDecision::Approve, true) => {
+                "Mobile app login confirmed. Returning you to the app."
+            }
+            (DeviceClient::Mobile, DeviceDecision::Deny, _) => {
+                "Mobile app sign-in denied. Returning you to the app."
+            }
+        }
+    }
+
     fn requester_label(&self) -> String {
         self.requester.as_deref().map_or_else(
             || "the daemon's local Unix socket".into(),

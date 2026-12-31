@@ -107,6 +107,7 @@ fn device_request_age_rounds_down_to_whole_minutes() {
         expires_in: 600,
         grants: None,
         confirms: None,
+        client: DeviceClient::Cli,
     };
     for (age, label) in [
         (59, "less than a minute ago"),
