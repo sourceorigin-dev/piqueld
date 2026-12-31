@@ -157,6 +157,7 @@ async fn optional_features_are_skipped_until_set_up_and_disabled_once_turned_off
         SystemCheckId::Dns,
         SystemCheckId::GithubApp,
         SystemCheckId::WebhookHostname,
+        SystemCheckId::Mcp,
         SystemCheckId::Builder,
         SystemCheckId::Telemetry,
     ] {

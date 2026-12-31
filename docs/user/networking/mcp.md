@@ -185,7 +185,18 @@ Public MCP endpoint: https://mcp.example.com/api/v1/mcp
 Webhook URL: none
 ```
 
-From any machine, a request to the endpoint without a token gets a 401 that
+Open **Daemon status** and select **Run checks** under **Installation checks**,
+or run `piquelctl doctor`. Both require `system:read`. **Public MCP endpoint**
+checks DNS, HTTPS and OAuth discovery from the daemon. It skips this check
+when you have no public MCP hostname. The check sends no credentials,
+registers no client and stops at the first problem. The expected 401 appears
+in the audit trail as a denial. To avoid repeated denials, the daemon
+reuses the result, including a timeout, for ten seconds. After a fix, wait
+ten seconds and run the check again.
+
+A daemon can reach an address that a hosted client can't, or the reverse.
+Repeat the following checks from outside your network, without credentials.
+A request to the endpoint without a token gets a 401 that
 says where to find its sign-in details:
 
 ```console
@@ -200,6 +211,16 @@ clients in:
 $ curl -s https://mcp.example.com/.well-known/oauth-protected-resource/api/v1/mcp
 {"resource":"https://mcp.example.com/api/v1/mcp","authorization_servers":["https://mcp.example.com"],"bearer_methods_supported":["header"],"resource_name":"piqueld"}
 ```
+
+Check the issuer's metadata too:
+
+```console
+$ curl -sS https://mcp.example.com/.well-known/oauth-authorization-server
+```
+
+Look for the same HTTPS origin in `issuer`, with `/oauth/authorize`,
+`/oauth/token` and `/oauth/register` on that origin. Check that
+`code_challenge_methods_supported` includes `S256`.
 
 A request for anything else on the hostname gets a 404:
 

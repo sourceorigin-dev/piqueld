@@ -13,7 +13,10 @@ mod endpoints;
 use super::{ApiError, ApiState, Authenticator, Slots, UiAssets, gateway_router};
 use crate::auth::{
     Identity,
-    oauth::{AuthorizationRequest, MCP_PATH},
+    oauth::{
+        AUTHORIZATION_SERVER_PATH, AUTHORIZE_PATH, AuthorizationRequest, MCP_PATH,
+        PROTECTED_RESOURCE_MCP_PATH, REGISTER_PATH, TOKEN_PATH, mcp_challenge,
+    },
 };
 use axum::{
     Extension, Json, Router,
@@ -31,16 +34,6 @@ use std::sync::Arc;
 /// Protected resource metadata for the host's root, which clients fall back
 /// to.
 const PROTECTED_RESOURCE_PATH: &str = "/.well-known/oauth-protected-resource";
-/// Protected resource metadata for the MCP endpoint, where RFC 9728 puts it.
-const PROTECTED_RESOURCE_MCP_PATH: &str = "/.well-known/oauth-protected-resource/api/v1/mcp";
-/// Authorization server metadata, for an issuer without a path.
-const AUTHORIZATION_SERVER_PATH: &str = "/.well-known/oauth-authorization-server";
-/// The authorization endpoint, which sends the browser to the consent page.
-const AUTHORIZE_PATH: &str = "/oauth/authorize";
-/// The token endpoint.
-const TOKEN_PATH: &str = "/oauth/token";
-/// The dynamic client registration endpoint (RFC 7591).
-const REGISTER_PATH: &str = "/oauth/register";
 /// The dashboard's consent page, on the website's origin.
 const CONSENT_PATH: &str = "/dashboard/oauth/authorize";
 
@@ -112,16 +105,10 @@ impl Issuer {
         self.url(MCP_PATH)
     }
 
-    /// The URL of the MCP endpoint's protected resource metadata.
-    fn resource_metadata(&self) -> String {
-        self.url(PROTECTED_RESOURCE_MCP_PATH)
-    }
-
     /// The `WWW-Authenticate` value of the MCP endpoint's 401s, which points
     /// clients at its protected resource metadata.
     fn challenge(&self) -> Option<HeaderValue> {
-        let value = format!("Bearer resource_metadata=\"{}\"", self.resource_metadata());
-        HeaderValue::from_str(&value).ok()
+        HeaderValue::from_str(&mcp_challenge(&self.0)).ok()
     }
 }
 

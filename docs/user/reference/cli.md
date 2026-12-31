@@ -813,6 +813,7 @@ installation (`GET /api/v1/system/checks`, which needs `system:read`):
 | Certificates | The [ACME account](../networking/wildcards.md#choose-the-certificate-authority) has a contact email and none of its DNS-01 certificates failed its latest order or renewal; `degraded` while one has, `unconfigured` without an email, `disabled` while public and private traffic are off, while the configuration file pins no email, or without managed ingress |
 | GitHub App | GitHub confirms the [GitHub App](../applications/github.md) is installed, and its pushes arrive, or it gives repository access only; `pending` until a delivery arrives or while GitHub can't be asked, `degraded` when GitHub refuses the app, no account has it installed and active, its webhook points elsewhere, its latest delivery failed, or no webhook hostname receives its pushes, `unconfigured` without an app |
 | Webhook hostname | piqueld accepted a delivery on the [webhook hostname](../networking/webhooks.md); `pending` until one arrives, such as behind your own reverse proxy, with an app that gives repository access only, or while the app delivers to another URL, `degraded` while the gateway or tunnel that serves it fails or GitHub's latest delivery didn't reach piqueld, `unconfigured` without one |
+| Public MCP endpoint | The daemon can resolve the hostname, verify HTTPS and read the expected [MCP challenge and OAuth metadata](../networking/mcp.md#check-that-it-works). A problem here gives a warning because an external client may see a different result. Without a public MCP hostname this check is skipped. |
 | Build machine | BuildKit and the registry passed the latest check. Before the first check the state is `pending`. If a check fails or Buildx cannot register a saved machine, the state is `blocked` with `build.unavailable = "fail"` or `degraded` with `"local"`. If Buildx cannot register a machine pinned in the configuration file, the daemon fails to start and `doctor` cannot report a state. It is `unconfigured` when no machine is configured or saved |
 | Telemetry export | The active collector accepted the last export; `pending` until it does, and while a later export has failed for less than a minute; `degraded` after a minute of failures or if the saved collector cannot load; `unconfigured` without an endpoint. Environments that receive telemetry aren't checked |
 | Secret key | `secrets.key` is a private file matching the stored verifier, or not needed yet |
@@ -846,7 +847,7 @@ once, run `piquelctl github check` or open the **GitHub** card in Settings.
 
 The API lists the host's checks under `checks` and the optional features'
 checks (Ingress, DNS providers, Certificates, GitHub App, Webhook hostname,
-Build machine and Telemetry export) under `features`, which older `piquelctl`
+Public MCP endpoint, Build machine and Telemetry export) under `features`, which older `piquelctl`
 releases ignore; `doctor` prints and returns them as one `checks` list. `doctor` makes a single request bounded by
 `--timeout`; when it fails, the connection is still reported, with `checks`
 null in JSON, before the error.

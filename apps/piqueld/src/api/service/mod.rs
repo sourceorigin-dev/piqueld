@@ -331,6 +331,8 @@ pub struct ApplicationService {
     github_changing: Arc<tokio::sync::Mutex<()>>,
     /// Public hostname serving webhook deliveries, `ingress.webhook_hostname`.
     webhook_hostname: Option<piqueld_core::manifest::Hostname>,
+    /// The last completed public MCP probe, reused by `mcp_check`.
+    mcp_observed: Arc<tokio::sync::Mutex<Option<checks::McpObservation>>>,
     /// Public hostname serving the MCP endpoint, `ingress.mcp_hostname`.
     mcp_hostname: Option<piqueld_core::manifest::Hostname>,
     /// Cancelled when the daemon shuts down, ending long-lived connections.
@@ -436,6 +438,7 @@ impl ApplicationService {
             github_observed: Arc::default(),
             github_changing: Arc::default(),
             webhook_hostname: None,
+            mcp_observed: Arc::default(),
             mcp_hostname: None,
             shutdown: tokio_util::sync::CancellationToken::new(),
             connection_timing: crate::api::http::ConnectionTiming::default(),
