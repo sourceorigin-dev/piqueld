@@ -64,7 +64,10 @@ export default function AddProfile() {
         if (state.step !== "signed_in" && state.step !== "ended") return;
         WebBrowser.dismissAuthSession();
         if (state.step !== "signed_in") return;
-        router.replace({ pathname: "/profiles/[profile]", params: { profile: state.profile.id } });
+        router.dismissTo({
+          pathname: "/profiles/[profile]",
+          params: { profile: state.profile.id },
+        });
       };
       const stop = signIn.subscribe(finish);
       finish();

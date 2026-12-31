@@ -142,7 +142,7 @@ export function ProfileScreen({ content: Content }: { content: Content }) {
 
 function Connected({ profile, content: Content }: { profile: Profile; content: Content }) {
   const query = useQuery(profiles.query(profile), profiles.queries);
-  if (query.isError)
+  if (query.isError && !query.isFetching)
     return (
       <Section footer={query.error.message}>
         <Button
@@ -153,7 +153,7 @@ function Connected({ profile, content: Content }: { profile: Profile; content: C
         />
       </Section>
     );
-  if (query.isPending)
+  if (query.isPending || query.isError)
     return (
       <Section>
         <Row title="Reading the daemon" busy />

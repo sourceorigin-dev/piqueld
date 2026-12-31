@@ -81,9 +81,13 @@ export async function readInstallation(session: Client, accountId: string, signa
   if (
     responseObject(me.data) === undefined ||
     !("user" in me.data) ||
-    responseObject(me.data.user)?.id !== accountId ||
+    typeof responseObject(me.data.user)?.id !== "string" ||
+    me.data.user.id === "" ||
     typeof me.data.user.username !== "string"
   ) {
+    throw new Error("The dashboard sent an invalid account. Try again.");
+  }
+  if (me.data.user.id !== accountId) {
     throw new SessionExpired("The session doesn't match the approved account. Sign in again.");
   }
   signal.throwIfAborted();
