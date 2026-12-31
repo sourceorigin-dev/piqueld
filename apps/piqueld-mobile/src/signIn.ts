@@ -382,8 +382,8 @@ export class SignIn {
 
   /**
    * Reads the daemon with the session `token` of `user`: who it signs in,
-   * the overview and the applications. Signs the session out if any read
-   * fails or the sign-in was cancelled meanwhile.
+   * the applications and, when permitted, the overview. Signs the session
+   * out on error or cancellation.
    */
   async #verify(token: string, user: Schemas["User"]): Promise<void> {
     this.#set({ step: "verifying" });
@@ -408,11 +408,18 @@ export class SignIn {
       this.#applications(session, signal),
     ]);
     if (this.#cancelled()) return this.#signOut(token);
-    if (!overview.ok) return reject(describe(overview.failure));
     if (!applications.ok) return reject(describe(applications.failure));
-    const data = envelope(overview.data);
-    if (!Array.isArray(data?.problems) || !Array.isArray(data.active)) {
-      return reject("The dashboard sent an invalid overview.");
+    let data: Schemas["Overview"] | undefined;
+    if (overview.ok) {
+      data = envelope(overview.data);
+      if (!Array.isArray(data?.problems) || !Array.isArray(data.active)) {
+        return reject("The dashboard sent an invalid overview.");
+      }
+    } else if (
+      overview.failure.kind !== "denied" ||
+      overview.failure.error.code !== "permission_denied"
+    ) {
+      return reject(describe(overview.failure));
     }
     const { host } = new URL(this.origin);
     this.#set({

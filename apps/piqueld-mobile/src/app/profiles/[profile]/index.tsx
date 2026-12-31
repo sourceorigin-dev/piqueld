@@ -12,16 +12,32 @@ import { Headline, MissingProfile, Row, Screen, Section, clock } from "../../../
 export default function Overview() {
   const profile = useRouteProfile();
   if (profile === undefined) return <MissingProfile />;
-  const { overview } = profile;
+  const { overview, session } = profile;
+  const header = <Stack.Screen options={{ title: profile.name }} />;
+  const account =
+    session === undefined ? null : <Row title="Signed in as" value={session.account.username} />;
+  if (overview === undefined) {
+    return (
+      <Screen>
+        {header}
+        <Headline
+          title="No application access"
+          detail="Ask an administrator for apps:read access to view the overview."
+          tone="muted"
+        />
+        <Section>{account}</Section>
+      </Screen>
+    );
+  }
   const healthy = overview.healthy_replicas ?? undefined;
   const desired = overview.desired_replicas ?? undefined;
   return (
     <Screen>
-      <Stack.Screen options={{ title: profile.name }} />
+      {header}
       <Headline
         title={
           overview.problem_count === 0
-            ? "Everything is running"
+            ? "No problems reported"
             : `${String(overview.problem_count)} ${overview.problem_count === 1 ? "problem needs" : "problems need"} attention`
         }
         detail={`Updated at ${clock(overview.as_of_ms)}`}
@@ -67,9 +83,7 @@ export default function Overview() {
         />
         <Row title="Environments" value={String(overview.environments)} />
         <Row title="Previews" value={String(overview.previews)} />
-        {profile.session === undefined ? null : (
-          <Row title="Signed in as" value={profile.session.account.username} />
-        )}
+        {account}
         {healthy === undefined || desired === undefined ? null : (
           <Row
             title="Healthy replicas"

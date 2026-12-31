@@ -144,7 +144,8 @@ through Tailscale. The dashboard doesn't need to be public.
    To refuse it, select **Deny**.
 5. The page opens the app again. If it doesn't, select **Return to the app**,
    or switch to the app yourself. The app then opens the installation's
-   overview.
+   overview. If you see **No application access**, you're signed in but
+   need [`apps:read` permission](permissions.md) to see the overview.
 
 Only approve a request you started on your phone. The app collects its
 login from the daemon. The return link only brings the app back to the

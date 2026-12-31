@@ -182,8 +182,10 @@ just mobile ios
    poll that can't reach the daemon is retried. Each API request times out
    after 30 seconds. The code can expire while a poll is in flight.
 5. It checks that `GET /api/v1/auth/me` with the new token identifies the
-   approver before reading the overview and the applications. If any read
-   fails, the app asks the daemon to revoke the session.
+   approver before reading the overview and the applications. If the daemon
+   denies access to the overview, the app shows the signed-in account and
+   the permission it needs. Other read failures cause the app to ask the
+   daemon to revoke the session.
 
 The browser closing, the app returning to the foreground and
 `piqueld-mobile://auth/return` all only call `SignIn.wake`. That polls as

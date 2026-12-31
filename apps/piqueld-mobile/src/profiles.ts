@@ -26,7 +26,8 @@ export interface Profile {
   origin: string;
   /** The session it was read with; `undefined` for the sample, whose data is made up. */
   session: Session | undefined;
-  overview: Schemas["Overview"];
+  /** Unavailable when the account lacks application read access. */
+  overview: Schemas["Overview"] | undefined;
   applications: Schemas["ApplicationSummary"][];
 }
 

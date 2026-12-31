@@ -67,7 +67,11 @@ class Daemon {
       case "/api/v1/auth/logout":
         return Response.json({});
       case "/api/v1/auth/me":
-        return Response.json({ user: this.account, grants: {}, scoped: false });
+        return Response.json({
+          user: this.account,
+          grants: [{ permission: "apps:read" }],
+          scoped: false,
+        });
       case "/api/v1/overview":
         return Response.json({ data: { problem_count: 0, problems: [], active: [] } });
       case "/api/v1/applications":
