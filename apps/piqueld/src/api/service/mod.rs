@@ -29,6 +29,8 @@ mod sync;
 mod system;
 mod tailnet;
 mod telemetry;
+#[cfg(test)]
+mod tests;
 mod tunnel;
 mod updates;
 mod views;
@@ -51,6 +53,7 @@ use piqueld_store::{Store, StoreError};
 pub use startup::AddressSources;
 pub(super) use startup_error::StartupError;
 use std::sync::Arc;
+use tracing::Instrument;
 pub use webhooks::{Delivery, WEBHOOK_BODY_LIMIT, WebhookError};
 
 /// Errors returned by transport-independent daemon operations.
@@ -868,7 +871,8 @@ impl ApplicationService {
     /// absence. Mutations other than reconcile require a revision; saves also
     /// require the inspected identity when the revision is nonzero. A force override
     /// bypasses both checks. `request_id` is the caller's idempotency key: replay
-    /// returns the original response.
+    /// returns the original response. Once recorded, the change is applied even
+    /// when the caller stops waiting.
     /// # Errors
     /// Returns validation, conflict, or persistence errors.
     pub async fn accept(
@@ -892,29 +896,39 @@ impl ApplicationService {
                     .accept(author, mutation, expected_generation, force, request_id),
             )
             .await?;
-        if stops
-            && let Some(ingress) = &self.ingress
-            && let Err(error) = ingress.refresh().await
-        {
-            log_error!(
-                WARN,
-                error,
-                "withdrawing a stopped environment's routes failed"
-            );
-        }
-        if wake {
-            self.runtime.trigger_reconciliation();
-        }
-        if let Some(id) = started
-            && let Ok(stored) = self.store.get(&id).await
-        {
-            self.hints.hint(stored.environment.application_id);
-        }
-        if receivers {
-            if let Err(error) = self.receive_telemetry().await {
-                log_error!(WARN, error, "updating telemetry receivers failed");
+        let service = self.clone();
+        let follow_up = async move {
+            if stops
+                && let Some(ingress) = &service.ingress
+                && let Err(error) = ingress.refresh().await
+            {
+                log_error!(
+                    WARN,
+                    error,
+                    "withdrawing a stopped environment's routes failed"
+                );
             }
-            self.runtime.trigger_full_scan();
+            if wake {
+                service.runtime.trigger_reconciliation();
+            }
+            if let Some(id) = started
+                && let Ok(stored) = service.store.get(&id).await
+            {
+                service.hints.hint(stored.environment.application_id);
+            }
+            if receivers {
+                if let Err(error) = service.receive_telemetry().await {
+                    log_error!(WARN, error, "updating telemetry receivers failed");
+                }
+                service.runtime.trigger_full_scan();
+            }
+        };
+        if let Err(error) = tokio::spawn(follow_up.in_current_span()).await {
+            log_error!(
+                ERROR,
+                error,
+                "applying an accepted change stopped before it finished"
+            );
         }
         Ok(response)
     }
