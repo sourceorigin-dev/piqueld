@@ -27,9 +27,9 @@ use piqueld_core::auth::Principal;
 use piqueld_core::tailnet::TailnetPeer;
 use piqueld_core::{
     ApplicationId, EnvironmentId,
-    access::{AppPermission, Denied, GlobalPermission, Grants, Permission, Reauthenticate, Target},
+    access::{AppPermission, Denied, GlobalPermission, Permission, Reauthenticate, Target},
 };
-use piqueld_store::{AuditOrigin, AuditRequest, Author, EnvironmentOwner, Recorded};
+use piqueld_store::{AuditOrigin, AuditRequest, Author, Caller, EnvironmentOwner, Recorded};
 use serde_json::json;
 use std::{collections::HashMap, net::SocketAddr, sync::Arc};
 use tower_http::request_id::RequestId;
@@ -463,6 +463,21 @@ impl Audited {
             request: self.0.as_ref(),
         }
     }
+
+    /// `identity`'s account acting through this request, for changes to what
+    /// is its own.
+    ///
+    /// # Errors
+    /// Returns [`AuthError::Invalid`] for the host operator.
+    pub(super) fn caller<'a>(
+        &'a self,
+        identity: &'a Identity,
+    ) -> Result<Author<'a, Caller<'a>>, AuthError> {
+        Ok(Author {
+            actor: identity.caller()?,
+            request: self.0.as_ref(),
+        })
+    }
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for Audited {
@@ -670,22 +685,6 @@ impl Identity {
             (permission, _) => grants.require(permission),
         }
     }
-}
-
-/// History a caller with `grants` may read: events of applications it holds
-/// `events:read` on, and daemon events with `system:read`.
-///
-/// # Errors
-/// Returns [`Denied::Missing`] when it may read no history at all.
-pub(super) fn history(grants: &Grants) -> Result<piqueld_store::Visibility, Denied> {
-    let visible = piqueld_store::Visibility {
-        applications: grants.app_scope(AppPermission::EventsRead),
-        daemon: grants.has_global(GlobalPermission::SystemRead),
-    };
-    if visible.applications.is_empty() && !visible.daemon {
-        return Err(Denied::Missing(Permission::App(AppPermission::EventsRead)));
-    }
-    Ok(visible)
 }
 
 /// Every operation of a path item with its method, borrowed through

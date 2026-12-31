@@ -99,6 +99,10 @@
     "NotificationDestination",
     "TrafficReport"
   ],
+  "piqueld_core::push": [
+    "AllowPhoneAlerts",
+    "PhoneAlerts"
+  ],
   "piqueld_core::sync": [
     "EnvironmentSyncRequest"
   ],

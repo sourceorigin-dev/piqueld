@@ -778,6 +778,44 @@
         },
         "type": "array"
       },
+      "AllowPhoneAlerts": {
+        "additionalProperties": false,
+        "description": "A phone app's request to the daemon to alert its session, once its user\nallowed it.",
+        "properties": {
+          "platform": {
+            "$ref": "#/components/schemas/Platform",
+            "description": "The provider of `token`."
+          },
+          "profile": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ProfileKey"
+                  }
+                ],
+                "description": "The key from the last answer, to only replace that phone's token:\nnothing changes if alerts were turned off since. Absent to turn them\non."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
+          "token": {
+            "$ref": "#/components/schemas/ProviderToken",
+            "description": "The phone's provider token, which the daemon passes to the relay and\ndoesn't keep."
+          }
+        },
+        "required": [
+          "platform",
+          "token"
+        ],
+        "type": "object"
+      },
       "ApiErrorCode": {
         "description": "A stable machine-readable code the API returns: the `code` of an\nerror response, and of each validation error, compilation error, plan\ndiagnostic and status diagnostic it reports. A code never changes, but\nnew ones are added, so a client should expect codes it doesn't know.",
         "enum": [
@@ -924,6 +962,10 @@
           "github_unavailable",
           "github_refused",
           "github_webhook_hostname_missing",
+          "push_relay_unregistered",
+          "phone_alerts_off",
+          "push_relay_failed",
+          "phone_alerts_failed",
           "configuration_unavailable",
           "server_busy",
           "builder_not_configured",
@@ -2869,6 +2911,10 @@
           },
           "paused": {
             "description": "Whether this agent is paused, refusing every request until resumed;\nalways false for other kinds.",
+            "type": "boolean"
+          },
+          "phone_alerts": {
+            "description": "Whether its phone gets alerts; ending the session ends them.",
             "type": "boolean"
           },
           "tailnet": {
@@ -14718,6 +14764,38 @@
         ],
         "type": "string"
       },
+      "PhoneAlerts": {
+        "description": "Whether the caller's session gets alerts on its phone.",
+        "properties": {
+          "available": {
+            "description": "Whether the installation is registered with a push relay, which\nalerts need.",
+            "type": "boolean"
+          },
+          "profile": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ProfileKey"
+                  }
+                ],
+                "description": "The random key each alert names this session by; absent while it gets\nnone."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "type": "object"
+      },
       "Plan": {
         "additionalProperties": false,
         "description": "Ordered runtime plan and its diagnostics.",
@@ -14906,6 +14984,14 @@
           "rollouts"
         ],
         "type": "object"
+      },
+      "Platform": {
+        "description": "The push provider a subscription's token belongs to.",
+        "enum": [
+          "apns",
+          "apns_sandbox"
+        ],
+        "type": "string"
       },
       "Preview": {
         "description": "A preview's identity. Creation is idempotent on its branch and slot.",
@@ -15353,6 +15439,10 @@
         ],
         "type": "string"
       },
+      "ProfileKey": {
+        "description": "The daemon's random name for the profile a subscription alerts, which\nthe relay hands back with each alert so the phone opens that profile.\n`Debug` never shows it.",
+        "type": "string"
+      },
       "PromoteRequest": {
         "additionalProperties": false,
         "description": "Promotes a release into a promoted environment, conditioned on the\ninspected application revision. By default the source environment's\ncurrent deployment; `deployment` and `release` are mutually exclusive.",
@@ -15390,6 +15480,10 @@
           "environment"
         ],
         "type": "object"
+      },
+      "ProviderToken": {
+        "description": "The token a push provider, such as APNs, addresses a phone's app by.\nOnly the relay keeps it; `Debug` never shows it.",
+        "type": "string"
       },
       "PrunePreviewsRequest": {
         "additionalProperties": false,
@@ -35845,6 +35939,232 @@
           }
         },
         "summary": "Reviews an MCP client's OAuth authorization request.",
+        "x-piqueld-access": "authenticated"
+      }
+    },
+    "/api/v1/auth/phone-alerts": {
+      "delete": {
+        "description": "Takes effect at once. The relay drops the phone's token then too, or\nwithin an hour of being reachable again. Refused like `phoneAlerts`.",
+        "operationId": "stopPhoneAlerts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneAlerts"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          }
+        },
+        "summary": "Stops alerting the phone of the caller's session.",
+        "x-piqueld-access": "authenticated"
+      },
+      "get": {
+        "description": "A session gets no alerts until its app asks with `allowPhoneAlerts`.\n`available` tells whether it may: only while the installation is\nregistered with a push relay. Refused for the host operator, which has no\nsession, with 400 `authentication_invalid`, and for limited credentials,\nsuch as API tokens, with 403 `credential_scoped`.",
+        "operationId": "phoneAlerts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneAlerts"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          }
+        },
+        "summary": "Gets whether the caller's session alerts its phone.",
+        "x-piqueld-access": "authenticated"
+      },
+      "put": {
+        "description": "The phone is alerted when a build, deployment, service or the daemon\nfails, and when it recovers, within what the account may read then:\napplications it holds `events:read` on, previews left out, and the daemon\nwith `system:read`. An alert names only its kind and the returned\n`profile`. Send the request again to replace a changed `token`: the\n`profile` stays. Ending the session ends its alerts. Refused like\n`phoneAlerts`, and with 409 while the installation isn't registered.",
+        "operationId": "allowPhoneAlerts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllowPhoneAlerts"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneAlerts"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request body stopped arriving"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Alerts the phone of the caller's session.",
+        "x-piqueld-access": "authenticated"
+      }
+    },
+    "/api/v1/auth/phone-alerts/test": {
+      "post": {
+        "description": "Returns once the push provider accepted it. `profile` is absent from the\nanswer when the provider no longer knows the phone, which ends its alerts.\nRefused like `phoneAlerts`, with 409 while the session gets no alerts, and\nwith 502 when the relay can't be reached or can't deliver.",
+        "operationId": "testPhoneAlerts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneAlerts"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Sends a test alert to the phone of the caller's session.",
         "x-piqueld-access": "authenticated"
       }
     },

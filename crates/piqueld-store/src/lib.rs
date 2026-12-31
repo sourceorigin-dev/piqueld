@@ -53,11 +53,13 @@ pub use observability::{
 pub use secret::{CommittedRecovery, SecretDeletion, SecretFailure, SecretPrecondition};
 mod operation;
 mod overview;
+mod phone_alerts;
 mod preview;
 mod promotion;
 mod public_dns;
 mod push;
 pub use operation::{JournalPosition, OperationFailure};
+pub use phone_alerts::{DuePhoneAlert, PhoneSubscription};
 pub use preview::PreviewOrigins;
 pub use promotion::{Promotion, PromotionCandidate, PromotionError};
 pub use push::{PushEnrollment, RetiredPushEnrollment};

@@ -50,6 +50,7 @@ mod oauth;
 mod observability;
 mod openapi;
 mod operations;
+mod phone_alerts;
 mod previews;
 mod public_dns;
 mod secrets;
@@ -367,6 +368,7 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
             .merge(editing::router())
             .merge(volumes::router())
             .merge(auth::router())
+            .merge(phone_alerts::router())
             .merge(oauth::api_router()),
     )
         .routes(granted!(App(Read) => system::overview))

@@ -813,6 +813,7 @@ impl From<ApplicationError> for ApiError {
                 error.message.insert_str(0, "The DNS provider change was saved, but the previous providers are still active. Fix storage and restart piqueld. ");
                 error
             }
+            E::Push(error) => error.into(),
             E::Github(error) => error.into(),
             E::Runtime(error) => error.into(),
             E::Auth(error) => error.into(),
@@ -945,6 +946,27 @@ impl ApiError {
             code,
             format!("{message}: {}", piqueld_core::ErrorChain::chain(error)),
         )
+    }
+}
+
+impl From<crate::push::PushError> for ApiError {
+    /// Answers with what the relay said, which holds nothing secret.
+    fn from(error: crate::push::PushError) -> Self {
+        use crate::push::PushError;
+        let (status, code) = match error {
+            PushError::Store(error) => return error.into(),
+            PushError::Unregistered => (StatusCode::CONFLICT, ApiErrorCode::PushRelayUnregistered),
+            PushError::PhoneOff => (StatusCode::CONFLICT, ApiErrorCode::PhoneAlertsOff),
+            PushError::Request(_) | PushError::Refused(_) | PushError::Removal { .. } => {
+                (StatusCode::BAD_GATEWAY, ApiErrorCode::PushRelayFailed)
+            }
+            PushError::Random(_) => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ApiErrorCode::PhoneAlertsFailed,
+            ),
+        };
+        log_error!(WARN, error, "couldn't change or test a phone's alerts");
+        Self::new(status, code, error.to_string())
     }
 }
 

@@ -237,6 +237,22 @@ impl Visibility {
         applications: Scope::All,
         daemon: true,
     };
+
+    /// The history a holder of `grants` may read: events of applications it
+    /// holds `events:read` on, and daemon events with `system:read`.
+    ///
+    /// # Errors
+    /// Returns [`Denied::Missing`] when it may read no history at all.
+    pub fn of(grants: &Grants) -> Result<Self, Denied> {
+        let visible = Self {
+            applications: grants.app_scope(AppPermission::EventsRead),
+            daemon: grants.has_global(GlobalPermission::SystemRead),
+        };
+        if visible.applications.is_empty() && !visible.daemon {
+            return Err(Denied::Missing(Permission::App(AppPermission::EventsRead)));
+        }
+        Ok(visible)
+    }
 }
 
 /// Binds a scope as a JSON array of application IDs for

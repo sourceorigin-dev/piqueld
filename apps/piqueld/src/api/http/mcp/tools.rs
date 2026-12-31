@@ -1,12 +1,10 @@
 //! The tools agents may call, each one API operation, resolved against the
 //! `OpenAPI` document when the router is built.
-use super::super::{
-    access::{Access, history},
-    extract::IDEMPOTENCY_KEY,
-};
+use super::super::{access::Access, extract::IDEMPOTENCY_KEY};
 use http::Method;
 use piqueld_core::ErrorChain as _;
 use piqueld_core::access::{AppPermission, GlobalPermission, Grants, Permission};
+use piqueld_store::Visibility;
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -200,7 +198,7 @@ impl Resolved {
     pub(super) fn offered_to(&self, grants: &Grants) -> bool {
         match (self.access, self.tool) {
             (Access::Authenticated, McpTool::ListEvents | McpTool::GetDiagnostic) => {
-                history(grants).is_ok()
+                Visibility::of(grants).is_ok()
             }
             (Access::Authenticated, McpTool::PlanApplication | McpTool::ApplyApplication) => {
                 grants.has_global(GlobalPermission::AppsCreate)

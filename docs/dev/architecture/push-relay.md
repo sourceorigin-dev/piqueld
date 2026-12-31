@@ -78,6 +78,36 @@ installation: no subscription made before can be reached again. Anything
 the daemon later records per subscription must belong to the current
 `push_installation` row, so retiring it leaves nothing behind.
 
+## Phone alerts
+
+A phone app asks for alerts with `PUT /api/v1/auth/phone-alerts`, as its own
+session. `Push::allow_phone` makes up a `ProfileKey`, subscribes it at the
+relay with the phone's token, and stores the subscription in `phone_alerts`,
+without the token. The answer carries the key, which the app keeps to know
+which profile an alert is about. Sent back in a later request, the key makes
+it only replace the phone's token: once alerts were turned off, by the user or
+with the registration, that request changes nothing and says so.
+
+A `phone_alerts` row belongs to its session and to the current
+`push_installation` row, and is deleted with either. So signing out, revoking
+or deleting the account, turning `push.enabled` off and recovering the secret
+key each stop a phone's alerts in the transaction that does it. The relay may
+keep a subscription longer: the hourly check removes those no session has, and
+the rows of those the relay no longer lists.
+
+`Push::alert_phones` looks for work every five seconds, apart from webhook
+deliveries. Just before each alert, `Store::due_phone_alert` finds the phone's
+next `incidents` row after its cursor, `after_incident`. It is limited to an
+hour's age, to what happened since the phone was allowed, and to what the
+session's grants allow then, through the same `Visibility` as the event
+history. The cursor moves once the relay accepts the alert, so a failed one is
+sent again, and a crash in between can send one twice. A phone whose provider
+fails waits a minute without holding up the others. If the relay itself fails,
+they all wait.
+
+One lock covers every use of the registration, so none carries a secret that
+is being rotated.
+
 ## Providers
 
 `Provider` delivers a `DeviceAlert`, the profile key and category, to one

@@ -19,6 +19,7 @@ use axum::{
 use http::{StatusCode, header, request::Parts};
 use http_body_util::BodyExt as _;
 use piqueld_core::{ApiErrorCode, auth::CredentialKind, tailnet::TailnetPeer};
+use piqueld_store::Visibility;
 use resources::{Feed, History};
 use rmcp::{
     ErrorData, RoleServer, ServerHandler,
@@ -126,7 +127,7 @@ pub(super) async fn serve(
         .headers()
         .get("mcp-method")
         .is_some_and(|method| method == "subscriptions/listen")
-        && let Ok(visible) = super::access::history(&identity.grants)
+        && let Ok(visible) = Visibility::of(&identity.grants)
     {
         match endpoint.state.history_bounds().await {
             Ok(bounds) => Some(SubscriptionAccess { visible, bounds }),
@@ -155,7 +156,7 @@ struct Server {
 #[derive(Clone)]
 struct SubscriptionAccess {
     /// What this agent may read.
-    visible: piqueld_store::Visibility,
+    visible: Visibility,
     /// Which positions the daemon has issued.
     bounds: piqueld_store::HistoryBounds,
 }

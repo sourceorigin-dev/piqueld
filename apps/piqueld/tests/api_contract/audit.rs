@@ -5,7 +5,7 @@ use super::*;
 /// Write routes that change no persistent state, such as a plan, a test
 /// send or an in-memory sign-in step, so they are recorded in the
 /// background.
-const BACKGROUND: [(&str, &str); 30] = [
+const BACKGROUND: [(&str, &str); 31] = [
     ("POST", "/api/v1/applications/plan"),
     ("POST", "/api/v1/mcp"),
     ("POST", "/api/v1/environments/{id}/promote/plan"),
@@ -19,6 +19,7 @@ const BACKGROUND: [(&str, &str); 30] = [
     ("POST", "/api/v1/auth/login/start"),
     ("POST", "/api/v1/auth/register/start"),
     ("POST", "/api/v1/auth/reauthenticate/start"),
+    ("POST", "/api/v1/auth/phone-alerts/test"),
     ("POST", "/api/v1/setup/session"),
     ("POST", "/api/v1/setup/plan"),
     ("POST", "/api/v1/setup/dns/refresh"),
@@ -42,7 +43,7 @@ const BACKGROUND: [(&str, &str); 30] = [
 /// their record in the transaction committing them: acceptance, secrets,
 /// notifications, daemon settings, DNS providers, the tailnet node, the
 /// GitHub App, volumes, accounts and sign-ins.
-const COMMITTED: [(&str, &str); 80] = [
+const COMMITTED: [(&str, &str); 82] = [
     ("POST", "/api/v1/applications"),
     ("POST", "/api/v1/applications/apply"),
     ("DELETE", "/api/v1/applications/{id}"),
@@ -109,6 +110,8 @@ const COMMITTED: [(&str, &str); 80] = [
         "DELETE",
         "/api/v1/auth/accounts/{account}/hidden-setup-items",
     ),
+    ("PUT", "/api/v1/auth/phone-alerts"),
+    ("DELETE", "/api/v1/auth/phone-alerts"),
     ("POST", "/api/v1/auth/logout"),
     ("POST", "/api/v1/auth/login/finish"),
     ("POST", "/api/v1/auth/login/operator"),
