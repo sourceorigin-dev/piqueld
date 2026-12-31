@@ -5,19 +5,34 @@
  */
 
 import { Children, Fragment, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+  type TextInputProps,
+} from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { usePalette, type Tone } from "./theme.ts";
+
+/** The time of day `ms`, in Unix milliseconds, as hours and minutes in the system's format. */
+export function clock(ms: number): string {
+  return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
 
 /** From this text size on, a row puts its value on a line of its own. */
 const STACKED_FONT_SCALE = 1.35;
 
 /**
  * A screen's scrolling content, inset from the native header, the display's
- * cutouts and the system bars. On iOS, scrolling it collapses the header's
- * large title.
+ * cutouts, the system bars and the keyboard. On iOS, scrolling it collapses
+ * the header's large title. A tap on a button works while the keyboard is up.
  */
 export function Screen({ children }: { children: ReactNode }) {
   const palette = usePalette();
@@ -25,6 +40,8 @@ export function Screen({ children }: { children: ReactNode }) {
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: palette.page }}
       contentContainerStyle={[
         styles.screen,
@@ -91,13 +108,15 @@ export interface RowProps {
   onPress?: () => void;
   /** What tapping does, for screen readers, such as "Opens the overview". */
   hint?: string;
+  /** Shows a spinner at the row's end, for work in progress. */
+  busy?: boolean;
 }
 
 /**
  * A row of a section. A screen reader reads it as one element: its title,
  * detail and value, and, when it opens something, as a button with `hint`.
  */
-export function Row({ title, detail, value, tone = "muted", onPress, hint }: RowProps) {
+export function Row({ title, detail, value, tone = "muted", onPress, hint, busy }: RowProps) {
   const palette = usePalette();
   const stacked = useWindowDimensions().fontScale >= STACKED_FONT_SCALE;
   const label = [title, detail, value].filter((part) => part !== undefined).join(", ");
@@ -118,12 +137,18 @@ export function Row({ title, detail, value, tone = "muted", onPress, hint }: Row
           <Text style={[styles.detail, { color: palette.muted }]}>{detail}</Text>
         )}
       </View>
+      {busy === true ? <ActivityIndicator /> : null}
       {onPress === undefined ? null : <Chevron />}
     </>
   );
   if (onPress === undefined) {
     return (
-      <View accessible accessibilityLabel={label} style={styles.row}>
+      <View
+        accessible
+        accessibilityLabel={label}
+        accessibilityState={{ busy: busy === true }}
+        style={styles.row}
+      >
         {content}
       </View>
     );
@@ -138,6 +163,82 @@ export function Row({ title, detail, value, tone = "muted", onPress, hint }: Row
     >
       {content}
     </Pressable>
+  );
+}
+
+/**
+ * A row that acts, its title in the accent colour, or the `bad` tone when
+ * `destructive`. A disabled button is dimmed and ignores taps.
+ */
+export function Button({
+  title,
+  onPress,
+  hint,
+  destructive = false,
+  disabled = false,
+}: {
+  title: string;
+  onPress: () => void;
+  hint?: string;
+  destructive?: boolean;
+  disabled?: boolean;
+}) {
+  const palette = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      {...(hint === undefined ? {} : { accessibilityHint: hint })}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        pressed ? { backgroundColor: palette.line } : null,
+        disabled ? styles.disabled : null,
+      ]}
+    >
+      <Text style={[styles.title, { color: destructive ? palette.tone.bad : palette.accent }]}>
+        {title}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** A row to type text in, named `label` for screen readers. */
+export function Field({ label, ...input }: { label: string } & TextInputProps) {
+  const palette = usePalette();
+  return (
+    <TextInput
+      accessibilityLabel={label}
+      placeholderTextColor={palette.muted}
+      style={[styles.row, styles.title, styles.field, { color: palette.ink }]}
+      {...input}
+    />
+  );
+}
+
+/** The most the system text size can multiply a headline's size by. */
+const HEADLINE_MAX_SCALE = 1.5;
+
+/**
+ * A screen's first line, after a bar in `tone`: what stands out, such as
+ * whether anything needs attention, and a line about it.
+ */
+export function Headline({ title, detail, tone }: { title: string; detail: string; tone: Tone }) {
+  const palette = usePalette();
+  return (
+    <View accessible accessibilityRole="summary" style={styles.headline}>
+      <View style={[styles.bar, { backgroundColor: palette.tone[tone] }]} />
+      <View style={styles.headlineText}>
+        <Text
+          maxFontSizeMultiplier={HEADLINE_MAX_SCALE}
+          style={[styles.headlineTitle, { color: palette.ink }]}
+        >
+          {title}
+        </Text>
+        <Text style={[styles.headlineDetail, { color: palette.muted }]}>{detail}</Text>
+      </View>
+    </View>
   );
 }
 
@@ -215,6 +316,34 @@ const styles = StyleSheet.create({
   valueStacked: {
     marginLeft: 0,
     textAlign: "left",
+  },
+  disabled: {
+    opacity: 0.4,
+  },
+  field: {
+    paddingRight: 16,
+  },
+  headline: {
+    flexDirection: "row",
+    gap: 14,
+    paddingHorizontal: 4,
+  },
+  bar: {
+    width: 4,
+    borderRadius: 2,
+  },
+  headlineText: {
+    flex: 1,
+    gap: 4,
+    paddingVertical: 2,
+  },
+  headlineTitle: {
+    fontSize: 26,
+    fontWeight: "700",
+    letterSpacing: -0.4,
+  },
+  headlineDetail: {
+    fontSize: 15,
   },
   chevron: {
     width: 8,

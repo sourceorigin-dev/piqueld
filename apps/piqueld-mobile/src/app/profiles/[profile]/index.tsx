@@ -4,12 +4,10 @@
  */
 
 import { Stack, router } from "expo-router";
-import { StyleSheet, Text, View } from "react-native";
 
 import { useRouteProfile } from "../../../profiles.ts";
 import { operationLabel, problemStatus } from "../../../status.ts";
-import { usePalette } from "../../../theme.ts";
-import { MissingProfile, Row, Screen, Section } from "../../../ui.tsx";
+import { Headline, MissingProfile, Row, Screen, Section, clock } from "../../../ui.tsx";
 
 export default function Overview() {
   const profile = useRouteProfile();
@@ -20,7 +18,15 @@ export default function Overview() {
   return (
     <Screen>
       <Stack.Screen options={{ title: profile.name }} />
-      <Headline problems={overview.problem_count} asOf={overview.as_of_ms} />
+      <Headline
+        title={
+          overview.problem_count === 0
+            ? "Everything is running"
+            : `${String(overview.problem_count)} ${overview.problem_count === 1 ? "problem needs" : "problems need"} attention`
+        }
+        detail={`Updated at ${clock(overview.as_of_ms)}`}
+        tone={overview.problem_count === 0 ? "ok" : "bad"}
+      />
       {overview.problems.length === 0 ? null : (
         <Section title="Needs attention">
           {overview.problems.map((problem) => (
@@ -61,6 +67,9 @@ export default function Overview() {
         />
         <Row title="Environments" value={String(overview.environments)} />
         <Row title="Previews" value={String(overview.previews)} />
+        {profile.session === undefined ? null : (
+          <Row title="Signed in as" value={profile.session.account.username} />
+        )}
         {healthy === undefined || desired === undefined ? null : (
           <Row
             title="Healthy replicas"
@@ -72,56 +81,3 @@ export default function Overview() {
     </Screen>
   );
 }
-
-/** The most the system text size can multiply the headline's size by. */
-const HEADLINE_MAX_SCALE = 1.5;
-
-/** The overview's first line: whether anything needs attention, and when it was read. */
-function Headline({ problems, asOf }: { problems: number; asOf: number }) {
-  const palette = usePalette();
-  const tone = problems === 0 ? "ok" : "bad";
-  const headline =
-    problems === 0
-      ? "Everything is running"
-      : `${String(problems)} ${problems === 1 ? "problem needs" : "problems need"} attention`;
-  const time = new Date(asOf).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  return (
-    <View accessible accessibilityRole="summary" style={styles.headline}>
-      <View style={[styles.bar, { backgroundColor: palette.tone[tone] }]} />
-      <View style={styles.headlineText}>
-        <Text
-          maxFontSizeMultiplier={HEADLINE_MAX_SCALE}
-          style={[styles.title, { color: palette.ink }]}
-        >
-          {headline}
-        </Text>
-        <Text style={[styles.time, { color: palette.muted }]}>Updated at {time}</Text>
-      </View>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  headline: {
-    flexDirection: "row",
-    gap: 14,
-    paddingHorizontal: 4,
-  },
-  bar: {
-    width: 4,
-    borderRadius: 2,
-  },
-  headlineText: {
-    flex: 1,
-    gap: 4,
-    paddingVertical: 2,
-  },
-  title: {
-    fontSize: 26,
-    fontWeight: "700",
-    letterSpacing: -0.4,
-  },
-  time: {
-    fontSize: 15,
-  },
-});
