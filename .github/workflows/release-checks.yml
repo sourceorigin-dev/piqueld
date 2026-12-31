@@ -258,6 +258,26 @@ jobs:
           test "$(current)" = "$version"
           test "$(readlink /usr/local/lib/piqueld/previous)" = "$version-next"
           sudo piquelctl status
+      # Both builds have the same schema, so no update takes a backup: this
+      # makes one. The restore stops ingress containers, through the docker
+      # group that only the unit gives piqueld.
+      - name: Restore a pre-migration backup
+        run: |
+          if id --groups --name piqueld | grep --word-regexp docker; then exit 1; fi
+          backup=$(sudo -u piqueld bash -euo pipefail <<'EOF'
+          umask 077
+          cd /var/lib/piqueld
+          backup=pre-$(sqlite3 piqueld.db 'PRAGMA user_version')-1000
+          mkdir -p "backups/$backup"
+          sqlite3 piqueld.db ".backup backups/$backup/piqueld.db"
+          if [ -e secrets.key ]; then cp secrets.key "backups/$backup/"; fi
+          sqlite3 piqueld.db "SELECT json_object('format', 1, 'schema_version', schema_version, 'daemon_version', 'test', 'instance_id', instance_id, 'created_at_ms', 1000) FROM instance_metadata" >"backups/$backup/backup.json"
+          echo "$backup"
+          EOF
+          )
+          sudo piquelctl update restore --yes "$backup"
+          sudo piquelctl status
+          sudo sh -c 'ls -d /var/lib/piqueld/rolled-back-*'
       - name: Show the daemon's logs
         if: failure()
         run: sudo journalctl --unit piqueld --no-pager

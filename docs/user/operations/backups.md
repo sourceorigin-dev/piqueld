@@ -183,10 +183,12 @@ backup other than the newest one this version opens, pass its name with
 2. Go back to the previous version: on NixOS, run
    `sudo nixos-rebuild switch --rollback`; elsewhere, reinstall the previous
    binary.
-3. Roll back, as the daemon's user, with the previous version's `piqueld`:
+3. Roll back with the previous version's `piqueld`, as the daemon's user with
+   the `docker` group, which it needs to stop ingress containers:
 
    ```console
-   sudo -u piqueld piqueld --config /etc/piqueld/config.toml restore-compatible
+   sudo systemd-run --pipe --wait --uid=piqueld --property=SupplementaryGroups=docker \
+     piqueld --config /etc/piqueld/config.toml restore-compatible
    ```
 
    On NixOS, skip this step if the generation you went back to sets

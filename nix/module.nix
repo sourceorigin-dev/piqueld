@@ -741,8 +741,10 @@ in
     };
     systemd.services.piqueld-update = lib.mkIf cfg.managedUpdates {
       description = "Apply a piqueld update requested through its API";
-      # setpriv runs the restore after a failed update as piqueld's user.
+      # setpriv runs the restore after a failed update as piqueld's user, with
+      # the groups getent finds.
       path = [
+        pkgs.getent
         pkgs.gnutar
         pkgs.gzip
         pkgs.util-linux
