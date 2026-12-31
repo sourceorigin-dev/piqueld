@@ -185,6 +185,8 @@ string_enum! {
         /// 409: secret versions a restore needs are gone;
         /// `details.secrets` lists them.
         RestoreSecretsUnavailable => "restore_secrets_unavailable",
+        /// 500: deleting a volume stopped in the daemon before it finished.
+        VolumeDeletionFailed => "volume_deletion_failed",
         /// 409: the environment already binds the volume name to a volume.
         VolumeNameBound => "volume_name_bound",
         /// 409: the volume is attached to an environment; only detached
@@ -235,6 +237,8 @@ string_enum! {
         SecretKeyRecoveryFailed => "secret_key_recovery_failed",
         /// 503: secret storage is unavailable.
         SecretStorageUnavailable => "secret_storage_unavailable",
+        /// 500: deleting a secret stopped in the daemon before it finished.
+        SecretDeletionFailed => "secret_deletion_failed",
         /// 409: the secret is being deleted.
         SecretDeleting => "secret_deleting",
         /// 409: the secret's access changed since the caller read it.

@@ -94,7 +94,7 @@ struct Gate {
 }
 
 struct FakeRuntime {
-    /// Holds secret removal, when given.
+    /// Holds removing a volume or secrets, when given.
     cleanup_gate: Option<Arc<Gate>>,
     /// Holds creating a command named `held`.
     exec_gate: Gate,
@@ -116,6 +116,14 @@ impl FakeRuntime {
             unavailable: AtomicBool::new(false),
             containers: parking_lot::Mutex::default(),
             starts: parking_lot::Mutex::default(),
+        }
+    }
+
+    /// Waits for [`Self::cleanup_gate`] to release a removal.
+    async fn pass_cleanup_gate(&self) {
+        if let Some(gate) = &self.cleanup_gate {
+            gate.started.notify_one();
+            gate.release.notified().await;
         }
     }
 
@@ -298,6 +306,7 @@ impl RuntimeBoundary for FakeRuntime {
         &self,
         _volume: &piqueld_store::DockerVolume,
     ) -> Result<(), BoundaryError> {
+        self.pass_cleanup_gate().await;
         Ok(())
     }
     async fn remove_secrets(
@@ -305,10 +314,7 @@ impl RuntimeBoundary for FakeRuntime {
         _application: &piqueld_core::EnvironmentId,
         _names: &[String],
     ) -> Result<(), BoundaryError> {
-        if let Some(gate) = &self.cleanup_gate {
-            gate.started.notify_one();
-            gate.release.notified().await;
-        }
+        self.pass_cleanup_gate().await;
         self.check_available().await
     }
 

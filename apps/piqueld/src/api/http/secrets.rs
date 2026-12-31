@@ -89,7 +89,7 @@ impl<S: Send + Sync> FromRequestParts<S> for ExpectedGeneration {
 ///
 /// Fails with 409 while the configuration or a deployment still references it.
 /// If cleanup is interrupted, retrying the deletion finishes it.
-#[utoipa::path(delete,path="/api/v1/environments/{id}/secrets/{name}",operation_id="deleteEnvironmentSecret",params(("id"=String,Path),("name"=String,Path),("X-Expected-Generation"=i64,Header)),responses((status=200,description="Secret deleted",body=Envelope<bool>),ApiErrors<400, 404, 409, 503>))]
+#[utoipa::path(delete,path="/api/v1/environments/{id}/secrets/{name}",operation_id="deleteEnvironmentSecret",params(("id"=String,Path),("name"=String,Path),("X-Expected-Generation"=i64,Header)),responses((status=200,description="Secret deleted",body=Envelope<bool>),ApiErrors<400, 404, 409, 500, 503>))]
 pub(super) async fn delete(
     State(state): State<ApiState>,
     axum::Extension(identity): axum::Extension<crate::auth::Identity>,
@@ -97,9 +97,12 @@ pub(super) async fn delete(
     ApiPath((id, name)): ApiPath<(EnvironmentId, String)>,
     ExpectedGeneration(generation): ExpectedGeneration,
 ) -> Result<impl IntoResponse, ApiError> {
-    state
-        .delete_secret(audited.author(&identity), &id, &name, generation)
-        .await?;
+    let change = async move {
+        state
+            .delete_secret(audited.author(&identity), &id, &name, generation)
+            .await
+    };
+    DetachedChange::Secret.run(change).await?;
     Ok(ok(true))
 }
 
@@ -297,7 +300,7 @@ pub(super) async fn set_access(
 ///
 /// Fails with 409 while any environment's configuration or deployment still
 /// references it. If cleanup is interrupted, retrying the deletion finishes it.
-#[utoipa::path(delete,path="/api/v1/applications/{id}/secrets/{name}",operation_id="deleteApplicationSecret",params(("id"=String,Path),("name"=String,Path),("X-Expected-Generation"=i64,Header)),responses((status=200,description="Secret deleted",body=Envelope<bool>),ApiErrors<400, 404, 409, 503>))]
+#[utoipa::path(delete,path="/api/v1/applications/{id}/secrets/{name}",operation_id="deleteApplicationSecret",params(("id"=String,Path),("name"=String,Path),("X-Expected-Generation"=i64,Header)),responses((status=200,description="Secret deleted",body=Envelope<bool>),ApiErrors<400, 404, 409, 500, 503>))]
 pub(super) async fn delete_stored(
     State(state): State<ApiState>,
     axum::Extension(identity): axum::Extension<crate::auth::Identity>,
@@ -305,9 +308,12 @@ pub(super) async fn delete_stored(
     ApiPath((id, name)): ApiPath<(ApplicationId, String)>,
     ExpectedGeneration(generation): ExpectedGeneration,
 ) -> Result<impl IntoResponse, ApiError> {
-    state
-        .delete_stored_secret(audited.author(&identity), &id, &name, generation)
-        .await?;
+    let change = async move {
+        state
+            .delete_stored_secret(audited.author(&identity), &id, &name, generation)
+            .await
+    };
+    DetachedChange::Secret.run(change).await?;
     Ok(ok(true))
 }
 
