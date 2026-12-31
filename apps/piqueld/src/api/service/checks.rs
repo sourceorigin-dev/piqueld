@@ -185,7 +185,7 @@ impl CheckSettings {
                 ),
             );
         };
-        let message = Self::causes(&error);
+        let message = error.chain();
         match &error {
             LivenessError::Client(cause) => check(CheckState::Blocked, format!("{error}: {cause}")),
             LivenessError::NotPiqueld(..) => check(CheckState::Degraded, message)
@@ -277,14 +277,6 @@ impl CheckSettings {
                 )
             )
         })
-    }
-
-    /// The error and its causes, as one line.
-    fn causes(error: &(dyn std::error::Error + 'static)) -> String {
-        std::iter::successors(Some(error), |error| error.source())
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join(": ")
     }
 
     /// Checks the runtime directory as startup does, and that the API socket
@@ -1160,7 +1152,7 @@ mod tests {
             .await
             .expect_err("the peer hangs up mid-handshake");
         server.join().expect("the server finishes");
-        assert!(CheckSettings::causes(&error).contains("certificate"));
+        assert!(error.chain().contains("certificate"));
         assert!(!CheckSettings::untrusted_certificate(&error));
     }
 
