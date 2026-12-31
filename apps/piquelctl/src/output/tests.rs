@@ -561,10 +561,10 @@ fn status_and_dns_refresh_list_images_dns_providers_certificate_failures_and_pre
         "Private traffic: apps node not joined (NeedsLogin, no tailnet addresses)",
         "Private traffic problem: The apps node needs login",
         "Previews: 3 of 2 (over the limit: existing previews keep running, new ones are refused)",
-        "Preview usage: 1500 millicores and 1610612736 bytes of limits across preview replicas",
+        "Preview usage: 1500 millicores and 1.5 GiB of limits across preview replicas",
         "Previews of notes: 3 of 10",
         "Unlimited replicas: 2 preview replicas deployed before the limits applied",
-        "Built images: 4 kept; cleanup removed 2048 bytes of images since the daemon started (last run at 1970-01-01 00:00:00Z)",
+        "Built images: 4 kept; cleanup removed 2.0 KiB of images since the daemon started (last run at 1970-01-01 00:00:00Z)",
     ] {
         assert!(text.contains(expected), "{text}");
     }
