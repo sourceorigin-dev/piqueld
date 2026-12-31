@@ -1,7 +1,8 @@
 //! Sidebar navigation, overview metrics, application directory, and recent deployments.
 use super::format::timestamp;
 use super::ui::{
-    Icon, PageHeader, Tone, empty, key_values, loading, logo, metric, operation_badge, when,
+    Icon, PageHeader, Tone, empty, key_values, loading, logo, metric, operation_badge, status_row,
+    when,
 };
 use super::{
     ApplicationRow, ClientErrorExt, access::can, dashboard_context, deployment_href,
@@ -18,8 +19,8 @@ use piqueld_client::{
     access::{GlobalPermission, Permission},
     observability::Bytes,
     system::{
-        CertificateStatus, DependencyStatus, DnsProviderStatus, ImageStatus, PublicIngressStatus,
-        ReadinessStatus, RegistryImageStatus, TailnetStatus, TelemetryStatus,
+        CertificateStatus, CheckState, DependencyStatus, DnsProviderStatus, ImageStatus,
+        PublicIngressStatus, ReadinessStatus, RegistryImageStatus, TailnetStatus, TelemetryStatus,
     },
 };
 
@@ -418,83 +419,36 @@ pub(super) fn ReadinessPanel() -> impl IntoView {
     }
 }
 
-/// One component's row: its `name`, a `tone`d `label`, and a `summary` of
-/// a line. With `details`, the row opens to show them.
-fn status_row(
-    name: impl Into<String>,
-    tone: Tone,
-    label: impl Into<String>,
-    summary: impl Into<String>,
-    details: Option<AnyView>,
-) -> AnyView {
-    let (name, summary) = (name.into(), summary.into());
-    let head = view! {
-        <strong>{name}</strong>
-        {tone.badge(label)}
-        <span class="status-summary">{summary}</span>
-    };
-    match details {
-        Some(details) => view! {
-            <li>
-                <details class="status-more">
-                    <summary>
-                        <span class="status-row" data-tone={tone.attr()}>
-                            {head}
-                            <span class="chevron" aria-hidden="true">
-                                {Icon::ChevronRight.view()}
-                            </span>
-                        </span>
-                    </summary>
-                    <div class="status-details">{details}</div>
-                </details>
-            </li>
-        }
-        .into_any(),
-        None => view! {
-            <li class="status-row" data-tone={tone.attr()}>
-                {head}
-            </li>
-        }
-        .into_any(),
-    }
-}
-
 /// Rows for the daemon's dependencies and its ingress: the HTTPS gateway,
 /// how public traffic arrives, and the private listener.
 fn readiness_rows(status: &ReadinessStatus) -> AnyView {
     let ingress = &status.ingress;
-    let (tone, label) = if !ingress.healthy {
-        (Tone::Bad, "Unhealthy")
-    } else if !ingress.enabled {
-        (Tone::Neutral, "Off")
-    } else {
-        (Tone::Ok, "Ready")
-    };
+    let public = CheckState::reported(ingress.public_readiness, ingress.healthy);
     let public_row = ingress.enabled.then(|| match &ingress.public {
         PublicIngressStatus::Off if ingress.gateway => status_row(
             "Public traffic",
-            Tone::Neutral,
+            public,
             "Off",
             "Public routes are not served, and ports 80 and 443 stay closed.",
             None,
         ),
         PublicIngressStatus::Off => status_row(
             "Public traffic",
-            Tone::Bad,
+            public,
             "Off, not confirmed",
             "Public traffic is off in Settings, but the gateway has not confirmed it stopped serving public routes.",
             None,
         ),
-        PublicIngressStatus::Direct if ingress.gateway => status_row(
+        PublicIngressStatus::Direct if public == CheckState::Ready => status_row(
             "Public traffic",
-            Tone::Ok,
+            public,
             "Ports 80 and 443",
             "Public routes arrive on this host's ports 80 and 443.",
             None,
         ),
         PublicIngressStatus::Direct => status_row(
             "Public traffic",
-            Tone::Bad,
+            public,
             "Ports 80 and 443, not confirmed",
             "Public traffic uses ports 80 and 443, but the gateway has not confirmed it serves them.",
             None,
@@ -504,15 +458,14 @@ fn readiness_rows(status: &ReadinessStatus) -> AnyView {
             connected,
             message,
         } => {
-            let (tone, label) = if *connected {
-                (Tone::Ok, "Tunnel connected")
-            } else {
-                (Tone::Bad, "Tunnel disconnected")
-            };
             status_row(
                 "Public traffic",
-                tone,
-                label,
+                public,
+                if *connected {
+                    "Tunnel connected"
+                } else {
+                    "Tunnel disconnected"
+                },
                 format!("Cloudflare Tunnel {id}. {message}"),
                 None,
             )
@@ -524,8 +477,9 @@ fn readiness_rows(status: &ReadinessStatus) -> AnyView {
             (Some(name), false) => format!("{name} ({}). ", private.addresses.join(", ")),
             _ => String::new(),
         };
-        health_row(
+        readiness_row(
             "Private traffic",
+            private.readiness,
             private.healthy,
             format!("{node}{}", private.message),
         )
@@ -533,12 +487,24 @@ fn readiness_rows(status: &ReadinessStatus) -> AnyView {
     let tailnet_services_row = (ingress.enabled && private.enabled)
         .then_some(private.services_api.as_ref())
         .flatten()
-        .map(|api| health_row("Tailscale Services API", api.healthy, api.message.clone()));
+        .map(|api| {
+            readiness_row(
+                "Tailscale Services API",
+                api.readiness,
+                api.healthy,
+                api.message.clone(),
+            )
+        });
     view! {
         {dependency_row("Database", &status.database)}
         {dependency_row("Docker Engine", &status.docker)}
         {dependency_row("Swarm manager", &status.swarm)}
-        {status_row("HTTPS ingress", tone, label, ingress.message.clone(), None)}
+        {readiness_row(
+            "HTTPS ingress",
+            ingress.readiness,
+            ingress.healthy,
+            ingress.message.clone(),
+        )}
         {public_row}
         {private_row}
         {tailnet_services_row}
@@ -554,11 +520,12 @@ fn dns_provider_row(provider: &DnsProviderStatus) -> AnyView {
     } else {
         provider.zones.join(", ")
     };
-    health_row(
+    readiness_row(
         match &provider.name {
             Some(name) => format!("DNS provider {name} ({})", provider.kind),
             None => format!("DNS provider ({})", provider.kind),
         },
+        provider.readiness,
         provider.healthy,
         format!(
             "{zones}. {}. {}",
@@ -859,21 +826,20 @@ fn dependency_row(name: &'static str, status: &DependencyStatus) -> AnyView {
 /// Row for the dashboard's tailnet node, while one is connected or the
 /// configuration file turns it off.
 fn tailnet_row(node: TailnetStatus) -> Option<AnyView> {
-    const NAME: &str = "Tailnet node";
-    if node.turned_off() {
-        Some(status_row(NAME, Tone::Neutral, "Off", node.message, None))
-    } else {
-        (node.enabled).then(|| health_row(NAME, node.healthy, node.message))
-    }
+    (node.enabled || node.turned_off())
+        .then(|| readiness_row("Tailnet node", node.readiness, node.healthy, node.message))
 }
 
-/// Row for a component that is either ready or unhealthy.
-fn health_row(name: impl Into<String>, healthy: bool, message: impl Into<String>) -> AnyView {
-    if healthy {
-        status_row(name, Tone::Ok, "Ready", message, None)
-    } else {
-        status_row(name, Tone::Bad, "Unhealthy", message, None)
-    }
+/// Row for a component: its `name`, the state [`CheckState::reported`] gives
+/// for `readiness` and `healthy`, and its `message`.
+fn readiness_row(
+    name: impl Into<String>,
+    readiness: Option<CheckState>,
+    healthy: bool,
+    message: String,
+) -> AnyView {
+    let state = CheckState::reported(readiness, healthy);
+    status_row(name, state, state.as_str(), message, None)
 }
 
 /// Application directory linking to each application's detail page, with

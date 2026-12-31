@@ -7,7 +7,7 @@ use super::Wizard;
 use leptos::prelude::*;
 use piqueld_client::{
     Client,
-    system::{DnsProviderAccount, DnsProviderStatus},
+    system::{CheckState, DnsProviderAccount, DnsProviderStatus},
 };
 
 impl Wizard {
@@ -226,8 +226,8 @@ fn zones(check: Option<&DnsProviderStatus>) -> String {
     }
 }
 
-/// A provider's row: its `name`, `kind` and `zones`, why its last `check`
-/// failed, and its `actions`.
+/// A provider's row: its `name`, `kind`, `zones` and `actions`, and, when its
+/// last `check` didn't find it ready, that check's state and message.
 fn row(
     name: String,
     kind: String,
@@ -236,11 +236,14 @@ fn row(
     actions: AnyView,
 ) -> impl IntoView {
     let full = zones.clone();
-    let problem = check.filter(|check| !check.healthy).map(|check| {
-        view! {
-            {Tone::Bad.badge("check failed")}
-            <span class="muted">{check.message.clone()}</span>
-        }
+    let problem = check.and_then(|check| {
+        let state = CheckState::reported(check.readiness, check.healthy);
+        (state != CheckState::Ready).then(|| {
+            view! {
+                {Tone::from(state).badge(state.as_str())}
+                <span class="muted">{check.message.clone()}</span>
+            }
+        })
     });
     view! {
         <li class="list-row">

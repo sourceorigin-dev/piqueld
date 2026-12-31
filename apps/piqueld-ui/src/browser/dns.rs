@@ -8,7 +8,7 @@ use piqueld_client::{
     Client,
     access::{GlobalPermission, Permission},
     system::{
-        DnsProviderAccount, DnsProviderKind, DnsProviderName, DnsProviderRequest,
+        CheckState, DnsProviderAccount, DnsProviderKind, DnsProviderName, DnsProviderRequest,
         DnsProviderStatus, FileDnsProvider, OvhEndpoint,
     },
 };
@@ -335,18 +335,19 @@ fn records(managed: bool) -> AnyView {
     }
 }
 
-/// An account's zones as of the last check, or why the check failed.
+/// An account's zones when its last check found it ready, otherwise a badge
+/// of its state with the check's message as a tooltip. Without a `status`,
+/// "Not checked yet".
 fn zones(status: Option<DnsProviderStatus>) -> AnyView {
     match status {
         None => view! { <span class="muted">"Not checked yet"</span> }.into_any(),
-        Some(status) if !status.healthy => view! {
-            <span title={status.message.clone()}>{Tone::Bad.badge("check failed")}</span>
-        }
-        .into_any(),
-        Some(status) if status.zones.is_empty() => {
-            view! { <span class="muted">"No zones"</span> }.into_any()
-        }
-        Some(status) => status.zones.join(", ").into_any(),
+        Some(status) => match CheckState::reported(status.readiness, status.healthy) {
+            CheckState::Ready => status.zones.join(", ").into_any(),
+            state => view! {
+                <span title={status.message}>{Tone::from(state).badge(state.as_str())}</span>
+            }
+            .into_any(),
+        },
     }
 }
 

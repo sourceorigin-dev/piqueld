@@ -172,7 +172,7 @@ test('onboarding edits, deletes and checks again the DNS providers that block th
   await expect(rows.nth(1)).toContainText('pinned OVH (Canada)example.net');
   await expect(rows.nth(2)).toContainText('Zones also claimed by another provider');
   await expect(rows.nth(3)).toContainText('Unused: set in the configuration file');
-  await expect(rows.nth(3)).not.toContainText('check failed');
+  await expect(rows.nth(3)).not.toContainText('Degraded');
   await expect(rows.nth(3).getByRole('button')).toHaveText(['Delete']);
 
   await page.getByRole('button', { name: 'Edit main', exact: true }).click();
