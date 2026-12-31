@@ -265,10 +265,16 @@ struct AgentReport {
 report!(once AgentReport, self, out, {
     out.line(&self.token)?;
     out.blank()?;
-    out.line("Connect Claude Code to piqueld with:")?;
+    out.line("To connect Claude Code 2.1.327 or later to piqueld, run this in a terminal:")?;
+    out.line("  cat | claude mcp add-json piqueld -")?;
+    out.line("It waits for this line. Paste it there, then press Enter and Ctrl-D:")?;
     out.line(format_args!(
-        "  claude mcp add --transport http piqueld {} --header \"Authorization: Bearer {}\"",
-        self.mcp_url, self.token
+        "  {}",
+        serde_json::json!({
+            "type": "http",
+            "url": self.mcp_url,
+            "headers": {"Authorization": format!("Bearer {}", self.token)},
+        })
     ))
 });
 
