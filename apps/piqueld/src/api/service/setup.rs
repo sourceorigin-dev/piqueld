@@ -3,8 +3,8 @@
 use super::{ApplicationError, ApplicationService, Author};
 use crate::auth::{Auth, AuthError, RotatedSetupLink};
 use piqueld_core::api::{
-    DashboardAddress, PublicTraffic, SettingSource, SetupMove, SetupRouteSwitch, SetupRoutes,
-    SetupStatus,
+    CheckState, DashboardAddress, PublicTraffic, SettingSource, SetupMove, SetupRouteSwitch,
+    SetupRoutes, SetupStatus,
 };
 use piqueld_core::auth::SetupLinkAccess;
 use piqueld_core::manifest::Hostname;
@@ -122,16 +122,21 @@ impl ApplicationService {
         Ok(self.setup_routes().await?.private_ready)
     }
 
+    /// Whether the configuration file sets `key`.
+    pub(super) fn pins(&self, key: &str) -> bool {
+        (self.configuration.as_ref()).is_some_and(|config| config.daemon.settings.pins(key))
+    }
+
     /// Effective switches and the apps node's progress joining the tailnet.
     pub(super) async fn setup_routes(&self) -> Result<SetupRoutes, ApplicationError> {
-        let config = self.configuration.as_ref().map(|config| &config.daemon);
         let switches = self.store.settings().ingress;
         let ingress = self.ingress_status().await;
         let cloudflare = self.tunnel_status(switches.public, &ingress.public).await?;
+        let private_ready = self.apps_node(&ingress).state() == CheckState::Ready;
         let private = ingress.private;
         let switch = |key, enabled| SetupRouteSwitch {
             enabled,
-            pinned: config.is_some_and(|config| config.settings.pins(key)),
+            pinned: self.pins(key),
         };
         Ok(SetupRoutes {
             public: switch(INGRESS_PUBLIC, switches.public),
@@ -144,11 +149,8 @@ impl ApplicationService {
                 .then_some(private.message),
             cloudflare,
             private_addresses: private.addresses,
-            private_ready: switches.private && private.enabled && private.healthy,
-            login_url: self
-                .ingress
-                .as_ref()
-                .and_then(|ingress| ingress.apps_login_url()),
+            private_ready,
+            login_url: self.apps_login_url(),
         })
     }
 

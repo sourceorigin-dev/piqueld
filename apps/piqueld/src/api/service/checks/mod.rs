@@ -7,17 +7,17 @@ mod mcp;
 
 use super::{
     ApplicationError, ApplicationService, addresses::PublicHostname, github::GithubAnswer,
+    readiness::Readiness,
 };
 use crate::{backup::Backups, ingress::Ingress};
 use piqueld_core::ErrorChain as _;
 use piqueld_core::api::{
     CheckAction, CheckState, PublicIngressStatus, PublicTraffic, SettingSource, SystemCheck,
-    SystemCheckId, SystemChecks, TailnetStatus, TailscaleCapability,
+    SystemCheckId, SystemChecks, TailnetStatus,
 };
 use piqueld_core::build_machine::{BuildMachinePart, WhenUnavailable};
 use piqueld_core::github::{GithubDelivery, GithubStatus};
 use piqueld_core::settings::{INGRESS_PRIVATE, INGRESS_PUBLIC};
-use piqueld_core::tailnet::BackendState;
 use std::{os::unix::fs::MetadataExt, path::PathBuf, time::Duration};
 
 /// Longest a check that talks to the network or Docker may take.
@@ -369,7 +369,8 @@ impl ApplicationService {
     pub async fn system_checks(&self) -> Result<SystemChecks, ApplicationError> {
         let settings = &self.configuration()?.checks;
         let ingress = self.ingress.as_deref();
-        let to_tailnet = self.move_to_tailnet().await;
+        let tailnet = self.tailnet_status();
+        let to_tailnet = self.move_to_tailnet(&tailnet).await;
         let (
             public_url,
             docker,
@@ -399,7 +400,7 @@ impl ApplicationService {
         Ok(SystemChecks {
             checks: vec![
                 public_url,
-                self.tailnet_check(to_tailnet),
+                self.tailnet_check(&tailnet, to_tailnet),
                 docker,
                 ports,
                 secret_key,
@@ -419,73 +420,44 @@ impl ApplicationService {
         })
     }
 
-    /// Reports the tailnet node's login and certificate from its latest
-    /// status. A node still starting is pending, and one the configuration
-    /// file turns off disabled. A node that serves is ready wherever people
-    /// sign in: when that is another address, the message names it, and the
-    /// command of `to_tailnet`, if any.
-    pub(super) fn tailnet_check(&self, to_tailnet: Option<MoveToTailnet>) -> SystemCheck {
-        let status = self.tailnet_status();
-        let check = |state, message: &str| SystemCheck::new(SystemCheckId::Tailnet, state, message);
-        let TailnetStatus {
-            enabled,
-            healthy,
-            public_url_matches,
-            ..
-        } = status;
-        match (enabled, healthy, public_url_matches) {
-            _ if self.tailnet_off() => check(CheckState::Disabled, &status.message),
-            (false, ..) => check(CheckState::Unconfigured, "no tailnet node is connected"),
-            (true, false, _)
-                if status.state == BackendState::Failed && status.missing_program.is_some() =>
-            {
-                check(CheckState::Blocked, &status.message)
-            }
-            (true, false, _)
-                if matches!(status.state, BackendState::NoState | BackendState::Starting) =>
-            {
-                check(CheckState::Pending, &status.message)
-            }
-            (true, false, _) => check(CheckState::Blocked, &status.message).next_step(
-                "Log the node in and make sure HTTPS certificates are enabled for the tailnet; daemon logs have details.",
-            ),
-            (true, true, false) => check(
-                CheckState::Ready,
-                &format!(
-                    "the node serves {}, and people sign in at {}{}",
-                    status.url.as_deref().unwrap_or("its HTTPS origin"),
-                    self.public_url,
-                    to_tailnet.map_or_else(
-                        || ", which the configuration file sets".to_owned(),
-                        |step| {
-                            let advice = match step {
-                                MoveToTailnet::Setup | MoveToTailnet::Move => {
-                                    format!("run `{}`", step.command())
-                                }
-                                _ => step.advice(),
-                            };
-                            format!(". To sign in at the node's address instead, {advice}")
+    /// Reports the dashboard's node in `status` (see [`Readiness::dashboard_node`]).
+    /// When it serves but people sign in at another address, the message adds
+    /// that address and how `to_tailnet` moves sign-in to the node, or,
+    /// without one, that the configuration file sets the address.
+    fn tailnet_check(
+        &self,
+        status: &TailnetStatus,
+        to_tailnet: Option<MoveToTailnet>,
+    ) -> SystemCheck {
+        let mut check = Readiness::dashboard_node(status).check(SystemCheckId::Tailnet);
+        if check.state == Some(CheckState::Ready) && !status.public_url_matches {
+            let instead = to_tailnet.map_or_else(
+                || ", which the configuration file sets".to_owned(),
+                |step| {
+                    let advice = match step {
+                        MoveToTailnet::Setup | MoveToTailnet::Move => {
+                            format!("run `{}`", step.command())
                         }
-                    )
-                ),
-            ),
-            (true, true, true) => check(
-                CheckState::Ready,
-                &format!(
-                    "{} is logged in and serves the dashboard's address",
-                    status.dns_name.as_deref().unwrap_or("the node")
-                ),
-            ),
+                        _ => step.advice(),
+                    };
+                    format!(". To sign in at the node's address instead, {advice}")
+                },
+            );
+            check.message = format!(
+                "{}, and people sign in at {}{instead}",
+                check.message, self.public_url
+            );
         }
+        check
     }
 
     /// Reports whether the managed gateway serves routes: unconfigured
     /// while `ingress.public` and `ingress.private` are unset, disabled once
     /// either is set off and neither on, each only while the gateway stopped
     /// or has not run yet, pending while the gateway or the apps node starts,
-    /// or a listener or tunnel switch applies, degraded while the gateway,
-    /// its tunnel or the private listener fails, or a person must log the
-    /// apps node in or approve it.
+    /// a person must log the apps node in or approve it, or a listener or
+    /// tunnel switch applies, degraded while the gateway, its tunnel or the
+    /// private listener fails.
     async fn gateway_check(&self) -> SystemCheck {
         let check = |state, message: &str| SystemCheck::new(SystemCheckId::Ingress, state, message);
         let ingress = self.ingress_status().await;
@@ -552,19 +524,21 @@ impl ApplicationService {
         }
         let private = &ingress.private;
         if !private.healthy {
-            let message = |cause: &str| format!("private routes: {cause}");
-            return match self.apps_node(private).await {
-                Ok(node) if node.state == CheckState::Pending => {
-                    check(CheckState::Pending, &message(&node.message))
+            let node = self.apps_node(&ingress).check(SystemCheckId::Ingress);
+            let state = match node.state {
+                Some(CheckState::Pending) => CheckState::Pending,
+                Some(CheckState::Blocked) => CheckState::Degraded,
+                _ => {
+                    return check(
+                        CheckState::Degraded,
+                        &format!("private routes: {}", private.message),
+                    )
+                    .next_step(GATEWAY_DETAILS);
                 }
-                Ok(TailscaleCapability {
-                    message: cause,
-                    next_step: Some(next),
-                    ..
-                }) => check(CheckState::Degraded, &message(&cause)).next_step(next),
-                Ok(_) => check(CheckState::Degraded, &message(&private.message))
-                    .next_step(GATEWAY_DETAILS),
-                Err(error) => check(CheckState::Degraded, &error.chain()),
+            };
+            return SystemCheck {
+                next_step: node.next_step,
+                ..check(state, &format!("private routes: {}", node.message))
             };
         }
         check(CheckState::Ready, "the managed gateway serves routes")
@@ -703,25 +677,25 @@ impl ApplicationService {
         )
     }
 
-    /// The next step toward signing in at the tailnet node's address; `None`
-    /// while the configuration file sets the dashboard's address or, unless
+    /// The next step toward signing in at the address of the node in `status`;
+    /// `None` while the configuration file sets the dashboard's address or, unless
     /// a move is pending, turns the node off.
-    pub(super) async fn move_to_tailnet(&self) -> Option<MoveToTailnet> {
-        let node = self.tailnet_status();
+    pub(super) async fn move_to_tailnet(&self, status: &TailnetStatus) -> Option<MoveToTailnet> {
+        let node = Readiness::dashboard_node(status).state();
         if self.addresses().public_url_pinned() {
             None
         } else if matches!(self.store.dashboard_move().await, Ok(Some(_))) {
             Some(MoveToTailnet::Pending)
-        } else if self.tailnet_off() {
+        } else if node == CheckState::Disabled {
             None
         } else if matches!(self.auth_initialized().await, Ok(false)) {
             Some(MoveToTailnet::Setup)
-        } else if node.healthy {
-            Some(MoveToTailnet::Move)
-        } else if node.enabled {
-            Some(MoveToTailnet::Finish)
         } else {
-            Some(MoveToTailnet::Connect)
+            Some(match node {
+                CheckState::Ready => MoveToTailnet::Move,
+                CheckState::Unconfigured => MoveToTailnet::Connect,
+                _ => MoveToTailnet::Finish,
+            })
         }
     }
 
@@ -1054,6 +1028,7 @@ impl ApplicationService {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use piqueld_core::api::BackendState;
     use piqueld_core::github::GithubCheck;
 
     /// Ingress left at its default is unconfigured until the gateway's first
@@ -1222,18 +1197,19 @@ mod tests {
         let service = service
             .with_public_url("http://localhost:7845")
             .with_tailnet(crate::tailnet::TailnetControl::pinned(receiver));
-        let step = service.move_to_tailnet().await;
+        let status = service.tailnet_status();
+        let step = service.move_to_tailnet(&status).await;
         assert_eq!(step, Some(MoveToTailnet::Setup));
         for (step, message) in [
             (step, "run `piquelctl setup --tailscale`"),
             (None, "which the configuration file sets"),
         ] {
-            let check = service.tailnet_check(step);
+            let check = service.tailnet_check(&status, step);
             assert_eq!(check.state, Some(CheckState::Ready), "{check:?}");
             assert!(check.message.contains(message), "{}", check.message);
         }
         let off = service.with_tailnet(crate::tailnet::TailnetControl::off());
-        assert_eq!(off.move_to_tailnet().await, None);
+        assert_eq!(off.move_to_tailnet(&off.tailnet_status()).await, None);
     }
 
     /// Connects a GitHub App whose key GitHub would refuse, receiving pushes

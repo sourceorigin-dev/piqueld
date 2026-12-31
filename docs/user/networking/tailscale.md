@@ -307,7 +307,7 @@ work while the node is off.
   what to do next:
 
   ```text
-  ready         Dashboard node: Serves the dashboard and API at https://piqueld.tail1234.ts.net
+  ready         Dashboard node: piqueld.tail1234.ts.net is logged in and serves https://piqueld.tail1234.ts.net
   disabled      Apps node: Private routes are off, so the apps node doesn't run
   ready         Tailscale Services: Tailscale API reachable; manages Services with tag:piqueld
   ready         Tailnet-bound tokens: Tokens and agents can be bound to a tailnet user or tag

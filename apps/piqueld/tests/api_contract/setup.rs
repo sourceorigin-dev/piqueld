@@ -904,7 +904,6 @@ async fn advancing_a_plan_that_changed_hands_over_the_rotated_link() {
 /// domain, no DNS provider; setup never turns public traffic on.
 #[tokio::test]
 async fn pinned_and_missing_prerequisites_block_setup_without_changes() {
-    let pinned = || TailnetControl::pinned(tokio::sync::watch::channel(TailnetStatus::default()).1);
     let (operator, _) = unix_peers();
     let blocked = |plan: &serde_json::Value| {
         plan["steps"]
@@ -918,7 +917,8 @@ async fn pinned_and_missing_prerequisites_block_setup_without_changes() {
     let configure = |key: &str| json!({ "kind": "configure", "key": key });
 
     let temp = tempfile::tempdir().expect("tempdir");
-    let (unix, _) = socket_fixture(&temp, "", pinned(), AddressSources::default()).await;
+    let (unix, _) =
+        socket_fixture(&temp, "", TailnetControl::off(), AddressSources::default()).await;
     let (_, localhost) = post_as(
         &unix,
         operator,
@@ -935,7 +935,7 @@ async fn pinned_and_missing_prerequisites_block_setup_without_changes() {
     let (unix, state) = socket_fixture(
         &temp,
         "[server]\nlisten_mode = 'localhost'",
-        pinned(),
+        TailnetControl::connectable(tailnet::programs(temp.path(), &TailscaleProgram::ALL)).0,
         CONFIGURED,
     )
     .await;

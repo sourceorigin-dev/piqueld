@@ -117,7 +117,7 @@ test('tailnet connections', async ({ page, account }) => {
       tag: 'tag:piqueld', status: { healthy: true, message: 'Tailscale API reachable; manages Services with tag:piqueld' },
     });
     data.capabilities = [
-      capability('dashboard_node', 'ready', 'Serves the dashboard and API at https://piqueld.tail1234.ts.net'),
+      capability('dashboard_node', 'ready', 'piqueld.tail1234.ts.net is logged in and serves https://piqueld.tail1234.ts.net'),
       capability('apps_node', 'ready', 'piqueld-apps.tail1234.ts.net. serves private routes'),
       capability('services', 'ready', 'Tailscale API reachable; manages Services with tag:piqueld'),
       capability('token_bindings', 'ready', 'Tokens and agents can be bound to a tailnet user or tag'),
@@ -138,9 +138,10 @@ test('tailnet connections', async ({ page, account }) => {
     });
     data.services.login_url = 'https://login.example.com/apps';
     data.capabilities = [
-      capability('dashboard_node', 'blocked', 'Waiting for a Tailscale login'),
-      { ...capability('apps_node', 'blocked', 'The apps node waits for a Tailscale login'),
-        next_step: 'Open its login link, or connect an OAuth client with a tag so piqueld logs it in.' },
+      { ...capability('dashboard_node', 'pending', 'piqueld\'s tailnet node waits for a person to log it in to the tailnet'),
+        next_step: 'Open its login link, which `piquelctl tailnet status` prints, and approve the device.' },
+      { ...capability('apps_node', 'pending', 'The apps node waits for a person to log it in to the tailnet'),
+        next_step: 'Open its login link, which `piquelctl tailnet services status` prints, and approve the device, or connect an OAuth client with a tag so piqueld logs it in.' },
       capability('services', 'unconfigured', 'No OAuth client: create Tailscale Services and log nodes in by hand'),
       capability('token_bindings', 'pending', 'Available once the dashboard node serves'),
     ];
