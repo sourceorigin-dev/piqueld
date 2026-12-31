@@ -72,11 +72,21 @@ impl Policy {
         }
         let loaded = check?;
         let drop_in = build.join("selinux.conf");
+        let mut approved = false;
         if managed {
+            let previous = fs::read_to_string(installed)?;
+            let wanted = fs::read_to_string(&drop_in)?;
+            approved = previous == wanted;
             ensure!(
-                fs::read(installed)? == fs::read(&drop_in)?,
-                "{OVERRIDE} differs from this release. Review both overrides before replacing a local policy"
+                approved || Self::unit(&previous) == Self::unit(&wanted),
+                "{OVERRIDE} differs from this release. Review the local override before changing it"
             );
+            if !approved && self != Self::Remove {
+                writeln!(
+                    out,
+                    "The policy rules have changed. Review the new permissions before continuing."
+                )?;
+            }
         }
         ensure!(
             managed || self != Self::Remove,
@@ -96,16 +106,24 @@ impl Policy {
                 writeln!(out, "This restarts piqueld.")?;
             }
         }
-        if !(yes || offer && managed) {
+        if !(yes || offer && approved) {
             ensure!(
                 io::stdin().is_terminal(),
-                "review the policy on a terminal or confirm the change with --yes"
+                if offer {
+                    "review the policy on a terminal. The installer cannot approve changed permissions with --yes"
+                } else {
+                    "review the policy on a terminal or confirm the change with --yes"
+                }
             );
             write!(out, "Continue? [y/N] ")?;
             out.flush()?;
             let mut answer = String::new();
             io::stdin().read_line(&mut answer)?;
             if !matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
+                ensure!(
+                    !(managed && offer),
+                    "the new SELinux rules were declined. The previous policy remains installed"
+                );
                 writeln!(out, "SELinux policy unchanged.")?;
                 return Ok(());
             }
@@ -233,6 +251,33 @@ impl Policy {
             "a separate piqueld module is installed. Review it before replacing it"
         );
         Ok(loaded)
+    }
+
+    /// Returns the systemd settings without the policy fingerprint.
+    fn unit(contents: &str) -> &str {
+        contents
+            .strip_prefix("# Policy SHA256 ")
+            .and_then(|line| line.split_once('\n'))
+            .map_or(contents, |(_, unit)| unit)
+    }
+
+    /// Loads the `SELinux` module for `version` only on script installations
+    /// with an installed override and a bundled module. Fails if the overrides
+    /// differ, cannot be read, or the module cannot be loaded.
+    pub(super) fn refresh(layout: &Layout, version: &str) -> Result<()> {
+        let build = layout.build(version);
+        if layout.is_managed()
+            || !Path::new(OVERRIDE).try_exists()?
+            || !build.join("piqueld.pp").try_exists()?
+        {
+            return Ok(());
+        }
+        ensure!(
+            fs::read(OVERRIDE)? == fs::read(build.join("selinux.conf"))?,
+            "the SELinux policy or systemd override has changed. Review the new release and run the interactive installer to approve it"
+        );
+        Self::load(&build)
+            .context("could not prepare the new policy. The running service has not been restarted")
     }
 
     /// Loads the release's module into the targeted policy.

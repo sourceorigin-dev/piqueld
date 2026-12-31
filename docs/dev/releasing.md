@@ -59,6 +59,11 @@ This includes the module in the same archive and checksum as the daemon.
 For a local archive with the module, set that variable to the path of a
 [local build](../user/getting-started/selinux.md#install-by-hand).
 
+Changing the policy requires a new approval on existing hosts. Review the
+grant and label changes in `apps/piqueld/selinux`. From there, run
+`cat piqueld.te piqueld.fc | sha256sum` and update the fingerprint in
+`selinux.conf`. The release workflow checks it before building the module.
+
 Before running `just dist` on Debian or Ubuntu, install `musl-tools`
 and make the kernel headers available to `musl-gcc`. Follow
 [the musl setup](https://github.com/sourceorigin-dev/piqueld/blob/main/.github/actions/dist/action.yml)
