@@ -7,6 +7,7 @@ import type { components } from "./generated/openapi.ts";
 
 export {
   createClient,
+  isReadiness,
   settle,
   type Client,
   type ClientOptions,

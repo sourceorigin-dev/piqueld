@@ -225,7 +225,7 @@ function isErrorBody(body: unknown): body is ErrorBody {
  * Whether `body` is the readiness endpoint's envelope: its `ready` flag and
  * the status of each dependency it requires.
  */
-function isReadiness(body: unknown): body is { data: ReadinessStatus } {
+export function isReadiness(body: unknown): body is { data: ReadinessStatus } {
   if (typeof body !== "object" || body === null || !("data" in body)) return false;
   const { data } = body;
   return (

@@ -88,11 +88,7 @@ export default function AddProfile() {
     setProblem(undefined);
     setBrowser("closed");
     setAddress(parsed.origin);
-    setSignIn(
-      SignIn.begin(parsed.origin, (login, installation) =>
-        profiles.add(login, installation, expected),
-      ),
-    );
+    setSignIn(SignIn.begin(parsed.origin, (login) => profiles.add(login, expected)));
   };
 
   const approve = (attempt: SignIn, link: string): void => {

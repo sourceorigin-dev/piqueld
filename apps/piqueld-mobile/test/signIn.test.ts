@@ -16,7 +16,7 @@ import { RETURN_URI, SignIn } from "../src/signIn.ts";
 
 function begin(origin: string, fetch: Transport): SignIn {
   const profiles = new Profiles({ getItem: () => null, setItem: () => undefined }, fetch);
-  return SignIn.begin(origin, (login, data) => profiles.add(login, data), fetch);
+  return SignIn.begin(origin, (login) => profiles.add(login), fetch);
 }
 
 const origin = "https://piqueld.example.ts.net:8443";
@@ -79,10 +79,6 @@ class Daemon {
           grants: [{ permission: "apps:read" }],
           scoped: false,
         });
-      case "/api/v1/overview":
-        return Response.json({ data: { problem_count: 0, problems: [], active: [] } });
-      case "/api/v1/applications":
-        return Response.json({ data: { items: [], next_cursor: null } });
       default:
         throw new Error(`unexpected request to ${url.pathname}`);
     }

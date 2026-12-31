@@ -1,12 +1,13 @@
+import type { Client } from "@piqueld/client";
 import { QueryClient, queryOptions } from "@tanstack/react-query";
 
+import { liveness, readHealth } from "./health.ts";
 import {
   daemon,
   readInstallation,
   revoke,
   SessionExpired,
   type Login,
-  type Installation,
   type Transport,
 } from "./session.ts";
 
@@ -95,24 +96,23 @@ export class Profiles {
     return value === null || value === "" ? undefined : value;
   }
 
-  #save(list: readonly Profile[], login?: { token: string; installation: Installation }): void {
+  #save(list: readonly Profile[], token?: string): void {
     this.#storage.setItem(index, JSON.stringify(list));
     const selected = list[0];
-    if (selected !== undefined && login !== undefined) {
+    if (selected !== undefined && token !== undefined) {
       try {
-        this.#storage.setItem(selected.id, login.token);
+        this.#storage.setItem(selected.id, token);
       } catch (error) {
         this.#storage.setItem(index, JSON.stringify(this.#list));
         throw error;
       }
       this.queries.clear();
-      this.queries.setQueryData(this.query(selected).queryKey, login.installation);
     }
     this.#publish(list);
   }
 
   /** Select the login's exact origin and immutable account, keeping its local name. */
-  add({ origin, account, token }: Login, installation: Installation, expected?: Profile): Profile {
+  add({ origin, account, token }: Login, expected?: Profile): Profile {
     const list = this.#list;
     const previous = list?.find((p) => p.origin === origin && p.account.id === account.id);
     const profile = {
@@ -134,7 +134,7 @@ export class Profiles {
       }
       oldToken = previous === undefined ? undefined : this.#token(previous);
       const next = [profile, ...list.filter((p) => p !== previous)];
-      this.#save(next, { token, installation });
+      this.#save(next, token);
     } catch (error) {
       this.#revoke(profile, token);
       throw error;
@@ -189,33 +189,58 @@ export class Profiles {
     });
   }
 
-  query(profile: Profile) {
+  #key(profile: Profile, resource: string) {
+    return [profile.id, profile.origin, profile.account.id, profile.generation, resource];
+  }
+
+  #requireSelected(profile: Profile) {
+    if (this.#list?.[0] === undefined || this.#resolve(profile) !== this.#list[0]) {
+      throw new Error("Select this profile first.");
+    }
+  }
+
+  liveness(profile: Profile) {
     return queryOptions({
-      queryKey: [
-        profile.id,
-        profile.origin,
-        profile.account.id,
-        profile.generation,
-        "installation",
-      ],
-      queryFn: async ({ signal }): Promise<Installation> => {
-        if (this.#list?.[0] === undefined || this.#resolve(profile) !== this.#list[0]) {
-          throw new Error("Select this profile first.");
-        }
+      queryKey: this.#key(profile, "liveness"),
+      queryFn: ({ signal }) => {
+        this.#requireSelected(profile);
+        return liveness(profile.origin, this.#fetch, signal);
+      },
+    });
+  }
+
+  health(profile: Profile) {
+    return this.#query(profile, "health", readHealth);
+  }
+
+  query(profile: Profile) {
+    return { ...this.#query(profile, "installation", readInstallation), staleTime: 0 };
+  }
+
+  #query<T extends { account: Login["account"] }>(
+    profile: Profile,
+    resource: string,
+    read: (session: Client, accountId: string, signal: AbortSignal) => Promise<T>,
+  ) {
+    return queryOptions({
+      queryKey: this.#key(profile, resource),
+      queryFn: async ({ signal }) => {
+        this.#requireSelected(profile);
         try {
           const token = this.#token(profile);
           if (token === undefined) throw new SessionExpired("Sign in again.");
-          const { account, overview, applications } = await readInstallation(
+          const { account, ...data } = await read(
             daemon(profile.origin, this.#fetch, token),
             profile.account.id,
             signal,
           );
           signal.throwIfAborted();
-          const current = this.list()?.[0];
+          const list = this.list() ?? [];
+          const current = list[0];
           if (current?.id === profile.id && current.account.username !== account.username) {
-            this.#save([{ ...current, account }, ...this.#list.slice(1)]);
+            this.#save([{ ...current, account }, ...list.slice(1)]);
           }
-          return { overview, applications };
+          return data;
         } catch (error) {
           const current = this.list()?.[0];
           if (!signal.aborted && error instanceof SessionExpired && current?.id === profile.id) {

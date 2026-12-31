@@ -105,4 +105,4 @@ export const sample = {
       },
     ],
   },
-} satisfies Installation & { id: string; name: string };
+} satisfies Installation & { id: string; name: string; overview: Schemas["Overview"] };
