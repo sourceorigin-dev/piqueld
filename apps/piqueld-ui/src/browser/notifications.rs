@@ -1,10 +1,10 @@
 //! `/notifications` page: destinations, what each receives, and the delivery
 //! history.
-use super::card::{Outcome, Refresh};
+use super::card::{CardDialog, CardModal, Refresh};
 use super::observability::older_page;
 use super::ui::{
-    Icon, Modal, PageHeader, SecretField, Tone, checkbox, draft_form, empty, loaded,
-    member_checkbox, text_field, when,
+    Icon, PageHeader, SecretField, Tone, checkbox, draft_form, empty, loaded, member_checkbox,
+    text_field, when,
 };
 use super::{ClientErrorExt, UserError, access::can, confirm, dashboard_context};
 use crate::overview::{ApplicationRow, DestinationDraft, Receives};
@@ -57,12 +57,11 @@ fn Destinations(
     /// Reloads the list when requested.
     refresh: Refresh,
 ) -> impl IntoView {
+    let form = DestinationForm::new();
     let card = Card {
         refresh,
-        outcome: Outcome::new(),
-        form: DestinationForm::new(),
-        invalid: RwSignal::new(None),
-        opened: RwSignal::new(false),
+        dialog: CardDialog::new(move || form.load(None)),
+        form,
         applications: dashboard_context().signals.applications,
         manage: can(Permission::Global(GlobalPermission::NotificationsManage)),
     };
@@ -96,7 +95,7 @@ fn Destinations(
                 </Show>
             </header>
             <div class="stack-sm">
-                {move || card.outcome.notice()}
+                {move || card.dialog.card_notice()}
                 {loaded(
                     data,
                     "Loading destinations…",
@@ -139,14 +138,10 @@ fn Destinations(
 struct Card {
     /// Reloads the destinations and their deliveries.
     refresh: Refresh,
-    /// The last request's result, and whether one is being sent.
-    outcome: Outcome,
+    /// The dialog, and the last request's result.
+    dialog: CardDialog,
     /// The dialog's fields.
     form: DestinationForm,
-    /// Why the dialog's destination can't be saved.
-    invalid: RwSignal<Option<String>>,
-    /// Whether the dialog is open.
-    opened: RwSignal<bool>,
     /// The dashboard's applications, which name those a destination receives.
     applications: RwSignal<Vec<ApplicationRow>>,
     /// Whether the account may change destinations.
@@ -157,19 +152,17 @@ impl Card {
     /// Opens the dialog on `destination`, or on a new one.
     fn edit(self, destination: Option<&NotificationDestination>) {
         self.form.load(destination);
-        self.invalid.set(None);
-        self.opened.set(true);
+        self.dialog.open();
     }
 
-    /// Closes the dialog and sends its destination. One that isn't valid
-    /// isn't sent: the dialog stays open and shows why.
+    /// Sends the dialog's destination, and closes the dialog once the daemon
+    /// has saved it. An invalid destination isn't sent: the dialog shows why.
     fn save(self) {
         let (name, request) = match self.form.draft().request() {
             Ok(request) => request,
-            Err(message) => return self.invalid.set(Some(message)),
+            Err(message) => return self.dialog.outcome.refuse(message),
         };
-        self.opened.set(false);
-        self.outcome.run(
+        self.dialog.submit(
             async move {
                 Client::browser()
                     .put_notification_destination(&name, &request)
@@ -182,11 +175,11 @@ impl Card {
 
     /// Sends a test notification to the destination `name`.
     fn test(self, name: String) {
-        self.outcome.run(
+        self.dialog.outcome.judge(
             async move { Client::browser().test_notification_destination(&name).await },
             |test| match test.error {
-                None => "The test notification was acknowledged.".into(),
-                Some(error) => format!("The test notification failed: {error}"),
+                None => Ok("The test notification was acknowledged.".into()),
+                Some(error) => Err(format!("The test notification failed: {error}")),
             },
             self.refresh,
         );
@@ -196,7 +189,7 @@ impl Card {
     fn delete(self, name: String) {
         let message = format!("Delete {name}? Its pending deliveries are cancelled.");
         confirm("Delete destination", message, move || {
-            self.outcome.run(
+            self.dialog.outcome.run(
                 async move {
                     Client::browser()
                         .delete_notification_destination(&name)
@@ -211,7 +204,7 @@ impl Card {
     /// A destination's row, with its actions when the account may change
     /// destinations and the configuration file doesn't set this one.
     fn row(self, destination: NotificationDestination) -> AnyView {
-        let busy = move || self.outcome.busy.get();
+        let busy = move || self.dialog.outcome.busy.get();
         let name = destination.name.to_string();
         let settings = &destination.settings;
         let configured = destination.configured;
@@ -290,20 +283,20 @@ impl Card {
     /// The dialog adding or changing a destination.
     fn dialog(self) -> impl IntoView {
         view! {
-            <Modal title="Notification destination" opened={self.opened} wide=true>
+            <CardModal title="Notification destination" dialog={self.dialog} wide=true>
                 {self.form.view()}
-                {move || self.invalid.get().map(|message| Tone::Bad.notice(message))}
+                {move || self.dialog.outcome.notice()}
                 <div class="form-actions">
                     <button
                         type="button"
                         class="btn btn-primary"
-                        disabled={move || self.outcome.busy.get()}
+                        disabled={move || self.dialog.outcome.busy.get()}
                         on:click={move |_| self.save()}
                     >
                         "Save destination"
                     </button>
                 </div>
-            </Modal>
+            </CardModal>
         }
     }
 }

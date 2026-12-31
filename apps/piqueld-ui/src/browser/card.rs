@@ -37,17 +37,31 @@ impl Outcome {
         success: impl FnOnce(T) -> String + 'static,
         refresh: Refresh,
     ) {
+        self.judge(request, |value| Ok(success(value)), refresh);
+    }
+
+    /// [`Self::run`] for a request whose response can itself report a
+    /// failure: `verdict` returns the success or error notice to show.
+    pub(super) fn judge<T: 'static>(
+        self,
+        request: impl Future<Output = Result<T, ClientError>> + 'static,
+        verdict: impl FnOnce(T) -> Result<String, String> + 'static,
+        refresh: Refresh,
+    ) {
         if self.busy.get_untracked() {
             return;
         }
         self.busy.set(true);
         self.message.set(None);
         spawn_local(async move {
-            let message = match request.await {
-                Ok(value) => (Tone::Ok, success(value)),
-                Err(error) => (Tone::Bad, error.user_message()),
+            let verdict = match request.await {
+                Ok(value) => verdict(value),
+                Err(error) => Err(error.user_message()),
             };
-            self.message.set(Some(message));
+            self.message.set(Some(match verdict {
+                Ok(message) => (Tone::Ok, message),
+                Err(message) => (Tone::Bad, message),
+            }));
             self.busy.set(false);
             refresh.request();
         });
