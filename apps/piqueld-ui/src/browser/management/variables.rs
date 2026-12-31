@@ -118,7 +118,7 @@ pub(super) fn VariableSettings() -> impl IntoView {
     });
     let save = move || match VariableDraft::variables(&rows.get_untracked()) {
         Ok(variables) => draft.save(ApplicationEdit::Variables(variables), VariableDraft::saved),
-        Err(message) => context.error.set(Some(message)),
+        Err(message) => context.set_error(Some(message)),
     };
     view! {
         <section class="card">
