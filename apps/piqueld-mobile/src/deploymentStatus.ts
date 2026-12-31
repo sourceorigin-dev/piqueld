@@ -51,7 +51,8 @@ export function optionalText(value: unknown): string | null {
 
 export function stepName(phase: Schemas["Phase"] | undefined): string {
   if (phase === undefined) return "Unknown step";
-  return phases[phase] ?? phase.charAt(0).toUpperCase() + phase.slice(1).replaceAll("_", " ");
+  const label = Object.hasOwn(phases, phase) ? phases[phase] : undefined;
+  return label ?? phase.charAt(0).toUpperCase() + phase.slice(1).replaceAll("_", " ");
 }
 
 export function failureSummary(operation: Schemas["Operation"]): string {
