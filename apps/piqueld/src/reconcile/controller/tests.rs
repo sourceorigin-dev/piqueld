@@ -280,19 +280,21 @@ async fn execution_cleanup_waits_for_live_repair_to_commit() {
         .expect("action request succeeds");
     let cancellation = CancellationToken::new();
     let cleanup = controller.run_operation(&operation, &cancellation);
-    tokio::pin!(cleanup);
-    tokio::time::timeout(std::time::Duration::from_millis(100), &mut cleanup)
-        .await
-        .expect_err("the operation waits for the mutation lock");
-    store
-        .finish_action(&repair, None)
-        .await
-        .expect("finish action succeeds");
-    drop(guard);
-    tokio::time::timeout(std::time::Duration::from_mins(1), cleanup)
-        .await
-        .expect("the step finishes in time")
-        .expect("the operation's history is stored");
+    let commit_repair_once_cleanup_waits = async {
+        let images = controller.images_lock();
+        drop(images.write().await);
+        store
+            .finish_action(&repair, None)
+            .await
+            .expect("finish action succeeds");
+        drop(guard);
+    };
+    let (cleaned, ()) = tokio::time::timeout(std::time::Duration::from_mins(1), async {
+        tokio::join!(biased; cleanup, commit_repair_once_cleanup_waits)
+    })
+    .await
+    .expect("the step finishes in time");
+    cleaned.expect("the operation's history is stored");
     let events = store
         .events(Some(&operation.environment_id), None, 100)
         .await

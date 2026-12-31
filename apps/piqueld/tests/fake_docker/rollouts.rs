@@ -899,15 +899,27 @@ async fn preparation_timeout_is_retried_after_backoff() {
         ..FakeDocker::default()
     })
     .await;
-    harness.controller = harness
-        .new_controller()
-        .with_prepare_timeout(Duration::from_millis(100));
+    let budget = Duration::from_mins(5);
+    harness.controller = harness.new_controller().with_prepare_timeout(budget);
     let mut manifest = manifest();
     manifest.spec.services[0].source = piqueld_core::Source::Image {
         image: "ghcr.io/example/slow:1".into(),
     };
     let operation = harness.apply(manifest, None).await;
-    harness.scan().await;
+    let before = piqueld_store::wall_time_ms();
+    {
+        let scan = harness.scan();
+        tokio::pin!(scan);
+        tokio::select! {
+            () = gate.entered.notified() => {}
+            () = &mut scan => panic!("scan finished before resolving the image"),
+        }
+        tokio::time::pause();
+        tokio::time::advance(budget).await;
+        tokio::time::resume();
+        scan.await;
+    }
+    let after = piqueld_store::wall_time_ms();
     let failed = harness.operation(&operation.id).await;
     assert_eq!(failed.state, OperationState::Failed);
     assert_eq!(failed.error_code.as_deref(), Some("preparation_timeout"));
@@ -923,10 +935,9 @@ async fn preparation_timeout_is_retried_after_backoff() {
         .find(|step| step.key.phase == piqueld_core::Phase::ResolveImage)
         .expect("timed out source");
     assert_eq!(step.state, piqueld_core::timeline::StepState::Failed);
-    assert!(
-        step.deadline_at_ms
-            .is_some_and(|at| at <= failed.updated_at_ms)
-    );
+    let started = step.deadline_at_ms.expect("the step has a deadline")
+        - i64::try_from(budget.as_millis()).expect("the budget fits");
+    assert!((before..=after).contains(&started));
     assert_eq!(
         step.diagnostic.as_ref().map(|d| d.code.as_str()),
         Some("preparation_timeout")
