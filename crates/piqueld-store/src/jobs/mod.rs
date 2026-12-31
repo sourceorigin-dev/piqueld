@@ -72,7 +72,7 @@ impl Store {
         Ok(Some((target, run.unconfirmed)))
     }
 
-    /// Closes an interrupted migration that Docker cannot resume. The newest
+    /// Closes an unfinished migration that Docker cannot resume. The newest
     /// build belongs to this attempt. The previous run keeps its own exit
     /// code, if known, when this attempt starts a fresh container.
     ///

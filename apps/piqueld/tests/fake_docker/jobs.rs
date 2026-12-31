@@ -1091,7 +1091,7 @@ async fn a_fresh_failure_cannot_resolve_a_missing_migration_run() {
     );
     assert_eq!(harness.started_jobs().await, ["migrate", "migrate"]);
     harness.scan().await;
-    assert!(harness.owned_services().await.is_empty());
+    assert_eq!(harness.owned_services().await, [] as [String; 0]);
 }
 
 #[tokio::test]
