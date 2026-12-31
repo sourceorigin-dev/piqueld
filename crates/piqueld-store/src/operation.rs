@@ -539,6 +539,18 @@ impl Store {
         let environment_id = environment.as_str();
         let event_kind = EventKind::OperationSuperseded.as_str();
         sqlx::query!("INSERT INTO events(application_id,environment_id,operation_id,generation,attempt,kind,message,error_code,phase,resource,created_at_ms) SELECT (SELECT application_id FROM environments WHERE id=?2),o.environment_id,o.id,o.generation,o.attempt,?3,'superseded by newer intent',o.error_code,p.phase,p.resource,?1 FROM operations o JOIN operation_progress p ON p.operation_id=o.id WHERE o.environment_id=?2 AND o.state IN ('requested','running')",now,environment_id,event_kind).execute(&mut *tx).await.map_err(StoreError::database)?;
+        sqlx::query!(
+            "INSERT INTO job_cleanup(operation_id)
+             SELECT operation_id FROM builds WHERE id=(
+                SELECT id FROM builds WHERE job IS NOT NULL AND operation_id=(
+                    SELECT id FROM operations WHERE environment_id=?1 ORDER BY created_at_ms DESC,id DESC LIMIT 1
+                ) ORDER BY id DESC LIMIT 1
+             ) AND state IN ('running','interrupted') ON CONFLICT DO NOTHING",
+            environment_id
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
         let superseded=sqlx::query_scalar!(r#"UPDATE operations SET state='superseded',error_code=NULL,error_message=NULL,finished_at_ms=?1,updated_at_ms=?1 WHERE environment_id=?2 AND state IN ('requested','running') RETURNING id AS "id!""#,now,environment_id)
             .fetch_all(&mut *tx).await.map_err(StoreError::database)?;
         for previous in superseded {

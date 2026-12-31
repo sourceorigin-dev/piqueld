@@ -509,30 +509,36 @@ impl<D: DockerApi> Controller<D> {
         Ok(())
     }
 
-    /// The prepared target the unpromoted operation may still roll out, if
-    /// any, as `observed` shows the runtime. A failed job or a cancellation
-    /// ends the deployment once no job container can still be running, and so
-    /// does a failure whose own plan a conflict blocks, which only an operator
-    /// resolves.
-    pub(super) async fn rolling_out(
+    /// Targets whose job prerequisites and stopped services repair must
+    /// preserve. Includes the pending run of each operation awaiting cleanup,
+    /// even when the latest operation has no prepared target yet.
+    pub(super) async fn protected_targets(
         &self,
         operation: &Operation,
         observed: &piqueld_core::ObservedApplication,
-    ) -> Result<Option<piqueld_core::ResolvedApplication>, StoreError> {
-        let Some(prepared) = self.store.prepared_target(&operation.id).await? else {
-            return Ok(None);
-        };
-        let ended = operation.state == OperationState::Cancelled
-            || Self::job_failed(operation)
-            || (operation.state == OperationState::Failed
-                && self.conflict_blocks(&prepared, observed).await?);
-        let stopping = ended
-            && !self
-                .store
-                .pending_job_cleanup(&operation.environment_id)
-                .await?
-                .is_empty();
-        Ok((!ended || stopping).then_some(prepared))
+    ) -> Result<Vec<piqueld_core::ResolvedApplication>, StoreError> {
+        let mut targets = Vec::new();
+        if let Some(prepared) = self.store.prepared_target(&operation.id).await?
+            && operation.state != OperationState::Cancelled
+            && !Self::job_failed(operation)
+            && !(operation.state == OperationState::Failed
+                && self.conflict_blocks(&prepared, observed).await?)
+        {
+            targets.push(prepared);
+        }
+        let rolling_out = !targets.is_empty();
+        for id in self
+            .store
+            .pending_job_cleanup(&operation.environment_id)
+            .await?
+        {
+            if !(rolling_out && id == operation.id)
+                && let Some((pending, _)) = self.store.job_cleanup_target(&id).await?
+            {
+                targets.push(pending);
+            }
+        }
+        Ok(targets)
     }
 
     /// Whether a conflict blocks planning `target` against `observed`: one
@@ -639,9 +645,6 @@ impl<D: DockerApi> Controller<D> {
         {
             return Ok(false);
         }
-        if !self.store.pending_job_cleanup(id).await?.is_empty() {
-            return Ok(false);
-        }
         let migrated = self.store.migrations_since_promotion(id).await?;
         desired
             .services
@@ -693,8 +696,8 @@ impl<D: DockerApi> Controller<D> {
         if plan.is_blocked() {
             return Ok(false);
         }
-        if let Some(prepared) = self
-            .rolling_out(&self.store.operation(operation_id).await?, &observed)
+        for prepared in self
+            .protected_targets(&self.store.operation(operation_id).await?, &observed)
             .await?
         {
             let prepared = self

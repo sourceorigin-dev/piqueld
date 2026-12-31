@@ -71,6 +71,10 @@ the previous writers' containers to exit. Removing their Swarm services
 alone leaves a race.
 
 Check the recorded run and its pending cleanup separately on restart.
+Before removing a migration, cleanup checks for a successful exit since
+the last poll. While cleanup is pending, repair leaves the job's prerequisites
+and the services it stopped alone. It can still repair unrelated services.
+
 A failure to collect output must never cause a completed migration to
 run again. Active-target repair checks every successful job since the
 last promotion, including those of superseded deployments. It skips services

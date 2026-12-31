@@ -36,6 +36,53 @@ impl Store {
         Ok(migrations)
     }
 
+    /// Returns the prepared target with only the last job attempted by
+    /// `operation`, and its build ID if the outcome is still unconfirmed.
+    /// Jobs run serially and each waits for cleanup of the previous one.
+    ///
+    /// # Errors
+    /// Returns a storage or decoding error.
+    pub async fn job_cleanup_target(
+        &self,
+        operation: &str,
+    ) -> Result<Option<(piqueld_core::ResolvedApplication, Option<i64>)>, StoreError> {
+        let run = sqlx::query!(
+            r#"SELECT job AS "job!", CASE WHEN state!='succeeded' AND COALESCE(exit_code,0)=0
+               THEN id END AS "unconfirmed?: i64" FROM builds
+               WHERE operation_id=?1 AND job IS NOT NULL ORDER BY id DESC LIMIT 1"#,
+            operation
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(StoreError::database)?;
+        let Some(run) = run else {
+            return Ok(None);
+        };
+        let Some(mut target) = self.prepared_target(operation).await? else {
+            return Ok(None);
+        };
+        target
+            .jobs
+            .retain(|job| job.logical_name.as_str() == run.job);
+        Ok(Some((target, run.unconfirmed)))
+    }
+
+    /// Records a successful exit observed during cleanup of job run `id`.
+    ///
+    /// # Errors
+    /// Returns a storage error.
+    pub async fn confirm_job_success(&self, id: i64) -> Result<(), StoreError> {
+        let now = crate::now_ms();
+        self.write(sqlx::query!(
+            "UPDATE builds SET state='succeeded',exit_code=0,finished_at_ms=?2 WHERE id=?1 AND job IS NOT NULL AND COALESCE(exit_code,0)=0",
+            id,
+            now
+        ))
+        .await
+        .map_err(StoreError::database)?;
+        Ok(())
+    }
+
     /// Saves cleanup intent before attempting to stop an operation's job runs.
     ///
     /// # Errors

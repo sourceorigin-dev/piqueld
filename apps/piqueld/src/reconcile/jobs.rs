@@ -419,6 +419,23 @@ impl<D: DockerApi> Controller<D> {
         }
     }
 
+    /// Checks for a successful migration between the last poll and cleanup.
+    /// A superseded operation stays superseded even if its job succeeded.
+    async fn confirm_migration(&self, operation: &str) -> Result<(), OperationError> {
+        if let Some((target, Some(id))) = self.store.job_cleanup_target(operation).await?
+            && let Some(job) = target.jobs.first().filter(|job| job.stops_services())
+            && let JobStatus::Finished {
+                exit_code: Some(0), ..
+            } = self
+                .docker
+                .job_status(&job.for_operation(operation))
+                .await?
+        {
+            self.store.confirm_job_success(id).await?;
+        }
+        Ok(())
+    }
+
     /// Journals removal of the selected job services like other runtime
     /// mutations, then waits for their containers to stop. The operation must
     /// still be current.
@@ -434,6 +451,13 @@ impl<D: DockerApi> Controller<D> {
             .begin_action(Some(&operation.id), Phase::RemoveJobs, None)
             .await?;
         let result = async {
+            for id in self
+                .store
+                .pending_job_cleanup(&operation.environment_id)
+                .await?
+            {
+                self.confirm_migration(&id).await?;
+            }
             self.retry(operation, &journal, cancellation, || {
                 self.docker.remove_jobs(ownership, runs)
             })
@@ -507,6 +531,7 @@ impl<D: DockerApi> Controller<D> {
         self.journaled(operation, Phase::RemoveJobs, None, async {
             {
                 let _guard = self.mutations.lock().await;
+                self.confirm_migration(operation).await?;
                 self.docker
                     .remove_jobs(ownership, JobRuns::Of(operation))
                     .await?;
