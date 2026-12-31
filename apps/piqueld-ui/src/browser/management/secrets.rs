@@ -127,8 +127,10 @@ struct SecretList<T: Send + Sync + 'static> {
     /// Whether `items` is loaded: false during a read, and after a failed read
     /// or change.
     ready: RwSignal<bool>,
-    /// The outcome of loading and changing the secrets.
+    /// The outcome of changing the secrets.
     feedback: Feedback,
+    /// The error of the last read, cleared by one that succeeds.
+    failure: Feedback,
     /// Reads the secrets again, in place of a read still running.
     reload: Callback<()>,
 }
@@ -142,14 +144,15 @@ impl<T: Send + Sync + 'static> Clone for SecretList<T> {
 impl<T: Send + Sync + 'static> Copy for SecretList<T> {}
 
 impl<T: Send + Sync + 'static> SecretList<T> {
-    /// Reads the list with `request`, now and on each `reload`, showing a
-    /// failure in `feedback`.
+    /// Reads the list with `request`, now and on each `reload`. Changes to it
+    /// report in `feedback`.
     fn load<F: Future<Output = Result<Vec<T>, ClientError>>>(
         feedback: Feedback,
         request: impl Fn() -> F + Copy + Send + Sync + 'static,
     ) -> Self {
         let items = RwSignal::new(Vec::new());
         let ready = RwSignal::new(false);
+        let failure = Feedback::new();
         let latest = StoredValue::new(0_u64);
         let reload = Callback::new(move |()| {
             latest.update_value(|read| *read += 1);
@@ -162,10 +165,11 @@ impl<T: Send + Sync + 'static> SecretList<T> {
                 }
                 match result {
                     Ok(loaded) => {
+                        failure.clear();
                         items.set(loaded);
                         ready.set(true);
                     }
-                    Err(e) => feedback.fail(e.user_message(), &e),
+                    Err(e) => failure.fail(e.user_message(), &e),
                 }
             });
         });
@@ -174,6 +178,7 @@ impl<T: Send + Sync + 'static> SecretList<T> {
             items,
             ready,
             feedback,
+            failure,
             reload,
         }
     }
@@ -192,11 +197,11 @@ impl<T: Send + Sync + 'static> SecretList<T> {
     }
 
     /// What stands in for a table without rows: `none` once loaded, nothing
-    /// while `feedback` shows an error, else a loading message.
+    /// while an error shows, else a loading message.
     fn placeholder(self, none: &'static str) -> AnyView {
         if self.ready.get() {
             empty(none)
-        } else if self.feedback.error.get().is_none() {
+        } else if self.feedback.error.get().is_none() && self.failure.error.get().is_none() {
             loading("Loading secrets…")
         } else {
             ().into_any()
@@ -687,6 +692,7 @@ pub(super) fn StoredSecrets(
             </header>
             <div class="stack-sm">
                 {store.list.feedback.view()}
+                {store.list.failure.view()}
                 {move || {
                     store
                         .list
@@ -776,7 +782,7 @@ struct EnvironmentSecretLists {
 }
 
 impl EnvironmentSecretLists {
-    /// Loads both lists, which share their feedback.
+    /// Loads both lists, whose changes share their feedback.
     fn new() -> Self {
         let context = editor();
         let feedback = Feedback::new();
@@ -859,6 +865,8 @@ impl EnvironmentSecretLists {
                 </header>
                 <div class="stack-sm">
                     {self.generated.feedback.view()}
+                    {self.generated.failure.view()}
+                    {self.stored.failure.view()}
                     <div class="table-wrap">{move || self.mounted_table()}</div>
                 </div>
             </section>
@@ -866,7 +874,8 @@ impl EnvironmentSecretLists {
         .into_any()
     }
 
-    /// The table of the secrets the manifest mounts, or why it has none.
+    /// The table of the secrets the manifest mounts, or why it has none. Until
+    /// the store is read, a secret from it has no known value.
     fn mounted_table(self) -> AnyView {
         let Some(mounted) = self.mounted() else {
             return empty(if self.context.selected_promoted() {
@@ -878,6 +887,13 @@ impl EnvironmentSecretLists {
         if mounted.is_empty() {
             return empty("No secrets are mounted in this environment.");
         }
+        let unread = (!self.stored.ready.get()).then(|| {
+            if self.stored.failure.error.get().is_none() {
+                "loading…"
+            } else {
+                "unknown"
+            }
+        });
         view! {
             <table class="table">
                 <thead>
@@ -895,12 +911,18 @@ impl EnvironmentSecretLists {
                                 MountedSecret::Missing => Tone::Warn,
                                 MountedSecret::Denied | MountedSecret::Unavailable => Tone::Bad,
                             };
+                            let value = match unread {
+                                Some(unread) if source != MountedSecret::Generated => {
+                                    Tone::Neutral.badge(unread)
+                                }
+                                _ => tone.badge(source.to_string()),
+                            };
                             view! {
                                 <tr>
                                     <td>
                                         <strong>{name}</strong>
                                     </td>
-                                    <td>{tone.badge(source.to_string())}</td>
+                                    <td>{value}</td>
                                 </tr>
                             }
                         })
