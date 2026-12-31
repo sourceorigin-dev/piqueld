@@ -484,6 +484,7 @@ fn status_and_dns_refresh_list_images_dns_providers_certificate_failures_and_pre
                 manage_records: true,
                 zones: vec!["piquel.fr".into()],
                 healthy: true,
+                readiness: None,
                 message: "Zones discovered".into(),
             }],
             certificates: vec![CertificateStatus {
@@ -531,6 +532,7 @@ fn status_and_dns_refresh_list_images_dns_providers_certificate_failures_and_pre
         private: piqueld_client::system::PrivateIngressStatus {
             enabled: true,
             healthy: false,
+            readiness: Some(piqueld_client::system::CheckState::Pending),
             state: "NeedsLogin".into(),
             message: "The apps node needs login".into(),
             ..Default::default()
@@ -547,7 +549,7 @@ fn status_and_dns_refresh_list_images_dns_providers_certificate_failures_and_pre
     console.emit(&status.dns).expect("the output is written");
     let text = stdout.text();
     assert_eq!(
-        text.matches("ovh (healthy, manages route records): piquel.fr")
+        text.matches("ovh (ready, manages route records): piquel.fr")
             .count(),
         2,
         "{text}"
@@ -555,11 +557,11 @@ fn status_and_dns_refresh_list_images_dns_providers_certificate_failures_and_pre
     for expected in [
         "*.piquel.fr for admin.piquel.fr (expires at 1970-01-01 00:00:00Z)",
         "ovh create TXT record in zone piquel.fr: HTTP 403",
-        "Ingress: healthy: Caddy is running",
+        "Ingress: ready: Caddy is running",
         "Public traffic: Cloudflare Tunnel 6ff42ae2-765d-4adf-8112-31c55c1551ef (not connected)",
         "Tunnel problem: cloudflared is not connected to Cloudflare",
-        "Private traffic: apps node not joined (NeedsLogin, no tailnet addresses)",
-        "Private traffic problem: The apps node needs login",
+        "Private traffic: apps node not joined (pending, NeedsLogin, no tailnet addresses)",
+        "Private traffic waiting: The apps node needs login",
         "Previews: 3 of 2 (over the limit: existing previews keep running, new ones are refused)",
         "Preview usage: 1500 millicores and 1.5 GiB of limits across preview replicas",
         "Previews of notes: 3 of 10",

@@ -150,7 +150,7 @@ On the host, with `piquelctl`:
 
 ```console
 $ sudo piquelctl dns refresh
-DNS provider: ovh (healthy, manages route records): example.com
+DNS provider: ovh (ready, manages route records): example.com
 ```
 
 It lists every zone the keys can see. piqueld also lists them when it starts,
@@ -171,7 +171,7 @@ and seeing the result `system:read`.
 
 ## Troubleshooting
 
-- **`dns refresh` reports `unhealthy` with `Zone discovery failed`.** For
+- **`dns refresh` reports `degraded` with `Zone discovery failed`.** For
   `HTTP 403`, check that the keys are correct, haven't expired and allow
   [`GET /domain/zone`](#create-the-api-keys). The status message omits the
   response body. For details from OVHcloud, look for

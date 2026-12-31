@@ -519,9 +519,12 @@ that serves HTTP over an encrypted connection, remote authentication
 (including `login`) requires `--allow-insecure-http`. The client doesn't
 check for encryption or add it. Loopback HTTP, including `localhost` and
 its subdomains, and Unix sockets need no opt-in.
-When the daemon runs a tailnet node, `status` also reports its login state,
+`status` reports the gateway, the apps node, the tailnet node and each DNS
+provider with the same states as the [installation
+checks](#installation-checks), such as `pending` while a node waits for a login.
+When the daemon runs a tailnet node, it also reports its login state,
 certificate expiry, and whether `auth.public_url` matches the node. It also lists
-each [DNS provider](configuration.md#dns-providers) with its zones, health and
+each [DNS provider](configuration.md#dns-providers) with its zones, state and
 whether it manages route records,
 and each DNS-01 certificate with its hostnames, expiry and last error.
 `piquelctl dns refresh` checks the providers' credentials and zones now instead

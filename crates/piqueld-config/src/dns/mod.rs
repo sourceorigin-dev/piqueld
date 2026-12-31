@@ -336,6 +336,7 @@ impl Dns {
                     manage_records: config.manage_records,
                     zones: discovery.zones.iter().map(|z| z.name.to_string()).collect(),
                     healthy: discovery.error.is_none() && conflicts.is_empty(),
+                    readiness: None,
                     message,
                 }
             })

@@ -19,6 +19,15 @@ pub struct IngressStatus {
     /// stopped), and in tunnel mode whether the tunnel is connected. Public
     /// routes depend only on this.
     pub healthy: bool,
+    /// Where the gateway stands: pending while it or its tunnel starts or a
+    /// listener change applies, and degraded while it, its tunnel or an
+    /// application's network fails. Absent from older daemons.
+    #[serde(
+        default,
+        deserialize_with = "super::CheckState::known",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub readiness: Option<super::CheckState>,
     /// Whether the gateway accepted its desired configuration (or is
     /// stopped), whatever one application's network does. Unlike `healthy`,
     /// another application's failure does not clear it.
@@ -29,6 +38,13 @@ pub struct IngressStatus {
     /// How public routes reach the gateway.
     #[serde(default)]
     pub public: PublicIngressStatus,
+    /// Whether public routes reach the gateway. Absent from older daemons.
+    #[serde(
+        default,
+        deserialize_with = "super::CheckState::known",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub public_readiness: Option<super::CheckState>,
     /// The private listener and the apps tailnet node carrying its traffic.
     #[serde(default)]
     pub private: PrivateIngressStatus,
@@ -107,6 +123,14 @@ pub struct PrivateIngressStatus {
     pub enabled: bool,
     /// The node is logged in and the gateway serves the private listener.
     pub healthy: bool,
+    /// Where the node stands: pending while it starts or waits for a person.
+    /// Absent from older daemons.
+    #[serde(
+        default,
+        deserialize_with = "super::CheckState::known",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub readiness: Option<super::CheckState>,
     /// Tailscale backend state of the node, such as `Running` or `NeedsLogin`,
     /// or `Failed` once the gateway or the node has been down for a minute
     /// without waiting for a person.
@@ -130,6 +154,15 @@ pub struct PrivateIngressStatus {
 pub struct TailnetServicesApiStatus {
     /// Whether the Tailscale API credentials are working.
     pub healthy: bool,
+    /// Where the integration stands: pending until the first credential
+    /// check, and degraded without a tag to log nodes in with. Absent from
+    /// older daemons.
+    #[serde(
+        default,
+        deserialize_with = "super::CheckState::known",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub readiness: Option<super::CheckState>,
     /// Safe diagnostic describing the credential check or latest failure.
     pub message: String,
 }
@@ -356,6 +389,14 @@ pub struct TailnetStatus {
     pub login_url: Option<String>,
     /// The node is logged in and serves an unexpired certificate.
     pub healthy: bool,
+    /// Where the node stands: pending while it starts or waits for a person.
+    /// Absent from older daemons.
+    #[serde(
+        default,
+        deserialize_with = "super::CheckState::known",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub readiness: Option<super::CheckState>,
     /// Tailscale backend state, such as `Running` or `NeedsLogin`, or
     /// `Failed` when piqueld couldn't start the node.
     #[schema(value_type = String)]
@@ -546,6 +587,14 @@ pub struct DnsProviderStatus {
     pub zones: Vec<String>,
     /// The latest discovery succeeded and no zone is claimed by another provider.
     pub healthy: bool,
+    /// Where the provider stands: pending until it finds a zone. Absent from
+    /// older daemons.
+    #[serde(
+        default,
+        deserialize_with = "super::CheckState::known",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub readiness: Option<super::CheckState>,
     /// Safe diagnostic: the discovery error or the conflicting zones.
     pub message: String,
 }

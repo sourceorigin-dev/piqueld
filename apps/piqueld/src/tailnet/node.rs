@@ -434,6 +434,12 @@ impl Node {
         ))
     }
 
+    /// What a status's message says first while the node is in `state` instead
+    /// of running.
+    pub(crate) fn state_problem(state: &BackendState) -> String {
+        format!("Tailscale is {state}")
+    }
+
     /// The node's `MagicDNS` name, without the trailing dot.
     #[must_use]
     pub fn dns_name(&self) -> &str {
@@ -580,7 +586,7 @@ impl Observation {
             .clone()
             .unwrap_or_else(|| BackendState::Unknown("Unknown".to_owned()));
         if self.state != Some(BackendState::Running) {
-            problems.push(format!("Tailscale is {state}"));
+            problems.push(Node::state_problem(&state));
         }
         if self.expires_at_ms <= now_ms {
             problems.push("the HTTPS certificate has expired".into());

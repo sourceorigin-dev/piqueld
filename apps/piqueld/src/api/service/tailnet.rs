@@ -157,19 +157,22 @@ impl ApplicationService {
                 ),
             ),
             None => capability(CheckState::Pending, "Checking the OAuth client", None),
-            Some(status) if !status.healthy => capability(
-                CheckState::Blocked,
-                &status.message,
-                Some(
-                    "Check the OAuth client's scopes (Services, Devices Core and Auth Keys write) and that it owns its tag.",
-                ),
-            ),
-            Some(status) if services.tag.is_none() => capability(
-                CheckState::Degraded,
-                &status.message,
-                Some("Add a tag the OAuth client owns, so piqueld can log nodes in."),
-            ),
-            Some(status) => capability(CheckState::Ready, &status.message, None),
+            Some(status) => {
+                let state = CheckState::reported(status.readiness, status.healthy);
+                capability(
+                    state,
+                    &status.message,
+                    match state {
+                        CheckState::Blocked => Some(
+                            "Check the OAuth client's scopes (Services, Devices Core and Auth Keys write) and that it owns its tag.",
+                        ),
+                        CheckState::Degraded => {
+                            Some("Add a tag the OAuth client owns, so piqueld can log nodes in.")
+                        }
+                        _ => None,
+                    },
+                )
+            }
         }
     }
 
@@ -181,7 +184,7 @@ impl ApplicationService {
     /// The node's latest status, and whether the configuration file pins it.
     #[must_use]
     pub fn tailnet_status(&self) -> TailnetStatus {
-        self.tailnet.as_ref().map_or_default(TailnetControl::status)
+        Readiness::of_tailnet(self.tailnet.as_ref().map_or_default(TailnetControl::status))
     }
 
     /// Connects the node using `connection`, or changes it, and starts it in the
