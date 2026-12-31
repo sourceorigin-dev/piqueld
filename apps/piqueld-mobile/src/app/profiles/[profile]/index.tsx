@@ -9,6 +9,7 @@ import { polling, unavailable } from "../../../health.ts";
 import { ProfileScreen, profiles } from "../../../profileScreen.tsx";
 import type { Profile } from "../../../profiles.ts";
 import { sample } from "../../../sample.ts";
+import { PermissionDenied, responseObject } from "../../../session.ts";
 import { operationLabel, problemStatus } from "../../../status.ts";
 import { Button, Headline, Row, Screen, Section } from "../../../ui.tsx";
 
@@ -48,6 +49,10 @@ function observed(ms: number): string {
   return new Date(ms).toLocaleString([], { dateStyle: "short", timeStyle: "medium" });
 }
 
+function errorTone(error: Error) {
+  return error instanceof PermissionDenied ? "muted" : "warn";
+}
+
 function Live({ profile, children }: { profile: Profile; children: ReactNode }) {
   const active = useSyncExternalStore(subscribe, () => AppState.currentState === "active");
   const visible = useIsFocused() && active;
@@ -83,15 +88,15 @@ function Live({ profile, children }: { profile: Profile; children: ReactNode }) 
         <Headline
           title={unavailable(health.error)}
           detail={[health.error.message, last].filter(Boolean).join("\n")}
-          tone="warn"
+          tone={errorTone(health.error)}
         />
       ) : snapshot === undefined ? (
         <Headline title="Checks are stale" detail={last} tone="warn" />
       ) : status === undefined ? (
         <Headline
-          title={`Readiness: ${snapshot.dependencies.error}`}
-          detail={`${snapshot.dependencies.detail}\n${last}`}
-          tone="muted"
+          title={`Readiness: ${unavailable(snapshot.dependencies.error)}`}
+          detail={`${snapshot.dependencies.error.message}\n${last}`}
+          tone={errorTone(snapshot.dependencies.error)}
         />
       ) : (
         <Headline
@@ -122,8 +127,12 @@ function Live({ profile, children }: { profile: Profile; children: ReactNode }) 
       {snapshot === undefined ? null : snapshot.applications.error === undefined ? (
         <Applications overview={snapshot.applications.data} />
       ) : (
-        <Section footer={snapshot.applications.detail}>
-          <Row title="Applications" value={snapshot.applications.error} />
+        <Section footer={snapshot.applications.error.message}>
+          <Row
+            title="Applications"
+            value={unavailable(snapshot.applications.error)}
+            tone={errorTone(snapshot.applications.error)}
+          />
         </Section>
       )}
       <Section>
@@ -169,7 +178,7 @@ function ApplicationLink({
 }
 
 function Checks({ http, status }: { http: ReactNode; status: ReadinessStatus | undefined }) {
-  const ingress = status?.ingress;
+  const ingress = responseObject(status?.ingress);
   return (
     <>
       <Section title="Instance">
@@ -188,26 +197,33 @@ function Checks({ http, status }: { http: ReactNode; status: ReadinessStatus | u
       </Section>
       {ingress === undefined ? null : (
         <Section title="Ingress">
-          {!ingress.healthy ? (
-            <Row title="HTTPS ingress" value="Unhealthy" tone="warn" detail={ingress.message} />
-          ) : ingress.enabled ? (
-            <Row title="HTTPS ingress" value="Healthy" tone="ok" />
-          ) : (
-            <Row title="HTTPS ingress" value="Off" />
-          )}
-          {ingress.private?.enabled !== true ? null : ingress.private.healthy ? (
-            <Row title="Private traffic" value="Healthy" tone="ok" />
-          ) : (
-            <Row
-              title="Private traffic"
-              value="Unhealthy"
-              tone="warn"
-              detail={ingress.private.message}
-            />
-          )}
+          <IngressRow title="HTTPS ingress" check={ingress} />
+          {ingress.private?.enabled === true ? (
+            <IngressRow title="Private traffic" check={ingress.private} />
+          ) : null}
         </Section>
       )}
     </>
+  );
+}
+
+function IngressRow({
+  title,
+  check,
+}: {
+  title: string;
+  check: Pick<Schemas["IngressStatus"], "enabled" | "healthy" | "message">;
+}) {
+  if (!check.enabled && (check.healthy || check.message === ""))
+    return <Row title={title} value="Off" />;
+  if (check.healthy) return <Row title={title} value="Healthy" tone="ok" />;
+  return (
+    <Row
+      title={title}
+      value="Unhealthy"
+      tone="warn"
+      {...(check.message === "" ? {} : { detail: check.message })}
+    />
   );
 }
 
@@ -239,7 +255,7 @@ function Applications({ overview }: { overview: Schemas["Overview"] | undefined 
         >
           {overview.problems.map((problem) => (
             <Row
-              key={`${problem.environment_id}-${problem.kind}`}
+              key={`${problem.environment_id}-${problem.kind}-${problem.operation_id ?? ""}`}
               title={`${problem.application}, ${problem.environment}`}
               detail={`${problem.reason}\nObserved ${observed(problem.observed_at_ms)}`}
               value={problemStatus[problem.kind].label}

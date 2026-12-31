@@ -195,10 +195,19 @@ export class Profiles {
     return [profile.id, profile.origin, profile.account.id, profile.generation, resource];
   }
 
+  #requireSelected(profile: Profile) {
+    if (this.#list?.[0] === undefined || this.#resolve(profile) !== this.#list[0]) {
+      throw new Error("Select this profile first.");
+    }
+  }
+
   liveness(profile: Profile) {
     return queryOptions({
       queryKey: this.#key(profile, "liveness"),
-      queryFn: ({ signal }) => liveness(profile.origin, this.#fetch, signal),
+      queryFn: ({ signal }) => {
+        this.#requireSelected(profile);
+        return liveness(profile.origin, this.#fetch, signal);
+      },
     });
   }
 
@@ -218,9 +227,7 @@ export class Profiles {
     return queryOptions({
       queryKey: this.#key(profile, resource),
       queryFn: async ({ signal }) => {
-        if (this.#list?.[0] === undefined || this.#resolve(profile) !== this.#list[0]) {
-          throw new Error("Select this profile first.");
-        }
+        this.#requireSelected(profile);
         try {
           const token = this.#token(profile);
           if (token === undefined) throw new SessionExpired("Sign in again.");
@@ -230,9 +237,10 @@ export class Profiles {
             signal,
           );
           signal.throwIfAborted();
-          const current = this.list()?.[0];
+          const list = this.list() ?? [];
+          const current = list[0];
           if (current?.id === profile.id && current.account.username !== account.username) {
-            this.#save([{ ...current, account }, ...this.#list.slice(1)]);
+            this.#save([{ ...current, account }, ...list.slice(1)]);
           }
           return data;
         } catch (error) {

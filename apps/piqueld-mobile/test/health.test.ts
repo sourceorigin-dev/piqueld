@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { liveness, readHealth } from "../src/health.ts";
 import { sample } from "../src/sample.ts";
-import { daemon, SessionExpired, type Transport } from "../src/session.ts";
+import { daemon, PermissionDenied, SessionExpired, type Transport } from "../src/session.ts";
 
 const origin = "https://example.ts.net";
 const user = { id: "1", username: "ada" };
@@ -60,7 +60,7 @@ void test("ingress failure, denied reads and a revoked session remain separate",
   assert.deepEqual(result.dependencies.data.ingress, ingress);
   assert.deepEqual(result.applications, { data: undefined });
   const limited = await read(denied(), Response.json({ data: sample.overview }));
-  assert.equal(limited.dependencies.error, "Permission denied");
+  assert.ok(limited.dependencies.error instanceof PermissionDenied);
   assert.equal(limited.applications.data?.applications, sample.overview.applications);
   const revoked = Response.json(
     { code: "authentication_required", message: "Expired", request_id: "1" },

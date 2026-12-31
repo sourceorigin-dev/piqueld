@@ -65,10 +65,7 @@ async function observe<T>(request: Promise<T>) {
     return { data: await request };
   } catch (error) {
     if (error instanceof SessionExpired) throw error;
-    return {
-      error: unavailable(error),
-      detail: error instanceof Error ? error.message : "Couldn’t read this check.",
-    };
+    return { error: error instanceof Error ? error : new Error("Couldn’t read this check.") };
   }
 }
 
@@ -78,5 +75,8 @@ export async function readHealth(session: Client, accountId: string, signal: Abo
     observe(readiness(session, signal)),
     observe(readOverview(session, signal)),
   ]);
+  signal.throwIfAborted();
+  if (dependencies.error !== undefined && applications.error !== undefined)
+    throw dependencies.error;
   return { account, dependencies, applications };
 }
