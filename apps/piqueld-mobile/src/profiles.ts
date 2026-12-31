@@ -1,5 +1,7 @@
+import type { Client } from "@piqueld/client";
 import { QueryClient, queryOptions } from "@tanstack/react-query";
 
+import { liveness, readHealth } from "./health.ts";
 import {
   daemon,
   readInstallation,
@@ -189,23 +191,40 @@ export class Profiles {
     });
   }
 
-  query(profile: Profile) {
+  #key(profile: Profile, resource: string) {
+    return [profile.id, profile.origin, profile.account.id, profile.generation, resource];
+  }
+
+  liveness(profile: Profile) {
     return queryOptions({
-      queryKey: [
-        profile.id,
-        profile.origin,
-        profile.account.id,
-        profile.generation,
-        "installation",
-      ],
-      queryFn: async ({ signal }): Promise<Installation> => {
+      queryKey: this.#key(profile, "liveness"),
+      queryFn: ({ signal }) => liveness(profile.origin, this.#fetch, signal),
+    });
+  }
+
+  health(profile: Profile) {
+    return this.#query(profile, "health", readHealth);
+  }
+
+  query(profile: Profile) {
+    return this.#query(profile, "installation", readInstallation);
+  }
+
+  #query<T extends { account: Login["account"] }>(
+    profile: Profile,
+    resource: string,
+    read: (session: Client, accountId: string, signal: AbortSignal) => Promise<T>,
+  ) {
+    return queryOptions({
+      queryKey: this.#key(profile, resource),
+      queryFn: async ({ signal }) => {
         if (this.#list?.[0] === undefined || this.#resolve(profile) !== this.#list[0]) {
           throw new Error("Select this profile first.");
         }
         try {
           const token = this.#token(profile);
           if (token === undefined) throw new SessionExpired("Sign in again.");
-          const { account, overview, applications } = await readInstallation(
+          const { account, ...data } = await read(
             daemon(profile.origin, this.#fetch, token),
             profile.account.id,
             signal,
@@ -215,7 +234,7 @@ export class Profiles {
           if (current?.id === profile.id && current.account.username !== account.username) {
             this.#save([{ ...current, account }, ...this.#list.slice(1)]);
           }
-          return { overview, applications };
+          return data;
         } catch (error) {
           const current = this.list()?.[0];
           if (!signal.aborted && error instanceof SessionExpired && current?.id === profile.id) {

@@ -86,6 +86,27 @@ under the profile ID, origin, account ID and login generation. Switching
 clears the cache and aborts its requests. Returning to the foreground
 refreshes the open installation.
 
+## Check the live overview
+
+1. Open a [saved profile](../user/accounts/cli-and-tokens.md#check-an-installation-on-iphone)
+   on a disposable HTTPS daemon with `apps:read` and no `system:read`.
+   Confirm that readiness and only the account's applications appear.
+2. Make Docker unavailable on that disposable instance. Pull down to
+   refresh. With HTTP still live, a readiness 503 should show **Not ready
+   to deploy** and the failed dependency. Restore Docker.
+3. For a dashboard reachable only over the tailnet, disconnect Tailscale
+   on the test iPhone. Return to the app and check for **Unreachable**.
+   Reconnect and check that the time advances.
+4. Open **Applications** or put the app in the background. Watch the
+   daemon for a minute. Overview polling should stop and resume when
+   you return. **Sample installation** makes no requests.
+
+`src/health.ts` reads the public `/health` probe without a token. The
+profile's authenticated check verifies the account before fetching
+`/api/v1/system/readiness` and `/api/v1/overview` together. The latter
+includes the findings. The live overview subscribes to both queries only
+while focused in the foreground. Unsubscribing cancels in-flight reads.
+
 ## When to rebuild
 
 | Change | What to do |

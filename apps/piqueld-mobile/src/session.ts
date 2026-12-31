@@ -20,18 +20,22 @@ export interface Login {
   token: string;
 }
 
+/** Apply the same timeout and transport policy to the API and public liveness probe. */
+export function send(fetch: Transport, request: Request): Promise<Response> {
+  return fetch(request, {
+    redirect: "error",
+    credentials: "omit",
+    cache: "no-store",
+    signal: AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]),
+  });
+}
+
 /** All device approval and session requests use the same transport policy. */
 export function daemon(origin: string, fetch: Transport, token?: string): Client {
   return createClient({
     baseUrl: origin,
     authorization: () => (token === undefined ? undefined : `Bearer ${token}`),
-    fetch: (request) =>
-      fetch(request, {
-        redirect: "error",
-        credentials: "omit",
-        cache: "no-store",
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]),
-      }),
+    fetch: (request) => send(fetch, request),
   });
 }
 
@@ -41,7 +45,7 @@ export function responseObject<T>(value: T): T | undefined {
 }
 
 /** Read the data object of an enveloped API reply. */
-function envelope<T>(reply: { data: T }): T | undefined {
+export function envelope<T>(reply: { data: T }): T | undefined {
   return responseObject(responseObject(reply)?.data);
 }
 
@@ -63,19 +67,23 @@ export function describe(failure: Failure): string {
 }
 
 export class SessionExpired extends Error {}
+export class Unreachable extends Error {}
+export class PermissionDenied extends Error {}
 
 function unauthorized(error: Failure): boolean {
   return error.kind === "api" && error.status === 401;
 }
 
-function failure(error: Failure): Error {
+export function failure(error: Failure): Error {
+  if (error.kind === "transport") return new Unreachable(describe(error));
+  if (error.kind === "denied") return new PermissionDenied(describe(error));
   return unauthorized(error)
     ? new SessionExpired("This session expired or was revoked. Sign in again.")
     : new Error(describe(error));
 }
 
-/** Read the installation only after verifying the account that owns this session. */
-export async function readInstallation(session: Client, accountId: string, signal: AbortSignal) {
+/** Verify the account that owns this session before reading its data. */
+export async function readAccount(session: Client, accountId: string, signal: AbortSignal) {
   const me = await settle(session.GET("/api/v1/auth/me", { signal }));
   if (!me.ok) throw failure(me.failure);
   if (
@@ -91,27 +99,34 @@ export async function readInstallation(session: Client, accountId: string, signa
     throw new SessionExpired("The session doesn't match the approved account. Sign in again.");
   }
   signal.throwIfAborted();
+  const { id, username } = me.data.user;
+  return { id, username };
+}
+
+export async function readOverview(session: Client, signal: AbortSignal) {
+  const overview = await settle(session.GET("/api/v1/overview", { signal }));
+  if (!overview.ok) {
+    if (overview.failure.kind === "denied" && overview.failure.error.code === "permission_denied")
+      return undefined;
+    throw failure(overview.failure);
+  }
+  const data = envelope(overview.data);
+  if (!Array.isArray(data?.problems) || !Array.isArray(data.active)) {
+    throw new Error("The dashboard sent an invalid overview.");
+  }
+  return data;
+}
+
+/** Read the installation only after verifying the account that owns this session. */
+export async function readInstallation(session: Client, accountId: string, signal: AbortSignal) {
+  const account = await readAccount(session, accountId, signal);
   const [overview, applications] = await Promise.all([
-    settle(session.GET("/api/v1/overview", { signal })),
+    readOverview(session, signal),
     listApplications(session, signal),
   ]);
   signal.throwIfAborted();
-  if (!overview.ok && unauthorized(overview.failure)) throw failure(overview.failure);
   if (!applications.ok) throw failure(applications.failure);
-  let data: Schemas["Overview"] | undefined;
-  if (overview.ok) {
-    data = envelope(overview.data);
-    if (!Array.isArray(data?.problems) || !Array.isArray(data.active)) {
-      throw new Error("The dashboard sent an invalid overview.");
-    }
-  } else if (
-    overview.failure.kind !== "denied" ||
-    overview.failure.error.code !== "permission_denied"
-  ) {
-    throw failure(overview.failure);
-  }
-  const { id, username } = me.data.user;
-  return { account: { id, username }, overview: data, applications: applications.data };
+  return { account, overview, applications: applications.data };
 }
 
 /** Every application `session` may read, page by page. */

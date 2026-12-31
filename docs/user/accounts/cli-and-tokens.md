@@ -145,7 +145,7 @@ through Tailscale. The dashboard doesn't need to be public.
 5. The page opens the app again. If it doesn't, select **Return to the app**,
    or switch to the app yourself. The app then opens the installation's
    overview. If you see **No application access**, you're signed in but
-   need [`apps:read` permission](permissions.md) to see the overview.
+   need [`apps:read` permission](permissions.md) to see applications.
 
 Only approve a request you started on your phone. The app collects its
 login from the daemon. The return link only brings the app back to the
@@ -160,6 +160,33 @@ the request ends.
 The app's login shows as a **Cli** login named `piqueld-mobile` under
 [**Sessions and API tokens**](accounts.md#revoke-sessions-and-tokens) and in
 `piquelctl token list`. It lasts 30 days, and you revoke it like any other.
+
+### Check an installation on iPhone
+
+1. On **Profiles**, tap a saved profile. Check the account and dashboard
+   address. **HTTP** shows whether piqueld answers. **Ready to deploy**
+   means the database, Docker and Swarm checks all passed. Every signed-in
+   account can read those checks.
+2. Check **Ingress** separately. A gateway or private traffic failure can
+   keep users from reaching applications even when deployment is ready.
+3. Read **Needs attention** for the affected environments, the reason and
+   when piqueld observed each problem. The count covers all applications
+   you can read. The list shows up to 50 findings. Tap **Applications**
+   to open your list.
+4. Under **Installation**, compare **Last observation** with the snapshot
+   time. Replica totals include only fresh observations. The app lists
+   stale and missing counts separately.
+
+Pull down or tap **Refresh now** to check again. The overview checks on
+open, when you return and every 30 seconds while visible. Checks stop
+when you leave the overview or switch apps. The phone contacts only the
+selected dashboard. It sends no monitoring data to another service.
+
+If **Checks are stale** appears, the last check is at least a minute old
+or the app is refreshing after you return. **Unreachable** means the
+phone couldn't connect. For a private dashboard, reconnect Tailscale on
+the iPhone and refresh. **Permission denied** means the dashboard refused
+the read. If the session expired or was revoked, tap **Sign in again**.
 
 ### Switch accounts on iPhone
 

@@ -14,6 +14,7 @@ import {
   TextInput,
   View,
   useWindowDimensions,
+  type ScrollViewProps,
   type TextInputProps,
 } from "react-native";
 import { router } from "expo-router";
@@ -34,11 +35,18 @@ const STACKED_FONT_SCALE = 1.35;
  * cutouts, the system bars and the keyboard. On iOS, scrolling it collapses
  * the header's large title. A tap on a button works while the keyboard is up.
  */
-export function Screen({ children }: { children: ReactNode }) {
+export function Screen({
+  children,
+  refreshControl,
+}: {
+  children: ReactNode;
+  refreshControl?: ScrollViewProps["refreshControl"];
+}) {
   const palette = usePalette();
   const insets = useSafeAreaInsets();
   return (
     <ScrollView
+      refreshControl={refreshControl}
       contentInsetAdjustmentBehavior="automatic"
       automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"

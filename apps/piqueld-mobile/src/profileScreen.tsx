@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import * as SecureStore from "expo-secure-store";
-import { useSyncExternalStore, type ComponentType } from "react";
+import { useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { ActionSheetIOS, Alert } from "react-native";
 
 import { Profiles, type Profile } from "./profiles.ts";
@@ -101,7 +101,13 @@ export type ViewProfile = Installation & Pick<Profile, "id" | "name">;
 type Content = ComponentType<{ profile: ViewProfile }>;
 
 /** Keep the account and daemon visible even when the profile can't load. */
-export function ProfileScreen({ content: Content }: { content: Content }) {
+export function ProfileScreen({
+  content: Content,
+  live: Live,
+}: {
+  content: Content;
+  live?: ComponentType<{ profile: Profile; children: ReactNode }>;
+}) {
   const { profile: id } = useLocalSearchParams<{ profile: string }>();
   const current = useProfiles()?.[0];
   if (id === sample.id)
@@ -111,19 +117,28 @@ export function ProfileScreen({ content: Content }: { content: Content }) {
       </Screen>
     );
   if (current?.id !== id) return <MissingProfile />;
+  const account = (
+    <Section>
+      <Row
+        title={current.account.username}
+        detail={current.origin}
+        value="Manage"
+        hint="Rename, sign out or remove this profile"
+        onPress={() => {
+          manage(current);
+        }}
+      />
+    </Section>
+  );
+  if (current.signedIn && Live !== undefined)
+    return (
+      <Live key={`${id}-${String(current.generation)}`} profile={current}>
+        {account}
+      </Live>
+    );
   return (
     <Screen>
-      <Section>
-        <Row
-          title={current.account.username}
-          detail={current.origin}
-          value="Manage"
-          hint="Rename, sign out or remove this profile"
-          onPress={() => {
-            manage(current);
-          }}
-        />
-      </Section>
+      {account}
       {current.signedIn ? (
         <Connected key={id} profile={current} content={Content} />
       ) : (
