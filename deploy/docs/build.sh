@@ -36,11 +36,21 @@ done < "$releases"
 
 build_book() {
     local source=$1 prefix=$2 label=$3 links=$4
-    local book="$work/public$prefix"
-    MDBOOK_OUTPUT__HTML__SITE_URL="$prefix" mdbook build "$source" --dest-dir "$book"
+    local book="$work/public$prefix" rendered="$work/rendered$prefix"
+    MDBOOK_OUTPUT__HTML__SITE_URL="$prefix" MDBOOK_OUTPUT__MARKDOWN='{}' \
+        mdbook build "$source" --dest-dir "$rendered"
+    mkdir -p "$book"
+    cp -R "$rendered/html/." "$rendered/markdown/." "$book"
     local banner="<nav aria-label=\"Documentation versions\"><strong>$label</strong> · $links</nav>"
     find "$book" -name '*.html' -exec sed -i "s|<main>|<main>$banner|" {} +
     grep -q 'Documentation versions' "$book/index.html"
+    {
+        echo "# piqueld — $label"
+        echo
+        echo '> A Rust control plane for a single-node Docker Swarm.'
+        sed -E '1d; s/^# /## /; s/README\.md\)/index.md)/g' "$source/docs/SUMMARY.md" |
+            sed "s|](|](https://docs.piqueld.dev$prefix|g"
+    } > "$book/llms.txt"
 }
 
 while read -r version commit; do
@@ -65,5 +75,23 @@ build_book . /nightly/ 'Nightly · may include unreleased changes' "$stable_link
 sed -i 's|<strong>Stable [^<]*</strong>|<strong>Page or version unavailable</strong> · <a href="/">Stable</a>|' "$work/public/404.html"
 
 grep -q 'Page or version unavailable' "$work/public/404.html"
+(
+    cd "$work/public"
+    echo 'Sitemap: https://docs.piqueld.dev/sitemap.xml' > robots.txt
+    shopt -s globstar
+    echo '<?xml version="1.0" encoding="UTF-8"?>'
+    echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+    for chapter in **/*.md; do
+        [[ $chapter != *[!a-zA-Z0-9._/-]* ]] || { echo "Unsupported chapter path: $chapter" >&2; exit 1; }
+        page=${chapter%.md}.html
+        sed -i "s|</head>|<link rel=\"alternate\" type=\"text/markdown\" href=\"/$chapter\"></head>|" "$page"
+        case "$page" in
+            v[0-9]*/*) continue ;;
+            index.html|*/index.html) page=${page%index.html} ;;
+        esac
+        printf '  <url><loc>https://docs.piqueld.dev/%s</loc></url>\n' "$page"
+    done
+    echo '</urlset>'
+) > "$work/public/sitemap.xml"
 rm -rf "$output"
 mv "$work/public" "$output"

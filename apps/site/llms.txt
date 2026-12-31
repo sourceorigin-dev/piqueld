@@ -1,0 +1,18 @@
+# piqueld
+
+> A Rust control plane for a single-node Docker Swarm.
+
+## Documentation
+
+- [Stable guides in Markdown](https://docs.piqueld.dev/llms.txt)
+- [Nightly guides in Markdown](https://docs.piqueld.dev/nightly/llms.txt)
+
+## Connecting agents (Nightly)
+
+- [Connect ChatGPT](https://docs.piqueld.dev/nightly/user/accounts/chatgpt.md)
+- [Connecting agents](https://docs.piqueld.dev/nightly/user/accounts/agents.md)
+- [Public MCP endpoint](https://docs.piqueld.dev/nightly/user/networking/mcp.md)
+
+## Optional
+
+- [Documentation source](https://github.com/sourceorigin-dev/piqueld/tree/main/docs)
