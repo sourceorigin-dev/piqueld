@@ -8,9 +8,9 @@ use crate::auth::GrantSelection;
 use leptos::prelude::*;
 use piqueld_client::{
     ApplicationId,
-    access::{Grants, Permission, Preset},
+    access::{AppPermission, GlobalPermission, Grants, Permission, Preset},
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The signed-in credential's grants.
 pub(super) fn grants() -> Signal<Grants> {
@@ -66,6 +66,89 @@ pub(super) fn short_summary(grants: &Grants) -> String {
         1 => lines.into_iter().next().unwrap_or_default(),
         count => format!("{count} grants"),
     }
+}
+
+/// Describes the actions the app can take with the grants the consent
+/// page will submit. Each action can have a different application scope.
+pub(super) fn approval_summary(grants: &Grants) -> AnyView {
+    use AppPermission::{
+        Delete, Deploy, EventsRead, LogsRead, PreviewsDelete, PreviewsDeploy, Read, Write,
+    };
+    let actions = [
+        (Read, "Read configuration, status and secret names"),
+        (EventsRead, "Read history and diagnostics"),
+        (LogsRead, "Read runtime, build and job logs"),
+        (Write, "Edit configuration that can reach production"),
+        (
+            Deploy,
+            "Deploy, start and stop environments, including production",
+        ),
+        (
+            Delete,
+            "Remove environments, including production, by editing the manifest",
+        ),
+        (PreviewsDeploy, "Deploy previews and read their logs"),
+        (PreviewsDelete, "Delete previews and their volumes"),
+    ];
+    let mut groups = BTreeMap::<_, Vec<_>>::new();
+    for (permission, action) in actions {
+        let mut scope = grants.app_scope(permission);
+        if permission == Delete {
+            scope = scope.intersection(&grants.app_scope(Write));
+        }
+        if !scope.is_empty() {
+            groups
+                .entry(scope.applications().cloned())
+                .or_default()
+                .push(action);
+        }
+    }
+    let scopes = groups.into_iter().map(|(ids, actions)| {
+        let target = ids.map_or_else(
+            || "All current and future applications".to_owned(),
+            |ids| ids.iter().map(application_name).collect::<Vec<_>>().join(", "),
+        );
+        view! {
+            <div>
+                <strong>{target}</strong>
+                <ul class="grant-list">
+                    {actions.into_iter().map(|action| view! { <li>{action}</li> }).collect_view()}
+                </ul>
+            </div>
+        }
+    }).collect_view();
+    let logs =
+        !grants.app_scope(LogsRead).is_empty() || !grants.app_scope(PreviewsDeploy).is_empty();
+    let code = !grants
+        .app_scope(Write)
+        .intersection(&grants.app_scope(Deploy))
+        .is_empty();
+    view! {
+        <section class="stack-sm" aria-label="What this app can do">
+            <h3>"What this app can do"</h3>
+            {scopes}
+            <div>
+                <strong>"Installation"</strong>
+                <ul class="grant-list">
+                    {grants.has_global(GlobalPermission::SystemRead).then(|| view! { <li>"Read installation checks, daemon events and integration status"</li> })}
+                    <li>{if grants.has_global(GlobalPermission::AppsCreate) {
+                        "Can create applications. Creation grants no extra access. Only permissions covering future applications apply afterward."
+                    } else {
+                        "Cannot create applications."
+                    }}</li>
+                </ul>
+            </div>
+            {logs.then(|| Tone::Warn.notice(if code {
+                "Logs can contain sensitive data. Where the app can both edit and deploy, it can run code that reads the application’s secrets."
+            } else {
+                "Logs can contain sensitive data."
+            }))}
+            <p class="hint">
+                "Agents cannot administer piqueld, run commands in containers or set secret values. "
+                "To change access later, open Agents, select this agent and choose Edit grants on the Access tab."
+            </p>
+        </section>
+    }.into_any()
 }
 
 /// Edits grants into `value`, starting from `initial`. `value` keeps
