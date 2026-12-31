@@ -499,10 +499,11 @@ pub const MAX_PAGE_SIZE: usize = piqueld_core::api::MAX_PAGE_SIZE as usize;
 /// error.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// How long [`Store::open`] waits to connect and switch the database to WAL
-/// before failing. A switch that runs out of time carries on, on `SQLx`'s
-/// worker thread, until the process exits.
-const WAL_SWITCH_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long opening a database waits for another connection to finish closing
+/// it, and [`Store::open`] for the switch to WAL too, before failing. A switch
+/// that runs out of time carries on, on `SQLx`'s worker thread, until the
+/// process exits.
+const OPEN_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Last observed environment status.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -535,6 +536,10 @@ pub struct EnvironmentPage {
 pub struct Store {
     /// Connection pool; readers use it directly, writers go through `writers` first.
     pool: SqlitePool,
+    /// A connection outside the pool that keeps the database open. Without it,
+    /// the pool's last connection to expire would close the database, locking
+    /// out every query while `SQLite` checkpoints it.
+    _held: std::sync::Arc<SqliteConnection>,
     /// Stable installation identity, generated when the database is first created.
     instance_id: piqueld_core::InstanceId,
     /// The daemon settings: those set through the API, what the
@@ -626,10 +631,11 @@ impl Store {
     /// # Errors
     /// Returns [`StoreError::DatabaseSource`] when the connection or switch
     /// fails, leaves the database in another journal mode, or takes longer
-    /// than [`WAL_SWITCH_TIMEOUT`].
+    /// than [`OPEN_TIMEOUT`].
     async fn switch_to_wal(options: &SqliteConnectOptions) -> Result<(), StoreError> {
         let switch = async {
-            let mut connection = SqliteConnection::connect_with(options).await?;
+            let options = options.clone().busy_timeout(OPEN_TIMEOUT);
+            let mut connection = SqliteConnection::connect_with(&options).await?;
             let mode = sqlx::query_scalar::<_, String>("PRAGMA journal_mode = WAL")
                 .fetch_one(&mut connection)
                 .await?
@@ -637,14 +643,12 @@ impl Store {
             connection.close().await?;
             Ok::<_, sqlx::Error>(mode)
         };
-        let mode = tokio::time::timeout(WAL_SWITCH_TIMEOUT, switch)
+        let mode = tokio::time::timeout(OPEN_TIMEOUT, switch)
             .await
             .map_err(|elapsed| {
                 StoreError::database(sqlx::Error::Io(std::io::Error::new(
                     std::io::ErrorKind::TimedOut,
-                    format!(
-                        "switching the database to WAL: {elapsed} after {WAL_SWITCH_TIMEOUT:?}"
-                    ),
+                    format!("switching the database to WAL: {elapsed} after {OPEN_TIMEOUT:?}"),
                 )))
             })?
             .map_err(StoreError::database)?;
@@ -718,7 +722,7 @@ impl Store {
 
         let mut connection = pool.acquire().await.map_err(StoreError::database)?;
         let version = Self::schema_version_on(&mut connection).await?;
-        drop(connection);
+        let held = std::sync::Arc::new(connection.detach());
         if version > SCHEMA_VERSION {
             return Err(StoreError::SchemaMismatch);
         }
@@ -745,6 +749,7 @@ impl Store {
         let settings = tokio::sync::watch::Sender::new(Self::stored_settings(&pool).await?);
         Ok(Self {
             pool,
+            _held: held,
             instance_id,
             settings,
 
@@ -1524,6 +1529,24 @@ mod tests {
             .await
             .expect("begin immediate succeeds");
         tx.commit().await.expect("commit succeeds");
+    }
+
+    /// Pooled connections that close, as when they expire, leave the database
+    /// open: `SQLite` deletes the write-ahead log only once the last connection
+    /// closes. The connection that keeps it open doesn't hold up checkpoints.
+    #[tokio::test]
+    async fn closing_every_pooled_connection_leaves_the_database_open() {
+        let (directory, store) = Store::temporary().await;
+        while store.pool.size() > 0 {
+            let connection = store.pool.acquire().await.expect("acquire succeeds");
+            connection.close().await.expect("the connection closes");
+        }
+        assert!(directory.path().join("db-wal").exists());
+        let blocked: i64 = sqlx::query_scalar("PRAGMA wal_checkpoint(TRUNCATE)")
+            .fetch_one(&store.pool)
+            .await
+            .expect("the checkpoint runs");
+        assert_eq!(blocked, 0);
     }
 
     /// A first start switches the database to WAL before its pool opens, so a

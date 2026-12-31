@@ -1,7 +1,7 @@
 //! Reading a database file without opening it as a [`Store`], for
 //! control-plane backups: the daemon snapshots the database before it
 //! migrates it, and `piqueld restore` verifies a backup before using it.
-use super::{BUSY_TIMEOUT, Store, StoreError, ensure_database_target};
+use super::{OPEN_TIMEOUT, Store, StoreError, ensure_database_target};
 use piqueld_core::InstanceId;
 use sqlx::{Connection as _, SqliteConnection, sqlite::SqliteConnectOptions};
 use std::path::Path;
@@ -37,7 +37,7 @@ impl DatabaseFile {
         let options = SqliteConnectOptions::new()
             .filename(path)
             .read_only(read_only)
-            .busy_timeout(BUSY_TIMEOUT);
+            .busy_timeout(OPEN_TIMEOUT);
         SqliteConnection::connect_with(&options)
             .await
             .map(Self)
