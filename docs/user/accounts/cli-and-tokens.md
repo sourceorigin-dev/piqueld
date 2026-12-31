@@ -129,25 +129,39 @@ your account. Like a token, a limited login
 
 ### Approve the mobile app
 
-The piqueld mobile app isn't released yet. The daemon is ready for it: the app
-signs in the same way, opening the same approval page in your phone's browser,
-with its code filled in.
+The piqueld mobile app for iPhone isn't released yet, but development builds
+sign in. The iPhone must reach the dashboard's HTTPS address, for example
+through Tailscale. The dashboard doesn't need to be public.
 
-1. Check that the code is the one the app shows, and that **Client** shows
+1. In the app, on **Profiles**, tap **Add profile**. Enter the address you
+   open the dashboard at, such as `https://piqueld.example.ts.net:8443`, and
+   tap **Continue**. The app shows a code, and the address the daemon sees
+   the phone at.
+2. Tap **Open dashboard**. The approval page opens with the code filled in.
+3. Check that the code is the one the app shows, and that **Client** shows
    **piqueld mobile app**. Any request can claim that name, so go by the code.
-2. Select **Approve mobile app**, and use your passkey if the dashboard asks.
+4. Select **Approve mobile app**, and use your passkey if the dashboard asks.
    To refuse it, select **Deny**.
-3. The page opens the app again. If it doesn't, select **Return to the app**.
+5. The page opens the app again. If it doesn't, select **Return to the app**,
+   or switch to the app yourself. The app then opens the installation's
+   overview. If you see **No application access**, you're signed in but
+   need [`apps:read` permission](permissions.md) to see the overview.
 
-The app then collects its login from the daemon itself: going back to the app
-carries neither the login, the code nor your decision. Approving signs in
-whoever started the request, so deny one you didn't start, even if someone sent
-you its link. Your passkey stays with the dashboard's address, in the browser:
-passkeys only work there.
+Only approve a request you started on your phone. The app collects its
+login from the daemon. The return link only brings the app back to the
+foreground. You use your passkey on the dashboard in the browser.
+
+If the address check fails, use the dashboard's exact HTTPS hostname and
+port. The app won't follow API redirects. If Tailscale disconnects while
+you wait, reconnect it. The app keeps checking until the code expires.
+Tap **Cancel sign-in** to stop or **Start again** to get a new code after
+the request ends.
 
 The app's login shows as a **Cli** login named `piqueld-mobile` under
 [**Sessions and API tokens**](accounts.md#revoke-sessions-and-tokens) and in
 `piquelctl token list`. It lasts 30 days, and you revoke it like any other.
+The app forgets the login when it closes, but the login stays valid until it
+expires or you revoke it.
 
 ### Sign in over plain HTTP
 

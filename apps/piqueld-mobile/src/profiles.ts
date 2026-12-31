@@ -1,22 +1,33 @@
 /**
- * The installations the app can show: for now, only a built-in sample
- * installation of made-up data.
+ * The installations the app can show: a built-in sample installation of
+ * made-up data, and the daemons signed in to since the app started. Signed-in
+ * profiles live only in memory until the app closes.
  */
 
-import type { Schemas } from "@piqueld/client";
+import type { Client, Schemas } from "@piqueld/client";
 import { useLocalSearchParams } from "expo-router";
+import { useSyncExternalStore } from "react";
+
+/** A signed-in daemon's session. */
+export interface Session {
+  /** The account the session signs in. */
+  account: Schemas["User"];
+  /** Reads the daemon with the session's token. */
+  client: Client;
+}
 
 /** An installation the app shows, and what it last read from it. */
 export interface Profile {
-  /** Identifies the profile in the app's routes. */
+  /** Identifies the profile in the app's routes: the dashboard's host and port. */
   id: string;
   /** What the profile is called. */
   name: string;
   /** The daemon's dashboard origin. */
   origin: string;
-  /** Whether its data is made up, rather than read from a daemon. */
-  sample: boolean;
-  overview: Schemas["Overview"];
+  /** The session it was read with; `undefined` for the sample, whose data is made up. */
+  session: Session | undefined;
+  /** Unavailable when the account lacks application read access. */
+  overview: Schemas["Overview"] | undefined;
   applications: Schemas["ApplicationSummary"][];
 }
 
@@ -67,7 +78,7 @@ const sample: Profile = {
   id: "sample",
   name: "Sample installation",
   origin: "https://piqueld.example",
-  sample: true,
+  session: undefined,
   applications,
   overview: {
     as_of_ms: minutes(1),
@@ -125,11 +136,40 @@ const sample: Profile = {
   },
 };
 
-/** Every profile, in the order the app lists them. */
-export const profiles: readonly Profile[] = [sample];
+/** The profiles, in the order the app lists them: the sample first. */
+class Profiles {
+  #list: readonly Profile[] = [sample];
+  readonly #listeners = new Set<() => void>();
+
+  /** Every profile. */
+  list = (): readonly Profile[] => this.#list;
+
+  /** Calls `listener` whenever the list changes; returns what stops it. */
+  subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  };
+
+  /** Adds `profile`, in place of any with its ID. */
+  add(profile: Profile): void {
+    const others = this.#list.filter(({ id }) => id !== profile.id);
+    this.#list = [...others, profile];
+    for (const listener of this.#listeners) listener();
+  }
+}
+
+/** The app's profiles. */
+export const profiles = new Profiles();
+
+/** Every profile; re-renders when one is added. */
+export function useProfiles(): readonly Profile[] {
+  return useSyncExternalStore(profiles.subscribe, profiles.list);
+}
 
 /** The profile the current route's `[profile]` segment names, or `undefined` if there is none. */
 export function useRouteProfile(): Profile | undefined {
   const { profile } = useLocalSearchParams<{ profile: string }>();
-  return profiles.find(({ id }) => id === profile);
+  return useProfiles().find(({ id }) => id === profile);
 }

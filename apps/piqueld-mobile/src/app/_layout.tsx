@@ -23,9 +23,9 @@ export default function RootLayout() {
         }}
       >
         <Stack.Screen name="index" options={{ title: "Profiles" }} />
+        <Stack.Screen name="add-profile" options={{ title: "Add profile" }} />
         <Stack.Screen name="profiles/[profile]/index" options={{ title: "Overview" }} />
         <Stack.Screen name="profiles/[profile]/applications" options={{ title: "Applications" }} />
-        <Stack.Screen name="auth/return" options={{ headerShown: false, animation: "none" }} />
       </Stack>
     </ThemeProvider>
   );

@@ -1,7 +1,8 @@
 # Mobile app
 
 Run piqueld in the iOS simulator or on your iPhone. The app comes with
-a sample installation, so you can explore it without a daemon or a login.
+a sample installation, so you can explore it without a daemon or a login,
+and signs in to a daemon's dashboard with a passkey.
 
 Run `just mobile` from the repository root to list the mobile commands.
 
@@ -72,7 +73,8 @@ the overview and the application list which installation to show.
 
 The sample data in `src/profiles.ts` uses types from `@piqueld/client`.
 TypeScript checks that the sample has the shape the daemon's API promises.
-The app doesn't fetch data or save profiles yet.
+A signed-in profile holds what its session read once, at sign-in. The app
+keeps it in memory only, so closing the app forgets it.
 
 ## When to rebuild
 
@@ -158,13 +160,58 @@ just mobile ios
 3. If the screen shows a new API state, give it a label in `src/status.ts`.
 4. Run `just ts-check` and try the screen with `just mobile dev`.
 
-## The sign-in return address
+## Sign in to a daemon
 
-`app.json` registers the `piqueld-mobile` scheme with iOS. The route
-`src/app/auth/return.tsx` reserves `piqueld-mobile://auth/return` for
-a future browser sign-in. Anyone can open it. It carries no credentials
-and proves nothing about sign-in. The route ignores all parameters and
-returns to the previous screen, or to **Profiles** on a cold start.
+**Add profile** signs the app in through the daemon's
+[device login](architecture/authentication.md#device-login), as
+`piquelctl login` does. `src/signIn.ts` runs each attempt:
+
+1. It turns the address into an HTTPS origin and keeps any port. It checks
+   that `GET /api/v1/auth/status` names that origin as `public_url`. The app
+   sends no cookies and refuses redirects on every API request.
+2. It starts a request with `"client": "mobile"`. It refuses a daemon that
+   doesn't echo the client. The approval link must point to
+   `/dashboard/auth#device=<code>` on that origin with the same user code.
+3. The screen shows the origin, the user code and the address the daemon
+   sees. **Open dashboard** opens the approval page in
+   [`expo-web-browser`](https://docs.expo.dev/versions/latest/sdk/webbrowser/)'s
+   `openAuthSessionAsync`, the system authentication browser. The passkey
+   prompt stays on the dashboard's origin there.
+4. It polls the daemon it started with at the start response's `interval`,
+   5 seconds longer after each `slow_down`, until the request expires. A
+   poll that can't reach the daemon is retried. Each API request times out
+   after 30 seconds. The code can expire while a poll is in flight.
+5. It checks that `GET /api/v1/auth/me` with the new token identifies the
+   approver before reading the overview and the applications. If the daemon
+   denies access to the overview, the app shows the signed-in account and
+   the permission it needs. Other read failures cause the app to ask the
+   daemon to revoke the session.
+
+The browser closing, the app returning to the foreground and
+`piqueld-mobile://auth/return` all only call `SignIn.wake`. That polls as
+soon as the interval allows, and does nothing more when called again.
+Anyone can open the return address. `src/app/+native-intent.ts` discards
+its parameters and leaves the current screen in place. A cold launch opens
+**Profiles**. Only the original daemon can supply the result.
+
+Leaving the screen or tapping **Cancel sign-in** asks the daemon to cancel
+the request, even if the start response arrives later. If a poll returns a
+token after cancellation or expiry, the app calls `POST /api/v1/auth/logout`
+with that token. Both cleanup requests need a working connection. The app
+keeps the session in memory only.
+
+To try it, run a disposable daemon whose dashboard has an HTTPS address
+your Mac or iPhone reaches through Tailscale, such as
+`https://piqueld.<tailnet>.ts.net`. `just dev` serves plain HTTP on
+localhost, which the app refuses. On **Profiles**, tap **Add profile**,
+enter the address and tap **Continue**. Check that the code matches the
+approval page, approve it with your passkey, and the profile's overview
+opens. `test/signIn.test.ts` covers polling, `slow_down`, denial, expiry and
+cancellation against a fake daemon, and `just ts-check` runs it.
+
+On Android, `openAuthSessionAsync` opens a Custom Tab and returns through
+the same scheme. The app doesn't build for Android yet, so that path is
+untested.
 
 ## Optional cloud builds
 
