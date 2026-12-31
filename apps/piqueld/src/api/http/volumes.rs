@@ -2,7 +2,10 @@
 //! are read with the environment; detached volumes, which belong to no
 //! application, need installation-wide permissions.
 use super::access::Audited;
-use super::{ApiError, ApiJson, ApiPath, ApiQuery, ApiState, QueryParams, ok, openapi::ApiErrors};
+use super::{
+    ApiError, ApiJson, ApiPath, ApiQuery, ApiState, QueryParams, detached::DetachedChange, ok,
+    openapi::ApiErrors,
+};
 use crate::auth::Identity;
 use axum::{Extension, extract::State, response::IntoResponse};
 use piqueld_core::api::{AttachVolumeRequest, Envelope, VolumeView};
@@ -70,9 +73,12 @@ pub(super) async fn delete(
     audited: Audited,
     ApiPath(volume): ApiPath<VolumeId>,
 ) -> Result<impl IntoResponse, ApiError> {
-    state
-        .delete_volume(audited.author(&identity), &volume)
-        .await?;
+    let change = async move {
+        state
+            .delete_volume(audited.author(&identity), &volume)
+            .await
+    };
+    DetachedChange::Volume.run(change).await?;
     Ok(ok(true))
 }
 

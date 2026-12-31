@@ -855,6 +855,7 @@
           "secrets_unavailable",
           "deployment_not_restorable",
           "restore_secrets_unavailable",
+          "volume_deletion_failed",
           "volume_name_bound",
           "volume_attached",
           "volume_preview",
@@ -875,6 +876,7 @@
           "secret_key_usable",
           "secret_key_recovery_failed",
           "secret_storage_unavailable",
+          "secret_deletion_failed",
           "secret_deleting",
           "secret_access_conflict",
           "secret_quota_exceeded",
@@ -25829,6 +25831,16 @@
             },
             "description": "Structured, sanitized error"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
           "503": {
             "content": {
               "application/json": {
@@ -38265,6 +38277,16 @@
             "description": "Structured, sanitized error"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "500": {
             "content": {
               "application/json": {
                 "schema": {

@@ -228,7 +228,7 @@ when the complete normalized manifest is needed.
 | PUT | `/api/v1/environments/{id}/volumes/{name}` | Attach a detached volume under `name`, mounted from the next deployment: `{ "volume": "volume-..." }`; needs `apps:write` and `system:operate`. 409 `volume_name_undeclared` when it deploys the saved manifest and that declares no volume `name`, `volume_name_bound` when the environment binds `name` already, `volume_attached` for an attached volume, `volume_preview` for a preview or a live preview's volume |
 | GET | `/api/v1/volumes?detached=true` | Every volume, attached ones first, or only detached ones, each with `detached_from` (application, environment and `name`) when known (`system:read`) |
 | GET | `/api/v1/volumes/{volume}` | One `VolumeView` (`system:read`) |
-| DELETE | `/api/v1/volumes/{volume}` | Delete a detached volume and its data (`system:operate`); 409 `volume_attached` for an attached one |
+| DELETE | `/api/v1/volumes/{volume}` | Delete a detached volume and its data, even if the client disconnects meanwhile (`system:operate`); 409 `volume_attached` for an attached one |
 | GET | `/api/v1/operations/{id}` | Inspect progress, attempt count, and safe diagnostics |
 | GET | `/api/v1/operations/{id}/timeline` | The operation's [timeline](#operation-timelines): its steps, done and left |
 | GET | `/api/v1/operations/{id}/timeline/stream` | Follow the timeline live through SSE |
@@ -1186,7 +1186,8 @@ belong to their environment. Secret endpoints expose metadata only:
   The captured deployment manifest protects references even before version pinning.
   Deletion waits for deployments' Docker changes in progress and holds off new
   ones, for every application, until it finishes: up to 30 seconds per
-  environment whose Docker secrets it removes. Partial failure or restart leaves
+  environment whose Docker secrets it removes. It finishes even if the client
+  disconnects. Partial failure or restart leaves
   `deleting: true`; retry DELETE to finish. Replacement and new configuration
   references return 409 `secret_deleting` until cleanup completes. A missing or repeated
   `X-Expected-Generation` returns 400 `secret_generation_required`, and a version

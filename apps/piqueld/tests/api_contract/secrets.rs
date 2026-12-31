@@ -477,6 +477,78 @@ async fn secret_cleanup_releases_writers_and_remains_reserved_after_runtime_fail
     );
 }
 
+/// Deleting a volume, a generated secret or a stored one finishes when the
+/// client disconnects while Docker removes it.
+#[tokio::test]
+async fn deletions_finish_after_the_client_disconnects() {
+    let temp = tempfile::tempdir().expect("the temporary directory is created");
+    let (store, app) = saved_store(&temp, "app-disconnect").await;
+    seed_account(&database(&temp), "contract-admin", &[("admin", None)]).await;
+    let gate = Arc::new(Gate::default());
+    let runtime = Arc::new(FakeRuntime {
+        cleanup_gate: Some(gate.clone()),
+        ..FakeRuntime::new(&store)
+    });
+    let service = api_state(&temp, store.clone(), runtime).await;
+    let application = app.id().as_str();
+    let environment = production(&service, application).await;
+    let volume = piqueld_core::resource::ManagedVolume {
+        name: piqueld_core::DockerVolumeName::parse("orphan").expect("the name parses"),
+        owner: environment.clone(),
+    };
+    store
+        .record_volume_survey(&[volume], i64::MAX)
+        .await
+        .expect("the volume is adopted");
+    let volumes = store.volumes(true).await.expect("the volumes list");
+    store
+        .put_secret(Daemon, &environment, "generated", 0, b"value".to_vec())
+        .await
+        .expect("the secret is stored");
+    store
+        .put_stored_secret(Daemon, app.id(), "stored", 0, b"value".to_vec(), None)
+        .await
+        .expect("the secret is stored");
+    let copy = format!(
+        "INSERT INTO application_secret_copies VALUES('{environment}','{application}','stored',1,'stored-copy')"
+    );
+    execute(&database(&temp), &copy).await;
+    let router = service.router(FakeAuth);
+    let deleted = async || {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT (SELECT COUNT(*) FROM volumes)+(SELECT COUNT(*) FROM environment_secrets)+(SELECT COUNT(*) FROM application_secrets)",
+        )
+        .fetch_one(&mut sqlite::connect(&database(&temp)).await)
+        .await
+        .expect("the rows are counted")
+            == 0
+    };
+    let deletions = async {
+        for path in [
+            format!("/api/v1/volumes/{}", volumes[0].id),
+            format!("/api/v1/environments/{environment}/secrets/generated"),
+            format!("/api/v1/applications/{application}/secrets/stored"),
+        ] {
+            let delete = Request::builder()
+                .method(Method::DELETE)
+                .uri(&path)
+                .header("host", "localhost")
+                .header("x-expected-generation", "1")
+                .body(Body::empty())
+                .expect("the request builds");
+            tokio::select! {
+                () = gate.started.notified() => {}
+                response = router.send(delete) => panic!("{path} answered {}", response.status),
+            }
+            gate.release.notify_waiters();
+        }
+        store.wait_until(deleted).await;
+    };
+    tokio::time::timeout(Duration::from_secs(30), deletions)
+        .await
+        .expect("every deletion finishes");
+}
+
 #[tokio::test]
 async fn secret_key_recovery_api_discards_values_only_for_an_unusable_key() {
     let temp = tempfile::tempdir().expect("the temporary directory is created");

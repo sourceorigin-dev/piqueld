@@ -19,6 +19,8 @@ pub(super) enum DetachedChange {
     DnsProvider,
     /// The GitHub App's push delivery.
     Github,
+    /// A stored or generated secret, which the change deletes.
+    Secret,
     /// The secret master key, which the change recovers.
     SecretKey,
     /// First-run setup, or a daemon setting.
@@ -29,6 +31,8 @@ pub(super) enum DetachedChange {
     TelemetryExport,
     /// The Cloudflare Tunnel.
     Tunnel,
+    /// A volume, which the change deletes.
+    Volume,
 }
 
 impl DetachedChange {
@@ -56,6 +60,7 @@ impl DetachedChange {
             Self::BuildMachine => ("build machine change", Code::BuildMachineChangeFailed),
             Self::DnsProvider => ("DNS provider change", Code::DnsProviderChangeFailed),
             Self::Github => ("GitHub App change", Code::GithubChangeFailed),
+            Self::Secret => ("secret deletion", Code::SecretDeletionFailed),
             Self::SecretKey => ("secret key recovery", Code::SecretKeyRecoveryFailed),
             Self::Setup => ("setup change", Code::SetupChangeFailed),
             Self::Tailnet => ("tailnet change", Code::TailnetChangeFailed),
@@ -64,6 +69,7 @@ impl DetachedChange {
                 Code::TelemetryExportChangeFailed,
             ),
             Self::Tunnel => ("tunnel change", Code::TunnelChangeFailed),
+            Self::Volume => ("volume deletion", Code::VolumeDeletionFailed),
         }
     }
 
