@@ -11,15 +11,14 @@ import { WrongAccount, type Profile } from "./profiles.ts";
 import {
   daemon,
   describe,
-  readInstallation,
+  readAccount,
   responseObject,
   revoke,
   type Transport,
   type Login,
-  type Installation,
 } from "./session.ts";
 
-type Save = (login: Login, installation: Installation) => Profile;
+type Save = (login: Login) => Profile;
 
 /** The dashboard returns here after either decision. */
 export const RETURN_URI = "piqueld-mobile://auth/return";
@@ -345,19 +344,18 @@ export class SignIn {
   async #verify(token: string, user: Schemas["User"]): Promise<void> {
     this.#set({ step: "verifying" });
     const session = daemon(this.origin, this.#fetch, token);
-    let data;
+    let account;
     try {
-      data = await readInstallation(session, user.id, this.#abort.signal);
+      account = await readAccount(session, user.id, this.#abort.signal);
     } catch (error) {
       if (!this.#cancelled())
         this.#fail(error instanceof Error ? error.message : "Can't check the session.");
       return this.#signOut(token);
     }
     if (this.#cancelled()) return this.#signOut(token);
-    const { account, ...installation } = data;
     let profile;
     try {
-      profile = this.#save({ origin: this.origin, account, token }, installation);
+      profile = this.#save({ origin: this.origin, account, token });
     } catch (error) {
       this.#fail(
         error instanceof WrongAccount

@@ -8,7 +8,6 @@ import {
   revoke,
   SessionExpired,
   type Login,
-  type Installation,
   type Transport,
 } from "./session.ts";
 
@@ -97,24 +96,23 @@ export class Profiles {
     return value === null || value === "" ? undefined : value;
   }
 
-  #save(list: readonly Profile[], login?: { token: string; installation: Installation }): void {
+  #save(list: readonly Profile[], token?: string): void {
     this.#storage.setItem(index, JSON.stringify(list));
     const selected = list[0];
-    if (selected !== undefined && login !== undefined) {
+    if (selected !== undefined && token !== undefined) {
       try {
-        this.#storage.setItem(selected.id, login.token);
+        this.#storage.setItem(selected.id, token);
       } catch (error) {
         this.#storage.setItem(index, JSON.stringify(this.#list));
         throw error;
       }
       this.queries.clear();
-      this.queries.setQueryData(this.query(selected).queryKey, login.installation);
     }
     this.#publish(list);
   }
 
   /** Select the login's exact origin and immutable account, keeping its local name. */
-  add({ origin, account, token }: Login, installation: Installation, expected?: Profile): Profile {
+  add({ origin, account, token }: Login, expected?: Profile): Profile {
     const list = this.#list;
     const previous = list?.find((p) => p.origin === origin && p.account.id === account.id);
     const profile = {
@@ -136,7 +134,7 @@ export class Profiles {
       }
       oldToken = previous === undefined ? undefined : this.#token(previous);
       const next = [profile, ...list.filter((p) => p !== previous)];
-      this.#save(next, { token, installation });
+      this.#save(next, token);
     } catch (error) {
       this.#revoke(profile, token);
       throw error;

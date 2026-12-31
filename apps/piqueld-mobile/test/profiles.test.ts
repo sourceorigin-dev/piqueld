@@ -9,7 +9,6 @@ const ada = { id: "1", username: "ada" };
 const first = { origin: "https://one.example", account: ada, token: "one-ada" };
 const second = { origin: "https://two.example", account: ada, token: "two-ada" };
 const other = { origin: first.origin, account: { id: "2", username: "ben" }, token: "one-ben" };
-const empty = { applications: [] };
 
 /** Two daemons with the same application ID, but different views per credential. */
 class Phone {
@@ -69,7 +68,7 @@ class Phone {
 
   signIn(profiles: Profiles, login: Login, expected?: Profile): Profile {
     this.sessions.set(login.token, login);
-    return profiles.add(login, empty, expected);
+    return profiles.add(login, expected);
   }
 }
 
@@ -140,6 +139,7 @@ void test("revocation, reapproval and replacement affect only the chosen account
   assert.throws(() => phone.signIn(profiles, { ...other, token: "wrong-account" }, expired));
   const renewed = phone.signIn(profiles, { ...first, token: "renewal" }, expired);
   assert.equal(renewed.name, "Home");
+  await read(profiles);
   const oldQuery = profiles.query(renewed);
   const replacement = phone.signIn(profiles, { ...first, token: "replacement" });
   assert.equal(profiles.queries.getQueryData(oldQuery.queryKey), undefined);
