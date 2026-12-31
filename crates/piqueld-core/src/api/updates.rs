@@ -274,13 +274,24 @@ impl UpdateRun {
 }
 
 /// What the daemon asks the updater to do, through the request file the
-/// `piqueld-update.path` unit watches. An update names the version, which
-/// the updater downloads from its release itself, so the daemon chooses
-/// neither the archive nor its checksum.
+/// `piqueld-update.path` unit watches.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct UpdateRequest {
+    /// What to do.
+    #[serde(flatten)]
+    pub action: RequestedAction,
+    /// The [`UpdateRun::started_at_ms`] the updater records the run with; when
+    /// absent, the time the updater starts it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at_ms: Option<i64>,
+}
+
+/// The [`UpdateAction`] of an [`UpdateRequest`], with its arguments.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
-pub enum UpdateRequest {
-    /// Install this published version, newer than the running one.
+pub enum RequestedAction {
+    /// Install this published version, newer than the running one, which the
+    /// updater downloads from its release.
     Update {
         /// Its version.
         version: String,

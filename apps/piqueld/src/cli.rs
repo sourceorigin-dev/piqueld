@@ -209,17 +209,22 @@ impl Args {
             (_, Some(request)) => updater.requested(request).await,
             (Some(UpdateAction::Rollback), None) => {
                 updater
-                    .run(piqueld_core::api::UpdateAction::Rollback, None, None)
+                    .run(piqueld_core::api::UpdateAction::Rollback, None, None, None)
                     .await
             }
             (Some(UpdateAction::Restore { backup }), None) => {
                 updater
-                    .run(piqueld_core::api::UpdateAction::Restore, Some(backup), None)
+                    .run(
+                        piqueld_core::api::UpdateAction::Restore,
+                        Some(backup),
+                        None,
+                        None,
+                    )
                     .await
             }
             (None, None) => {
                 updater
-                    .run(piqueld_core::api::UpdateAction::Update, version, from)
+                    .run(piqueld_core::api::UpdateAction::Update, version, from, None)
                     .await
             }
         }

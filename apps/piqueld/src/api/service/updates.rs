@@ -8,8 +8,8 @@ use super::{ApplicationError, ApplicationService};
 use parking_lot::Mutex;
 use piqueld_config::UpdatesConfig;
 use piqueld_core::api::{
-    DatabaseBackup, InstallMethod, ReleaseNotes, UpdateAction, UpdateRequest, UpdateRun,
-    UpdateRunState, UpdateStatus,
+    DatabaseBackup, InstallMethod, ReleaseNotes, RequestedAction, UpdateAction, UpdateRequest,
+    UpdateRun, UpdateRunState, UpdateStatus,
 };
 use piqueld_core::version::{Channel, Feed, Version};
 use piqueld_core::{ErrorChain as _, EventKind};
@@ -581,12 +581,15 @@ impl ApplicationService {
                 .filter(|_| action == UpdateAction::Restore)
                 .map(str::to_owned),
         };
-        let request = match (action, version, &run.backup) {
-            (UpdateAction::Update, Some(version), _) => UpdateRequest::Update { version },
-            (UpdateAction::Restore, _, Some(backup)) => UpdateRequest::Restore {
-                backup: backup.clone(),
+        let request = UpdateRequest {
+            action: match (action, version, &run.backup) {
+                (UpdateAction::Update, Some(version), _) => RequestedAction::Update { version },
+                (UpdateAction::Restore, _, Some(backup)) => RequestedAction::Restore {
+                    backup: backup.clone(),
+                },
+                _ => RequestedAction::Rollback,
             },
-            _ => UpdateRequest::Rollback,
+            started_at_ms: Some(run.started_at_ms),
         };
         self.updates.request(directories, &request, run)?;
         Ok(self.update_status())
@@ -935,9 +938,13 @@ mod tests {
         std::fs::create_dir(directories.run_file().with_extension("new"))
             .expect("the status can't be staged");
         let requested = run(UpdateRunState::Requested, now_ms());
+        let request = UpdateRequest {
+            action: RequestedAction::Rollback,
+            started_at_ms: Some(requested.started_at_ms),
+        };
 
         updates
-            .request(directories, &UpdateRequest::Rollback, requested.clone())
+            .request(directories, &request, requested.clone())
             .expect("the updater is asked");
 
         assert!(
@@ -964,7 +971,7 @@ mod tests {
 
         std::fs::remove_dir_all(&directories.runtime).expect("requests can't be written");
         let error = updates
-            .request(directories, &UpdateRequest::Rollback, requested)
+            .request(directories, &request, requested)
             .expect_err("the updater can't be asked");
 
         assert!(
