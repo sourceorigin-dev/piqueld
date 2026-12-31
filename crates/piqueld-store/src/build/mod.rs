@@ -10,6 +10,7 @@ use piqueld_core::{
     api::{BuildLogChunk, BuildLogPage, BuildProvenance, BuildRecord, BuildState, LogStream, Page},
     build_machine::BuilderEndpoint,
     manifest::ValidatedSource as Source,
+    observability::DiagnosticCode,
 };
 use sqlx::{QueryBuilder, Sqlite, SqliteConnection};
 
@@ -457,7 +458,7 @@ impl Store {
         operation: &str,
     ) -> Result<std::collections::BTreeSet<String>, StoreError> {
         Ok(sqlx::query_scalar!(
-            "SELECT job AS \"job!\" FROM builds WHERE operation_id=?1 AND job IS NOT NULL AND state='succeeded'",
+            "SELECT job AS \"job!\" FROM builds WHERE operation_id=?1 AND job IS NOT NULL AND (state='succeeded' OR exit_code=0)",
             operation
         )
         .fetch_all(&self.pool)
@@ -466,15 +467,27 @@ impl Store {
         .into_iter()
         .collect())
     }
-    /// Marks builds left running by a previous daemon process as interrupted.
+    /// Marks unfinished builds as interrupted, preserving any job failure
+    /// already recorded on the operation before output collection.
     ///
     /// # Errors
     /// Returns a storage error.
     pub async fn recover_builds(&self) -> Result<(), StoreError> {
         let now = now_ms();
+        let failed = DiagnosticCode::JobFailed.as_str();
+        let timeout = DiagnosticCode::JobTimeout.as_str();
         self.write(sqlx::query!(
-            "UPDATE builds SET state='interrupted',finished_at_ms=?1 WHERE state='running'",
-            now
+            "WITH failed_jobs AS (
+                SELECT MAX(b.id) FROM job_cleanup c JOIN operations o ON o.id=c.operation_id
+                JOIN builds b ON b.operation_id=o.id
+                WHERE o.error_code IN (?2,?3) AND b.job IS NOT NULL GROUP BY o.id
+             )
+             UPDATE builds SET state=CASE WHEN id IN failed_jobs THEN 'failed' ELSE 'interrupted' END,
+                finished_at_ms=COALESCE(finished_at_ms,?1)
+             WHERE state='running' OR (state='interrupted' AND id IN failed_jobs)",
+            now,
+            failed,
+            timeout
         ))
         .await
         .map_err(StoreError::database)?;

@@ -63,7 +63,7 @@ impl Store {
                 r#"DELETE FROM operations WHERE id IN (SELECT value FROM json_each(?1))
                     AND NOT EXISTS(SELECT 1 FROM job_cleanup j WHERE j.operation_id=operations.id)
                     AND NOT EXISTS(
-                        SELECT 1 FROM builds b WHERE b.operation_id=operations.id AND b.job IS NOT NULL AND (b.state='succeeded' OR b.exit_code IS NULL)
+                        SELECT 1 FROM builds b WHERE b.operation_id=operations.id AND b.job IS NOT NULL AND (b.state='succeeded' OR COALESCE(b.exit_code,0)=0)
                         AND (operations.created_at_ms,operations.id) > (SELECT created_at_ms,id FROM operations p
                             WHERE p.environment_id=operations.environment_id AND p.promoted=1 ORDER BY created_at_ms DESC,id DESC LIMIT 1))
                     AND id NOT IN (SELECT json_extract(origin_json,'$.deployment') FROM deployments WHERE json_extract(origin_json,'$.type')='restore')

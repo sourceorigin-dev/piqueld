@@ -307,9 +307,10 @@ unavailable meanwhile, and `piquelctl app plan` warns about it with
 that both versions can run beside.
 
 A job that times out or gets interrupted can still finish while Docker
-removes it. Without a confirmed exit code, piqueld
-keeps the affected services down until rollout. The run still shows as
-failed or interrupted in the build history.
+removes it. Without a confirmed exit code, piqueld keeps the affected
+services down until rollout. This includes tasks Docker rejects without
+an exit code. Retrying in a new container cannot confirm how the
+previous one exited.
 
 With either `stop_service` or exclusive volume access, a later job can
 still need a stopped service as a startup dependency. piqueld starts the

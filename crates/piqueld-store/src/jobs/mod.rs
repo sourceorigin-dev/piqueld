@@ -5,8 +5,9 @@ use sqlx::SqliteConnection;
 
 impl Store {
     /// Returns jobs whose services repair must leave down since the last
-    /// promotion of `environment`. Includes successful migrations and those
-    /// whose latest attempt failed or was interrupted without a known exit.
+    /// promotion of `environment`. Includes successful jobs, failures with
+    /// no exit code (including rejected tasks), and interrupted jobs until
+    /// another attempt resumes them.
     ///
     /// # Errors
     /// Returns a storage or decoding error.
@@ -20,8 +21,9 @@ impl Store {
                FROM operations o JOIN builds b ON b.operation_id=o.id
                JOIN json_each(o.target_json,'$.jobs') j ON json_extract(j.value,'$.logical_name')=b.job
                WHERE o.environment_id=?1 AND b.job IS NOT NULL
-               AND (b.state='succeeded' OR (b.state IN ('failed','interrupted') AND b.exit_code IS NULL
-                    AND b.id=(SELECT MAX(run.id) FROM builds run WHERE run.operation_id=o.id AND run.job=b.job)))
+               AND (b.state='succeeded' OR b.exit_code=0 OR (b.exit_code IS NULL AND
+                    (b.state='failed' OR (b.state='interrupted' AND b.id=(
+                        SELECT MAX(run.id) FROM builds run WHERE run.operation_id=o.id AND run.job=b.job)))))
                AND (o.created_at_ms,o.id) > (SELECT created_at_ms,id FROM operations
                     WHERE environment_id=?1 AND promoted=1 ORDER BY created_at_ms DESC,id DESC LIMIT 1)"#,
             id
@@ -50,7 +52,7 @@ impl Store {
         operation: &str,
     ) -> Result<Option<(piqueld_core::ResolvedApplication, Option<i64>)>, StoreError> {
         let run = sqlx::query!(
-            r#"SELECT job AS "job!", CASE WHEN state!='succeeded' AND COALESCE(exit_code,0)=0
+            r#"SELECT job AS "job!", CASE WHEN state!='succeeded' AND exit_code IS NULL
                THEN id END AS "unconfirmed?: i64" FROM builds
                WHERE operation_id=?1 AND job IS NOT NULL ORDER BY id DESC LIMIT 1"#,
             operation
@@ -78,7 +80,7 @@ impl Store {
         let now = crate::now_ms();
         self.write(sqlx::query!(
             "UPDATE builds SET state=CASE WHEN ?3=0 THEN 'succeeded' ELSE 'failed' END,
-                exit_code=?3,finished_at_ms=?2 WHERE id=?1 AND job IS NOT NULL AND COALESCE(exit_code,0)=0",
+                exit_code=?3,finished_at_ms=?2 WHERE id=?1 AND job IS NOT NULL AND exit_code IS NULL",
             id,
             now,
             code
