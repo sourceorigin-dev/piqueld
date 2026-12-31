@@ -19,13 +19,7 @@ use piqueld_core::{
     manifest::JobRun,
 };
 use piqueld_docker::{JobRuns, JobStatus};
-use std::{
-    collections::BTreeMap,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-};
+use std::{collections::BTreeMap, sync::Arc};
 
 /// Delay between job progress checks.
 const JOB_POLL_INTERVAL: Duration = Duration::from_secs(1);
@@ -48,7 +42,10 @@ impl<D: DockerApi> Controller<D> {
             self.store.deployment_origin(&operation.id).await?,
             DeploymentOrigin::Restore { .. }
         );
-        let succeeded = self.store.succeeded_jobs(&operation.id).await?;
+        if !restore && !target.jobs.is_empty() {
+            self.retry_job_cleanup(&operation.environment_id).await?;
+        }
+        let (succeeded, latest_succeeded) = self.store.job_progress(&operation.id).await?;
         let jobs = target
             .jobs
             .iter()
@@ -73,7 +70,7 @@ impl<D: DockerApi> Controller<D> {
             )
             .await?;
         let ownership = self.ownership_labels(&operation.environment_id);
-        let stale = if jobs.is_empty() {
+        let stale = if jobs.is_empty() || latest_succeeded {
             JobRuns::All
         } else {
             JobRuns::Except(&operation.id)
@@ -83,8 +80,10 @@ impl<D: DockerApi> Controller<D> {
         if jobs.is_empty() {
             return Ok(());
         }
-        for job in &jobs {
-            self.retry_job_cleanup(&operation.environment_id).await?;
+        for (index, job) in jobs.iter().enumerate() {
+            if index > 0 {
+                self.retry_job_cleanup(&operation.environment_id).await?;
+            }
             let job = self
                 .prepare_job_dependencies(operation, target, job, &ownership, cancellation)
                 .await?;
@@ -259,15 +258,22 @@ impl<D: DockerApi> Controller<D> {
         let secrets = self
             .service_secrets(&job.container.secrets, ownership)
             .await?;
+        let mut resume = false;
         if job.stops_services() {
-            let resumable = AtomicBool::new(false);
-            self.retry(operation, journal, cancellation, || async {
-                let status = self.docker.job_status(job).await?;
-                resumable.store(status.resumable(), Ordering::Relaxed);
-                Ok(())
-            })
-            .await?;
-            if !resumable.load(Ordering::Relaxed) {
+            let previous = self
+                .retry(operation, journal, cancellation, || {
+                    self.docker.job_status(job)
+                })
+                .await?;
+            resume = previous.resumable();
+            if !resume {
+                let code = match previous {
+                    JobStatus::Finished { exit_code, .. } => exit_code,
+                    _ => None,
+                };
+                self.store
+                    .finish_replaced_migration(&operation.id, job.logical_name.as_str(), code)
+                    .await?;
                 tokio::select! {
                     () = cancellation.cancelled() => return Err(OperationError::Cancelled),
                     released = self.wait_unlocked(self.docker.wait_services_stopped(job)) => {
@@ -276,17 +282,19 @@ impl<D: DockerApi> Controller<D> {
                 }
             }
         }
-        self.retry(operation, journal, cancellation, || async {
-            if self.docker.job_status(job).await?.resumable() {
-                return Ok(());
-            }
-            self.docker.ensure_swarm(false).await?;
-            for (name, value) in &secrets {
-                self.docker.ensure_secret(name, value, ownership).await?;
-            }
-            self.docker.start_job(job).await
-        })
-        .await?;
+        if !resume {
+            self.retry(operation, journal, cancellation, || async {
+                if self.docker.job_status(job).await?.resumable() {
+                    return Ok(());
+                }
+                self.docker.ensure_swarm(false).await?;
+                for (name, value) in &secrets {
+                    self.docker.ensure_secret(name, value, ownership).await?;
+                }
+                self.docker.start_job(job).await
+            })
+            .await?;
+        }
         let status = self.wait_job(operation, job, cancellation, journal).await?;
         let name = job.logical_name.to_string();
         let result = match &status {
@@ -419,6 +427,24 @@ impl<D: DockerApi> Controller<D> {
         }
     }
 
+    /// Records a migration's exit between the last poll and cleanup.
+    /// A superseded operation stays superseded even if its job succeeded.
+    async fn confirm_migration(&self, operation: &str) -> Result<(), OperationError> {
+        if let Some((target, Some(id))) = self.store.job_cleanup_target(operation).await?
+            && let Some(job) = target.jobs.first().filter(|job| job.stops_services())
+            && let JobStatus::Finished {
+                exit_code: Some(code),
+                ..
+            } = self
+                .docker
+                .job_status(&job.for_operation(operation))
+                .await?
+        {
+            self.store.confirm_job_exit(id, code).await?;
+        }
+        Ok(())
+    }
+
     /// Journals removal of the selected job services like other runtime
     /// mutations, then waits for their containers to stop. The operation must
     /// still be current.
@@ -434,6 +460,13 @@ impl<D: DockerApi> Controller<D> {
             .begin_action(Some(&operation.id), Phase::RemoveJobs, None)
             .await?;
         let result = async {
+            for id in self
+                .store
+                .pending_job_cleanup(&operation.environment_id)
+                .await?
+            {
+                self.confirm_migration(&id).await?;
+            }
             self.retry(operation, &journal, cancellation, || {
                 self.docker.remove_jobs(ownership, runs)
             })
@@ -507,6 +540,7 @@ impl<D: DockerApi> Controller<D> {
         self.journaled(operation, Phase::RemoveJobs, None, async {
             {
                 let _guard = self.mutations.lock().await;
+                self.confirm_migration(operation).await?;
                 self.docker
                     .remove_jobs(ownership, JobRuns::Of(operation))
                     .await?;

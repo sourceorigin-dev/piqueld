@@ -266,8 +266,10 @@ are unavailable meanwhile, and `piquelctl app plan --file <manifest>` warns
 about it with `job_stops_services`, naming the services that stop. `reader`
 doesn't need it: its `web` mounts no volume.
 
-If the job, or a later one, fails, the services it stopped start again with
-their previous version, on the data the job changed.
+After a successful migration, piqueld skips those services when it repairs
+the previous deployment, even if a later job fails or you deploy again.
+This keeps the old version from writing to the migrated volumes while
+piqueld prepares the replacement.
 
 ## Stop the service while the job runs
 
@@ -298,10 +300,24 @@ service first:
 
 Once the job's startup dependencies are ready, piqueld stops the service, here
 `web`, and starts the job once its containers have exited. The service starts
-again with the rollout, or with its previous version if a job fails. It is
+again with the rollout. After the job succeeds, piqueld skips the service
+when it repairs the previous deployment. The service is
 unavailable meanwhile, and `piquelctl app plan` warns about it with
 `job_stops_services`. To avoid that outage, split the change into migrations
 that both versions can run beside.
+
+A job that times out or gets interrupted can still finish while Docker
+removes it. Without a confirmed exit code, piqueld keeps the affected
+services down until rollout. This includes tasks Docker rejects without
+an exit code. If a launch was interrupted and Docker has no container,
+piqueld cannot tell whether the job ever ran. Even a failed retry in a
+new container leaves those services down. Deploy a compatible version
+to bring them back.
+
+With either `stop_service` or exclusive volume access, a later job can
+still need a stopped service as a startup dependency. piqueld starts the
+version that deployment specifies before running the job. Choose an image
+that can use the migrated data, including when you deploy again.
 
 ## If a job fails
 
@@ -319,10 +335,11 @@ Message: job migrate exited with status 1; rollout stopped
 ...
 ```
 
-The services keep running their previous version, and the environment shows as
-degraded until a deployment succeeds. The services the job depended on return
-to their previous version too, unless this was the first deployment. Anything
-the job changed, such as the database, stays changed.
+The environment shows as degraded until a deployment succeeds. If there was
+a previous deployment, piqueld restores its services, including the failed
+job's dependencies. It skips services stopped by a job that succeeded
+or has no confirmed exit code.
+Anything the failed job changed, such as the database, stays changed.
 
 piqueld doesn't run a failed job again on its own. Read its output, fix the
 cause, and deploy again.

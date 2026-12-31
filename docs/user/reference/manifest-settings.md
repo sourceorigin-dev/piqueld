@@ -270,7 +270,7 @@ Service whose image, environment, secrets, volumes, resource limits and network 
 
 Type: boolean. Default: `false`.
 
-Whether the job's service stops before the job runs, once the job's startup dependencies are ready, so its previous version never runs against what the job changes. The service starts again with the rollout, or with the previous deployment if a job fails.
+Whether the job's service stops before the job runs, once the job's startup dependencies are ready. After the job succeeds, repair skips this service until rollout. A later job can still start it as a dependency with the image selected for that deployment.
 
 ### `spec.jobs[].timeout_seconds`
 

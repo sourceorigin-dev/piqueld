@@ -509,48 +509,36 @@ impl<D: DockerApi> Controller<D> {
         Ok(())
     }
 
-    /// The prepared target the unpromoted operation may still roll out, if
-    /// any, as `observed` shows the runtime. A failed job or a cancellation
-    /// ends the deployment once no job container can still be running, and so
-    /// does a failure whose own plan a conflict blocks, which only an operator
-    /// resolves. A deployment whose job that stops services succeeded stays
-    /// stopped until it continues, as those services would run against data in
-    /// the new format. Other failures are retried, so restoring the active
-    /// target meanwhile would only churn their prerequisites.
-    pub(super) async fn rolling_out(
+    /// Targets whose job prerequisites and stopped services repair must
+    /// preserve. Includes the pending run of each operation awaiting cleanup,
+    /// even when the latest operation has no prepared target yet.
+    pub(super) async fn protected_targets(
         &self,
         operation: &Operation,
         observed: &piqueld_core::ObservedApplication,
-    ) -> Result<Option<piqueld_core::ResolvedApplication>, StoreError> {
-        let Some(prepared) = self.store.prepared_target(&operation.id).await? else {
-            return Ok(None);
-        };
-        let ended = operation.state == OperationState::Cancelled
-            || Self::job_failed(operation)
-            || (operation.state == OperationState::Failed
-                && self.conflict_blocks(&prepared, observed).await?
-                && !self.migrated_while_stopped(operation, &prepared).await?);
-        let stopping = ended
-            && !self
-                .store
-                .pending_job_cleanup(&operation.environment_id)
-                .await?
-                .is_empty();
-        Ok((!ended || stopping).then_some(prepared))
-    }
-
-    /// Whether a job of `operation`, which prepared `target`, that stops
-    /// services succeeded, so what they use is in its new format.
-    async fn migrated_while_stopped(
-        &self,
-        operation: &Operation,
-        target: &piqueld_core::ResolvedApplication,
-    ) -> Result<bool, StoreError> {
-        let succeeded = self.store.succeeded_jobs(&operation.id).await?;
-        Ok(target
-            .jobs
-            .iter()
-            .any(|job| job.stops_services() && succeeded.contains(job.logical_name.as_str())))
+    ) -> Result<Vec<piqueld_core::ResolvedApplication>, StoreError> {
+        let mut targets = Vec::new();
+        if let Some(prepared) = self.store.prepared_target(&operation.id).await?
+            && operation.state != OperationState::Cancelled
+            && !Self::job_failed(operation)
+            && !(operation.state == OperationState::Failed
+                && self.conflict_blocks(&prepared, observed).await?)
+        {
+            targets.push(prepared);
+        }
+        let rolling_out = !targets.is_empty();
+        for id in self
+            .store
+            .pending_job_cleanup(&operation.environment_id)
+            .await?
+        {
+            if !(rolling_out && id == operation.id)
+                && let Some((pending, _)) = self.store.job_cleanup_target(&id).await?
+            {
+                targets.push(pending);
+            }
+        }
+        Ok(targets)
     }
 
     /// Whether a conflict blocks planning `target` against `observed`: one
@@ -632,7 +620,8 @@ impl<D: DockerApi> Controller<D> {
     /// removals that would drop resources still
     /// referenced by routes awaiting cutover. While the deployment may still
     /// roll out, prepared job prerequisites and services stopped for a job
-    /// are left to it; once it has ended, repair restores them.
+    /// are left to it. Until the next promotion, skips repairs for services
+    /// stopped by successful jobs.
     async fn repair_once(
         &self,
         id: &EnvironmentId,
@@ -640,15 +629,11 @@ impl<D: DockerApi> Controller<D> {
         target: &piqueld_core::ResolvedApplication,
     ) -> Result<bool, OperationError> {
         let accepted_routes = self.store.applied_routes(id).await?;
-        let observed = self.docker.observe(id).await?;
+        let mut observed = self.docker.observe(id).await?;
         let stopped = self.store.is_stopped(id).await?;
-        let desired = self
+        let mut desired = self
             .runtime_target(target, &accepted_routes, &observed, stopped)
             .await?;
-        let mut plan = Plan::from_request(&PlanRequest::Reconcile { desired }, &observed);
-        if plan.is_blocked() {
-            return Ok(false);
-        }
         let _guard = self.mutations.lock().await;
         if self
             .store
@@ -660,8 +645,59 @@ impl<D: DockerApi> Controller<D> {
         {
             return Ok(false);
         }
-        if let Some(prepared) = self
-            .rolling_out(&self.store.operation(operation_id).await?, &observed)
+        let migrated = self.store.migrations_since_promotion(id).await?;
+        desired
+            .services
+            .retain(|service| !service.stopped_by(&migrated));
+        if stopped {
+            desired.services.retain_mut(|service| {
+                let Some(found) = observed.services.iter().find(|found| {
+                    found.name == service.name.as_str()
+                        && found.is_owned_by(self.store.instance_id(), id)
+                }) else {
+                    return false;
+                };
+                service
+                    .mounts
+                    .retain(|mount| found.mounts.contains(&mount.into()));
+                service.networks.retain(|network| {
+                    found
+                        .networks
+                        .iter()
+                        .any(|attachment| attachment.network == network.as_str())
+                });
+                true
+            });
+        }
+        if stopped || desired.services.len() != target.services.len() {
+            desired.networks.retain(|network| {
+                if desired
+                    .services
+                    .iter()
+                    .any(|service| service.networks.contains(&network.name))
+                {
+                    return true;
+                }
+                observed
+                    .networks
+                    .retain(|found| found.name != network.name.as_str());
+                false
+            });
+            desired.volumes.retain(|volume| {
+                desired.services.iter().any(|service| {
+                    service
+                        .mounts
+                        .iter()
+                        .any(|mount| mount.volume_name == volume.name)
+                })
+            });
+        }
+        let mut plan = Plan::from_request(&PlanRequest::Reconcile { desired }, &observed);
+        if plan.is_blocked() {
+            return Ok(false);
+        }
+        for prepared in self
+            .protected_targets(&self.store.operation(operation_id).await?, &observed)
             .await?
         {
             let prepared = self

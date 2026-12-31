@@ -339,16 +339,19 @@ async fn job_prerequisites_keep_the_link_network_of_a_new_import() {
 #[tokio::test]
 async fn a_conflict_after_a_job_stopping_services_succeeded_keeps_them_stopped() {
     for replacement in manifests_with_web_stopping_job() {
-        a_conflict_after_the_job_succeeded_keeps_web_stopped(replacement).await;
+        let harness = ControllerHarness::new().await;
+        let operation = blocked_after_migration(&harness, replacement).await;
+        harness.finish(&operation).await;
+        assert_eq!(harness.owned_services().await, ["extra", "web"]);
+        assert_eq!(harness.started_jobs().await, ["migrate"]);
     }
 }
 
-/// Deploys `replacement`, whose job stops `web`, and blocks it by a conflict
-/// once the job runs.
-async fn a_conflict_after_the_job_succeeded_keeps_web_stopped(
+/// Blocks rollout after `replacement` migrates `web`, then clears the conflict.
+async fn blocked_after_migration(
+    harness: &ControllerHarness,
     mut replacement: ApplicationManifest,
-) {
-    let harness = ControllerHarness::new().await;
+) -> Operation {
     let first = harness.apply(manifest(), None).await;
     harness.finish(&first).await;
     let mut extra = replacement.spec.services[0].clone();
@@ -369,13 +372,47 @@ async fn a_conflict_after_the_job_succeeded_keeps_web_stopped(
             harness.scan_result(&operation).await,
             (OperationState::Failed, Some("ownership_conflict".into()))
         );
-        assert_eq!(harness.owned_services().await, [] as [String; 0]);
+        assert!(
+            harness
+                .owned_services()
+                .await
+                .iter()
+                .all(|name| name != "web")
+        );
     }
+    assert_eq!(harness.owned_services().await, [] as [String; 0]);
 
     harness.remove_foreign_service(&foreign).await;
-    harness.finish(&operation).await;
-    assert_eq!(harness.owned_services().await, ["extra", "web"]);
-    assert_eq!(harness.started_jobs().await, ["migrate"]);
+    operation
+}
+
+#[tokio::test]
+async fn redeploy_after_migration_keeps_the_old_service_down_until_promotion() {
+    let gate = Arc::new(Gate::default());
+    let mut harness = ControllerHarness::with_docker(FakeDocker {
+        resolution_gate: Some(Arc::clone(&gate)),
+        ..FakeDocker::default()
+    })
+    .await;
+    let mut upgrade = manifest_with_job_dependencies();
+    upgrade.spec.jobs[0].stop_service = true;
+    blocked_after_migration(&harness, upgrade).await;
+    harness.apply(manifest(), None).await;
+    harness.reopen().await;
+    let mut replacement = manifest();
+    replacement.spec.services[0].source = piqueld_core::Source::Image {
+        image: "ghcr.io/example/slow:1".into(),
+    };
+    let next = harness.apply(replacement, None).await;
+    let during_pull = async {
+        tokio::time::timeout(EVENTUALLY, gate.entered.notified())
+            .await
+            .expect("the replacement starts preparing");
+        assert_eq!(harness.owned_services().await, [] as [String; 0]);
+        gate.release.notify_one();
+    };
+    tokio::join!(harness.finish(&next), during_pull);
+    assert_eq!(harness.owned_services().await, ["web"]);
 }
 
 #[tokio::test]
@@ -410,7 +447,12 @@ async fn failed_jobs_restart_the_services_they_stopped_once_their_run_stopped() 
 /// cleanup fails at first.
 async fn a_failed_job_restarts_web_once_its_run_stopped(replacement: ApplicationManifest) {
     let harness = ControllerHarness::new().await;
-    let first = harness.apply(manifest(), None).await;
+    let mut initial = manifest();
+    let mut other = initial.spec.services[0].clone();
+    other.name = "other".into();
+    other.mounts.clear();
+    initial.spec.services.push(other);
+    let first = harness.apply(initial, None).await;
     harness.finish(&first).await;
     harness.docker.job_exit.store(3, Ordering::SeqCst);
     harness
@@ -423,20 +465,56 @@ async fn a_failed_job_restarts_web_once_its_run_stopped(replacement: Application
             harness.scan_result(&operation).await,
             (OperationState::Failed, Some("job_failed".into()))
         );
-        assert_eq!(
-            harness.docker.observed.lock().await.services,
-            [] as [ObservedService; 0]
-        );
+        assert_eq!(harness.owned_services().await, ["other"]);
+        harness.docker.observed.lock().await.services.clear();
     }
+    harness.scan().await;
+    assert_eq!(harness.owned_services().await, ["other"]);
     harness
         .docker
         .fail_job_cleanup
         .store(false, Ordering::SeqCst);
     harness.scan_result(&operation).await;
     assert!(harness.docker.jobs.lock().await.is_empty());
-    let observed = harness.docker.observed.lock().await;
-    assert_eq!(observed.services.len(), 1);
-    assert_eq!(observed.services[0].labels[SERVICE_LABEL], "web");
+    assert_eq!(harness.owned_services().await, ["other", "web"]);
+}
+
+#[tokio::test]
+async fn a_restore_keeps_prerequisites_until_the_superseded_job_stops() {
+    let harness = ControllerHarness::new().await;
+    let first = harness.apply(manifest(), None).await;
+    harness.finish(&first).await;
+    let mut next = manifest_with_job_dependencies();
+    next.spec.jobs[0].timeout_seconds = 1;
+    next.spec.jobs[0].stop_service = true;
+    harness.docker.hold_jobs.store(true, Ordering::SeqCst);
+    harness
+        .docker
+        .fail_job_cleanup
+        .store(true, Ordering::SeqCst);
+    let migration = harness.apply(next, None).await;
+    assert_eq!(
+        harness.scan_result(&migration).await,
+        (OperationState::Failed, Some("job_timeout".into()))
+    );
+
+    let restore = harness.restore(&first).await;
+    harness
+        .applications()
+        .stop(&first.environment_id)
+        .await
+        .expect("stop succeeds");
+    let held = harness.docker.hold_job_stop.lock().await;
+    let waits = harness.docker.job_stop_waits.get();
+    let during_cleanup = async {
+        tokio::time::timeout(EVENTUALLY, harness.docker.job_stop_waits.above(waits))
+            .await
+            .expect("the restore waits for the migration to stop");
+        assert_eq!(harness.owned_services().await, ["db", "storage"]);
+        drop(held);
+    };
+    tokio::join!(harness.finish(&restore), during_cleanup);
+    assert_eq!(harness.owned_services().await, ["web"]);
 }
 
 #[tokio::test]
@@ -725,20 +803,31 @@ async fn restarted_daemon_resumes_a_running_job() {
 
 #[tokio::test]
 async fn superseded_job_run_is_stopped() {
-    let harness = ControllerHarness::new().await;
-    harness.docker.hold_jobs.store(true, Ordering::SeqCst);
-    let first = harness.apply(migration(), None).await;
-    let cancellation = CancellationToken::new();
-    let (scanned, second) = tokio::join!(harness.controller.scan(&cancellation), async {
-        harness.wait_for_job_starts(1).await;
-        harness.apply(manifest(), None).await
-    });
-    scanned.expect("the scan succeeds");
-    assert!(harness.docker.jobs.lock().await.is_empty());
-    let (run, _) = harness.latest_run(&first.environment_id).await;
-    assert_eq!(run.state, piqueld_core::api::BuildState::Interrupted);
-    harness.finish(&second).await;
-    assert_eq!(harness.started_jobs().await, ["migrate"]);
+    use piqueld_core::api::BuildState;
+    for finished in [false, true] {
+        let harness = ControllerHarness::new().await;
+        harness.docker.hold_jobs.store(true, Ordering::SeqCst);
+        let first = harness.apply(manifest_with_exclusive_job(), None).await;
+        let cancellation = CancellationToken::new();
+        let (scanned, second) = tokio::join!(harness.controller.scan(&cancellation), async {
+            harness.wait_for_job_starts(1).await;
+            let second = harness.apply(manifest(), None).await;
+            harness.docker.hold_jobs.store(!finished, Ordering::SeqCst);
+            cancellation.cancel();
+            second
+        });
+        scanned.expect("the scan succeeds");
+        assert!(harness.docker.jobs.lock().await.is_empty());
+        let (run, _) = harness.latest_run(&first.environment_id).await;
+        let expected = if finished {
+            (BuildState::Succeeded, Some(0))
+        } else {
+            (BuildState::Interrupted, None)
+        };
+        assert_eq!((run.state, run.exit_code), expected);
+        harness.finish(&second).await;
+        assert_eq!(harness.started_jobs().await, ["migrate"]);
+    }
 }
 
 /// Image cleanup waits while an operation runs: once superseded, it is no
@@ -944,6 +1033,46 @@ async fn unknown_job_status_keeps_the_run_for_a_retry() {
 }
 
 #[tokio::test]
+async fn restart_cleans_a_completed_migration_before_resuming_the_next_job() {
+    let mut harness = ControllerHarness::new().await;
+    let mut input = manifest_with_jobs(&["migrate", "verify"], 300);
+    input.spec.jobs[0].volume_access = piqueld_core::manifest::JobVolumeAccess::Exclusive;
+    let mut worker = input.spec.services[0].clone();
+    worker.name = "worker".into();
+    worker.mounts.clear();
+    worker.depends_on = vec!["web".into()];
+    input.spec.services.push(worker);
+    input.spec.jobs[1].service = "worker".into();
+    let operation = harness.apply(input, None).await;
+    let output = harness.docker.hold_job_output.lock().await;
+    let shutdown = CancellationToken::new();
+    tokio::select! {
+        result = harness.controller.scan(&shutdown) => panic!("scan ended before reading the output: {result:?}"),
+        reading = tokio::time::timeout(EVENTUALLY, harness.docker.job_output_reads.above(0)) => reading.expect("migration finished"),
+    }
+    drop(output);
+    let (run, _) = harness.latest_run(&operation.environment_id).await;
+    harness
+        .store
+        .build_exit_code(run.id, 0)
+        .await
+        .expect("exit recorded before cleanup");
+
+    harness.reopen().await;
+    harness.docker.hold_jobs.store(true, Ordering::SeqCst);
+    let (scanned, ()) = tokio::join!(harness.controller.scan(&shutdown), async {
+        harness.wait_for_job_starts(2).await;
+        shutdown.cancel();
+    });
+    scanned.expect("the scan succeeds");
+    assert_eq!(harness.docker.jobs.lock().await.len(), 1);
+    harness.reopen().await;
+    harness.docker.hold_jobs.store(false, Ordering::SeqCst);
+    harness.finish(&operation).await;
+    assert_eq!(harness.started_jobs().await, ["migrate", "verify"]);
+}
+
+#[tokio::test]
 async fn recorded_success_survives_a_crash_before_cleanup() {
     let mut harness = ControllerHarness::new().await;
     let operation = harness.apply(migration(), None).await;
@@ -974,6 +1103,82 @@ async fn recorded_success_survives_a_crash_before_cleanup() {
     harness.finish(&operation).await;
     assert_eq!(harness.started_jobs().await, ["migrate"]);
     assert!(harness.docker.jobs.lock().await.is_empty());
+}
+
+#[tokio::test]
+async fn a_fresh_failure_cannot_resolve_a_missing_migration_run() {
+    let harness = ControllerHarness::new().await;
+    let first = harness.apply(manifest(), None).await;
+    harness.finish(&first).await;
+    let mut candidate = manifest_with_exclusive_job();
+    candidate.spec.jobs[0].timeout_seconds = 1;
+    harness.docker.fail_job_status.store(true, Ordering::SeqCst);
+    let operation = harness.apply(candidate, None).await;
+    assert_eq!(
+        harness.scan_result(&operation).await,
+        (OperationState::Failed, Some("docker_request_failed".into()))
+    );
+    harness.docker.jobs.lock().await.clear();
+    harness
+        .docker
+        .fail_job_status
+        .store(false, Ordering::SeqCst);
+    harness.docker.job_exit.store(3, Ordering::SeqCst);
+    harness.expire_backoff(&operation).await;
+    assert_eq!(
+        harness.scan_result(&operation).await,
+        (OperationState::Failed, Some("job_failed".into()))
+    );
+    assert_eq!(harness.started_jobs().await, ["migrate", "migrate"]);
+    harness.scan().await;
+    assert_eq!(harness.owned_services().await, [] as [String; 0]);
+}
+
+#[tokio::test]
+async fn retry_skips_a_migration_that_finished_during_cleanup() {
+    let harness = ControllerHarness::new().await;
+    let first = harness.apply(manifest(), None).await;
+    harness.finish(&first).await;
+    let mut candidate = manifest_with_exclusive_job();
+    candidate.spec.jobs[0].timeout_seconds = 1;
+    harness.docker.hold_jobs.store(true, Ordering::SeqCst);
+    harness
+        .docker
+        .fail_job_cleanup
+        .store(true, Ordering::SeqCst);
+    let operation = harness.apply(candidate, None).await;
+    assert_eq!(
+        harness.scan_result(&operation).await,
+        (OperationState::Failed, Some("job_timeout".into()))
+    );
+    harness
+        .applications()
+        .reconcile(&operation.environment_id, None)
+        .await
+        .expect("retry accepted");
+
+    let held = harness.docker.hold_job_cleanup.lock().await;
+    let cleanups = harness.docker.job_cleanups.get();
+    let finish_job = async {
+        tokio::time::timeout(EVENTUALLY, harness.docker.job_cleanups.above(cleanups))
+            .await
+            .expect("cleanup starts");
+        let observations = harness.docker.observations.total.get();
+        harness.docker.hold_jobs.store(false, Ordering::SeqCst);
+        drop(held);
+        tokio::time::timeout(
+            EVENTUALLY,
+            harness.docker.observations.total.above(observations),
+        )
+        .await
+        .expect("the first cleanup failed");
+        harness
+            .docker
+            .fail_job_cleanup
+            .store(false, Ordering::SeqCst);
+    };
+    tokio::join!(harness.finish(&operation), finish_job);
+    assert_eq!(harness.started_jobs().await, ["migrate"]);
 }
 
 #[tokio::test]

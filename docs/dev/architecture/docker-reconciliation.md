@@ -71,9 +71,19 @@ the previous writers' containers to exit. Removing their Swarm services
 alone leaves a race.
 
 Check the recorded run and its pending cleanup separately on restart.
+If the last job exited successfully before the daemon requested cleanup,
+remove its service before starting the next job's dependencies. A later
+run may still need to resume, even when earlier jobs succeeded.
+Before removing a migration, cleanup checks for an exit since
+the last poll. A superseded or timed-out job can finish during removal. If its exit
+is unknown, keep its services down without marking the run successful.
+While cleanup is pending, repair leaves the job's prerequisites
+and the services it stopped alone. It can still repair unrelated services.
+
 A failure to collect output must never cause a completed migration to
-run again. After a successful job that stops services, a blocked rollout
-can leave them stopped to avoid running old code against migrated data.
+run again. Active-target repair checks every successful job since the
+last promotion, including those of superseded deployments. It skips services
+those jobs stopped, even while a replacement has no prepared target yet.
 
 ## Controller and retries
 

@@ -447,24 +447,31 @@ impl Store {
         })
         .collect())
     }
-    /// Names of the jobs an operation already ran successfully. Retries and
-    /// restarts skip them, so each job succeeds at most once per operation.
+    /// Returns the successful job names and whether the most recent run
+    /// succeeded. Only that run can still have a service to clean up or resume.
     ///
     /// # Errors
     /// Returns a storage error.
-    pub async fn succeeded_jobs(
+    pub async fn job_progress(
         &self,
         operation: &str,
-    ) -> Result<std::collections::BTreeSet<String>, StoreError> {
-        Ok(sqlx::query_scalar!(
-            "SELECT job AS \"job!\" FROM builds WHERE operation_id=?1 AND job IS NOT NULL AND state='succeeded'",
+    ) -> Result<(std::collections::BTreeSet<String>, bool), StoreError> {
+        let successes = sqlx::query!(
+            r#"SELECT job AS "job!", id = (
+                   SELECT MAX(id) FROM builds WHERE operation_id=?1 AND job IS NOT NULL
+               ) AS "latest!: bool"
+               FROM builds WHERE operation_id=?1 AND job IS NOT NULL
+               AND (state='succeeded' OR exit_code=0)"#,
             operation
         )
         .fetch_all(&self.pool)
         .await
-        .map_err(StoreError::database)?
-        .into_iter()
-        .collect())
+        .map_err(StoreError::database)?;
+        let latest_succeeded = successes.iter().any(|run| run.latest);
+        Ok((
+            successes.into_iter().map(|run| run.job).collect(),
+            latest_succeeded,
+        ))
     }
     /// Marks builds left running by a previous daemon process as interrupted.
     ///

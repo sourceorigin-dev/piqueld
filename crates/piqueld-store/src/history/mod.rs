@@ -14,14 +14,13 @@ const PREVIEW_MIN_AGE_MS: i64 = 3_600_000;
 const KEPT_RELEASES: i64 = 50;
 
 impl Store {
-    /// Prunes each environment's finished deployments older than
-    /// `retention.deployment_days` and beyond its newest
-    /// `retention.deployments_per_environment`, with their operations, keeping
-    /// its current and latest deployment, its newest `images.keep_deployments`
-    /// successful ones, restored ones, ones whose jobs need cleaning up and, for
-    /// previews, those finished under [`PREVIEW_MIN_AGE_MS`] ago. Then removes
-    /// expired build and job-run records of pruned operations and releases
-    /// beyond each application's newest [`KEPT_RELEASES`]. A zero setting disables it.
+    /// Prunes finished deployments and operations beyond both retention
+    /// limits, expired builds and job runs, and unused releases beyond
+    /// [`KEPT_RELEASES`]. A zero limit disables pruning.
+    /// Keeps current, latest and restored deployments, successes retained
+    /// for their images, deployments awaiting job cleanup or with successful
+    /// jobs or jobs with no exit code since promotion, and previews finished
+    /// under [`PREVIEW_MIN_AGE_MS`] ago.
     /// # Errors
     /// Returns storage or encoding errors.
     pub async fn prune_deployment_history(&self) -> Result<(), StoreError> {
@@ -63,6 +62,10 @@ impl Store {
             let finished = sqlx::query_scalar!(
                 r#"DELETE FROM operations WHERE id IN (SELECT value FROM json_each(?1))
                     AND NOT EXISTS(SELECT 1 FROM job_cleanup j WHERE j.operation_id=operations.id)
+                    AND NOT EXISTS(
+                        SELECT 1 FROM builds b WHERE b.operation_id=operations.id AND b.job IS NOT NULL AND (b.state='succeeded' OR COALESCE(b.exit_code,0)=0)
+                        AND (operations.created_at_ms,operations.id) > (SELECT created_at_ms,id FROM operations p
+                            WHERE p.environment_id=operations.environment_id AND p.promoted=1 ORDER BY created_at_ms DESC,id DESC LIMIT 1))
                     AND id NOT IN (SELECT json_extract(origin_json,'$.deployment') FROM deployments WHERE json_extract(origin_json,'$.type')='restore')
                     RETURNING finished_at_ms AS "finished_at_ms!""#,
                 ids
