@@ -147,7 +147,7 @@ async fn a_status_that_cannot_be_written_does_not_stop_a_rollback() {
     let updater = updater(layout(temp.path()), temp.path());
 
     let error = updater
-        .run(UpdateAction::Rollback, None, None, None)
+        .run(Job::Rollback, None)
         .await
         .expect_err("there is no previous build");
 
@@ -297,7 +297,9 @@ exec "$@""#
     /// `piqueld` reports `version` and accepts that host's configuration. In
     /// `root`, it runs the shell command `start` when the service starts it
     /// and `restore` to restore a backup, and exits as that command does. It
-    /// fails for any other arguments.
+    /// prints the schema versions [`Self::schemas`] writes; without its own,
+    /// it exits with 2, as for an unknown command. It fails for any other
+    /// arguments.
     fn write_build(root: &Path, directory: &Path, version: &str, start: &str, restore: &str) {
         fs::create_dir_all(directory).expect("the build is created");
         let root = root.display();
@@ -308,6 +310,8 @@ exec "$@""#
 cd "{root}" || exit 1
 case "$#: $*" in
 "1: --version") echo "piqueld {version}" ;;
+"1: schema-version") cat "${{binary%/*}}/schema" || exit 2 ;;
+"4: --config {root}/piqueld.toml schema-version --database") cat data/schema ;;
 "3: check-config --config {root}/piqueld.toml")
     echo "{version} checks its configuration" >>calls.log
     ;;
@@ -328,19 +332,35 @@ esac"#
         fs::write(directory.join("piqueld.service"), version).expect("the unit is written");
     }
 
+    /// Makes piqueld 0.2.0 read databases up to the schema `running`, piqueld
+    /// 0.1.0 up to `previous`, and the database's schema `database`, or
+    /// unreadable for `None`.
+    fn schemas(&self, running: u64, previous: u64, database: Option<u64>) {
+        let layout = &self.updater.layout;
+        for (path, schema) in [
+            (layout.build("0.2.0"), Some(running)),
+            (layout.build("0.1.0"), Some(previous)),
+            (self.root.path().join("data"), database),
+        ] {
+            if let Some(schema) = schema {
+                fs::write(path.join("schema"), schema.to_string()).expect("the schema is written");
+            }
+        }
+    }
+
     /// Writes the pre-migration backup `name`, which piqueld `taken_by` took.
-    /// Panics unless `name` ends in a time in Unix milliseconds.
+    /// Panics unless `name` is `pre-<schema>-<time in Unix milliseconds>`.
     fn write_backup(&self, name: &str, taken_by: &str) {
         let backup = self.root.path().join("data/backups").join(name);
         fs::create_dir_all(&backup).expect("the backup is created");
-        let created_at_ms = name
-            .rsplit('-')
-            .next()
-            .and_then(|created| created.parse().ok())
-            .expect("the name holds when it was taken");
+        let (schema, created) = name
+            .strip_prefix("pre-")
+            .and_then(|name| name.split_once('-'))
+            .expect("the name is a pre-migration backup's");
+        let created_at_ms = created.parse().expect("the name holds when it was taken");
         let manifest = Manifest {
             format: 1,
-            schema_version: 1,
+            schema_version: schema.parse().expect("the name holds the schema"),
             daemon_version: taken_by.to_owned(),
             instance_id: "instance-test".to_owned(),
             created_at_ms,
@@ -384,9 +404,10 @@ esac"#
     async fn update(&self, version: &str) -> Result<()> {
         self.updater
             .run(
-                UpdateAction::Update,
-                Some(version),
-                Some(self.root.path()),
+                Job::Update {
+                    version: Some(version),
+                    from: Some(self.root.path()),
+                },
                 None,
             )
             .await
@@ -394,16 +415,25 @@ esac"#
 
     /// Rolls back to the previous build.
     async fn rollback(&self) -> Result<()> {
-        self.updater
-            .run(UpdateAction::Rollback, None, None, None)
-            .await
+        self.updater.run(Job::Rollback, None).await
     }
 
     /// Restores the pre-migration backup `backup`.
     async fn restore(&self, backup: &str) -> Result<()> {
-        self.updater
-            .run(UpdateAction::Restore, Some(backup), None, None)
-            .await
+        let job = Job::Restore {
+            backup,
+            build: None,
+        };
+        self.updater.run(job, None).await
+    }
+
+    /// Checks that a rollback fails with an error that contains `says`, and
+    /// changes nothing.
+    async fn refuses(&self, says: &str) {
+        let error = self.rollback().await.expect_err("it is refused");
+        assert!(format!("{error:#}").contains(says), "{error:#}");
+        assert_eq!(self.links(), links("0.2.0", "0.1.0"));
+        assert!(self.calls().is_empty(), "{:?}", self.calls());
     }
 
     /// Stops the daemon, as if it crashed.
@@ -592,7 +622,7 @@ async fn an_updated_database_that_cannot_be_restored_keeps_its_build() {
     assert_eq!(host.links(), links("0.3.0", "0.2.0"));
     assert_eq!(
         host.updater
-            .restore_target(MIGRATION_BACKUP)
+            .restore_target(MIGRATION_BACKUP, None)
             .expect("the backup is listed"),
         "0.2.0"
     );
@@ -609,17 +639,132 @@ async fn a_rollback_across_a_database_update_is_refused() {
     let host = Host::new();
     host.write_backup("pre-1-1", "0.2.0");
 
-    let error = host
-        .rollback()
-        .await
-        .expect_err("piqueld 0.1.0 can't read the database");
+    host.refuses("piqueld update restore pre-1-1").await;
+}
 
-    assert!(
-        error.to_string().contains("piqueld update restore pre-1-1"),
-        "{error:#}"
+#[tokio::test]
+async fn a_rollback_is_decided_by_the_database_schema() {
+    for (running, previous, database, backups, restores) in [
+        (2, 1, Some(2), vec![("pre-1-1", "0.1.5")], Some("pre-1-1")),
+        (
+            3,
+            1,
+            Some(3),
+            vec![("pre-1-1", "0.1.5"), ("pre-2-2", "0.2.0")],
+            Some("pre-1-1"),
+        ),
+        (3, 1, Some(3), vec![("pre-2-2", "0.2.0")], None),
+        (2, 1, None, vec![("pre-1-1", "0.2.0")], Some("pre-1-1")),
+    ] {
+        let host = Host::new();
+        host.schemas(running, previous, database);
+        for (name, taken_by) in &backups {
+            host.write_backup(name, taken_by);
+        }
+        fs::create_dir(host.root.path().join("data/backups/pre-1-9"))
+            .expect("a backup without a manifest is created");
+
+        let error = host.rollback().await.expect_err("the rollback is refused");
+
+        let message = format!("{error:#}");
+        let named = restores.filter(|_| database.is_some());
+        assert_eq!(
+            message.contains("update restore"),
+            named.is_some(),
+            "{message}"
+        );
+        assert!(message.contains(named.unwrap_or_default()), "{message}");
+        assert_eq!(host.links(), links("0.2.0", "0.1.0"));
+        assert!(host.calls().is_empty(), "{:?}", host.calls());
+        for (name, _) in &backups {
+            let starts = host.updater.restore_target(name, None);
+            let expected = if restores == Some(name) {
+                "0.1.0"
+            } else {
+                "0.2.0"
+            };
+            assert_eq!(starts.expect("the backup is listed"), expected, "{name}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_rollback_keeps_a_database_the_previous_build_reads() {
+    for database in [1, 2] {
+        let host = Host::new();
+        host.schemas(2, 2, Some(database));
+        host.write_backup("pre-1-1", "0.2.0");
+
+        host.rollback().await.expect("the rollback succeeds");
+
+        assert_eq!(host.links(), links("0.1.0", "0.2.0"));
+        assert_eq!(host.answering().await, "0.1.0");
+    }
+}
+
+#[tokio::test]
+async fn a_rollback_goes_ahead_only_when_no_build_can_update_the_database() {
+    let host = Host::new();
+    let root = host.root.path();
+    let layout = &host.updater.layout;
+    let locked = r#"grep FLOCK /proc/locks | grep -q ":$(stat -c %i data) ""#;
+    let reload = "daemon-reload | ";
+    Host::write_script(
+        &layout.systemctl,
+        &SYSTEMCTL.replace(reload, &format!("daemon-reload) {locked} || exit 1 ;;\n")),
     );
-    assert_eq!(host.links(), links("0.2.0", "0.1.0"));
-    assert!(host.calls().is_empty(), "{:?}", host.calls());
+    let start = format!("! {locked}");
+    let previous = layout.build("0.1.0");
+    Host::write_build(root, &previous, "0.1.0", &start, "exit 1");
+    host.schemas(2, 1, Some(1));
+    host.write_backup("pre-1-1", "0.2.0");
+
+    let daemon = DirectoryLock::acquire(&root.join("data")).expect("the daemon runs");
+    host.refuses("hasn't finished updating the database").await;
+    drop(daemon);
+    host.rollback().await.expect("the rollback succeeds");
+
+    assert_eq!(host.links(), links("0.1.0", "0.2.0"));
+}
+
+#[tokio::test]
+async fn a_restore_starts_the_named_build_and_never_guesses() {
+    for (build, starts) in [
+        (None, Err("--current: ask piqueld 0.1.0 which database")),
+        (Some("0.3.0"), Err("piqueld 0.3.0 neither runs nor")),
+        (Some("0.2.0"), Ok(links("0.2.0", "0.1.0"))),
+        (Some("0.1.0"), Ok(links("0.1.0", "0.2.0"))),
+    ] {
+        let host = Host::new();
+        let layout = &host.updater.layout;
+        layout.link_binaries().expect("the binaries are linked");
+        Host::write_build(host.root.path(), &layout.build("0.2.0"), "0.2.0", ":", ":");
+        host.schemas(2, 1, Some(2));
+        host.write_backup("pre-1-1", "0.1.5");
+        fs::write(layout.build("0.1.0").join("schema"), "broken")
+            .expect("the previous build breaks");
+        let action = RequestedAction::Restore {
+            backup: "pre-1-1".into(),
+            build: build.map(str::to_owned),
+        };
+
+        let restored = host
+            .updater
+            .requested(UpdateRequest {
+                action,
+                started_at_ms: None,
+            })
+            .await;
+
+        match (restored, starts) {
+            (Ok(()), Ok(starts)) => assert_eq!(host.links(), starts),
+            (Err(error), Err(says)) => {
+                assert!(format!("{error:#}").contains(says), "{error:#}");
+                assert!(host.calls().is_empty(), "{:?}", host.calls());
+            }
+            (restored, _) => panic!("{build:?}: {restored:?}"),
+        }
+    }
 }
 
 #[tokio::test]
@@ -1129,7 +1274,7 @@ async fn a_rollback_returns_only_to_the_package_that_ran() {
     let root = host.root.path().to_owned();
     let [ran, next] = ["package/piqueld", "next/piqueld"].map(|binary| root.join(binary));
     Host::write_build(&root, &root.join("next"), "0.1.0", ":", "exit 1");
-    host.publish("0.3.0", ":", "exit 1");
+    host.publish("0.3.0", ":", ":");
     link_one(&host.updater.layout, "previous", "0.2.0");
     host.updater
         .layout
@@ -1140,17 +1285,16 @@ async fn a_rollback_returns_only_to_the_package_that_ran() {
     host.update("0.3.0").await.expect("the update succeeds");
     host.runs(host.updater.layout.build("0.3.0").join("piqueld"));
     host.write_backup(MIGRATION_BACKUP, "0.3.0");
-    let calls = host.calls();
 
-    let restored = host.restore(MIGRATION_BACKUP).await;
+    host.restore(MIGRATION_BACKUP)
+        .await
+        .expect("the build that runs starts on the backup");
     fs::remove_dir_all(root.join("data/backups")).expect("the backup is deleted");
-    let rolled_back = host.rollback().await;
+    let calls = host.calls();
+    let error = host.rollback().await.expect_err("another package ran");
 
     let why = format!("from {} to {}", ran.display(), next.display());
-    for refused in [restored, rolled_back] {
-        let error = refused.expect_err("another package ran");
-        assert!(error.to_string().contains(&why), "{error:#}");
-    }
+    assert!(format!("{error:#}").contains(&why), "{error:#}");
     assert_eq!(host.links(), links("0.3.0", "package"));
     assert_eq!(host.calls(), calls);
 

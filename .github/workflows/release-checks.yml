@@ -223,7 +223,9 @@ jobs:
       - run: sg piqueld -c 'piquelctl setup'
       # `piqueld update` from a directory, as offline: to a second build, back
       # with a rollback piquelctl asks the daemon for, which the update units
-      # run, then to a build that passes check-config but doesn't start.
+      # run, then to a build that passes check-config but doesn't start. After
+      # each start, the daemon refuses a rollback or restore until the previous
+      # build has said which databases it reads.
       - name: Update, roll back, and recover from a build that doesn't start
         run: |
           archive=$(basename target/dist/piqueld-*-x86_64-linux.tar.gz)
@@ -239,6 +241,7 @@ jobs:
           sudo piqueld update --version "$version-next" --from "$PWD/next"
           test "$(current)" = "$version-next"
           sudo piquelctl status
+          timeout 90 sh -c 'until sudo piquelctl update status | grep "Previous build: "; do sleep 1; done'
           sudo piquelctl update rollback
           test "$(current)" = "$version"
           sudo piquelctl status
@@ -275,6 +278,7 @@ jobs:
           echo "$backup"
           EOF
           )
+          timeout 90 sh -c 'until sudo piquelctl update status | grep "Previous build: "; do sleep 1; done'
           sudo piquelctl update restore --yes "$backup"
           sudo piquelctl status
           sudo sh -c 'ls -d /var/lib/piqueld/rolled-back-*'

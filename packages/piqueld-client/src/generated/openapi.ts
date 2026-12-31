@@ -8572,8 +8572,9 @@ export interface components {
                 /**
                  * @description The build `piqueld update rollback` returns to, on a host the install
                  *     script set up or with NixOS's managed updates, where it is `package`,
-                 *     the module's package, after the first update; absent elsewhere, and
-                 *     before an update.
+                 *     the module's package, after the first update. Absent elsewhere, before
+                 *     an update, when piqueld can't go back to it, and just after piqueld
+                 *     starts, until the build says which databases it reads.
                  */
                 previous?: string | null;
                 /**
@@ -8582,9 +8583,9 @@ export interface components {
                  */
                 release_notes?: components["schemas"]["ReleaseNotes"][];
                 /**
-                 * @description The backup a rollback to `previous` restores, as the running build
-                 *     took it before updating the database, which `previous` can't read;
-                 *     absent when a rollback needs none.
+                 * @description The backup to restore to go back to `previous`, when `previous` can't
+                 *     read the database: the newest it can read. Absent when a rollback needs
+                 *     none.
                  */
                 rollback_restores?: string | null;
                 run?: components["schemas"]["UpdateRun"] | (null);
@@ -13261,8 +13262,9 @@ export interface components {
             /**
              * @description The build `piqueld update rollback` returns to, on a host the install
              *     script set up or with NixOS's managed updates, where it is `package`,
-             *     the module's package, after the first update; absent elsewhere, and
-             *     before an update.
+             *     the module's package, after the first update. Absent elsewhere, before
+             *     an update, when piqueld can't go back to it, and just after piqueld
+             *     starts, until the build says which databases it reads.
              */
             previous?: string | null;
             /**
@@ -13271,9 +13273,9 @@ export interface components {
              */
             release_notes?: components["schemas"]["ReleaseNotes"][];
             /**
-             * @description The backup a rollback to `previous` restores, as the running build
-             *     took it before updating the database, which `previous` can't read;
-             *     absent when a rollback needs none.
+             * @description The backup to restore to go back to `previous`, when `previous` can't
+             *     read the database: the newest it can read. Absent when a rollback needs
+             *     none.
              */
             rollback_restores?: string | null;
             run?: components["schemas"]["UpdateRun"] | (null);

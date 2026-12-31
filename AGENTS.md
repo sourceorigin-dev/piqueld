@@ -93,8 +93,8 @@ and why when you hand back.
 Installed builds must still update: never change a migration on `main`, migrate
 stored data, and mark breaking configuration changes, with upgrade steps. A
 patch release needs none. Keep what builds use of each other in an update or
-rollback compatible, such as `check-config`, `restore-compatible`, and the
-system and update status APIs. All else may break.
+rollback compatible, such as `check-config`, `restore-compatible`,
+`schema-version`, and the system and update status APIs. All else may break.
 
 ## Validation
 

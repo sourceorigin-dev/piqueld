@@ -394,7 +394,7 @@ fn protected_ancestor(mode: u32, owner_uid: u32, daemon_uid: u32) -> bool {
     trusted_owner && (sticky || mode & 0o022 == 0)
 }
 
-/// Holds a directory's exclusive lock until the daemon exits.
+/// Holds a directory's exclusive lock until dropped.
 ///
 /// Locking the directory inode avoids a removable lock file and also excludes
 /// processes accessing the same directory through another path. The OS releases

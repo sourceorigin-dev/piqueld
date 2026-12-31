@@ -4,7 +4,7 @@
 //! the first paragraph is the `-h` summary, later paragraphs only appear
 //! with `--help`.
 
-use crate::updater::{Layout, Updater};
+use crate::updater::{Job, Layout, Updater};
 use anyhow::{Context, Result};
 use std::{os::unix::fs::OpenOptionsExt, path::PathBuf};
 
@@ -121,6 +121,14 @@ pub enum Command {
         #[arg(long, value_name = "NAME")]
         backup: Option<String>,
     },
+    /// Print the newest database schema version this piqueld reads.
+    #[command(hide = true)]
+    SchemaVersion {
+        /// Print the schema version of the data directory's database instead,
+        /// or 0 without one. Run it as the daemon's user.
+        #[arg(long)]
+        database: bool,
+    },
     /// Install a newer piqueld build on a host the install script set up, or
     /// with NixOS's managed updates, and restart the service on it; run it
     /// as root.
@@ -163,22 +171,27 @@ pub enum UpdateAction {
     /// Go back to the build the last update replaced, and restart the
     /// service on it.
     ///
-    /// It refuses when the current build updated the database, which older
-    /// builds can't read: restore the backup it took before instead, with
-    /// `restore`.
+    /// It refuses when a newer build updated the database and the previous
+    /// one can't read it. It then names the backup to restore instead, with
+    /// `restore`, if the previous build can read one.
     Rollback,
     /// Restore a pre-migration backup of the database, and restart the
     /// service on the build it goes with.
     ///
-    /// That is the previous build when it is older and the backup is the
-    /// newest, which the current one took before updating the database, else
-    /// the current build. Every change since the backup is discarded: the
-    /// state it replaces is kept in the data directory's `rolled-back-<time>`.
+    /// That is the previous build when it can't read the current build's
+    /// database and the backup is the newest it can read, else the current
+    /// build. Every change since the backup is discarded: the state it
+    /// replaces is kept in the data directory's `rolled-back-<time>`.
     Restore {
         /// The backup, such as `pre-41-1796300897000`, from
         /// `piquelctl update status`.
         #[arg(value_name = "BACKUP")]
         backup: String,
+        /// Start the current build on the backup, whichever build it goes
+        /// with. Use it when the previous build is damaged and can't say which
+        /// databases it reads.
+        #[arg(long)]
+        current: bool,
     },
 }
 
@@ -204,30 +217,19 @@ impl Args {
         )?;
         let config = self.config_path();
         let request = request.map(Updater::take_request).transpose()?;
-        let updater = Updater::new(Layout::detect(), config)?;
-        match (action, request) {
-            (_, Some(request)) => updater.requested(request).await,
-            (Some(UpdateAction::Rollback), None) => {
-                updater
-                    .run(piqueld_core::api::UpdateAction::Rollback, None, None, None)
-                    .await
-            }
-            (Some(UpdateAction::Restore { backup }), None) => {
-                updater
-                    .run(
-                        piqueld_core::api::UpdateAction::Restore,
-                        Some(backup),
-                        None,
-                        None,
-                    )
-                    .await
-            }
-            (None, None) => {
-                updater
-                    .run(piqueld_core::api::UpdateAction::Update, version, from, None)
-                    .await
-            }
-        }
+        let layout = Layout::detect();
+        let running = layout.running_build();
+        let updater = Updater::new(layout, config)?;
+        let job = match (action, request) {
+            (_, Some(request)) => return updater.requested(request).await,
+            (Some(UpdateAction::Rollback), None) => Job::Rollback,
+            (Some(UpdateAction::Restore { backup, current }), None) => Job::Restore {
+                backup,
+                build: current.then_some(&running),
+            },
+            (None, None) => Job::Update { version, from },
+        };
+        updater.run(job, None).await
     }
 
     /// Runs `piqueld managed-build`: the directory of the build NixOS's

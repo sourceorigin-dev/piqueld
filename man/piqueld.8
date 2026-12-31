@@ -147,7 +147,7 @@ piqueld update rollback
 .PP
 Go back to the build the last update replaced, and restart the service on it.
 .PP
-It refuses when the current build updated the database, which older builds can\*(Aqt read: restore the backup it took before instead, with \fBrestore\fR.
+It refuses when a newer build updated the database and the previous one can\*(Aqt read it. It then names the backup to restore instead, with \fBrestore\fR, if the previous build can read one.
 .PP
 \fBpiqueld update rollback\fR
 .SS
@@ -155,12 +155,15 @@ piqueld update restore
 .PP
 Restore a pre\-migration backup of the database, and restart the service on the build it goes with.
 .PP
-That is the previous build when it is older and the backup is the newest, which the current one took before updating the database, else the current build. Every change since the backup is discarded: the state it replaces is kept in the data directory\*(Aqs \fBrolled\-back\-<time>\fR.
+That is the previous build when it can\*(Aqt read the current build\*(Aqs database and the backup is the newest it can read, else the current build. Every change since the backup is discarded: the state it replaces is kept in the data directory\*(Aqs \fBrolled\-back\-<time>\fR.
 .PP
-\fBpiqueld update restore\fR <BACKUP>
+\fBpiqueld update restore\fR [OPTIONS] <BACKUP>
 .TP
 \fI<BACKUP>\fR
 The backup, such as \fBpre\-41\-1796300897000\fR, from \fBpiquelctl update status\fR.
+.TP
+\fB\-\-current\fR
+Start the current build on the backup, whichever build it goes with. Use it when the previous build is damaged and can\*(Aqt say which databases it reads.
 .SH SIGNALS
 .TP
 \fBSIGTERM, SIGINT\fR

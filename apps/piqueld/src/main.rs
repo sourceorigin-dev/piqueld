@@ -140,6 +140,18 @@ async fn main() -> Result<()> {
             }
             Ok(())
         }
+        Some(Command::SchemaVersion { database }) => {
+            let version = if *database {
+                let config = load_config(args.config.as_deref(), DaemonConfig::load_structural)?;
+                Backups::new(&config.server.data_dir)
+                    .schema_version()
+                    .await?
+            } else {
+                piqueld_store::SCHEMA_VERSION
+            };
+            println!("{version}");
+            Ok(())
+        }
         Some(Command::ManagedBuild) => args
             .managed_build()
             .map(|directory| println!("{}", directory.display())),

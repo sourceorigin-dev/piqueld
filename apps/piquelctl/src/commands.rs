@@ -333,7 +333,7 @@ async fn update(client: &Client, console: &mut Console, command: &UpdateCommand)
                 return Err(CliError::new(
                     ErrorKind::Conflict,
                     format!(
-                        "the build you run updated the database, which the previous build can't read; to go back anyway, restore the backup it took before, which discards every change since: piquelctl update restore {backup}"
+                        "a newer build updated the database, which the previous build can't read; to go back anyway, restore the newest backup it can read, which discards every change since: piquelctl update restore {backup}"
                     ),
                 ));
             }
