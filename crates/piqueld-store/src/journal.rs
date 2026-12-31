@@ -323,15 +323,48 @@ impl Store {
     }
     /// Records the action's final outcome (`action_succeeded`, or
     /// `action_failed` with a diagnostic) and removes it from `active_actions`.
-    /// Cancelled or superseded failures are logged at info rather than error.
-    /// Fails with `StoreError::IllegalTransition` if the action was already closed.
+    /// A failure that can't be recorded is logged at ERROR with the storage
+    /// error, and returns `Ok`.
     ///
     /// # Errors
-    /// Returns a storage error.
+    /// Returns the storage error recording a success, such as
+    /// `StoreError::IllegalTransition` if the action was already closed.
     pub async fn finish_action(
         &self,
         action: &JournalAction,
         diagnostic: Option<Diagnostic>,
+    ) -> Result<(), StoreError> {
+        match (
+            self.close_action(action, diagnostic.as_ref()).await,
+            diagnostic,
+        ) {
+            (Err(error), Some(diagnostic)) => {
+                tracing::error!(
+                    error = %error.chain_line(),
+                    action_id = %action.id,
+                    operation_id = ?action.operation_id,
+                    diagnostic_id = %diagnostic.id,
+                    code = %diagnostic.code,
+                    summary = %diagnostic.summary,
+                    "a failed action's outcome could not be recorded"
+                );
+                Ok(())
+            }
+            (closed, _) => closed,
+        }
+    }
+
+    /// Records `action`'s outcome and removes it from `active_actions`. Logs
+    /// `diagnostic` at ERROR, or at INFO when the action was cancelled or
+    /// superseded.
+    ///
+    /// # Errors
+    /// Returns the storage error, `StoreError::IllegalTransition` if the
+    /// action was already closed.
+    async fn close_action(
+        &self,
+        action: &JournalAction,
+        diagnostic: Option<&Diagnostic>,
     ) -> Result<(), StoreError> {
         let mut tx = self.begin_immediate().await?;
         let active =
@@ -342,7 +375,7 @@ impl Store {
         if active == 0 {
             return Err(StoreError::IllegalTransition);
         }
-        match &diagnostic {
+        match diagnostic {
             Some(diagnostic)
                 if matches!(
                     DiagnosticCode::parse(&diagnostic.code),
@@ -356,7 +389,7 @@ impl Store {
             }
             None => {}
         }
-        Self::action_event_on(&mut tx, action, Step::Finished(diagnostic.as_ref())).await?;
+        Self::action_event_on(&mut tx, action, Step::Finished(diagnostic)).await?;
         sqlx::query!("DELETE FROM active_actions WHERE id=?1", action.id,)
             .execute(&mut *tx)
             .await
@@ -369,48 +402,17 @@ impl Store {
     ///
     /// # Errors
     /// Returns `result`'s error, or the storage error recording its success.
-    /// A failure that can't be recorded keeps its own error and logs the
-    /// storage error at ERROR.
     pub async fn end_action<T, E: From<StoreError>>(
         &self,
         action: &JournalAction,
         result: Result<T, E>,
         diagnose: impl FnOnce(&E) -> Diagnostic,
     ) -> Result<T, E> {
-        let recorded = self
-            .finish_action(action, result.as_ref().err().map(diagnose))
-            .await;
-        Self::keep_first(result, recorded, |error| {
-            tracing::error!(
-                error = %error.chain_line(),
-                action_id = %action.id,
-                "a failed action's outcome could not be recorded"
-            );
-        })
+        self.finish_action(action, result.as_ref().err().map(diagnose))
+            .await?;
+        result
     }
 
-    /// `result`, unless it succeeded and `recorded`, the step that records
-    /// it, failed: then `recorded`'s error. When both failed, `result`'s
-    /// error is kept and `recorded`'s goes to `log`.
-    ///
-    /// # Errors
-    /// Returns `result`'s error, else `recorded`'s.
-    pub(crate) fn keep_first<T, E: From<StoreError>>(
-        result: Result<T, E>,
-        recorded: Result<(), StoreError>,
-        log: impl FnOnce(&StoreError),
-    ) -> Result<T, E> {
-        match (result, recorded) {
-            (Err(error), Err(unrecorded)) => {
-                log(&unrecorded);
-                Err(error)
-            }
-            (result, recorded) => {
-                recorded?;
-                result
-            }
-        }
-    }
     /// Appends the event of `action`'s `step` to `events`. Daemon-scoped
     /// actions force their diagnostic scope to `Daemon`; finished actions
     /// also record their duration. A retry's message overrides its

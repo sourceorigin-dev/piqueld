@@ -287,13 +287,17 @@ impl Store {
             .await
             .map(drop)
             .map_err(StoreError::database);
-        Self::keep_first(removed, recorded, |error| {
-            tracing::warn!(
-                error = %error.chain_line(),
-                volume = %volume,
-                "could not keep a volume whose removal failed"
-            );
-        })
+        match recorded {
+            Err(error) if removed.is_err() => {
+                tracing::warn!(
+                    error = %error.chain_line(),
+                    volume = %volume,
+                    "could not keep a volume whose removal failed"
+                );
+            }
+            recorded => recorded?,
+        }
+        removed
     }
 
     /// Keeps the volumes a removal was interrupted for, as daemon startup
