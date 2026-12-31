@@ -1,6 +1,98 @@
 [
   {
     "version": {
+      "number": "0.3.0-nightly.20261231T023119",
+      "commit": "18812cc1bcdca88fd2f8b215385cd32240cf40c8",
+      "committed_at_ms": 1798684279000,
+      "channel": "nightly"
+    },
+    "sections": [
+      {
+        "heading": "Highlights",
+        "changes": [
+          "Safer updates: Rollbacks can proceed on full disks and return to the last working build after interruptions, including on NixOS.",
+          "Clearer update results: Successful updates no longer appear failed when old-build cleanup fails.",
+          "Agent access visibility: Filter agent activity by outcome and see the last successful OAuth refresh in the dashboard and CLI.",
+          "Easier setup recovery: DNS and private-route setup now preserve entered settings, explain failures and resume when services recover.",
+          "More reliable connections: GitHub App setup continues after client disconnection, and concurrent Tailscale credential changes are checked and saved together.",
+          "Server failure recovery: HTTP listener failures now stop the daemon for restart, while tailnet server failures are reported in the dashboard.",
+          "Mobile sign-in: Mobile clients can use device approval, with identifiable sessions and audit records and an option to deny requests."
+        ]
+      },
+      {
+        "heading": "Breaking changes and upgrading",
+        "changes": [
+          "Rust crate users must handle the new ApplicationError::PinnedRollback variant in exhaustive matches.",
+          "Rust crate users matching backup::Refusal::OtherInstance must match its backup and instance fields instead of a tuple.",
+          "Rust crate users must remove the type argument from tailnet::Supervisor::run, return the server result from its task, and handle TailnetError::Server and ServerTask in exhaustive matches.",
+          "Users of the removed setup endpoints should use the setup plan; operations unavailable there require a first account or the host operator's socket and corresponding system endpoints.",
+          "Rust library users must remove match arms for the removed ApplicationError variants: AcmeChange, AddressesChange, BuildMachineChange, DnsProviderChange, GithubChange, SecretKeyRecovery, SetupChange, TailnetChange, TelemetryExportChange and TunnelChange.",
+          "Rust crate users must update code using removed or newly private items; for example, replace Plan::has_mutations with plan.summary().mutation_count > 0 and TunnelCredentials::hostname with TunnelCredentials::target(credentials.id).",
+          "Update piquelctl alongside the daemon, reload existing dashboard tabs, and remove reliance on the pinned field in DNS provider responses or JSON output."
+        ]
+      },
+      {
+        "heading": "Other fixes and performance improvements · 10",
+        "changes": []
+      }
+    ],
+    "changelog": [
+      "fix(deps): update minimatch to unblock the TypeScript audit (#1314)",
+      "fix(ui): distinguish deployment creation from later attempts in history (#1310)",
+      "fix(auth): explain MCP sign-in failures without echoing request values (#1307)",
+      "feat(ui): help users recover when MCP client verification fails (#1308)",
+      "fix(server): roll back even when the update's status can't be written (#1228)",
+      "test(server): cover the ways an update goes wrong (#1233)",
+      "fix(server): roll back to the build that ran after an interrupted update (#1240)",
+      "fix(server): report a working update as succeeded when cleanup fails (#1241)",
+      "fix(server): keep piqueld running when a unit or link can't be changed (#1253)",
+      "fix(server): never lose the last build that worked (#1254)",
+      "fix(server): roll back only to the NixOS package that ran (#1266)",
+      "fix(ingress): skip an overlong access log line in bounded chunks (#1236)",
+      "fix(git): delete a stopped clone even while Git is still exiting (#1243)",
+      "fix(daemon)!: name the backup a roll-back refuses for another instance (#1237)",
+      "fix(tailnet): save only Tailscale credentials that were checked together (#1246)",
+      "fix(server)!: roll a dashboard move back when the file sets a working address (#1251)",
+      "fix(tailnet)!: log and show why a node's dashboard server failed (#1238)",
+      "fix(server): let a full disk roll back from the dashboard and piquelctl (#1242)",
+      "fix(daemon): stop the daemon when an HTTP server's task panics (#1247)",
+      "fix(git): keep connecting a GitHub App when the client disconnects (#1248)",
+      "docs(agents): verify a replacement MCP connection before revoking the old agent (#1311)",
+      "fix(agents): omit blank MCP client labels in the dashboard and CLI (#1312)",
+      "feat(agents): filter agent activity by request outcome (#1313)",
+      "refactor(ui): share the settings cards' dialog state (#1214)",
+      "refactor(ui): share the settings forms' fields (#1224)",
+      "refactor(ui): build DNS and ACME requests in one place (#1226)",
+      "refactor(ui): split the event history and destinations card (#1230)",
+      "refactor(ui): share the pages' contexts and breadcrumb (#1231)",
+      "fix(ui): clear a closed settings dialog's notice and private key (#1232)",
+      "refactor(ui): edit every list in a form through one type (#1201)",
+      "test(ui): wait for the Overview before stubbing the hidden setup items (#1319)",
+      "refactor(ui): split the route dialog's form and the route row (#1200)",
+      "refactor(ui): keep the secret store's state in one struct (#1197)",
+      "refactor(ui): follow logs from one struct apart from the card (#1199)",
+      "feat(cli): filter agent activity by request outcome (#1316)",
+      "feat(agents): show the last successful OAuth refresh (#1317)",
+      "refactor(api)!: remove the setup endpoints nothing calls (#1194)",
+      "refactor(api): declare who may read what a permission manages (#1195)",
+      "refactor(api)!: describe a stopped change in one place (#1204)",
+      "refactor(ui): keep the editor context's setup with its type (#1202)",
+      "fix(dev): skip the Linux daemon when setting up macOS worktrees (#1318)",
+      "refactor(ui): keep an environment's secret lists in one struct (#1198)",
+      "fix(ui): keep unsaved DNS settings when onboarding checks again (#1257)",
+      "fix(dns): explain zone discovery failures without exposing HTTP details (#1258)",
+      "fix(ingress): explain gateway and connector startup failures in health checks (#1260)",
+      "fix(ui): resume onboarding when private routes recover (#1261)",
+      "fix(packaging): guide SELinux installs and provide an opt-in Fedora policy (#1263)",
+      "fix(deps): update js-yaml to unblock the TypeScript audit (#1327)",
+      "refactor(api): say once what a serving tailnet node is (#1205)",
+      "refactor!: remove public Rust items that nothing uses (#1252)",
+      "refactor(dns)!: drop DNS provider fields that say nothing (#1227)",
+      "feat(auth): sign in the mobile app through device approval (#1141)"
+    ]
+  },
+  {
+    "version": {
       "number": "0.3.0-nightly.20261230T021539",
       "commit": "56ec69e25d1f3b81581f46919eb5e8b577490844",
       "committed_at_ms": 1798596939000,
