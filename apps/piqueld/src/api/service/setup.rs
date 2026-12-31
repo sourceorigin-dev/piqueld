@@ -42,10 +42,7 @@ impl ApplicationService {
             localhost: self.listener().map(|_| self.localhost_url()),
             tailnet: self.tailnet_status(),
             dns_providers: self.dns_providers().await?,
-            dns_checks: match &self.ingress {
-                Some(ingress) => ingress.dns_status().await.providers,
-                None => Vec::new(),
-            },
+            dns_checks: self.dns_status().await.providers,
             routes: self.setup_routes().await?,
         })
     }
@@ -133,7 +130,7 @@ impl ApplicationService {
         let ingress = self.ingress_status().await;
         let cloudflare = self.tunnel_status(switches.public, &ingress.public).await?;
         let private_ready = self.apps_node(&ingress).state() == CheckState::Ready;
-        let private = ingress.private;
+        let private = ingress.status.private;
         let switch = |key, enabled| SetupRouteSwitch {
             enabled,
             pinned: self.pins(key),

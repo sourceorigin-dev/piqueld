@@ -135,6 +135,10 @@ impl Ingress {
         *self.tunnel.write() = selected.map(Arc::new);
         self.diagnostics.lock().clear_tunnel();
         health.public = self.public_pending();
+        if let Some(pass) = &mut health.pass {
+            pass.tunnel_starting =
+                (self.tunnel()).is_some_and(|selected| selected.credentials().is_some());
+        }
         self.invalidate_probes(&mut health, |visibility| visibility == Visibility::Public);
         self.tunnel_changed.notify_one();
     }
@@ -273,23 +277,26 @@ impl Ingress {
     }
 
     /// How public routes arrive: not at all, directly, or through the
-    /// tunnel with its connection state.
-    pub(super) async fn public_status(&self) -> PublicIngressStatus {
+    /// tunnel with its connection state, and whether that tunnel is starting,
+    /// which it no longer is once it exited and Docker restarted it.
+    pub(super) async fn public_status(&self) -> (PublicIngressStatus, bool) {
         if self.public_traffic() == PublicTraffic::Off {
-            return PublicIngressStatus::Off;
+            return (PublicIngressStatus::Off, false);
         }
         let Some(selected) = self.tunnel() else {
-            return PublicIngressStatus::Direct;
+            return (PublicIngressStatus::Direct, false);
         };
         if selected.credentials().is_none() {
-            return selected.pending();
+            return (selected.pending(), false);
         }
-        let (connected, message) = match self.tunnel_health().await {
-            Ok(health) if health == "healthy" => (
+        let health = self.tunnel_health().await;
+        let starting = matches!(&health, Ok((health, 0)) if health == "starting");
+        let (connected, message) = match health {
+            Ok((health, _)) if health == "healthy" => (
                 true,
                 "cloudflared is connected to Cloudflare and forwards to the tunnel listener",
             ),
-            Ok(health) if health == "starting" => (
+            Ok(_) if starting => (
                 false,
                 "cloudflared is starting and not connected to Cloudflare yet",
             ),
@@ -305,17 +312,20 @@ impl Ingress {
                 )
             }
         };
-        PublicIngressStatus::Tunnel {
+        let status = PublicIngressStatus::Tunnel {
             id: selected.id.to_string(),
             connected,
             message: message.into(),
-        }
+        };
+        (status, starting)
     }
 
     /// Docker's health status of the running `cloudflared`, as Docker
-    /// reports it, such as `starting`, `healthy` or `unhealthy`. Fails when
-    /// the container is missing, stopped, or has no health status.
-    async fn tunnel_health(&self) -> Result<String> {
+    /// reports it, such as `starting`, `healthy` or `unhealthy`, and how often
+    /// Docker restarted it after it exited, counted from its last start by
+    /// piqueld or with the host. Fails when the container is missing, stopped,
+    /// or has no health status.
+    async fn tunnel_health(&self) -> Result<(String, u64)> {
         let container = self
             .named_container(&self.tunnel_name())
             .await?
@@ -323,9 +333,10 @@ impl Ingress {
         if !Self::running(&container) {
             return Err(IngressError::CloudflaredStopped);
         }
-        container["State"]["Health"]["Status"]
+        let health = container["State"]["Health"]["Status"]
             .as_str()
-            .map(str::to_owned)
-            .ok_or(IngressError::CloudflaredNoHealth)
+            .ok_or(IngressError::CloudflaredNoHealth)?;
+        let restarts = container["RestartCount"].as_u64().unwrap_or_default();
+        Ok((health.to_owned(), restarts))
     }
 }

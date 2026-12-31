@@ -4,7 +4,6 @@
 use super::{ApplicationError, ApplicationService, Author, readiness::Readiness};
 use crate::auth::{Auth, AuthError};
 use crate::tailnet::TailnetControl;
-use piqueld_config::dns::ZoneError;
 use piqueld_core::api::{
     BackendState, CheckAction, CheckState, SettingSource, SetupAdvance, SetupGoal, SetupPlan,
     SetupStep, SetupStepId as Id, TailnetHostname, TailnetNodeRequest,
@@ -30,7 +29,7 @@ impl ApplicationService {
             Some(SetupGoal::Tailscale { hostname }) => vec![self.tailnet_step(hostname.as_ref())],
             Some(SetupGoal::Domain { hostname }) => {
                 vec![
-                    self.dns_zone_step(hostname, moved).await?,
+                    self.dns_zone_step(hostname, moved).await,
                     self.private_step().await,
                 ]
             }
@@ -310,61 +309,28 @@ impl ApplicationService {
         }
     }
 
-    /// Whether a DNS provider manages `hostname`'s zone, which the private
-    /// gateway needs for its certificate. Until the dashboard has `moved`
-    /// there, the provider's last check must also have succeeded.
-    async fn dns_zone_step(
-        &self,
-        hostname: &Hostname,
-        moved: bool,
-    ) -> Result<SetupStep, ApplicationError> {
-        let step = |state, message: String| SetupStep::new(Id::DnsZone, state, message);
-        let providers = self.dns_providers().await?;
-        if !providers.configured() {
-            return Ok(
-                step(CheckState::Blocked, "No DNS provider is set up.".to_owned())
-                    .next_step(format!(
-                        "Store a Cloudflare or OVH account whose zone contains {hostname}."
-                    ))
-                    .action(CheckAction::Command {
-                        command: "piquelctl dns provider set <name> --cloudflare".to_owned(),
-                    }),
-            );
-        }
-        let Some(ingress) = &self.ingress else {
-            return Ok(step(
+    /// `hostname`'s zone (see [`Self::dns_zone`]), but blocked without a DNS
+    /// provider or while piqueld can't read the saved ones.
+    async fn dns_zone_step(&self, hostname: &Hostname, moved: bool) -> SetupStep {
+        let step = self.dns_zone(hostname, moved).await.step(Id::DnsZone);
+        match step.state {
+            CheckState::Unconfigured => SetupStep::new(
+                Id::DnsZone,
                 CheckState::Blocked,
-                "piqueld runs without its gateway, which manages certificates.".to_owned(),
-            ));
-        };
-        if ingress.dns_status().await.providers.len()
-            < providers.file.len() + providers.active_accounts().count()
-        {
-            return Ok(step(
-                CheckState::Pending,
-                "piqueld hasn't loaded the saved DNS providers yet, which it does once Docker Swarm is ready; its logs say why if it doesn't.".to_owned(),
-            ));
+                "No DNS provider is set up.",
+            )
+            .next_step(format!(
+                "Store a Cloudflare or OVH account whose zone contains {hostname}."
+            ))
+            .action(CheckAction::command(
+                "piquelctl dns provider set <name> --cloudflare",
+            )),
+            CheckState::Degraded => SetupStep {
+                state: CheckState::Blocked,
+                ..step
+            },
+            _ => step,
         }
-        let checked = if moved {
-            ingress.check_dashboard_zone(hostname).await
-        } else {
-            ingress.check_setup_zone(hostname).await
-        };
-        Ok(match checked {
-            Ok(()) => step(
-                CheckState::Ready,
-                format!("A DNS provider manages {hostname}'s zone."),
-            ),
-            Err(error @ ZoneError::Conflict(_)) => step(CheckState::Blocked, error.to_string())
-                .next_step("Keep one provider for this zone. Remove the duplicate with `piquelctl dns provider delete NAME` or edit the configuration file and restart piqueld.")
-                .action(CheckAction::command("piquelctl dns provider list")),
-            Err(error @ ZoneError::NoZone(_)) => step(CheckState::Blocked, error.to_string())
-                .next_step(format!("Change an account so that its zones contain {hostname}, store another that does, or check the providers' zones again."))
-                .action(CheckAction::command("piquelctl dns refresh")),
-            Err(error @ ZoneError::CheckFailed { .. }) => step(CheckState::Blocked, error.to_string())
-                .next_step("Fix the provider's credentials, or check again once the provider answers.")
-                .action(CheckAction::command("piquelctl dns refresh")),
-        })
     }
 
     /// The apps node (see [`Self::apps_node`]), with the page where a person

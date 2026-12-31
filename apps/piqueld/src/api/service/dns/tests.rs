@@ -194,7 +194,7 @@ async fn an_overridden_tunnel_is_forgotten_beneath_the_pin() {
         file: "{}".to_owned().into(),
     };
     ingress.select_tunnel(Some(pinned.clone().into())).await;
-    let selected = service.ingress_status().await.public;
+    let selected = service.ingress_status().await.status.public;
     assert!(matches!(
         &selected,
         PublicIngressStatus::Tunnel { id, .. } if *id == pinned.id.to_string()

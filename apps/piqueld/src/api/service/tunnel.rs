@@ -111,7 +111,7 @@ impl ApplicationService {
     /// Returns storage errors.
     pub async fn tunnel_state(&self) -> Result<TunnelState, ApplicationError> {
         let enabled = self.store.settings().ingress.public;
-        let public = self.ingress_status().await.public;
+        let public = self.ingress_status().await.status.public;
         let tunnel = self.tunnel_status(enabled, &public).await?;
         Ok(TunnelState {
             public: SetupRouteSwitch {

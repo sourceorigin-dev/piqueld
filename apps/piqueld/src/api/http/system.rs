@@ -439,7 +439,7 @@ pub(super) async fn readiness(
     ApiErrors<503>))]
 pub(super) async fn checks(State(state): State<ApiState>) -> Result<impl IntoResponse, ApiError> {
     let _admitted = state.admit(crate::api::Expensive::Checks)?;
-    Ok(ok(state.system_checks().await?))
+    Ok(ok(Box::pin(state.system_checks()).await?))
 }
 
 #[cfg(test)]

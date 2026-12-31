@@ -27,7 +27,7 @@ impl ApplicationService {
         let services = self.tailnet_services_integration().await?;
         let node = Readiness::dashboard_node(&dashboard);
         let token_bindings = self.bindings_capability(node.state(), bindings);
-        let apps = self.apps_node(&self.ingress_status().await);
+        let apps = self.apps_node(&self.ingress_status().await.status);
         let capabilities = vec![
             node.capability(TailscaleCapabilityId::DashboardNode),
             apps.capability(TailscaleCapabilityId::AppsNode),

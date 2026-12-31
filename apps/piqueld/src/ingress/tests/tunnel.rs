@@ -214,10 +214,11 @@ async fn the_tunnel_listener_serves_only_public_routes_to_edge_peers() {
     assert!(private.get("headers").is_none());
 }
 
-/// The tunnel status reported while Docker inspects `cloudflared` as `state`.
-async fn tunnel_status(state: Value) -> PublicIngressStatus {
+/// The tunnel status reported while Docker inspects `cloudflared` as `state`,
+/// and whether it is starting.
+async fn tunnel_status(container: Value) -> (PublicIngressStatus, bool) {
     let engine = Engine::serving(|store| {
-        let container = owned_container(store, json!({ "State": state }));
+        let container = owned_container(store, container);
         axum::Router::new().fallback(move || async move { axum::Json(container) })
     })
     .await;
@@ -227,16 +228,24 @@ async fn tunnel_status(state: Value) -> PublicIngressStatus {
 
 #[tokio::test]
 async fn the_tunnel_is_connected_only_while_its_healthcheck_passes() {
-    let connected =
-        |status| matches!(status, PublicIngressStatus::Tunnel { connected, .. } if connected);
-    let running = |health: &str| json!({"Running":true,"Health":{"Status":health}});
-    assert!(connected(tunnel_status(running("healthy")).await));
-    for state in [
-        running("starting"),
-        running("unhealthy"),
-        json!({"Running":false,"Health":{"Status":"healthy"}}),
+    let connection = |(status, starting)| match status {
+        PublicIngressStatus::Tunnel { connected, .. } => (connected, starting),
+        status => panic!("expected a tunnel, got {status:?}"),
+    };
+    let running = |health: &str, restarts: u64| json!({"State":{"Running":true,"Health":{"Status":health}},"RestartCount":restarts});
+    for (container, connected, starting) in [
+        (running("healthy", 3), true, false),
+        (running("starting", 0), false, true),
+        (running("starting", 3), false, false),
+        (running("unhealthy", 0), false, false),
+        (
+            json!({"State":{"Running":false,"Health":{"Status":"healthy"}}}),
+            false,
+            false,
+        ),
     ] {
-        assert!(!connected(tunnel_status(state.clone()).await), "{state}");
+        let found = connection(tunnel_status(container.clone()).await);
+        assert_eq!(found, (connected, starting), "{container}");
     }
 }
 
