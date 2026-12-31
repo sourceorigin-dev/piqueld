@@ -64,7 +64,16 @@ Check the local service, \fBSELinux\fR labels and live dependencies.
 .PP
 Run as root on the server. Host checks run even when the daemon cannot answer. A failed check exits nonzero.
 .PP
-\fBpiqueld doctor\fR
+\fBpiqueld doctor\fR [OPTIONS]
+.TP
+\fB\-\-fix\fR
+Install the bundled \fBSELinux\fR policy, relabel gateway and telemetry mounts and restart piqueld.
+.TP
+\fB\-\-remove\fR
+Remove piqueld\*(Aqs \fBSELinux\fR policy, restore host labels and restart piqueld.
+.TP
+\fB\-\-yes\fR
+Confirm the requested policy change without prompting.
 .SS
 piqueld check\-config
 .PP

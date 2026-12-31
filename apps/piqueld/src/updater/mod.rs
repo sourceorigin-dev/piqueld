@@ -8,6 +8,8 @@
 //! run with an [`UpdateRequest`] in [`REQUEST_FILE`], which the
 //! `piqueld-update.path` unit watches ([`Updater::take_request`]).
 
+pub mod policy;
+
 use crate::backup::Backups;
 use anyhow::{Context, Result, bail, ensure};
 use piqueld_config::DaemonConfig;

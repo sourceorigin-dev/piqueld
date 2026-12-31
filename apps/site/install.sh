@@ -352,6 +352,15 @@ main() {
             done
         fi
     fi
+    if [ -e /sys/fs/selinux/enforce ] && [ -f "$files/piqueld.pp" ]; then
+        if ! "$builds/$version/piqueld" doctor --install --help >/dev/null 2>&1; then
+            say "SELinux policy unchanged. This build could not offer automatic setup. See https://docs.piqueld.dev/user/getting-started/selinux.html"
+        elif [ "$yes" = 1 ]; then
+            as_root "$builds/$version/piqueld" doctor --install </dev/null
+        else
+            as_root "$builds/$version/piqueld" doctor --install </dev/tty
+        fi
+    fi
     link_build "$current"
     # Replaces the binaries older versions of this script copied here.
     as_root ln -sfn "$builds/current/piqueld" "$prefix/piqueld"

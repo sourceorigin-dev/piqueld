@@ -57,6 +57,29 @@ and mount only the gateway's control directory into Caddy. The policy labels
 the gateway and telemetry receiver directories for container access. The
 tunnel gets a read-only label. The database keeps its host label.
 
+On Fedora 45 and Bazzite 45, the interactive installer offers the bundled
+policy before the service starts. Answer `y` to install it. A blank answer
+declines. An unattended install with `--yes` skips the offer.
+
+For an existing script installation, run the following command on the host.
+It describes the permissions and asks for confirmation before installing
+the module, adding a systemd override, resetting the gateway and telemetry
+labels and restarting piqueld. This replaces any custom security ranges on
+those mounts.
+
+```console
+sudo piqueld doctor --fix
+```
+
+Once piqueld starts, run `sudo piqueld doctor` again. Restart any connector
+that was already waiting for a missing socket. Check the original URL.
+The repair leaves your DNS records, credentials and Docker groups alone.
+If the release lacks the module, rerun the latest installer. For a custom
+data directory, another policy type or a different Fedora release, review
+the host's policy with its administrator.
+
+## Install by hand
+
 On Fedora 45, use the module in the checked release archive. The installer
 copies it and the override to `/usr/local/lib/piqueld/current`. Change to
 that directory and skip to the install command below.
@@ -113,9 +136,17 @@ sudo restorecon -RFxi /var/lib/piqueld/ingress /var/lib/piqueld/telemetry
 
 ## Remove the policy
 
-This interrupts dashboard access. Stop the service and remove the override
-and module, then restore the host's default labels. Access that depended on
-the policy may fail again.
+Run `sudo piqueld doctor --remove` on the host to review the removal and
+restart piqueld. This interrupts dashboard access. Access that depended on
+the policy may fail again. For provisioning, `--fix --yes` and
+`--remove --yes` on `piqueld doctor` confirm the specified change.
+
+If restoring labels fails, piqueld stays stopped and keeps the override.
+Fix the reported error and rerun `sudo piqueld doctor --remove`. The command
+can finish even if the previous attempt already removed the module.
+
+For a manual installation or a build without the doctor command, remove
+the override and module and restore the host's default labels by hand.
 
 ```sh
 sudo systemctl stop piqueld &&
