@@ -34,7 +34,7 @@ struct Archive {
     /// `piqueld-0.1.0-x86_64-linux`.
     name: String,
     /// Each file to archive: its path in the workspace and its name in the archive.
-    files: [(PathBuf, &'static str); 8],
+    files: [(PathBuf, &'static str); 9],
 }
 
 impl Archive {
@@ -59,6 +59,10 @@ impl Archive {
                     root.join("apps/piqueld/piqueld-update.service"),
                     "piqueld-update.service",
                 ),
+                (
+                    root.join("apps/piqueld/selinux/selinux.conf"),
+                    "selinux.conf",
+                ),
                 (root.join("LICENSE"), "LICENSE"),
             ],
         }
@@ -81,6 +85,10 @@ impl Archive {
         for (from, name) in &self.files {
             fs::copy(from, staging.join(name))
                 .with_context(|| format!("copy {}", from.display()))?;
+        }
+        if let Some(policy) = std::env::var_os("PIQUELD_SELINUX_POLICY") {
+            fs::copy(&policy, staging.join("piqueld.pp"))
+                .with_context(|| format!("copy SELinux module {}", policy.display()))?;
         }
         let archive = self.file();
         self.run(Command::new("tar").args([

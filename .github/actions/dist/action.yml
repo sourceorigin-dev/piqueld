@@ -16,8 +16,24 @@ runs:
   steps:
     - shell: bash
       run: |
-        sudo apt-get update -qq && sudo apt-get install --yes --no-install-recommends musl-tools
+        sudo apt-get update -qq && sudo apt-get install --yes --no-install-recommends musl-tools podman
         sudo ln -s /usr/include/linux /usr/include/asm-generic /usr/include/x86_64-linux-gnu/asm /usr/include/x86_64-linux-musl/
+    - name: Build the SELinux module for Fedora targeted policy
+      shell: bash
+      run: |
+        cd apps/piqueld/selinux
+        digest=$(cat piqueld.te piqueld.fc | sha256sum | cut -d' ' -f1)
+        grep -Fx "# Policy SHA256 $digest" selinux.conf
+        tar -cf - piqueld.te piqueld.fc |
+          podman run --rm -i registry.fedoraproject.org/fedora:45 sh -ec '
+            cd "$(mktemp -d)"
+            dnf -y install make selinux-policy-devel tar </dev/null >&2
+            tar -xf -
+            make NAME=targeted -f /usr/share/selinux/devel/Makefile piqueld.pp >&2
+            cat piqueld.pp
+          ' >"$RUNNER_TEMP/piqueld.pp"
+        test -s "$RUNNER_TEMP/piqueld.pp"
+        echo "PIQUELD_SELINUX_POLICY=$RUNNER_TEMP/piqueld.pp" >>"$GITHUB_ENV"
     - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
       with:
         shared-key: dist

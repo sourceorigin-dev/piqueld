@@ -324,6 +324,11 @@ main() {
     as_root install -d -m 0755 "$builds" "$builds/$version"
     as_root install -m 0755 "$files/piqueld" "$files/piquelctl" "$builds/$version/"
     as_root install -m 0644 "$files/piqueld.service" "$files/LICENSE" "$builds/$version/"
+    for file in piqueld.pp selinux.conf; do
+        if [ -f "$files/$file" ]; then
+            as_root install -m 0644 "$files/$file" "$builds/$version/"
+        fi
+    done
     # Older releases have no update units.
     if [ -e "$files/piqueld-update.path" ]; then
         as_root install -m 0644 "$files/piqueld-update.path" "$files/piqueld-update.service" \
