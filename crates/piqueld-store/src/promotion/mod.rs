@@ -468,7 +468,7 @@ impl Store {
         let release =
             Self::release_on(tx, &target.environment.application_id, &promotion.release).await?;
         let now = now_ms();
-        let operation = Self::start_refresh_on(tx, target.id(), now).await?;
+        let operation = Self::start_refresh_on(tx, target.id(), &promotion.origin, now).await?;
         let rendering = target.render_release(&release, operation.id.clone())?;
         let secrets =
             Self::secret_problems_on(tx, &target.environment, &rendering.application).await?;
