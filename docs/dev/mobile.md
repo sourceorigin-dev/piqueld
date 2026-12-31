@@ -113,7 +113,7 @@ while focused in the foreground. Unsubscribing cancels in-flight reads.
 | --- | --- |
 | Text, layout, sample data or filtering | Save with the development server running. |
 | Closed the terminal or restarted the Mac | Run `just mobile start` and reopen the installed app. |
-| Native dependency, Expo plugin, bundle identifier or URL scheme | Regenerate the project, then rebuild and reinstall the app. |
+| App icon, launch screen, native dependency, Expo plugin, bundle identifier or URL scheme | Regenerate the project, then rebuild and reinstall the app. |
 
 Regeneration **replaces** `apps/piqueld-mobile/ios/`, including any local
 edits there. Git ignores that directory. Keep changes in the app configuration
@@ -123,6 +123,21 @@ or a plugin. To regenerate and run in the simulator, use these commands.
 just mobile prebuild
 just mobile dev
 ```
+
+## Update the logo
+
+Export the PNGs in `apps/piqueld-mobile/assets/` from the repository's SVGs.
+
+- For `icon.png`, render `apps/piqueld-ui/assets/favicon.svg` at 1024 × 1024
+  over its border colour (`#544073`). Save it without an alpha channel.
+  iOS rounds the corners.
+- For `wordmark-light.png` and `wordmark-dark.png`, render
+  `docs/images/wordmark.svg` at 594 × 168 on a transparent background
+  in each appearance. The launch screen and **Profiles** share these files.
+
+Rebuild and reinstall the app. Check the icon on the Home Screen, then
+launch the app in light and dark mode. The name beside the mark should
+stay legible as the launch screen gives way to **Profiles**.
 
 ## Run on your iPhone
 
