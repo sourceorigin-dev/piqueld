@@ -6,7 +6,7 @@ use sqlx::SqliteConnection;
 impl Store {
     /// Returns jobs whose services repair must leave down since the last
     /// promotion of `environment`. Includes successful migrations and those
-    /// with no known exit after failure, supersession or cancellation.
+    /// whose latest attempt failed or was interrupted without a known exit.
     ///
     /// # Errors
     /// Returns a storage or decoding error.
@@ -20,11 +20,8 @@ impl Store {
                FROM operations o JOIN builds b ON b.operation_id=o.id
                JOIN json_each(o.target_json,'$.jobs') j ON json_extract(j.value,'$.logical_name')=b.job
                WHERE o.environment_id=?1 AND b.job IS NOT NULL
-               AND (b.state='succeeded' OR (b.exit_code IS NULL
-                    AND b.id=(SELECT MAX(run.id) FROM builds run WHERE run.operation_id=o.id AND run.job=b.job)
-                    AND (b.state='failed' OR (b.state='interrupted' AND (o.state='cancelled' OR EXISTS(
-                        SELECT 1 FROM operations newer WHERE newer.environment_id=o.environment_id
-                        AND (newer.created_at_ms,newer.id)>(o.created_at_ms,o.id)))))))
+               AND (b.state='succeeded' OR (b.state IN ('failed','interrupted') AND b.exit_code IS NULL
+                    AND b.id=(SELECT MAX(run.id) FROM builds run WHERE run.operation_id=o.id AND run.job=b.job)))
                AND (o.created_at_ms,o.id) > (SELECT created_at_ms,id FROM operations
                     WHERE environment_id=?1 AND promoted=1 ORDER BY created_at_ms DESC,id DESC LIMIT 1)"#,
             id

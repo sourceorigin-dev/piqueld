@@ -306,8 +306,8 @@ unavailable meanwhile, and `piquelctl app plan` warns about it with
 `job_stops_services`. To avoid that outage, split the change into migrations
 that both versions can run beside.
 
-If the job times out or another deployment interrupts it, the job may
-finish while Docker removes it. Without a confirmed exit code, piqueld
+A job that times out or gets interrupted can still finish while Docker
+removes it. Without a confirmed exit code, piqueld
 keeps the affected services down until rollout. The run still shows as
 failed or interrupted in the build history.
 
@@ -334,7 +334,8 @@ Message: job migrate exited with status 1; rollout stopped
 
 The environment shows as degraded until a deployment succeeds. If there was
 a previous deployment, piqueld restores its services, including the failed
-job's dependencies. It skips services stopped by a job that succeeded or has no confirmed exit code.
+job's dependencies. It skips services stopped by a job that succeeded
+or has no confirmed exit code.
 Anything the failed job changed, such as the database, stays changed.
 
 piqueld doesn't run a failed job again on its own. Read its output, fix the
