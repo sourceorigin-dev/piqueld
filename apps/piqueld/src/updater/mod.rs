@@ -14,7 +14,8 @@ use crate::backup::Backups;
 use anyhow::{Context, Result, bail, ensure};
 use piqueld_config::DaemonConfig;
 use piqueld_core::api::{
-    InstalledBuild, UpdateAction, UpdateRequest, UpdateRun, UpdateRunPhase, UpdateRunState,
+    InstalledBuild, RequestedAction, UpdateAction, UpdateRequest, UpdateRun, UpdateRunPhase,
+    UpdateRunState,
 };
 use piqueld_core::version::{REPOSITORY_URL, Version};
 use sha2::{Digest, Sha256};
@@ -835,9 +836,9 @@ impl Updater {
 
     /// Runs `action`, recording its progress in [`RUN_FILE`] for the daemon
     /// to report: an update to `target`, a version, or the channel's newest
-    /// build, a rollback, or a restore of the backup `target`. It locks the
-    /// builds before the first record, so a second updater doesn't overwrite
-    /// it.
+    /// build, a rollback, or a restore of the backup `target`. The run is
+    /// recorded as started at `started_at_ms`, or now for `None`. Holds the
+    /// builds' lock from before the first record until it returns.
     ///
     /// # Errors
     /// Fails as [`Self::update`], [`Self::rollback`] and [`Self::restore`]
@@ -847,6 +848,7 @@ impl Updater {
         action: UpdateAction,
         target: Option<&str>,
         from: Option<&Path>,
+        started_at_ms: Option<i64>,
     ) -> Result<()> {
         let _lock = self.layout.lock()?;
         let restore = action == UpdateAction::Restore;
@@ -856,7 +858,7 @@ impl Updater {
             state: UpdateRunState::Running.into(),
             phase: None,
             message: None,
-            started_at_ms: piqueld_store::now_ms(),
+            started_at_ms: started_at_ms.unwrap_or_else(piqueld_store::now_ms),
             finished_at_ms: None,
             backup: target.filter(|_| restore).map(str::to_owned),
         };
@@ -971,8 +973,9 @@ impl Updater {
     /// # Errors
     /// Fails for an older version, then as [`Self::run`] does.
     pub async fn requested(&self, request: UpdateRequest) -> Result<()> {
-        match request {
-            UpdateRequest::Update { version } => {
+        let started_at_ms = request.started_at_ms;
+        match request.action {
+            RequestedAction::Update { version } => {
                 let lock = self.layout.lock()?;
                 if let Err(error) = self.check_newer(&version) {
                     self.record(&UpdateRun {
@@ -981,18 +984,23 @@ impl Updater {
                         state: UpdateRunState::Failed.into(),
                         phase: None,
                         message: Some(format!("{error:#}")),
-                        started_at_ms: piqueld_store::now_ms(),
+                        started_at_ms: started_at_ms.unwrap_or_else(piqueld_store::now_ms),
                         finished_at_ms: Some(piqueld_store::now_ms()),
                         backup: None,
                     });
                     return Err(error);
                 }
                 drop(lock);
-                self.run(UpdateAction::Update, Some(&version), None).await
+                self.run(UpdateAction::Update, Some(&version), None, started_at_ms)
+                    .await
             }
-            UpdateRequest::Rollback => self.run(UpdateAction::Rollback, None, None).await,
-            UpdateRequest::Restore { backup } => {
-                self.run(UpdateAction::Restore, Some(&backup), None).await
+            RequestedAction::Rollback => {
+                self.run(UpdateAction::Rollback, None, None, started_at_ms)
+                    .await
+            }
+            RequestedAction::Restore { backup } => {
+                self.run(UpdateAction::Restore, Some(&backup), None, started_at_ms)
+                    .await
             }
         }
     }

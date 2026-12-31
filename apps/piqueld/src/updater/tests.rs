@@ -147,7 +147,7 @@ async fn a_status_that_cannot_be_written_does_not_stop_a_rollback() {
     let updater = updater(layout(temp.path()), temp.path());
 
     let error = updater
-        .run(UpdateAction::Rollback, None, None)
+        .run(UpdateAction::Rollback, None, None, None)
         .await
         .expect_err("there is no previous build");
 
@@ -381,19 +381,26 @@ esac"#
     /// Updates to the published build `version`.
     async fn update(&self, version: &str) -> Result<()> {
         self.updater
-            .run(UpdateAction::Update, Some(version), Some(self.root.path()))
+            .run(
+                UpdateAction::Update,
+                Some(version),
+                Some(self.root.path()),
+                None,
+            )
             .await
     }
 
     /// Rolls back to the previous build.
     async fn rollback(&self) -> Result<()> {
-        self.updater.run(UpdateAction::Rollback, None, None).await
+        self.updater
+            .run(UpdateAction::Rollback, None, None, None)
+            .await
     }
 
     /// Restores the pre-migration backup `backup`.
     async fn restore(&self, backup: &str) -> Result<()> {
         self.updater
-            .run(UpdateAction::Restore, Some(backup), None)
+            .run(UpdateAction::Restore, Some(backup), None, None)
             .await
     }
 
@@ -611,6 +618,33 @@ async fn a_rollback_across_a_database_update_is_refused() {
     );
     assert_eq!(host.links(), links("0.2.0", "0.1.0"));
     assert!(host.calls().is_empty(), "{:?}", host.calls());
+}
+
+#[tokio::test]
+async fn a_requested_run_keeps_when_it_was_requested() {
+    let host = Host::new();
+    let requested_at_ms = piqueld_store::now_ms() + 60_000;
+    for (action, state) in [
+        (
+            RequestedAction::Update {
+                version: "0.1.0".into(),
+            },
+            UpdateRunState::Failed,
+        ),
+        (RequestedAction::Rollback, UpdateRunState::Succeeded),
+    ] {
+        let request = UpdateRequest {
+            action,
+            started_at_ms: Some(requested_at_ms),
+        };
+
+        let succeeded = host.updater.requested(request).await.is_ok();
+
+        let recorded = host.recorded();
+        assert_eq!(recorded.started_at_ms, requested_at_ms);
+        assert_eq!(recorded.state, state);
+        assert_eq!(succeeded, state == UpdateRunState::Succeeded);
+    }
 }
 
 #[tokio::test]
