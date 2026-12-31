@@ -1,9 +1,6 @@
 //! Read-only MCP views of the event stream and notification transitions.
 use super::{ApiState, Identity, Server};
-use crate::api::{
-    ApplicationError,
-    http::{access, events::EventQuery},
-};
+use crate::api::{ApplicationError, http::events::EventQuery};
 use axum::extract::Query;
 use piqueld_core::{
     ApplicationId, EnvironmentId, Event,
@@ -52,7 +49,7 @@ impl Feed {
         context: &RequestContext<RoleServer>,
     ) -> Result<&'static [Self], ErrorData> {
         let identity = Server::identity(Server::parts(context)?)?;
-        Ok(if access::history(&identity.grants).is_ok() {
+        Ok(if Visibility::of(&identity.grants).is_ok() {
             &Self::ALL
         } else {
             &[]
@@ -220,7 +217,7 @@ impl History {
         state: &ApiState,
         identity: &Identity,
     ) -> Result<Snapshot, ErrorData> {
-        let Ok(visible) = access::history(&identity.grants) else {
+        let Ok(visible) = Visibility::of(&identity.grants) else {
             return Err(Self::missing());
         };
         let (items, next) = self.page(state, &visible).await.map_err(Self::read_error)?;

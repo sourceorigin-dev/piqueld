@@ -2297,6 +2297,9 @@ fn Credentials(
                                 let client = ClientRegistration::describe(&client).into_owned();
                                 view! { <div class="muted">{format!("Connected by {client}")}</div> }
                             })}
+                        {credential
+                            .phone_alerts
+                            .then(|| view! { <div class="muted">"Alerts its phone"</div> })}
                     </td>
                     <td>{Tone::Neutral.badge(credential.kind)}</td>
                     <td>

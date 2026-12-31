@@ -10,6 +10,8 @@ export const routes = {
   addApplicationVolume: { method: "post", path: "/api/v1/applications/{id}/volumes" },
   /** `GET /api/v1/system/addresses` */
   addresses: { method: "get", path: "/api/v1/system/addresses" },
+  /** `PUT /api/v1/auth/phone-alerts` */
+  allowPhoneAlerts: { method: "put", path: "/api/v1/auth/phone-alerts" },
   /** `GET /api/v1/applications/{id}/secrets` */
   applicationSecrets: { method: "get", path: "/api/v1/applications/{id}/secrets" },
   /** `POST /api/v1/applications/apply` */
@@ -216,6 +218,8 @@ export const routes = {
   notificationDestinations: { method: "get", path: "/api/v1/notifications/destinations" },
   /** `GET /api/v1/openapi.json` */
   openApiDocument: { method: "get", path: "/api/v1/openapi.json" },
+  /** `GET /api/v1/auth/phone-alerts` */
+  phoneAlerts: { method: "get", path: "/api/v1/auth/phone-alerts" },
   /** `POST /api/v1/applications/plan` */
   planApplication: { method: "post", path: "/api/v1/applications/plan" },
   /** `POST /api/v1/environments/{id}/promote/plan` */
@@ -428,6 +432,8 @@ export const routes = {
   startGithubApp: { method: "post", path: "/api/v1/github/app/form" },
   /** `POST /api/v1/environments/{id}/stop` */
   stopEnvironment: { method: "post", path: "/api/v1/environments/{id}/stop" },
+  /** `DELETE /api/v1/auth/phone-alerts` */
+  stopPhoneAlerts: { method: "delete", path: "/api/v1/auth/phone-alerts" },
   /** `GET /api/v1/environments/{id}/logs/stream` */
   streamEnvironmentLogs: { method: "get", path: "/api/v1/environments/{id}/logs/stream" },
   /** `GET /api/v1/events/stream` */
@@ -454,6 +460,8 @@ export const routes = {
   telemetryExport: { method: "get", path: "/api/v1/system/telemetry/export" },
   /** `POST /api/v1/notifications/destinations/{name}/test` */
   testNotificationDestination: { method: "post", path: "/api/v1/notifications/destinations/{name}/test" },
+  /** `POST /api/v1/auth/phone-alerts/test` */
+  testPhoneAlerts: { method: "post", path: "/api/v1/auth/phone-alerts/test" },
   /** `POST /api/v1/system/telemetry/export/test` */
   testTelemetryExport: { method: "post", path: "/api/v1/system/telemetry/export/test" },
   /** `GET /api/v1/system/tunnel/accounts/{provider}` */

@@ -8322,6 +8322,220 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /*Gets whether the caller's session alerts its phone
+
+    A session gets no alerts until its app asks with `allowPhoneAlerts`.
+    `available` tells whether it may: only while the installation is
+    registered with a push relay. Refused for the host operator, which has no
+    session, with 400 `authentication_invalid`, and for limited credentials,
+    such as API tokens, with 403 `credential_scoped`.
+
+    Sends a `GET` request to `/api/v1/auth/phone-alerts`
+
+    */
+    pub async fn phone_alerts<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<piqueld_core::push::PhoneAlerts>, Error<piqueld_core::api::ErrorBody>>
+    {
+        let url = format!("{}/api/v1/auth/phone-alerts", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "phone_alerts",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            400u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /*Alerts the phone of the caller's session
+
+    The phone is alerted when a build, deployment, service or the daemon
+    fails, and when it recovers, within what the account may read then:
+    applications it holds `events:read` on, previews left out, and the daemon
+    with `system:read`. An alert names only its kind and the returned
+    `profile`. Send the request again to replace a changed `token`: the
+    `profile` stays. Ending the session ends its alerts. Refused like
+    `phoneAlerts`, and with 409 while the installation isn't registered.
+
+    Sends a `PUT` request to `/api/v1/auth/phone-alerts`
+
+    */
+    pub async fn allow_phone_alerts<'a>(
+        &'a self,
+        body: &'a piqueld_core::push::AllowPhoneAlerts,
+    ) -> Result<ResponseValue<piqueld_core::push::PhoneAlerts>, Error<piqueld_core::api::ErrorBody>>
+    {
+        let url = format!("{}/api/v1/auth/phone-alerts", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .put(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "allow_phone_alerts",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            400u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            408u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            409u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            415u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            502u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /*Stops alerting the phone of the caller's session
+
+    Takes effect at once. The relay drops the phone's token then too, or
+    within an hour of being reachable again. Refused like `phoneAlerts`.
+
+    Sends a `DELETE` request to `/api/v1/auth/phone-alerts`
+
+    */
+    pub async fn stop_phone_alerts<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<piqueld_core::push::PhoneAlerts>, Error<piqueld_core::api::ErrorBody>>
+    {
+        let url = format!("{}/api/v1/auth/phone-alerts", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .delete(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "stop_phone_alerts",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            400u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /*Sends a test alert to the phone of the caller's session
+
+    Returns once the push provider accepted it. `profile` is absent from the
+    answer when the provider no longer knows the phone, which ends its alerts.
+    Refused like `phoneAlerts`, with 409 while the session gets no alerts, and
+    with 502 when the relay can't be reached or can't deliver.
+
+    Sends a `POST` request to `/api/v1/auth/phone-alerts/test`
+
+    */
+    pub async fn test_phone_alerts<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<piqueld_core::push::PhoneAlerts>, Error<piqueld_core::api::ErrorBody>>
+    {
+        let url = format!("{}/api/v1/auth/phone-alerts/test", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "test_phone_alerts",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => crate::client::decode_response(response).await,
+            400u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            403u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            409u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            502u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     /*Finishes confirming the browser session with a passkey
 
     Verifies the passkey against the ceremony started by the same session in

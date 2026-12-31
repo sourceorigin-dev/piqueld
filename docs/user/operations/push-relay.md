@@ -6,7 +6,7 @@ the operator, turn the registration on. This page covers that consent, what
 the relay receives and keeps, and how to turn it off.
 
 Registering only makes alerts possible. Each user still chooses, on their
-phone, whether it receives any.
+phone, [whether it receives any](#what-phones-are-alerted-of).
 
 ## Before you start
 
@@ -30,7 +30,8 @@ address the request comes from, as any server does, and doesn't store it.
 Once a user lets a phone receive alerts, piqueld adds a subscription for that
 phone, with:
 
-- a random key the phone chose for the profile, so it opens the right one;
+- a random key piqueld made up for that sign-in, so the phone opens the right
+  profile;
 - the push provider, such as Apple's, and the token that provider addresses
   the phone by.
 
@@ -73,6 +74,35 @@ run `piquelctl doctor`. The **Push relay** check reads:
 - **degraded** while the relay can't be reached, with the error. piqueld
   retries every five minutes;
 - **unconfigured** or **disabled** while the registration is off.
+
+## What phones are alerted of
+
+A phone that allowed alerts gets one when a build or deployment fails, a
+service stops running as deployed, or piqueld itself fails, and one when each
+recovers. These are the failures and recoveries
+[notifications](notifications.md) report, from when the phone allowed alerts.
+Something that failed before then still alerts when it recovers.
+
+Before each alert, piqueld checks what the phone's account may read at that
+moment. Failures of an application need `events:read` on it, and those of
+piqueld need `system:read`. Previews never alert phones. If the relay can't be
+reached, piqueld tries again every minute, and drops an alert an hour after
+what it reports.
+
+An alert ends up on the phone's lock screen as a fixed sentence, such as
+"Deployment failed". It never says which application or installation.
+
+## See and stop a phone's alerts
+
+A session whose phone gets alerts says **Alerts its phone** under **Sessions
+and API tokens** on the account's page, and `alerts its phone` in
+`piquelctl token list`. Its user turns them off in the app.
+[Revoking the session](../accounts/accounts.md#revoke-sessions-and-tokens)
+stops them too, as does signing out or the session expiring.
+
+piqueld stops at once. When the user turns alerts off, it also asks the relay
+to forget the phone then. Otherwise it does so when it next checks in, within
+the hour.
 
 ## Turn the registration off
 
@@ -121,5 +151,7 @@ installation to 720 requests a minute.
   registration with the other stored secrets. piqueld registers anew while
   `push.enabled` is on, and the old installation expires at the relay after
   30 days.
-- The relay doesn't deliver alerts yet: piqueld registers and keeps its
-  registration, and phones and alerts follow in later versions.
+- Recovering the key, turning the registration off, or naming another relay
+  ends every phone's alerts. Each user turns them on again in the app.
+- Alerts can't report that the host is down: a daemon that isn't running
+  sends none.

@@ -5,11 +5,13 @@
 //! asks the relay it registered with to remove the registration.
 
 use piqueld_core::ErrorChain as _;
-use piqueld_core::push::{Credential, RelayError, RelayErrorCode, Rotated, paths};
+use piqueld_core::push::{Credential, RelayError, RelayErrorCode, Rotated, Subscription, paths};
 use piqueld_store::{PushEnrollment, RetiredPushEnrollment, Store, StoreError};
+use reqwest::Method;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
+mod phones;
 #[cfg(test)]
 mod tests;
 
@@ -39,9 +41,9 @@ pub(crate) enum PushState {
     Failing(String),
 }
 
-/// Why a step of the worker failed.
+/// Why the relay couldn't be used.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum PushError {
+pub enum PushError {
     /// The relay couldn't be reached or answered unreadably.
     #[error("couldn't reach the push relay")]
     Request(#[from] reqwest::Error),
@@ -56,6 +58,15 @@ pub(crate) enum PushError {
         /// Why.
         source: Box<Self>,
     },
+    /// The installation isn't registered, so no phone can be alerted.
+    #[error("this installation isn't registered with a push relay")]
+    Unregistered,
+    /// The session's phone gets no alerts.
+    #[error("this session doesn't alert its phone")]
+    PhoneOff,
+    /// The operating system gave no randomness for a profile key.
+    #[error("couldn't generate a profile key")]
+    Random(#[from] getrandom::Error),
     /// The store failed.
     #[error(transparent)]
     Store(#[from] StoreError),
@@ -84,6 +95,9 @@ pub(crate) struct Push {
     state: parking_lot::Mutex<PushState>,
     /// Told when the stored registration changed outside [`Self::run`].
     changed: tokio::sync::Notify,
+    /// Held while using the registration, so no request carries a secret
+    /// being replaced and no subscription is mistaken for an abandoned one.
+    exchange: tokio::sync::Mutex<()>,
 }
 
 impl Push {
@@ -102,6 +116,7 @@ impl Push {
                 .build()?,
             state: parking_lot::Mutex::new(PushState::Off),
             changed: tokio::sync::Notify::new(),
+            exchange: tokio::sync::Mutex::new(()),
         })
     }
 
@@ -112,6 +127,7 @@ impl Push {
             client: self.client.clone(),
             state: parking_lot::Mutex::new(PushState::Off),
             changed: tokio::sync::Notify::new(),
+            exchange: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -165,6 +181,7 @@ impl Push {
     /// # Errors
     /// A relay or the store failed.
     pub(crate) async fn step(&self, store: &Store) -> Result<(), PushError> {
+        let _exchange = self.exchange.lock().await;
         let kept = store.settings().push.enabled.then_some(&*self.relay_url);
         store.retire_push_enrollment(kept).await?;
         store.forget_expired_push_installations().await?;
@@ -236,9 +253,9 @@ impl Push {
     }
 
     /// Rotates the secret of `enrollment` when older than [`ROTATE_AFTER`],
-    /// then uses the current one, which retires any previous one at the relay.
-    /// A registration retired meanwhile keeps its previous secret, to be
-    /// removed with.
+    /// then uses the current one, which retires any previous one at the relay,
+    /// to reconcile the phones subscribed there. A registration retired
+    /// meanwhile keeps its previous secret, to be removed with.
     ///
     /// # Errors
     /// The relay or the store failed.
@@ -253,34 +270,38 @@ impl Push {
                 return Ok(());
             }
         }
-        let response = self
-            .client
-            .get(format!("{}{}", self.relay_url, paths::SUBSCRIPTIONS))
-            .header(reqwest::header::AUTHORIZATION, credential.authorization())
-            .send()
-            .await?;
-        Self::accepted(response).await.map(drop)
+        let listed: Vec<Subscription> =
+            Self::send(self.request(Method::GET, paths::SUBSCRIPTIONS, &credential))
+                .await?
+                .json()
+                .await?;
+        self.reconcile(store, &credential, &listed).await
     }
 
     /// Registers a new installation, sending nothing about this one.
     async fn enroll(&self) -> Result<Credential, PushError> {
-        let response = self
+        let request = self
             .client
-            .post(format!("{}{}", self.relay_url, paths::INSTALLATIONS))
-            .send()
-            .await?;
-        Ok(Self::accepted(response).await?.json().await?)
+            .post(format!("{}{}", self.relay_url, paths::INSTALLATIONS));
+        Ok(Self::send(request).await?.json().await?)
     }
 
     /// Replaces `credential`'s secret.
     async fn rotate(&self, credential: &Credential) -> Result<Rotated, PushError> {
-        let response = self
-            .client
-            .post(format!("{}{}", self.relay_url, paths::INSTALLATION_SECRET))
+        let request = self.request(Method::POST, paths::INSTALLATION_SECRET, credential);
+        Ok(Self::send(request).await?.json().await?)
+    }
+
+    /// A request to `path` at this relay, authenticated with `credential`.
+    fn request(
+        &self,
+        method: Method,
+        path: &str,
+        credential: &Credential,
+    ) -> reqwest::RequestBuilder {
+        self.client
+            .request(method, format!("{}{path}", self.relay_url))
             .header(reqwest::header::AUTHORIZATION, credential.authorization())
-            .send()
-            .await?;
-        Ok(Self::accepted(response).await?.json().await?)
     }
 
     /// Removes the `retired` installation, its subscriptions with it, from
@@ -300,16 +321,11 @@ impl Push {
             relay_url,
             credential,
         } = retired;
-        let removed = async {
-            let response = self
-                .client
-                .delete(format!("{relay_url}{}", paths::INSTALLATION))
-                .header(reqwest::header::AUTHORIZATION, credential.authorization())
-                .send()
-                .await?;
-            Self::accepted(response).await
-        };
-        match removed.await {
+        let request = self
+            .client
+            .delete(format!("{relay_url}{}", paths::INSTALLATION))
+            .header(reqwest::header::AUTHORIZATION, credential.authorization());
+        match Self::send(request).await {
             Err(error) if !error.unauthorized() => Err(PushError::Removal {
                 relay_url,
                 source: Box::new(error),
@@ -323,12 +339,14 @@ impl Push {
         }
     }
 
-    /// `response` if it succeeded, else the relay's refusal.
-    async fn accepted(response: reqwest::Response) -> Result<reqwest::Response, PushError> {
-        if response.status().is_success() {
+    /// Sends `request`, returning the relay's answer, or its refusal as an
+    /// error.
+    async fn send(request: reqwest::RequestBuilder) -> Result<reqwest::Response, PushError> {
+        let response = request.send().await?;
+        let status = response.status();
+        if status.is_success() {
             return Ok(response);
         }
-        let status = response.status();
         Err(PushError::Refused(response.json().await.unwrap_or_else(
             |_| RelayError {
                 code: RelayErrorCode::Internal,

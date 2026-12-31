@@ -276,6 +276,7 @@ impl Carrier for ApplicationError {
             | Self::HostnameConflict(_)
             | Self::Auth(_)
             | Self::UpdateFile { .. }
+            | Self::Push(_)
             | Self::Github(_) => FreeText::NONE,
         }
     }

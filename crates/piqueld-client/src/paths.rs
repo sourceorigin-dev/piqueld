@@ -26,6 +26,12 @@ pub fn addresses() -> String {
     String::from("/api/v1/system/addresses")
 }
 
+/// `PUT /api/v1/auth/phone-alerts`
+#[must_use]
+pub fn allow_phone_alerts() -> String {
+    String::from("/api/v1/auth/phone-alerts")
+}
+
 /// `GET /api/v1/applications/{id}/secrets`
 #[must_use]
 pub fn application_secrets(id: &str) -> String {
@@ -693,6 +699,12 @@ pub fn notification_destinations() -> String {
 #[must_use]
 pub fn open_api_document() -> String {
     String::from("/api/v1/openapi.json")
+}
+
+/// `GET /api/v1/auth/phone-alerts`
+#[must_use]
+pub fn phone_alerts() -> String {
+    String::from("/api/v1/auth/phone-alerts")
 }
 
 /// `POST /api/v1/applications/plan`
@@ -1555,6 +1567,12 @@ pub fn stop_environment(id: &str) -> String {
     format!("/api/v1/environments/{id}/stop", id = encode_path(id))
 }
 
+/// `DELETE /api/v1/auth/phone-alerts`
+#[must_use]
+pub fn stop_phone_alerts() -> String {
+    String::from("/api/v1/auth/phone-alerts")
+}
+
 /// `GET /api/v1/environments/{id}/logs/stream`
 #[must_use]
 pub fn stream_environment_logs(id: &str) -> String {
@@ -1640,6 +1658,12 @@ pub fn test_notification_destination(name: &str) -> String {
         "/api/v1/notifications/destinations/{name}/test",
         name = encode_path(name)
     )
+}
+
+/// `POST /api/v1/auth/phone-alerts/test`
+#[must_use]
+pub fn test_phone_alerts() -> String {
+    String::from("/api/v1/auth/phone-alerts/test")
 }
 
 /// `POST /api/v1/system/telemetry/export/test`

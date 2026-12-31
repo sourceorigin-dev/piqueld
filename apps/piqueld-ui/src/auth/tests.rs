@@ -243,6 +243,7 @@ fn an_expired_agent_reads_as_expired_even_while_paused() {
         client_version: None,
         oauth_client: None,
         last_refreshed_at: None,
+        phone_alerts: false,
     };
     assert_eq!(
         AgentStatus::at(&agent(Some(100), false), 50),
