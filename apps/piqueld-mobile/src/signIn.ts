@@ -318,9 +318,7 @@ export class SignIn {
     if (!polled.ok) {
       const { failure } = polled;
       if (failure.kind === "api" && failure.status === 401) {
-        this.#fail(
-          "The daemon no longer has this request, for example because it restarted. Start again.",
-        );
+        this.#fail("The request expired or is no longer available. Start again.");
         return;
       }
       if (failure.kind === "denied" && failure.error.code === "reauthentication_required") {
