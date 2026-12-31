@@ -323,9 +323,8 @@ impl Store {
     }
     /// Records the action's final outcome (`action_succeeded`, or
     /// `action_failed` with a diagnostic) and removes it from `active_actions`.
-    /// Cancelled or superseded failures are logged at info rather than error.
     /// A failure that can't be recorded is logged at ERROR with the storage
-    /// error, so the caller keeps the action's own error.
+    /// error, and returns `Ok`.
     ///
     /// # Errors
     /// Returns the storage error recording a success, such as
@@ -355,8 +354,9 @@ impl Store {
         }
     }
 
-    /// Records `action`'s outcome and removes it from `active_actions`, as
-    /// [`Self::finish_action`] does.
+    /// Records `action`'s outcome and removes it from `active_actions`. Logs
+    /// `diagnostic` at ERROR, or at INFO when the action was cancelled or
+    /// superseded.
     ///
     /// # Errors
     /// Returns the storage error, `StoreError::IllegalTransition` if the
