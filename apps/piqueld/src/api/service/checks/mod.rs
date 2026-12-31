@@ -858,7 +858,8 @@ mod tests {
         assert_eq!(check.state(), CheckState::Degraded, "{check:?}");
     }
 
-    /// A gateway that never came up fails the webhook hostname it serves.
+    /// A gateway that never came up fails the webhook hostname it serves, and
+    /// both wait for the pass that applies a tunnel change.
     #[tokio::test]
     async fn a_failed_gateway_degrades_the_webhook_hostname() {
         let directory = tempfile::tempdir().expect("the temp dir is created");
@@ -867,10 +868,17 @@ mod tests {
             piqueld_core::manifest::Hostname::parse("hooks.example.com")
                 .expect("the hostname parses"),
         ));
-        for state in [CheckState::Pending, CheckState::Degraded] {
-            let [_, webhook] = service.github_checks().await;
-            assert_eq!(webhook.state, Some(state), "{webhook:?}");
-            drop(ingress.refresh().await);
+        for change in [false, true] {
+            if change {
+                ingress.select_tunnel(None).await;
+            }
+            for state in [CheckState::Pending, CheckState::Degraded] {
+                let gateway = service.gateway(&service.ingress_status().await);
+                assert_eq!(gateway.state(), state, "{gateway:?}");
+                let [_, webhook] = service.github_checks().await;
+                assert_eq!(webhook.state, Some(state), "{webhook:?}");
+                drop(ingress.refresh().await);
+            }
         }
     }
 

@@ -364,8 +364,8 @@ impl ApplicationService {
 
     /// Where the gateway in `ingress` stands, leaving out the apps node:
     /// unconfigured or disabled while it is off, pending while it or its tunnel
-    /// starts or a listener change applies, and degraded while it, its tunnel or an
-    /// application's network fails.
+    /// starts or a change to its listeners or tunnel applies, and degraded while
+    /// it, its tunnel or an application's network fails.
     fn gateway_alone(&self, ingress: &GatewayHealth) -> Readiness {
         let saved = self.store.settings().ingress;
         if self.ingress.is_some()
@@ -398,18 +398,18 @@ impl ApplicationService {
                 )
             };
         }
-        if !ingress.healthy {
-            return if ingress.awaits_tunnel() {
-                self.public_routes(ingress)
-            } else {
-                self.unhealthy_gateway(ingress)
-            };
+        if ingress.awaits_tunnel() {
+            self.public_routes(ingress)
+        } else if ingress.healthy && ingress.reconciled() {
+            Readiness::new(CheckState::Ready, "the managed gateway serves routes")
+        } else {
+            self.unhealthy_gateway(ingress)
         }
-        Readiness::new(CheckState::Ready, "the managed gateway serves routes")
     }
 
-    /// Why the gateway in `ingress` isn't healthy: pending until its first
-    /// pass ends, and degraded after it.
+    /// Why the gateway in `ingress` isn't ready: pending while no pass has
+    /// ended since the daemon started or the tunnel changed, and degraded
+    /// otherwise.
     fn unhealthy_gateway(&self, ingress: &GatewayHealth) -> Readiness {
         if self.ingress.is_none() || ingress.reconciled() {
             Readiness::failing(&ingress.message)
@@ -425,7 +425,7 @@ impl ApplicationService {
         if !ingress.gateway {
             return self.unhealthy_gateway(ingress);
         }
-        if !(self.ingress.as_deref()).is_none_or(Ingress::is_converged) {
+        if !ingress.reconciled() || !(self.ingress.as_deref()).is_none_or(Ingress::is_converged) {
             return Readiness::new(
                 CheckState::Pending,
                 "the gateway is applying a change to how routes arrive",

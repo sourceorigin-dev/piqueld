@@ -9,7 +9,8 @@ use std::ops::{Deref, DerefMut};
 pub struct GatewayHealth {
     /// What the API reports.
     pub(crate) status: IngressStatus,
-    /// What the latest pass found, `None` before the first.
+    /// What the latest pass found. `None` before the first pass and, while the
+    /// gateway is on, from a tunnel change until the next pass ends.
     pub(super) pass: Option<Pass>,
 }
 
@@ -18,14 +19,14 @@ pub struct GatewayHealth {
 pub(super) struct Pass {
     /// It applied the gateway and every application's network.
     pub(super) applied: bool,
-    /// `cloudflared` is starting: Docker says so, or the tunnel was selected
-    /// since and the next pass starts it.
+    /// Docker calls `cloudflared` starting, and hasn't restarted it.
     pub(super) tunnel_starting: bool,
 }
 
 impl GatewayHealth {
-    /// Whether a gateway pass has finished since the daemon started, so the
-    /// status reflects an observed gateway rather than the initial guess.
+    /// Whether the status comes from a finished gateway pass: false before the
+    /// first and, while the gateway is on, from a tunnel change until the next
+    /// pass ends.
     pub(crate) const fn reconciled(&self) -> bool {
         self.pass.is_some()
     }
