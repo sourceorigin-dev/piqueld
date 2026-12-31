@@ -128,7 +128,6 @@ test('onboarding edits, deletes and checks again the DNS providers that block th
     const response = await route.fetch();
     const { data } = await response.json();
     data.dns_providers = {
-      pinned: false,
       file: [{ kind: 'cloudflare', manage_records: true }, { name: 'pinned', kind: 'ovh', endpoint: 'ovh-ca', manage_records: true }],
       accounts: accounts.map(name => ({ name, kind: 'cloudflare', manage_records: true, created_at_ms: 0, updated_at_ms: 0 })),
     };

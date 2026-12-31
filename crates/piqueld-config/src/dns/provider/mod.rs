@@ -18,7 +18,7 @@ pub use ovh::Ovh;
 pub use piqueld_core::api::OvhEndpoint;
 
 use piqueld_core::ErrorChain as _;
-use piqueld_core::api::{DnsCredentials, DnsProviderName};
+use piqueld_core::api::{DnsCredentials, DnsProviderKind, DnsProviderName};
 
 use piqueld_core::manifest::Hostname;
 use reqwest::StatusCode;
@@ -472,6 +472,17 @@ impl DnsProvider {
     #[must_use]
     pub fn kind(&self) -> &'static str {
         dispatch!(self, provider => provider.kind())
+    }
+
+    /// The API it speaks.
+    #[must_use]
+    pub const fn api(&self) -> DnsProviderKind {
+        match self {
+            Self::Cloudflare(_) => DnsProviderKind::Cloudflare,
+            Self::Ovh(_) => DnsProviderKind::Ovh,
+            #[cfg(any(test, feature = "testing"))]
+            Self::Challtestsrv(_) | Self::Test(_) => DnsProviderKind::Cloudflare,
+        }
     }
 
     /// The API region of an OVH account, or `None` for others.

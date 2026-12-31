@@ -4783,14 +4783,9 @@
               "$ref": "#/components/schemas/FileDnsProvider"
             },
             "type": "array"
-          },
-          "pinned": {
-            "description": "Whether the daemon blocks changes to stored accounts.",
-            "type": "boolean"
           }
         },
         "required": [
-          "pinned",
           "accounts"
         ],
         "type": "object"
@@ -6221,14 +6216,9 @@
                   "$ref": "#/components/schemas/FileDnsProvider"
                 },
                 "type": "array"
-              },
-              "pinned": {
-                "description": "Whether the daemon blocks changes to stored accounts.",
-                "type": "boolean"
               }
             },
             "required": [
-              "pinned",
               "accounts"
             ],
             "type": "object"
@@ -11918,8 +11908,8 @@
             ]
           },
           "kind": {
-            "description": "Provider kind, such as `cloudflare` or `ovh`.",
-            "type": "string"
+            "$ref": "#/components/schemas/DnsProviderKind",
+            "description": "The API it speaks."
           },
           "manage_records": {
             "description": "Whether piqueld manages routes' DNS records in its zones.",

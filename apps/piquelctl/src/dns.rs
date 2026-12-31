@@ -379,12 +379,6 @@ impl ProviderCommand {
             Self::List => console.emit(&client.dns_providers().await?),
             Self::Set(args) => {
                 let stored = client.dns_providers().await?;
-                if stored.pinned {
-                    return Err(CliError::new(
-                        ErrorKind::Conflict,
-                        "DNS providers are set in the configuration file, so piqueld can't store one: change `[[dns.providers]]` there",
-                    ));
-                }
                 if stored.pins(&args.name) {
                     return Err(CliError::new(
                         ErrorKind::Conflict,

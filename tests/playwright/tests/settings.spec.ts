@@ -199,7 +199,6 @@ test('saving a public hostname follows piqueld through its restart', async ({ pa
 test('Connect tunnel offers file and stored providers, hiding the previous account while another loads or fails', async ({ page, account }) => {
   void account;
   await page.route('**/api/v1/system/dns/providers', route => route.fulfill({ json: { data: {
-    pinned: false,
     file: [
       { kind: 'cloudflare', manage_records: false },
       { name: 'alpha', kind: 'cloudflare', manage_records: true },

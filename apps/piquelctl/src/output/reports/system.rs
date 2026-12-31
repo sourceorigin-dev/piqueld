@@ -841,12 +841,6 @@ report!(PublicDnsPreview, self, out, {
 });
 
 report!(DnsProviders, self, out, {
-    if self.pinned {
-        out.label(
-            "Stored DNS providers",
-            "unused: the configuration file lists DNS providers, which piqueld uses instead",
-        )?;
-    }
     for (index, provider) in self.file.iter().enumerate() {
         out.label(
             "DNS provider",

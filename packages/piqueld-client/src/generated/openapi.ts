@@ -6225,8 +6225,6 @@ export interface components {
             accounts: components["schemas"]["DnsProviderAccount"][];
             /** @description Read-only providers in configuration file order. */
             file?: components["schemas"]["FileDnsProvider"][];
-            /** @description Whether the daemon blocks changes to stored accounts. */
-            pinned: boolean;
         };
         /**
          * @description Who keeps a route's DNS records current.
@@ -6884,8 +6882,6 @@ export interface components {
                 accounts: components["schemas"]["DnsProviderAccount"][];
                 /** @description Read-only providers in configuration file order. */
                 file?: components["schemas"]["FileDnsProvider"][];
-                /** @description Whether the daemon blocks changes to stored accounts. */
-                pinned: boolean;
             };
         };
         /** @description Successful API response envelope. */
@@ -9309,8 +9305,8 @@ export interface components {
         /** @description A read-only entry from `[[dns.providers]]`, without credentials. */
         FileDnsProvider: {
             endpoint?: components["schemas"]["OvhEndpoint"] | (null);
-            /** @description Provider kind, such as `cloudflare` or `ovh`. */
-            kind: string;
+            /** @description The API it speaks. */
+            kind: components["schemas"]["DnsProviderKind"];
             /** @description Whether piqueld manages routes' DNS records in its zones. */
             manage_records: boolean;
             name?: components["schemas"]["DnsProviderName"] | (null);
