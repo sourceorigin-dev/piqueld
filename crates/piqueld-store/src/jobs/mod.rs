@@ -1,11 +1,12 @@
-//! Successful migrations and outstanding job cleanup across deployment retries.
+//! Migration protection and outstanding job cleanup across deployment retries.
 use super::{EnvironmentId, Store, StoreError};
 use piqueld_core::DesiredJob;
 use sqlx::SqliteConnection;
 
 impl Store {
-    /// Returns successful jobs configured to stop services in `environment`
-    /// since its last promotion, including jobs of superseded deployments.
+    /// Returns jobs whose services repair must leave down since the last
+    /// promotion of `environment`. Includes successful migrations and those
+    /// interrupted by supersession or cancellation with no known exit.
     ///
     /// # Errors
     /// Returns a storage or decoding error.
@@ -18,7 +19,9 @@ impl Store {
             r#"SELECT CAST(j.value AS TEXT) AS "job!: String"
                FROM operations o JOIN builds b ON b.operation_id=o.id
                JOIN json_each(o.target_json,'$.jobs') j ON json_extract(j.value,'$.logical_name')=b.job
-               WHERE o.environment_id=?1 AND b.job IS NOT NULL AND b.state='succeeded'
+               WHERE o.environment_id=?1 AND b.job IS NOT NULL
+               AND (b.state='succeeded' OR (b.state='interrupted' AND b.exit_code IS NULL
+                    AND o.state IN ('superseded','cancelled')))
                AND (o.created_at_ms,o.id) > (SELECT created_at_ms,id FROM operations
                     WHERE environment_id=?1 AND promoted=1 ORDER BY created_at_ms DESC,id DESC LIMIT 1)"#,
             id
@@ -67,16 +70,18 @@ impl Store {
         Ok(Some((target, run.unconfirmed)))
     }
 
-    /// Records a successful exit observed during cleanup of job run `id`.
+    /// Records the exit code observed during cleanup of job run `id`.
     ///
     /// # Errors
     /// Returns a storage error.
-    pub async fn confirm_job_success(&self, id: i64) -> Result<(), StoreError> {
+    pub async fn confirm_job_exit(&self, id: i64, code: i64) -> Result<(), StoreError> {
         let now = crate::now_ms();
         self.write(sqlx::query!(
-            "UPDATE builds SET state='succeeded',exit_code=0,finished_at_ms=?2 WHERE id=?1 AND job IS NOT NULL AND COALESCE(exit_code,0)=0",
+            "UPDATE builds SET state=CASE WHEN ?3=0 THEN 'succeeded' ELSE 'failed' END,
+                exit_code=?3,finished_at_ms=?2 WHERE id=?1 AND job IS NOT NULL AND COALESCE(exit_code,0)=0",
             id,
-            now
+            now,
+            code
         ))
         .await
         .map_err(StoreError::database)?;

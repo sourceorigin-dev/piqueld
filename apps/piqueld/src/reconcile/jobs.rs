@@ -48,6 +48,9 @@ impl<D: DockerApi> Controller<D> {
             self.store.deployment_origin(&operation.id).await?,
             DeploymentOrigin::Restore { .. }
         );
+        if !restore && !target.jobs.is_empty() {
+            self.retry_job_cleanup(&operation.environment_id).await?;
+        }
         let succeeded = self.store.succeeded_jobs(&operation.id).await?;
         let jobs = target
             .jobs
@@ -83,8 +86,10 @@ impl<D: DockerApi> Controller<D> {
         if jobs.is_empty() {
             return Ok(());
         }
-        for job in &jobs {
-            self.retry_job_cleanup(&operation.environment_id).await?;
+        for (index, job) in jobs.iter().enumerate() {
+            if index > 0 {
+                self.retry_job_cleanup(&operation.environment_id).await?;
+            }
             let job = self
                 .prepare_job_dependencies(operation, target, job, &ownership, cancellation)
                 .await?;
@@ -419,19 +424,20 @@ impl<D: DockerApi> Controller<D> {
         }
     }
 
-    /// Checks for a successful migration between the last poll and cleanup.
+    /// Records a migration's exit between the last poll and cleanup.
     /// A superseded operation stays superseded even if its job succeeded.
     async fn confirm_migration(&self, operation: &str) -> Result<(), OperationError> {
         if let Some((target, Some(id))) = self.store.job_cleanup_target(operation).await?
             && let Some(job) = target.jobs.first().filter(|job| job.stops_services())
             && let JobStatus::Finished {
-                exit_code: Some(0), ..
+                exit_code: Some(code),
+                ..
             } = self
                 .docker
                 .job_status(&job.for_operation(operation))
                 .await?
         {
-            self.store.confirm_job_success(id).await?;
+            self.store.confirm_job_exit(id, code).await?;
         }
         Ok(())
     }

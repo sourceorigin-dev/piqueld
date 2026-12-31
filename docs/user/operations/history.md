@@ -251,7 +251,8 @@ latest and newest successful deployments, and those that finished in the last
 hour, however few it has. A deployment a remaining one restored stays too,
 and so does one whose [jobs](../applications/jobs.md) piqueld still has to
 clean up. Until the next rollout, piqueld also keeps deployments since the
-current one whose jobs succeeded, so it knows which services must stay down.
+current one whose jobs succeeded or were interrupted, so it knows which
+services must stay down.
 A removed deployment takes its build and job records with it once
 their output has expired, except a build whose image a remaining deployment
 [reused](../applications/git-builds.md#how-it-builds). A release no remaining

@@ -72,7 +72,9 @@ alone leaves a race.
 
 Check the recorded run and its pending cleanup separately on restart.
 Before removing a migration, cleanup checks for a successful exit since
-the last poll. While cleanup is pending, repair leaves the job's prerequisites
+the last poll. A superseded job can finish during its removal. If its exit
+is unknown, keep its services down without marking the run successful.
+While cleanup is pending, repair leaves the job's prerequisites
 and the services it stopped alone. It can still repair unrelated services.
 
 A failure to collect output must never cause a completed migration to

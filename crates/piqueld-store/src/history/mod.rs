@@ -19,7 +19,7 @@ impl Store {
     /// [`KEPT_RELEASES`]. A zero limit disables pruning.
     /// Keeps current, latest and restored deployments, successes retained
     /// for their images, deployments awaiting job cleanup or with successful
-    /// jobs since the current deployment, and previews' deployments finished
+    /// or interrupted jobs since promotion, and previews' deployments finished
     /// under [`PREVIEW_MIN_AGE_MS`] ago.
     /// # Errors
     /// Returns storage or encoding errors.
@@ -63,7 +63,7 @@ impl Store {
                 r#"DELETE FROM operations WHERE id IN (SELECT value FROM json_each(?1))
                     AND NOT EXISTS(SELECT 1 FROM job_cleanup j WHERE j.operation_id=operations.id)
                     AND NOT EXISTS(
-                        SELECT 1 FROM builds b WHERE b.operation_id=operations.id AND b.job IS NOT NULL AND b.state='succeeded'
+                        SELECT 1 FROM builds b WHERE b.operation_id=operations.id AND b.job IS NOT NULL AND b.state IN ('succeeded','interrupted')
                         AND (operations.created_at_ms,operations.id) > (SELECT created_at_ms,id FROM operations p
                             WHERE p.environment_id=operations.environment_id AND p.promoted=1 ORDER BY created_at_ms DESC,id DESC LIMIT 1))
                     AND id NOT IN (SELECT json_extract(origin_json,'$.deployment') FROM deployments WHERE json_extract(origin_json,'$.type')='restore')

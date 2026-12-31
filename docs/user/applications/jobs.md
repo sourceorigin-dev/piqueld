@@ -306,6 +306,10 @@ unavailable meanwhile, and `piquelctl app plan` warns about it with
 `job_stops_services`. To avoid that outage, split the change into migrations
 that both versions can run beside.
 
+If a new deployment interrupts the job and Docker cannot confirm how
+it exited, piqueld keeps the affected services down until rollout. The
+run stays interrupted in the build history.
+
 With either `stop_service` or exclusive volume access, a later job can
 still need a stopped service as a startup dependency. piqueld starts the
 version that deployment specifies before running the job. Choose an image
