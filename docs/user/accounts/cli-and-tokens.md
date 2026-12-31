@@ -171,9 +171,12 @@ The app's login shows as a **Cli** login named `piqueld-mobile` under
    keep users from reaching applications even when deployment is ready.
 3. Read **Needs attention** for the affected environments, the reason and
    when piqueld observed each problem. The count covers all applications
-   you can read. The list shows up to 50 findings. Tap **Applications**
-   to open your list.
-4. Under **Installation**, compare **Last observation** with the snapshot
+   you can read. The list shows up to 50 findings. Tap a finding to
+   [inspect the failed deployment](../operations/history.md#inspect-a-deployment-on-iphone)
+   or see the environment's recent deployments.
+4. Tap a deployment under **In progress** to follow its steps. A deletion
+   opens the environment. Tap **Applications** to browse the full list.
+5. Under **Installation**, compare **Last observation** with the snapshot
    time. Replica totals include only fresh observations. The app lists
    stale and missing counts separately.
 

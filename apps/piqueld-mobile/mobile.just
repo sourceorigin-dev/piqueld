@@ -35,3 +35,7 @@ ios: prebuild
         -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
         -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO build
     echo "Built apps/piqueld-mobile/ios/build/Build/Products/Debug-iphonesimulator/piqueld.app"
+
+[doc("Install a standalone Release build on a connected iPhone without starting Metro.")]
+release: _setup
+    @EXPO_PUBLIC_PIQUELD_REVISION="$(git describe --always --exclude='*' --abbrev=12 --dirty)" pnpm exec expo run:ios --configuration Release --device --no-bundler

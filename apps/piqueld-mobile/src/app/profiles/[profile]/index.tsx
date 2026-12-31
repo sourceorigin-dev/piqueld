@@ -5,6 +5,8 @@ import { Stack, router } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { RefreshControl } from "react-native";
 
+import { deploymentLink } from "../../../browse.tsx";
+import { deploymentId } from "../../../deployments.ts";
 import { polling, unavailable } from "../../../health.ts";
 import { ProfileScreen, profiles, useProfileVisible } from "../../../profileScreen.tsx";
 import type { Profile } from "../../../profiles.ts";
@@ -33,7 +35,7 @@ function Sample() {
           ingress: { enabled: true, healthy: true, message: "", routes: [] },
         }}
       />
-      <Applications overview={sample.overview} />
+      <Applications id={sample.id} overview={sample.overview} />
     </>
   );
 }
@@ -117,7 +119,7 @@ function Live({ profile, children }: { profile: Profile; children: ReactNode }) 
         }
       />
       {snapshot === undefined ? null : snapshot.applications.error === undefined ? (
-        <Applications overview={snapshot.applications.data} />
+        <Applications id={profile.id} overview={snapshot.applications.data} />
       ) : (
         <Section footer={snapshot.applications.error.message}>
           <Row
@@ -138,13 +140,12 @@ function Live({ profile, children }: { profile: Profile; children: ReactNode }) 
   );
 }
 
-function ApplicationLink({
-  id,
-  overview,
-}: {
+interface OverviewProps {
   id: string;
   overview: Schemas["Overview"] | undefined;
-}) {
+}
+
+function ApplicationLink({ id, overview }: OverviewProps) {
   if (overview === undefined) return null;
   const count = overview.problem_count;
   return (
@@ -219,7 +220,7 @@ function IngressRow({
   );
 }
 
-function Applications({ overview }: { overview: Schemas["Overview"] | undefined }) {
+function Applications({ id, overview }: OverviewProps) {
   if (overview === undefined) {
     return (
       <Headline
@@ -249,6 +250,12 @@ function Applications({ overview }: { overview: Schemas["Overview"] | undefined 
             <Row
               key={`${problem.environment_id}-${problem.kind}-${problem.operation_id ?? ""}`}
               title={`${problem.application}, ${problem.environment}`}
+              {...deploymentLink(
+                id,
+                problem.application_id,
+                problem.environment_id,
+                deploymentId(problem),
+              )}
               detail={`${problem.reason}\nObserved ${observed(problem.observed_at_ms)}`}
               value={problemStatus[problem.kind].label}
               tone={problemStatus[problem.kind].tone}
@@ -262,6 +269,12 @@ function Applications({ overview }: { overview: Schemas["Overview"] | undefined 
             <Row
               key={change.operation_id}
               title={`${change.application}, ${change.environment}`}
+              {...deploymentLink(
+                id,
+                change.application_id,
+                change.environment_id,
+                deploymentId(change),
+              )}
               detail={`Generation ${String(change.target_generation)}`}
               value={operationLabel[change.kind]}
               tone="pending"

@@ -1,6 +1,4 @@
-import { router } from "expo-router";
-
-import { Read, Unavailable, useSelection } from "../../../../../browse.tsx";
+import { deploymentLink, Read, Unavailable, useSelection } from "../../../../../browse.tsx";
 import { recent } from "../../../../../deployments.ts";
 import { optionalText, outcome, running } from "../../../../../deploymentStatus.ts";
 import { ProfileScreen, type ViewProfile } from "../../../../../profileScreen.tsx";
@@ -16,7 +14,6 @@ function Content({ profile }: { profile: ViewProfile }) {
   if (application === undefined || environment === undefined) return <Unavailable />;
   const status = running(environment);
   const health = optionalText(environment.status?.runtime_health);
-  const params = { profile: profile.id, application: application.id, environment: environment.id };
   return (
     <>
       <Section title={application.name}>
@@ -45,14 +42,7 @@ function Content({ profile }: { profile: ViewProfile }) {
                   }
                   value={result.label}
                   tone={result.tone}
-                  hint="Shows the deployment result and steps"
-                  onPress={() => {
-                    router.push({
-                      pathname:
-                        "/profiles/[profile]/applications/[application]/[environment]/[deployment]",
-                      params: { ...params, deployment: operation.id },
-                    });
-                  }}
+                  {...deploymentLink(profile.id, application.id, environment.id, operation.id)}
                 />
               );
             })}

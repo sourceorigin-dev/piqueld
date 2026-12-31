@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { dashboard, inspect, recent } from "../src/deployments.ts";
+import { dashboard, deploymentId, inspect, recent } from "../src/deployments.ts";
 import { failureSummary } from "../src/deploymentStatus.ts";
 import { sample, sampleDeployments } from "../src/sample.ts";
 import { daemon, ResourceUnavailable } from "../src/session.ts";
@@ -18,6 +18,18 @@ const history = `/api/v1/environments/${environment.id}/deployments`;
 function fakeDaemon(reply: (request: Request) => Response) {
   return daemon(origin, (request) => Promise.resolve(reply(request)));
 }
+
+void test("only deployment findings and deploy operations open a specific revision", () => {
+  const problem = sample.overview.problems.find((item) => item.kind === "deployment_failed");
+  const [change] = sample.overview.active;
+  assert.ok(problem !== undefined && change !== undefined);
+  assert.equal(deploymentId(problem), operation.id);
+  assert.equal(deploymentId({ ...problem, operation_id: null }), undefined);
+  assert.equal(deploymentId({ ...problem, kind: "environment_failed" }), undefined);
+  assert.equal(deploymentId({ ...problem, kind: "long_running" }), undefined);
+  assert.equal(deploymentId(change), change.operation_id);
+  assert.equal(deploymentId({ ...change, kind: "delete" }), undefined);
+});
 
 void test("the selected deployment keeps the dashboard origin and excludes snapshot values and diagnostics", async () => {
   const calls: string[] = [];

@@ -4,6 +4,9 @@ import { changeProfile, profiles, useProfiles } from "../profileScreen.tsx";
 import { sample } from "../sample.ts";
 import { Button, Row, Screen, Section } from "../ui.tsx";
 
+declare const process: { env: { EXPO_PUBLIC_PIQUELD_REVISION?: string } };
+const revision = process.env.EXPO_PUBLIC_PIQUELD_REVISION;
+
 function open(profile: string): void {
   router.push({ pathname: "/profiles/[profile]", params: { profile } });
 }
@@ -50,7 +53,7 @@ export default function Profiles() {
           />
         </Section>
       )}
-      <Section>
+      <Section {...(revision === undefined ? {} : { footer: `Build ${revision}` })}>
         <Row
           title={sample.name}
           detail="Explore with made-up data"
