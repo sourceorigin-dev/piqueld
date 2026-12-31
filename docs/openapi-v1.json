@@ -13033,7 +13033,7 @@
           },
           "stop_service": {
             "default": false,
-            "description": "Whether the job's service stops before the job runs, once the job's\nstartup dependencies are ready, so its previous version never runs\nagainst what the job changes. The service starts again with the\nrollout, or with the previous deployment if a job fails.",
+            "description": "Whether the job's service stops before the job runs, once the job's\nstartup dependencies are ready. After the job succeeds, repair skips\nthis service until rollout. A later job can still start it as a\ndependency with the image selected for that deployment.",
             "type": "boolean"
           },
           "timeout_seconds": {

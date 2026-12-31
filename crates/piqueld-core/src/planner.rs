@@ -688,17 +688,7 @@ impl Plan {
             .actions
             .iter()
             .filter_map(|action| match &action.kind {
-                ActionKind::EnsureService { service }
-                    if prepared.jobs.iter().any(|job| {
-                        job.stops(
-                            service.name.as_str(),
-                            service
-                                .mounts
-                                .iter()
-                                .map(|mount| mount.volume_name.as_str()),
-                        )
-                    }) =>
-                {
+                ActionKind::EnsureService { service } if service.stopped_by(&prepared.jobs) => {
                     Some(service.name.to_string())
                 }
                 ActionKind::BuildGit { .. }

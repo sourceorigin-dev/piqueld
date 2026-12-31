@@ -549,9 +549,9 @@ pub struct Job {
     #[schema(default = JobVolumeAccess::default)]
     pub volume_access: JobVolumeAccess,
     /// Whether the job's service stops before the job runs, once the job's
-    /// startup dependencies are ready, so its previous version never runs
-    /// against what the job changes. The service starts again with the
-    /// rollout, or with the previous deployment if a job fails.
+    /// startup dependencies are ready. After the job succeeds, repair skips
+    /// this service until rollout. A later job can still start it as a
+    /// dependency with the image selected for that deployment.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[schema(default = false)]
     pub stop_service: bool,
@@ -567,8 +567,9 @@ string_enum! {
         #[default]
         ReadOnly => "read-only",
         /// The service's writable volumes stay writable. Every service mounting
-        /// one of them stops before the job runs and restarts with the rollout,
-        /// or with the previous deployment if a job fails.
+        /// one of them stops before the job runs. After the job succeeds,
+        /// repair skips those services until rollout. A later job can still
+        /// start its dependencies.
         Exclusive => "exclusive",
     }
 }

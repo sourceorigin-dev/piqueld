@@ -286,6 +286,17 @@ impl DesiredService {
         self.source.image()
     }
 
+    /// Whether any of `jobs` stops this service by name or by volume.
+    #[must_use]
+    pub fn stopped_by(&self, jobs: &[DesiredJob]) -> bool {
+        jobs.iter().any(|job| {
+            job.stops(
+                self.name.as_str(),
+                self.mounts.iter().map(|mount| mount.volume_name.as_str()),
+            )
+        })
+    }
+
     /// Builds the desired Docker service for one validated service.
     ///
     /// Fails on the first missing resolved source, pinned secret or captured

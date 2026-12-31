@@ -1091,22 +1091,9 @@ async fn restoring_a_deployment_runs_its_image_again_without_jobs() {
 
     harness.docker.local_images.lock().await.clear();
     let pulls = harness.pulls().await;
-    let accepted = harness
-        .applications()
-        .restore(
-            Daemon,
-            piqueld::api::Restore::Environment {
-                id: environment.clone(),
-                deployment: first.id.clone(),
-            },
-            None,
-        )
-        .await
-        .expect("restore succeeds");
+    let restore = harness.restore(&first).await;
     assert_eq!(harness.pulls().await, pulls + 1);
-    harness
-        .finish(&harness.operation(&accepted.operation_id).await)
-        .await;
+    harness.finish(&restore).await;
     assert_eq!(image().await, original);
     assert_eq!(harness.started_jobs().await, ["migrate", "migrate"]);
 }

@@ -72,8 +72,9 @@ alone leaves a race.
 
 Check the recorded run and its pending cleanup separately on restart.
 A failure to collect output must never cause a completed migration to
-run again. After a successful job that stops services, a blocked rollout
-can leave them stopped to avoid running old code against migrated data.
+run again. Active-target repair checks every successful job since the
+last promotion, including those of superseded deployments. It skips services
+those jobs stopped, even while a replacement has no prepared target yet.
 
 ## Controller and retries
 

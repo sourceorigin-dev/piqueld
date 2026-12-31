@@ -227,6 +227,23 @@ impl ControllerHarness {
         self.applications().applied(manifest, expected).await
     }
 
+    /// Requests a restore of `deployment` and returns the new operation.
+    async fn restore(&self, deployment: &Operation) -> Operation {
+        let accepted = self
+            .applications()
+            .restore(
+                Daemon,
+                piqueld::api::Restore::Environment {
+                    id: deployment.environment_id.clone(),
+                    deployment: deployment.id.clone(),
+                },
+                None,
+            )
+            .await
+            .expect("restore succeeds");
+        self.operation(&accepted.operation_id).await
+    }
+
     /// Saves `manifest` without deploying, expecting generation `expected`.
     async fn save(
         &self,
