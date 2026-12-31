@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import * as SecureStore from "expo-secure-store";
-import { useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { Activity, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { ActionSheetIOS, Alert, AppState } from "react-native";
 
 import { Profiles, type Profile } from "./profiles.ts";
@@ -181,11 +181,20 @@ function Connected({ profile, content: Content }: { profile: Profile; content: C
         />
       </Section>
     );
-  if (query.isPending || query.isError || query.isFetching || !query.isFetchedAfterMount)
-    return (
-      <Section>
-        <Row title="Reading the daemon" busy />
-      </Section>
-    );
-  return <Content profile={{ ...profile, ...query.data }} />;
+  const hidden = !visible || query.isFetching;
+  const data = query.isSuccess && query.isFetchedAfterMount ? query.data : undefined;
+  return (
+    <>
+      {data === undefined || hidden ? (
+        <Section>
+          <Row title="Reading the daemon" busy />
+        </Section>
+      ) : null}
+      {data === undefined ? null : (
+        <Activity mode={hidden ? "hidden" : "visible"}>
+          <Content profile={{ ...profile, ...data }} />
+        </Activity>
+      )}
+    </>
+  );
 }
