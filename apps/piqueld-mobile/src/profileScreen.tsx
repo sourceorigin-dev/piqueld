@@ -21,7 +21,7 @@ export const profiles = new Profiles({
 profiles.onUnconfirmed = ({ origin, account }) => {
   Alert.alert(
     "Sign-out unconfirmed",
-    `This iPhone forgot the login for ${account.username}, but ${origin} may still accept it. Revoke the piqueld-mobile session under Sessions and API tokens on the dashboard.`,
+    `The previous login for ${account.username} on ${origin} may still work. Revoke that piqueld-mobile session under Sessions and API tokens on the dashboard.`,
   );
 };
 

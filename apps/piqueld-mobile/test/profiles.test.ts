@@ -132,10 +132,10 @@ void test("revocation, reapproval and replacement affect only the chosen account
   const b = phone.signIn(profiles, second);
   const c = phone.signIn(profiles, other);
   const a = phone.signIn(profiles, first);
-  profiles.rename(a, "Home");
   phone.sessions.delete(first.token);
-  profiles.select(selected(profiles));
+  profiles.select(a);
   await assert.rejects(read(profiles));
+  profiles.rename(a, "Home");
   const expired = selected(profiles);
   assert.equal(expired.signedIn, false);
   assert.equal(phone.items.get(expired.id), "");
@@ -146,6 +146,8 @@ void test("revocation, reapproval and replacement affect only the chosen account
   const replacement = phone.signIn(profiles, { ...first, token: "replacement" });
   assert.equal(profiles.queries.getQueryData(oldQuery.queryKey), undefined);
   assert.notDeepEqual(profiles.query(replacement).queryKey, oldQuery.queryKey);
+  profiles.end(renewed, true);
+  assert.equal(selected(profiles), replacement);
   profiles.end(replacement, false);
   await settled();
   assert.equal(selected(phone.launch()).signedIn, false);

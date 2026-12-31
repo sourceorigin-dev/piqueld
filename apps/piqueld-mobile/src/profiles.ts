@@ -126,7 +126,10 @@ export class Profiles {
     let oldToken;
     try {
       if (list === undefined) throw new Error("Profiles unavailable");
-      if (expected !== undefined && expected !== previous) {
+      if (
+        expected !== undefined &&
+        (previous === undefined || this.#resolve(expected) !== previous)
+      ) {
         throw new WrongAccount("Approve with the account shown on this profile.");
       }
       oldToken = previous === undefined ? undefined : this.#token(previous);
@@ -145,9 +148,10 @@ export class Profiles {
     return this.#list?.find((p) => p.id === profile.id && p.generation === profile.generation);
   }
 
-  select(profile: Profile): void {
+  select(target: Profile): void {
+    const profile = this.#resolve(target);
     const list = this.#list;
-    if (list?.includes(profile) !== true) return;
+    if (profile === undefined || list === undefined) return;
     this.queries.clear();
     if (profile !== list[0]) this.#save([profile, ...list.filter((p) => p !== profile)]);
   }
@@ -195,7 +199,7 @@ export class Profiles {
         "installation",
       ],
       queryFn: async ({ signal }): Promise<Installation> => {
-        if (this.#list?.[0] !== profile) {
+        if (this.#list?.[0] === undefined || this.#resolve(profile) !== this.#list[0]) {
           throw new Error("Select this profile first.");
         }
         try {
