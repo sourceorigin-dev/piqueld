@@ -31,6 +31,8 @@ const API_BASE: &str = "https://api.tailscale.com";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// Cached OAuth access tokens refresh this long before they expire.
 const TOKEN_REFRESH_MARGIN: Duration = Duration::from_secs(60);
+/// Longest an OAuth access token is cached, whatever lifetime Tailscale gives.
+const MAX_TOKEN_LIFETIME: Duration = Duration::from_hours(24);
 /// The OAuth token request's form, without the client's ID and secret. Their
 /// encoding takes at most three bytes for each of theirs, so a buffer with
 /// room for all of it never grows and leaves a copy of the secret behind.
@@ -454,7 +456,8 @@ impl TailscaleApi {
             });
         }
         let parsed: OAuthTokenResponse = decode_json(&bytes, "OAuth token")?;
-        let expires_at = Instant::now() + Duration::from_secs(parsed.expires_in);
+        let lifetime = Duration::from_secs(parsed.expires_in).min(MAX_TOKEN_LIFETIME);
+        let expires_at = Instant::now() + lifetime;
         *guard = Some(CachedToken {
             access_token: parsed.access_token.clone(),
             expires_at,
