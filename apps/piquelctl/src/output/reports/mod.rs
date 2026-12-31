@@ -8,6 +8,7 @@ use piqueld_client::{
     ServiceImage, UrlState, VariableValue,
     observability::Timestamp,
     sync::{SyncState, short_commit},
+    system::CheckState,
 };
 use std::{collections::BTreeMap, io};
 use unicode_width::UnicodeWidthStr;
@@ -50,9 +51,14 @@ macro_rules! report {
 }
 pub(crate) use report;
 
-/// `healthy` or `unhealthy`.
-const fn health(healthy: bool) -> &'static str {
-    if healthy { "healthy" } else { "unhealthy" }
+/// The label for the message of a part in `state`: `waiting` while it is
+/// pending, `problem` while it is degraded or blocked, else `None`.
+const fn message_label(state: CheckState) -> Option<&'static str> {
+    match state {
+        CheckState::Ready | CheckState::Disabled | CheckState::Unconfigured => None,
+        CheckState::Pending => Some("waiting"),
+        CheckState::Degraded | CheckState::Blocked => Some("problem"),
+    }
 }
 
 /// The application's environments, to name the ones sources and

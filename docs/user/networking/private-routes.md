@@ -120,7 +120,7 @@ Then choose how to sign in the apps node.
    ```console
    $ sudo piquelctl status
    ...
-   Private traffic: apps node piqueld-apps.<tailnet>.ts.net (Running, 100.101.102.103, fd7a:115c:a1e0::5a01:4c3d)
+   Private traffic: apps node piqueld-apps.<tailnet>.ts.net (ready, Running, 100.101.102.103, fd7a:115c:a1e0::5a01:4c3d)
    ...
    ```
 

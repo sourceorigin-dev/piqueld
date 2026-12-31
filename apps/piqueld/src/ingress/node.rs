@@ -372,6 +372,7 @@ impl Ingress {
                 .collect(),
             state: status.backend_state.to_string(),
             services_api: None,
+            readiness: None,
         })
     }
 }

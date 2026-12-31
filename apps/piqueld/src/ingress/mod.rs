@@ -266,6 +266,8 @@ impl Ingress {
                     enabled: private_enabled,
                     ..PrivateIngressStatus::default()
                 },
+                readiness: None,
+                public_readiness: None,
                 routes: Vec::new(),
             })),
             probe_generation: std::sync::atomic::AtomicUsize::new(0),

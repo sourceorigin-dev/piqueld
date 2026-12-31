@@ -312,8 +312,8 @@ work while the node is off.
   ready         Tailscale Services: Tailscale API reachable; manages Services with tag:piqueld
   ready         Tailnet-bound tokens: Tokens and agents can be bound to a tailnet user or tag
 
-  Tailnet node: https://piqueld.tail1234.ts.net (Running, certificate expires at 2027-03-14 09:12:44Z)
-  Tailscale Services API (healthy)
+  Tailnet node: https://piqueld.tail1234.ts.net (ready, Running, certificate expires at 2027-03-14 09:12:44Z)
+  Tailscale Services API (ready)
   Source: changed
   OAuth client ID: k12345CNTRL
   Tag: tag:piqueld

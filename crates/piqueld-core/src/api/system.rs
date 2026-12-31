@@ -475,7 +475,11 @@ pub struct SystemCheck {
     /// The verdict, which follows from [`Self::state`].
     pub status: CheckStatus,
     /// Where the checked feature stands; absent from older daemons.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "CheckState::known",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub state: Option<CheckState>,
     /// What was found, without secrets.
     pub message: String,
@@ -545,6 +549,25 @@ string_enum! {
 }
 
 impl CheckState {
+    /// Reads an optional state, `None` for one a newer daemon added.
+    pub(super) fn known<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<Self>, D::Error> {
+        let state = Option::<String>::deserialize(deserializer)?;
+        Ok(state.as_deref().and_then(Self::parse))
+    }
+
+    /// A part's `readiness` as its status reports it, or from an older daemon,
+    /// which doesn't, ready or degraded by whether it is `healthy`.
+    #[must_use]
+    pub const fn reported(readiness: Option<Self>, healthy: bool) -> Self {
+        match readiness {
+            Some(state) => state,
+            None if healthy => Self::Ready,
+            None => Self::Degraded,
+        }
+    }
+
     /// The verdict it gives.
     #[must_use]
     pub const fn status(self) -> CheckStatus {

@@ -241,7 +241,7 @@ records**, or **Route DNS records are manual**. On the host, `piquelctl
 status` says the same:
 
 ```text
-DNS provider: cloudflare: cloudflare (healthy, manages route records): example.com
+DNS provider: cloudflare: cloudflare (ready, manages route records): example.com
 ```
 
 For an unnamed provider in the configuration file, the line starts at its

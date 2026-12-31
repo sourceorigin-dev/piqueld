@@ -18,8 +18,11 @@ use piqueld_config::{
     tailscale::{TailnetTag, TailscaleApi, TailscaleApiError, VipService},
 };
 use piqueld_core::{
-    ErrorChain as _, Phase, api::TailnetServicesApiStatus, manifest::TailnetService,
-    observability::DiagnosticCode, tailnet::BackendState,
+    ErrorChain as _, Phase,
+    api::{CheckState, TailnetServicesApiStatus},
+    manifest::TailnetService,
+    observability::DiagnosticCode,
+    tailnet::BackendState,
 };
 use piqueld_store::now_ms;
 use std::{
@@ -104,10 +107,10 @@ impl TailnetServices {
             retired: CancellationToken::new(),
             api,
             tag,
-            status: parking_lot::RwLock::new(TailnetServicesApiStatus {
-                healthy: false,
-                message: "Waiting for Tailscale API credential check".into(),
-            }),
+            status: parking_lot::RwLock::new(Self::report(
+                CheckState::Pending,
+                "Waiting for Tailscale API credential check".into(),
+            )),
             next_check: Mutex::new(None),
             next_node_login: Mutex::new(None),
             login_error: parking_lot::RwLock::default(),
@@ -125,11 +128,17 @@ impl TailnetServices {
             .or_else(|| self.errors.read().values().next().cloned());
         failure.map_or_else(
             || self.status.read().clone(),
-            |message| TailnetServicesApiStatus {
-                healthy: false,
-                message,
-            },
+            |message| Self::report(CheckState::Blocked, message),
         )
+    }
+
+    /// The integration in `readiness`, because of `message`.
+    const fn report(readiness: CheckState, message: String) -> TailnetServicesApiStatus {
+        TailnetServicesApiStatus {
+            healthy: matches!(readiness, CheckState::Ready | CheckState::Degraded),
+            readiness: Some(readiness),
+            message,
+        }
     }
 
     /// Latest failure message for `service`, if any.
@@ -154,22 +163,21 @@ impl TailnetServices {
 
     /// Records a healthy API interaction.
     fn mark_healthy(&self) {
-        let message = match &self.tag {
-            Some(tag) => format!("Tailscale API reachable; manages Services with {tag}"),
-            None => "Tailscale API reachable; manages Services automatically".into(),
-        };
-        *self.status.write() = TailnetServicesApiStatus {
-            healthy: true,
-            message,
+        *self.status.write() = match &self.tag {
+            Some(tag) => Self::report(
+                CheckState::Ready,
+                format!("Tailscale API reachable; manages Services with {tag}"),
+            ),
+            None => Self::report(
+                CheckState::Degraded,
+                "Tailscale API reachable; manages Services automatically".into(),
+            ),
         };
     }
 
     /// Records a failed API interaction.
     fn mark_unhealthy(&self, message: String) {
-        *self.status.write() = TailnetServicesApiStatus {
-            healthy: false,
-            message,
-        };
+        *self.status.write() = Self::report(CheckState::Blocked, message);
     }
 }
 

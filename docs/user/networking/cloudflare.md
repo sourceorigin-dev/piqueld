@@ -141,7 +141,7 @@ On the host, with `piquelctl`:
 
 ```console
 $ sudo piquelctl dns refresh
-DNS provider: cloudflare: cloudflare (healthy, manages route records): example.com
+DNS provider: cloudflare: cloudflare (ready, manages route records): example.com
 ```
 
 It lists every zone the token can read. piqueld also lists them when it
@@ -327,7 +327,7 @@ On the host:
 ```console
 $ sudo piquelctl status
 ...
-Ingress: healthy: Caddy is running and routing configuration is applied
+Ingress: ready: Caddy is running and routing configuration is applied
 Public traffic: Cloudflare Tunnel 6ff42ae2-765d-4adf-8112-31c55c1551ef (connected)
 ...
 ```

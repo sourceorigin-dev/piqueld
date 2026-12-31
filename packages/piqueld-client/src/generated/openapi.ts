@@ -6279,6 +6279,7 @@ export interface components {
             /** @description Safe diagnostic: the discovery error or the conflicting zones. */
             message: string;
             name?: components["schemas"]["DnsProviderName"] | (null);
+            readiness?: components["schemas"]["CheckState"] | (null);
             /** @description Zones discovered through the provider's API, including conflicting ones. */
             zones: string[];
         };
@@ -8350,6 +8351,7 @@ export interface components {
                 missing_program?: components["schemas"]["TailscaleProgram"] | (null);
                 /** @description Whether `auth.public_url` is the node's HTTPS origin. */
                 public_url_matches: boolean;
+                readiness?: components["schemas"]["CheckState"] | (null);
                 /**
                  * @description Who sets the node: nobody, the API, or the configuration file's
                  *     `[tailscale]`, which the API can't change. A node the file sets that
@@ -9848,6 +9850,8 @@ export interface components {
             private?: components["schemas"]["PrivateIngressStatus"];
             /** @description How public routes reach the gateway. */
             public?: components["schemas"]["PublicIngressStatus"];
+            public_readiness?: components["schemas"]["CheckState"] | (null);
+            readiness?: components["schemas"]["CheckState"] | (null);
             /**
              * @description Deployed routes and their latest independent HTTPS probes, limited to
              *     applications the caller can read.
@@ -10909,6 +10913,7 @@ export interface components {
              *     `settings:manage` can get the pending link from Tailscale Services.
              */
             message: string;
+            readiness?: components["schemas"]["CheckState"] | (null);
             services_api?: components["schemas"]["TailnetServicesApiStatus"] | (null);
             /**
              * @description Tailscale backend state of the node, such as `Running` or `NeedsLogin`,
@@ -12610,6 +12615,7 @@ export interface components {
             healthy: boolean;
             /** @description Safe diagnostic describing the credential check or latest failure. */
             message: string;
+            readiness?: components["schemas"]["CheckState"] | (null);
         };
         /** @description Stored or configured Tailscale Services API integration and its live health. */
         TailnetServicesIntegration: {
@@ -12668,6 +12674,7 @@ export interface components {
             missing_program?: components["schemas"]["TailscaleProgram"] | (null);
             /** @description Whether `auth.public_url` is the node's HTTPS origin. */
             public_url_matches: boolean;
+            readiness?: components["schemas"]["CheckState"] | (null);
             /**
              * @description Who sets the node: nobody, the API, or the configuration file's
              *     `[tailscale]`, which the API can't change. A node the file sets that

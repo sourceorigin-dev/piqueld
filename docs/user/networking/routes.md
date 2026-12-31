@@ -78,7 +78,7 @@ Check that the gateway runs. In the dashboard, **System status** on the
 ```console
 $ sudo piquelctl status
 ...
-Ingress: healthy: Caddy is running and routing configuration is applied
+Ingress: ready: Caddy is running and routing configuration is applied
 Public traffic: ports 80/443
 ...
 ```

@@ -146,6 +146,7 @@ async fn the_node_is_connected_renamed_and_disconnected() {
     for name in ["piqueld", "home"] {
         let TailnetStatus {
             enabled,
+            readiness,
             state,
             source,
             hostname,
@@ -155,9 +156,10 @@ async fn the_node_is_connected_renamed_and_disconnected() {
             .await
             .expect("the node connects");
         assert_eq!(
-            (enabled, state, source, hostname),
+            (enabled, readiness, state, source, hostname),
             (
                 true,
+                Some(CheckState::Pending),
                 BackendState::Starting,
                 SettingSource::Changed,
                 Some(TailnetHostname::parse(name).expect("valid name"))

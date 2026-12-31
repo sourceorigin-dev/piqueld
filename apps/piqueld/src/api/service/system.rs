@@ -1,6 +1,6 @@
 //! Daemon status and dependency probes.
 
-use super::{ApplicationError, ApplicationService};
+use super::{ApplicationError, ApplicationService, readiness::Readiness};
 use crate::ingress::GatewayHealth;
 use piqueld_core::access::Scope;
 use piqueld_core::api::{
@@ -60,7 +60,7 @@ impl ApplicationService {
     /// discovery, and the DNS-01 certificates; empty without managed ingress.
     pub(super) async fn dns_status(&self) -> DnsStatus {
         match &self.ingress {
-            Some(ingress) => ingress.dns_status().await,
+            Some(ingress) => Readiness::of_dns(ingress.dns_status().await),
             None => DnsStatus::default(),
         }
     }
@@ -69,7 +69,7 @@ impl ApplicationService {
     /// updated providers and certificates.
     pub async fn refresh_dns(&self) -> DnsStatus {
         match &self.ingress {
-            Some(ingress) => ingress.refresh_dns().await,
+            Some(ingress) => Readiness::of_dns(ingress.refresh_dns().await),
             None => DnsStatus::default(),
         }
     }
@@ -169,7 +169,7 @@ impl ApplicationService {
         );
         let database = database.is_ok_and(|result| result.is_ok());
         let (docker, swarm) = runtime.unwrap_or((false, false));
-        let mut ingress = self.ingress_status().await.status;
+        let mut ingress = self.ingress_readiness(self.ingress_status().await);
         ingress.routes = self
             .store
             .readable_routes(readable, ingress.routes)

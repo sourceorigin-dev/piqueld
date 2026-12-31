@@ -885,18 +885,25 @@ deadlines and do not initialize Swarm or repair resources. Docker being unavaila
 does not block configuration saves or history reads. `/health` remains a
 process-liveness endpoint.
 
-A separate `ingress` object reports the gateway, without affecting `ready`:
+A separate `ingress` object reports the gateway, without affecting `ready`. Its
+`readiness` fields, like those of `tailscale` and the DNS providers in
+`GET /api/v1/system/status`, tell a part that is starting or waits for a person
+(`pending`) from one that fails (`degraded` or `blocked`), which `healthy`
+doesn't. They take the states of the [installation
+checks](cli.md#installation-checks).
 
 - `enabled`: whether `[ingress]` is enabled.
 - `healthy`: the gateway applied its configuration, or is stopped, and,
   through a Cloudflare Tunnel, the tunnel is connected. An application's
   broken network clears it.
+- `readiness` and `public_readiness`: where the gateway stands, and whether
+  public routes reach it.
 - `gateway`: only whether the gateway applied its configuration, or is
   stopped, whatever one application's network does.
 - `message`: what failed, with the details in the daemon logs.
 - `public`: `{"mode": "direct"}`, or `{"mode": "tunnel"}` with the tunnel's
   `id`, `connected` and `message`.
-- `private`: the apps node's `enabled`, `healthy`, Tailscale `state`,
+- `private`: the apps node's `enabled`, `healthy`, `readiness`, Tailscale `state`,
   `dns_name`, `addresses` and `message`.
 - `routes`: each deployed route of the applications the caller can read, with
   its `environment_id`, `name` when it has one, `hostname`, effective

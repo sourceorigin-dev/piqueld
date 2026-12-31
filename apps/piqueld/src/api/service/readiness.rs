@@ -3,13 +3,16 @@
 //! installation checks, first-run setup and the Tailscale overview each show
 //! the [`Readiness`] decided here.
 use super::{ApplicationError, ApplicationService};
-use crate::ingress::{GatewayHealth, Ingress};
+use crate::{
+    ingress::{GatewayHealth, Ingress},
+    tailnet::Node,
+};
 use piqueld_config::dns::ZoneError;
 use piqueld_core::ErrorChain as _;
 use piqueld_core::api::{
-    BackendState, CheckAction, CheckState, DnsProviderStatus, IngressStatus, PublicIngressStatus,
-    SettingSource, SetupStep, SetupStepId, SystemCheck, SystemCheckId, TailnetStatus,
-    TailscaleCapability, TailscaleCapabilityId, TailscaleProgram,
+    BackendState, CheckAction, CheckState, DnsProviderStatus, DnsStatus, IngressStatus,
+    PublicIngressStatus, SettingSource, SetupStep, SetupStepId, SystemCheck, SystemCheckId,
+    TailnetStatus, TailscaleCapability, TailscaleCapabilityId, TailscaleProgram,
 };
 use piqueld_core::manifest::Hostname;
 use piqueld_core::settings::{INGRESS_PRIVATE, INGRESS_PUBLIC};
@@ -249,6 +252,27 @@ impl Readiness {
         )
     }
 
+    /// `node`, the dashboard's, with where it stands, and why while it isn't
+    /// ready, followed by what else is wrong with it.
+    pub(super) fn of_tailnet(mut node: TailnetStatus) -> TailnetStatus {
+        let Self { state, message, .. } = Self::dashboard_node(&node);
+        node.readiness = Some(state);
+        if state != CheckState::Ready && message != node.message {
+            let problem = Node::state_problem(&node.state);
+            let others = node.message.strip_prefix(&problem).unwrap_or_default();
+            node.message = format!("{message}{others}");
+        }
+        node
+    }
+
+    /// `dns` with where each of its providers stands.
+    pub(super) fn of_dns(mut dns: DnsStatus) -> DnsStatus {
+        for provider in &mut dns.providers {
+            provider.readiness = Some(Self::dns_provider(provider).state);
+        }
+        dns
+    }
+
     /// The latest zone discovery of `provider`: pending until it finds a
     /// zone, degraded while it fails or another provider claims a zone.
     fn dns_provider(provider: &DnsProviderStatus) -> Self {
@@ -301,6 +325,48 @@ impl ApplicationService {
     /// the gateway, its tunnel, an application's network, the private listener
     /// or the apps node fails.
     pub(super) fn gateway(&self, ingress: &GatewayHealth) -> Readiness {
+        let alone = self.gateway_alone(ingress);
+        if alone.state != CheckState::Ready {
+            return alone;
+        }
+        let public = self.public_routes(ingress);
+        if matches!(public.state, CheckState::Pending | CheckState::Degraded) {
+            return public;
+        }
+        let node = self.apps_node(ingress);
+        let message = format!("private routes: {}", node.message);
+        match node.state {
+            CheckState::Pending => Readiness { message, ..node },
+            CheckState::Blocked => Readiness {
+                state: CheckState::Degraded,
+                message,
+                ..node
+            },
+            _ if !ingress.private.healthy => {
+                Readiness::failing(format!("private routes: {}", ingress.private.message))
+            }
+            _ => alone,
+        }
+    }
+
+    /// `ingress` with where the gateway, public routes and the apps node each
+    /// stand, and why the node does until a gateway pass says it.
+    pub(super) fn ingress_readiness(&self, mut ingress: GatewayHealth) -> IngressStatus {
+        let node = self.apps_node(&ingress);
+        ingress.private.readiness = Some(node.state);
+        if ingress.private.enabled && ingress.private.message.is_empty() {
+            ingress.private.message = node.message;
+        }
+        ingress.public_readiness = Some(self.public_routes(&ingress).state);
+        ingress.readiness = Some(self.gateway_alone(&ingress).state);
+        ingress.status
+    }
+
+    /// Where the gateway in `ingress` stands, leaving out the apps node:
+    /// unconfigured or disabled while it is off, pending while it or its tunnel
+    /// starts or a listener change applies, and degraded while it, its tunnel or an
+    /// application's network fails.
+    fn gateway_alone(&self, ingress: &GatewayHealth) -> Readiness {
         let saved = self.store.settings().ingress;
         if self.ingress.is_some()
             && (saved.serves() != ingress.enabled
@@ -332,27 +398,14 @@ impl ApplicationService {
                 )
             };
         }
-        if !ingress.healthy && !ingress.awaits_tunnel() {
-            return self.unhealthy_gateway(ingress);
+        if !ingress.healthy {
+            return if ingress.awaits_tunnel() {
+                self.public_routes(ingress)
+            } else {
+                self.unhealthy_gateway(ingress)
+            };
         }
-        let public = self.public_routes(ingress);
-        if matches!(public.state, CheckState::Pending | CheckState::Degraded) {
-            return public;
-        }
-        let node = self.apps_node(ingress);
-        let message = format!("private routes: {}", node.message);
-        match node.state {
-            CheckState::Pending => Readiness { message, ..node },
-            CheckState::Blocked => Readiness {
-                state: CheckState::Degraded,
-                message,
-                ..node
-            },
-            _ if !ingress.private.healthy => {
-                Readiness::failing(format!("private routes: {}", ingress.private.message))
-            }
-            _ => Readiness::new(CheckState::Ready, "the managed gateway serves routes"),
-        }
+        Readiness::new(CheckState::Ready, "the managed gateway serves routes")
     }
 
     /// Why the gateway in `ingress` isn't healthy: pending until its first

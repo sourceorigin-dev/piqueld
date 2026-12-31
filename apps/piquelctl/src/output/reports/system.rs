@@ -1,6 +1,6 @@
 //! Reports about the daemon and its host: status, DNS, statistics, doctor checks and profiles.
 
-use super::health;
+use super::message_label;
 use crate::{profiles::ProfileSummary, support::join_or};
 use piqueld_client::{
     DnsStatus, ImageStatus, Overview, PreviewUsage, RegistryImageStatus, SystemStatus,
@@ -8,7 +8,7 @@ use piqueld_client::{
     observability::{Bytes, DaemonStats, Elapsed, Timestamp, Uptime},
     system::{
         AcmeAccount, Addresses, AddressesChange, BackendState, BuildMachine, BuilderCheck,
-        BuilderStatus, DashboardMovePlan, DashboardMoveStarted, DashboardRollback,
+        BuilderStatus, CheckState, DashboardMovePlan, DashboardMoveStarted, DashboardRollback,
         DnsProviderAccount, DnsProviders, HostConfiguration, HostKey, IngressStatus, OvhEndpoint,
         PublicDns, PublicDnsPreview, PublicIngressStatus, PublicTraffic, RecordChange,
         SettingSource, SshRepositoryView, SystemCheck, TailnetServicesIntegration, TailnetStatus,
@@ -59,7 +59,11 @@ report!(StatusReport<'_> as SystemStatus = status, self, out, {
     if let Some(ingress) = self.ingress.filter(|ingress| ingress.enabled) {
         out.label(
             "Ingress",
-            format_args!("{}: {}", health(ingress.healthy), ingress.message),
+            format_args!(
+                "{}: {}",
+                CheckState::reported(ingress.readiness, ingress.healthy),
+                ingress.message
+            ),
         )?;
         match &ingress.public {
             PublicIngressStatus::Off if ingress.gateway => out.label("Public traffic", "off")?,
@@ -81,8 +85,9 @@ report!(StatusReport<'_> as SystemStatus = status, self, out, {
                         }
                     ),
                 )?;
-                if !connected {
-                    out.label("Tunnel problem", message)?;
+                let state = CheckState::reported(ingress.public_readiness, *connected);
+                if !connected && let Some(label) = message_label(state) {
+                    out.label(&format!("Tunnel {label}"), message)?;
                 }
             }
         }
@@ -100,10 +105,11 @@ report!(piqueld_client::system::PrivateIngressStatus, self, out, {
     if !self.enabled {
         return Ok(());
     }
+    let state = CheckState::reported(self.readiness, self.healthy);
     out.label(
         "Private traffic",
         format_args!(
-            "apps node {} ({}, {})",
+            "apps node {} ({state}, {}, {})",
             self.dns_name.as_deref().unwrap_or("not joined"),
             if self.state.is_empty() {
                 "unknown"
@@ -113,15 +119,11 @@ report!(piqueld_client::system::PrivateIngressStatus, self, out, {
             join_or(&self.addresses, "no tailnet addresses"),
         ),
     )?;
-    if !self.healthy {
-        out.label("Private traffic problem", &self.message)?;
+    if let Some(label) = message_label(state) {
+        out.label(&format!("Private traffic {label}"), &self.message)?;
     }
     if let Some(services_api) = &self.services_api {
-        let state = if services_api.healthy {
-            "healthy"
-        } else {
-            "failing"
-        };
+        let state = CheckState::reported(services_api.readiness, services_api.healthy);
         out.label(
             "Tailscale Services API",
             format_args!("{state} ({})", services_api.message),
@@ -189,8 +191,7 @@ report!(TailnetServicesIntegration, self, out, {
         );
     }
     let state = match &self.status {
-        Some(status) if status.healthy => "healthy",
-        Some(_) => "failing",
+        Some(status) => CheckState::reported(status.readiness, status.healthy).as_str(),
         None => "configured",
     };
     out.line(format_args!("Tailscale Services API ({state})"))?;
@@ -507,22 +508,22 @@ const fn manages_records(manage_records: bool) -> &'static str {
 
 report!(DnsStatus, self, out, {
     for provider in &self.providers {
+        let state = CheckState::reported(provider.readiness, provider.healthy);
         out.label(
             "DNS provider",
             format_args!(
-                "{}{} ({}{}): {}",
+                "{}{} ({state}{}): {}",
                 provider
                     .name
                     .as_ref()
                     .map_or_else(String::new, |name| format!("{name}: ")),
                 provider.kind,
-                health(provider.healthy),
                 manages_records(provider.manage_records),
                 join_or(&provider.zones, "no zones"),
             ),
         )?;
-        if !provider.healthy {
-            out.label("DNS problem", &provider.message)?;
+        if let Some(label) = message_label(state) {
+            out.label(&format!("DNS {label}"), &provider.message)?;
         }
     }
     for certificate in &self.certificates {
@@ -710,11 +711,12 @@ report!(TailnetStatus, self, out, {
     if !self.enabled {
         return out.line("No tailnet node is connected.");
     }
+    let readiness = CheckState::reported(self.readiness, self.healthy);
     match &self.dns_name {
         None => {
             out.label(
                 "Tailnet node",
-                format_args!("{} ({})", self.message, self.state),
+                format_args!("{} ({readiness}, {})", self.message, self.state),
             )?;
             if let Some(url) = &self.login_url {
                 out.label("Login URL", url)?;
@@ -724,15 +726,15 @@ report!(TailnetStatus, self, out, {
             out.label(
                 "Tailnet node",
                 format_args!(
-                    "{} ({}, certificate expires at {})",
+                    "{} ({readiness}, {}, certificate expires at {})",
                     self.url.as_deref().unwrap_or(name),
                     self.state,
                     self.certificate_expires_at_ms
                         .map_or_else(|| "unknown".into(), |at| Timestamp(at).to_string()),
                 ),
             )?;
-            if !self.healthy {
-                out.label("Tailnet problem", &self.message)?;
+            if let Some(label) = message_label(readiness) {
+                out.label(&format!("Tailnet {label}"), &self.message)?;
             } else if !self.public_url_matches {
                 out.label("Passkeys", &self.message)?;
             }

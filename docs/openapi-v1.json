@@ -4792,6 +4792,25 @@
               }
             ]
           },
+          "readiness": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CheckState"
+                  }
+                ],
+                "description": "Where the provider stands: pending until it finds a zone. Absent from\nolder daemons."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
           "zones": {
             "description": "Zones discovered through the provider's API, including conflicting ones.",
             "items": {
@@ -9482,6 +9501,25 @@
                 "description": "Whether `auth.public_url` is the node's HTTPS origin.",
                 "type": "boolean"
               },
+              "readiness": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/CheckState"
+                      }
+                    ],
+                    "description": "Where the node stands: pending while it starts or waits for a person.\nAbsent from older daemons."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
               "source": {
                 "$ref": "#/components/schemas/SettingSource",
                 "description": "Who sets the node: nobody, the API, or the configuration file's\n`[tailscale]`, which the API can't change. A node the file sets that\nisn't enabled is turned off by its `enabled = false`."
@@ -12946,6 +12984,44 @@
             "$ref": "#/components/schemas/PublicIngressStatus",
             "description": "How public routes reach the gateway."
           },
+          "public_readiness": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CheckState"
+                  }
+                ],
+                "description": "Whether public routes reach the gateway. Absent from older daemons."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
+          "readiness": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CheckState"
+                  }
+                ],
+                "description": "Where the gateway stands: pending while it or its tunnel starts or a\nlistener change applies, and degraded while it, its tunnel or an\napplication's network fails. Absent from older daemons."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
+          },
           "routes": {
             "description": "Deployed routes and their latest independent HTTPS probes, limited to\napplications the caller can read.",
             "items": {
@@ -15147,6 +15223,25 @@
           "message": {
             "description": "Next step or failure without a login URL. Operators with\n`settings:manage` can get the pending link from Tailscale Services.",
             "type": "string"
+          },
+          "readiness": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CheckState"
+                  }
+                ],
+                "description": "Where the node stands: pending while it starts or waits for a person.\nAbsent from older daemons."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
           },
           "services_api": {
             "oneOf": [
@@ -18917,6 +19012,25 @@
           "message": {
             "description": "Safe diagnostic describing the credential check or latest failure.",
             "type": "string"
+          },
+          "readiness": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CheckState"
+                  }
+                ],
+                "description": "Where the integration stands: pending until the first credential\ncheck, and degraded without a tag to log nodes in with. Absent from\nolder daemons."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
           }
         },
         "required": [
@@ -19104,6 +19218,25 @@
           "public_url_matches": {
             "description": "Whether `auth.public_url` is the node's HTTPS origin.",
             "type": "boolean"
+          },
+          "readiness": {
+            "oneOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CheckState"
+                  }
+                ],
+                "description": "Where the node stands: pending while it starts or waits for a person.\nAbsent from older daemons."
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true,
+                "type": "string"
+              }
+            ]
           },
           "source": {
             "$ref": "#/components/schemas/SettingSource",
