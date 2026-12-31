@@ -87,6 +87,7 @@ fn Destinations(
                     <button
                         type="button"
                         class="btn btn-sm btn-primary"
+                        disabled={move || card.dialog.outcome.busy.get()}
                         on:click={move |_| card.edit(None)}
                     >
                         {Icon::Plus.view()}
@@ -282,15 +283,18 @@ impl Card {
 
     /// The dialog adding or changing a destination.
     fn dialog(self) -> impl IntoView {
+        let busy = move || self.dialog.outcome.busy.get();
         view! {
             <CardModal title="Notification destination" dialog={self.dialog} wide=true>
-                {self.form.view()}
+                <fieldset class="stack-sm" disabled={busy}>
+                    {self.form.view()}
+                </fieldset>
                 {move || self.dialog.outcome.notice()}
                 <div class="form-actions">
                     <button
                         type="button"
                         class="btn btn-primary"
-                        disabled={move || self.dialog.outcome.busy.get()}
+                        disabled={busy}
                         on:click={move |_| self.save()}
                     >
                         "Save destination"
