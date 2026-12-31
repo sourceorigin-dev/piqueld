@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate as settled } from "node:timers/promises";
 
+import { QueryObserver } from "@tanstack/react-query";
+
 import { Profiles, type Profile } from "../src/profiles.ts";
-import type { Login, Transport } from "../src/session.ts";
+import { ResourceUnavailable, type Login, type Transport } from "../src/session.ts";
 
 const ada = { id: "1", username: "ada" };
 const first = { origin: "https://one.example", account: ada, token: "one-ada" };
@@ -17,6 +19,7 @@ class Phone {
   readonly logouts: string[] = [];
   readonly misdirected: string[] = [];
   offline = false;
+  restricted = false;
   rejectToken: string | undefined;
   delay: { token: string; wait: Promise<void> } | undefined;
   delayedSignal: AbortSignal | null | undefined;
@@ -37,6 +40,7 @@ class Phone {
       case "/api/v1/auth/me":
         return Response.json({ user: login.account });
       case "/api/v1/applications":
+        if (this.restricted) return Response.json({ data: { items: [] } });
         if (this.delay?.token === token) {
           this.delayedSignal = init.signal;
           await this.delay.wait;
@@ -81,6 +85,27 @@ function selected(profiles: Profiles): Profile {
 function read(profiles: Profiles) {
   return profiles.queries.query(profiles.query(selected(profiles)));
 }
+
+void test("a deployment denial refreshes the open screen even after earlier application reads", async () => {
+  const phone = new Phone();
+  const profiles = phone.launch();
+  const profile = phone.signIn(profiles, first);
+  await read(profiles);
+  const screen = new QueryObserver(profiles.queries, profiles.query(profile));
+  const leave = screen.subscribe(() => undefined);
+  await settled();
+  assert.equal(screen.getCurrentResult().data?.applications.length, 1);
+  const deployment = profiles.read(profile, "deployment", () => {
+    phone.restricted = true;
+    return Promise.reject(new ResourceUnavailable());
+  });
+  await assert.rejects(profiles.queries.query(deployment), ResourceUnavailable);
+  await settled();
+  const refreshed = screen.getCurrentResult();
+  leave();
+  assert.deepEqual(refreshed.data?.applications, []);
+  assert.ok(refreshed.isFetchedAfterMount && !refreshed.isFetching);
+});
 
 void test("switching cancels a late read, isolates overlapping IDs and restores the last account", async () => {
   const phone = new Phone();
