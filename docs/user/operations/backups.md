@@ -331,6 +331,9 @@ restore a backup you [took yourself](#back-up), restore it by hand:
    sudo docker stop $(sudo docker ps --quiet --filter label=io.piqueld.ingress=true --filter label=io.piqueld.instance=$instance)
    ```
 
+   If the database is damaged, set `instance` to the `instance_id` that
+   `sudo sh -c 'cat /var/lib/piqueld/backups/pre-*/backup.json'` prints.
+
 3. Move the data directory aside, and create an empty one for the daemon's
    user:
 

@@ -676,8 +676,7 @@ impl ApplicationService {
                     match self.updates.restore_target(name, &self.updates.backups()) {
                         Ok(build) => Some(build),
                         Err(error) => {
-                            let why = PreMigration::untold(name);
-                            return unavailable(format!("{why}: {error:#}"));
+                            return unavailable(format!("nothing was restored: {error:#}"));
                         }
                     }
                 }

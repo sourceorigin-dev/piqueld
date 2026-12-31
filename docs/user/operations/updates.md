@@ -290,7 +290,8 @@ offers that restore itself, saying when the backup was taken, before it
 discards every change since. When no backup is old enough, there is no way
 back: the dialog and `piquelctl update status` show no previous build, and
 `piquelctl update rollback` says why. It is also refused when piqueld can't
-read the database's version, such as when the database is damaged.
+read the database's version, such as when the database is damaged. Restoring a
+backup fails then too: [roll back by hand](backups.md#roll-back-by-hand).
 
 While the version you run may still update the database, as when it is
 starting, rollback is refused too. Wait until it runs, or stop it with
