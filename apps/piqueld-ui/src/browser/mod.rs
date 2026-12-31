@@ -425,6 +425,10 @@ impl Alive {
 
     /// Runs `frame` in the next animation frame, unless the owning component
     /// unmounts first.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the one place that checks the component is still mounted"
+    )]
     fn animation_frame(&self, frame: impl FnOnce() + 'static) {
         let alive = self.clone();
         request_animation_frame(move || {

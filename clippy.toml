@@ -14,6 +14,7 @@ disallowed-methods = [
   { path = "tokio::time::sleep_until", reason = "wait with `piqueld_core::wait::pause` or `poll_until`" },
   { path = "tokio::time::interval", reason = "tick with `piqueld_core::wait::ticks`" },
   { path = "tokio::time::interval_at", reason = "tick with `piqueld_core::wait::ticks`, then `reset` it to start a period from now" },
+  { path = "leptos::prelude::request_animation_frame", reason = "it runs even after its page is left, whose signals are gone by then: use `Alive::animation_frame`" },
 ]
 disallowed-types = [
     { path = "std::sync::Mutex", reason = "it poisons, so every lock unwraps: lock with `parking_lot::Mutex`" },
