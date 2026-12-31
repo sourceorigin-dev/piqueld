@@ -231,16 +231,49 @@ impl Layout {
         self.named(link).ok().flatten()
     }
 
+    /// The value of the service's property `property`, as `systemctl show`
+    /// prints it.
+    ///
+    /// # Errors
+    /// Fails when `systemctl` does.
+    fn show(&self, property: &str) -> Result<String> {
+        Self::printed(Command::new(&self.systemctl).args([
+            "show",
+            &format!("--property={property}"),
+            "--value",
+            SERVICE,
+        ]))
+    }
+
+    /// The IDs of the groups the service runs with when its user is `uid`,
+    /// comma-separated for `setpriv --groups`: the user's own, then its unit's
+    /// `SupplementaryGroups`.
+    ///
+    /// # Errors
+    /// Fails when there is no such user, `systemctl` fails, or the host doesn't
+    /// know one of the groups.
+    fn groups(&self, uid: u32) -> Result<String> {
+        let own = Self::printed(Command::new("id").args(["--groups", &uid.to_string()]))?;
+        let added = self.show("SupplementaryGroups")?;
+        let groups = Self::printed(
+            Command::new("getent")
+                .arg("group")
+                .args(own.split_whitespace())
+                .args(added.split_whitespace()),
+        )
+        .with_context(|| format!("find {SERVICE}'s groups, and those its unit adds: {added}"))?;
+        Ok(groups
+            .lines()
+            .filter_map(|group| group.split(':').nth(2))
+            .collect::<Vec<_>>()
+            .join(","))
+    }
+
     /// The service's main process and the build it runs, if that is an
     /// installed one of [`Self::builds`] or the managed mode's package. `None`
     /// also when its binary was deleted or replaced since it started.
     fn process(&self) -> Option<(String, PathBuf)> {
-        let shown = Command::new(&self.systemctl)
-            .args(["show", "--property=MainPID", "--value", SERVICE])
-            .output()
-            .ok()
-            .filter(|shown| shown.status.success())?;
-        let pid = String::from_utf8(shown.stdout).ok()?.trim().to_owned();
+        let pid = self.show("MainPID").ok()?;
         let binary = fs::read_link(self.proc.join(&pid).join("exe")).ok()?;
         if !binary.exists() || !binary.with_file_name("piqueld").exists() {
             return None;
@@ -260,22 +293,28 @@ impl Layout {
         binary.with_file_name(InstalledBuild::Package.name())
     }
 
+    /// What `command` prints, trimmed.
+    ///
+    /// # Errors
+    /// Fails when it doesn't run or succeed, with its error output.
+    fn printed(command: &mut Command) -> Result<String> {
+        let output = command
+            .output()
+            .with_context(|| format!("run {command:?}"))?;
+        ensure!(
+            output.status.success(),
+            "{command:?} failed ({}): {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    }
+
     /// The version the build `build`'s daemon reports, which names the
     /// backups it takes.
     fn reported_version(&self, build: &str) -> Result<String> {
         let daemon = self.daemon(build)?;
-        let output = Command::new(&daemon)
-            .arg("--version")
-            .output()
-            .with_context(|| format!("run {} --version", daemon.display()))?;
-        ensure!(
-            output.status.success(),
-            "{} --version failed ({}): {}",
-            daemon.display(),
-            output.status,
-            String::from_utf8_lossy(&output.stderr).trim()
-        );
-        let printed = String::from_utf8_lossy(&output.stdout);
+        let printed = Self::printed(Command::new(&daemon).arg("--version"))?;
         Ok(printed
             .split_whitespace()
             .nth(1)
@@ -1542,10 +1581,11 @@ impl Updater {
     }
 
     /// Stops the service, then runs the build `version`'s `piqueld
-    /// restore-compatible` as the data directory's owner, the daemon's user:
-    /// it restores the pre-migration backup named by `backup`'s last
-    /// component, or the newest backup that build can open, and moves the
-    /// state it replaces into a `rolled-back-<time>` directory.
+    /// restore-compatible` as the data directory's owner, the daemon's user,
+    /// with the service's groups ([`Layout::groups`]): it restores the
+    /// pre-migration backup named by `backup`'s last component, or the newest
+    /// backup that build can open, and moves the state it replaces into a
+    /// `rolled-back-<time>` directory.
     ///
     /// # Errors
     /// Fails when the service doesn't stop, or the restore fails.
@@ -1558,7 +1598,7 @@ impl Updater {
         run(Command::new(&self.layout.setpriv)
             .arg(format!("--reuid={}", owner.uid()))
             .arg(format!("--regid={}", owner.gid()))
-            .arg("--init-groups")
+            .arg(format!("--groups={}", self.layout.groups(owner.uid())?))
             .arg("--")
             .arg(self.layout.daemon(version)?)
             .arg("--config")

@@ -170,6 +170,7 @@ daemon-reload | "disable --now piqueld-update.path") ;;
 "show --property=MainPID --value piqueld")
     if [ -e show ]; then . ./show; else echo 1; fi
     ;;
+"show --property=SupplementaryGroups --value piqueld") echo root ;;
 "start piqueld" | "restart piqueld")
     rm -f run/piqueld.sock
     if bin/piqueld --config piqueld.toml; then ln -s daemon.sock run/piqueld.sock; fi
@@ -274,11 +275,12 @@ impl Host {
     }
 
     /// The script of a `setpriv` that runs the command as the current user,
-    /// and fails unless the arguments name the user `uid` and the group `gid`.
+    /// and fails unless the arguments name the user `uid`, the group `gid`, and
+    /// the IDs of the user's groups and of the one the service's unit grants.
     fn setpriv(uid: u32, gid: u32) -> String {
         format!(
             r#"cd "$(dirname "$0")" || exit 1
-[ "$1 $2 $3 $4" = "--reuid={uid} --regid={gid} --init-groups --" ] || exit 1
+[ "$1 $2 $3 $4" = "--reuid={uid} --regid={gid} --groups=$(id --groups {uid} | tr ' ' ,),0 --" ] || exit 1
 shift 4
 exec "$@""#
         )
