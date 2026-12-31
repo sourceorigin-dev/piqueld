@@ -280,10 +280,16 @@ just mobile ios
 
 `src/deployments.ts` requests summaries for the recent history, then reads
 the selected deployment and its operation timeline. `src/browse.tsx` uses
-`Profiles.read` for both screens. To check the browser link, use a
+`Profiles.read` for both screens. Application summaries omit previews.
+For a finding outside the listed environments, `src/session.ts` checks
+`GET /api/v1/previews/{id}` against the selected application before
+showing the preview.
+
+To check the browser link, use a
 disposable HTTPS daemon with a non-default port. Open a deployment, tap
 **Open in dashboard** and check the host, port and deployment ID in the
-browser. The sample installation has no dashboard link.
+browser. For a preview, check that the path contains `/previews/`. The
+sample installation has no dashboard link.
 
 ## Sign in to a daemon
 

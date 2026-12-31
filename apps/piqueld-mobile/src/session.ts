@@ -115,13 +115,57 @@ export async function readAccount(session: Client, accountId: string, signal: Ab
   return { id, username };
 }
 
-/** Read the installation only after verifying the account that owns this session. */
-export async function readInstallation(session: Client, accountId: string, signal: AbortSignal) {
+export interface Selection {
+  application: string;
+  environment: string;
+}
+
+/** Application summaries omit previews. Resolve a missing selection only under a visible app. */
+export async function readInstallation(
+  session: Client,
+  accountId: string,
+  signal: AbortSignal,
+  selection?: Selection,
+) {
   const account = await readAccount(session, accountId, signal);
   const applications = await listApplications(session, signal);
   signal.throwIfAborted();
   if (!applications.ok) throw failure(applications.failure);
+  if (selection !== undefined) {
+    const app = applications.data.find((item) => item.id === selection.application);
+    if (app !== undefined && !app.environments.some((env) => env.id === selection.environment)) {
+      const preview = await readPreview(session, selection, signal);
+      if (preview !== undefined) app.environments.push(preview);
+    }
+  }
   return { account, applications: applications.data };
+}
+
+async function readPreview(
+  session: Client,
+  { application, environment }: Selection,
+  signal: AbortSignal,
+) {
+  const result = await settle(
+    session.GET("/api/v1/previews/{id}", {
+      params: { path: { id: environment } },
+      signal,
+    }),
+  );
+  if (!result.ok) {
+    if (result.failure.kind === "api" && result.failure.status === 404) return undefined;
+    throw failure(result.failure);
+  }
+  const view = envelope(result.data);
+  if (
+    view === undefined ||
+    responseObject(view.preview)?.id !== environment ||
+    view.preview.application_id !== application ||
+    view.preview.kind?.type !== "preview" ||
+    responseObject(view.status)?.environment_id !== environment
+  )
+    return undefined;
+  return { ...view.preview, status: view.status };
 }
 
 /** Every application `session` may read, page by page. */

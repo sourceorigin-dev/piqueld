@@ -10,6 +10,7 @@ import {
   ResourceUnavailable,
   SessionExpired,
   type Login,
+  type Selection,
   type Transport,
 } from "./session.ts";
 
@@ -221,12 +222,18 @@ export class Profiles {
     return this.#query(profile, "health", readHealth);
   }
 
-  query(profile: Profile) {
+  query(profile: Profile, selection?: Selection) {
     const installation = this.#query(profile, "installation", (...args) => {
       void this.queries.resetQueries({ queryKey: this.health(profile).queryKey });
-      return readInstallation(...args);
+      return readInstallation(...args, selection);
     });
-    return { ...installation, staleTime: 0 };
+    const key = installation.queryKey;
+    return {
+      ...installation,
+      queryKey:
+        selection === undefined ? key : [...key, selection.application, selection.environment],
+      staleTime: 0,
+    };
   }
 
   #query<T extends { account: Login["account"] }>(
