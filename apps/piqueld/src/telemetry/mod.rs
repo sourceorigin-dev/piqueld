@@ -58,6 +58,11 @@ const EXPORT_TARGETS: [&str; 6] = [
     "tower",
     "piqueld::telemetry",
 ];
+/// Log targets kept at `info` whatever `RUST_LOG` says, since below it they
+/// log content that can hold secrets: `bollard` the bodies exchanged with
+/// Docker, new secrets' included, `tungstenite` what exec sessions type and
+/// print, and `rmcp` the bodies of MCP calls and their results.
+const CONTENT_TARGETS: [&str; 3] = ["bollard", "tungstenite", "rmcp"];
 
 /// Cheap handle to telemetry export. The default, used by tests, is
 /// disabled and every method does nothing; the daemon's is always enabled,
@@ -264,19 +269,36 @@ impl Telemetry {
     }
 
     /// The log filter `value`, a `RUST_LOG` directive list, selects: `info`
-    /// when it is empty.
+    /// when it is empty. No `value` selects what [`CONTENT_TARGETS`] log below
+    /// `info`.
     ///
     /// # Errors
     /// Returns [`TracingError::Filter`], with the value and why it doesn't
     /// parse, when a directive is invalid.
-    fn log_filter(value: &str) -> Result<tracing_subscriber::EnvFilter, TracingError> {
+    fn log_filter<S: tracing::Subscriber>(
+        value: &str,
+    ) -> Result<impl Layer<S> + std::fmt::Debug, TracingError> {
         tracing_subscriber::EnvFilter::builder()
             .with_default_directive(tracing::level_filters::LevelFilter::INFO.into())
             .parse(value)
+            .map(|filter| {
+                filter_fn(|metadata| {
+                    *metadata.level() <= tracing::Level::INFO
+                        || !Self::logs_under(metadata, &CONTENT_TARGETS)
+                })
+                .and_then(filter)
+            })
             .map_err(|source| TracingError::Filter {
                 value: value.to_owned(),
                 source,
             })
+    }
+
+    /// Whether the target of `metadata` starts with one of `targets`.
+    fn logs_under(metadata: &tracing::Metadata<'_>, targets: &[&str]) -> bool {
+        targets
+            .iter()
+            .any(|target| metadata.target().starts_with(target))
     }
 
     /// The `tracing` layers exporting API request spans and the daemon's own
@@ -295,10 +317,7 @@ impl Telemetry {
         let logs =
             opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge::new(&hub.logger)
                 .with_filter(filter_fn(|metadata| {
-                    metadata.is_event()
-                        && !EXPORT_TARGETS
-                            .iter()
-                            .any(|target| metadata.target().starts_with(target))
+                    metadata.is_event() && !Self::logs_under(metadata, &EXPORT_TARGETS)
                 }));
         Some(spans.and_then(logs).boxed())
     }
@@ -619,10 +638,12 @@ impl Telemetry {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tracing_subscriber::{Registry, layer::SubscriberExt as _};
 
     #[test]
     fn an_invalid_log_filter_is_refused_with_its_value() {
-        let error = Telemetry::log_filter("piqueld=loud").expect_err("`loud` is not a level");
+        let error =
+            Telemetry::log_filter::<Registry>("piqueld=loud").expect_err("`loud` is not a level");
         assert!(
             matches!(&error, TracingError::Filter { value, .. } if value == "piqueld=loud"),
             "{error:?}"
@@ -631,11 +652,31 @@ mod tests {
 
     #[test]
     fn an_empty_log_filter_logs_at_info() {
-        let filter = Telemetry::log_filter("").expect("an empty filter is valid");
+        let filter = Telemetry::log_filter::<Registry>("").expect("an empty filter is valid");
         assert_eq!(
             filter.max_level_hint(),
             Some(tracing::level_filters::LevelFilter::INFO)
         );
+    }
+
+    /// The most specific directives, which win over broader ones, still leave
+    /// out the content dependencies log, and only that.
+    #[test]
+    fn no_log_filter_selects_the_content_dependencies_log() {
+        for value in ["trace", "trace,bollard::docker[{message}]=trace"] {
+            let filter = Telemetry::log_filter(value).expect("the filter is valid");
+            tracing::subscriber::with_default(Registry::default().with(filter), || {
+                use tracing::{Level, enabled};
+                let content = [
+                    enabled!(target: "bollard::docker", Level::DEBUG),
+                    enabled!(target: "tungstenite::protocol", Level::TRACE),
+                    enabled!(target: "rmcp::service", Level::TRACE),
+                ];
+                assert_eq!(content, [false; 3], "{value}");
+                assert!(enabled!(target: "bollard::docker", Level::INFO), "{value}");
+                assert!(enabled!(target: "piqueld", Level::TRACE), "{value}");
+            });
+        }
     }
 
     /// Granted receivers export to their socket from the moment they are
