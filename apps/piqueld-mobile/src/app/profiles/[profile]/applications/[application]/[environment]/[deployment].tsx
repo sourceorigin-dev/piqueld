@@ -1,5 +1,5 @@
 import { Read, Unavailable, useSelection } from "../../../../../../browse.tsx";
-import { inspect, type Detail } from "../../../../../../deployments.ts";
+import { inspect, validDeploymentId, type Detail } from "../../../../../../deployments.ts";
 import { failureSummary, outcome, stepName } from "../../../../../../deploymentStatus.ts";
 import { ProfileScreen, type ViewProfile } from "../../../../../../profileScreen.tsx";
 import { sampleDeployments } from "../../../../../../sample.ts";
@@ -11,12 +11,7 @@ export default function Deployment() {
 
 function Content({ profile }: { profile: ViewProfile }) {
   const { application, environment, deployment } = useSelection(profile);
-  if (
-    application === undefined ||
-    environment === undefined ||
-    typeof deployment !== "string" ||
-    !/^[\w-]+$/.test(deployment)
-  )
+  if (application === undefined || environment === undefined || !validDeploymentId(deployment))
     return <Unavailable />;
   return (
     <Read<Detail | undefined>
@@ -45,7 +40,9 @@ function Content({ profile }: { profile: ViewProfile }) {
               <Row
                 title={`Revision ${String(operation.generation)}`}
                 detail={new Date(operation.created_at_ms).toLocaleString()}
-                value={`Attempt ${String(operation.attempt)}`}
+                {...(operation.attempt > 0
+                  ? { value: `Attempt ${String(operation.attempt)}` }
+                  : {})}
               />
               {typeof git_sha === "string" ? <Row title="Git commit" detail={git_sha} /> : null}
             </Section>

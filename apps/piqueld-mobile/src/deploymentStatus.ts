@@ -2,10 +2,14 @@ import type { Schemas } from "@piqueld/client";
 
 import { environmentStatus, type Status } from "./status.ts";
 
+function statusFor<T extends string>(labels: Record<T, Status>, state: T): Status {
+  return Object.hasOwn(labels, state) ? labels[state] : { label: state, tone: "muted" };
+}
+
 export function running(environment: Schemas["EnvironmentSummary"]): Status {
   if (environment.delete_intent) return environmentStatus.deleting;
   if (environment.run_state === "stopped") return { label: "Stopped", tone: "muted" };
-  return environmentStatus[environment.status?.state ?? "not_deployed"];
+  return statusFor(environmentStatus, environment.status?.state ?? "not_deployed");
 }
 
 type State = Schemas["OperationState"] | Schemas["StepState"];
@@ -23,7 +27,7 @@ const outcomes: Record<State, Status> = {
 };
 
 export function outcome(state: State): Status {
-  return Object.hasOwn(outcomes, state) ? outcomes[state] : { label: state, tone: "muted" };
+  return statusFor(outcomes, state);
 }
 
 const phases: Partial<Record<Schemas["Phase"], string>> = {
@@ -40,14 +44,20 @@ const phases: Partial<Record<Schemas["Phase"], string>> = {
   observation: "Check runtime",
 };
 
-export function stepName(phase: Schemas["Phase"]): string {
+export function optionalText(value: unknown): string | null {
+  const text = typeof value === "string" ? value.trim() : "";
+  return text === "" ? null : text;
+}
+
+export function stepName(phase: Schemas["Phase"] | undefined): string {
+  if (phase === undefined) return "Unknown step";
   return phases[phase] ?? phase.charAt(0).toUpperCase() + phase.slice(1).replaceAll("_", " ");
 }
 
 export function failureSummary(operation: Schemas["Operation"]): string {
   const { phase, error_message, error_code } = operation;
-  const firstLine = error_message?.trim().split(/\r?\n/, 1)[0] ?? "";
-  const summary = firstLine === "" ? (error_code ?? "No failure details recorded.") : firstLine;
+  const firstLine = optionalText(error_message)?.split(/[\r\n]/, 1)[0];
+  const summary = firstLine ?? optionalText(error_code) ?? "No failure details recorded.";
   const message = summary.length > 240 ? `${summary.slice(0, 239)}…` : summary;
   return phase === undefined || phase === null ? message : `${stepName(phase)}. ${message}`;
 }

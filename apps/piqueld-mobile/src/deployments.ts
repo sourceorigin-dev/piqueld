@@ -1,5 +1,6 @@
 import { settle, type Client, type Schemas } from "@piqueld/client";
 
+import { optionalText } from "./deploymentStatus.ts";
 import { envelope, resourceFailure, responseObject } from "./session.ts";
 
 type Environment = Schemas["EnvironmentSummary"];
@@ -24,15 +25,27 @@ export function dashboard(
   return deployment === undefined ? link : `${link}/deployments/${encodeURIComponent(deployment)}`;
 }
 
+export function validDeploymentId(id: string): boolean {
+  return typeof id === "string" && /^[\w-]+$/.test(id);
+}
+
 function checkOperation(operation: Operation, environment: string, id?: string): void {
   if (
     responseObject(operation)?.environment_id !== environment ||
-    typeof operation.id !== "string" ||
+    !validDeploymentId(operation.id) ||
     (id !== undefined && operation.id !== id) ||
     operation.kind === "delete"
   ) {
     throw new Error("The dashboard returned an unexpected deployment.");
   }
+}
+
+function revision(item: Schemas["DeploymentSummary"] | Schemas["DeploymentView"]) {
+  const sha = "variables" in item ? responseObject(item.variables)?.["git.sha"] : item.git_sha;
+  return {
+    current_target: item.current_target,
+    git_sha: optionalText(sha),
+  };
 }
 
 /** Read the ten newest deployments without loading their manifests. */
@@ -51,12 +64,10 @@ export async function recent(
   const items = envelope(page.data)?.items;
   if (!Array.isArray(items)) throw new Error("The dashboard returned an invalid deployment list.");
   return items.map((item) => {
+    if (responseObject(item) === undefined)
+      throw new Error("The dashboard returned an invalid deployment.");
     checkOperation(item.operation, environment);
-    return {
-      operation: item.operation,
-      current_target: item.current_target,
-      git_sha: "git_sha" in item ? item.git_sha : null,
-    };
+    return { operation: item.operation, ...revision(item) };
   });
 }
 
@@ -77,11 +88,6 @@ export async function inspect(
   const data = envelope(snapshot.data);
   if (data === undefined) throw new Error("The dashboard returned an invalid deployment.");
   checkOperation(data.operation, environment, deployment);
-  const sha = responseObject(data.variables)?.["git.sha"];
-  const revision = {
-    current_target: data.current_target,
-    git_sha: typeof sha === "string" ? sha : null,
-  };
   signal.throwIfAborted();
   const timeline = await settle(
     client.GET("/api/v1/operations/{id}/timeline", {
@@ -94,7 +100,7 @@ export async function inspect(
       timeline.failure.kind === "api" &&
       (timeline.failure.status === 410 || timeline.failure.error.code === "endpoint_not_found")
     ) {
-      return { ...revision, operation: data.operation, steps: undefined };
+      return { ...revision(data), operation: data.operation, steps: undefined };
     }
     throw resourceFailure(timeline.failure);
   }
@@ -103,12 +109,12 @@ export async function inspect(
     throw new Error("The dashboard returned an invalid timeline.");
   checkOperation(progress.operation, environment, deployment);
   return {
-    ...revision,
+    ...revision(data),
     operation: progress.operation,
-    steps: progress.steps.map(({ phase, resource, state }) => ({
-      phase,
-      state,
-      resource: resource ?? null,
-    })),
+    steps: progress.steps.map((step) => {
+      if (typeof responseObject(step)?.phase !== "string" || typeof step.state !== "string")
+        throw new Error("The dashboard returned an invalid deployment step.");
+      return { phase: step.phase, state: step.state, resource: optionalText(step.resource) };
+    }),
   };
 }

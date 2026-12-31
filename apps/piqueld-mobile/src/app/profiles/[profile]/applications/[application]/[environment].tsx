@@ -2,7 +2,7 @@ import { router } from "expo-router";
 
 import { Read, Unavailable, useSelection } from "../../../../../browse.tsx";
 import { recent } from "../../../../../deployments.ts";
-import { outcome, running } from "../../../../../deploymentStatus.ts";
+import { optionalText, outcome, running } from "../../../../../deploymentStatus.ts";
 import { ProfileScreen, type ViewProfile } from "../../../../../profileScreen.tsx";
 import { sampleDeployments } from "../../../../../sample.ts";
 import { Row, Section } from "../../../../../ui.tsx";
@@ -15,13 +15,13 @@ function Content({ profile }: { profile: ViewProfile }) {
   const { application, environment } = useSelection(profile);
   if (application === undefined || environment === undefined) return <Unavailable />;
   const status = running(environment);
-  const health = environment.status?.runtime_health ?? undefined;
+  const health = optionalText(environment.status?.runtime_health);
   const params = { profile: profile.id, application: application.id, environment: environment.id };
   return (
     <>
       <Section title={application.name}>
         <Row title={environment.name} value={status.label} tone={status.tone} />
-        {health !== undefined ? <Row title="Runtime health" detail={health} /> : null}
+        {health !== null ? <Row title="Runtime health" detail={health} /> : null}
       </Section>
       <Read
         profile={profile}
