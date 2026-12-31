@@ -413,9 +413,9 @@ report!(ImageStatus, self, out, {
         Some(at) => out.label(
             "Built images",
             format_args!(
-                "{} kept; cleanup removed {} bytes of images since the daemon started (last run at {})",
+                "{} kept; cleanup removed {} of images since the daemon started (last run at {})",
                 self.images,
-                self.reclaimed_bytes,
+                Bytes(self.reclaimed_bytes),
                 Timestamp(at)
             ),
         ),
@@ -459,8 +459,9 @@ report!(PreviewUsage, self, out, {
     out.label(
         "Preview usage",
         format_args!(
-            "{} millicores and {} bytes of limits across preview replicas",
-            self.cpu_millis, self.memory_bytes
+            "{} millicores and {} of limits across preview replicas",
+            self.cpu_millis,
+            Bytes(self.memory_bytes)
         ),
     )?;
     if self.unlimited_replicas > 0 {
@@ -475,8 +476,10 @@ report!(PreviewUsage, self, out, {
     out.label(
         "Preview services",
         format_args!(
-            "{} millicores and {} bytes unless they set limits; replicas capped at {}",
-            limits.default_cpu_millis, limits.default_memory_bytes, limits.max_replicas
+            "{} millicores and {} unless they set limits; replicas capped at {}",
+            limits.default_cpu_millis,
+            Bytes(limits.default_memory_bytes),
+            limits.max_replicas
         ),
     )?;
     for application in &self.applications {
