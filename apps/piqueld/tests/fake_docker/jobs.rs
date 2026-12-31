@@ -1066,6 +1066,53 @@ async fn recorded_success_survives_a_crash_before_cleanup() {
 }
 
 #[tokio::test]
+async fn retry_skips_a_migration_that_finished_during_cleanup() {
+    let harness = ControllerHarness::new().await;
+    let first = harness.apply(manifest(), None).await;
+    harness.finish(&first).await;
+    let mut candidate = manifest_with_exclusive_job();
+    candidate.spec.jobs[0].timeout_seconds = 1;
+    harness.docker.hold_jobs.store(true, Ordering::SeqCst);
+    harness
+        .docker
+        .fail_job_cleanup
+        .store(true, Ordering::SeqCst);
+    let operation = harness.apply(candidate, None).await;
+    assert_eq!(
+        harness.scan_result(&operation).await,
+        (OperationState::Failed, Some("job_timeout".into()))
+    );
+    harness
+        .applications()
+        .reconcile(&operation.environment_id, None)
+        .await
+        .expect("retry accepted");
+
+    let held = harness.docker.hold_job_cleanup.lock().await;
+    let cleanups = harness.docker.job_cleanups.get();
+    let finish_job = async {
+        tokio::time::timeout(EVENTUALLY, harness.docker.job_cleanups.above(cleanups))
+            .await
+            .expect("cleanup starts");
+        let observations = harness.docker.observations.total.get();
+        harness.docker.hold_jobs.store(false, Ordering::SeqCst);
+        drop(held);
+        tokio::time::timeout(
+            EVENTUALLY,
+            harness.docker.observations.total.above(observations),
+        )
+        .await
+        .expect("the first cleanup failed");
+        harness
+            .docker
+            .fail_job_cleanup
+            .store(false, Ordering::SeqCst);
+    };
+    tokio::join!(harness.finish(&operation), finish_job);
+    assert_eq!(harness.started_jobs().await, ["migrate"]);
+}
+
+#[tokio::test]
 async fn retry_reruns_a_failed_run_left_in_place() {
     let harness = ControllerHarness::new().await;
     harness.docker.job_exit.store(3, Ordering::SeqCst);
