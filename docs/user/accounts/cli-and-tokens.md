@@ -162,10 +162,6 @@ The app's login shows as a **Cli** login named `piqueld-mobile` under
 The app forgets the login when it closes, but the login stays valid until it
 expires or you revoke it.
 
-If the app says the dashboard is at another address, enter the one it names:
-that is the address the daemon's passkeys work on. If the request expires
-after 10 minutes, or someone denies it, start again with **Start again**.
-
 ### Sign in over plain HTTP
 
 `piquelctl` refuses to send credentials to a remote daemon over plain HTTP. If
