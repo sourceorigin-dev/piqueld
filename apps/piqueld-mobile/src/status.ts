@@ -37,8 +37,7 @@ export const operationLabel: Record<Schemas["OperationKind"], string> = {
   delete: "Deleting",
 };
 
-/** Whether an environment in `state` needs someone to look at it. */
-export function needsAttention(state: Schemas["ApplicationState"]): boolean {
-  const { tone } = environmentStatus[state];
+/** Whether the displayed status needs someone to look at it. */
+export function needsAttention({ tone }: Status): boolean {
   return tone === "bad" || tone === "warn";
 }

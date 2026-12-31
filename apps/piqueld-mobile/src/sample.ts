@@ -1,8 +1,10 @@
 /** A built-in installation with made-up data and no session. */
 import type { Schemas } from "@piqueld/client";
 
+import type { Detail } from "./deployments.ts";
 import type { Installation } from "./session.ts";
 
+const indexerFailure = "The indexer service exited with status 1 before passing its health check.";
 const now = Date.now();
 const minutes = (count: number): number => now - count * 60_000;
 
@@ -15,7 +17,7 @@ function application(
   return {
     id,
     name,
-    generation: 4,
+    generation: 5,
     delete_intent: false,
     created_at_ms: minutes(60 * 24 * 30),
     updated_at_ms: minutes(12),
@@ -72,7 +74,7 @@ export const sample = {
         environment: "production",
         environment_id: "app-search-production",
         preview: false,
-        reason: "The indexer service exited with status 1 before passing its health check.",
+        reason: indexerFailure,
         observed_at_ms: minutes(8),
         attempt: 2,
       },
@@ -106,3 +108,40 @@ export const sample = {
     ],
   },
 } satisfies Installation & { id: string; name: string; overview: Schemas["Overview"] };
+
+/** Recent deployments and their steps, for the built-in installation only. */
+export function sampleDeployments(environment: Schemas["EnvironmentSummary"]): Detail[] {
+  const failed = environment.status?.state === "failed";
+  const active = environment.status?.state === "deploying";
+  function deployment(
+    generation: number,
+    age: number,
+    state: "failed" | "running" | "succeeded",
+  ): Detail {
+    const resource = failed ? "indexer" : "web";
+    return {
+      current_target: generation === (active ? 4 : 5),
+      git_sha: generation === 5 ? "c193a72e4a95c8968358b456f2178cfd28a93a77" : null,
+      operation: {
+        id: `op-${environment.id.slice(4)}-${String(generation)}`,
+        environment_id: environment.id,
+        kind: state === "running" ? "apply" : "refresh",
+        state,
+        generation,
+        attempt: state === "failed" ? 2 : 1,
+        created_at_ms: minutes(age + 3),
+        updated_at_ms: minutes(age),
+        ...(state === "failed" ? { phase: "wait_for_service", error_message: indexerFailure } : {}),
+      },
+      steps: [
+        { phase: "preparing", state: "succeeded" },
+        { phase: "ensure_service", resource, state: "succeeded" },
+        { phase: "wait_for_service", resource, state },
+      ],
+    };
+  }
+  return [
+    deployment(5, active ? 1 : 8, failed ? "failed" : active ? "running" : "succeeded"),
+    deployment(4, 82, "succeeded"),
+  ];
+}

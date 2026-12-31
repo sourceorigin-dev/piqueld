@@ -1,0 +1,149 @@
+import type { Client, Schemas } from "@piqueld/client";
+import { useQuery } from "@tanstack/react-query";
+import { useIsFocused, useLocalSearchParams, useRoute } from "expo-router";
+import type { ReactNode } from "react";
+import { Alert, Linking } from "react-native";
+
+import { dashboard } from "./deployments.ts";
+import { profiles, type ViewProfile } from "./profileScreen.tsx";
+import type { Profile } from "./profiles.ts";
+import { ResourceUnavailable } from "./session.ts";
+import { Button, Row, Section } from "./ui.tsx";
+
+/** Resolve route IDs only within this login's visible applications. */
+export function useSelection(profile: ViewProfile) {
+  const params = useLocalSearchParams<{
+    application: string;
+    environment: string;
+    deployment: string;
+  }>();
+  const application = profile.applications.find((app) => app.id === params.application);
+  const environment = application?.environments.find(
+    (env) => env.id === params.environment && env.application_id === application.id,
+  );
+  return { application, environment, deployment: params.deployment };
+}
+
+export function Unavailable() {
+  return (
+    <Section>
+      <Row
+        title="No longer available"
+        detail="Go back and choose another item. It may have been removed or your access may have changed."
+      />
+    </Section>
+  );
+}
+
+function refresh(id: string) {
+  void profiles.queries.invalidateQueries({ queryKey: [id] });
+}
+
+export function Dashboard({
+  profile,
+  application,
+  environment,
+  deployment,
+}: {
+  profile: Pick<ViewProfile, "id" | "origin">;
+  application?: string;
+  environment?: Schemas["EnvironmentSummary"];
+  deployment?: string | undefined;
+}) {
+  if (profile.origin === undefined) return null;
+  const link = dashboard(profile.origin, application, environment, deployment);
+  return (
+    <Section footer={profile.origin}>
+      <Button
+        title="Refresh"
+        onPress={() => {
+          refresh(profile.id);
+        }}
+      />
+      <Button
+        title="Open in dashboard"
+        hint="Opens this page in your browser"
+        onPress={() => {
+          void Linking.openURL(link).catch(() => {
+            Alert.alert("Couldn’t open the dashboard", link);
+          });
+        }}
+      />
+    </Section>
+  );
+}
+
+interface ReadProps<T> {
+  environment: Schemas["EnvironmentSummary"];
+  deployment?: string;
+  load: (client: Client, signal: AbortSignal) => Promise<T>;
+  children: (value: T) => ReactNode;
+}
+
+/** Keep sample screens entirely outside the authenticated query cache. */
+export function Read<T>({
+  profile,
+  sample,
+  ...props
+}: ReadProps<T> & { profile: ViewProfile; sample: () => T }) {
+  return profile.origin === undefined ? (
+    props.children(sample())
+  ) : (
+    <Remote profile={profile} {...props} />
+  );
+}
+
+/** Retry transient failures on mount, but keep access errors visible until the next visit. */
+function retryOnMount({ state }: { state: { error: Error | null } }) {
+  return !(state.error instanceof ResourceUnavailable);
+}
+
+function Remote<T>({
+  profile,
+  environment,
+  deployment,
+  load,
+  children,
+}: ReadProps<T> & { profile: Profile }) {
+  const focused = useIsFocused();
+  const route = useRoute();
+  const resource = `deployments/${environment.id}/${deployment ?? ""}/${route.key}`;
+  const query = useQuery(
+    {
+      ...profiles.read(profile, resource, load),
+      enabled: focused,
+      staleTime: 0,
+      retryOnMount,
+      refetchOnMount: retryOnMount,
+    },
+    profiles.queries,
+  );
+  if (query.isError && !query.isFetching)
+    return (
+      <Section footer={query.error.message}>
+        <Button
+          title="Try again"
+          onPress={() => {
+            void query.refetch();
+          }}
+        />
+      </Section>
+    );
+  if (!query.isSuccess || query.isFetching)
+    return (
+      <Section>
+        <Row title="Reading deployments" busy />
+      </Section>
+    );
+  return (
+    <>
+      {children(query.data.result)}
+      <Dashboard
+        profile={profile}
+        application={environment.application_id}
+        environment={environment}
+        deployment={deployment}
+      />
+    </>
+  );
+}

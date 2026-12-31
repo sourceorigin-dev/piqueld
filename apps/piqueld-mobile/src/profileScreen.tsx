@@ -109,7 +109,8 @@ function manage(profile: Profile): void {
   );
 }
 
-export type ViewProfile = Installation & Pick<Profile, "id" | "name">;
+export type ViewProfile = Installation &
+  (Profile | (Pick<Profile, "id" | "name"> & { origin?: never }));
 type Content = ComponentType<{ profile: ViewProfile }>;
 
 /** Keep the account and daemon visible even when the profile can't load. */
@@ -152,7 +153,11 @@ export function ProfileScreen({
     <Screen>
       {account}
       {current.signedIn ? (
-        <Connected key={id} profile={current} content={Content} />
+        <Connected
+          key={`${id}-${String(current.generation)}`}
+          profile={current}
+          content={Content}
+        />
       ) : (
         <Section footer="This profile is signed out. Sessions expire after 30 days and can be revoked on the dashboard.">
           <Button
