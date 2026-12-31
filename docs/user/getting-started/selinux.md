@@ -37,7 +37,7 @@ SELinux domain from the service.
 | Caddy starting | `caddy` denied a read of `autosave.json` |
 | The apps node or Cloudflare Tunnel starting | `tailscaled` denied a write to `run`, or `cloudflared` denied a read under `ingress/tunnel` |
 | A telemetry receiver starting | The collector denied a write under `telemetry` when creating `otlp.sock` |
-| The custom dashboard showing **Waiting for the dashboard** | `caddy` denied `connectto` on `dashboard.sock` even with the file labelled `container_file_t` |
+| The custom dashboard showing **Waiting for the dashboard** or a client getting HTTP 502 | `caddy` denied `connectto` on `dashboard.sock` even with the file labelled `container_file_t` |
 
 The last check is between two processes. Changing file permissions or
 relabelling the socket alone cannot grant it. If there are no matching
