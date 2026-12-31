@@ -29,7 +29,7 @@ function Content({ profile }: { profile: ViewProfile }) {
       {(detail) => {
         if (detail === undefined) return <Unavailable />;
         const { operation, steps, git_sha } = detail;
-        const result = outcome[operation.state];
+        const result = outcome(operation.state);
         return (
           <>
             <Headline
@@ -60,8 +60,8 @@ function Content({ profile }: { profile: ViewProfile }) {
                     key={index}
                     title={stepName(phase)}
                     {...(typeof resource === "string" ? { detail: resource } : {})}
-                    value={outcome[state].label}
-                    tone={outcome[state].tone}
+                    value={outcome(state).label}
+                    tone={outcome(state).tone}
                   />
                 ))
               )}

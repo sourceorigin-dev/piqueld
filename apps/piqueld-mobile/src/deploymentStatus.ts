@@ -8,7 +8,8 @@ export function running(environment: Schemas["EnvironmentSummary"]): Status {
   return environmentStatus[environment.status?.state ?? "not_deployed"];
 }
 
-export const outcome: Record<Schemas["OperationState"] | Schemas["StepState"], Status> = {
+type State = Schemas["OperationState"] | Schemas["StepState"];
+const outcomes: Record<State, Status> = {
   requested: { label: "Queued", tone: "pending" },
   running: { label: "In progress", tone: "pending" },
   succeeded: { label: "Succeeded", tone: "ok" },
@@ -20,6 +21,10 @@ export const outcome: Record<Schemas["OperationState"] | Schemas["StepState"], S
   retrying: { label: "Retrying", tone: "warn" },
   interrupted: { label: "Interrupted", tone: "warn" },
 };
+
+export function outcome(state: State): Status {
+  return Object.hasOwn(outcomes, state) ? outcomes[state] : { label: state, tone: "muted" };
+}
 
 const phases: Partial<Record<Schemas["Phase"], string>> = {
   preparing: "Prepare deployment",

@@ -125,7 +125,7 @@ export function sampleDeployments(environment: Schemas["EnvironmentSummary"]): D
       operation: {
         id: `op-${environment.id.slice(4)}-${String(generation)}`,
         environment_id: environment.id,
-        kind: "refresh",
+        kind: state === "running" ? "apply" : "refresh",
         state,
         generation,
         attempt: state === "failed" ? 2 : 1,

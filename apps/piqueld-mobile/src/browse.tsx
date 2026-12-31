@@ -104,7 +104,12 @@ function Remote<T>({
 }: ReadProps<T> & { profile: Profile }) {
   const resource = `deployments/${environment.id}/${deployment ?? ""}`;
   const query = useQuery(
-    { ...profiles.read(profile, resource, load), staleTime: 0, gcTime: 0 },
+    {
+      ...profiles.read(profile, resource, load),
+      staleTime: 0,
+      retryOnMount: false,
+      refetchOnMount: (query) => query.state.status !== "error",
+    },
     profiles.queries,
   );
   if (query.isError && !query.isFetching)
@@ -113,7 +118,7 @@ function Remote<T>({
         <Button
           title="Try again"
           onPress={() => {
-            refresh(profile.id);
+            void query.refetch();
           }}
         />
       </Section>

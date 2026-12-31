@@ -38,9 +38,7 @@ function Content({ profile }: { profile: ViewProfile }) {
     return {
       application,
       environments,
-      attention: application.environments.some(({ status }) =>
-        needsAttention(status?.state ?? "not_deployed"),
-      ),
+      attention: environments.some(({ status }) => needsAttention(status)),
     };
   });
   const shown = filter === "all" ? applications : applications.filter(({ attention }) => attention);

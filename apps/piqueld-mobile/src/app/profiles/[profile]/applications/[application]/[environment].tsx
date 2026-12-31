@@ -33,7 +33,7 @@ function Content({ profile }: { profile: ViewProfile }) {
           <Section title="Recent deployments">
             {deployments.length === 0 ? <Row title="No deployments yet" /> : null}
             {deployments.map(({ operation, git_sha, current_target }) => {
-              const result = outcome[operation.state];
+              const result = outcome(operation.state);
               const revision = typeof git_sha === "string" ? ` · ${git_sha.slice(0, 8)}` : "";
               return (
                 <Row

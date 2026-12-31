@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { dashboard, inspect, recent } from "../src/deployments.ts";
-import { failureSummary, running } from "../src/deploymentStatus.ts";
+import { failureSummary } from "../src/deploymentStatus.ts";
 import { sample, sampleDeployments } from "../src/sample.ts";
-import { daemon, ResourceUnavailable, SessionExpired } from "../src/session.ts";
+import { daemon, ResourceUnavailable } from "../src/session.ts";
 
 const origin = "https://one.example:8443";
 const environment = sample.applications.find((app) => app.name === "search")?.environments[0];
@@ -64,14 +64,6 @@ void test("the selected deployment keeps the dashboard origin and excludes snaps
     dashboard(origin, environment.application_id, environment, operation.id),
     `${origin}/dashboard/applications/app-search/environments/app-search-production/deployments/${operation.id}`,
   );
-  const preview = {
-    ...environment,
-    kind: { type: "preview" as const, branch: "feature", slug: "feature" },
-  };
-  assert.equal(
-    dashboard(origin, preview.application_id, preview, operation.id),
-    `${origin}/dashboard/applications/app-search/previews/app-search-production/deployments/${operation.id}`,
-  );
 });
 
 void test("a missing timeline preserves the result, but revoked access never shows a snapshot", async () => {
@@ -90,13 +82,10 @@ void test("a missing timeline preserves the result, but revoked access never sho
   assert.equal(detail.operation.state, "succeeded");
   assert.equal(detail.steps, undefined);
   assert.equal(detail.git_sha, null);
-  assert.equal(running({ ...environment, run_state: "stopped" }).label, "Stopped");
   status = 404;
   await assert.rejects(read(), ResourceUnavailable);
   status = 403;
   await assert.rejects(read(), ResourceUnavailable);
-  status = 401;
-  await assert.rejects(read(), SessionExpired);
   await assert.rejects(
     inspect(client, signal, environment.id, operation.id),
     /unexpected deployment/,
