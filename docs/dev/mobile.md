@@ -281,9 +281,10 @@ just mobile ios
 `src/deployments.ts` requests summaries for the recent history, then reads
 the selected deployment and its operation timeline. `src/browse.tsx` uses
 `Profiles.read` for both screens. Application summaries omit previews.
-For a finding outside the listed environments, `src/session.ts` checks
-`GET /api/v1/previews/{id}` against the selected application before
-showing the preview.
+For a finding outside the listed environments, `src/session.ts` reads
+`GET /api/v1/environments/{id}` and its `/status` in parallel. It checks
+that the preview belongs to the selected application and the status
+belongs to that preview. Neither request needs to list Git branches.
 
 To check the browser link, use a
 disposable HTTPS daemon with a non-default port. Open a deployment, tap

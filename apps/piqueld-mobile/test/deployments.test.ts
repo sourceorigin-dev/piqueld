@@ -39,8 +39,9 @@ void test("a preview omitted from application summaries opens under its own appl
     if (path === "/api/v1/auth/me") return Response.json({ user: { id: "1", username: "ada" } });
     if (path === "/api/v1/applications")
       return Response.json({ data: { items: [{ id: selection.application, environments: [] }] } });
-    assert.equal(path, "/api/v1/previews/env-preview");
-    return Response.json({ data: { preview, status: { environment_id: preview.id } } });
+    if (path === "/api/v1/environments/env-preview") return Response.json({ data: preview });
+    assert.equal(path, "/api/v1/environments/env-preview/status");
+    return Response.json({ data: { environment_id: preview.id } });
   });
   const read = async () =>
     (await readInstallation(client, "1", signal, selection)).applications[0]?.environments[0];

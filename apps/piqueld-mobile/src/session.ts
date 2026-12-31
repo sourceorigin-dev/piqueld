@@ -120,7 +120,7 @@ export interface Selection {
   environment: string;
 }
 
-/** Application summaries omit previews. Resolve a missing selection only under a visible app. */
+/** Verify the account and read its visible applications, including the selected preview. */
 export async function readInstallation(
   session: Client,
   accountId: string,
@@ -146,26 +146,30 @@ async function readPreview(
   { application, environment }: Selection,
   signal: AbortSignal,
 ) {
-  const result = await settle(
-    session.GET("/api/v1/previews/{id}", {
-      params: { path: { id: environment } },
-      signal,
-    }),
-  );
-  if (!result.ok) {
-    if (result.failure.kind === "api" && result.failure.status === 404) return undefined;
-    throw failure(result.failure);
-  }
-  const view = envelope(result.data);
+  const options = { params: { path: { id: environment } }, signal };
+  const [detail, state] = await Promise.all([
+    settle(session.GET("/api/v1/environments/{id}", options)),
+    settle(session.GET("/api/v1/environments/{id}/status", options)),
+  ]);
+  signal.throwIfAborted();
+  const preview = selectedData(detail);
+  const status = selectedData(state);
   if (
-    view === undefined ||
-    responseObject(view.preview)?.id !== environment ||
-    view.preview.application_id !== application ||
-    view.preview.kind?.type !== "preview" ||
-    responseObject(view.status)?.environment_id !== environment
+    preview?.id !== environment ||
+    preview.application_id !== application ||
+    preview.kind?.type !== "preview" ||
+    status?.environment_id !== environment
   )
     return undefined;
-  return { ...view.preview, status: view.status };
+  return { ...preview, status };
+}
+
+function selectedData<T>(result: Result<{ data: T }>) {
+  if (result.ok) return envelope(result.data);
+  const error = result.failure;
+  if (error.kind === "api" && (error.status === 404 || error.error.code === "path_invalid"))
+    return undefined;
+  throw failure(error);
 }
 
 /** Every application `session` may read, page by page. */
