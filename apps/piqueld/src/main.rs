@@ -43,6 +43,10 @@ const TELEMETRY_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
 async fn main() -> Result<()> {
     let args = Args::parse();
     match &args.command {
+        Some(Command::Doctor) => {
+            let config = load_config(args.config.as_deref(), DaemonConfig::load_structural)?;
+            piqueld::doctor::check(&config).await
+        }
         Some(Command::CheckConfig { config }) => {
             DaemonConfig::check(config)
                 .with_context(|| format!("failed to check configuration {}", config.display()))?;

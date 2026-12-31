@@ -40,6 +40,9 @@ Print the version.
 .PP
 A command does its work, then exits. It doesn\*(Aqt run the daemon.
 .TP
+\fBpiqueld doctor\fR
+Check the local service, \fBSELinux\fR labels and live dependencies.
+.TP
 \fBpiqueld check\-config\fR
 Check a configuration file\*(Aqs syntax, types, ranges, and combinations, then exit.
 .TP
@@ -54,6 +57,14 @@ Restore the newest backup this piqueld can open, when a newer piqueld updated th
 .TP
 \fBpiqueld update\fR
 Install a newer piqueld build on a host the install script set up, or with NixOS\*(Aqs managed updates, and restart the service on it; run it as root.
+.SS
+piqueld doctor
+.PP
+Check the local service, \fBSELinux\fR labels and live dependencies.
+.PP
+Run as root on the server. Host checks run even when the daemon cannot answer. A failed check exits nonzero.
+.PP
+\fBpiqueld doctor\fR
 .SS
 piqueld check\-config
 .PP

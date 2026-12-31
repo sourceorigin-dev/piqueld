@@ -2,7 +2,23 @@
 
 On Fedora and Bazzite, a running daemon can answer `piquelctl status` while
 SELinux blocks the dashboard or a connector. Keep SELinux enforcing. Retry
-the failing step once, then check the host.
+the failing step once, then run `sudo piqueld doctor` on the host. It checks
+the labels on the installed binary, gateway mounts, telemetry receiver
+directories and existing `otlp.sock` sockets. It also checks the running
+service's SELinux context and Caddy's permission to connect to it.
+
+The command asks the daemon for the installation checks in `piquelctl doctor`
+and for deployment readiness. If one request fails, you still see the
+results of the other. A failed check or an unreachable daemon gives a
+nonzero exit status.
+
+The socket check needs `selinux_check_access` from `libselinux-utils`. It
+tests the policy for a process in `container_t`. The real container also
+needs the mount and file permissions. The label checks compare against
+piqueld's optional policy. If you maintain your own policy, compare the
+results with the rules you intended.
+
+For details, or on an older release, run these commands.
 
 ```console
 getenforce
