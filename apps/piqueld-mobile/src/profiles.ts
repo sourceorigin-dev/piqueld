@@ -254,7 +254,7 @@ export class Profiles {
           if (!signal.aborted && current !== undefined && this.#resolve(profile) === current) {
             if (error instanceof SessionExpired) this.#forget(current);
             if (error instanceof ResourceUnavailable) {
-              void this.queries.invalidateQueries({ queryKey: this.query(current).queryKey });
+              void this.queries.resetQueries({ queryKey: this.query(current).queryKey });
             }
           }
           throw error;

@@ -7,6 +7,7 @@ import { Alert, Linking } from "react-native";
 import { dashboard } from "./deployments.ts";
 import { profiles, type ViewProfile } from "./profileScreen.tsx";
 import type { Profile } from "./profiles.ts";
+import { ResourceUnavailable } from "./session.ts";
 import { Button, Row, Section } from "./ui.tsx";
 
 /** Resolve route IDs only within this login's visible applications. */
@@ -95,6 +96,11 @@ export function Read<T>({
   );
 }
 
+/** An access error already triggers a fresh installation read and remount. */
+function retryOnMount({ state }: { state: { error: Error | null } }) {
+  return !(state.error instanceof ResourceUnavailable);
+}
+
 function Remote<T>({
   profile,
   environment,
@@ -109,8 +115,8 @@ function Remote<T>({
       ...profiles.read(profile, resource, load),
       enabled: focused,
       staleTime: 0,
-      retryOnMount: false,
-      refetchOnMount: (query) => query.state.status !== "error",
+      retryOnMount,
+      refetchOnMount: retryOnMount,
     },
     profiles.queries,
   );
