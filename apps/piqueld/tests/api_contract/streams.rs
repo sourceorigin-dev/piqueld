@@ -79,7 +79,11 @@ async fn exec_streams_over_both_transports_and_records_history_without_the_comma
     use piqueld_client::exec::{ExecCommand, ExecInput, ExecOutput, ExecRequest};
     use tokio_tungstenite::tungstenite::Message;
     let temp = tempfile::tempdir().expect("the temporary directory is created");
-    let state = state(&temp).await;
+    let timing = piqueld::api::http::ConnectionTiming {
+        close: Duration::from_mins(1),
+        ..Default::default()
+    };
+    let state = state(&temp).await.with_connection_timing(timing);
     let unix = Server::unix(
         state.clone().api_router(FakeAuth),
         &temp.path().join("exec.sock"),

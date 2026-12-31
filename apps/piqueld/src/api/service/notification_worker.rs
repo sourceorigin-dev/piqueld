@@ -370,9 +370,9 @@ mod tests {
                 .first()
                 .is_some_and(|d| d.state == DeliveryState::Delivered)
         });
-        tokio::time::timeout(Duration::from_mins(1), delivered)
+        tokio::time::timeout(Duration::from_secs(20), delivered)
             .await
-            .expect("the retry delivers the notification");
+            .expect("the retry comes before the first attempt's 30-second lease ends");
         cancel.cancel();
         worker.await.expect("the worker task joins");
         server.abort();
