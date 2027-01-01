@@ -1,31 +1,27 @@
-/** A profile’s deployment checks, ingress and findings for visible applications. */
-import type { ReadinessStatus, Schemas } from "@piqueld/client";
-import { Stack, router } from "expo-router";
-import type { ReactNode } from "react";
+import type { Schemas } from "@piqueld/client";
+import { router, Stack } from "expo-router";
 
 import { deploymentLink } from "@/browse.tsx";
 import { deploymentId } from "@/deployments.ts";
 import { HeaderItems } from "@/header.tsx";
-import { polling, unavailable } from "@/health.ts";
 import {
   changeProfile,
   endProfile,
   profiles,
   ProfileScreen,
   renameProfile,
-  useLive,
   useOpenProfile,
   useProfiles,
   type ViewProfile,
 } from "@/profileScreen.tsx";
-import type { Profile } from "@/profiles.ts";
+import { checks, failure, useHealth } from "@/readiness.tsx";
 import { sample } from "@/sample.ts";
-import { PermissionDenied, responseObject } from "@/session.ts";
 import { operationLabel, problemStatus } from "@/status.ts";
-import { Headline, Row, Section } from "@/ui.tsx";
+import { Empty, Entry, Headline, plural, Row, Section, type RowProps } from "@/ui.tsx";
 
-export default function Overview() {
+export default function Home() {
   const { login } = useOpenProfile();
+  useHealth(login ?? sample);
   return (
     <>
       <Stack.Screen options={{ title: login?.name ?? sample.name }} />
@@ -116,264 +112,118 @@ function ProfileMenu() {
 }
 
 function Content({ profile }: { profile: ViewProfile }) {
-  return profile.origin === undefined ? <Sample /> : <Live profile={profile} />;
-}
-
-function Sample() {
-  return (
-    <>
-      <Headline title="Ready to deploy" detail="Sample data. No live checks." tone="ok" />
-      <ApplicationLink id={sample.id} overview={sample.overview} />
-      <Checks
-        http={<Row title="HTTP" value="Live" tone="ok" />}
-        status={{
-          ready: true,
-          database: { status: "ready" },
-          docker: { status: "ready" },
-          swarm: { status: "ready" },
-          ingress: { enabled: true, healthy: true, message: "", routes: [] },
-        }}
-      />
-      <Applications id={sample.id} overview={sample.overview} />
-    </>
-  );
-}
-
-function observed(ms: number): string {
-  return new Date(ms).toLocaleString([], { dateStyle: "short", timeStyle: "medium" });
-}
-
-function errorTone(error: Error) {
-  return error instanceof PermissionDenied ? "muted" : "warn";
-}
-
-function Live({ profile }: { profile: Profile }) {
-  const http = useLive(profile, (login) => ({ ...profiles.liveness(login), ...polling }));
-  const health = useLive(profile, (login) => ({ ...profiles.health(login), ...polling }));
-  const snapshot = health.data;
-  const status = snapshot?.dependencies.data;
-  const last = health.dataUpdatedAt === 0 ? "" : `Last checked ${observed(health.dataUpdatedAt)}`;
-  return (
-    <>
-      {snapshot === undefined ? (
-        health.error === null ? (
-          <Section>
-            <Row title="Checking deployment readiness" busy />
-          </Section>
-        ) : (
-          <Headline
-            title={unavailable(health.error)}
-            detail={health.error.message}
-            tone={errorTone(health.error)}
-          />
-        )
-      ) : status === undefined ? (
-        <Headline
-          title={`Readiness: ${unavailable(snapshot.dependencies.error)}`}
-          detail={`${snapshot.dependencies.error.message}\n${last}`}
-          tone={errorTone(snapshot.dependencies.error)}
-        />
-      ) : (
-        <Headline
-          title={status.ready ? "Ready to deploy" : "Not ready to deploy"}
-          detail={last}
-          tone={status.ready ? "ok" : "bad"}
-        />
-      )}
-      <ApplicationLink id={profile.id} overview={snapshot?.applications.data} />
-      <Checks
-        status={status}
-        http={
-          http.isPending ? (
-            <Row title="HTTP" busy />
-          ) : http.isError ? (
-            <Row title="HTTP" value="Unreachable" tone="warn" />
-          ) : (
-            <Row
-              title="HTTP"
-              value={http.data ? "Live" : "Unexpected reply"}
-              tone={http.data ? "ok" : "warn"}
-            />
-          )
-        }
-      />
-      {snapshot === undefined ? null : snapshot.applications.error === undefined ? (
-        <Applications id={profile.id} overview={snapshot.applications.data} />
-      ) : (
-        <Section footer={snapshot.applications.error.message}>
-          <Row
-            title="Applications"
-            value={unavailable(snapshot.applications.error)}
-            tone={errorTone(snapshot.applications.error)}
-          />
-        </Section>
-      )}
-    </>
-  );
-}
-
-interface OverviewProps {
-  id: string;
-  overview: Schemas["Overview"] | undefined;
-}
-
-function ApplicationLink({ id, overview }: OverviewProps) {
-  if (overview === undefined) return null;
-  const count = overview.problem_count;
-  return (
-    <Section>
-      <Row
-        title="Applications"
-        value={String(overview.applications)}
-        detail={
-          count === 0
-            ? "No problems reported"
-            : `${String(count)} ${count === 1 ? "problem needs" : "problems need"} attention`
-        }
-        hint="Lists the applications"
-        onPress={() => {
-          router.push({
-            pathname: "/profiles/[profile]/applications",
-            params: { profile: id },
-          });
-        }}
-      />
-    </Section>
-  );
-}
-
-function Checks({ http, status }: { http: ReactNode; status: ReadinessStatus | undefined }) {
-  const ingress = responseObject(status?.ingress);
-  return (
-    <>
-      <Section title="Instance">
-        {http}
-        {status === undefined
-          ? null
-          : (["database", "docker", "swarm"] as const).map((key) => {
-              const check = status[key];
-              const title = { database: "Database", docker: "Docker", swarm: "Swarm" }[key];
-              return check.status === "ready" ? (
-                <Row key={key} title={title} value="Ready" tone="ok" />
-              ) : (
-                <Row key={key} title={title} value="Failed" tone="bad" detail={check.message} />
-              );
-            })}
-      </Section>
-      {ingress === undefined ? null : (
-        <Section title="Ingress">
-          <IngressRow title="HTTPS ingress" check={ingress} />
-          {ingress.private?.enabled === true ? (
-            <IngressRow title="Private traffic" check={ingress.private} />
-          ) : null}
-        </Section>
-      )}
-    </>
-  );
-}
-
-function IngressRow({
-  title,
-  check,
-}: {
-  title: string;
-  check: Pick<Schemas["IngressStatus"], "enabled" | "healthy" | "message">;
-}) {
-  if (!check.enabled && (check.healthy || check.message === ""))
-    return <Row title={title} value="Off" />;
-  if (check.healthy) return <Row title={title} value="Healthy" tone="ok" />;
-  return (
-    <Row
-      title={title}
-      value="Unhealthy"
-      tone="warn"
-      {...(check.message === "" ? {} : { detail: check.message })}
-    />
-  );
-}
-
-function Applications({ id, overview }: OverviewProps) {
-  if (overview === undefined) {
+  const health = useHealth(profile);
+  const overview = health.data?.applications.data;
+  const denied = health.data?.applications.error;
+  const rows = checks(health);
+  if (health.data !== undefined && denied === undefined && overview === undefined)
     return (
-      <Headline
-        title="No application access"
-        detail="Ask an administrator for apps:read access to view applications."
-        tone="muted"
-      />
+      <>
+        <Empty
+          icon="eye.slash"
+          title="No applications to show"
+          detail="Ask an administrator for apps:read access to follow deployments here."
+        />
+        <Daemon rows={rows} />
+      </>
     );
-  }
-  const healthy = overview.healthy_replicas ?? undefined;
-  const desired = overview.desired_replicas ?? undefined;
-  const count = overview.problem_count;
-  const newest = overview.newest_observation_ms ?? undefined;
-  const incomplete = overview.missing_observations > 0 || overview.stale_observations > 0;
   return (
     <>
-      {count === 0 ? null : (
+      <Summary overview={overview} />
+      {denied === undefined ? null : (
+        <Section>
+          <Row title="Problems and rollouts" detail={denied.message} {...failure(denied)} />
+        </Section>
+      )}
+      {overview === undefined ? null : <Findings profile={profile.id} overview={overview} />}
+      <Daemon rows={rows} />
+    </>
+  );
+}
+
+/** What the whole installation is doing, in one sentence. */
+function Summary({ overview }: { overview: Schemas["Overview"] | undefined }) {
+  if (overview === undefined) return null;
+  const { problem_count: problems, active } = overview;
+  return problems > 0 ? (
+    <Headline title={`${plural(problems, "problem")} found`} tone="bad" />
+  ) : active.length > 0 ? (
+    <Headline title={`Deploying ${plural(active.length, "environment")}`} tone="pending" />
+  ) : (
+    <Headline title="Nothing needs attention" tone="ok" />
+  );
+}
+
+/** What needs someone, then what is changing now. */
+function Findings({ profile, overview }: { profile: string; overview: Schemas["Overview"] }) {
+  const { problems, problem_count: count, active } = overview;
+  return (
+    <>
+      {problems.length === 0 ? null : (
         <Section
           title="Needs attention"
-          {...(count > overview.problems.length
-            ? {
-                footer: `Showing ${String(overview.problems.length)} of ${String(count)} findings.`,
-              }
+          {...(count > problems.length
+            ? { footer: `Showing ${String(problems.length)} of ${String(count)} problems.` }
             : {})}
         >
-          {overview.problems.map((problem) => (
-            <Row
+          {problems.map((problem) => (
+            <Entry
               key={`${problem.environment_id}-${problem.kind}-${problem.operation_id ?? ""}`}
-              title={`${problem.application}, ${problem.environment}`}
+              subject={`${problem.application} / ${problem.environment}`}
+              time={problem.observed_at_ms}
+              detail={problem.reason}
+              title={problemStatus[problem.kind].label}
+              tone={problemStatus[problem.kind].tone}
               {...deploymentLink(
-                id,
+                profile,
                 problem.application_id,
                 problem.environment_id,
                 deploymentId(problem),
               )}
-              detail={`${problem.reason}\nObserved ${observed(problem.observed_at_ms)}`}
-              value={problemStatus[problem.kind].label}
-              tone={problemStatus[problem.kind].tone}
             />
           ))}
         </Section>
       )}
-      {overview.active.length === 0 ? null : (
+      {active.length === 0 ? null : (
         <Section title="In progress">
-          {overview.active.map((change) => (
-            <Row
+          {active.map((change) => (
+            <Entry
               key={change.operation_id}
-              title={`${change.application}, ${change.environment}`}
+              time={change.updated_at_ms}
+              subject={`${change.application} / ${change.environment}`}
+              title={`${operationLabel[change.kind]} revision ${String(change.target_generation)}`}
+              tone="pending"
               {...deploymentLink(
-                id,
+                profile,
                 change.application_id,
                 change.environment_id,
                 deploymentId(change),
               )}
-              detail={`Generation ${String(change.target_generation)}`}
-              value={operationLabel[change.kind]}
-              tone="pending"
             />
           ))}
         </Section>
       )}
-      <Section title="Installation" footer={`Snapshot ${observed(overview.as_of_ms)}`}>
-        <Row title="Environments" value={String(overview.environments)} />
-        <Row title="Previews" value={String(overview.previews)} />
-        {healthy === undefined || desired === undefined ? null : (
-          <Row
-            title="Healthy replicas"
-            value={`${String(healthy)} of ${String(desired)}`}
-            tone={healthy < desired ? "warn" : "ok"}
-          />
-        )}
-        {incomplete ? (
-          <Row
-            title="Replica observations"
-            value="Incomplete"
-            tone="warn"
-            detail={`${String(overview.stale_observations)} stale, ${String(overview.missing_observations)} missing. Only fresh observations count toward totals.`}
-          />
-        ) : null}
-        {newest === undefined ? null : <Row title="Last observation" detail={observed(newest)} />}
-      </Section>
     </>
+  );
+}
+
+/** One line while the daemon is fine, and each check that isn’t. */
+function Daemon({ rows }: { rows: RowProps[] }) {
+  const failing = rows.filter(({ tone }) => tone === "bad" || tone === "warn");
+  const status: Partial<RowProps> =
+    failing.length > 0
+      ? { value: "Needs attention", tone: "warn" }
+      : rows.some(({ tone }) => tone === "ok")
+        ? { value: "Ready to deploy", tone: "ok" }
+        : rows[0] === undefined
+          ? { busy: true }
+          : { value: rows[0].value ?? "Unavailable" };
+  return (
+    <Section>
+      <Row title="Daemon" icon="server.rack" {...status} />
+      {failing.map((row) => (
+        <Row key={row.title} {...row} />
+      ))}
+    </Section>
   );
 }

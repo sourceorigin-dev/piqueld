@@ -2,6 +2,7 @@
 import type { Schemas } from "@piqueld/client";
 
 import type { Detail } from "./deployments.ts";
+import type { Health } from "./health.ts";
 import type { Installation } from "./session.ts";
 
 const indexerFailure = "The indexer service exited with status 1 before passing its health check.";
@@ -149,3 +150,17 @@ export function sampleDeployments(environment: Schemas["EnvironmentSummary"]): D
     deployment(4, 82, "succeeded"),
   ];
 }
+
+/** The daemon checks of the built-in installation, which all pass. */
+export const sampleHealth = {
+  dependencies: {
+    data: {
+      ready: true,
+      database: { status: "ready" },
+      docker: { status: "ready" },
+      swarm: { status: "ready" },
+      ingress: { enabled: true, healthy: true, message: "", routes: [] },
+    },
+  },
+  applications: { data: sample.overview },
+} satisfies Health;

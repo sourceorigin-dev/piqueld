@@ -26,6 +26,7 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { mono, usePalette, type Tone } from "./theme.ts";
+import { ago } from "./time.ts";
 
 /** From this text size on, a row puts its value on a line of its own. */
 const STACKED_FONT_SCALE = 1.35;
@@ -211,7 +212,7 @@ function Glyph({ tone, color, size = 10 }: { tone: Tone; color?: string; size?: 
 }
 
 /** What a row shows, and what tapping it does. */
-interface RowProps {
+export interface RowProps {
   /** The row's main text. */
   title: string;
   icon?: IconName;
@@ -477,6 +478,58 @@ function Chevron() {
   );
 }
 
+/** An entry in a chronological list with its subject, outcome and context. */
+export function Entry({
+  subject,
+  title,
+  detail,
+  tone,
+  time,
+  onPress,
+  hint,
+}: {
+  subject: string;
+  title: string;
+  detail?: string;
+  tone: Tone;
+  time: number;
+  onPress?: () => void;
+  hint?: string;
+}) {
+  const palette = usePalette();
+  return (
+    <Pressable
+      accessible
+      accessibilityLabel={[subject, title, detail, new Date(time).toLocaleString()]
+        .filter(Boolean)
+        .join(", ")}
+      {...(onPress === undefined
+        ? {}
+        : { accessibilityRole: "button", onPress, accessibilityHint: hint })}
+      style={({ pressed }) => [
+        styles.entry,
+        pressed && onPress !== undefined && { backgroundColor: palette.pressed },
+      ]}
+    >
+      <View style={styles.entryMark}>
+        <Glyph tone={tone} />
+      </View>
+      <View style={styles.rowBody}>
+        <View style={styles.rowLine}>
+          <Text style={[styles.subject, { color: palette.ink }]}>{subject}</Text>
+          <Text style={[styles.time, { color: palette.muted }]}>{ago(time)}</Text>
+        </View>
+        <Text style={[styles.outcome, { color: palette.tone[tone] }]}>{title}</Text>
+        {detail === undefined ? null : (
+          <Text numberOfLines={3} style={[styles.detail, { color: palette.muted }]}>
+            {detail}
+          </Text>
+        )}
+      </View>
+    </Pressable>
+  );
+}
+
 /** What a route shows when it no longer names the selected profile. */
 export function MissingProfile() {
   return (
@@ -492,6 +545,11 @@ export function MissingProfile() {
       </Section>
     </Screen>
   );
+}
+
+/** A count and what it counts, such as `1 replica` or `1,200 requests`. */
+export function plural(count: number, noun: string) {
+  return `${count.toLocaleString()} ${noun}${count === 1 ? "" : "s"}`;
 }
 
 const styles = StyleSheet.create({
@@ -539,4 +597,9 @@ const styles = StyleSheet.create({
     borderRightWidth: 2,
     marginRight: 2,
   },
+  entry: { flexDirection: "row", gap: 12, paddingVertical: 13, paddingHorizontal: 16 },
+  entryMark: { width: 12, alignItems: "center", paddingTop: 6 },
+  subject: { fontSize: 17, fontWeight: "500", flexShrink: 1 },
+  outcome: { fontSize: 15, fontWeight: "500" },
+  time: { marginLeft: "auto", fontVariant: ["tabular-nums"], fontSize: 14 },
 });

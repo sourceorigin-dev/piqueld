@@ -144,8 +144,7 @@ through Tailscale. The dashboard doesn't need to be public.
    To refuse it, select **Deny**.
 5. The page opens the app again. If it doesn't, select **Return to the app**,
    or switch to the app yourself. The app then opens **Home**. If you see
-   **No application access**, you're signed in but need
-   [`apps:read` permission](permissions.md) to see applications.
+   **No applications to show**, you're signed in but need [`apps:read` permission](permissions.md) to see applications.
 
 Only approve a request you started on your phone. The app collects its
 login from the daemon. The return link only brings the app back to the
@@ -165,17 +164,13 @@ The app's login shows as a **Cli** login named `piqueld-mobile` under
 
 The app opens on **Home**, which reads the whole installation:
 
-1. Read the line at the top. **Ready to deploy** means the database, Docker
-   and Swarm checks all passed. Every signed-in account can read those checks.
-2. Check **Ingress** separately. A gateway or private traffic failure can
-   keep users from reaching applications even when deployment is ready.
-3. Read **Needs attention** for each problem, its reason and when piqueld saw
+1. Read the line at the top. It says whether anything needs attention.
+2. Read **Needs attention** for each problem, its reason and when piqueld saw
    it. Tap one to [inspect the failed deployment](../operations/history.md#inspect-a-deployment-on-iphone)
    or its environment.
-4. Tap a deployment under **In progress** to follow its steps.
-5. Under **Installation**, compare **Last observation** with the snapshot
-   time. Replica totals include only fresh observations. The app lists
-   stale and missing counts separately.
+3. Tap a deployment under **In progress** to follow its steps.
+4. Check **Ready to deploy**, which means the database, Docker and Swarm all
+   answer.
 
 The **Apps** tab lists every application.
 
