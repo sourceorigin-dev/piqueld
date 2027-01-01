@@ -66,6 +66,13 @@ export function ActivityLinks({
           router.push({ pathname: "/profiles/[profile]/builds", params });
         }}
       />
+      <Row
+        title="Deployment analytics"
+        icon="chart.bar"
+        onPress={() => {
+          router.push({ pathname: "/profiles/[profile]/analytics", params });
+        }}
+      />
     </>
   );
 }

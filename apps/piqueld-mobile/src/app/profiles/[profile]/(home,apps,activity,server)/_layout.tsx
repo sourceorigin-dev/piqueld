@@ -11,6 +11,7 @@ export const unstable_settings = {
 };
 
 const titles = {
+  analytics: "Deployment analytics",
   build: "Output",
   builds: "Builds and jobs",
   diagnostic: "Diagnostic",
