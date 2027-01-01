@@ -1,4 +1,10 @@
-import { focusManager, skipToken, useQuery, type UseQueryOptions } from "@tanstack/react-query";
+import {
+  focusManager,
+  QueryClientProvider,
+  skipToken,
+  useQuery,
+  type UseQueryOptions,
+} from "@tanstack/react-query";
 import { router, useIsFocused, usePathname } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import {
@@ -166,9 +172,11 @@ export function ProfileProvider({ id, children }: { id: string; children: ReactN
   if (current?.id !== id) return <MissingProfile />;
   if (!current.signedIn) return <SignedOut profile={current} />;
   return (
-    <Connected key={`${id}-${String(current.generation)}`} profile={current}>
-      {children}
-    </Connected>
+    <QueryClientProvider client={profiles.queries}>
+      <Connected key={`${id}-${String(current.generation)}`} profile={current}>
+        {children}
+      </Connected>
+    </QueryClientProvider>
   );
 }
 

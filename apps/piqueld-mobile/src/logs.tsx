@@ -6,7 +6,7 @@ import { Share, StyleSheet, Text, View } from "react-native";
 
 import { Shown, useRead } from "./browse.tsx";
 import type { EnvironmentProps } from "./environment.tsx";
-import { followLogs, type Filter } from "./follow.ts";
+import { LogHistory, type Filter, type OutputLine as Line } from "./follow.ts";
 import { HeaderItems } from "./header.tsx";
 import { profiles, useProfileVisible, type ViewProfile } from "./profileScreen.tsx";
 import { useRuntime } from "./runtime.tsx";
@@ -16,9 +16,6 @@ import { brand } from "./theme.ts";
 import { day } from "./time.ts";
 import { Transcript } from "./transcript.tsx";
 import { reportFailure, Empty, Glyph, Screen } from "./ui.tsx";
-
-/** A line, numbered in the order it arrived. */
-type Line = Schemas["LogRecord"] & { order: number };
 
 const streams = ["All output", "stdout", "stderr"] as const;
 const windows = {
@@ -31,8 +28,6 @@ type Window = (typeof windows)[keyof typeof windows];
 
 /** How many lines to read at first, which is the most the daemon returns. */
 const TAIL = 1000;
-/** How many lines to keep while following, so memory use stays bounded. */
-const KEPT = 3000;
 
 interface Choice {
   service: string | undefined;
@@ -59,6 +54,7 @@ export function Logs({ profile, environment }: EnvironmentProps) {
   const resource = `logs/${environment.id}/${JSON.stringify(choice)}`;
   const reply = useRead<Schemas["LogRecord"][]>({
     staleTime: Infinity,
+    gcTime: 0,
     profile,
     resource,
     sample: () => sampleLogs(environment, choice.stream, choice.service).items,
@@ -147,6 +143,7 @@ export function Logs({ profile, environment }: EnvironmentProps) {
                 title: "Share output",
                 icon: "square.and.arrow.up",
                 run: () => {
+                  if (shown.current.length === 0) return;
                   const message = shown.current
                     .map((line) => `${line.timestamp} ${line.service} ${line.message}`)
                     .join("\n");
@@ -157,7 +154,7 @@ export function Logs({ profile, environment }: EnvironmentProps) {
           },
         ]}
       />
-      {reply.data === undefined ? (
+      {reply.data === undefined || reply.error instanceof PermissionDenied ? (
         <Screen>
           <Shown reply={reply} label="output">
             {() => null}
@@ -199,15 +196,8 @@ function useFollow({
   paused: boolean;
 }) {
   const visible = useProfileVisible();
-  const [lines, setLines] = useState<readonly Line[]>(() =>
-    initial.map((line, order) => ({ ...line, order })),
-  );
-  const last = useRef(
-    initial.reduce<string | undefined>(
-      (latest, { timestamp }) => (latest === undefined || timestamp > latest ? timestamp : latest),
-      undefined,
-    ),
-  );
+  const [history] = useState(() => new LogHistory(initial));
+  const [lines, setLines] = useState(history.lines);
   const active = visible && !paused && profile.origin !== undefined;
   const { failureReason, error } = useQuery(
     {
@@ -216,17 +206,7 @@ function useFollow({
       ...(profile.origin === undefined
         ? {}
         : profiles.read(profile, `follow/${resource}`, async (client, signal) => {
-            await followLogs(client, signal, environment, filter, last.current, (added) => {
-              for (const { timestamp } of added)
-                if (last.current === undefined || timestamp > last.current)
-                  last.current = timestamp;
-              setLines((previous) => {
-                const next = (previous.at(-1)?.order ?? -1) + 1;
-                return previous
-                  .concat(added.map((line, i) => ({ ...line, order: next + i })))
-                  .slice(-KEPT);
-              });
-            });
+            await history.follow(client, signal, environment, filter, setLines);
             return null;
           })),
       subscribed: active,
@@ -265,7 +245,20 @@ function Feed({
         );
   useEffect(() => {
     onShow(matching);
+    return () => {
+      onShow([]);
+    };
   });
+  if (problem instanceof PermissionDenied)
+    return (
+      <Screen>
+        <Empty
+          icon="lock"
+          title="Access to this output ended"
+          detail="Ask an administrator for access to service logs."
+        />
+      </Screen>
+    );
   const single = source.filter.service !== undefined;
   return (
     <Transcript

@@ -265,6 +265,25 @@ only the dashboard address filled in. It does not confirm registration or sign i
 
 ## Verify a private build
 
+### Run the interruption tests
+
+1. Run `just mobile test-daemon` on Linux. The lifecycle suite switches
+   accounts during a read and a live log stream. It checks logout, the
+   shared deployment URL, recovery after a disconnect and the difference
+   between a lost connection and a daemon that can't deploy.
+2. On a Mac, run `just mobile test-ios LifecycleTests`. The app signs in
+   to two disposable HTTPS origins with the same application IDs. The
+   test cancels one browser sign-in, approves both profiles, relaunches,
+   copies the deployment link and checks that logs and terminals close
+   when you leave the app. It withdraws the second account's access and
+   removes its profile, then opens the first again.
+
+The simulator uses a test approval page in the system browser. The daemon
+still issues and checks each mobile session. Neither suite exercises a
+real passkey prompt or changes the host's network settings.
+
+### Check a private installation
+
 1. Open **Sample installation**. Under **Needs attention**, tap **search /
    production**. Check **Failed**, **Revision 5** and the failed **Wait for
    healthy replicas** step for **indexer**. Go back and tap **billing /

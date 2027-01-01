@@ -164,6 +164,7 @@ interface Resource<T> {
   load: (client: Client, signal: AbortSignal) => Promise<T>;
   /** How long a result counts as current, in milliseconds. A few seconds by default. */
   staleTime?: number;
+  gcTime?: number;
   /** What the sample installation shows, which never sends a request. */
   sample: () => T;
 }
@@ -184,10 +185,12 @@ export function useRead<T>({
   load,
   sample,
   staleTime,
+  gcTime,
 }: Resource<T>): Reply<T> {
   const query = useLive<T>(profile, (login) => ({
     ...profiles.read(login, resource, load),
     ...(staleTime === undefined ? {} : { staleTime }),
+    ...(gcTime === undefined ? {} : { gcTime }),
     refetchInterval: ({ state }) =>
       state.data !== undefined && interval !== undefined ? interval(state.data) : false,
     retryOnMount: ({ state }) => !withdrawn(state.error),
