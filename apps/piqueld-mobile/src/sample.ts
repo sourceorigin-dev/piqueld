@@ -3,6 +3,7 @@ import type { Schemas } from "@piqueld/client";
 
 import type { Detail } from "./deployments.ts";
 import type { Health } from "./health.ts";
+import type { Saved } from "./manifest.tsx";
 import type { Snapshot } from "./runtime.tsx";
 import type { Installation } from "./session.ts";
 
@@ -521,6 +522,49 @@ export const sampleChecks: Schemas["SystemCheck"][] = [
   },
   { id: "dns", status: "pass", message: "Public addresses match the configured records." },
 ];
+
+export function sampleManifest(application: Schemas["ApplicationSummary"]): Saved {
+  const billing = application.name === "billing";
+  const service = application.name === "search" ? "indexer" : "web";
+  return {
+    generation: application.generation,
+    ...(application.name === "internal-tools"
+      ? { source: "Saved on daemon" }
+      : {
+          source: "piqueld.toml on main",
+          repository: {
+            repository: {
+              url: "https://github.com/example/" + application.name + ".git",
+              branch: "main",
+            },
+            path: "piqueld.toml",
+            sync: { mode: "webhook" },
+          },
+        }),
+    services: [
+      ...(billing
+        ? [
+            {
+              title: "api",
+              value: "3 replicas",
+              detail: "registry.example/api:2026.12\nHTTP check on port 8080\n500 mCPU, 256 MiB",
+            },
+          ]
+        : []),
+      {
+        title: service,
+        value: "1 replica",
+        detail: `registry.example/${service}:2026.12\nHTTP check on port 8080${billing ? "\nDepends on api" : ""}`,
+      },
+    ],
+    jobs: billing ? [{ title: "migrate", value: "120s timeout", detail: "api" }] : [],
+    routes: [
+      { title: `${application.name}.example`, detail: `${service} • port 8080`, value: "public" },
+    ],
+    volumes: [],
+    drift: [],
+  };
+}
 
 /** The daemon checks of the built-in installation, which all pass. */
 export const sampleHealth = {

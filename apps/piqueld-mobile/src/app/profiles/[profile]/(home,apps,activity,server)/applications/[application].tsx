@@ -1,4 +1,4 @@
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 
 import { deploymentLink, Unavailable, useSelection } from "@/browse.tsx";
 import { type Target } from "@/commands.ts";
@@ -6,7 +6,7 @@ import { running } from "@/deploymentStatus.ts";
 import { HeaderItems, shareAction } from "@/header.tsx";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
 import { since } from "@/time.ts";
-import { Empty, Row, Section } from "@/ui.tsx";
+import { Empty, Row, Section, type IconName } from "@/ui.tsx";
 
 export default function Application() {
   return <ProfileScreen content={Content} />;
@@ -27,6 +27,18 @@ function source({ source }: Target["environment"], application: Target["applicat
 function Content({ profile }: { profile: ViewProfile }) {
   const { application } = useSelection(profile);
   if (application === undefined) return <Unavailable />;
+  const params = { profile: profile.id, application: application.id };
+  const link = (
+    title: string,
+    icon: IconName,
+    pathname: "/profiles/[profile]/applications/[application]/manifest",
+  ) => ({
+    title,
+    icon,
+    onPress: () => {
+      router.push({ pathname, params });
+    },
+  });
   return (
     <>
       <Stack.Screen options={{ title: application.name }} />
@@ -62,6 +74,16 @@ function Content({ profile }: { profile: ViewProfile }) {
           })}
         </Section>
       )}
+      <Section>
+        <Row
+          {...link(
+            "Manifest",
+            "doc.text",
+            "/profiles/[profile]/applications/[application]/manifest",
+          )}
+          value={`Revision ${String(application.generation)}`}
+        />
+      </Section>
     </>
   );
 }
