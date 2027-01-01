@@ -128,6 +128,32 @@ export function Icon({ name, tone, size = 18 }: { name: IconName; tone?: Tone; s
   );
 }
 
+export function Account({
+  username,
+  origin,
+  onPress,
+}: {
+  username: string;
+  origin: string;
+  onPress: () => void;
+}) {
+  const palette = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint="Rename, sign out or remove this profile"
+      onPress={onPress}
+      style={({ pressed }) => [styles.account, pressed && { opacity: 0.6 }]}
+    >
+      <Icon name="person.crop.circle" size={18} tone="muted" />
+      <Text style={{ flex: 1, color: palette.muted, fontSize: 14 }}>
+        <Text style={{ fontWeight: "600", color: palette.ink }}>{username}</Text> · {origin}
+      </Text>
+      <Text style={{ fontSize: 14, fontWeight: "500", color: palette.accent }}>Manage</Text>
+    </Pressable>
+  );
+}
+
 export const symbols: Record<Tone, IconName> = {
   ok: "checkmark.circle.fill",
   bad: "xmark.circle.fill",
@@ -363,6 +389,13 @@ const styles = StyleSheet.create({
   subject: { fontSize: 16, fontWeight: "600", flexShrink: 1 },
   byline: { flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", columnGap: 8 },
   time: { marginLeft: "auto", fontVariant: ["tabular-nums"], fontSize: 13 },
+  account: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 4,
+  },
   screen: {
     paddingTop: 10,
     paddingBottom: 32,

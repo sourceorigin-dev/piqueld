@@ -181,7 +181,9 @@ The app's login shows as a **Cli** login named `piqueld-mobile` under
    traffic failure can keep users from reaching applications even when
    deployment is ready.
 
-Pull down or tap **Refresh now** to check again. The overview checks on
+Pull down to refresh the overview, application and environment screens,
+deployment details or activity. Refreshing keeps your tab and log filters.
+On the overview you can also tap **Refresh now**. The overview checks on
 open, when you return and every 30 seconds while visible. Checks stop
 when you leave the overview or switch apps. The phone contacts only the
 selected dashboard. It sends no monitoring data to another service.

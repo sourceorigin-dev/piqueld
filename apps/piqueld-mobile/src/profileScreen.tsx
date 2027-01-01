@@ -1,13 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import * as SecureStore from "expo-secure-store";
-import { Activity, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
-import { ActionSheetIOS, Alert, AppState } from "react-native";
+import {
+  Activity,
+  useState,
+  useSyncExternalStore,
+  type ComponentType,
+  type ReactNode,
+} from "react";
+import { ActionSheetIOS, Alert, AppState, RefreshControl } from "react-native";
 
 import { Profiles, type Profile } from "./profiles.ts";
 import { sample } from "./sample.ts";
 import type { Installation } from "./session.ts";
-import { Button, MissingProfile, Row, Screen, Section } from "./ui.tsx";
+import { Account, Button, MissingProfile, Row, Screen, Section } from "./ui.tsx";
 
 export const profiles = new Profiles({
   getItem: SecureStore.getItem,
@@ -39,6 +45,10 @@ export function useProfileVisible() {
 
 export function useProfiles() {
   return useSyncExternalStore(profiles.subscribe, profiles.list);
+}
+
+export function refresh(id: string) {
+  return profiles.queries.invalidateQueries({ queryKey: [id] });
 }
 
 export function changeProfile(change: () => void): void {
@@ -123,6 +133,8 @@ export function ProfileScreen({
 }) {
   const { profile: id } = useLocalSearchParams<{ profile: string }>();
   const current = useProfiles()?.[0];
+  const visible = useProfileVisible();
+  const [pulling, setPulling] = useState(false);
   if (id === sample.id)
     return (
       <Screen>
@@ -131,17 +143,13 @@ export function ProfileScreen({
     );
   if (current?.id !== id) return <MissingProfile />;
   const account = (
-    <Section>
-      <Row
-        title={current.account.username}
-        detail={current.origin}
-        value="Manage"
-        hint="Rename, sign out or remove this profile"
-        onPress={() => {
-          manage(current);
-        }}
-      />
-    </Section>
+    <Account
+      username={current.account.username}
+      origin={current.origin}
+      onPress={() => {
+        manage(current);
+      }}
+    />
   );
   if (current.signedIn && Live !== undefined)
     return (
@@ -150,7 +158,22 @@ export function ProfileScreen({
       </Live>
     );
   return (
-    <Screen>
+    <Screen
+      refreshControl={
+        current.signedIn ? (
+          <RefreshControl
+            refreshing={pulling}
+            onRefresh={() => {
+              if (!visible || pulling) return;
+              setPulling(true);
+              void refresh(current.id).finally(() => {
+                setPulling(false);
+              });
+            }}
+          />
+        ) : undefined
+      }
+    >
       {account}
       {current.signedIn ? (
         <Connected
@@ -204,7 +227,7 @@ function Connected({ profile, content: Content }: { profile: Profile; content: C
         </Section>
       )}
       <Activity mode={show ? "visible" : "hidden"}>
-        <Content profile={{ ...profile, ...(show ? query.data : { applications: [] }) }} />
+        <Content profile={{ ...profile, ...(query.data ?? { applications: [] }) }} />
       </Activity>
     </>
   );

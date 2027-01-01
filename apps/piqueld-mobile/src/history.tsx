@@ -1,8 +1,7 @@
 import type { Schemas } from "@piqueld/client";
 import { useState } from "react";
 
-import { refresh } from "./browse.tsx";
-import type { ViewProfile } from "./profileScreen.tsx";
+import { refresh, type ViewProfile } from "./profileScreen.tsx";
 import { Button, Section } from "./ui.tsx";
 
 export interface Scope {
@@ -48,7 +47,7 @@ export function usePages<T extends number | string>(label: string, profile: View
             title="Refresh"
             onPress={() => {
               reset();
-              refresh(profile.id);
+              void refresh(profile.id);
             }}
           />
         </Section>

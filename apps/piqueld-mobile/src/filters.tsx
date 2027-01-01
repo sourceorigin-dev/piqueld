@@ -94,7 +94,7 @@ export function Filters<T extends string>({ choices, value, onChange }: Options<
 const styles = StyleSheet.create({
   search: { flexDirection: "row", alignItems: "center", paddingLeft: 10, borderRadius: 14 },
   input: { flex: 1, marginLeft: -12 },
-  choices: { flexDirection: "row", flexWrap: "wrap", columnGap: 7 },
+  choices: { flexDirection: "row", flexWrap: "wrap", columnGap: 7, rowGap: 4 },
   touch: { minHeight: 44, justifyContent: "center", maxWidth: "100%" },
   choice: {
     paddingHorizontal: 13,

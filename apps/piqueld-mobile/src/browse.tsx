@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { Alert, Keyboard, Linking } from "react-native";
 
 import { dashboard } from "./deployments.ts";
-import { profiles, useProfileVisible, type ViewProfile } from "./profileScreen.tsx";
+import { refresh, profiles, useProfileVisible, type ViewProfile } from "./profileScreen.tsx";
 import { samplePreviews } from "./sample.ts";
 import type { Profile } from "./profiles.ts";
 import { ResourceUnavailable } from "./session.ts";
@@ -103,10 +103,6 @@ export function Unavailable() {
   );
 }
 
-export function refresh(id: string) {
-  void profiles.queries.invalidateQueries({ queryKey: [id] });
-}
-
 export function Dashboard({
   profile,
   application,
@@ -125,7 +121,7 @@ export function Dashboard({
       <Button
         title="Refresh"
         onPress={() => {
-          refresh(profile.id);
+          void refresh(profile.id);
         }}
       />
       <Button
