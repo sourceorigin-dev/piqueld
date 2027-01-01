@@ -629,6 +629,15 @@ export function sampleManifest(application: Schemas["ApplicationSummary"]): Save
         { hostname: `${application.name}.example`, service, port: 8080, visibility: "public" },
       ],
       volumes: [{ name: "data" }],
+      jobs: saved.jobs.map(({ title }) => ({
+        name: title,
+        service: "api",
+        command: ["/app/migrate"],
+        run: "before-rollout",
+        timeout_seconds: 120,
+        volume_access: "read-only",
+        stop_service: false,
+      })),
       variables: { region: "eu-west", workers: 3 },
     },
   };
