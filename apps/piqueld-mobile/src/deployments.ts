@@ -7,10 +7,22 @@ type Environment = Schemas["EnvironmentSummary"];
 type Operation = Schemas["Operation"];
 export type Deployment = Pick<
   Schemas["DeploymentSummary"],
-  "operation" | "git_sha" | "current_target"
+  "operation" | "git_sha" | "current_target" | "origin" | "release"
 >;
-type Step = Pick<Schemas["Step"], "phase" | "resource" | "state">;
-export type Detail = Deployment & { steps: Step[] | undefined };
+export type Step = Pick<
+  Schemas["Step"],
+  | "phase"
+  | "resource"
+  | "state"
+  | "started_at_ms"
+  | "finished_at_ms"
+  | "retries"
+  | "wait_reason"
+  | "slow"
+>;
+export type Detail = Deployment & {
+  steps: Step[] | undefined;
+};
 
 /** A browser destination on the selected dashboard, with no mobile session attached. */
 export function dashboard(
@@ -54,6 +66,8 @@ function revision(item: Schemas["DeploymentSummary"] | Schemas["DeploymentView"]
   const sha = "variables" in item ? responseObject(item.variables)?.["git.sha"] : item.git_sha;
   return {
     current_target: item.current_target,
+    origin: item.origin ?? { type: "build" as const },
+    release: optionalText(item.release),
     git_sha: optionalText(sha),
   };
 }
@@ -81,13 +95,13 @@ export async function recent(
   });
 }
 
-/** Read the exact deployment and keep only its revision, result and steps. */
-export async function inspect(
+/** Fetch a deployment and check its identity before projecting it for display. */
+async function snapshot(
   client: Client,
   signal: AbortSignal,
   environment: string,
   deployment: string,
-): Promise<Detail> {
+) {
   const snapshot = await settle(
     client.GET("/api/v1/environments/{id}/deployments/{deployment}", {
       params: { path: { id: environment, deployment } },
@@ -98,6 +112,17 @@ export async function inspect(
   const data = envelope(snapshot.data);
   if (data === undefined) throw new Error("The dashboard returned an invalid deployment.");
   checkOperation(data.operation, environment, deployment);
+  return data;
+}
+
+/** Read the exact deployment and keep only its revision, result and steps. */
+export async function inspect(
+  client: Client,
+  signal: AbortSignal,
+  environment: string,
+  deployment: string,
+): Promise<Detail> {
+  const data = await snapshot(client, signal, environment, deployment);
   signal.throwIfAborted();
   const timeline = await settle(
     client.GET("/api/v1/operations/{id}/timeline", {
@@ -124,7 +149,32 @@ export async function inspect(
     steps: progress.steps.map((step) => {
       if (typeof responseObject(step)?.phase !== "string" || typeof step.state !== "string")
         throw new Error("The dashboard returned an invalid deployment step.");
-      return { phase: step.phase, state: step.state, resource: optionalText(step.resource) };
+      const { phase, state, resource, started_at_ms, finished_at_ms, retries, wait_reason, slow } =
+        step;
+      return {
+        phase,
+        state,
+        resource: optionalText(resource),
+        started_at_ms: started_at_ms ?? null,
+        finished_at_ms: finished_at_ms ?? null,
+        retries: retries ?? 0,
+        wait_reason: wait_reason ?? null,
+        slow: slow ?? false,
+      };
     }),
   };
+}
+
+export async function attempts(client: Client, signal: AbortSignal, operation: Operation) {
+  const result = await settle(
+    client.GET("/api/v1/environments/{id}/deployments/{deployment}/attempts", {
+      params: { path: { id: operation.environment_id, deployment: operation.id } },
+      signal,
+    }),
+  );
+  if (!result.ok) throw resourceFailure(result.failure);
+  const items = envelope(result.data)?.items;
+  if (!Array.isArray(items)) throw new Error("The dashboard returned invalid attempts.");
+  for (const item of items) checkOperation(item, operation.environment_id, operation.id);
+  return items.filter((item) => item.attempt < operation.attempt);
 }

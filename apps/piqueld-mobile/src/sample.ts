@@ -125,6 +125,15 @@ export function sampleDeployments(environment: Schemas["EnvironmentSummary"]): D
   ): Detail {
     const resource = failed ? "indexer" : "web";
     return {
+      origin:
+        environment.source.type === "promoted"
+          ? {
+              type: "promotion",
+              environment: environment.source.environment,
+              deployment: `op-billing-staging-${String(generation)}`,
+            }
+          : { type: "build" },
+      release: `release-${String(generation)}`,
       current_target: generation === (active ? 4 : 5),
       git_sha: generation === 5 ? "c193a72e4a95c8968358b456f2178cfd28a93a77" : null,
       operation: {
@@ -139,9 +148,27 @@ export function sampleDeployments(environment: Schemas["EnvironmentSummary"]): D
         ...(state === "failed" ? { phase: "wait_for_service", error_message: indexerFailure } : {}),
       },
       steps: [
-        { phase: "preparing", state: "succeeded" },
-        { phase: "ensure_service", resource, state: "succeeded" },
-        { phase: "wait_for_service", resource, state },
+        {
+          phase: "preparing",
+          state: "succeeded",
+          started_at_ms: minutes(age + 3),
+          finished_at_ms: minutes(age + 3) + 1200,
+        },
+        {
+          phase: "ensure_service",
+          resource,
+          state: "succeeded",
+          started_at_ms: minutes(age + 3) + 1200,
+          finished_at_ms: minutes(age + 2),
+        },
+        {
+          phase: "wait_for_service",
+          resource,
+          state,
+          started_at_ms: minutes(age + 2),
+          finished_at_ms: state === "running" ? null : minutes(age),
+          wait_reason: state === "running" ? "service" : null,
+        },
       ],
     };
   }

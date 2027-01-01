@@ -38,8 +38,11 @@ You need [`apps:read`](../accounts/permissions.md) on the application.
    words, such as `billing production`.
 3. Tap a row under **Deployments**. **Current** marks the version piqueld is
    trying to run, even if a newer build failed.
-4. Read the result at the top, with the reason for a failure. **Steps** shows
-   where it stopped.
+4. Read the result at the top. For a failure, **What went wrong** gives the
+   reason and **Steps** shows where it stopped and how long each step took.
+   **Earlier attempts** lists the ones before a retry.
+5. Check **Source** for the commit and release, and for the deployment it
+   was promoted, restored or rolled back from.
 
 A deployment in progress refreshes by itself. To send a link to it, choose
 **Share link** from the menu at the top right. People who open it need their own
