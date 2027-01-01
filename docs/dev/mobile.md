@@ -220,6 +220,15 @@ Xcode signs a Release build with the screens and assets bundled. It runs
 without a development server, a hosted build service, a piqueld relay or
 notification permission. It still needs a route to the dashboard for live data.
 
+## Passkey registration
+
+The app opens the selected dashboard in a browser sheet for registration
+and approval. The dashboard owns the passkeys for its hostname. The same
+build works with different hosts without an Associated Domains entitlement.
+Use a disposable HTTPS installation to [try both registration paths](../user/accounts/accounts.md#on-iphone).
+Closing the sheet of an invitation or passkey link returns to sign-in with
+only the dashboard address filled in. It does not confirm registration or sign in the app.
+
 ## Verify a private build
 
 1. Open **Sample installation**. Under **Needs attention**, tap **search /

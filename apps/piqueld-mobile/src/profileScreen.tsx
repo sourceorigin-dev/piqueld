@@ -61,7 +61,7 @@ export function useProfiles() {
   return useSyncExternalStore(profiles.subscribe, profiles.list);
 }
 
-function refresh(id: string) {
+export function refresh(id: string) {
   return profiles.queries.invalidateQueries({ queryKey: [id] });
 }
 
