@@ -13,8 +13,9 @@ import { AppState, StyleSheet, Text, View } from "react-native";
 
 import { profiles, useProfiles } from "../profileScreen.tsx";
 import { RETURN_URI, SignIn, type Ended } from "../signIn.ts";
+import { clock } from "../time.ts";
 import { usePalette, type Tone } from "../theme.ts";
-import { Button, Field, Headline, Row, Screen, Section, clock } from "../ui.tsx";
+import { Button, Field, Headline, Row, Screen, Section } from "../ui.tsx";
 
 /** How each way a sign-in ends reads. */
 const endings: Record<Ended["kind"], { title: string; tone: Tone }> = {

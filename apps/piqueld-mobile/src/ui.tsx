@@ -4,9 +4,11 @@
  * size, and a row puts its value on a line of its own once text is large.
  */
 
-import { Children, Fragment, type ReactNode } from "react";
+import { Host, Image, type ImageProps } from "@expo/ui/swift-ui";
+import { Children, Fragment, useEffect, useRef, type ReactNode } from "react";
 import {
   ActivityIndicator,
+  Keyboard,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,50 +16,84 @@ import {
   TextInput,
   View,
   useWindowDimensions,
+  type ColorValue,
+  type ScrollViewInstance,
   type ScrollViewProps,
   type TextInputProps,
 } from "react-native";
 import { router } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { usePalette, type Tone } from "./theme.ts";
-
-/** The time of day `ms`, in Unix milliseconds, as hours and minutes in the system's format. */
-export function clock(ms: number): string {
-  return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
+import { mono, usePalette, type Tone } from "./theme.ts";
 
 /** From this text size on, a row puts its value on a line of its own. */
 const STACKED_FONT_SCALE = 1.35;
 
+/** The widest a column of rows grows, so lines stay readable on an iPad. */
+const COLUMN = 720;
+
+/** The space at each side of a screen's content. */
+function useGutter() {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const spare = Math.max(0, (width - COLUMN) / 2);
+  return {
+    paddingLeft: Math.max(insets.left, spare) + 16,
+    paddingRight: Math.max(insets.right, spare) + 16,
+  };
+}
+
 /**
  * A screen's scrolling content, inset from the native header, the display's
- * cutouts, the system bars and the keyboard. On iOS, scrolling it collapses
- * the header's large title. A tap on a button works while the keyboard is up.
+ * cutouts, the system bars and the keyboard. It moves only as far as the
+ * keyboard needs to show the focused field, and back once the keyboard hides.
+ * A tap on a button works while the keyboard is up.
  */
 export function Screen({
   children,
   refreshControl,
 }: {
   children: ReactNode;
-  refreshControl?: ScrollViewProps["refreshControl"];
+  refreshControl?: ScrollViewProps["refreshControl"] | undefined;
 }) {
   const palette = usePalette();
-  const insets = useSafeAreaInsets();
+  const gutter = useGutter();
+  const view = useRef<ScrollViewInstance>(null);
+  const top = useHeaderHeight();
+  const { bottom } = useSafeAreaInsets();
+  const seen = useRef({ offset: 0, height: 0, content: 0 });
+  useEffect(() => {
+    const hiding = Keyboard.addListener("keyboardWillHide", () => {
+      const { offset, height, content } = seen.current;
+      const end = Math.max(content - height + bottom, -top);
+      if (offset > end) view.current?.scrollTo({ y: end });
+    });
+    return () => {
+      hiding.remove();
+    };
+  }, [top, bottom]);
   return (
     <ScrollView
-      refreshControl={refreshControl}
+      ref={view}
+      {...(refreshControl === undefined ? {} : { refreshControl })}
       contentInsetAdjustmentBehavior="automatic"
       automaticallyAdjustKeyboardInsets
+      scrollToOverflowEnabled
+      scrollEventThrottle={16}
+      onScroll={({ nativeEvent }) => {
+        seen.current.offset = nativeEvent.contentOffset.y;
+      }}
+      onLayout={({ nativeEvent }) => {
+        seen.current.height = nativeEvent.layout.height;
+      }}
+      onContentSizeChange={(_, content) => {
+        seen.current.content = content;
+      }}
+      keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: palette.page }}
-      contentContainerStyle={[
-        styles.screen,
-        {
-          paddingLeft: insets.left + 16,
-          paddingRight: insets.right + 16,
-        },
-      ]}
+      contentContainerStyle={[styles.screen, gutter]}
     >
       {children}
     </ScrollView>
@@ -72,14 +108,14 @@ export function Section({
 }: {
   title?: string;
   footer?: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const palette = usePalette();
   const rows = Children.toArray(children);
   return (
     <View style={styles.section}>
       {title === undefined ? null : (
-        <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.muted }]}>
+        <Text accessibilityRole="header" style={[styles.heading, { color: palette.ink }]}>
           {title}
         </Text>
       )}
@@ -102,15 +138,90 @@ export function Section({
   );
 }
 
+type IconName = NonNullable<ImageProps["systemName"]>;
+
+/** An SF Symbol, hidden from screen readers. In a long list, use `Glyph`, which costs less to draw. */
+function Icon({
+  name,
+  tone,
+  color,
+  size = 18,
+}: {
+  name: IconName;
+  tone?: Tone;
+  /** Overrides the tone. */
+  color?: ColorValue;
+  size?: number;
+}) {
+  const palette = usePalette();
+  const width = size + 8;
+  return (
+    <View accessibilityElementsHidden pointerEvents="none">
+      <Host style={{ width, height: width }} alignment="center">
+        <Image
+          systemName={name}
+          size={size}
+          color={color ?? (tone === undefined ? palette.accent : palette.tone[tone])}
+        />
+      </Host>
+    </View>
+  );
+}
+
+/**
+ * A status as a small mark whose shape differs as well as its colour: a disc
+ * is fine, a triangle is a warning, a square failed, a thick ring is working
+ * and a thin ring is off.
+ */
+function Glyph({ tone, color, size = 10 }: { tone: Tone; color?: string; size?: number }) {
+  const palette = usePalette();
+  const fill = color ?? palette.tone[tone];
+  const box = { width: size, height: size };
+  switch (tone) {
+    case "ok":
+      return <View style={[box, { borderRadius: size / 2, backgroundColor: fill }]} />;
+    case "bad":
+      return <View style={[box, { borderRadius: size / 5, backgroundColor: fill }]} />;
+    case "warn":
+      return (
+        <View
+          style={{
+            width: 0,
+            height: 0,
+            borderLeftWidth: size * 0.6,
+            borderRightWidth: size * 0.6,
+            borderBottomWidth: size,
+            borderLeftColor: "transparent",
+            borderRightColor: "transparent",
+            borderBottomColor: fill,
+          }}
+        />
+      );
+    case "pending":
+      return (
+        <View
+          style={[box, { borderRadius: size / 2, borderWidth: size / 3.2, borderColor: fill }]}
+        />
+      );
+    case "muted":
+      return (
+        <View style={[box, { borderRadius: size / 2, borderWidth: 1.5, borderColor: fill }]} />
+      );
+  }
+}
+
 /** What a row shows, and what tapping it does. */
-export interface RowProps {
+interface RowProps {
   /** The row's main text. */
   title: string;
+  icon?: IconName;
   /** A line under the title. */
   detail?: string;
+  /** Sets the detail in the fixed-width font, for commits, images and IDs. */
+  code?: boolean;
   /** A short value at the row's end, such as a count or a status. */
   value?: string;
-  /** The value's tone; `muted` by default. */
+  /** Shows the value as a status in this tone, with its mark. */
   tone?: Tone;
   /** Opens what the row names; the row shows a chevron when set. */
   onPress?: () => void;
@@ -118,32 +229,52 @@ export interface RowProps {
   hint?: string;
   /** Shows a spinner at the row's end, for work in progress. */
   busy?: boolean;
+  /** Sets the title heavier, for the row that names its group. */
+  strong?: boolean;
 }
 
 /**
  * A row of a section. A screen reader reads it as one element: its title,
  * detail and value, and, when it opens something, as a button with `hint`.
  */
-export function Row({ title, detail, value, tone = "muted", onPress, hint, busy }: RowProps) {
+export function Row({
+  title,
+  icon,
+  detail,
+  code = false,
+  value,
+  tone,
+  onPress,
+  hint,
+  busy,
+  strong = false,
+}: RowProps) {
   const palette = usePalette();
   const { width, fontScale } = useWindowDimensions();
   const stacked = fontScale >= STACKED_FONT_SCALE || width / fontScale < 350;
   const label = [title, detail, value].filter((part) => part !== undefined).join(", ");
   const content = (
     <>
+      {icon === undefined ? null : <Icon name={icon} size={19} />}
       <View style={styles.rowBody}>
         <View style={[styles.rowLine, stacked && styles.rowLineStacked]}>
-          <Text style={[styles.title, { color: palette.ink }]}>{title}</Text>
+          <Text style={[styles.title, strong && styles.strong, { color: palette.ink }]}>
+            {title}
+          </Text>
           {value === undefined ? null : (
-            <Text
-              style={[styles.value, stacked && styles.valueStacked, { color: palette.tone[tone] }]}
-            >
-              {value}
-            </Text>
+            <View style={[styles.valueLine, stacked && styles.valueStacked]}>
+              {tone === undefined || tone === "muted" ? null : <Glyph tone={tone} size={9} />}
+              <Text style={[styles.value, { color: palette.tone[tone ?? "muted"] }]}>{value}</Text>
+            </View>
           )}
         </View>
-        {detail === undefined ? null : (
-          <Text style={[styles.detail, { color: palette.muted }]}>{detail}</Text>
+        {detail === undefined || detail === "" ? null : (
+          <Text
+            selectable={code && onPress === undefined}
+            style={[styles.detail, code && styles.code, { color: palette.muted }]}
+          >
+            {detail}
+          </Text>
         )}
       </View>
       {busy === true ? <ActivityIndicator /> : null}
@@ -168,7 +299,7 @@ export function Row({ title, detail, value, tone = "muted", onPress, hint, busy 
       accessibilityLabel={label}
       {...(hint === undefined ? {} : { accessibilityHint: hint })}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed ? { backgroundColor: palette.line } : null]}
+      style={({ pressed }) => [styles.row, pressed ? { backgroundColor: palette.pressed } : null]}
     >
       {content}
     </Pressable>
@@ -177,22 +308,26 @@ export function Row({ title, detail, value, tone = "muted", onPress, hint, busy 
 
 /**
  * A row that acts, its title in the accent colour, or the `bad` tone when
- * `destructive`. A disabled button is dimmed and ignores taps.
+ * `destructive`. A `primary` one fills its group: give it a section of its
+ * own. A disabled button is dimmed and ignores taps.
  */
 export function Button({
   title,
   onPress,
   hint,
+  primary = false,
   destructive = false,
   disabled = false,
 }: {
   title: string;
   onPress: () => void;
   hint?: string;
+  primary?: boolean;
   destructive?: boolean;
   disabled?: boolean;
 }) {
   const palette = usePalette();
+  const tint = destructive ? palette.tone.bad : palette.accent;
   return (
     <Pressable
       accessibilityRole="button"
@@ -202,11 +337,18 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
-        pressed ? { backgroundColor: palette.line } : null,
-        disabled ? styles.disabled : null,
+        primary && [styles.primary, { backgroundColor: tint }],
+        pressed && (primary ? styles.dimmed : { backgroundColor: palette.pressed }),
+        disabled && styles.disabled,
       ]}
     >
-      <Text style={[styles.title, { color: destructive ? palette.tone.bad : palette.accent }]}>
+      <Text
+        style={[
+          styles.title,
+          primary && styles.primaryText,
+          { color: primary ? palette.onAccent : tint },
+        ]}
+      >
         {title}
       </Text>
     </Pressable>
@@ -214,30 +356,36 @@ export function Button({
 }
 
 /** A row to type text in, named `label` for screen readers. */
-export function Field({ label, ...input }: { label: string } & TextInputProps) {
+export function Field({ label, style, ...input }: { label: string } & TextInputProps) {
   const palette = usePalette();
   return (
     <TextInput
       accessibilityLabel={label}
       placeholderTextColor={palette.muted}
-      style={[styles.row, styles.title, styles.field, { color: palette.ink }]}
+      selectionColor={palette.accent}
+      style={[styles.row, styles.title, styles.field, { color: palette.ink }, style]}
       {...input}
     />
   );
 }
 
+const symbols: Record<Tone, IconName> = {
+  ok: "checkmark.circle.fill",
+  bad: "xmark.circle.fill",
+  warn: "exclamationmark.triangle.fill",
+  pending: "clock.fill",
+  muted: "info.circle",
+};
+
 /** The most the system text size can multiply a headline's size by. */
 const HEADLINE_MAX_SCALE = 1.5;
 
-/**
- * A screen's first line, after a bar in `tone`: what stands out, such as
- * whether anything needs attention, and a line about it.
- */
-export function Headline({ title, detail, tone }: { title: string; detail: string; tone: Tone }) {
+/** What a screen is about, in `tone`, such as how a deployment went, and a line about it. */
+export function Headline({ title, detail, tone }: { title: string; detail?: string; tone: Tone }) {
   const palette = usePalette();
   return (
     <View accessible accessibilityRole="summary" style={styles.headline}>
-      <View style={[styles.bar, { backgroundColor: palette.tone[tone] }]} />
+      <Icon name={symbols[tone]} tone={tone} size={26} />
       <View style={styles.headlineText}>
         <Text
           maxFontSizeMultiplier={HEADLINE_MAX_SCALE}
@@ -245,7 +393,9 @@ export function Headline({ title, detail, tone }: { title: string; detail: strin
         >
           {title}
         </Text>
-        <Text style={[styles.headlineDetail, { color: palette.muted }]}>{detail}</Text>
+        {detail === undefined || detail === "" ? null : (
+          <Text style={[styles.detail, { color: palette.muted }]}>{detail}</Text>
+        )}
       </View>
     </View>
   );
@@ -255,116 +405,14 @@ export function Headline({ title, detail, tone }: { title: string; detail: strin
 function Chevron() {
   const palette = usePalette();
   return (
-    <View accessibilityElementsHidden style={[styles.chevron, { borderColor: palette.muted }]} />
+    <View
+      accessibilityElementsHidden
+      style={[styles.chevron, { borderColor: palette.muted, transform: [{ rotate: "45deg" }] }]}
+    />
   );
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    paddingTop: 16,
-    paddingBottom: 32,
-    gap: 28,
-  },
-  section: {
-    gap: 8,
-  },
-  sectionTitle: {
-    fontSize: 15,
-    fontWeight: "600",
-    paddingHorizontal: 4,
-  },
-  group: {
-    borderRadius: 12,
-    overflow: "hidden",
-  },
-  separator: {
-    height: StyleSheet.hairlineWidth,
-    marginLeft: 16,
-  },
-  footer: {
-    fontSize: 13,
-    lineHeight: 18,
-    paddingHorizontal: 4,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    minHeight: 48,
-    paddingVertical: 12,
-    paddingLeft: 16,
-    paddingRight: 14,
-    gap: 12,
-  },
-  rowBody: {
-    flex: 1,
-    gap: 2,
-  },
-  rowLine: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    gap: 12,
-  },
-  rowLineStacked: {
-    flexDirection: "column",
-    alignItems: "flex-start",
-    gap: 2,
-  },
-  title: {
-    flexShrink: 1,
-    fontSize: 17,
-  },
-  detail: {
-    fontSize: 15,
-  },
-  value: {
-    marginLeft: "auto",
-    fontSize: 17,
-    fontVariant: ["tabular-nums"],
-    textAlign: "right",
-  },
-  valueStacked: {
-    marginLeft: 0,
-    textAlign: "left",
-  },
-  disabled: {
-    opacity: 0.4,
-  },
-  field: {
-    paddingRight: 16,
-  },
-  headline: {
-    flexDirection: "row",
-    gap: 14,
-    paddingHorizontal: 4,
-  },
-  bar: {
-    width: 4,
-    borderRadius: 2,
-  },
-  headlineText: {
-    flex: 1,
-    gap: 4,
-    paddingVertical: 2,
-  },
-  headlineTitle: {
-    fontSize: 26,
-    fontWeight: "700",
-    letterSpacing: -0.4,
-  },
-  headlineDetail: {
-    fontSize: 15,
-  },
-  chevron: {
-    width: 8,
-    height: 8,
-    borderTopWidth: 2,
-    borderRightWidth: 2,
-    transform: [{ rotate: "45deg" }],
-    marginRight: 2,
-  },
-});
-
-/** What a profile's screens show when the route no longer names the selected profile. */
+/** What a route shows when it no longer names the selected profile. */
 export function MissingProfile() {
   return (
     <Screen>
@@ -373,10 +421,53 @@ export function MissingProfile() {
           title="Back to profiles"
           hint="Shows the installations you can open"
           onPress={() => {
-            router.dismissTo("/");
+            router.dismissTo("/profiles");
           }}
         />
       </Section>
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { paddingTop: 8, paddingBottom: 40, gap: 26 },
+  section: { gap: 9 },
+  heading: { fontSize: 17, fontWeight: "600", paddingHorizontal: 16 },
+  group: { borderRadius: 24, borderCurve: "continuous", overflow: "hidden" },
+  separator: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
+  footer: { fontSize: 13, lineHeight: 18, paddingHorizontal: 16 },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 50,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    gap: 12,
+  },
+  rowBody: { flex: 1, gap: 3 },
+  rowLine: { flexDirection: "row", alignItems: "baseline", gap: 12 },
+  rowLineStacked: { flexDirection: "column", alignItems: "flex-start", gap: 3 },
+  title: { flexShrink: 1, fontSize: 17 },
+  strong: { fontWeight: "600" },
+  detail: { fontSize: 14, lineHeight: 19 },
+  code: { fontFamily: mono, fontSize: 13 },
+  valueLine: { flexDirection: "row", alignItems: "center", gap: 7, marginLeft: "auto" },
+  value: { fontSize: 16, fontVariant: ["tabular-nums"], textAlign: "right", flexShrink: 1 },
+  valueStacked: { marginLeft: 0 },
+  primary: { justifyContent: "center" },
+  primaryText: { fontWeight: "600" },
+  disabled: { opacity: 0.45 },
+  dimmed: { opacity: 0.6 },
+  field: { flexShrink: 0 },
+  headline: { flexDirection: "row", gap: 10, paddingHorizontal: 8 },
+  headlineText: { flex: 1, gap: 4, paddingVertical: 2 },
+  headlineTitle: { fontSize: 22, fontWeight: "700", letterSpacing: -0.4 },
+  chevron: {
+    width: 8,
+    height: 8,
+    opacity: 0.55,
+    borderTopWidth: 2,
+    borderRightWidth: 2,
+    marginRight: 2,
+  },
+});
