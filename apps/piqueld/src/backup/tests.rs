@@ -740,13 +740,18 @@ async fn a_damaged_database_is_replaced_only_when_asked() {
         "{other:?}"
     );
 
-    tamper(data_dir, "DELETE FROM instance_metadata").await;
-    let before = state(data_dir);
-    backups
-        .restore_compatible(Some(over_damage), async |_| Ok(()))
-        .await
-        .expect_err("a database that names no instance is refused");
-    assert_eq!(state(data_dir), before);
+    for unnamed in [
+        "UPDATE instance_metadata SET instance_id='Instance'",
+        "DELETE FROM instance_metadata",
+    ] {
+        tamper(data_dir, unnamed).await;
+        let before = state(data_dir);
+        backups
+            .restore_compatible(Some(over_damage), async |_| Ok(()))
+            .await
+            .expect_err("a database that names no instance is refused");
+        assert_eq!(state(data_dir), before);
+    }
 
     fs::remove_file(&database).expect("the database is deleted");
     let missing = backups

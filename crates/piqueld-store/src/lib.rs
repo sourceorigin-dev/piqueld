@@ -289,7 +289,7 @@ impl StoreError {
         /// holds its primary one in the low byte.
         const DAMAGE: [i32; 2] = [11, 26];
         match self {
-            Self::SchemaMismatch | Self::SchemaMismatchSource(_) | Self::CorruptSource(_) => true,
+            Self::SchemaMismatch | Self::SchemaMismatchSource(_) => true,
             Self::DatabaseSource(source) => source
                 .as_database_error()
                 .and_then(|error| error.code()?.parse::<i32>().ok())

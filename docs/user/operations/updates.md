@@ -357,19 +357,28 @@ back to them, run the install script again to go forward.
 ### Restore a backup over a damaged database
 
 The daemon doesn't start on a damaged database. On the host, stop anything else
-that writes to it, such as an open `sqlite3`, then list the backups and restore
-one:
+that writes to it, such as an open `sqlite3`, and list the backups:
 
 ```console
 sudo ls /var/lib/piqueld/backups
+```
+
+Before you restore one:
+
+- Check that it is this installation's. A damaged database may not say which
+  installation it belongs to, and then piqueld can't check.
+- Copy any `rolled-back-<time>` directory you still need out of the data
+  directory. piqueld keeps only the three newest, and this restore adds one.
+
+Then restore it:
+
+```console
 sudo piqueld update restore pre-41-1796300897000
 ```
 
-It says why it can't read the database, moves it into `rolled-back-<time>` in
-the data directory, and starts the daemon on the backup. To try to recover data
-from the damaged database, copy that directory elsewhere: piqueld keeps only the
-three newest. A damaged database may not say which installation it belongs to,
-so check that the backup is this one's.
+It says why it can't read the database, moves it into a new
+`rolled-back-<time>`, and starts the daemon on the backup. To try to recover
+data from the damaged database, copy that directory elsewhere too.
 
 It only replaces a database whose contents are damaged. When piqueld can't read
 it for another reason, such as its permissions, a lock or a failing disk, the
