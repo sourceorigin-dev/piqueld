@@ -11,6 +11,7 @@ export default function Server() {
 
 /** Each screen about the installation itself, grouped by what it is about. */
 function Content({ profile }: { profile: ViewProfile }) {
+  const params = { profile: profile.id };
   const system = profile.origin === undefined || permitted(profile, undefined, "system:read");
   return (
     <>
@@ -19,6 +20,15 @@ function Content({ profile }: { profile: ViewProfile }) {
           <Health profile={profile} />
         </Section>
       ) : null}
+      <Section title="Access">
+        <Row
+          title="People and agents"
+          icon="person.2"
+          onPress={() => {
+            router.push({ pathname: "/profiles/[profile]/accounts", params });
+          }}
+        />
+      </Section>
     </>
   );
 }
