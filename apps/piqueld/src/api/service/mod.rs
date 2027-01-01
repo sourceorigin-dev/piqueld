@@ -4,6 +4,7 @@ mod acme;
 mod addresses;
 mod admission;
 mod build_machine;
+mod changes;
 mod checks;
 mod dashboard_move;
 mod dns;
@@ -55,7 +56,6 @@ use piqueld_store::{Store, StoreError};
 pub use startup::AddressSources;
 pub(super) use startup_error::StartupError;
 use std::sync::Arc;
-use tracing::Instrument;
 pub use webhooks::{Delivery, WEBHOOK_BODY_LIMIT, WebhookError};
 
 /// Errors returned by transport-independent daemon operations.
@@ -116,6 +116,9 @@ pub enum ApplicationError {
     /// This host can't update from piqueld, or has no build to go to.
     #[error("{0}")]
     UpdateUnavailable(String),
+    /// piqueld is stopping, and makes no further change.
+    #[error("piqueld is shutting down")]
+    ShuttingDown,
     /// An update or rollback hasn't finished.
     #[error("an update or rollback is running")]
     UpdateRunning,
@@ -340,6 +343,9 @@ pub struct ApplicationService {
     mcp_observed: Arc<tokio::sync::Mutex<Option<checks::McpObservation>>>,
     /// Public hostname serving the MCP endpoint, `ingress.mcp_hostname`.
     mcp_hostname: Option<piqueld_core::manifest::Hostname>,
+    /// Changes that `begin_change` began and that haven't ended, which
+    /// shutdown waits for.
+    changes: tokio_util::task::TaskTracker,
     /// Cancelled when the daemon shuts down, ending long-lived connections.
     shutdown: tokio_util::sync::CancellationToken,
     /// How those long-lived connections are paced.
@@ -437,6 +443,7 @@ impl ApplicationService {
             audit_lost: Arc::default(),
             known_addresses: Arc::default(),
             hints: Arc::default(),
+            changes: tokio_util::task::TaskTracker::new(),
             github_delivery_ms: Arc::default(),
             github_changed_ms: Arc::default(),
             github_elsewhere: Arc::default(),
@@ -873,7 +880,7 @@ impl ApplicationService {
     /// returns the original response. Once recorded, the change is applied even
     /// when the caller stops waiting.
     /// # Errors
-    /// Returns validation, conflict, or persistence errors.
+    /// Validation, conflict and persistence errors, and [`ApplicationError::ShuttingDown`].
     pub async fn accept(
         &self,
         author: impl Into<Author<'_>>,
@@ -889,6 +896,7 @@ impl ApplicationService {
             Mutation::Reconcile { id } => Some(id.clone()),
             _ => None,
         };
+        let change = self.begin_change()?;
         let (response, wake) =
             Box::pin(
                 self.store
@@ -922,13 +930,7 @@ impl ApplicationService {
                 service.runtime.trigger_full_scan();
             }
         };
-        if let Err(error) = tokio::spawn(follow_up.in_current_span()).await {
-            log_error!(
-                ERROR,
-                error,
-                "applying an accepted change stopped before it finished"
-            );
-        }
+        change.finish("accepted change", follow_up).await;
         Ok(response)
     }
 }

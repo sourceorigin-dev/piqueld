@@ -40,10 +40,10 @@ pub(super) async fn change(
     audited: Audited,
     ApiJson(request): ApiJson<TunnelChange>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
+    let change = |state: ApiState| async move {
         state
             .change_tunnel(audited.author(&identity), request)
             .await
     };
-    Ok(ok(DetachedChange::Tunnel.run(change).await?))
+    Ok(ok(DetachedChange::Tunnel.run(state, change).await?))
 }

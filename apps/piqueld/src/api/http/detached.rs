@@ -1,9 +1,9 @@
 //! Changes that finish even when the client that asked for them disconnects,
 //! and the error for one that stopped before it finished.
-use super::ApiError;
+use super::{ApiError, ApiState};
 use crate::api::ApplicationError;
+use axum::http::StatusCode;
 use piqueld_core::api::ApiErrorCode;
-use tokio::task::JoinError;
 
 /// What a detached change changes, which names it in logs and errors.
 #[derive(Clone, Copy, Debug)]
@@ -36,19 +36,28 @@ pub(super) enum DetachedChange {
 }
 
 impl DetachedChange {
-    /// Runs `change` to its end, whether or not the caller waits for it.
+    /// Runs `change`, which gets `state`, to its end, whether or not the caller
+    /// waits for it (see `RunningChange::finish`).
     ///
     /// # Errors
-    /// The change's error, or a logged 500 when its task panicked or the
-    /// daemon stopped it while shutting down.
-    pub(super) async fn run<T: Send + 'static>(
+    /// The change's error, a 500 when it panicked, or a 503 without starting it
+    /// when piqueld is shutting down.
+    pub(super) async fn run<T, F>(
         self,
-        change: impl Future<Output = Result<T, ApplicationError>> + Send + 'static,
-    ) -> Result<T, ApiError> {
-        match tokio::spawn(change).await {
-            Ok(result) => Ok(result?),
-            Err(source) => Err(self.stopped(source)),
-        }
+        state: ApiState,
+        change: impl FnOnce(ApiState) -> F,
+    ) -> Result<T, ApiError>
+    where
+        T: Send + 'static,
+        F: Future<Output = Result<T, ApplicationError>> + Send + 'static,
+    {
+        let running = state.begin_change()?;
+        let change = Box::pin(change(state));
+        let change = async { change.await.map_err(ApiError::from) };
+        running
+            .finish(self.describe().0, change)
+            .await
+            .unwrap_or_else(|| Err(self.stopped()))
     }
 
     /// Its name, and the code of the error for one that stopped.
@@ -73,30 +82,16 @@ impl DetachedChange {
         }
     }
 
-    /// Logs that the change's task stopped, and returns the 500 for it.
-    fn stopped(self, source: JoinError) -> ApiError {
+    /// The 500 for a change that panicked, which points to the daemon's log.
+    fn stopped(self) -> ApiError {
         let (name, code) = self.describe();
-        let subject = match self {
-            Self::SecretKey => name.to_owned(),
-            _ => format!("the {name}"),
-        };
-        let error = Stopped { subject, source };
         let message = match self {
             Self::Tunnel => {
                 "The tunnel change stopped before it finished. Check the daemon log.".to_owned()
             }
-            _ => format!("{error}; see the daemon's log"),
+            Self::SecretKey => format!("{name} stopped before it finished; see the daemon's log"),
+            _ => format!("the {name} stopped before it finished; see the daemon's log"),
         };
-        ApiError::internal(&error, &format!("{name} failed"), code, message)
+        ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, code, message)
     }
-}
-
-/// A change's task panicked, or the daemon stopped it while shutting down.
-#[derive(Debug, thiserror::Error)]
-#[error("{subject} stopped before it finished")]
-struct Stopped {
-    /// The change, such as `the tunnel change`.
-    subject: String,
-    /// How its task ended.
-    source: JoinError,
 }

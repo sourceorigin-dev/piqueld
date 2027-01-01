@@ -364,6 +364,8 @@ string_enum! {
         ServerBusy => "server_busy",
         /// 404: no build machine is configured.
         BuilderNotConfigured => "builder_not_configured",
+        /// 503: piqueld is shutting down, and refused the change.
+        ShuttingDown => "shutting_down",
         /// 503: Docker Engine is unavailable.
         DockerUnavailable => "docker_unavailable",
         /// 502: a runtime request failed.

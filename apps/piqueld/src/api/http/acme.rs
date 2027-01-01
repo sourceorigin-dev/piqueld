@@ -27,19 +27,19 @@ pub(super) async fn status(State(state): State<ApiState>) -> Result<impl IntoRes
 /// an invalid email, 409 `integration_pinned` when it changes a field the
 /// configuration file sets, and 422 `acme_check_failed` when the
 /// certificate authority refuses the account or can't be reached.
-#[utoipa::path(put,path="/api/v1/system/acme",operation_id="setAcmeAccount",request_body=AcmeSettings,responses((status=200,body=Envelope<AcmeAccount>),ApiErrors<400, 409, 415, 422>))]
+#[utoipa::path(put,path="/api/v1/system/acme",operation_id="setAcmeAccount",request_body=AcmeSettings,responses((status=200,body=Envelope<AcmeAccount>),ApiErrors<400, 409, 415, 422, 503>))]
 pub(super) async fn set(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,
     audited: Audited,
     ApiJson(request): ApiJson<AcmeSettings>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
+    let change = |state: ApiState| async move {
         state
             .set_acme(audited.author(&identity), Some(request))
             .await
     };
-    Ok(ok(DetachedChange::Acme.run(change).await?))
+    Ok(ok(DetachedChange::Acme.run(state, change).await?))
 }
 
 /// Forgets the saved ACME account settings, so the configuration file's
@@ -48,12 +48,13 @@ pub(super) async fn set(
 ///
 /// Fails with 422 `acme_check_failed` when the certificate authority refuses
 /// the account or can't be reached.
-#[utoipa::path(delete,path="/api/v1/system/acme",operation_id="resetAcmeAccount",responses((status=200,body=Envelope<AcmeAccount>),ApiErrors<422>))]
+#[utoipa::path(delete,path="/api/v1/system/acme",operation_id="resetAcmeAccount",responses((status=200,body=Envelope<AcmeAccount>),ApiErrors<422, 503>))]
 pub(super) async fn reset(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move { state.set_acme(audited.author(&identity), None).await };
-    Ok(ok(DetachedChange::Acme.run(change).await?))
+    let change =
+        |state: ApiState| async move { state.set_acme(audited.author(&identity), None).await };
+    Ok(ok(DetachedChange::Acme.run(state, change).await?))
 }

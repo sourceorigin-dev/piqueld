@@ -927,6 +927,7 @@
           "configuration_unavailable",
           "server_busy",
           "builder_not_configured",
+          "shutting_down",
           "docker_unavailable",
           "runtime_request_failed",
           "git_build_failed",
@@ -42286,6 +42287,16 @@
               }
             },
             "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
           }
         },
         "summary": "Forgets the saved ACME account settings, so the configuration file's\nand the defaults apply: Let's Encrypt, without an email. When that\nchanges the account in effect, piqueld opens it first, as saving does.",
@@ -42393,6 +42404,16 @@
             "description": "Structured, sanitized error"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
             "content": {
               "application/json": {
                 "schema": {
@@ -43670,6 +43691,16 @@
               }
             },
             "description": "Structured, sanitized error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
           }
         },
         "summary": "Forgets the saved public addresses, so none apply. piqueld stops keeping\ndirect public routes' A and AAAA records current, and leaves them as\nthey are.",
@@ -43740,6 +43771,16 @@
             "description": "Structured, sanitized error"
           },
           "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "503": {
             "content": {
               "application/json": {
                 "schema": {

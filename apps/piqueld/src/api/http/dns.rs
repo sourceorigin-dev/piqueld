@@ -43,9 +43,10 @@ pub(super) async fn put_provider(
     ApiPath(name): ApiPath<DnsProviderName>,
     ApiJson(request): ApiJson<DnsProviderRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change =
-        async move { (state.put_dns_provider(audited.author(&identity), &name, request)).await };
-    Ok(ok(DetachedChange::DnsProvider.run(change).await?))
+    let change = |state: ApiState| async move {
+        (state.put_dns_provider(audited.author(&identity), &name, request)).await
+    };
+    Ok(ok(DetachedChange::DnsProvider.run(state, change).await?))
 }
 
 /// Deletes a stored DNS provider account.
@@ -62,7 +63,9 @@ pub(super) async fn delete_provider(
     audited: Audited,
     ApiPath(name): ApiPath<DnsProviderName>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move { (state.delete_dns_provider(audited.author(&identity), &name)).await };
-    DetachedChange::DnsProvider.run(change).await?;
+    let change = |state: ApiState| async move {
+        (state.delete_dns_provider(audited.author(&identity), &name)).await
+    };
+    DetachedChange::DnsProvider.run(state, change).await?;
     Ok(ok(true))
 }

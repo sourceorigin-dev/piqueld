@@ -13060,6 +13060,9 @@ impl Client {
             422u16 => Err(Error::ErrorResponse(
                 crate::client::decode_response(response).await?,
             )),
+            503u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
@@ -13108,6 +13111,9 @@ impl Client {
                 crate::client::decode_response(response).await?,
             )),
             422u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            503u16 => Err(Error::ErrorResponse(
                 crate::client::decode_response(response).await?,
             )),
             _ => Err(Error::UnexpectedResponse(response)),
@@ -14340,6 +14346,9 @@ impl Client {
             415u16 => Err(Error::ErrorResponse(
                 crate::client::decode_response(response).await?,
             )),
+            503u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
@@ -14388,6 +14397,9 @@ impl Client {
                 crate::client::decode_response(response).await?,
             )),
             409u16 => Err(Error::ErrorResponse(
+                crate::client::decode_response(response).await?,
+            )),
+            503u16 => Err(Error::ErrorResponse(
                 crate::client::decode_response(response).await?,
             )),
             _ => Err(Error::UnexpectedResponse(response)),

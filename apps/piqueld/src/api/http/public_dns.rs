@@ -28,19 +28,19 @@ pub(super) async fn status(State(state): State<ApiState>) -> Result<impl IntoRes
 /// Fails with 400 `public_address_invalid` for an address no other machine
 /// reaches, such as `127.0.0.1` or `0.0.0.0`, and 409 `integration_pinned`
 /// while the configuration file sets `ingress.public_addresses`.
-#[utoipa::path(put,path="/api/v1/system/public-dns/addresses",operation_id="setPublicAddresses",request_body=PublicAddressesRequest,responses((status=200,body=Envelope<PublicDns>),ApiErrors<400, 409, 415>))]
+#[utoipa::path(put,path="/api/v1/system/public-dns/addresses",operation_id="setPublicAddresses",request_body=PublicAddressesRequest,responses((status=200,body=Envelope<PublicDns>),ApiErrors<400, 409, 415, 503>))]
 pub(super) async fn set(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,
     audited: Audited,
     ApiJson(request): ApiJson<PublicAddressesRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
+    let change = |state: ApiState| async move {
         state
             .set_public_addresses(audited.author(&identity), Some(request.unique()))
             .await
     };
-    Ok(ok(DetachedChange::Addresses.run(change).await?))
+    Ok(ok(DetachedChange::Addresses.run(state, change).await?))
 }
 
 /// Forgets the saved public addresses, so none apply. piqueld stops keeping
@@ -49,18 +49,18 @@ pub(super) async fn set(
 ///
 /// Fails with 409 `integration_pinned` while the configuration file sets
 /// `ingress.public_addresses`.
-#[utoipa::path(delete,path="/api/v1/system/public-dns/addresses",operation_id="resetPublicAddresses",responses((status=200,body=Envelope<PublicDns>),ApiErrors<409>))]
+#[utoipa::path(delete,path="/api/v1/system/public-dns/addresses",operation_id="resetPublicAddresses",responses((status=200,body=Envelope<PublicDns>),ApiErrors<409, 503>))]
 pub(super) async fn reset(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
+    let change = |state: ApiState| async move {
         state
             .set_public_addresses(audited.author(&identity), None)
             .await
     };
-    Ok(ok(DetachedChange::Addresses.run(change).await?))
+    Ok(ok(DetachedChange::Addresses.run(state, change).await?))
 }
 
 /// Previews what saving these public addresses changes in each public

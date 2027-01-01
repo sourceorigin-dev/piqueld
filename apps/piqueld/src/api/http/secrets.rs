@@ -97,12 +97,12 @@ pub(super) async fn delete(
     ApiPath((id, name)): ApiPath<(EnvironmentId, String)>,
     ExpectedGeneration(generation): ExpectedGeneration,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
+    let change = |state: ApiState| async move {
         state
             .delete_secret(audited.author(&identity), &id, &name, generation)
             .await
     };
-    DetachedChange::Secret.run(change).await?;
+    DetachedChange::Secret.run(state, change).await?;
     Ok(ok(true))
 }
 
@@ -308,12 +308,12 @@ pub(super) async fn delete_stored(
     ApiPath((id, name)): ApiPath<(ApplicationId, String)>,
     ExpectedGeneration(generation): ExpectedGeneration,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
+    let change = |state: ApiState| async move {
         state
             .delete_stored_secret(audited.author(&identity), &id, &name, generation)
             .await
     };
-    DetachedChange::Secret.run(change).await?;
+    DetachedChange::Secret.run(state, change).await?;
     Ok(ok(true))
 }
 
@@ -336,6 +336,7 @@ pub(super) async fn recover_key(
     axum::Extension(identity): axum::Extension<crate::auth::Identity>,
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move { state.recover_secret_key(audited.author(&identity)).await };
-    Ok(ok(DetachedChange::SecretKey.run(change).await?))
+    let change =
+        |state: ApiState| async move { state.recover_secret_key(audited.author(&identity)).await };
+    Ok(ok(DetachedChange::SecretKey.run(state, change).await?))
 }

@@ -807,6 +807,10 @@ impl From<ApplicationError> for ApiError {
                 ApiErrorCode::ServerBusy,
                 "Too many requests like this one are running; try again shortly",
             ),
+            E::ShuttingDown => unavailable(
+                ApiErrorCode::ShuttingDown,
+                "piqueld is shutting down and refused the change; try again once it is back",
+            ),
             E::Store(error) => error.into(),
             E::DnsProviderApply(source) => {
                 let mut error = Self::from(source);

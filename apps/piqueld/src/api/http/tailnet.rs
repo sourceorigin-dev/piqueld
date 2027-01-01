@@ -43,11 +43,10 @@ pub(super) async fn connect_all(
     audited: Audited,
     ApiJson(request): ApiJson<TailscaleRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = {
-        let state = state.clone();
-        async move { (state.connect_tailscale(audited.author(&identity), request)).await }
+    let change = |state: ApiState| async move {
+        (state.connect_tailscale(audited.author(&identity), request)).await
     };
-    DetachedChange::Tailnet.run(change).await?;
+    DetachedChange::Tailnet.run(state.clone(), change).await?;
     Ok(ok(state.tailscale_overview().await?))
 }
 
@@ -64,11 +63,10 @@ pub(super) async fn disconnect_all(
     Extension(identity): Extension<Identity>,
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = {
-        let state = state.clone();
-        async move { (state.disconnect_tailscale(audited.author(&identity))).await }
+    let change = |state: ApiState| async move {
+        (state.disconnect_tailscale(audited.author(&identity))).await
     };
-    DetachedChange::Tailnet.run(change).await?;
+    DetachedChange::Tailnet.run(state.clone(), change).await?;
     Ok(ok(state.tailscale_overview().await?))
 }
 
@@ -104,8 +102,10 @@ pub(super) async fn connect(
     audited: Audited,
     ApiJson(request): ApiJson<TailnetNodeRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move { (state.connect_tailnet(audited.author(&identity), request)).await };
-    Ok(ok(DetachedChange::Tailnet.run(change).await?))
+    let change = |state: ApiState| async move {
+        (state.connect_tailnet(audited.author(&identity), request)).await
+    };
+    Ok(ok(DetachedChange::Tailnet.run(state, change).await?))
 }
 
 /// Disconnects piqueld's tailnet node and stops it, or forgets a saved node
@@ -120,8 +120,10 @@ pub(super) async fn disconnect(
     Extension(identity): Extension<Identity>,
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move { (state.disconnect_tailnet(audited.author(&identity))).await };
-    Ok(ok(DetachedChange::Tailnet.run(change).await?))
+    let change = |state: ApiState| async move {
+        (state.disconnect_tailnet(audited.author(&identity))).await
+    };
+    Ok(ok(DetachedChange::Tailnet.run(state, change).await?))
 }
 
 /// Reports the Tailscale Services API integration: whether OAuth credentials
@@ -158,9 +160,10 @@ pub(super) async fn put_services(
     audited: Audited,
     ApiJson(request): ApiJson<TailnetServicesRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change =
-        async move { (state.put_tailnet_services(audited.author(&identity), request)).await };
-    Ok(ok(DetachedChange::Tailnet.run(change).await?))
+    let change = |state: ApiState| async move {
+        (state.put_tailnet_services(audited.author(&identity), request)).await
+    };
+    Ok(ok(DetachedChange::Tailnet.run(state, change).await?))
 }
 
 /// Removes the stored Tailscale Services OAuth credentials at once.
@@ -174,6 +177,8 @@ pub(super) async fn delete_services(
     Extension(identity): Extension<Identity>,
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move { (state.delete_tailnet_services(audited.author(&identity))).await };
-    Ok(ok(DetachedChange::Tailnet.run(change).await?))
+    let change = |state: ApiState| async move {
+        (state.delete_tailnet_services(audited.author(&identity))).await
+    };
+    Ok(ok(DetachedChange::Tailnet.run(state, change).await?))
 }

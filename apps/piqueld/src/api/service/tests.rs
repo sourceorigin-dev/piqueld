@@ -1,4 +1,9 @@
-use super::sync::tests::{Fixture, OLD};
+use super::{
+    ApplicationError,
+    sync::tests::{Fixture, OLD},
+};
+use futures_util::FutureExt as _;
+use piqueld_core::api::RunState;
 use piqueld_store::{Actor, Mutation};
 use std::{sync::Arc, time::Duration};
 use tokio::{net::UnixListener, sync::Notify};
@@ -37,4 +42,32 @@ async fn a_stop_wakes_the_reconciler_after_its_client_disconnects() {
     tokio::time::timeout(Duration::from_secs(60), wake.notified())
         .await
         .expect("the reconciler is woken");
+}
+
+#[tokio::test]
+async fn shutdown_waits_for_a_change_whose_client_disconnected() {
+    let fixture = Fixture::new("{mode='webhook'}").await;
+    let id = fixture.production().await;
+    let service = &fixture.service;
+    let answer = Arc::new(Notify::new());
+    let change = {
+        let answer = Arc::clone(&answer);
+        async move { answer.notified().await }
+    };
+    let running = service.begin_change().expect("the change begins");
+    let started = running.finish("test change", change);
+    assert!(started.now_or_never().is_none());
+
+    let finished = service.close_changes();
+    tokio::pin!(finished);
+    assert!(finished.as_mut().now_or_never().is_none());
+    let late = Mutation::Stop { id: id.clone() };
+    let late = service.accept(Actor::Daemon, late, None, true, None).await;
+    assert!(matches!(late, Err(ApplicationError::ShuttingDown)));
+    let environment = (service.store.get(&id).await)
+        .expect("it reads")
+        .environment;
+    assert_eq!(environment.run_state, RunState::Running, "nothing is saved");
+    answer.notify_one();
+    finished.await;
 }
