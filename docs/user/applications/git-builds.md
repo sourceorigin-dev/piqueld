@@ -277,7 +277,14 @@ Open the repository, select and copy its public deploy key, and grant it
 read access on the Git host. Tap **Check read access**. **Update server
 keys** changes trust for all repositories on the host and port. **Remove
 saved key** forgets the deploy key for this repository. Remove it on the
-Git host too. To import a private key, use the dashboard.
+Git host too.
+
+To import an existing deploy key, set **Deploy key** to **Import from Files**
+when adding a repository, or select **Replace deploy key** on a saved one.
+Tap **Choose deploy key** and select a dedicated OpenSSH private key without
+a passphrase. Check the daemon and repository before you tap **Import**.
+The key replaces any saved key for that repository. Check read access
+before retiring the old key on the Git host.
 
 #### In the dashboard
 

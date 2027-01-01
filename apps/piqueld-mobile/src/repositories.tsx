@@ -1,3 +1,5 @@
+import { requireNativeModule } from "expo";
+import { Menu } from "./filters.tsx";
 import { settle, type Schemas } from "@piqueld/client";
 import { useState } from "react";
 import { Alert, Text } from "react-native";
@@ -50,7 +52,7 @@ export function Repositories({ profile }: Connection) {
             </Editor>
           ))}
           {editable && (
-            <Editor title="Add repository" detail="Generate a read-only deploy key on the daemon.">
+            <Editor title="Add repository" detail="Generate a deploy key or choose one from Files.">
               <Trust profile={profile} />
             </Editor>
           )}
@@ -113,6 +115,11 @@ function Access({ item, profile }: Connection & { item: Repository }) {
               }}
             />
           )}
+          {!pinned && (
+            <Editor title="Replace deploy key" detail="Choose a new private key from Files.">
+              <Trust profile={profile} target={repository} importOnly />
+            </Editor>
+          )}
           {!pinned && !item.trust_configured && (
             <Editor
               title="Update server keys"
@@ -156,10 +163,19 @@ function Access({ item, profile }: Connection & { item: Repository }) {
   );
 }
 
-function Trust({ profile, target }: Connection & { target?: string }) {
+const keyOptions = ["Generate or keep", "Import from Files"] as const;
+
+function Trust({
+  profile,
+  target,
+  importOnly = false,
+}: Connection & { target?: string; importOnly?: boolean }) {
   const { pending, save } = useIntegration(profile);
   const [url, setURL] = useState("");
   const [text, setText] = useState("");
+  const [mode, select] = useState<(typeof keyOptions)[number]>(keyOptions[0]);
+  const [choosing, choose] = useState(false);
+  const importing = importOnly || mode === keyOptions[1];
   const repository = target ?? url.trim();
   const keys = text
     .split("\n")
@@ -167,7 +183,75 @@ function Trust({ profile, target }: Connection & { target?: string }) {
     .filter(Boolean);
   const replace = keys.length > 0;
   const invalid = keys.some((key) => !/^(ssh-|ecdsa-|sk-)[\w@.-]+\s+[A-Za-z0-9+/]+=*$/.test(key));
-  const disabled = pending || repository === "" || invalid || (!replace && target !== undefined);
+  const disabled =
+    pending ||
+    choosing ||
+    repository === "" ||
+    invalid ||
+    (!replace && target !== undefined && !importOnly);
+  async function review() {
+    let key: string | null = null;
+    if (importing) {
+      if (profile.origin === undefined) {
+        Alert.alert("Sample only", "Use a signed-in profile to choose a file.");
+        return;
+      }
+      choose(true);
+      try {
+        key = await requireNativeModule<{ chooseDeployKey: () => Promise<string | null> }>(
+          "PiqueldSources",
+        ).chooseDeployKey();
+        if (key === null) return;
+      } catch {
+        Alert.alert(
+          "Couldn’t open deploy key",
+          "Choose a readable OpenSSH private key without a passphrase.",
+        );
+        return;
+      } finally {
+        choose(false);
+      }
+    }
+    const body: Schemas["SshRepositoryRequest"] = {
+      ...(replace ? { host_keys: keys } : {}),
+      ...(key === null ? {} : { private_key: key }),
+    };
+    save(
+      importing
+        ? "Import private deploy key?"
+        : replace
+          ? "Trust the verified server keys?"
+          : "Save SSH repository?",
+      [
+        repository,
+        replace
+          ? "Confirm you verified these keys. This replaces shared host trust."
+          : "Reuse saved host trust.",
+        importing
+          ? "Send the selected private key to this daemon. It replaces any saved deploy key for this repository."
+          : "Existing deploy keys are kept. New keys need read access on the Git host.",
+      ].join("\n\n"),
+      importing ? "Import" : replace ? "Trust and save" : "Save",
+      replace || importing,
+      (client, signal) =>
+        settle(
+          client.PUT("/api/v1/system/ssh-repositories/{repository}", {
+            params: { path: { repository } },
+            signal,
+            body,
+          }),
+        ),
+      (item) => {
+        setText("");
+        setURL("");
+        select(keyOptions[0]);
+        Alert.alert(
+          "Repository saved",
+          item.repository + "\nOpen the repository to copy its public key and check access.",
+        );
+      },
+    );
+  }
   return (
     <>
       {target === undefined && (
@@ -178,63 +262,56 @@ function Trust({ profile, target }: Connection & { target?: string }) {
           placeholder="git@host:team/repo.git"
         />
       )}
-      <Input
-        label="Verified host keys"
-        placeholder="One public host key per line"
-        multiline
-        value={text}
-        onChangeText={setText}
-      />
-      {invalid ? (
-        <Row title="Use key type and public data only" tone="warn" />
-      ) : (
+      {target === undefined && (
+        <Menu label="Deploy key" choices={keyOptions} value={mode} onChange={select} />
+      )}
+      {importing && (
         <Row
-          title={
-            replace
-              ? "Verify the server keys"
-              : target === undefined
-                ? "Reuse existing host trust"
-                : "Enter replacement keys"
-          }
-          detail={
-            replace
-              ? "Compare every key with keys published by the server owner. Saving changes trust for every repository on this host and port."
-              : "Use verified server keys for the first repository on a host."
-          }
+          title="OpenSSH private key"
+          detail="Choose a dedicated deploy key without a passphrase. You’ll review the destination before sending it."
         />
+      )}
+      {!importOnly && (
+        <>
+          <Input
+            label="Verified host keys"
+            placeholder="One public host key per line"
+            multiline
+            value={text}
+            onChangeText={setText}
+          />
+          {invalid ? (
+            <Row title="Use key type and public data only" tone="warn" />
+          ) : (
+            <Row
+              title={
+                replace
+                  ? "Verify the server keys"
+                  : target === undefined
+                    ? "Reuse existing host trust"
+                    : "Enter replacement keys"
+              }
+              detail={
+                replace
+                  ? "Compare every key with keys published by the server owner. Saving changes trust for every repository on this host and port."
+                  : "Use verified server keys for the first repository on a host."
+              }
+            />
+          )}
+        </>
       )}
       <Button
         primary
-        title={target === undefined ? "Save repository" : "Save server keys"}
+        title={
+          importing
+            ? "Choose deploy key…"
+            : target === undefined
+              ? "Save repository"
+              : "Save server keys"
+        }
         disabled={disabled}
         onPress={() => {
-          save(
-            replace ? "Trust the verified server keys?" : "Save SSH repository?",
-            repository +
-              "\n" +
-              (replace
-                ? "Confirm you verified these keys. This replaces shared host trust."
-                : "Reuse saved host trust.") +
-              " Existing deploy keys are kept. New keys need read access on the Git host.",
-            replace ? "Trust and save" : "Save",
-            replace,
-            (client, signal) =>
-              settle(
-                client.PUT("/api/v1/system/ssh-repositories/{repository}", {
-                  params: { path: { repository } },
-                  signal,
-                  body: replace ? { host_keys: keys } : {},
-                }),
-              ),
-            (item) => {
-              setText("");
-              setURL("");
-              Alert.alert(
-                "Repository saved",
-                item.repository + "\nOpen the repository to copy its public key and check access.",
-              );
-            },
-          );
+          void review();
         }}
       />
     </>
