@@ -30,6 +30,22 @@ export function runTone({ state }: Run): Tone {
   return state === "succeeded" ? "ok" : state === "failed" ? "bad" : "muted";
 }
 
+/**
+ * The steps of `run`, and the one it is on. The daemon stops answering while
+ * it restarts, and reconnecting starts once the build it installs answers.
+ */
+export function runSteps({ action, phase, version }: Run, current: string) {
+  const back = phase === "rolling_back";
+  return {
+    steps: [
+      action === "restore" ? "Restore the backup" : action === "rollback" ? "Prepare" : "Download",
+      action === "update" ? "Back up and restart" : "Restart",
+      back ? "Go back to the previous build" : "Check the new build",
+    ],
+    step:
+      back || (phase === "restarting" && version === current) ? 2 : phase === "restarting" ? 1 : 0,
+  };
+}
 export type Task = "Check" | "Update" | "Roll back" | Schemas["DatabaseBackup"];
 
 export async function updates(client: Client, signal: AbortSignal) {

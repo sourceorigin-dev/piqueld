@@ -115,6 +115,8 @@ export function failure(error: Failure, action?: Schemas["SensitiveAction"]): Er
   )
     return new ConfirmationRequired(action, describe(error));
   if (error.kind === "transport") return new Unreachable(describe(error));
+  if (error.kind === "invalid_response" && error.status >= 502 && error.status <= 504)
+    return new Unreachable("piqueld isn’t answering. It may be restarting.");
   if (error.kind === "denied") return new PermissionDenied(describe(error));
   return unauthorized(error)
     ? new SessionExpired("This session expired or was revoked. Sign in again.")
