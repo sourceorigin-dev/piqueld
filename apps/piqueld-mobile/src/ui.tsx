@@ -267,6 +267,8 @@ export interface RowProps {
   busy?: boolean;
   /** Sets the title heavier, for the row that names its group. */
   strong?: boolean;
+  /** Marks one of several choices, with a tick in place of the chevron when chosen. */
+  selected?: boolean;
 }
 
 /**
@@ -284,6 +286,7 @@ export function Row({
   hint,
   busy,
   strong = false,
+  selected,
 }: RowProps) {
   const palette = usePalette();
   const { width, fontScale } = useWindowDimensions();
@@ -314,7 +317,13 @@ export function Row({
         )}
       </View>
       {busy === true ? <ActivityIndicator /> : null}
-      {onPress === undefined ? null : <Chevron />}
+      {selected === undefined ? (
+        onPress === undefined ? null : (
+          <Chevron />
+        )
+      ) : (
+        <View style={styles.tick}>{selected ? <Icon name="checkmark" size={15} /> : null}</View>
+      )}
     </>
   );
   if (onPress === undefined) {
@@ -333,6 +342,9 @@ export function Row({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{
+        ...(selected === undefined ? {} : { selected }),
+      }}
       {...(hint === undefined ? {} : { accessibilityHint: hint })}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed ? { backgroundColor: palette.pressed } : null]}
@@ -721,6 +733,7 @@ const styles = StyleSheet.create({
     borderRightWidth: 2,
     marginRight: 2,
   },
+  tick: { width: 23 },
   entry: { flexDirection: "row", gap: 12, paddingVertical: 13, paddingHorizontal: 16 },
   entryMark: { width: 12, alignItems: "center", paddingTop: 6 },
   subject: { fontSize: 17, fontWeight: "500", flexShrink: 1 },

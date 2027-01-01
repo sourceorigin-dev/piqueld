@@ -23,6 +23,7 @@ const titles = {
   "applications/[application]/[environment]/details": "Release, volumes and links",
   "applications/[application]/[environment]/logs": "Logs",
   "applications/[application]/[environment]/terminal": "Terminal",
+  "applications/[application]/[environment]/traffic": "Traffic",
   "applications/[application]/[environment]/[deployment]": "Deployment",
 };
 

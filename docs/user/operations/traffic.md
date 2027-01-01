@@ -73,6 +73,16 @@ Tables of the routes, pages and referring sites follow. Times are in UTC. `--sin
 shows the last 30 days. `--service` and `--hostname` narrow it to some
 routes. Add `--json` for the full report.
 
+### On iPhone
+
+Open an environment and tap **Traffic**. Choose a period from the calendar at
+the top right. Tap a total, such as **Visitors** or **Server errors**, to chart
+it. Tap a bar for that hour or day's count in UTC, and again to return to
+the period. With VoiceOver, swipe up or down on the chart.
+
+**Routes**, **Top pages** and **Referring sites** always cover the full
+period. The report refreshes every minute while you look at it.
+
 ### Check a new route
 
 1. Open a page on the deployed service through its route. Going straight
