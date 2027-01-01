@@ -3,6 +3,7 @@ import { router, Stack } from "expo-router";
 
 import { deploymentLink } from "@/browse.tsx";
 import { deploymentId } from "@/deployments.ts";
+import { running } from "@/deploymentStatus.ts";
 import { Fleet } from "@/fleet.tsx";
 import { HeaderItems } from "@/header.tsx";
 import {
@@ -18,7 +19,7 @@ import {
 import { checks, failure, useHealth } from "@/readiness.tsx";
 import { sample } from "@/sample.ts";
 import { operationLabel, problemStatus } from "@/status.ts";
-import { Empty, Entry, Row, Section, type RowProps } from "@/ui.tsx";
+import { Button, Empty, Entry, Row, Section, type RowProps } from "@/ui.tsx";
 
 export default function Home() {
   const { login } = useOpenProfile();
@@ -148,6 +149,7 @@ function Content({ profile }: { profile: ViewProfile }) {
         </Section>
       )}
       {overview === undefined ? null : <Findings profile={profile.id} overview={overview} />}
+      <Pinned profile={profile} />
       <Daemon profile={profile.id} rows={rows} />
     </>
   );
@@ -203,6 +205,44 @@ function Findings({ profile, overview }: { profile: string; overview: Schemas["O
         </Section>
       )}
     </>
+  );
+}
+
+function Pinned({ profile }: { profile: ViewProfile }) {
+  const { login } = useOpenProfile();
+  const pins = login?.pins ?? [];
+  if (login === undefined || pins.length === 0) return null;
+  const environments = profile.applications.flatMap((app) =>
+    app.environments.map((env) => ({ app, env })),
+  );
+  return (
+    <Section title="Pinned">
+      {pins.map((id) => {
+        const found = environments.find(({ env }) => env.id === id);
+        if (found === undefined)
+          return (
+            <Button
+              key={id}
+              title="Remove unavailable pin"
+              onPress={() => {
+                changeProfile(() => {
+                  profiles.togglePin(login, id);
+                });
+              }}
+            />
+          );
+        const status = running(found.env);
+        return (
+          <Row
+            key={id}
+            title={`${found.app.name} / ${found.env.name}`}
+            value={status.label}
+            tone={status.tone}
+            {...deploymentLink(profile.id, found.app.id, id)}
+          />
+        );
+      })}
+    </Section>
   );
 }
 
