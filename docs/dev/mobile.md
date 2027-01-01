@@ -36,6 +36,25 @@ server and open **piqueld** yourself. Run all recipes from the repository root.
 just mobile start
 ```
 
+## Check app lock
+
+The local Expo module in `modules/piqueld-lock` covers the app with an
+opaque window as it resigns active. Only time in the background counts
+towards the timeout. The keychain holds the timeout and an opaque enrollment
+identifier separately from the profiles. The native window stays up until
+the app is active and unlocked. Use `useUnlocked()` from `src/appLock.ts`
+for foreground work and `appLock.whenUnlocked()` before handling a link.
+
+Run `LockTests` in the iOS simulator test suite. Only simulator builds
+compiled with `PIQUELD_UI_TESTS` accept scripted device authentication.
+To check the system prompts in a regular build, [enable app
+lock](../user/accounts/cli-and-tokens.md#lock-the-app-on-iphone) on a
+disposable simulator with Face ID enrolled. Open **Sample installation**
+and check that the app switcher hides it. Return, cancel **Unlock**,
+then retry with a matching face. Change enrollment and check that only
+**Use passcode** is available. The simulator tests substitute the prompt
+responses and don't verify iOS's saved snapshot.
+
 ## Check the iOS terminal
 
 After a native change, rebuild with `just mobile ios`. Open **Sample

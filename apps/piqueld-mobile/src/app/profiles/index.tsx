@@ -7,6 +7,7 @@ import lightWordmark from "../../../assets/wordmark-light.png";
 import mark from "../../../assets/icon.png";
 import { usePalette } from "@/theme.ts";
 import { changeProfile, profiles, useProfiles } from "@/profileScreen.tsx";
+import { LockSettings } from "@/lockSettings.tsx";
 import { sample } from "@/sample.ts";
 import { Button, Row, Screen, Section, Failed } from "@/ui.tsx";
 
@@ -92,6 +93,7 @@ export default function Profiles() {
           }}
         />
       </Section>
+      <LockSettings />
     </Screen>
   );
 }

@@ -7,8 +7,14 @@ export function redirectSystemPath({
 }: {
   path: string;
   initial: boolean;
-}): string | null {
-  if (path.split(/[?#]/, 1)[0] !== RETURN_URI) return path;
+}): string | null | Promise<string> {
+  if (path.split(/[?#]/, 1)[0] !== RETURN_URI) {
+    if (initial) return path;
+    return import("../appLock.ts").then(async ({ appLock }) => {
+      await appLock.whenUnlocked();
+      return path;
+    });
+  }
   SignIn.current?.wake();
   return initial ? "/" : null;
 }

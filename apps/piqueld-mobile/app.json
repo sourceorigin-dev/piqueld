@@ -8,7 +8,10 @@
     "platforms": ["ios"],
     "ios": {
       "bundleIdentifier": "dev.piqueld.mobile",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Use Face ID to unlock piqueld on this device."
+      }
     },
     "plugins": [
       "expo-router",

@@ -1,5 +1,4 @@
 import {
-  focusManager,
   QueryClientProvider,
   skipToken,
   useQuery,
@@ -17,8 +16,9 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import { Alert, AppState, RefreshControl } from "react-native";
+import { Alert, RefreshControl } from "react-native";
 
+import { useUnlocked } from "./appLock.ts";
 import { running } from "./deploymentStatus.ts";
 import { activeRun, runTitle, runTone, updates } from "./maintenance.ts";
 import { Profiles, type Profile } from "./profiles.ts";
@@ -55,27 +55,9 @@ profiles.onUnconfirmed = ({ origin, account }) => {
   );
 };
 
-/** Poll only in the foreground, and refresh stale data on return. */
-focusManager.setEventListener((setFocused) => {
-  const subscription = AppState.addEventListener("change", (state) => {
-    setFocused(state === "active");
-  });
-  return () => {
-    subscription.remove();
-  };
-});
-profiles.queries.mount();
-
-function subscribe(listener: () => void) {
-  const subscription = AppState.addEventListener("change", listener);
-  return () => {
-    subscription.remove();
-  };
-}
-
 /** Whether this screen is in front in the foreground, for connections that must end when it isn't. */
 export function useProfileVisible() {
-  const active = useSyncExternalStore(subscribe, () => AppState.currentState === "active");
+  const active = useUnlocked();
   return useIsFocused() && active;
 }
 
