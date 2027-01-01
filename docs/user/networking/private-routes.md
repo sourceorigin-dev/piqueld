@@ -543,7 +543,14 @@ on this hostname. piqueld asks the apps node who each client is.
 
 ## Clients that can connect
 
-Private routes and the dashboard hostname accept only TLS 1.3 with the
+Tailscale automatically uses a [hybrid WireGuard handshake](https://tailscale.com/docs/concepts/post-quantum-cryptography)
+with ML-KEM-768 when both your device and the apps node run Tailscale
+1.106 or later. If either peer runs an older version, they use the
+standard WireGuard handshake. The apps node runs in its own container.
+It updates with piqueld, independently of the host's Tailscale package.
+
+With either WireGuard handshake, private routes and the dashboard
+hostname accept only TLS 1.3 with the
 `X25519MLKEM768` key exchange. It combines X25519 with ML-KEM-768, so a
 connection recorded today can't be decrypted later by a quantum computer.
 Public routes offer it too, and still accept clients without it.
