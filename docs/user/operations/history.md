@@ -65,7 +65,11 @@ and revision before you confirm. Starting a rollout can interrupt traffic.
 - **Deploy saved revision** deploys the current saved configuration. For
   a tracked branch, check whether you are deploying its latest commit
   or a pinned one. Jobs can run and migrations can change your data.
-  Promoted environments need a new promotion instead.
+- For a [promoted environment](../reference/manifest.md#promoted-environments),
+  open **Review promotion** on the destination. Check the source deployment, image
+  availability, changed fields, new volumes and warnings. Tap **Promote from**
+  and confirm. If the source deployment changed, review a fresh plan.
+  The destination uses its own secrets. Jobs and migrations can run.
 - Open the latest failed deployment and tap **Retry latest deployment**
   to reconcile the environment. The daemon retries its latest operation.
   Jobs can run again.

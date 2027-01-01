@@ -5,12 +5,14 @@ import { Alert } from "react-native";
 
 import { deploymentLink } from "./browse.tsx";
 import type { Detail } from "./deployments.ts";
-import { canDeploy, submit, type Target, type Action } from "./commands.ts";
+import { canDeploy, submit, type Target, type Action, type Promotion } from "./commands.ts";
 import { sampleDeployments } from "./sample.ts";
 import { profiles, type ViewProfile } from "./profileScreen.tsx";
 import { Button, Section } from "./ui.tsx";
 
 const effect = {
+  Promote:
+    "Deploy these images with the destination’s settings and secrets. Jobs and migrations can run. Traffic may be interrupted.",
   Deploy:
     "Deploy the saved configuration. This can start a stopped environment, run jobs and migrations, and replace running services. Volumes keep their data.",
   Retry:
@@ -27,7 +29,12 @@ export function Controls({
   application,
   environment,
   detail,
-}: Target & { profile: ViewProfile; detail?: Detail }) {
+  promotion,
+}: Target & {
+  promotion?: Promotion & { release: string; name: string };
+  profile: ViewProfile;
+  detail?: Detail;
+}) {
   const [pending, setPending] = useState(false);
   const active = useRef<AbortController | null>(null);
   useFocusEffect(
@@ -90,8 +97,9 @@ export function Controls({
     : `${profile.name}
 ${profile.account.username} on ${profile.origin}`;
   function button(action: Action, title: string, revision: string) {
-    const verb = typeof action === "object" ? "Restore" : action;
-    const destructive = verb === "Stop" || verb === "Restore";
+    const verb =
+      typeof action === "object" ? ("promote" in action ? "Promote" : "Restore") : action;
+    const destructive = verb === "Stop" || verb === "Restore" || verb === "Promote";
     return (
       <Button
         title={title}
@@ -121,6 +129,16 @@ ${effect[verb]}`,
       />
     );
   }
+  if (promotion !== undefined)
+    return (
+      <Section>
+        {button(
+          promotion,
+          `Promote from ${promotion.name}`,
+          `Source ${promotion.name} • ${promotion.promote}\nRelease ${promotion.release}`,
+        )}
+      </Section>
+    );
   if (detail !== undefined) {
     const { operation } = detail;
     const selected = `Revision ${String(operation.generation)} • ${new Date(operation.created_at_ms).toLocaleString()}

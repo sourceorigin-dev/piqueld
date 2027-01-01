@@ -8,7 +8,12 @@ export interface Target {
   environment: Schemas["EnvironmentSummary"];
 }
 
-export type Action = "Start" | "Stop" | "Deploy" | "Retry" | { restore: string };
+export interface Promotion {
+  promote: string;
+  source: string;
+}
+
+export type Action = Promotion | "Start" | "Stop" | "Deploy" | "Retry" | { restore: string };
 
 export function canDeploy({ grants }: Installation, application: string) {
   return (
@@ -51,7 +56,20 @@ export async function submit(
   const path = { id: target.id };
   const header = { "Idempotency-Key": key };
   const params = { path, query: { expected_generation: app.generation }, header };
-  function request() {
+  const request = () => {
+    if (typeof action === "object" && "promote" in action) {
+      if (
+        target.source.type !== "promoted" ||
+        target.source.environment !== action.source ||
+        !validDeploymentId(action.promote)
+      )
+        throw new Error("The promotion source changed. Check the plan again.");
+      return client.POST("/api/v1/environments/{id}/promote", {
+        params: { path, header },
+        body: { deployment: action.promote, expected_generation: app.generation },
+        signal,
+      });
+    }
     if (typeof action === "object")
       return client.POST("/api/v1/environments/{id}/restore", {
         params: { path, header },
@@ -68,7 +86,7 @@ export async function submit(
       case "Deploy":
         return client.POST("/api/v1/environments/{id}/deploy", { params, signal });
     }
-  }
+  };
   if (
     action === "Retry" &&
     (target.latest_operation?.state !== "failed" ||

@@ -1,4 +1,4 @@
-import { Stack } from "expo-router";
+import { Stack, router } from "expo-router";
 import { useState } from "react";
 import { Controls } from "../../../../../controls.tsx";
 import { Traffic } from "../../../../../traffic.tsx";
@@ -79,6 +79,23 @@ function Content({ profile }: { profile: ViewProfile }) {
         </Read>
       )}
       <Section>
+        {environment.source.type === "promoted" && tab === "Deployments" ? (
+          <Row
+            icon="arrow.up.circle"
+            title="Review promotion"
+            hint="Plans a promotion without changing the environment"
+            onPress={() => {
+              router.push({
+                pathname: "/profiles/[profile]/promotion",
+                params: {
+                  profile: profile.id,
+                  application: application.id,
+                  environment: environment.id,
+                },
+              });
+            }}
+          />
+        ) : null}
         <ActivityLink id={profile.id} environment={environment} />
       </Section>
       {tab === "Deployments" ? (
