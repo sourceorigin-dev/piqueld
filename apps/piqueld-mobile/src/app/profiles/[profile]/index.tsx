@@ -210,28 +210,36 @@ interface OverviewProps {
 }
 
 function ApplicationLink({ id, overview }: OverviewProps) {
-  if (overview === undefined) return null;
-  const count = overview.problem_count;
+  const count = overview?.problem_count ?? 0;
   return (
     <Section>
+      {overview === undefined ? null : (
+        <Row
+          title="Applications"
+          icon="square.grid.2x2"
+          value={String(overview.applications)}
+          detail={
+            count === 0
+              ? "No problems reported"
+              : `${String(count)} ${count === 1 ? "problem needs" : "problems need"} attention`
+          }
+          hint="Lists the applications"
+          onPress={() => {
+            router.push({
+              pathname: "/profiles/[profile]/applications",
+              params: { profile: id },
+            });
+          }}
+        />
+      )}
+      <ActivityLink id={id} />
       <Row
-        title="Applications"
-        icon="square.grid.2x2"
-        value={String(overview.applications)}
-        detail={
-          count === 0
-            ? "No problems reported"
-            : `${String(count)} ${count === 1 ? "problem needs" : "problems need"} attention`
-        }
-        hint="Lists the applications"
+        title="Administration"
+        icon="gearshape"
         onPress={() => {
-          router.push({
-            pathname: "/profiles/[profile]/applications",
-            params: { profile: id },
-          });
+          router.push({ pathname: "/profiles/[profile]/admin", params: { profile: id } });
         }}
       />
-      <ActivityLink id={id} />
     </Section>
   );
 }

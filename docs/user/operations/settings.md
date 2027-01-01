@@ -23,6 +23,15 @@ a restart.
   `settings:manage`, **Settings** has no **Host** tab, and `piquelctl
   settings` lists only the daemon settings.
 
+## Change settings on iPhone
+
+From the overview, tap **Administration** → **Settings**. Search by
+label, section or key. **Changed** lists overrides and **Configured**
+lists settings pinned by the host. Tap a row to compare its value with
+the default. Choose a value or **Reset to default**, check the installation
+and any interruption or pruning warning, then confirm. Resetting a
+retention period cannot recover records already removed.
+
 ## See the settings
 
 In the dashboard, open **Settings** under System. Its tabs group the
