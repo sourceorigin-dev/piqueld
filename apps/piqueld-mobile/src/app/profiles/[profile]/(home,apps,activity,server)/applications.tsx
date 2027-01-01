@@ -1,91 +1,58 @@
-/**
- * A profile's applications, with each environment's state. A picker narrows
- * the list to those that need attention.
- */
+import { router } from "expo-router";
 
-import { Host, Picker } from "@expo/ui";
-import { router, useLocalSearchParams } from "expo-router";
-import { StyleSheet, View } from "react-native";
-
-import { Dashboard } from "@/browse.tsx";
+import { deploymentLink } from "@/browse.tsx";
 import { running } from "@/deploymentStatus.ts";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
-import { needsAttention } from "@/status.ts";
-import { Row, Section } from "@/ui.tsx";
-
-/** Which applications the list shows. */
-type Filter = "all" | "attention";
-
-/** What the list says when a filter shows nothing. */
-const empty: Record<Filter, string> = {
-  all: "No applications yet.",
-  attention: "No application needs attention.",
-};
+import { Empty, Row, Section } from "@/ui.tsx";
 
 export default function Applications() {
   return <ProfileScreen content={Content} />;
 }
 
 function Content({ profile }: { profile: ViewProfile }) {
-  const params = useLocalSearchParams<{ filter?: string }>();
-  const filter = params.filter === "attention" ? "attention" : "all";
-  const applications = profile.applications.map((application) => {
-    const environments = application.environments.map((environment) => ({
-      name: environment.name,
-      status: running(environment),
-    }));
-    return {
-      application,
-      environments,
-      attention: environments.some(({ status }) => needsAttention(status)),
-    };
-  });
-  const shown = filter === "all" ? applications : applications.filter(({ attention }) => attention);
+  const shown = [...profile.applications].sort((a, b) => a.name.localeCompare(b.name));
+  if (shown.length === 0)
+    return (
+      <Empty
+        icon="shippingbox"
+        title="No applications yet"
+        detail="Applications you can read appear here."
+      />
+    );
   return (
     <>
-      <View style={styles.filter}>
-        <Host matchContents>
-          <Picker<Filter>
-            selectedValue={filter}
-            onValueChange={(filter) => {
-              router.setParams({ filter });
-            }}
-            accessibilityLabel="Show applications"
-          >
-            <Picker.Item label="All applications" value="all" />
-            <Picker.Item label="Needs attention" value="attention" />
-          </Picker>
-        </Host>
-      </View>
-      <Section {...(shown.length === 0 ? { footer: empty[filter] } : {})}>
-        {shown.map(({ application, environments, attention }) => (
+      {shown.map((application) => (
+        <Section key={application.id}>
           <Row
-            key={application.id}
+            strong
             title={application.name}
-            detail={
-              environments.length === 0
-                ? "No environments"
-                : environments.map(({ name, status }) => `${name}: ${status.label}`).join(", ")
-            }
-            hint="Shows this application’s environments"
+            {...(application.delete_intent
+              ? { value: "Deleting", tone: "pending" }
+              : application.environments.length === 0
+                ? { value: "No environments" }
+                : {})}
+            hint="Shows this application’s environments, releases and settings"
             onPress={() => {
               router.push({
                 pathname: "/profiles/[profile]/applications/[application]",
                 params: { profile: profile.id, application: application.id },
               });
             }}
-            {...(attention ? { value: "Needs attention", tone: "bad" as const } : {})}
           />
-        ))}
-      </Section>
-      <Dashboard profile={profile} />
+          {application.environments.map((env) => {
+            const status = running(env);
+            return (
+              <Row
+                key={env.id}
+                title={env.name}
+                value={status.label}
+                tone={status.tone}
+                {...deploymentLink(profile.id, application.id, env.id)}
+              />
+            );
+          })}
+        </Section>
+      ))}
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  filter: {
-    alignItems: "flex-start",
-    marginBottom: -12,
-  },
-});

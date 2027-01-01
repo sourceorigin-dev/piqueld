@@ -215,7 +215,7 @@ notification permission. It still needs a route to the dashboard for live data.
    to an existing account and address pair, which replaces that login.
 3. Quit and reopen the app. Check that the second profile comes first.
    Switch between profiles and compare each account, address and findings.
-   Open the failure and [check the dashboard link](#inspect-a-deployment).
+   Open the failure and [check the shared link](#inspect-a-deployment).
 4. Withdraw the first account's application grant on the test daemon.
    Pull down on the deployment. Check that **No longer available** replaces
    the previous details and that the problem is gone from **Home**.
@@ -284,11 +284,12 @@ For a finding outside the listed environments, `src/session.ts` reads
 that the preview belongs to the selected application and the status
 belongs to that preview. Neither request needs to list Git branches.
 
-To check the browser link, use a
-disposable HTTPS daemon with a non-default port. Open a deployment, tap
-**Open in dashboard** and check the host, port and deployment ID in the
-browser. For a preview, check that the path contains `/previews/`. The
-sample installation has no dashboard link.
+Use a disposable HTTPS daemon with a non-default port. Open a deployment,
+choose **Share link** from the menu and copy the URL. Check the origin, port and deployment
+ID. For a preview, check that the path contains `/previews/`. The URL
+contains no mobile session token. Open the link in a signed-out browser
+and check that the dashboard asks for sign-in. The sample installation
+has no share action.
 
 ## Sign in to a daemon
 

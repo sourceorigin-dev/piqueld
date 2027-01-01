@@ -1,10 +1,30 @@
-import { Dashboard, deploymentLink, Unavailable, useSelection } from "@/browse.tsx";
+import type { Schemas } from "@piqueld/client";
+import { Stack } from "expo-router";
+
+import { deploymentLink, Unavailable, useSelection } from "@/browse.tsx";
 import { running } from "@/deploymentStatus.ts";
+import { HeaderItems, shareAction } from "@/header.tsx";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
-import { Row, Section } from "@/ui.tsx";
+import { since } from "@/time.ts";
+import { Empty, Row, Section } from "@/ui.tsx";
 
 export default function Application() {
   return <ProfileScreen content={Content} />;
+}
+
+/** Where an environment’s deployments come from. */
+function source(
+  { source }: Schemas["EnvironmentSummary"],
+  application: Schemas["ApplicationSummary"],
+) {
+  switch (source.type) {
+    case "saved":
+      return "Saved manifest";
+    case "branch":
+      return source.branch;
+    case "promoted":
+      return `Promoted from ${application.environments.find((env) => env.id === source.environment)?.name ?? "another environment"}`;
+  }
 }
 
 function Content({ profile }: { profile: ViewProfile }) {
@@ -12,23 +32,39 @@ function Content({ profile }: { profile: ViewProfile }) {
   if (application === undefined) return <Unavailable />;
   return (
     <>
-      <Section title={application.name}>
-        {application.environments.length === 0 ? <Row title="No environments yet" /> : null}
-        {application.environments.map((environment) => {
-          const status = running(environment);
-          return (
-            <Row
-              key={environment.id}
-              title={environment.name}
-              value={status.label}
-              tone={status.tone}
-              {...(environment.kind?.type === "preview" ? { detail: "Preview" } : {})}
-              {...deploymentLink(profile.id, application.id, environment.id)}
-            />
-          );
-        })}
-      </Section>
-      <Dashboard profile={profile} application={application.id} />
+      <Stack.Screen options={{ title: application.name }} />
+      <HeaderItems
+        items={[
+          {
+            title: "Application actions",
+            icon: "ellipsis",
+            items: [shareAction(profile, application.id)],
+          },
+        ]}
+      />
+      {application.environments.length === 0 ? (
+        <Empty icon="square.stack.3d.up" title="No environments yet" />
+      ) : (
+        <Section title="Environments">
+          {application.environments.map((environment) => {
+            const status = running(environment);
+            const last = environment.latest_operation?.updated_at_ms;
+            return (
+              <Row
+                key={environment.id}
+                title={environment.name}
+                value={status.label}
+                tone={status.tone}
+                detail={
+                  source(environment, application) +
+                  (typeof last === "number" ? `, changed ${since(last)}` : "")
+                }
+                {...deploymentLink(profile.id, application.id, environment.id)}
+              />
+            );
+          })}
+        </Section>
+      )}
     </>
   );
 }

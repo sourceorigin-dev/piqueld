@@ -5,7 +5,10 @@ import { envelope, resourceFailure, responseObject } from "./session.ts";
 
 type Environment = Schemas["EnvironmentSummary"];
 type Operation = Schemas["Operation"];
-type Deployment = Pick<Schemas["DeploymentSummary"], "operation" | "git_sha" | "current_target">;
+export type Deployment = Pick<
+  Schemas["DeploymentSummary"],
+  "operation" | "git_sha" | "current_target"
+>;
 type Step = Pick<Schemas["Step"], "phase" | "resource" | "state">;
 export type Detail = Deployment & { steps: Step[] | undefined };
 

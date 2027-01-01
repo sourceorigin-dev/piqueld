@@ -293,7 +293,7 @@ export function ReadFailed({
  * A screen of the open profile, with its loading and failed states. The
  * content scrolls, unless it is `bare` and brings its own list.
  */
-function ProfileFrame({
+export function ProfileFrame({
   children,
   bare = false,
 }: {

@@ -1,12 +1,10 @@
-import type { Client, Schemas } from "@piqueld/client";
+import type { Client } from "@piqueld/client";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert, Linking } from "react-native";
 
-import { dashboard } from "./deployments.ts";
 import { profiles, ReadFailed, useLive, type ViewProfile } from "./profileScreen.tsx";
 import { PermissionDenied, ResourceUnavailable, Unreachable } from "./session.ts";
-import { Button, Loading, Row, Section } from "./ui.tsx";
+import { Loading, Row, Section } from "./ui.tsx";
 
 /** Open the same screen from an overview row or the application list. */
 export function deploymentLink(
@@ -78,35 +76,6 @@ export function Unavailable() {
   );
 }
 
-/** A link to the same page on the profile’s dashboard. Nothing for the sample installation. */
-export function Dashboard({
-  profile,
-  application,
-  environment,
-  deployment,
-}: {
-  profile: Pick<ViewProfile, "id" | "origin">;
-  application?: string;
-  environment?: Schemas["EnvironmentSummary"];
-  deployment?: string | undefined;
-}) {
-  if (profile.origin === undefined) return null;
-  const link = dashboard(profile.origin, application, environment, deployment);
-  return (
-    <Section footer={profile.origin}>
-      <Button
-        title="Open in dashboard"
-        hint="Opens this page in your browser"
-        onPress={() => {
-          void Linking.openURL(link).catch(() => {
-            Alert.alert("Couldn’t open the dashboard", link);
-          });
-        }}
-      />
-    </Section>
-  );
-}
-
 interface Resource<T> {
   profile: ViewProfile;
   resource: string;
@@ -126,7 +95,7 @@ interface Reply<T> {
 }
 
 /** Read one resource while this screen is in front, keeping the last result meanwhile. */
-function useRead<T>({ profile, resource, interval, load, sample }: Resource<T>): Reply<T> {
+export function useRead<T>({ profile, resource, interval, load, sample }: Resource<T>): Reply<T> {
   const query = useLive<T>(profile, (login) => ({
     ...profiles.read(login, resource, load),
     refetchInterval: ({ state }) =>
@@ -141,7 +110,7 @@ function useRead<T>({ profile, resource, interval, load, sample }: Resource<T>):
 }
 
 /** Show a reply once it has data, or why it doesn’t. Older data stays while the daemon is unreachable. */
-function Shown<T>({
+export function Shown<T>({
   reply: { data, error, reading, retry },
   label,
   children,
