@@ -28,6 +28,17 @@ access](recovery.md#someone-lost-their-passkey) so they keep their grants.
   [`piquelctl account`](../reference/cli-commands.md#piquelctl-account) lists
   their options.
 
+## Manage access on iPhone
+
+From **Administration** → **Accounts**, tap a person to see their grants,
+edit their profile, rename or remove a passkey, revoke sessions or delete
+the account. Expand a
+session or agent and tap **View requests** to check its audit trail before
+revoking it. Choose whether to revoke [what it issued](#what-revoking-also-revokes)
+too. This can remove access in other accounts. **Agents** lets you pause and resume access. Under **Pending**,
+revoke an unused invitation or enrollment link. Check the account and
+installation in the confirmation. Revoking your own login signs you out.
+
 ## The Accounts page
 
 Open **Accounts** in the dashboard's sidebar. It lists each account with its

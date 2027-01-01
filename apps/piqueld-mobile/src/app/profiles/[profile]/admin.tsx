@@ -13,6 +13,14 @@ function Content({ profile }: { profile: ViewProfile }) {
     <>
       <Section title="Access">
         <Row
+          title="Accounts"
+          detail="People, agents and pending links"
+          icon="person.2"
+          onPress={() => {
+            router.push({ pathname: "/profiles/[profile]/accounts", params });
+          }}
+        />
+        <Row
           title="Audit trail"
           icon="list.bullet.rectangle"
           detail="Requests, outcomes and verification"
