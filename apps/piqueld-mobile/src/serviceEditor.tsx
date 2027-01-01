@@ -8,6 +8,7 @@ import type { Configuration } from "./commands.ts";
 import { useSave, type Configured, type PartProps, type ServicePartProps } from "./config.tsx";
 import { Files, Secrets } from "./files.tsx";
 import { Menu } from "./filters.tsx";
+import { describeCheck, Health, Startup } from "./health.tsx";
 import type { Service } from "./manifest.tsx";
 import { Environment, Process } from "./process.tsx";
 import { Input, Button, Row, Section } from "./ui.tsx";
@@ -66,6 +67,16 @@ const parts: Record<
     title: "Secret files",
     summary: ({ secrets = [] }) => listed(secrets.map(({ name }) => name)),
     Part: Secrets,
+  },
+  health: {
+    title: "Health check",
+    summary: ({ healthcheck }) => describeCheck(healthcheck),
+    Part: Health,
+  },
+  startup: {
+    title: "Starts after",
+    summary: ({ depends_on = [] }) => listed(depends_on),
+    Part: Startup,
   },
 };
 
