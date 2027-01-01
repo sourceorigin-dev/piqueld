@@ -3,7 +3,9 @@ import { router } from "expo-router";
 import { permitted } from "@/commands.ts";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
 import { checks, useHealth } from "@/readiness.tsx";
-import { Row, Section, type RowProps } from "@/ui.tsx";
+import { Row, Section, type IconName, type RowProps } from "@/ui.tsx";
+
+import type { Connection } from "./connections/[connection].tsx";
 
 export default function Server() {
   return <ProfileScreen content={Content} />;
@@ -14,6 +16,18 @@ function Content({ profile }: { profile: ViewProfile }) {
   const params = { profile: profile.id };
   const system = profile.origin === undefined || permitted(profile, undefined, "system:read");
   const manage = system || permitted(profile, undefined, "settings:manage");
+  const link = (title: string, icon: IconName, connection: Connection) => (
+    <Row
+      title={title}
+      icon={icon}
+      onPress={() => {
+        router.push({
+          pathname: "/profiles/[profile]/connections/[connection]",
+          params: { ...params, connection },
+        });
+      }}
+    />
+  );
   return (
     <>
       {system ? (
@@ -33,6 +47,7 @@ function Content({ profile }: { profile: ViewProfile }) {
               router.push({ pathname: "/profiles/[profile]/volumes", params });
             }}
           />
+          {link("Capacity", "gauge.with.dots.needle.33percent", "capacity")}
         </Section>
       ) : null}
       <Section title="Access">
@@ -61,6 +76,7 @@ function Content({ profile }: { profile: ViewProfile }) {
                 router.push({ pathname: "/profiles/[profile]/settings", params });
               }}
             />
+            {system ? link("Host configuration", "doc.text", "host") : null}
           </Section>
         </>
       ) : null}

@@ -1,0 +1,26 @@
+import { Stack, useLocalSearchParams } from "expo-router";
+
+import { Unavailable } from "@/browse.tsx";
+import { Capacity, HostConfiguration } from "@/host.tsx";
+import { ProfileScreen } from "@/profileScreen.tsx";
+
+const screens = {
+  capacity: { title: "Capacity", content: Capacity },
+  host: { title: "Host configuration", content: HostConfiguration },
+};
+
+/** Something the installation connects to or runs on, which each have a screen here. */
+export type Connection = keyof typeof screens;
+
+export default function ConnectionScreen() {
+  const { connection } = useLocalSearchParams<{ connection: string }>();
+  const screen = Object.hasOwn(screens, connection)
+    ? screens[connection as Connection]
+    : { title: "Connection", content: Unavailable };
+  return (
+    <>
+      <Stack.Screen options={{ title: screen.title }} />
+      <ProfileScreen content={screen.content} />
+    </>
+  );
+}

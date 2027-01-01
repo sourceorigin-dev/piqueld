@@ -8,11 +8,11 @@ import { sampleStatus } from "./sample.ts";
 import { failure } from "./session.ts";
 import { Row } from "./ui.tsx";
 
-interface Connection {
+export interface Connection {
   profile: ViewProfile;
 }
 
-async function readResult<T>(request: Promise<Result<{ data: T }>>) {
+export async function readResult<T>(request: Promise<Result<{ data: T }>>) {
   const result = await request;
   if (!result.ok) throw failure(result.failure);
   return result.data.data;
