@@ -14,6 +14,9 @@ A feature reaches every surface it applies to. Before handing back a feature,
 walk this list and say which entries applied:
 
 - **Dashboard**: `apps/piqueld-ui`.
+- **iPhone**: For each dashboard workflow you change, record the
+  [iPhone support decision](mobile-workflows.md#update-the-inventory)
+  and check the same permissions in `apps/piqueld-mobile`.
 - **CLI**: a `piquelctl` command.
 - **Manifest**: its types in `piqueld-core`.
 - **HTTP API**: the daemon's endpoint, the permission it requires
