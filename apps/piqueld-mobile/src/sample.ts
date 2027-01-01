@@ -611,6 +611,7 @@ export function sampleManifest(application: Schemas["ApplicationSummary"]): Save
         receives_telemetry: false,
         source: { type: "image", image },
         environment: { LOG_LEVEL: "info", REGION: "${{ vars.region }}" },
+        secrets: [{ name: "db-password", target: "/run/secrets/db-password" }],
         mounts: [{ volume: "data", target: "/data", read_only: false }],
         ...(limits === undefined ? {} : { resources: limits }),
       })),

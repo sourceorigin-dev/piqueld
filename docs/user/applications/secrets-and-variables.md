@@ -17,6 +17,10 @@ value**. To rotate a generated value, open its environment, tap **Generated
 secrets**, choose it and tap **Generate a new value**. You can't read a value
 back. Deploy again for services to receive the new one.
 
+To give a secret to a service, tap **Manifest** in the application, then the
+service, **Secret files** and **Add secret file**. Enter the secret's name and
+the path the program reads it from, then deploy.
+
 ## Before you start
 
 - You have an application, such as the one from
