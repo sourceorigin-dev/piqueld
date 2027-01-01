@@ -34,12 +34,12 @@ pub(super) async fn set(
     audited: Audited,
     ApiJson(request): ApiJson<AcmeSettings>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
+    let change = |state: ApiState| async move {
         state
             .set_acme(audited.author(&identity), Some(request))
             .await
     };
-    Ok(ok(DetachedChange::Acme.run(change).await?))
+    Ok(ok(DetachedChange::Acme.run(state, change).await?))
 }
 
 /// Forgets the saved ACME account settings, so the configuration file's
@@ -54,6 +54,7 @@ pub(super) async fn reset(
     Extension(identity): Extension<Identity>,
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move { state.set_acme(audited.author(&identity), None).await };
-    Ok(ok(DetachedChange::Acme.run(change).await?))
+    let change =
+        |state: ApiState| async move { state.set_acme(audited.author(&identity), None).await };
+    Ok(ok(DetachedChange::Acme.run(state, change).await?))
 }

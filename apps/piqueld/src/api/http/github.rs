@@ -61,8 +61,10 @@ pub(super) async fn connect(
     audited: Audited,
     ApiJson(code): ApiJson<GithubAppCode>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move { (state.connect_github_app(audited.author(&identity), &code)).await };
-    Ok(ok(DetachedChange::Github.run(change).await?))
+    let change = |state: ApiState| async move {
+        (state.connect_github_app(audited.author(&identity), &code)).await
+    };
+    Ok(ok(DetachedChange::Github.run(state, change).await?))
 }
 
 /// Disconnects the GitHub App, and returns it.
@@ -112,8 +114,10 @@ pub(super) async fn enable_webhook(
     Extension(identity): Extension<Identity>,
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move { state.enable_github_webhook(audited.author(&identity)).await };
-    Ok(ok(DetachedChange::Github.run(change).await?))
+    let change = |state: ApiState| async move {
+        state.enable_github_webhook(audited.author(&identity)).await
+    };
+    Ok(ok(DetachedChange::Github.run(state, change).await?))
 }
 
 /// Turns the GitHub App's push delivery off, and returns the app.

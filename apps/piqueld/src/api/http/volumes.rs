@@ -73,12 +73,12 @@ pub(super) async fn delete(
     audited: Audited,
     ApiPath(volume): ApiPath<VolumeId>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
+    let change = |state: ApiState| async move {
         state
             .delete_volume(audited.author(&identity), &volume)
             .await
     };
-    DetachedChange::Volume.run(change).await?;
+    DetachedChange::Volume.run(state, change).await?;
     Ok(ok(true))
 }
 

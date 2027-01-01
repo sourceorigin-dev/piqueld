@@ -35,12 +35,12 @@ pub(super) async fn set(
     audited: Audited,
     ApiJson(request): ApiJson<PublicAddressesRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
+    let change = |state: ApiState| async move {
         state
             .set_public_addresses(audited.author(&identity), Some(request.unique()))
             .await
     };
-    Ok(ok(DetachedChange::Addresses.run(change).await?))
+    Ok(ok(DetachedChange::Addresses.run(state, change).await?))
 }
 
 /// Forgets the saved public addresses, so none apply. piqueld stops keeping
@@ -55,12 +55,12 @@ pub(super) async fn reset(
     Extension(identity): Extension<Identity>,
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
+    let change = |state: ApiState| async move {
         state
             .set_public_addresses(audited.author(&identity), None)
             .await
     };
-    Ok(ok(DetachedChange::Addresses.run(change).await?))
+    Ok(ok(DetachedChange::Addresses.run(state, change).await?))
 }
 
 /// Previews what saving these public addresses changes in each public

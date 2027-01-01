@@ -37,11 +37,11 @@ pub(super) async fn set_mcp(
     audited: Audited,
     ApiJson(request): ApiJson<McpHostnameRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
+    let change = |state: ApiState| async move {
         let author = audited.author(&identity);
         state.set_mcp_hostname(author, Some(request.hostname)).await
     };
-    Ok(ok(DetachedChange::Addresses.run(change).await?))
+    Ok(ok(DetachedChange::Addresses.run(state, change).await?))
 }
 
 /// Stops serving the MCP endpoint on a public hostname once piqueld
@@ -57,12 +57,12 @@ pub(super) async fn remove_mcp(
     Extension(identity): Extension<Identity>,
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
+    let change = |state: ApiState| async move {
         state
             .set_mcp_hostname(audited.author(&identity), None)
             .await
     };
-    Ok(ok(DetachedChange::Addresses.run(change).await?))
+    Ok(ok(DetachedChange::Addresses.run(state, change).await?))
 }
 
 /// Receives GitHub webhook deliveries at `https://<hostname>/hooks/github`
@@ -83,7 +83,7 @@ pub(super) async fn set_webhook(
     audited: Audited,
     ApiJson(request): ApiJson<WebhookHostnameRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
+    let change = |state: ApiState| async move {
         let author = audited.author(&identity);
         state
             .change_hostname(
@@ -94,7 +94,7 @@ pub(super) async fn set_webhook(
             )
             .await
     };
-    Ok(ok(DetachedChange::Addresses.run(change).await?))
+    Ok(ok(DetachedChange::Addresses.run(state, change).await?))
 }
 
 /// Checks a webhook hostname as setting it would, and returns the change it
@@ -134,7 +134,7 @@ pub(super) async fn remove_webhook(
     Extension(identity): Extension<Identity>,
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
+    let change = |state: ApiState| async move {
         state
             .change_hostname(
                 audited.author(&identity),
@@ -144,7 +144,7 @@ pub(super) async fn remove_webhook(
             )
             .await
     };
-    Ok(ok(DetachedChange::Addresses.run(change).await?))
+    Ok(ok(DetachedChange::Addresses.run(state, change).await?))
 }
 
 /// Checks moving the dashboard to another address, as moving it would, and
@@ -187,12 +187,12 @@ pub(super) async fn move_dashboard(
     audited: Audited,
     ApiJson(request): ApiJson<DashboardMoveRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
+    let change = |state: ApiState| async move {
         state
             .move_dashboard(&identity, audited.request(), request.address)
             .await
     };
-    Ok(ok(DetachedChange::Addresses.run(change).await?))
+    Ok(ok(DetachedChange::Addresses.run(state, change).await?))
 }
 
 /// Rolls back the pending dashboard move: restores the address the dashboard
@@ -213,10 +213,10 @@ pub(super) async fn roll_back_dashboard_move(
     Extension(identity): Extension<Identity>,
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
+    let change = |state: ApiState| async move {
         state
             .roll_back_dashboard_move(audited.author(&identity))
             .await
     };
-    Ok(ok(DetachedChange::Addresses.run(change).await?))
+    Ok(ok(DetachedChange::Addresses.run(state, change).await?))
 }

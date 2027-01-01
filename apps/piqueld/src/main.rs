@@ -280,12 +280,12 @@ async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<Exit> {
         result
     });
 
-    let audit = state.clone();
+    let service = state.clone();
     let (apis, tailnet_supervisor) = listeners.serve(&config, state, auth, tailnet, &cancellation);
 
     piqueld::run_until_cancelled(cancellation).await;
 
-    let shutdown = drain_tasks(apis, &audit, controller, tailnet_supervisor);
+    let shutdown = drain_tasks(apis, &service, controller, tailnet_supervisor);
     let Ok(result) = tokio::time::timeout(SHUTDOWN_DEADLINE, shutdown).await else {
         tracing::error!(
             deadline_seconds = SHUTDOWN_DEADLINE.as_secs(),
@@ -302,7 +302,7 @@ async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<Exit> {
     } else {
         Ok(())
     };
-    let restart = audit.restart_requested();
+    let restart = service.restart_requested();
     signals.and(result).map(|()| {
         if restart {
             info!(
@@ -316,11 +316,12 @@ async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<Exit> {
     })
 }
 
-/// Joins the HTTP listeners, drains pending audit records, and joins the
-/// reconciliation controller and tailnet supervisor.
+/// Joins the HTTP listeners, waits for changes whose client disconnected,
+/// drains pending audit records, and joins the reconciliation controller and
+/// tailnet supervisor.
 async fn drain_tasks(
     apis: Vec<ApiTask>,
-    audit: &ApiState,
+    service: &ApiState,
     controller: tokio::task::JoinHandle<Result<(), piqueld_store::StoreError>>,
     tailnet_supervisor: tokio::task::JoinHandle<Result<(), TailnetError>>,
 ) -> Result<()> {
@@ -332,7 +333,8 @@ async fn drain_tasks(
                 .and_then(|served| served.context("HTTP API failed")),
         );
     }
-    audit.drain_audit(SHUTDOWN_GRACE).await;
+    service.changes_finished().await;
+    service.drain_audit(SHUTDOWN_GRACE).await;
     results.push(
         controller
             .await

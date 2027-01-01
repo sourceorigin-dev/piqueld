@@ -4,6 +4,7 @@ mod acme;
 mod addresses;
 mod admission;
 mod build_machine;
+mod changes;
 mod checks;
 mod dashboard_move;
 mod dns;
@@ -54,7 +55,6 @@ use piqueld_store::{Store, StoreError};
 pub use startup::AddressSources;
 pub(super) use startup_error::StartupError;
 use std::sync::Arc;
-use tracing::Instrument;
 pub use webhooks::{Delivery, WEBHOOK_BODY_LIMIT, WebhookError};
 
 /// Errors returned by transport-independent daemon operations.
@@ -339,6 +339,9 @@ pub struct ApplicationService {
     mcp_observed: Arc<tokio::sync::Mutex<Option<checks::McpObservation>>>,
     /// Public hostname serving the MCP endpoint, `ingress.mcp_hostname`.
     mcp_hostname: Option<piqueld_core::manifest::Hostname>,
+    /// Changes that finish without their client (see `finish`), which shutdown
+    /// waits for.
+    changes: tokio_util::task::TaskTracker,
     /// Cancelled when the daemon shuts down, ending long-lived connections.
     shutdown: tokio_util::sync::CancellationToken,
     /// How those long-lived connections are paced.
@@ -436,6 +439,7 @@ impl ApplicationService {
             audit_lost: Arc::default(),
             known_addresses: Arc::default(),
             hints: Arc::default(),
+            changes: tokio_util::task::TaskTracker::new(),
             github_delivery_ms: Arc::default(),
             github_changed_ms: Arc::default(),
             github_elsewhere: Arc::default(),
@@ -897,8 +901,7 @@ impl ApplicationService {
                     .accept(author, mutation, expected_generation, force, request_id),
             )
             .await?;
-        let service = self.clone();
-        let follow_up = async move {
+        let follow_up = |service: Self| async move {
             if stops
                 && let Some(ingress) = &service.ingress
                 && let Err(error) = ingress.refresh().await
@@ -924,13 +927,7 @@ impl ApplicationService {
                 service.runtime.trigger_full_scan();
             }
         };
-        if let Err(error) = tokio::spawn(follow_up.in_current_span()).await {
-            log_error!(
-                ERROR,
-                error,
-                "applying an accepted change stopped before it finished"
-            );
-        }
+        drop(self.finish("accepted change", follow_up).await);
         Ok(response)
     }
 }

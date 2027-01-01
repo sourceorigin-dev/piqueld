@@ -35,9 +35,12 @@ pub(super) async fn put_export(
     audited: Audited,
     ApiJson(request): ApiJson<TelemetryExportRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change =
-        async move { (state.put_telemetry_export(audited.author(&identity), request)).await };
-    Ok(ok(DetachedChange::TelemetryExport.run(change).await?))
+    let change = |state: ApiState| async move {
+        (state.put_telemetry_export(audited.author(&identity), request)).await
+    };
+    Ok(ok(DetachedChange::TelemetryExport
+        .run(state, change)
+        .await?))
 }
 
 /// Removes the saved collector and stops exporting to it at once.
@@ -50,8 +53,12 @@ pub(super) async fn delete_export(
     Extension(identity): Extension<Identity>,
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move { (state.delete_telemetry_export(audited.author(&identity))).await };
-    Ok(ok(DetachedChange::TelemetryExport.run(change).await?))
+    let change = |state: ApiState| async move {
+        (state.delete_telemetry_export(audited.author(&identity))).await
+    };
+    Ok(ok(DetachedChange::TelemetryExport
+        .run(state, change)
+        .await?))
 }
 
 /// Sends one test log record to the collector in use.

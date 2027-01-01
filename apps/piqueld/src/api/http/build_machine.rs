@@ -54,9 +54,10 @@ pub(super) async fn put(
     audited: Audited,
     ApiJson(remote): ApiJson<RemoteBuild>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change =
-        async move { (state.connect_build_machine(audited.author(&identity), remote)).await };
-    Ok(ok(DetachedChange::BuildMachine.run(change).await?))
+    let change = |state: ApiState| async move {
+        (state.connect_build_machine(audited.author(&identity), remote)).await
+    };
+    Ok(ok(DetachedChange::BuildMachine.run(state, change).await?))
 }
 
 /// Disconnects the build machine connected through the API.
@@ -80,6 +81,8 @@ pub(super) async fn delete(
     Extension(identity): Extension<Identity>,
     audited: Audited,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move { (state.disconnect_build_machine(audited.author(&identity))).await };
-    Ok(ok(DetachedChange::BuildMachine.run(change).await?))
+    let change = |state: ApiState| async move {
+        (state.disconnect_build_machine(audited.author(&identity))).await
+    };
+    Ok(ok(DetachedChange::BuildMachine.run(state, change).await?))
 }

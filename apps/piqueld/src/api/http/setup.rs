@@ -74,11 +74,11 @@ pub(super) async fn put_dns_provider(
     ApiPath(name): ApiPath<DnsProviderName>,
     ApiJson(request): ApiJson<DnsProviderRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
+    let change = |state: ApiState| async move {
         let author = setup_author(&audited, identity.as_deref());
         state.put_dns_provider(author, &name, request).await
     };
-    Ok(ok(DetachedChange::Setup.run(change).await?))
+    Ok(ok(DetachedChange::Setup.run(state, change).await?))
 }
 
 /// Deletes a stored DNS provider account during onboarding.
@@ -89,11 +89,11 @@ pub(super) async fn delete_dns_provider(
     audited: Audited,
     ApiPath(name): ApiPath<DnsProviderName>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let change = async move {
+    let change = |state: ApiState| async move {
         let author = setup_author(&audited, identity.as_deref());
         state.delete_dns_provider(author, &name).await
     };
-    DetachedChange::Setup.run(change).await?;
+    DetachedChange::Setup.run(state, change).await?;
     Ok(ok(true))
 }
 
@@ -139,13 +139,13 @@ pub(super) async fn advance(
     ApiJson(request): ApiJson<SetupPlanRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
     let auth_for_change = auth.clone();
-    let change = async move {
+    let change = |state: ApiState| async move {
         let author = setup_author(&audited, identity.as_deref());
         state
             .advance_setup(author, &auth_for_change, request.goal)
             .await
     };
-    let result = DetachedChange::Setup.run(change).await?;
+    let result = DetachedChange::Setup.run(state, change).await?;
     let moved = result.address.is_some();
     let mut response = ok(result);
     if moved {

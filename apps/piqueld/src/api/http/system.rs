@@ -390,11 +390,12 @@ impl ApiState {
         key: String,
         value: Option<serde_json::Value>,
     ) -> Result<Response, ApiError> {
-        let change = async move {
-            self.set_setting(audited.author(&identity), &key, value)
+        let change = |state: ApiState| async move {
+            state
+                .set_setting(audited.author(&identity), &key, value)
                 .await
         };
-        Ok(ok(DetachedChange::Setup.run(change).await?))
+        Ok(ok(DetachedChange::Setup.run(self, change).await?))
     }
 }
 
