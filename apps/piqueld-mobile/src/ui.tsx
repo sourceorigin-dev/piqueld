@@ -404,6 +404,7 @@ export function Toggle({
         accessibilityLabel={title}
         {...(detail === undefined ? {} : { accessibilityHint: detail })}
         trackColor={{ true: palette.accent }}
+        style={styles.toggle}
         value={value}
         onValueChange={onChange}
         disabled={disabled}
@@ -465,12 +466,12 @@ export interface Tile {
   onPress?: (() => void) | undefined;
 }
 
-/** What someone most often does on a screen, in one row of large targets. */
+/** What someone most often does on a screen, as large targets. */
 export function Tiles({ tiles }: { tiles: readonly Tile[] }) {
   const palette = usePalette();
-  const { fontScale } = useWindowDimensions();
+  const stacked = useWindowDimensions().fontScale >= STACKED_FONT_SCALE;
   return (
-    <View style={[styles.tiles, fontScale >= STACKED_FONT_SCALE && styles.tilesWrapped]}>
+    <View style={styles.tiles}>
       {tiles.map(({ title, icon, hint, onPress }) => (
         <Pressable
           key={title}
@@ -482,6 +483,7 @@ export function Tiles({ tiles }: { tiles: readonly Tile[] }) {
           onPress={onPress}
           style={({ pressed }) => [
             styles.tile,
+            stacked && styles.tileStacked,
             { backgroundColor: palette.surface },
             (pressed || onPress === undefined) && styles.disabled,
           ]}
@@ -657,6 +659,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   rowBody: { flex: 1, gap: 3 },
+  toggle: { alignSelf: "center" },
   rowLine: { flexDirection: "row", alignItems: "baseline", gap: 12 },
   rowLineStacked: { flexDirection: "column", alignItems: "flex-start", gap: 3 },
   title: { flexShrink: 1, fontSize: 17 },
@@ -672,8 +675,7 @@ const styles = StyleSheet.create({
   dimmed: { opacity: 0.6 },
   placeholder: { height: 12, borderRadius: 6 },
   field: { flexShrink: 0 },
-  tiles: { flexDirection: "row", gap: 10 },
-  tilesWrapped: { flexWrap: "wrap" },
+  tiles: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   tile: {
     flexGrow: 1,
     flexBasis: 74,
@@ -684,6 +686,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderCurve: "continuous",
   },
+  tileStacked: { flexBasis: "40%" },
   tileText: { fontSize: 13, fontWeight: "500" },
   empty: { alignItems: "center", gap: 8, paddingVertical: 56, paddingHorizontal: 28 },
   emptyTitle: { fontSize: 20, fontWeight: "700", textAlign: "center", marginTop: 6 },
