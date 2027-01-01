@@ -264,6 +264,21 @@ and port share the server keys you trust. Anyone who can choose a source
 and deploy an application can use the configured repository. The deploy
 key does not restrict which applications can use it.
 
+#### On iPhone
+
+From **Administration → Connections → Sources**, expand **Add repository**.
+Enter the SSH URL. For a new host, paste verified public server keys,
+one per line, each with its type and base64 data. Check them against the
+host owner's published keys. Leave **Verified host keys** empty to reuse
+existing trust. **Save repository** keeps an existing deploy key or asks
+piqueld to generate one.
+
+Open the repository, select and copy its public deploy key, and grant it
+read access on the Git host. Tap **Check read access**. **Update server
+keys** changes trust for all repositories on the host and port. **Remove
+saved key** forgets the deploy key for this repository. Remove it on the
+Git host too. To import a private key, use the dashboard.
+
 #### In the dashboard
 
 1. Open **Settings → Connections → SSH repositories → Add repository**.

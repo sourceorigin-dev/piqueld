@@ -1,3 +1,4 @@
+import { Repositories } from "./repositories.tsx";
 import { GitHub } from "./github.tsx";
 import { useState } from "react";
 import { Editor, Input, useIntegration, type Connection } from "./integration.tsx";
@@ -38,44 +39,7 @@ export function Sources({ profile }: { profile: ViewProfile }) {
   return (
     <>
       <GitHub profile={profile} />
-      <Read<Schemas["SshRepositoryView"][]>
-        profile={profile}
-        sensitive
-        resource="ssh-repositories"
-        label="SSH repositories"
-        sample={() => [
-          {
-            repository: "git.example.com/team/storefront",
-            public_key: "",
-            source: "configured",
-            trust_configured: true,
-            host_keys: [],
-          },
-        ]}
-        load={async (client, signal) => {
-          const result = await settle(client.GET("/api/v1/system/ssh-repositories", { signal }));
-          if (!result.ok) throw failure(result.failure);
-          return result.data.data;
-        }}
-      >
-        {(items) => (
-          <Section title="SSH repositories">
-            {items.length === 0 ? (
-              <Row title="No saved repositories" />
-            ) : (
-              items.map((item) => (
-                <Row
-                  key={item.repository}
-                  title={item.repository}
-                  detail={item.trust_configured ? "Host trust configured" : "Host trust missing"}
-                  tone={item.trust_configured ? "muted" : "warn"}
-                  value={item.source}
-                />
-              ))
-            )}
-          </Section>
-        )}
-      </Read>
+      <Repositories profile={profile} />
       <Read<Schemas["BuildMachine"]>
         profile={profile}
         sensitive
