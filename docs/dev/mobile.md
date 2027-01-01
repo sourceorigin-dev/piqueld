@@ -92,8 +92,8 @@ refreshes the open installation.
 1. Open a [saved profile](../user/accounts/cli-and-tokens.md#check-an-installation-on-iphone)
    on a disposable HTTPS daemon with `apps:read` and no `system:read`.
    Confirm that only the account's applications appear.
-2. Make Docker unavailable on that disposable instance and pull down. **Not
-   ready to deploy** should appear, with the failed dependency below. Restore Docker.
+2. Make Docker unavailable on that disposable instance and pull down. **Ready
+   to deploy** should name the failed dependency. Restore Docker.
 3. For a dashboard reachable only over the tailnet, disconnect Tailscale
    on the test iPhone. Return to the app and check for **Couldn’t refresh**
    above the last data. Reconnect and tap **Try again**.
@@ -203,11 +203,11 @@ notification permission. It still needs a route to the dashboard for live data.
 
 ## Verify a private build
 
-1. Open **Sample installation**. Under **Needs attention**, tap **search,
+1. Open **Sample installation**. Under **Needs attention**, tap **search /
    production**. Check **Failed**, **Revision 5** and the failed **Wait for
-   healthy replicas** step for **indexer**. Go back and tap **billing,
+   healthy replicas** step for **indexer**. Go back and tap **billing /
    production** to see recent deployments. Under **In
-   progress**, **storefront, staging** opens a running deployment.
+   progress**, **storefront / staging** opens a running deployment.
 2. On disposable HTTPS installations, [approve two test profiles](../user/accounts/cli-and-tokens.md#approve-the-mobile-app).
    Give one account access to an application with a failed deployment.
    Limit the second to another application. Use an [older supported

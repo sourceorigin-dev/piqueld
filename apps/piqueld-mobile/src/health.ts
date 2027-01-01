@@ -74,3 +74,5 @@ export async function readHealth(session: Client, signal: AbortSignal) {
     throw dependencies.error;
   return { dependencies, applications };
 }
+
+export type Health = Awaited<ReturnType<typeof readHealth>>;
