@@ -367,7 +367,7 @@ impl Card {
                 <button
                     type="button"
                     class="btn btn-sm"
-                    disabled={move || blocked || self.dialog.outcome.busy.get()}
+                    disabled={blocked}
                     on:click={move |_| self.disconnect(what)}
                 >
                     {what.action()}
@@ -591,7 +591,7 @@ impl Card {
                         <button
                             type="button"
                             class="btn btn-primary"
-                            disabled={move || self.dialog.outcome.busy.get() || unavailable().is_some()}
+                            disabled={move || unavailable().is_some()}
                             on:click={move |_| self.save()}
                         >
                             {move || match (self.dialog.outcome.busy.get(), connected()) {

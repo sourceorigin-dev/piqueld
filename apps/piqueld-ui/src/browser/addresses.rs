@@ -423,9 +423,7 @@ impl Card {
             move |checking: bool| self.dialog.outcome.busy.get() && self.checking.get() == checking;
         view! {
             <CardModal title={Signal::derive(move || public().title())} dialog={self.dialog}>
-                <fieldset class="stack-sm" disabled={move || self.dialog.outcome.busy.get()}>
-                    {move || text_field(public().field(), self.hostname)}
-                </fieldset>
+                {move || text_field(public().field(), self.hostname)}
                 <p class="muted">
                     {move || public().audience()}
                     <code>
@@ -445,7 +443,6 @@ impl Card {
                         <button
                             type="button"
                             class="btn"
-                            disabled={move || self.dialog.outcome.busy.get()}
                             on:click={move |_| self.check()}
                         >
                             {move || if sending(true) { "Checking…" } else { "Check" }}
@@ -454,7 +451,6 @@ impl Card {
                     <button
                         type="button"
                         class="btn btn-primary"
-                        disabled={move || self.dialog.outcome.busy.get()}
                         on:click={move |_| self.save(public())}
                     >
                         {move || if sending(false) { "Saving…" } else { "Save and restart" }}

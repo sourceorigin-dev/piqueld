@@ -1,7 +1,7 @@
 //! State the dashboard's cards share: when to read their data again, how
 //! their last action went, and the dialog changing what a card shows.
-use super::ui::{Modal, Tone};
-use super::{ClientErrorExt, DashboardContext, document_hidden};
+use super::ui::{Modal, Tone, focus};
+use super::{Alive, ClientErrorExt, DashboardContext, document_hidden};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use piqueld_client::ClientError;
@@ -199,9 +199,11 @@ impl CardDialog {
     }
 }
 
-/// The [`Modal`] of a card's `dialog`, which stays open while an action is
-/// being sent. Its content shows the notice where it belongs, with
-/// [`Outcome::notice`].
+/// The [`Modal`] of a card's `dialog`. While an action is being sent, it
+/// stays open with its content disabled. If it is still open afterwards, a
+/// focus lost meanwhile returns to the field or button that had it, or else
+/// to the first enabled one. The content shows the notice where it belongs,
+/// with [`Outcome::notice`].
 #[component]
 pub(super) fn CardModal(
     /// The dialog's title.
@@ -215,15 +217,50 @@ pub(super) fn CardModal(
     /// The dialog's content.
     children: Children,
 ) -> impl IntoView {
+    let busy = dialog.outcome.busy;
+    let alive = Alive::new();
+    let content = NodeRef::<leptos::html::Fieldset>::new();
+    let focused = StoredValue::new_local(None::<web_sys::Element>);
+    Effect::new(move |_| {
+        if !busy.get()
+            && let Some(element) = focused.get_value()
+        {
+            alive.animation_frame(move || {
+                let unfocused = || {
+                    document()
+                        .active_element()
+                        .is_none_or(|active| active.local_name() == "body")
+                };
+                if !dialog.opened.get_untracked() || !unfocused() {
+                    return;
+                }
+                focus(&element);
+                if unfocused()
+                    && let Some(content) = content.get_untracked()
+                    && let Ok(Some(control)) =
+                        content.query_selector(":is(input, select, textarea, button):enabled")
+                {
+                    focus(&control);
+                }
+            });
+        }
+    });
     view! {
         <Modal
             title={title}
             opened={dialog.opened}
-            busy={dialog.outcome.busy}
+            busy={busy}
             on_close={move |()| dialog.close()}
             wide={wide}
         >
-            {children()}
+            <fieldset
+                class="modal-fields"
+                node_ref={content}
+                disabled={move || busy.get()}
+                on:focusin={move |_| focused.set_value(document().active_element())}
+            >
+                {children()}
+            </fieldset>
         </Modal>
     }
 }

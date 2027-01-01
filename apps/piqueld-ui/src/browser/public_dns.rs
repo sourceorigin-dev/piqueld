@@ -262,12 +262,9 @@ impl Card {
             Some(Ok(dns)) if self.dialog.is_open() => dns.candidates,
             _ => Vec::new(),
         };
-        let busy = move || self.dialog.outcome.busy.get();
         view! {
             <CardModal title="Public addresses" dialog={self.dialog} wide=true>
-                <fieldset class="stack-sm" disabled={busy}>
-                    {text_field("Addresses", self.input)}
-                </fieldset>
+                {text_field("Addresses", self.input)}
                 <p class="hint">
                     "IPv4 and IPv6 addresses, separated by spaces or commas. Leave it empty to keep the records yourself."
                 </p>
@@ -283,7 +280,6 @@ impl Card {
                     <button
                         type="button"
                         class="btn"
-                        disabled={busy}
                         on:click={move |_| self.preview()}
                     >
                         "Preview changes"
@@ -291,7 +287,7 @@ impl Card {
                     <button
                         type="button"
                         class="btn btn-primary"
-                        disabled={move || busy() || previewed().is_none()}
+                        disabled={move || previewed().is_none()}
                         title="Preview the changes first"
                         on:click={move |_| self.save()}
                     >

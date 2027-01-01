@@ -2081,6 +2081,10 @@
         padding: 20px;
     }
 
+    .modal-fields {
+        display: contents;
+    }
+
     .modal .form-actions {
         justify-content: flex-end;
         margin-top: 4px;
