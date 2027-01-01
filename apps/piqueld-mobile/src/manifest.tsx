@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { snapshot, type Detail } from "./deployments.ts";
 import { router } from "expo-router";
 import { settle, type Schemas } from "@piqueld/client";
@@ -33,6 +33,7 @@ export interface Saved {
   volumes: string[];
   routes: Item[];
   drift: Item[];
+  policies?: Record<string, Pick<Schemas["EnvironmentConfig"], "visibility" | "rollback">>;
 }
 
 function describe(service: Schemas["Service"] | Schemas["ValidatedService"]): Service {
@@ -81,6 +82,11 @@ function summary(
   const sync = repo?.sync;
   return {
     generation: view.generation,
+    policies: Object.fromEntries(
+      Object.entries("environments" in spec ? (spec.environments ?? {}) : {}).map(
+        ([name, config]) => [name, { visibility: config.visibility, rollback: config.rollback }],
+      ),
+    ),
     source:
       repo === null || repo === undefined
         ? "Saved on daemon"
@@ -129,13 +135,15 @@ function summary(
   };
 }
 
-export function Manifest({
-  profile,
-  application,
-}: {
+interface App {
   profile: ViewProfile;
   application: Schemas["ApplicationSummary"];
-}) {
+}
+export function SavedManifest({
+  profile,
+  application,
+  children,
+}: App & { children: (saved: Saved) => ReactNode }) {
   return (
     <Read<Saved>
       profile={profile}
@@ -160,6 +168,14 @@ export function Manifest({
         return summary(data);
       }}
     >
+      {children}
+    </Read>
+  );
+}
+
+export function Manifest({ profile, application }: App) {
+  return (
+    <SavedManifest profile={profile} application={application}>
       {(saved) => (
         <>
           <Section footer="Saved configuration. Check Runtime to see what is running.">
@@ -188,7 +204,7 @@ export function Manifest({
           <Resources saved={saved} />
         </>
       )}
-    </Read>
+    </SavedManifest>
   );
 }
 

@@ -21,6 +21,13 @@ source, manage sync and telemetry access or delete it. Return a promoted
 environment to **Default** before selecting a branch. Change declared
 sources in the manifest.
 
+Under **Deployment settings**, choose **Private** to restrict all routes
+to the tailnet or **Per route** to use each route’s visibility. Choose
+**Automatic** rollback to restore the previous successful deployment on a
+failed rollout, **Manual** to wait for an operator or **Default** to follow
+the environment type. Save each change separately. Deploy to apply it.
+For promoted environments, promote a new release containing the change.
+
 **Renaming an environment deletes and recreates it.** Its secrets and
 history are lost, its volumes detach and you must deploy it again.
 

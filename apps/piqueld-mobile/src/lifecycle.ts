@@ -9,6 +9,8 @@ export type Edit =
   | { kind: "name"; value: string }
   | { kind: "remove" }
   | ({ env: Environment } & (
+      | { kind: "visibility"; value: Schemas["Visibility"] }
+      | { kind: "rollback"; value: Schemas["Rollback"] | null }
       | { kind: "rename"; name: string }
       | { kind: "delete" }
       | { kind: "sync" | "telemetry"; enabled: boolean }
@@ -25,6 +27,8 @@ function permission(edit: Edit) {
       return "telemetry:grant";
     case "rename":
     case "name":
+    case "visibility":
+    case "rollback":
     case "sync":
     case "source":
     case "branch":
@@ -101,6 +105,26 @@ export async function modify(
           params: { ...params, query: { expected_generation, environments } },
         });
       }
+      case "rollback":
+      case "visibility": {
+        const options = {
+          signal,
+          params: {
+            ...revision,
+            path: { id: app.id, environment: edit.env.name },
+            query: { expected_generation, deploy: false },
+          },
+        };
+        return edit.kind === "visibility"
+          ? client.PUT("/api/v1/applications/{id}/environments/{environment}/visibility", {
+              ...options,
+              body: { value: edit.value },
+            })
+          : client.PUT("/api/v1/applications/{id}/environments/{environment}/rollback", {
+              ...options,
+              body: { value: edit.value },
+            });
+      }
       case "rename":
         return client.POST("/api/v1/environments/{id}/rename", {
           signal,
@@ -138,6 +162,16 @@ export async function modify(
   const result = await settle<Awaited<ReturnType<typeof request>>>(request());
   if (!result.ok) throw failure(result.failure);
   const data = result.data.data;
+  if (edit.kind === "visibility" || edit.kind === "rollback") {
+    if (
+      !("generation" in data) ||
+      !("application_id" in data) ||
+      data.application_id !== app.id ||
+      !Number.isSafeInteger(data.generation)
+    )
+      throw new Error("Check the saved manifest before trying again.");
+    return;
+  }
   if (
     ("application_id" in data && data.application_id !== app.id) ||
     (edit.kind === "rename" &&

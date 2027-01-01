@@ -333,3 +333,36 @@ void test("stored secrets start closed and replacement pins access without expos
   assert.equal(replace.headers.get("Content-Type"), "application/octet-stream");
   assert.equal(await replace.text(), value);
 });
+
+void test("environment policy edits use the name within the application and never deploy", async () => {
+  const [app] = sample.applications;
+  assert.ok(app !== undefined);
+  const [env] = app.environments;
+  assert.ok(env !== undefined);
+  const writes: Request[] = [];
+  const client = daemon("https://one.example", (request) => {
+    writes.push(request);
+    return Promise.resolve(
+      Response.json({ data: { application_id: app.id, generation: app.generation + 1 } }),
+    );
+  });
+  const current = { applications: [app], grants: [{ permission: "apps:write" as const }] };
+  await modify(
+    client,
+    current,
+    app,
+    { kind: "rollback", env, value: null },
+    "policy-key",
+    new AbortController().signal,
+  );
+  const [write] = writes;
+  assert.ok(write !== undefined);
+  const url = new URL(write.url);
+  assert.equal(
+    url.pathname,
+    ["", "api", "v1", "applications", app.id, "environments", env.name, "rollback"].join("/"),
+  );
+  assert.equal(url.searchParams.get("deploy"), "false");
+  assert.equal(url.searchParams.get("expected_generation"), String(app.generation));
+  assert.deepEqual(await write.json(), { value: null });
+});

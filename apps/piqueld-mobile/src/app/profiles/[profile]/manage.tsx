@@ -1,3 +1,4 @@
+import { SavedManifest, type Saved } from "../../../manifest.tsx";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, Keyboard } from "react-native";
@@ -117,6 +118,24 @@ function Content({ profile }: { profile: ViewProfile }) {
       {write && (selected === "new" || (current !== undefined && !current.delete_intent)) ? (
         <Source key={selected} env={current} list={list} change={change} pending={pending} />
       ) : null}
+      {current !== undefined && !current.delete_intent && (
+        <SavedManifest profile={profile} application={app}>
+          {(saved) =>
+            saved.generation !== app.generation ? (
+              <Row title="Revision changed" detail="Refresh before editing." />
+            ) : (
+              <Policies
+                key={JSON.stringify([current.id, saved.generation])}
+                env={current}
+                saved={saved}
+                pending={pending}
+                write={write}
+                change={change}
+              />
+            )
+          }
+        </SavedManifest>
+      )}
       {current !== undefined && !current.delete_intent ? (
         <Section title={current.name}>
           {write && remove ? (
@@ -194,6 +213,103 @@ function Content({ profile }: { profile: ViewProfile }) {
   );
 }
 type Environment = Target["environment"];
+interface EditProps {
+  env: Environment;
+  change: (edit: Edit, title: string, message: string) => void;
+  pending: boolean;
+}
+const visibilityOptions = { public: "Per route", private: "Private" };
+const rollbackOptions = { manual: "Manual", automatic: "Automatic" };
+function Policies({
+  env,
+  saved,
+  pending,
+  write,
+  change,
+}: EditProps & { saved: Saved; write: boolean }) {
+  const config = saved.policies?.[env.name];
+  const before = config?.visibility ?? "public";
+  const rollback = config?.rollback ?? null;
+  const promoted = env.source.type === "promoted";
+  const defaultValue = promoted ? "Default (automatic)" : "Default (manual)";
+  const [visibility, setVisibility] = useState(before);
+  const [policy, setPolicy] = useState(rollback);
+  const next = policy ?? (promoted ? "automatic" : "manual");
+  const effect = promoted
+    ? "Promote a new release built from the saved change to apply it."
+    : "Deploy to apply the saved change.";
+  const warning =
+    visibility !== before && policy !== rollback
+      ? " Only this setting will be saved. Other edits will be discarded."
+      : "";
+  const visibilityDetail =
+    visibility === "private"
+      ? "Only tailnet devices can reach routes."
+      : "Each route keeps its own visibility. Public routes can be reached from the internet.";
+  const rollbackDetail =
+    next === "automatic"
+      ? "Restore the last successful deployment after a failed rollout. Volumes and migrations stay as they are."
+      : "Leave the environment degraded until you deploy or restore it.";
+  return (
+    <Section title="Deployment settings" footer={effect}>
+      {write ? (
+        <Menu
+          label="Route visibility"
+          choices={["Per route", "Private"]}
+          value={visibilityOptions[visibility]}
+          onChange={(choice) => {
+            setVisibility(choice === "Private" ? "private" : "public");
+          }}
+        />
+      ) : (
+        <Row title="Route visibility" value={visibilityOptions[visibility]} />
+      )}
+      <Row
+        title={visibility === "private" ? "Tailnet only" : "Follow route settings"}
+        detail={visibilityDetail}
+      />
+      {write && (
+        <Button
+          title="Save visibility"
+          disabled={pending || visibility === before}
+          onPress={() => {
+            change(
+              { kind: "visibility", env, value: visibility },
+              "Change visibility",
+              visibilityDetail + " " + effect + warning,
+            );
+          }}
+        />
+      )}
+      {write ? (
+        <Menu
+          label="Rollback"
+          choices={[defaultValue, "Manual", "Automatic"]}
+          value={policy === null ? defaultValue : rollbackOptions[policy]}
+          onChange={(choice) => {
+            setPolicy(choice === "Automatic" ? "automatic" : choice === "Manual" ? "manual" : null);
+          }}
+        />
+      ) : (
+        <Row title="Rollback" value={policy === null ? defaultValue : rollbackOptions[policy]} />
+      )}
+      <Row title="After a failed rollout" detail={rollbackDetail} />
+      {write && (
+        <Button
+          title="Save rollback"
+          disabled={pending || policy === rollback}
+          onPress={() => {
+            change(
+              { kind: "rollback", env, value: policy },
+              "Change rollback",
+              rollbackDetail + " " + effect + warning,
+            );
+          }}
+        />
+      )}
+    </Section>
+  );
+}
 const choices = ["Default", "Branch", "Promote"] as const;
 function Source({
   list,
