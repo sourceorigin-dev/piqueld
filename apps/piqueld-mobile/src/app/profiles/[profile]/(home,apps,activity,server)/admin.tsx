@@ -18,6 +18,13 @@ function Content({ profile }: { profile: ViewProfile }) {
       {system ? (
         <Section>
           <Health profile={profile} />
+          <Row
+            title="Updates"
+            icon="arrow.triangle.2.circlepath"
+            onPress={() => {
+              router.push({ pathname: "/profiles/[profile]/updates", params });
+            }}
+          />
         </Section>
       ) : null}
       <Section title="Access">
