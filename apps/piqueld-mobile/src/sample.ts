@@ -559,7 +559,7 @@ export const sampleChecks: Schemas["SystemCheck"][] = [
 export function sampleManifest(application: Schemas["ApplicationSummary"]): Saved {
   const billing = application.name === "billing";
   const service = application.name === "search" ? "indexer" : "web";
-  return {
+  const saved: Omit<Saved, "spec"> = {
     generation: application.generation,
     ...(application.name === "internal-tools"
       ? { source: "Saved on daemon" }
@@ -601,6 +601,18 @@ export function sampleManifest(application: Schemas["ApplicationSummary"]): Save
     ],
     volumes: [],
     drift: [],
+  };
+  return {
+    ...saved,
+    spec: {
+      services: saved.services.map(({ title, image = "", replicas = 1, limits }) => ({
+        name: title,
+        replicas,
+        receives_telemetry: false,
+        source: { type: "image", image },
+        ...(limits === undefined ? {} : { resources: limits }),
+      })),
+    },
   };
 }
 

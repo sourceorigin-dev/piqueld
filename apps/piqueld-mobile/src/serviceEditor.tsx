@@ -1,18 +1,15 @@
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { Keyboard } from "react-native";
+import type { Schemas } from "@piqueld/client";
 
-import { useChange } from "./change.ts";
-import { saveService, type ServiceEdit, type Target } from "./commands.ts";
+import { askName } from "./askName.ts";
+import type { Configuration } from "./commands.ts";
+import { useSave, type Configured } from "./config.tsx";
 import { Menu } from "./filters.tsx";
 import type { Service } from "./manifest.tsx";
-import type { ViewProfile } from "./profileScreen.tsx";
-import { toast } from "./toast.tsx";
 import { Input, Button, Row, Section } from "./ui.tsx";
 
-interface Props {
-  profile: ViewProfile;
-  application: Target["application"];
+interface Props extends Configured {
   service: Service;
 }
 
@@ -32,33 +29,33 @@ export function ServiceEditor(props: Props) {
       {service.replicas === undefined ? null : <Replicas {...props} replicas={service.replicas} />}
       <Limits {...props} />
       <Rollout {...props} />
+      <Identity {...props} />
     </>
   );
 }
 
 /** Fields that are saved together. The button appears once one differs. */
 function Setting({
-  profile,
-  application,
   service,
   title,
   footer,
   from,
   to,
-  value,
+  part,
+  body,
   valid = true,
   children,
+  ...context
 }: Props & {
   title: string;
   footer?: string;
   /** What is saved now and what would be, as shown when confirming. */
   from: string;
   to: string;
-  value: ServiceEdit;
   valid?: boolean;
   children: ReactNode;
-}) {
-  const { pending, confirm } = useChange(profile);
+} & Omit<Extract<Configuration, { service: string }>, "service">) {
+  const { pending, save } = useSave(context);
   return (
     <>
       <Section title={title} {...(footer === undefined ? {} : { footer })}>
@@ -71,18 +68,11 @@ function Setting({
             title={`Save ${title.toLowerCase()}`}
             disabled={pending || !valid}
             onPress={() => {
-              Keyboard.dismiss();
-              confirm(
-                `Change ${title.toLowerCase()} of ${service.title}?`,
-                `${from} → ${to}\n\nNothing deploys now. If the manifest comes from Git, its next update replaces this.`,
-                "Save",
-                false,
-                (client, current, key, signal) =>
-                  saveService(client, current, application, service.title, value, key, signal),
-                (generation) => {
-                  toast(`Saved revision ${String(generation)}. Deploy to apply it.`);
-                },
-              );
+              save({
+                title: `Change ${title.toLowerCase()} of ${service.title}?`,
+                message: `${from} → ${to}`,
+                edit: { service: service.title, part, body } as Configuration,
+              });
             }}
           />
         </Section>
@@ -104,7 +94,8 @@ function Image({ image, ...props }: Props & { image: string }) {
       title="Image"
       from={image}
       to={value}
-      value={value}
+      part="source/image"
+      body={{ value }}
       valid={value !== "" && !value.includes("${{")}
     >
       <Input label="Container image" keyboardType="url" value={text} onChangeText={edit} />
@@ -122,7 +113,8 @@ function Replicas({ replicas, ...props }: Props & { replicas: number }) {
       footer="From 1 to 100 copies."
       from={String(replicas)}
       to={value}
-      value={Number(value)}
+      part="replicas"
+      body={{ value: Number(value) }}
       valid={value !== "" && positive(value, 100)}
     >
       <Input label="Copies to run" keyboardType="number-pad" value={text} onChangeText={edit} />
@@ -172,8 +164,9 @@ function Limits(props: Props) {
       footer="For each replica. 500 mCPU is half a core. Leave a field empty for no limit."
       from={describe(saved)}
       to={describe({ cpu, memory })}
-      value={{
-        limits:
+      part="resources"
+      body={{
+        value:
           cpu === "" && memory === ""
             ? null
             : {
@@ -236,8 +229,9 @@ function Rollout(props: Props) {
       footer={orders[order].effect}
       from={describe(known, String(monitor ?? ""))}
       to={describe(order, seconds)}
-      value={{
-        rollout: {
+      part="rollout"
+      body={{
+        value: {
           order: orders[order].value,
           monitor_seconds: seconds === "" ? null : Number(seconds),
         },
@@ -258,5 +252,94 @@ function Rollout(props: Props) {
         onChangeText={setSeconds}
       />
     </Setting>
+  );
+}
+
+/** Renames the service or removes it from the configuration. */
+function Identity({ service, ...context }: Props) {
+  const { pending, save } = useSave(context);
+  const name = service.title;
+  const done = () => {
+    router.back();
+  };
+  return (
+    <Section>
+      <Button
+        title="Rename service"
+        disabled={pending}
+        onPress={() => {
+          askName(name, (value) => {
+            save({
+              title: `Rename ${name} to ${value}?`,
+              message: "Routes, jobs, exports and startup dependencies follow the new name.",
+              verb: "Rename",
+              edit: { service: name, part: "name", body: { value } },
+              done,
+            });
+          });
+        }}
+      />
+      <Button
+        title="Remove service"
+        destructive
+        disabled={pending}
+        onPress={() => {
+          save({
+            title: `Remove ${name}?`,
+            message: "Its routes, jobs and export go too. Its containers run until you deploy.",
+            verb: "Remove",
+            destructive: true,
+            edit: { remove: name },
+            done,
+          });
+        }}
+      />
+    </Section>
+  );
+}
+
+/** The form for a service that runs an image. Its other settings come after. */
+export function NewService(context: Configured) {
+  const { pending, save } = useSave(context);
+  const [name, setName] = useState("");
+  const [image, setImage] = useState("");
+  const service: Schemas["Service"] = {
+    name: name.trim(),
+    replicas: 1,
+    receives_telemetry: false,
+    source: { type: "image", image: image.trim() },
+  };
+  return (
+    <>
+      <Stack.Screen options={{ title: "New service" }} />
+      <Section footer="Add its settings once it’s saved.">
+        <Input label="Name" placeholder="web" value={name} onChangeText={setName} />
+        <Input
+          label="Container image"
+          placeholder="nginx:alpine"
+          keyboardType="url"
+          value={image}
+          onChangeText={setImage}
+        />
+      </Section>
+      <Section>
+        <Button
+          primary
+          title="Add service"
+          disabled={pending || service.name === "" || image.trim() === ""}
+          onPress={() => {
+            save({
+              title: `Add ${service.name}?`,
+              message: `It runs one replica of ${image.trim()}.`,
+              verb: "Add",
+              edit: { add: service },
+              done: () => {
+                router.back();
+              },
+            });
+          }}
+        />
+      </Section>
+    </>
   );
 }

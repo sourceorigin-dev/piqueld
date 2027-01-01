@@ -23,12 +23,15 @@ to compare its running services.
 To create an empty application, tap **+** on the **Apps** tab and give it a
 name. This needs `apps:create`.
 
-With `apps:write`, tap a service to change its image, replicas (1–100),
-resource limits or rollout. A **Save** button appears once you change something.
+With `apps:write`, tap **Add service** to add one that runs an image, or tap a
+service to change its image, replicas (1–100), resource limits or rollout, to
+rename it, or to remove it. A **Save** button appears once you change something.
 Leave a limit empty to remove it. A service built from Git keeps its source,
-and fields that use a variable are edited on the dashboard. Saving deploys nothing, and a
-later Git update can replace the edit. To apply it, open an environment and
-choose **Deploy** from the menu at the top right, with `apps:deploy`.
+and fields that use a variable are edited on the dashboard.
+
+Saving deploys nothing, and a later Git update can replace the edit. To apply
+it, open an environment and choose **Deploy** from the menu at the top right,
+with `apps:deploy`.
 
 ## Set it up
 

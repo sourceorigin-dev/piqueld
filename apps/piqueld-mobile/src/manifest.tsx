@@ -4,15 +4,16 @@ import { settle, type Schemas } from "@piqueld/client";
 
 import { capturedFields, CapturedFields } from "./captured.tsx";
 import { GitSource } from "./gitSource.tsx";
-import { ServiceEditor } from "./serviceEditor.tsx";
+import { NewService, ServiceEditor } from "./serviceEditor.tsx";
 
 import { permitted } from "./commands.ts";
-import { Read, Unavailable, useItem } from "./browse.tsx";
+import { NEW, Read, Unavailable, useItem } from "./browse.tsx";
+import type { Configured } from "./config.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
 import { sampleManifest } from "./sample.ts";
 import { envelope, resourceFailure } from "./session.ts";
 import { since } from "./time.ts";
-import { Row, Section, size } from "./ui.tsx";
+import { Button, Row, Section, size } from "./ui.tsx";
 
 interface Item {
   title: string;
@@ -29,6 +30,8 @@ export interface Service extends Item {
 
 export interface Saved {
   generation: number;
+  /** The configuration as saved, for the forms that edit it. */
+  spec: Configured["spec"];
   source: string;
   repository?: Schemas["RepositoryManifest"];
   checked?: string;
@@ -80,7 +83,7 @@ function summary(
   view: Pick<Schemas["ApplicationView"], "generation" | "drift" | "sync_check"> & {
     application: Schemas["ApplicationTemplate"] | Schemas["NormalizedApplication"];
   },
-): Saved {
+): Omit<Saved, "spec"> {
   const spec: Partial<Schemas["ApplicationSpec"]> | Schemas["ValidatedSpec"] =
     view.application.spec;
   const repo = spec.manifest;
@@ -160,7 +163,7 @@ export function SavedManifest({
           !Array.isArray(data.application.spec.services)
         )
           throw new Error("The dashboard returned an unexpected manifest.");
-        return summary(data);
+        return { ...summary(data), spec: data.application.spec };
       }}
     >
       {children}
@@ -192,17 +195,15 @@ export function Manifest({ profile, application }: App) {
           ) : (
             <Unavailable />
           );
+        const context = { profile, application, spec: saved.spec };
+        if (item !== undefined && !editable) return <Unavailable />;
+        if (item === NEW) return <NewService {...context} />;
         if (item !== undefined) {
           const service = saved.services.find(({ title }) => title === item);
-          return service === undefined || !editable ? (
+          return service === undefined ? (
             <Unavailable />
           ) : (
-            <ServiceEditor
-              key={saved.generation}
-              profile={profile}
-              application={application}
-              service={service}
-            />
+            <ServiceEditor key={saved.generation} {...context} service={service} />
           );
         }
         const { repository } = saved;
@@ -244,6 +245,14 @@ export function Manifest({ profile, application }: App) {
                     : {})}
                 />
               ))}
+              {editable ? (
+                <Button
+                  title="Add service"
+                  onPress={() => {
+                    open(NEW);
+                  }}
+                />
+              ) : null}
             </Section>
             <Resources saved={saved} />
           </>
@@ -264,7 +273,7 @@ function Items({ title, rows }: { title: string; rows: Item[] }) {
   );
 }
 
-function Resources({ saved }: { saved: Saved }) {
+function Resources({ saved }: { saved: Omit<Saved, "spec"> }) {
   return (
     <>
       <Items title="Before rollout" rows={saved.jobs} />
