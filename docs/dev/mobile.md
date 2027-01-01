@@ -207,11 +207,11 @@ notification permission. It still needs a route to the dashboard for live data.
 
 ## Verify a private build
 
-1. Open **Sample installation**. Under **Needs attention**, tap **search,
+1. Open **Sample installation**. Under **Needs attention**, tap **search /
    production**. Check **Failed**, **Revision 5**, **Attempt 2** and the
    failed **Wait for healthy replicas** step for **indexer**. Go back and
-   tap **billing, production** to see recent deployments. Under **In
-   progress**, **storefront, staging** opens a running deployment.
+   tap **billing / production** to see recent deployments. Under **In
+   progress**, **storefront / staging** opens a running deployment.
 2. On disposable HTTPS installations, [approve two test profiles](../user/accounts/cli-and-tokens.md#approve-the-mobile-app).
    Give one account access to an application with a failed deployment.
    Limit the second to another application. Use an [older supported

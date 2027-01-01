@@ -4,6 +4,7 @@
  * size, and a row puts its value on a line of its own once text is large.
  */
 
+import { Host, Image, type ImageProps } from "@expo/ui/swift-ui";
 import { Children, Fragment, type ReactNode } from "react";
 import {
   ActivityIndicator,
@@ -32,8 +33,7 @@ const STACKED_FONT_SCALE = 1.35;
 
 /**
  * A screen's scrolling content, inset from the native header, the display's
- * cutouts, the system bars and the keyboard. On iOS, scrolling it collapses
- * the header's large title. A tap on a button works while the keyboard is up.
+ * cutouts, the system bars and the keyboard. A tap on a button works while the keyboard is up.
  */
 export function Screen({
   children,
@@ -49,6 +49,7 @@ export function Screen({
       refreshControl={refreshControl}
       contentInsetAdjustmentBehavior="automatic"
       automaticallyAdjustKeyboardInsets
+      keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: palette.page }}
       contentContainerStyle={[
@@ -68,10 +69,12 @@ export function Screen({
 export function Section({
   title,
   footer,
+  plain = false,
   children,
 }: {
   title?: string;
   footer?: string;
+  plain?: boolean;
   children: ReactNode;
 }) {
   const palette = usePalette();
@@ -79,16 +82,21 @@ export function Section({
   return (
     <View style={styles.section}>
       {title === undefined ? null : (
-        <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.muted }]}>
+        <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.ink }]}>
           {title}
         </Text>
       )}
       {rows.length === 0 ? null : (
-        <View style={[styles.group, { backgroundColor: palette.surface }]}>
+        <View style={[!plain && styles.group, !plain && { backgroundColor: palette.surface }]}>
           {rows.map((row, index) => (
             <Fragment key={index}>
               {index === 0 ? null : (
-                <View style={[styles.separator, { backgroundColor: palette.line }]} />
+                <View
+                  style={[
+                    styles.separator,
+                    { backgroundColor: palette.line, marginLeft: plain ? 0 : 16 },
+                  ]}
+                />
               )}
               {row}
             </Fragment>
@@ -102,10 +110,37 @@ export function Section({
   );
 }
 
+type IconName = NonNullable<ImageProps["systemName"]>;
+
+export function Icon({ name, tone, size = 18 }: { name: IconName; tone?: Tone; size?: number }) {
+  const palette = usePalette();
+  const width = size + 8;
+  return (
+    <View accessibilityElementsHidden pointerEvents="none">
+      <Host style={{ width, height: width }} alignment="center">
+        <Image
+          systemName={name}
+          size={size}
+          color={tone === undefined ? palette.accent : palette.tone[tone]}
+        />
+      </Host>
+    </View>
+  );
+}
+
+const symbols: Record<Tone, IconName> = {
+  ok: "checkmark.circle.fill",
+  bad: "xmark.circle.fill",
+  warn: "exclamationmark.triangle.fill",
+  pending: "clock.fill",
+  muted: "info.circle",
+};
+
 /** What a row shows, and what tapping it does. */
 export interface RowProps {
   /** The row's main text. */
   title: string;
+  icon?: IconName;
   /** A line under the title. */
   detail?: string;
   /** A short value at the row's end, such as a count or a status. */
@@ -124,13 +159,14 @@ export interface RowProps {
  * A row of a section. A screen reader reads it as one element: its title,
  * detail and value, and, when it opens something, as a button with `hint`.
  */
-export function Row({ title, detail, value, tone = "muted", onPress, hint, busy }: RowProps) {
+export function Row({ title, icon, detail, value, tone = "muted", onPress, hint, busy }: RowProps) {
   const palette = usePalette();
   const { width, fontScale } = useWindowDimensions();
   const stacked = fontScale >= STACKED_FONT_SCALE || width / fontScale < 350;
   const label = [title, detail, value].filter((part) => part !== undefined).join(", ");
   const content = (
     <>
+      {icon === undefined ? null : <Icon name={icon} />}
       <View style={styles.rowBody}>
         <View style={[styles.rowLine, stacked && styles.rowLineStacked]}>
           <Text style={[styles.title, { color: palette.ink }]}>{title}</Text>
@@ -183,12 +219,14 @@ export function Button({
   title,
   onPress,
   hint,
+  primary = false,
   destructive = false,
   disabled = false,
 }: {
   title: string;
   onPress: () => void;
   hint?: string;
+  primary?: boolean;
   destructive?: boolean;
   disabled?: boolean;
 }) {
@@ -202,11 +240,17 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
-        pressed ? { backgroundColor: palette.line } : null,
+        primary && { backgroundColor: palette.ink, justifyContent: "center" },
+        pressed && { opacity: 0.65 },
         disabled ? styles.disabled : null,
       ]}
     >
-      <Text style={[styles.title, { color: destructive ? palette.tone.bad : palette.accent }]}>
+      <Text
+        style={[
+          styles.title,
+          { color: primary ? palette.page : destructive ? palette.tone.bad : palette.accent },
+        ]}
+      >
         {title}
       </Text>
     </Pressable>
@@ -230,14 +274,14 @@ export function Field({ label, ...input }: { label: string } & TextInputProps) {
 const HEADLINE_MAX_SCALE = 1.5;
 
 /**
- * A screen's first line, after a bar in `tone`: what stands out, such as
+ * A summary in `tone`, such as
  * whether anything needs attention, and a line about it.
  */
 export function Headline({ title, detail, tone }: { title: string; detail: string; tone: Tone }) {
   const palette = usePalette();
   return (
     <View accessible accessibilityRole="summary" style={styles.headline}>
-      <View style={[styles.bar, { backgroundColor: palette.tone[tone] }]} />
+      <Icon name={symbols[tone]} tone={tone} size={26} />
       <View style={styles.headlineText}>
         <Text
           maxFontSizeMultiplier={HEADLINE_MAX_SCALE}
@@ -259,18 +303,78 @@ function Chevron() {
   );
 }
 
+/** An entry in a chronological list with its subject, outcome and context. */
+export function Entry({
+  subject,
+  title,
+  detail,
+  tone,
+  time,
+  onPress,
+  hint,
+}: {
+  subject: string;
+  title: string;
+  detail?: string;
+  tone: Tone;
+  time: number;
+  onPress?: () => void;
+  hint?: string;
+}) {
+  const palette = usePalette();
+  const date = new Date(time);
+  const stamp =
+    date.toDateString() === new Date().toDateString()
+      ? clock(time)
+      : date.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+  return (
+    <Pressable
+      accessible
+      accessibilityLabel={[subject, title, detail, date.toLocaleString()]
+        .filter(Boolean)
+        .join(", ")}
+      {...(onPress === undefined
+        ? {}
+        : { accessibilityRole: "button", onPress, accessibilityHint: hint })}
+      style={({ pressed }) => [
+        styles.entry,
+        pressed && onPress !== undefined && { backgroundColor: palette.surface },
+      ]}
+    >
+      <Icon name={symbols[tone]} tone={tone} size={17} />
+      <View style={styles.rowBody}>
+        <View style={styles.byline}>
+          <Text style={[styles.subject, { color: palette.ink }]}>{subject}</Text>
+          <Text style={[styles.time, { color: palette.muted }]}>{stamp}</Text>
+        </View>
+        <Text style={[styles.detail, { color: palette.tone[tone], fontWeight: "600" }]}>
+          {title}
+        </Text>
+        {detail === undefined ? null : (
+          <Text style={[styles.detail, { color: palette.muted }]}>{detail}</Text>
+        )}
+      </View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  entry: { flexDirection: "row", gap: 9, paddingVertical: 12, paddingHorizontal: 2 },
+  subject: { fontSize: 16, fontWeight: "600", flexShrink: 1 },
+  byline: { flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", columnGap: 8 },
+  time: { marginLeft: "auto", fontVariant: ["tabular-nums"], fontSize: 13 },
   screen: {
-    paddingTop: 16,
+    paddingTop: 10,
     paddingBottom: 32,
-    gap: 28,
+    gap: 22,
   },
   section: {
     gap: 8,
   },
   sectionTitle: {
-    fontSize: 15,
-    fontWeight: "600",
+    fontSize: 19,
+    fontWeight: "700",
+    letterSpacing: -0.4,
     paddingHorizontal: 4,
   },
   group: {
@@ -279,7 +383,6 @@ const styles = StyleSheet.create({
   },
   separator: {
     height: StyleSheet.hairlineWidth,
-    marginLeft: 16,
   },
   footer: {
     fontSize: 13,
@@ -311,14 +414,16 @@ const styles = StyleSheet.create({
   },
   title: {
     flexShrink: 1,
-    fontSize: 17,
+    fontSize: 16,
+    fontWeight: "500",
   },
   detail: {
-    fontSize: 15,
+    fontSize: 14,
+    lineHeight: 19,
   },
   value: {
     marginLeft: "auto",
-    fontSize: 17,
+    fontSize: 15,
     fontVariant: ["tabular-nums"],
     textAlign: "right",
   },
@@ -334,29 +439,28 @@ const styles = StyleSheet.create({
   },
   headline: {
     flexDirection: "row",
-    gap: 14,
+    gap: 10,
     paddingHorizontal: 4,
   },
-  bar: {
-    width: 4,
-    borderRadius: 2,
-  },
+
   headlineText: {
     flex: 1,
     gap: 4,
     paddingVertical: 2,
   },
   headlineTitle: {
-    fontSize: 26,
+    fontSize: 21,
     fontWeight: "700",
     letterSpacing: -0.4,
   },
   headlineDetail: {
-    fontSize: 15,
+    fontSize: 14,
+    lineHeight: 19,
   },
   chevron: {
-    width: 8,
-    height: 8,
+    width: 7,
+    height: 7,
+    opacity: 0.6,
     borderTopWidth: 2,
     borderRightWidth: 2,
     transform: [{ rotate: "45deg" }],

@@ -30,8 +30,9 @@ export default function RootLayout() {
       <StatusBar style="auto" />
       <Stack
         screenOptions={{
-          headerLargeTitleEnabled: true,
-          headerLargeTitleShadowVisible: false,
+          headerBackButtonDisplayMode: "minimal",
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: palette.page },
         }}
       >
         <Stack.Screen

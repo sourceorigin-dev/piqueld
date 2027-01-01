@@ -2,7 +2,7 @@ import { router } from "expo-router";
 
 import { changeProfile, profiles, useProfiles } from "../profileScreen.tsx";
 import { sample } from "../sample.ts";
-import { Button, Row, Screen, Section } from "../ui.tsx";
+import { Button, Headline, Row, Screen, Section } from "../ui.tsx";
 
 declare const process: { env: { EXPO_PUBLIC_PIQUELD_REVISION?: string } };
 const revision = process.env.EXPO_PUBLIC_PIQUELD_REVISION;
@@ -20,43 +20,55 @@ export default function Profiles() {
           <Button title="Try again" onPress={profiles.restore} />
         </Section>
       ) : (
-        <Section title="Installations">
-          {list.map((profile, index) => (
-            <Row
-              key={profile.id}
-              title={profile.name}
-              detail={
-                profile.name === new URL(profile.origin).host
-                  ? profile.account.username
-                  : `${profile.account.username}\n${profile.origin}`
-              }
-              {...(!profile.signedIn
-                ? { value: "Signed out" }
-                : index === 0
-                  ? { value: "Selected", tone: "ok" as const }
-                  : {})}
-              hint="Opens this profile"
+        <>
+          {list.length === 0 ? (
+            <Headline
+              title="Connect to piqueld"
+              detail="Sign in with a passkey to check your installations and follow deployments."
+              tone="muted"
+            />
+          ) : null}
+          <Section {...(list.length === 0 ? {} : { title: "Profiles" })}>
+            {list.map((profile, index) => (
+              <Row
+                key={profile.id}
+                icon="server.rack"
+                title={profile.name}
+                detail={
+                  profile.name === new URL(profile.origin).host
+                    ? profile.account.username
+                    : `${profile.account.username}\n${profile.origin}`
+                }
+                {...(!profile.signedIn
+                  ? { value: "Signed out" }
+                  : index === 0
+                    ? { value: "Selected", tone: "ok" as const }
+                    : {})}
+                hint="Opens this profile"
+                onPress={() => {
+                  changeProfile(() => {
+                    profiles.select(profile);
+                    open(profile.id);
+                  });
+                }}
+              />
+            ))}
+            <Button
+              primary={list.length === 0}
+              title="Add profile"
+              hint="Signs in to your daemon’s dashboard"
               onPress={() => {
-                changeProfile(() => {
-                  profiles.select(profile);
-                  open(profile.id);
-                });
+                router.push("/add-profile");
               }}
             />
-          ))}
-          <Button
-            title="Add profile"
-            hint="Signs in to your daemon’s dashboard"
-            onPress={() => {
-              router.push("/add-profile");
-            }}
-          />
-        </Section>
+          </Section>
+        </>
       )}
       <Section {...(revision === undefined ? {} : { footer: `Build ${revision}` })}>
         <Row
           title={sample.name}
-          detail="Explore with made-up data"
+          icon="cube.transparent"
+          detail="Try the app offline with example data"
           onPress={() => {
             open(sample.id);
           }}

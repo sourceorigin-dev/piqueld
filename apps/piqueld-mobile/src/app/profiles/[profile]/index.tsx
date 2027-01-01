@@ -13,7 +13,7 @@ import type { Profile } from "../../../profiles.ts";
 import { sample } from "../../../sample.ts";
 import { PermissionDenied, responseObject } from "../../../session.ts";
 import { operationLabel, problemStatus } from "../../../status.ts";
-import { Button, Headline, Row, Screen, Section } from "../../../ui.tsx";
+import { Button, Entry, Headline, Row, Screen, Section } from "../../../ui.tsx";
 
 export default function Overview() {
   return <ProfileScreen content={Sample} live={Live} />;
@@ -25,6 +25,7 @@ function Sample() {
       <Stack.Screen options={{ title: sample.name }} />
       <Headline title="Ready to deploy" detail="Sample data. No live checks." tone="ok" />
       <ApplicationLink id={sample.id} overview={sample.overview} />
+      <Applications id={sample.id} overview={sample.overview} />
       <Checks
         http={<Row title="HTTP" value="Live" tone="ok" />}
         status={{
@@ -35,7 +36,6 @@ function Sample() {
           ingress: { enabled: true, healthy: true, message: "", routes: [] },
         }}
       />
-      <Applications id={sample.id} overview={sample.overview} />
     </>
   );
 }
@@ -100,6 +100,17 @@ function Live({ profile, children }: { profile: Profile; children: ReactNode }) 
         />
       )}
       <ApplicationLink id={profile.id} overview={snapshot?.applications.data} />
+      {snapshot === undefined ? null : snapshot.applications.error === undefined ? (
+        <Applications id={profile.id} overview={snapshot.applications.data} />
+      ) : (
+        <Section footer={snapshot.applications.error.message}>
+          <Row
+            title="Applications"
+            value={unavailable(snapshot.applications.error)}
+            tone={errorTone(snapshot.applications.error)}
+          />
+        </Section>
+      )}
       <Checks
         status={status}
         http={
@@ -118,17 +129,6 @@ function Live({ profile, children }: { profile: Profile; children: ReactNode }) 
           )
         }
       />
-      {snapshot === undefined ? null : snapshot.applications.error === undefined ? (
-        <Applications id={profile.id} overview={snapshot.applications.data} />
-      ) : (
-        <Section footer={snapshot.applications.error.message}>
-          <Row
-            title="Applications"
-            value={unavailable(snapshot.applications.error)}
-            tone={errorTone(snapshot.applications.error)}
-          />
-        </Section>
-      )}
       <Section>
         <Button
           title={pulling ? "Refreshing…" : "Refresh now"}
@@ -152,6 +152,7 @@ function ApplicationLink({ id, overview }: OverviewProps) {
     <Section>
       <Row
         title="Applications"
+        icon="square.grid.2x2"
         value={String(overview.applications)}
         detail={
           count === 0
@@ -239,6 +240,7 @@ function Applications({ id, overview }: OverviewProps) {
     <>
       {count === 0 ? null : (
         <Section
+          plain
           title="Needs attention"
           {...(count > overview.problems.length
             ? {
@@ -247,36 +249,37 @@ function Applications({ id, overview }: OverviewProps) {
             : {})}
         >
           {overview.problems.map((problem) => (
-            <Row
+            <Entry
               key={`${problem.environment_id}-${problem.kind}-${problem.operation_id ?? ""}`}
-              title={`${problem.application}, ${problem.environment}`}
+              subject={`${problem.application} / ${problem.environment}`}
+              time={problem.observed_at_ms}
               {...deploymentLink(
                 id,
                 problem.application_id,
                 problem.environment_id,
                 deploymentId(problem),
               )}
-              detail={`${problem.reason}\nObserved ${observed(problem.observed_at_ms)}`}
-              value={problemStatus[problem.kind].label}
+              detail={problem.reason}
+              title={problemStatus[problem.kind].label}
               tone={problemStatus[problem.kind].tone}
             />
           ))}
         </Section>
       )}
       {overview.active.length === 0 ? null : (
-        <Section title="In progress">
+        <Section plain title="In progress">
           {overview.active.map((change) => (
-            <Row
+            <Entry
               key={change.operation_id}
-              title={`${change.application}, ${change.environment}`}
+              time={change.updated_at_ms}
+              subject={`${change.application} / ${change.environment}`}
               {...deploymentLink(
                 id,
                 change.application_id,
                 change.environment_id,
                 deploymentId(change),
               )}
-              detail={`Generation ${String(change.target_generation)}`}
-              value={operationLabel[change.kind]}
+              title={`${operationLabel[change.kind]} revision ${String(change.target_generation)}`}
               tone="pending"
             />
           ))}

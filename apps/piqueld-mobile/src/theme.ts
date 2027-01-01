@@ -28,23 +28,24 @@ export interface Palette {
 
 /** The neutrals iOS draws grouped lists with, in either appearance. */
 const neutrals = {
-  page: PlatformColor("systemGroupedBackground"),
-  surface: PlatformColor("secondarySystemGroupedBackground"),
+  page: PlatformColor("systemBackground"),
+  surface: PlatformColor("secondarySystemBackground"),
   ink: PlatformColor("label"),
-  muted: PlatformColor("secondaryLabel"),
   line: PlatformColor("separator"),
 };
 
 const dark: Palette = {
   ...neutrals,
   accent: "#bfaaff",
-  tone: { ok: "#78dfbe", warn: "#ffcd85", bad: "#ffa4a6", pending: "#b1a9c4", muted: "#a4aec1" },
+  muted: "#ababaf",
+  tone: { ok: "#78dfbe", warn: "#ffcd85", bad: "#ffa4a6", pending: "#92c6ff", muted: "#a4aec1" },
 };
 
 const light: Palette = {
   ...neutrals,
   accent: "#704ac6",
-  tone: { ok: "#17775c", warn: "#8a5a00", bad: "#b3262d", pending: "#6b6384", muted: "#5b6477" },
+  muted: "#63636b",
+  tone: { ok: "#17775c", warn: "#8a5a00", bad: "#b3262d", pending: "#1263ad", muted: "#5b6477" },
 };
 
 /** The palette of the current appearance; re-renders when it changes. */

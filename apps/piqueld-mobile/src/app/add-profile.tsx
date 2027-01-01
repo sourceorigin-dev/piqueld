@@ -121,6 +121,7 @@ export default function AddProfile() {
         <Code code={state.userCode} />
         <Section>
           <Button
+            primary
             title={browser === "open" ? "Dashboard open" : "Open dashboard"}
             hint="Opens the approval page, where you sign in with your passkey"
             disabled={browser === "open"}
@@ -218,6 +219,7 @@ export default function AddProfile() {
       )}
       <Section>
         <Button
+          primary
           title={ended === undefined ? "Continue" : "Start again"}
           hint="Checks the address and asks the daemon for a sign-in code"
           disabled={dashboard.trim() === ""}
