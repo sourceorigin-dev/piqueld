@@ -71,7 +71,7 @@ Event history requires `events:read` on the application.
    **Open in dashboard** to open the deployment timeline. Check the browser
    account before making changes. Tap **Done** to return and refresh.
 
-In the same **Dashboard** section, an environment offers a **Terminal**.
+Open **Terminal** on the environment to [run a command](../applications/commands.md#on-iphone).
 An application offers its service editor, routes and links, configuration
 and repository settings. For installation-wide error diagnostics, open
 **Activity** from the overview.

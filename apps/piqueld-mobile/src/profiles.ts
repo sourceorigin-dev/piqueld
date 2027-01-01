@@ -296,18 +296,19 @@ export class Profiles {
   async change<T>(
     profile: Profile,
     signal: AbortSignal,
-    submit: (session: Client, installation: Installation) => Promise<T>,
+    submit: (session: Client, installation: Installation, token: string) => Promise<T>,
+    selection?: Selection,
   ) {
     this.#requireSelected(profile);
     const token = this.#token(profile);
     if (token === undefined) throw new SessionExpired("Sign in again.");
     const session = daemon(profile.origin, this.#fetch, token);
     try {
-      const current = await readInstallation(session, profile.account.id, signal);
+      const current = await readInstallation(session, profile.account.id, signal, selection);
       signal.throwIfAborted();
       this.#requireSelected(profile);
       if (this.#token(profile) !== token) throw new SessionExpired("Sign in again.");
-      return await submit(session, current);
+      return await submit(session, current, token);
     } catch (error) {
       if (
         error instanceof SessionExpired &&

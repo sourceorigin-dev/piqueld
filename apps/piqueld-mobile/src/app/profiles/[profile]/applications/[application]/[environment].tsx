@@ -5,6 +5,7 @@ import { Controls } from "../../../../../controls.tsx";
 import { Traffic } from "../../../../../traffic.tsx";
 import { Logs } from "../../../../../logs.tsx";
 import { Filters } from "../../../../../filters.tsx";
+import { Terminal } from "../../../../../terminal.tsx";
 import { Runtime } from "../../../../../runtime.tsx";
 import {
   ActivityLink,
@@ -26,7 +27,7 @@ import {
 import { sampleDeployments } from "../../../../../sample.ts";
 import { Headline, Icon, Row, Section } from "../../../../../ui.tsx";
 
-const tabs = ["Deployments", "Runtime", "Logs", "Traffic"] as const;
+const tabs = ["Deployments", "Runtime", "Logs", "Traffic", "Terminal"] as const;
 
 export default function Environment() {
   return <ProfileScreen content={Content} />;
@@ -70,7 +71,9 @@ function Content({ profile }: { profile: ViewProfile }) {
         detail={[status.label, health].filter(Boolean).join(" • ")}
       />
       <Filters choices={tabs} value={tab} onChange={setTab} />
-      {tab === "Traffic" ? (
+      {tab === "Terminal" ? (
+        <Terminal profile={profile} application={application} environment={environment} />
+      ) : tab === "Traffic" ? (
         <Traffic profile={profile} environment={environment} />
       ) : tab === "Logs" ? (
         <Logs profile={profile} environment={environment} service={service} onSelect={setService} />

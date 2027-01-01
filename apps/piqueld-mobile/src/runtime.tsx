@@ -1,6 +1,7 @@
 import { settle, type Schemas } from "@piqueld/client";
 import { Alert, Linking } from "react-native";
 
+import type { ReactNode } from "react";
 import { Read } from "./browse.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
 import { sampleRuntime } from "./sample.ts";
@@ -23,6 +24,25 @@ interface ServiceLink {
 }
 
 export function Runtime({ profile, environment, openLogs }: EnvironmentProps & ServiceLink) {
+  return (
+    <RuntimeReader profile={profile} environment={environment}>
+      {(snapshot) => (
+        <Details
+          openLogs={openLogs}
+          snapshot={snapshot}
+          live={profile.origin !== undefined}
+          environment={environment}
+        />
+      )}
+    </RuntimeReader>
+  );
+}
+
+export function RuntimeReader({
+  profile,
+  environment,
+  children,
+}: EnvironmentProps & { children: (snapshot: Snapshot) => ReactNode }) {
   return (
     <Read<Snapshot>
       profile={profile}
@@ -57,14 +77,7 @@ export function Runtime({ profile, environment, openLogs }: EnvironmentProps & S
         };
       }}
     >
-      {(snapshot) => (
-        <Details
-          openLogs={openLogs}
-          snapshot={snapshot}
-          live={profile.origin !== undefined}
-          environment={environment}
-        />
-      )}
+      {children}
     </Read>
   );
 }
