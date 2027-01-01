@@ -57,6 +57,17 @@ function Content({ profile }: { profile: ViewProfile }) {
       {tab === "Environments" ? (
         <Section>
           <Row
+            title="Stored secrets"
+            icon="key"
+            detail="Values and mount access"
+            onPress={() => {
+              router.push({
+                pathname: "/profiles/[profile]/secrets",
+                params: { profile: profile.id, application: application.id },
+              });
+            }}
+          />
+          <Row
             title="Application settings"
             icon="gearshape"
             detail="Environments, sources and access"

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { modify } from "../src/lifecycle.ts";
+import { changeSecret } from "../src/secrets.ts";
 import { perform } from "../src/maintenance.ts";
 import { manifest } from "../src/document.ts";
 import { submit, saveService } from "../src/commands.ts";
@@ -289,4 +290,40 @@ void test("renaming recreates an environment and requires both permissions", asy
   await rename(true);
   assert.equal(requests.length, 1);
   assert.deepEqual(await requests[0]?.json(), { name: "qa", expected_generation: app.generation });
+});
+
+void test("stored secrets start closed and replacement pins access without exposing the value in the URL", async () => {
+  const [app] = sample.applications;
+  assert.ok(app !== undefined);
+  const requests: Request[] = [];
+  const secret = {
+    name: "example",
+    generation: 5,
+    updated_at_ms: 30,
+    access: { environments: { only: ["qa"] }, previews: false },
+  };
+  const client = daemon("https://one.example", (request) => {
+    requests.push(request);
+    return Promise.resolve(Response.json({ data: secret }));
+  });
+  const current = { applications: [app], grants: [{ permission: "secrets:write" as const }] };
+  const value = "  just à fixture  ";
+  const edit = { kind: "value" as const, name: secret.name, value };
+  const signal = new AbortController().signal;
+  await changeSecret(client, current, app, edit, signal);
+  await changeSecret(client, current, app, { ...edit, existing: secret }, signal);
+  const [create, replace] = requests;
+  assert.ok(create !== undefined && replace !== undefined);
+  assert.equal(create.headers.get("X-Expected-Generation"), "0");
+  assert.deepEqual(Object.fromEntries(new URL(create.url).searchParams), {
+    environments: "",
+    previews: "false",
+  });
+  assert.equal(replace.headers.get("X-Expected-Generation"), "5");
+  assert.deepEqual(Object.fromEntries(new URL(replace.url).searchParams), {
+    expected_environments: "qa",
+    expected_previews: "false",
+  });
+  assert.equal(replace.headers.get("Content-Type"), "application/octet-stream");
+  assert.equal(await replace.text(), value);
 });

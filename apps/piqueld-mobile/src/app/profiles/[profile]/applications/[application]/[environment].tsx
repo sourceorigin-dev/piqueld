@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Pressable } from "react-native";
 import { Controls } from "../../../../../controls.tsx";
@@ -138,6 +138,22 @@ function Content({ profile }: { profile: ViewProfile }) {
         </>
       )}
       <Section>
+        {environment.kind?.type !== "preview" ? (
+          <Row
+            title="Generated secrets"
+            icon="key"
+            onPress={() => {
+              router.push({
+                pathname: "/profiles/[profile]/secrets",
+                params: {
+                  profile: profile.id,
+                  application: application.id,
+                  environment: environment.id,
+                },
+              });
+            }}
+          />
+        ) : null}
         <ActivityLink id={profile.id} environment={environment} />
       </Section>
       <Dashboard profile={profile} application={application.id} environment={environment} />
