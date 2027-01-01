@@ -1,17 +1,21 @@
 import { settle, type Schemas } from "@piqueld/client";
+import { router, Stack } from "expo-router";
 import { useState } from "react";
-import { Alert } from "react-native";
 
-import { Read, deploymentLink } from "@/browse.tsx";
+import { deploymentLink, Read, Unavailable, useItem } from "@/browse.tsx";
 import { useChange } from "@/change.ts";
 import { permitted } from "@/commands.ts";
-import { Field, Row, Section, Button, size } from "@/ui.tsx";
-import { Menu, Search } from "@/filters.tsx";
+import { Menu } from "@/filters.tsx";
+import { HeaderItems } from "@/header.tsx";
+import { Input } from "@/integration.tsx";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
 import { failure } from "@/session.ts";
+import { dateTime, since } from "@/time.ts";
+import { toast } from "@/toast.tsx";
+import { Button, Empty, Headline, Row, Section, size } from "@/ui.tsx";
 
 type Volume = Schemas["VolumeView"];
-const choices = ["All", "Attached", "Detached"] as const;
+const placeholder = "Choose an environment";
 const created_at_ms = Date.now() - 604800000;
 const examples: Volume[] = [
   {
@@ -48,14 +52,48 @@ function source(volume: Volume) {
 export default function Volumes() {
   return <ProfileScreen content={Content} />;
 }
+
+const filters = { All: undefined, Attached: "attached", Detached: "detached" } as const;
+type Filter = keyof typeof filters;
+
 function Content({ profile }: { profile: ViewProfile }) {
-  const [filter, set] = useState<(typeof choices)[number]>("All");
+  const { item, open } = useItem();
+  const [filter, select] = useState<Filter>("All");
   const [query, search] = useState("");
-  const [selected, select] = useState<string>();
+  const state = filters[filter];
+  const term = query.trim().toLowerCase();
   return (
     <>
-      <Menu label="Attachment" choices={choices} value={filter} onChange={set} />
-      <Search value={query} onChange={search} label="Find a volume or environment" />
+      {item !== undefined ? null : (
+        <>
+          <Stack.SearchBar
+            placeholder="Find a volume"
+            placement="integratedButton"
+            autoCapitalize="none"
+            onChangeText={({ nativeEvent }) => {
+              search(nativeEvent.text);
+            }}
+          />
+          <HeaderItems
+            items={[
+              {
+                title: "Filter volumes",
+                icon:
+                  filter === "All"
+                    ? "line.3.horizontal.decrease"
+                    : "line.3.horizontal.decrease.circle.fill",
+                items: (Object.keys(filters) as Filter[]).map((title) => ({
+                  title,
+                  on: title === filter,
+                  run: () => {
+                    select(title);
+                  },
+                })),
+              },
+            ]}
+          />
+        </>
+      )}
       <Read<Volume[]>
         profile={profile}
         label="volumes"
@@ -68,45 +106,55 @@ function Content({ profile }: { profile: ViewProfile }) {
         }}
       >
         {(items) => {
-          const rows = items.filter(
-            (volume) =>
-              (filter === "All" || volume.state === filter.toLowerCase()) &&
-              [source(volume), volume.id, volume.docker_name]
-                .join(" ")
-                .toLowerCase()
-                .includes(query.trim().toLowerCase()),
-          );
-          const item = rows.find((row) => row.id === selected);
-          return (
-            <>
-              <Section title={`${String(rows.length)} ${rows.length === 1 ? "volume" : "volumes"}`}>
-                {rows.length === 0 ? <Row title="No matching volumes" /> : null}
-                {rows.map((volume) => (
-                  <Row
-                    key={volume.id}
-                    title={source(volume)}
-                    detail={volume.state === "detached" ? "Detached" : "Attached"}
-                    value={
-                      typeof volume.size_bytes === "number" ? size(volume.size_bytes) : "Unmeasured"
-                    }
-                    expanded={volume.id === selected}
-                    onPress={() => {
-                      select(volume.id === selected ? undefined : volume.id);
-                    }}
-                  />
-                ))}
-              </Section>
-              {item === undefined ? null : <Detail key={item.id} volume={item} profile={profile} />}
-            </>
+          if (item !== undefined) {
+            const volume = items.find(({ id }) => id === item);
+            return volume === undefined ? (
+              <Unavailable />
+            ) : (
+              <Detail volume={volume} profile={profile} />
+            );
+          }
+          const rows = items
+            .filter(
+              (volume) =>
+                (state === undefined || volume.state === state) &&
+                [source(volume), volume.id, volume.docker_name]
+                  .join(" ")
+                  .toLowerCase()
+                  .includes(term),
+            )
+            .sort((a, b) => (b.size_bytes ?? 0) - (a.size_bytes ?? 0));
+          const total = rows.reduce((sum, { size_bytes }) => sum + (size_bytes ?? 0), 0);
+          return rows.length === 0 ? (
+            <Empty
+              icon="externaldrive"
+              title={items.length === 0 ? "No volumes" : "No matching volumes"}
+            />
+          ) : (
+            <Section footer={`${size(total)} in total. Detached volumes keep their data.`}>
+              {rows.map((volume) => (
+                <Row
+                  key={volume.id}
+                  title={source(volume)}
+                  {...(volume.state === "detached" ? { detail: "Detached" } : {})}
+                  value={typeof volume.size_bytes === "number" ? size(volume.size_bytes) : "–"}
+                  onPress={() => {
+                    open(volume.id);
+                  }}
+                />
+              ))}
+            </Section>
           );
         }}
       </Read>
     </>
   );
 }
+
+/** One volume, and what can be done with it once nothing uses it. */
 function Detail({ volume, profile }: { volume: Volume; profile: ViewProfile }) {
   const { confirm, sample, pending } = useChange(profile);
-  const [choice, choose] = useState("Select environment");
+  const [choice, choose] = useState<string>(placeholder);
   const [input, type] = useState(volume.detached_from?.name ?? "");
   const name = input.trim();
   const targets = profile.applications.flatMap((app) =>
@@ -117,7 +165,7 @@ function Detail({ volume, profile }: { volume: Volume; profile: ViewProfile }) {
           .map((env) => ({ label: `${app.name} / ${env.name}`, app, env })),
   );
   const target = targets.find((row) => row.label === choice);
-  const { binding } = volume;
+  const binding = volume.binding ?? undefined;
   const visible = profile.applications.some(
     (app) =>
       app.id === binding?.application_id &&
@@ -130,10 +178,10 @@ function Detail({ volume, profile }: { volume: Volume; profile: ViewProfile }) {
         ? "Permanently erase the volume and all its data. This can’t be undone."
         : `Give ${destination.label} access to this data as ${name} from the next deployment.`;
     confirm(
-      `${verb} volume?`,
-      `${source(volume)}\n${volume.docker_name} • ${volume.id}\n${description}`,
+      `${verb} ${source(volume)}?`,
+      description,
       verb,
-      true,
+      destination === undefined,
       async (client, current, _, signal) => {
         if (
           !permitted(current, undefined, "system:operate") ||
@@ -190,24 +238,44 @@ function Detail({ volume, profile }: { volume: Volume; profile: ViewProfile }) {
         }
       },
       () => {
-        Alert.alert(
-          destination === undefined ? "Volume deleted" : "Volume attached",
-          volume.docker_name,
+        if (destination === undefined) router.back();
+        toast(
+          destination === undefined
+            ? `Deleted ${source(volume)}`
+            : `Attached to ${destination.label}. Deploy it to use the data.`,
         );
       },
     );
   }
   return (
     <>
-      <Section title={volume.docker_name}>
-        <Row title="Volume ID" detail={volume.id} />
-        <Row title="Created" detail={new Date(volume.created_at_ms).toLocaleString()} />
-        {typeof volume.measured_at_ms === "number" ? (
-          <Row title="Last measured" detail={new Date(volume.measured_at_ms).toLocaleString()} />
+      <Stack.Screen options={{ title: "Volume" }} />
+      <Headline
+        title={source(volume)}
+        tone={volume.state === "detached" ? "warn" : "ok"}
+        detail={
+          volume.state === "detached"
+            ? "Nothing uses this volume. Its data stays until you delete it."
+            : "In use by an environment."
+        }
+      />
+      <Section>
+        {typeof volume.size_bytes === "number" ? (
+          <Row
+            title="Size"
+            value={size(volume.size_bytes)}
+            {...(typeof volume.measured_at_ms === "number"
+              ? { detail: `Measured ${since(volume.measured_at_ms)}` }
+              : {})}
+          />
         ) : null}
-        {visible && binding !== undefined && binding !== null ? (
+        <Row title="Created" value={dateTime(volume.created_at_ms)} />
+        <Row title="Docker volume" code detail={volume.docker_name} />
+        <Row title="ID" code detail={volume.id} />
+        {visible && binding !== undefined ? (
           <Row
             title="Open environment"
+            icon="square.stack.3d.up"
             {...deploymentLink(profile.id, binding.application_id, binding.environment_id)}
           />
         ) : null}
@@ -217,25 +285,18 @@ function Detail({ volume, profile }: { volume: Volume; profile: ViewProfile }) {
         <>
           {targets.length > 0 ? (
             <Section
-              title="Attach to environment"
-              footer="Choose an unused volume name declared in the destination manifest."
+              title="Attach to an environment"
+              footer="Use the name of a volume its manifest declares, and that isn’t attached yet."
             >
               <Menu
-                label="Destination"
+                label="Environment"
                 value={choice}
                 onChange={choose}
-                choices={["Select environment", ...targets.map((row) => row.label)]}
+                choices={[placeholder, ...targets.map((row) => row.label)]}
               />
-              <Field
-                label="Volume name"
-                placeholder="Volume name"
-                autoCorrect={false}
-                autoCapitalize="none"
-                value={input}
-                onChangeText={type}
-              />
+              <Input label="Volume name" value={input} onChangeText={type} />
               <Button
-                title="Review attachment"
+                title="Attach"
                 disabled={target === undefined || pending || name === ""}
                 onPress={() => {
                   if (target !== undefined) change(target);
