@@ -4,6 +4,12 @@ final class TerminalController: UIViewController {
     private let options: TerminalOptions
     private let request: URLRequest?
     private let viewport = UIView()
+    private let bar = UIStackView()
+    private let findBar = UIStackView()
+    private let search = UISearchTextField()
+    private let matches = UILabel()
+    private var matchIndex = 0
+    private var resumeInput = false
     private let heading = UILabel()
     private let detail = UILabel()
     private let menu = UIButton(type: .system)
@@ -56,11 +62,12 @@ final class TerminalController: UIViewController {
         let labels = UIStackView(arrangedSubviews: [heading, detail])
         labels.axis = .vertical
         labels.spacing = 2
-        let bar = UIStackView(arrangedSubviews: [close, labels, keyboard, menu])
+        [close, labels, keyboard, menu].forEach(bar.addArrangedSubview)
+        configureFindBar()
         bar.alignment = .center
         let divider = UIView()
         divider.backgroundColor = .separator
-        for item in [bar, divider, viewport] {
+        for item in [bar, findBar, divider, viewport] {
             view.addSubview(item)
             item.translatesAutoresizingMaskIntoConstraints = false
         }
@@ -70,6 +77,10 @@ final class TerminalController: UIViewController {
             bar.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -5),
             bar.heightAnchor.constraint(greaterThanOrEqualToConstant: 54),
+            findBar.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 10),
+            findBar.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
+            findBar.topAnchor.constraint(equalTo: bar.topAnchor),
+            findBar.bottomAnchor.constraint(equalTo: bar.bottomAnchor),
             divider.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 2),
             divider.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             divider.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -90,8 +101,96 @@ final class TerminalController: UIViewController {
         if count == 0 { addSession() }
     }
 
-    @objc private func obscure() { viewport.isHidden = true }
-    @objc private func reveal() { viewport.isHidden = false }
+    private func configureFindBar() {
+        findBar.isHidden = true
+        findBar.alignment = .center
+        search.placeholder = "Find in terminal"
+        search.autocapitalizationType = .none
+        search.autocorrectionType = .no
+        search.smartQuotesType = .no
+        search.smartDashesType = .no
+        search.returnKeyType = .search
+        search.addAction(UIAction { [weak self] _ in
+            self?.find(previous: false, newQuery: true)
+        }, for: .editingChanged)
+        search.addAction(UIAction { [weak self] _ in self?.find(previous: false) }, for: .editingDidEndOnExit)
+        matches.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        matches.textColor = .secondaryLabel
+        matches.setContentCompressionResistancePriority(.required, for: .horizontal)
+        search.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        findBar.addArrangedSubview(search)
+        findBar.setCustomSpacing(6, after: search)
+        findBar.addArrangedSubview(matches)
+        for (symbol, label) in [("chevron.up", "Previous match"), ("chevron.down", "Next match"), ("xmark", "Done finding")] {
+            let button = UIButton(type: .system)
+            button.tintColor = .white
+            button.setImage(UIImage(systemName: symbol), for: .normal)
+            button.accessibilityLabel = label
+            button.addAction(UIAction { [weak self] _ in
+                if symbol == "xmark" { self?.endFind() }
+                else { self?.find(previous: symbol == "chevron.up") }
+            }, for: .touchUpInside)
+            button.widthAnchor.constraint(equalToConstant: 44).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 44).isActive = true
+            findBar.addArrangedSubview(button)
+        }
+    }
+
+    private func beginFind() {
+        guard let screen = current?.screen else { return }
+        resumeInput = screen.isFirstResponder
+        screen.acceptsKeys = false
+        bar.isHidden = true
+        findBar.isHidden = false
+        search.becomeFirstResponder()
+    }
+
+    private func find(previous: Bool, newQuery: Bool = false) {
+        if newQuery {
+            matchIndex = 0
+            current?.screen.clearSearch()
+        }
+        guard let screen = current?.screen, let query = search.text, !query.isEmpty else {
+            matches.text = nil
+            return
+        }
+        if !screen.selectionActive {
+            for _ in 0..<matchIndex {
+                if !screen.findNext(query) { break }
+            }
+        }
+        let found = previous ? screen.findPrevious(query) : screen.findNext(query)
+        guard found else {
+            matchIndex = 0
+            matches.text = "No match"
+            return
+        }
+        let count = screen.searchMatchSummary(query)
+        matchIndex = count.index
+        matches.text = count.total == 1000 ? "1000+" : "\(count.index)/\(count.total)"
+    }
+
+    private func endFind() {
+        search.resignFirstResponder()
+        matchIndex = 0
+        search.text = nil
+        matches.text = nil
+        bar.isHidden = false
+        findBar.isHidden = true
+        guard let current else { return }
+        current.screen.clearSearch()
+        current.screen.acceptsKeys = options.interactive && !current.ended
+        if resumeInput && current.screen.acceptsKeys { _ = current.screen.becomeFirstResponder() }
+    }
+
+    @objc private func obscure() {
+        viewport.isHidden = true
+        search.isHidden = true
+    }
+    @objc private func reveal() {
+        viewport.isHidden = false
+        search.isHidden = false
+    }
 
     private func addSession() {
         count += 1
@@ -140,6 +239,7 @@ final class TerminalController: UIViewController {
         let sizes = [-1, 1].map { delta in
             let size = Int(fontSize) + delta
             return UIAction(title: delta < 0 ? "Smaller text" : "Larger text",
+                            subtitle: (9...22).contains(size) ? "\(size) pt" : nil,
                             image: UIImage(systemName: delta < 0 ? "textformat.size.smaller" : "textformat.size.larger"),
                             attributes: (9...22).contains(size) ? [] : .disabled) { [weak self] _ in
                 guard let self else { return }
@@ -151,10 +251,17 @@ final class TerminalController: UIViewController {
                 self.refresh()
             }
         }
+        let find = UIAction(title: "Find in terminal", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
+            self?.beginFind()
+        }
+        let latest = UIAction(title: "Jump to latest", image: UIImage(systemName: "arrow.down.to.line")) { [weak self] _ in
+            self?.current?.screen.scroll(toPosition: 1)
+        }
         let close = UIAction(title: "Close terminal", image: UIImage(systemName: "xmark.circle"),
                              attributes: .destructive) { [weak self] _ in self?.confirmClose(all: false) }
         menu.menu = UIMenu(children: [
             UIMenu(options: .displayInline, children: items + [add]),
+            UIMenu(options: .displayInline, children: [find, latest]),
             UIMenu(title: "Text · \(Int(fontSize)) pt", options: .displayInline, children: sizes), close
         ])
     }

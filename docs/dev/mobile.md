@@ -44,7 +44,8 @@ After a native change, rebuild with `just mobile ios`. Open **Sample
 installation**, **Applications**, **billing**, **production**, **Terminal**
 and **Try sample terminal**. Type `status`, open another session from the
 ellipsis menu, and switch back. The first terminal still shows its output.
-Type `exit` to see the exit status. The sample never starts a process.
+Choose **Find in terminal** and search for `HTTP`. Clear the search, close
+it and type `exit` to see the exit status. The sample never starts a process.
 
 The local Expo module in `apps/piqueld-mobile/modules/piqueld-terminal`
 uses SwiftTerm. To update it, review the upstream revision, update the version,

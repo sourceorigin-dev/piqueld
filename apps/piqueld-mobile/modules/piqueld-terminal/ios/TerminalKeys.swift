@@ -22,7 +22,7 @@ final class TerminalKeys: UIInputView {
             _ = screen.resignFirstResponder()
         }
         let paste = button(symbol: "doc.on.clipboard", label: "Paste") { $0.paste(nil) }
-        let row = UIStackView(arrangedSubviews: [dismiss, scroll, paste])
+        let row = UIStackView(arrangedSubviews: [scroll, paste, dismiss])
         row.spacing = 5
         addSubview(row)
         row.translatesAutoresizingMaskIntoConstraints = false
@@ -30,8 +30,8 @@ final class TerminalKeys: UIInputView {
         NSLayoutConstraint.activate([
             row.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 5),
             row.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -5),
-            row.topAnchor.constraint(equalTo: topAnchor, constant: 6),
-            row.heightAnchor.constraint(equalToConstant: 42),
+            row.topAnchor.constraint(equalTo: topAnchor, constant: 7),
+            row.heightAnchor.constraint(equalToConstant: 40),
             strip.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
             strip.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
             strip.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
@@ -45,11 +45,11 @@ final class TerminalKeys: UIInputView {
             }
             strip.addArrangedSubview(key)
         }
+        strip.addArrangedSubview(button(label: "esc") { $0.send([27]) })
         strip.addArrangedSubview(button(ctrl, label: "ctrl") { terminal in
             terminal.metaModifier = false
             terminal.controlModifier.toggle()
         })
-        strip.addArrangedSubview(button(label: "esc") { $0.send([27]) })
         strip.addArrangedSubview(button(alt, label: "alt") { terminal in
             terminal.controlModifier = false
             terminal.metaModifier.toggle()
@@ -78,8 +78,10 @@ final class TerminalKeys: UIInputView {
                         label: String, repeatable: Bool = false,
                         action: @escaping (TerminalView) -> Void) -> UIButton {
         key.accessibilityLabel = label
-        key.widthAnchor.constraint(equalToConstant: symbol == nil && label.count > 3 ? 54 : 42).isActive = true
+        key.widthAnchor.constraint(equalToConstant: symbol == nil && label.count > 1 ? 52 : 42).isActive = true
         var style = UIButton.Configuration.filled()
+        style.cornerStyle = .capsule
+        style.preferredSymbolConfigurationForImage = .init(pointSize: 15, weight: .medium)
         style.contentInsets = .init(top: 0, leading: 2, bottom: 0, trailing: 2)
         style.baseForegroundColor = .white
         style.baseBackgroundColor = UIColor(white: 0.22, alpha: 1)
@@ -87,7 +89,7 @@ final class TerminalKeys: UIInputView {
             style.image = UIImage(systemName: symbol)
         } else {
             style.attributedTitle = AttributedString(label, attributes: AttributeContainer([
-                .font: UIFont.monospacedSystemFont(ofSize: 13, weight: .semibold)
+                .font: UIFont.monospacedSystemFont(ofSize: 14, weight: .semibold)
             ]))
         }
         key.configuration = style
