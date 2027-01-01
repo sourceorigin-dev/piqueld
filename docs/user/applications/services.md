@@ -27,8 +27,8 @@ With `apps:write`, tap **Add service** to add one that runs an image, or tap a
 service to change, rename or remove it. Its replicas (1–100), resource limits
 and rollout are fields of its screen, and its other settings open from a row
 each. A **Save** button appears once you change something. Leave a limit empty
-to remove it. Replicas, limits and rollouts that use a variable are edited on
-the dashboard.
+to remove it. Numbers also take a [variable](secrets-and-variables.md#use-variables),
+such as `${{ vars.web_replicas }}`.
 
 Saving deploys nothing, and a later Git update can replace the edit. To apply
 it, open an environment and choose **Deploy** from the menu at the top right,

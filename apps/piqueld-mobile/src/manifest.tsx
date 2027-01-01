@@ -28,8 +28,6 @@ interface Item {
 }
 
 export interface Service extends Item {
-  limits?: Schemas["ResourceLimits"];
-  rollout?: Schemas["Rollout"];
   replicas?: number;
   image?: string;
 }
@@ -65,8 +63,6 @@ function describe(service: Schemas["Service"] | Schemas["ValidatedService"]): Se
         : "No health check";
   return {
     title: name,
-    ...(resources === undefined || resources === null ? {} : { limits: resources }),
-    ...(service.rollout === undefined ? {} : { rollout: service.rollout }),
     ...(typeof replicas === "number" ? { replicas } : {}),
     ...(source.type === "image" && !source.image.includes("${{") ? { image: source.image } : {}),
     value: `${String(replicas)} ${replicas === 1 ? "replica" : "replicas"}`,
