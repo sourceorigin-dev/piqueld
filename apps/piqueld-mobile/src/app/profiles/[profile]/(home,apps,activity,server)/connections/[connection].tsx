@@ -7,6 +7,7 @@ import { Providers } from "@/dns.tsx";
 import { GitHub } from "@/github.tsx";
 import { Capacity, HostConfiguration } from "@/host.tsx";
 import { ProfileScreen } from "@/profileScreen.tsx";
+import { Repositories } from "@/repositories.tsx";
 import { BuildMachine } from "@/sources.tsx";
 
 const screens = {
@@ -14,6 +15,7 @@ const screens = {
   dns: { title: "DNS providers", content: Providers },
   certificates: { title: "Certificates", content: Certificates },
   github: { title: "GitHub App", content: GitHub },
+  repositories: { title: "SSH repositories", content: Repositories },
   builder: { title: "Build machine", content: BuildMachine },
   capacity: { title: "Capacity", content: Capacity },
   host: { title: "Host configuration", content: HostConfiguration },

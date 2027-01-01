@@ -75,6 +75,7 @@ function Content({ profile }: { profile: ViewProfile }) {
           </Section>
           <Section title="Code and builds">
             {link("GitHub App", "chevron.left.forwardslash.chevron.right", "github")}
+            {link("SSH repositories", "key", "repositories")}
             {link("Build machine", "hammer", "builder")}
           </Section>
           <Section title="Configuration">

@@ -11,11 +11,12 @@ To keep service settings alongside the code and deploy changes automatically,
 
 ## Check the build setup on iPhone
 
-The **Server** tab lists **GitHub App** and **Build machine**. You need
-`system:read` or `settings:manage`.
+The **Server** tab lists **GitHub App**, **SSH repositories** and **Build
+machine**. You need `system:read` or `settings:manage`.
 
 - **Check with GitHub** asks where the app is installed and how its last
   delivery went.
+- A repository that says **Needs host keys** can't be read until you add them.
 - **Check again** tests the build machine and its registry, with
   `system:operate`. With `settings:manage` you can also
   [choose the builder and registry](build-machine.md#point-the-host-at-them).
@@ -264,6 +265,25 @@ Give each repository a read-only deploy key. Repositories on the same host
 and port share the server keys you trust. Anyone who can choose a source
 and deploy an application can use the configured repository. The deploy
 key does not restrict which applications can use it.
+
+#### On iPhone
+
+On the **Server** tab, open **SSH repositories** and tap **+**, with
+`settings:manage`. Enter the SSH address. For the first repository on a host,
+enter its public server keys, one per line, each with its type and base64 data.
+Check them against the host owner's published keys. Leave them empty to reuse
+saved trust. Choose whether piqueld generates a deploy key or you import one
+from Files, then save.
+
+Open the repository and tap **Share public key**. Give that key read
+access on the Git host, then tap **Check read access**.
+
+- **Replace server keys** changes trust for every repository on the host and
+  port.
+- **Replace with a key from Files** sends a dedicated OpenSSH private key
+  without a passphrase. Check read access before you retire the old key.
+- **Remove saved key** forgets the deploy key. Remove it on the Git host too. A
+  key from the daemon's configuration stays in use.
 
 #### In the dashboard
 
