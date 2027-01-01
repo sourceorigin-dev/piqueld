@@ -20,8 +20,8 @@ Run `just mobile` from the repository root to list the mobile commands.
    just mobile dev
    ```
 
-3. Tap **Sample installation**. **Home** shows two problems. Open the
-   **Apps** tab.
+3. Tap **Sample installation**. **Home** shows two problems. Open the **Apps** tab and filter by **Needs attention**. Only
+   **billing** and **search** should remain.
 4. Tap **search**, then **production** and the failed **Revision 5**.
    Check **Wait for healthy replicas** under **Steps**. Go back and open
    **Revision 4**. Its result should be **Succeeded**.

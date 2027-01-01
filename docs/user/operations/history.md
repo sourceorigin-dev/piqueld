@@ -34,7 +34,8 @@ You need [`apps:read`](../accounts/permissions.md) on the application.
    On **Home**, tap a problem under **Needs attention** to open the
    deployment that failed.
 2. To browse instead, open the **Apps** tab and choose an application, then
-   an environment.
+   an environment. Search by application, environment or status, and combine
+   words, such as `billing production`.
 3. Tap a row under **Deployments**. **Current** marks the version piqueld is
    trying to run, even if a newer build failed.
 4. Read the result at the top, with the reason for a failure. **Steps** shows
