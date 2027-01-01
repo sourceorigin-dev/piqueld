@@ -1,6 +1,7 @@
-import { Stack } from "expo-router";
+import { Stack, router } from "expo-router";
 
 import {
+  ActivityLink,
   deploymentLink,
   Dashboard,
   Read,
@@ -107,13 +108,34 @@ function Content({ profile }: { profile: ViewProfile }) {
                   <Row title="Local snapshot" detail={origin.commit} />
                 ) : null}
               </Section>
+              {operation.state === "failed" ? (
+                <Section>
+                  <Row
+                    title="Service logs"
+                    icon="terminal"
+                    hint="Shows recent output from this environment"
+                    onPress={() => {
+                      router.push({
+                        pathname: "/profiles/[profile]/applications/[application]/[environment]",
+                        params: {
+                          profile: profile.id,
+                          application: application.id,
+                          environment: environment.id,
+                          view: "logs",
+                        },
+                      });
+                    }}
+                  />
+                  <ActivityLink id={profile.id} environment={environment} builds />
+                </Section>
+              ) : null}
+              <Timeline detail={detail} profile={profile} />
               <Controls
                 profile={profile}
                 application={application}
                 environment={environment}
                 detail={detail}
               />
-              <Timeline detail={detail} profile={profile} />
               <Section>
                 <Row
                   title="Inspect environment"

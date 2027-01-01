@@ -100,7 +100,10 @@ Tap **Deployments** to return to history.
 
 ### Read service logs on iPhone
 
-From a deployment, tap **Inspect environment**, then **Logs**.
+From a failed deployment, tap **Service logs** for the environment's
+recent output, or **Builds and jobs** for captured output. Compare the
+time and commit with the failure. Newer runs may have taken its place.
+From any deployment, tap **Inspect environment**, then **Logs**.
 Reading output needs `logs:read` on the application or permission to
 deploy this preview. Output can contain sensitive data.
 

@@ -1,4 +1,4 @@
-import { Stack, router } from "expo-router";
+import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Pressable } from "react-native";
 import { Controls } from "../../../../../controls.tsx";
@@ -33,7 +33,8 @@ export default function Environment() {
 }
 
 function Content({ profile }: { profile: ViewProfile }) {
-  const [tab, setTab] = useState<(typeof tabs)[number]>("Deployments");
+  const { view } = useLocalSearchParams<{ view?: string }>();
+  const [tab, setTab] = useState<(typeof tabs)[number]>(view === "logs" ? "Logs" : "Deployments");
   const [service, setService] = useState<string>();
   const pages = usePages<string>("deployments", profile);
   const { application, environment } = useSelection(profile);

@@ -189,13 +189,16 @@ export function sampleDeployments(environment: Schemas["EnvironmentSummary"]): D
 
 export function sampleRuntime(environment: Schemas["EnvironmentSummary"]): Snapshot {
   const degraded = environment.status?.state === "degraded";
+  const failed = environment.status?.state === "failed";
   const service =
     environment.application_id === "app-search" ? "indexer" : degraded ? "api" : "web";
   return {
-    diagnostics: degraded
-      ? [{ code: "health_check_failed", message: "The api service did not answer on port 8080." }]
-      : [],
-    release: "release-42",
+    diagnostics: failed
+      ? [{ code: "service_failed", message: indexerFailure }]
+      : degraded
+        ? [{ code: "health_check_failed", message: "The api service did not answer on port 8080." }]
+        : [],
+    release: environment.status?.state === "deploying" ? "release-4" : "release-5",
     observed: {
       network_count: 1,
       volume_count: 0,
@@ -203,10 +206,10 @@ export function sampleRuntime(environment: Schemas["EnvironmentSummary"]): Snaps
         {
           name: service,
           image: `registry.example/${service}:2026.12`,
-          convergence: degraded ? "degraded" : "converged",
+          convergence: failed ? "failed" : degraded ? "degraded" : "converged",
           desired_replicas: 3,
-          healthy_replicas: degraded ? 2 : 3,
-          observed_replicas: 3,
+          healthy_replicas: failed ? 0 : degraded ? 2 : 3,
+          observed_replicas: failed ? 0 : 3,
           diagnostics: [],
         },
         ...(degraded
@@ -243,22 +246,29 @@ export function sampleLogs(
   selected?: string,
 ): Schemas["ApplicationLogs"] {
   const service = sampleRuntime(environment).observed.services[0]?.name ?? "web";
-  const lines = [
-    ["stdout", "Listening on 0.0.0.0:8080"],
-    ["stdout", "GET /health 200  3ms"],
-    [
-      "stdout",
-      "GET /v1/products 200  28ms",
-      environment.status?.state === "degraded" ? "web" : service,
-    ],
-    ...(environment.status?.state === "degraded"
-      ? [
-          ["stderr", "Database connection timed out after 5s"],
-          ["stderr", "GET /health 503  5042ms"],
-        ]
-      : []),
-    ["stdout", "GET /health 200  4ms"],
-  ];
+  const failed = environment.status?.state === "failed";
+  const lines = failed
+    ? [
+        ["stdout", "Starting indexer…"],
+        ["stderr", "Unable to open the search index"],
+        ["stderr", "Index directory is read-only. Exiting with status 1."],
+      ]
+    : [
+        ["stdout", "Listening on 0.0.0.0:8080"],
+        ["stdout", "GET /health 200  3ms"],
+        [
+          "stdout",
+          "GET /v1/products 200  28ms",
+          environment.status?.state === "degraded" ? "web" : service,
+        ],
+        ...(environment.status?.state === "degraded"
+          ? [
+              ["stderr", "Database connection timed out after 5s"],
+              ["stderr", "GET /health 503  5042ms"],
+            ]
+          : []),
+        ["stdout", "GET /health 200  4ms"],
+      ];
   return {
     truncated: false,
     items: lines
@@ -267,7 +277,9 @@ export function sampleLogs(
         stream: source,
         message,
         task_id: index === 3 || index === 4 ? "55e09f34" : "92d3c720",
-        timestamp: new Date(now - (lines.length - index) * 8000).toISOString(),
+        timestamp: new Date(
+          (failed ? minutes(8) : now) - (lines.length - index) * 8000,
+        ).toISOString(),
       }))
       .filter(
         (item) =>

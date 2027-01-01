@@ -16,8 +16,10 @@ export default function Activity() {
 }
 
 function Content({ profile }: { profile: ViewProfile }) {
-  const [view, setView] = useState<(typeof views)[number]>("Events");
-  const params = useLocalSearchParams<{ environment?: string }>();
+  const params = useLocalSearchParams<{ environment?: string; view?: string }>();
+  const [view, setView] = useState<(typeof views)[number]>(
+    params.view === "builds" ? "Builds and jobs" : "Events",
+  );
   const { application, environment } = useSelection(profile);
   if (params.environment !== undefined && environment === undefined) return <Unavailable />;
   return (

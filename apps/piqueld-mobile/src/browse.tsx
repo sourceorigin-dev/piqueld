@@ -44,20 +44,27 @@ export function deploymentLink(
 export function ActivityLink({
   id,
   environment,
+  builds = false,
 }: {
   id: string;
+  builds?: boolean;
   environment?: Schemas["EnvironmentSummary"];
 }) {
   return (
     <Row
-      title="Activity"
-      icon="clock.arrow.circlepath"
-      hint="Shows events, builds, jobs and analytics"
+      title={builds ? "Builds and jobs" : "Activity"}
+      icon={builds ? "hammer" : "clock.arrow.circlepath"}
+      hint={
+        builds
+          ? "Shows recent builds and job output for this environment"
+          : "Shows events, builds, jobs and analytics"
+      }
       onPress={() => {
         router.push({
           pathname: "/profiles/[profile]/activity",
           params: {
             profile: id,
+            ...(builds ? { view: "builds" } : {}),
             ...(environment === undefined
               ? {}
               : { application: environment.application_id, environment: environment.id }),
