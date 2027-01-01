@@ -3,6 +3,7 @@
 use super::ApplicationService;
 use super::StartupError;
 use super::addresses::PublicHostname;
+use super::integration::Unreadable;
 use crate::{operations::OperationError, reconcile::Controller};
 use piqueld_config::DaemonConfig;
 use piqueld_core::ErrorChain as _;
@@ -96,10 +97,8 @@ impl ApplicationService {
             .map_err(StartupError::BindWebhooks)?;
         let traffic = ingress.bind_traffic().await?;
         Box::pin(service.apply_build_machine(None)).await?;
-        service
-            .apply_telemetry_export(super::integration::Unreadable::Discard)
-            .await;
-        service.restore_dns_providers().await;
+        service.apply_telemetry_export(Unreadable::Keep).await;
+        service.restore_dns_providers(Unreadable::Keep).await;
         service.record_start(config).await?;
         if let Err(error) = service
             .store
@@ -131,7 +130,9 @@ impl ApplicationService {
                     reconciler.run_image_cleanup(cancellation.child_token()),
                     reconciler.run_volume_survey(cancellation.child_token()),
                     async {
-                        background.apply_tailnet_services().await;
+                        background
+                            .apply_tailnet_services(Unreadable::Keep, false)
+                            .await;
                         Box::pin(ingress.run(cancellation.child_token())).await;
                     },
                 );

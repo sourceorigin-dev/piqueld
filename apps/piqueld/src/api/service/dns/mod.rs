@@ -175,15 +175,15 @@ impl ApplicationService {
     }
 
     /// Applies file providers followed by stored accounts at startup or after
-    /// key recovery, or the file's alone, logging why, when the accounts can't
-    /// be read.
-    pub(crate) async fn restore_dns_providers(&self) {
+    /// key recovery. When the accounts can't be read, logs why and applies what
+    /// `unreadable` says.
+    pub(crate) async fn restore_dns_providers(&self, unreadable: Unreadable) {
         let Some(ingress) = &self.ingress else {
             return;
         };
         let read = self.active_dns_accounts();
         (self.dns)
-            .apply(read, Unreadable::Discard, async |stored| {
+            .apply(read, unreadable, async |stored| {
                 self.use_dns_accounts(ingress, stored, None).await;
             })
             .await;

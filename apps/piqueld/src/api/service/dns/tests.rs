@@ -54,7 +54,7 @@ async fn stored_accounts_join_file_providers_at_the_ingress() {
     };
     (service.store.put_dns_provider(Daemon, &name, request).await).expect("the account is stored");
 
-    service.restore_dns_providers().await;
+    service.restore_dns_providers(Unreadable::Keep).await;
     let providers = ingress.dns_status().await.providers;
     let [file, stored] = providers.as_slice() else {
         panic!("expected both providers, got {providers:?}");
@@ -104,7 +104,7 @@ async fn a_named_file_provider_overrides_the_stored_account() {
             .expect("the account is stored");
     }
 
-    service.restore_dns_providers().await;
+    service.restore_dns_providers(Unreadable::Keep).await;
     let used = ingress.dns_status().await.providers;
     assert_eq!(
         (used.iter())
@@ -166,7 +166,7 @@ async fn a_recovery_that_cannot_move_the_key_drops_stored_accounts() {
         manage_records: None,
     };
     (service.store.put_dns_provider(Daemon, &name, request).await).expect("the account is stored");
-    service.restore_dns_providers().await;
+    service.restore_dns_providers(Unreadable::Keep).await;
     assert_eq!(ingress.dns_status().await.providers.len(), 1);
 
     std::fs::write(directory.path().join("secrets.key"), [42; 32]).expect("the key is lost");
@@ -237,9 +237,11 @@ async fn a_recovery_drops_what_it_discarded_when_the_store_is_unreadable() {
         file: "{}".to_owned().into(),
     };
     ingress.select_tunnel(Some(running.into())).await;
-    service.restore_dns_providers().await;
-    service.apply_telemetry_export(Unreadable::Discard).await;
-    service.apply_tailnet_services().await;
+    service.restore_dns_providers(Unreadable::Keep).await;
+    service.apply_telemetry_export(Unreadable::Keep).await;
+    service
+        .apply_tailnet_services(Unreadable::Keep, false)
+        .await;
     let in_use = async || {
         (
             (ingress.dns_status().await.providers.into_iter())
@@ -260,7 +262,7 @@ async fn a_recovery_drops_what_it_discarded_when_the_store_is_unreadable() {
     let url = format!("sqlite://{}", directory.path().join("db").display());
     let mut db = (sqlx::SqliteConnection::connect(&url).await).expect("the database opens");
     let damage = "CREATE TRIGGER a AFTER DELETE ON dns_providers BEGIN INSERT INTO dns_providers VALUES('a','a','cloudflare',NULL,0,x'',x'',0,0); END;
-        CREATE TRIGGER b AFTER DELETE ON telemetry_export BEGIN INSERT INTO telemetry_export VALUES(1,'a',x'',x'',0,0); END;
+        CREATE TRIGGER b AFTER DELETE ON telemetry_export BEGIN INSERT INTO telemetry_export VALUES(1,'a',NULL,NULL,0,0); END;
         CREATE TRIGGER c AFTER DELETE ON tailnet_services_api BEGIN INSERT INTO tailnet_services_api VALUES(1,'a',NULL,x'',x'',0,0); END;
         CREATE TRIGGER d AFTER UPDATE ON cloudflare_tunnel BEGIN UPDATE cloudflare_tunnel SET tunnel_id='a'; END;";
     (sqlx::raw_sql(damage).execute(&mut db).await).expect("the triggers are created");

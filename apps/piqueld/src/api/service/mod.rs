@@ -43,6 +43,7 @@ pub use addresses::{HostnameChange, PublicHostname};
 pub use admission::Expensive;
 pub use exec::ExecSession;
 pub use history::ManifestExport;
+use integration::Unreadable;
 pub use live_logs::LogFollower;
 use piqueld_core::Phase;
 use piqueld_core::{
@@ -677,16 +678,16 @@ impl ApplicationService {
             key_retired,
         } = self.store.recover_secret_key(author).await?;
         if report.deleted_telemetry_collectors > 0 {
-            self.apply_telemetry_export(integration::Unreadable::Discard)
-                .await;
+            self.apply_telemetry_export(Unreadable::Discard).await;
         }
         if let Some(ingress) = &self.ingress
             && report.disconnected_tunnel
         {
             self.stop_discarded_tunnel(ingress).await;
         }
-        self.restore_dns_providers().await;
-        self.apply_tailnet_services().await;
+        self.restore_dns_providers(Unreadable::Discard).await;
+        self.apply_tailnet_services(Unreadable::Discard, false)
+            .await;
         self.apply_tailnet_node().await;
         key_retired?;
         Ok(report)

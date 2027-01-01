@@ -140,24 +140,15 @@ impl ApplicationService {
     }
 
     /// Applies the saved collector, unless the file pins one, holding the
-    /// integration lock from the read until it is in use. When the store can't
-    /// read it, applies what `unreadable` says; when its endpoint doesn't
-    /// parse, keeps the collector in use. Logs failures.
+    /// integration lock from the read until it is in use. When it can't be
+    /// read, applies what `unreadable` says. Logs failures.
     pub(crate) async fn apply_telemetry_export(&self, unreadable: Unreadable) {
-        let read = self.store.telemetry_export_credentials();
+        let read = async {
+            let stored = self.store.telemetry_export_credentials().await?;
+            stored.map(Self::collector).transpose()
+        };
         (self.telemetry_export)
-            .apply(read, unreadable, async |stored| {
-                let collector = match stored.map(Self::collector).transpose() {
-                    Ok(collector) => collector,
-                    Err(error) => {
-                        log_error!(
-                            ERROR,
-                            error,
-                            "the saved telemetry collector could not be read"
-                        );
-                        return;
-                    }
-                };
+            .apply(read, unreadable, async |collector| {
                 let collector =
                     (collector.as_ref()).map(|(endpoint, headers)| (endpoint, headers.as_ref()));
                 if let Err(error) = self.telemetry.export_to(collector) {

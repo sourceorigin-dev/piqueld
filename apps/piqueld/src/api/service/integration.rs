@@ -3,7 +3,6 @@
 //! changes to the running daemon in the order they were stored.
 use super::ApplicationError;
 use piqueld_core::api::SettingSource;
-use piqueld_store::StoreError;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
@@ -86,9 +85,9 @@ impl<P> Integration<P> {
     /// configuration file pins it. When `read` fails, such as after the
     /// master key is lost, it logs the failure, and `unreadable` says whether
     /// it skips `apply` or hands it nothing stored.
-    pub(crate) async fn apply<T: Default>(
+    pub(crate) async fn apply<T: Default, E: std::error::Error + 'static>(
         &self,
-        read: impl Future<Output = Result<T, StoreError>>,
+        read: impl Future<Output = Result<T, E>>,
         unreadable: Unreadable,
         apply: impl AsyncFnOnce(T),
     ) {
@@ -113,11 +112,11 @@ impl<P> Integration<P> {
     ///
     /// # Errors
     /// Returns the error from `read` and skips `apply` if the read fails.
-    pub(crate) async fn try_apply<T>(
+    pub(crate) async fn try_apply<T, E>(
         &self,
-        read: impl Future<Output = Result<T, StoreError>>,
+        read: impl Future<Output = Result<T, E>>,
         apply: impl AsyncFnOnce(T),
-    ) -> Result<(), StoreError> {
+    ) -> Result<(), E> {
         if !self.is_pinned() {
             let _applying = self.applying.lock().await;
             apply(read.await?).await;
