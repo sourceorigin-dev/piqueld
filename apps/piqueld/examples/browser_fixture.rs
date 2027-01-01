@@ -15,6 +15,9 @@
 )]
 #![expect(clippy::expect_used, reason = "A test fixture fails by panicking.")]
 
+#[path = "browser_fixture/mobile.rs"]
+mod mobile;
+
 use anyhow::Context as _;
 use async_trait::async_trait;
 use futures_util::StreamExt as _;
@@ -219,10 +222,25 @@ async fn main() -> anyhow::Result<()> {
     let store = Arc::new(Store::open_unsynced(dir.join("db")).await?);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let port = listener.local_addr()?.port();
-    let origin = format!("http://localhost:{port}");
+    let mobile_port = std::env::var("PIQUELD_MOBILE_PORT")
+        .ok()
+        .map(|value| value.parse::<u16>())
+        .transpose()?;
+    let origin = mobile_port.map_or_else(
+        || format!("http://localhost:{port}"),
+        |port| format!("https://localhost:{port}"),
+    );
     let auth = piqueld::auth::Auth::new(&store, &origin)?;
-    let setup = dir.join("setup-link");
-    auth.prepare_setup(&setup).await?;
+    let setup = if mobile_port.is_some() {
+        if let Ok(name) = std::env::var("PIQUELD_MOBILE_SEED") {
+            mobile::seed(&store, &name).await?;
+        }
+        None
+    } else {
+        let path = dir.join("setup-link");
+        auth.prepare_setup(&path).await?;
+        Some(std::fs::read_to_string(path)?.trim().to_owned())
+    };
     let config = piqueld_config::DaemonConfig::from_toml(&format!(
         "[server]\ndata_dir = '{}'\nruntime_dir = '{}'\nlisten_mode = 'localhost'\nport = {port}\n\
          [auth]\npublic_url = '{origin}'\n[settings.snapshots]\nmax_upload_bytes = 134217728",
@@ -268,7 +286,7 @@ async fn main() -> anyhow::Result<()> {
     });
     println!(
         "{}",
-        serde_json::json!({"origin": origin, "setup": std::fs::read_to_string(setup)?.trim(), "socket": socket})
+        serde_json::json!({"origin": origin, "port": port, "setup": setup, "socket": socket})
     );
     std::io::Write::flush(&mut std::io::stdout())?;
     let (shutdown, stopped) = tokio::sync::oneshot::channel();
