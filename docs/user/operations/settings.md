@@ -21,7 +21,17 @@ health and needs `system:operate`. Use **Capacity** to compare preview
 usage with installation limits. Search **Host** for a listener or directory.
 Host settings change in the configuration file and need a restart.
 
-For connection changes, open **Configure connections** and verify your
+With `settings:manage`, tap **MCP** or **GitHub pushes** under **Network**
+to change or remove a public hostname. **Check hostname** previews a
+webhook change. Saving a different hostname restarts the daemon. Update
+the GitHub App on GitHub too when prompted.
+
+Tap **Public DNS** and enter IP addresses separated by spaces or newlines.
+Tap **Preview DNS records** to review each record before **Save addresses**.
+Clearing or resetting the addresses leaves current records in place and
+stops keeping them up to date. Host configuration takes precedence.
+
+For other connection changes, open **Configure connections** and verify your
 dashboard account. Tap **Done** to return and refresh.
 
 ## Before you start

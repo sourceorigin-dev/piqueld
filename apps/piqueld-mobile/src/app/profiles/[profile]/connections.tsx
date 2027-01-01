@@ -1,3 +1,4 @@
+import { Addresses } from "../../../addresses.tsx";
 import { Sources } from "../../../sources.tsx";
 import { settle, type Schemas } from "@piqueld/client";
 import { useState } from "react";
@@ -83,40 +84,7 @@ function Content({ profile }: { profile: ViewProfile }) {
   return (
     <>
       <Filters choices={system ? tabs : tabs.slice(0, 2)} value={tab} onChange={set} />
-      {tab === "Network" ? (
-        <Read<Schemas["Addresses"]>
-          profile={profile}
-          label="addresses"
-          resource="addresses"
-          sensitive
-          sample={() => ({
-            public_url: "https://console.example.com",
-            public_url_source: "configured",
-            public_traffic: "direct",
-            mcp_hostname_source: "changed",
-            mcp_hostname: "mcp.example.com",
-            webhook_hostname: "git.example.com",
-          })}
-          load={async (client, signal) => {
-            const result = await settle(client.GET("/api/v1/system/addresses", { signal }));
-            if (!result.ok) throw failure(result.failure);
-            return result.data.data;
-          }}
-        >
-          {(data) => (
-            <Section title="Addresses">
-              <Row
-                title="Dashboard"
-                icon="globe"
-                detail={data.public_url}
-                value={data.public_traffic ?? "Unknown"}
-              />
-              <Row title="MCP" detail={data.mcp_hostname ?? "No public hostname"} />
-              <Row title="GitHub pushes" detail={data.webhook_hostname ?? "No webhook hostname"} />
-            </Section>
-          )}
-        </Read>
-      ) : null}
+      {tab === "Network" ? <Addresses profile={profile} /> : null}
       {tab === "Sources" ? (
         <Sources profile={profile} />
       ) : tab === "Host" && system ? (
