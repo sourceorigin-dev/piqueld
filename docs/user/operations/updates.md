@@ -21,7 +21,9 @@ discards later changes.
 ## Manage updates on iPhone
 
 On the **Server** tab, open **Updates**. It compares the running and newest
-versions and shows the release notes. The button at the top right checks
+versions and shows what’s new. Before you update, tap the breaking changes if
+there are any. **All release notes** has the rest, and **Also in this update**
+lists the builds you skipped. The button at the top right checks
 again, with `system:operate`. On managed installations you can also update or
 roll back.
 

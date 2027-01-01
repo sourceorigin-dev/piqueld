@@ -23,6 +23,7 @@ const titles = {
   events: "Events",
   move: "Move dashboard",
   updates: "Updates",
+  "release-notes": "Release notes",
   manage: "Application settings",
   "connections/[connection]": "Connection",
   volumes: "Volumes",

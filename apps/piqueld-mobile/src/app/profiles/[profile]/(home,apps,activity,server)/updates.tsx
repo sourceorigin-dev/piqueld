@@ -1,50 +1,19 @@
-import { useState } from "react";
+import type { Schemas } from "@piqueld/client";
+import { router } from "expo-router";
 
 import { Read } from "@/browse.tsx";
 import { useChange } from "@/change.ts";
+import { Changes } from "@/changes.tsx";
 import { permitted } from "@/commands.ts";
 import { HeaderItems } from "@/header.tsx";
 import { perform, updates, type Status, type Task } from "@/maintenance.ts";
 import { refresh, ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { breakingCount, groups, versionName } from "@/releaseNotes.ts";
+import { sampleUpdates } from "@/sample.ts";
 import { dateTime, since } from "@/time.ts";
 import { toast } from "@/toast.tsx";
-import { Button, Headline, Row, Section } from "@/ui.tsx";
+import { Button, Headline, plural, Row, Section } from "@/ui.tsx";
 
-const demo: Status = {
-  current: { number: "0.2.0" },
-  channel: "stable",
-  available: true,
-  checks: true,
-  install: "script",
-  latest: {
-    version: { number: "0.3.0" },
-    archive_sha256: "sample",
-    archive_url: "",
-    notes_url: "",
-  },
-  previous: "0.1.0",
-  checked_at_ms: Date.now() - 60000,
-  backups: [
-    {
-      name: "pre-41-example",
-      created_at_ms: Date.now() - 86400000,
-      taken_by: "0.1.0",
-      schema_version: 41,
-    },
-  ],
-  rollback_restores: "pre-41-example",
-  release_notes: [
-    {
-      version: { number: "0.3.0" },
-      sections: [
-        {
-          heading: "Example changes",
-          changes: ["Improved deployment history", "New traffic reports"],
-        },
-      ],
-    },
-  ],
-};
 export default function Updates() {
   return <ProfileScreen content={Content} />;
 }
@@ -63,7 +32,7 @@ function Content({ profile }: { profile: ViewProfile }) {
       resource="updates"
       label="updates"
       load={updates}
-      sample={() => demo}
+      sample={() => sampleUpdates}
       interval={(status) => (busy(status) ? RUNNING_MS : false)}
     >
       {(status) => <Build profile={profile} status={status} />}
@@ -74,10 +43,13 @@ function Content({ profile }: { profile: ViewProfile }) {
 /** The running build, the next one, and the ways back. */
 function Build({ profile, status }: { profile: ViewProfile; status: Status }) {
   const { confirm, pending, send, sample } = useChange(profile);
-  const [notes, show] = useState(false);
   const operate = sample || permitted(profile, undefined, "system:operate");
   const manage = operate && status.install === "script";
   const latest = status.latest?.version.number;
+  const [newest, ...skipped] = status.available ? (status.release_notes ?? []) : [];
+  const summary = newest === undefined ? [] : groups(newest);
+  const breaking = newest === undefined ? 0 : breakingCount(newest);
+  const allBreaking = skipped.reduce((count, note) => count + breakingCount(note), breaking);
   const rollback = status.backups?.find((item) => item.name === status.rollback_restores);
   const active = busy(status);
   const blocked = pending || active;
@@ -92,13 +64,19 @@ function Build({ profile, status }: { profile: ViewProfile; status: Status }) {
       await refresh(profile.id);
       return result;
     };
+  const read = (note: Schemas["ReleaseNotes"]) => () => {
+    router.push({
+      pathname: "/profiles/[profile]/release-notes",
+      params: { profile: profile.id, version: note.version.number },
+    });
+  };
   function check() {
     void send(start("Check"), ({ error, available, latest: found }) => {
       if (typeof error === "string") toast(error, "bad");
       else
         toast(
           available && found !== undefined && found !== null
-            ? `${found.version.number} is available`
+            ? `${versionName(found.version.number)} is available`
             : "piqueld is up to date",
         );
     });
@@ -115,11 +93,18 @@ function Build({ profile, status }: { profile: ViewProfile; status: Status }) {
       backup !== undefined
         ? "Restore this backup?"
         : task === "Update"
-          ? `Update to ${version ?? ""}?`
-          : `Roll back to ${version ?? ""}?`,
+          ? `Update to ${versionName(version ?? "")}?`
+          : `Roll back to ${versionName(version ?? "")}?`,
       backup !== undefined
         ? `The database returns to ${dateTime(backup.created_at_ms)} and ${version ?? "piqueld"} starts. Every change since then is lost. Application volumes aren’t restored.`
-        : "piqueld restarts. Your applications keep running.",
+        : [
+            "piqueld restarts. Your applications keep running.",
+            task === "Update" && allBreaking > 0
+              ? `Read the ${plural(allBreaking, "breaking change")} since ${versionName(status.current.number)} first.`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" "),
       backup !== undefined ? "Restore" : task === "Update" ? "Update" : "Roll back",
       task !== "Update",
       start(task),
@@ -146,7 +131,7 @@ function Build({ profile, status }: { profile: ViewProfile; status: Status }) {
       <Headline
         title={
           status.available && latest !== undefined
-            ? `${latest} is available`
+            ? `${versionName(latest)} is available`
             : failed
               ? "The last check failed"
               : "Up to date"
@@ -154,7 +139,7 @@ function Build({ profile, status }: { profile: ViewProfile; status: Status }) {
         tone={failed ? "bad" : status.available ? "pending" : "ok"}
         detail={[
           status.error,
-          `Running ${status.current.number} from the ${status.channel} channel.`,
+          `Running ${versionName(status.current.number)} from the ${status.channel} channel.`,
           typeof status.checked_at_ms === "number"
             ? `Checked ${since(status.checked_at_ms)}.`
             : "Not checked yet.",
@@ -166,7 +151,7 @@ function Build({ profile, status }: { profile: ViewProfile; status: Status }) {
         <Section>
           <Button
             primary
-            title={active ? "Updating…" : `Update to ${latest}`}
+            title={active ? "Updating…" : `Update to ${versionName(latest)}`}
             disabled={blocked}
             onPress={() => {
               change("Update");
@@ -193,31 +178,41 @@ function Build({ profile, status }: { profile: ViewProfile; status: Status }) {
           />
         </Section>
       )}
-      {(status.release_notes?.length ?? 0) === 0 ? null : (
-        <Section title="Release notes">
-          {(notes ? status.release_notes : status.release_notes?.slice(0, 1))?.map((note) => (
-            <Row
-              key={note.version.number}
-              title={note.version.number}
-              detail={[
-                ...note.sections.flatMap(({ heading, changes }) => [
-                  heading,
-                  ...changes.map((line) => `• ${line}`),
-                ]),
-                ...(note.changelog ?? []).map((line) => `• ${line}`),
-              ]
-                .filter(Boolean)
-                .join("\n")}
-            />
-          ))}
-          {!notes && (status.release_notes?.length ?? 0) > 1 ? (
-            <Button
-              title="Show earlier releases"
-              onPress={() => {
-                show(true);
-              }}
-            />
-          ) : null}
+      {newest === undefined ? null : (
+        <>
+          {breaking === 0 ? null : (
+            <Section>
+              <Row
+                title={plural(breaking, "breaking change")}
+                detail="Read before you update"
+                icon="exclamationmark.triangle"
+                onPress={read(newest)}
+              />
+            </Section>
+          )}
+          {summary
+            .filter(({ title }) => title === "Highlights")
+            .map(({ changes }) => (
+              <Changes key="highlights" title="What’s new" changes={changes} />
+            ))}
+          <Section {...(summary.length === 0 ? { title: "What’s new" } : {})}>
+            <Row title="All release notes" icon="doc.text" onPress={read(newest)} />
+          </Section>
+        </>
+      )}
+      {skipped.length === 0 ? null : (
+        <Section title="Also in this update">
+          {skipped.map((note) => {
+            const count = breakingCount(note);
+            return (
+              <Row
+                key={note.version.number}
+                title={versionName(note.version.number)}
+                {...(count === 0 ? {} : { detail: plural(count, "breaking change") })}
+                onPress={read(note)}
+              />
+            );
+          })}
         </Section>
       )}
       {typeof status.previous === "string" ? (
@@ -229,11 +224,11 @@ function Build({ profile, status }: { profile: ViewProfile; status: Status }) {
               : "Keeps the current database."
           }
         >
-          <Row title="Previous build" value={status.previous} />
+          <Row title="Previous build" value={versionName(status.previous)} />
           {manage ? (
             <Button
               destructive
-              title={`Roll back to ${status.previous}`}
+              title={`Roll back to ${versionName(status.previous)}`}
               disabled={
                 blocked || (typeof status.rollback_restores === "string" && rollback === undefined)
               }
@@ -253,7 +248,7 @@ function Build({ profile, status }: { profile: ViewProfile; status: Status }) {
             <Row
               key={backup.name}
               title={dateTime(backup.created_at_ms)}
-              detail={`Taken by ${backup.taken_by}`}
+              detail={`Taken by ${versionName(backup.taken_by)}`}
               {...(manage && !blocked
                 ? {
                     hint: "Restores this backup",
