@@ -1,9 +1,9 @@
-import { Read, Unavailable, useSelection } from "../../../../../../browse.tsx";
-import { inspect, validDeploymentId, type Detail } from "../../../../../../deployments.ts";
-import { failureSummary, outcome, stepName } from "../../../../../../deploymentStatus.ts";
-import { ProfileScreen, type ViewProfile } from "../../../../../../profileScreen.tsx";
-import { sampleDeployments } from "../../../../../../sample.ts";
-import { Headline, Row, Section } from "../../../../../../ui.tsx";
+import { Dashboard, Read, Unavailable, useSelection } from "@/browse.tsx";
+import { inspect, validDeploymentId, type Detail } from "@/deployments.ts";
+import { failureSummary, outcome, stepName } from "@/deploymentStatus.ts";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { sampleDeployments } from "@/sample.ts";
+import { Headline, Row, Section } from "@/ui.tsx";
 
 export default function Deployment() {
   return <ProfileScreen content={Content} />;
@@ -16,8 +16,8 @@ function Content({ profile }: { profile: ViewProfile }) {
   return (
     <Read<Detail | undefined>
       profile={profile}
-      environment={environment}
-      deployment={deployment}
+      resource={`deployment/${environment.id}/${deployment}`}
+      label="deployment"
       load={(client, signal) => inspect(client, signal, environment.id, deployment)}
       sample={() => sampleDeployments(environment).find((item) => item.operation.id === deployment)}
     >
@@ -63,6 +63,12 @@ function Content({ profile }: { profile: ViewProfile }) {
                 ))
               )}
             </Section>
+            <Dashboard
+              profile={profile}
+              application={application.id}
+              environment={environment}
+              deployment={deployment}
+            />
           </>
         );
       }}

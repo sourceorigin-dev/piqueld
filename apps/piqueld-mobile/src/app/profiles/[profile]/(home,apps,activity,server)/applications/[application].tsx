@@ -1,7 +1,7 @@
-import { Dashboard, deploymentLink, Unavailable, useSelection } from "../../../../browse.tsx";
-import { running } from "../../../../deploymentStatus.ts";
-import { ProfileScreen, type ViewProfile } from "../../../../profileScreen.tsx";
-import { Row, Section } from "../../../../ui.tsx";
+import { Dashboard, deploymentLink, Unavailable, useSelection } from "@/browse.tsx";
+import { running } from "@/deploymentStatus.ts";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { Row, Section } from "@/ui.tsx";
 
 export default function Application() {
   return <ProfileScreen content={Content} />;

@@ -138,7 +138,7 @@ export function Section({
   );
 }
 
-type IconName = NonNullable<ImageProps["systemName"]>;
+export type IconName = NonNullable<ImageProps["systemName"]>;
 
 /** An SF Symbol, hidden from screen readers. In a long list, use `Glyph`, which costs less to draw. */
 function Icon({
@@ -355,6 +355,71 @@ export function Button({
   );
 }
 
+/** What couldn’t be read and why, with a button that reads it again. */
+export function Failed({
+  title,
+  message,
+  reading = false,
+  retry,
+}: {
+  title: string;
+  message: string;
+  /** Whether it is being read again now. */
+  reading?: boolean;
+  retry: () => void;
+}) {
+  return (
+    <Section>
+      <Row title={title} detail={message} icon="exclamationmark.triangle" />
+      <Button title={reading ? "Trying again…" : "Try again"} disabled={reading} onPress={retry} />
+    </Section>
+  );
+}
+
+/** Placeholder rows where `label` will appear. */
+export function Loading({ label }: { label: string }) {
+  const palette = usePalette();
+  return (
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={`Loading ${label}`}
+      style={[styles.group, { backgroundColor: palette.surface }]}
+    >
+      {(["45%", "60%", "35%"] as const).map((width) => (
+        <View key={width} style={styles.row}>
+          <View style={[styles.placeholder, { width, backgroundColor: palette.pressed }]} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** What a list shows when it has nothing, and what to do about it. */
+export function Empty({
+  title,
+  detail,
+  icon,
+  children,
+}: {
+  title: string;
+  detail?: string;
+  icon: IconName;
+  children?: ReactNode;
+}) {
+  const palette = usePalette();
+  return (
+    <View style={styles.empty}>
+      <Icon name={icon} size={34} tone="muted" />
+      <Text style={[styles.emptyTitle, { color: palette.ink }]}>{title}</Text>
+      {detail === undefined ? null : (
+        <Text style={[styles.emptyDetail, { color: palette.muted }]}>{detail}</Text>
+      )}
+      {children}
+    </View>
+  );
+}
+
 /** A row to type text in, named `label` for screen readers. */
 export function Field({ label, style, ...input }: { label: string } & TextInputProps) {
   const palette = usePalette();
@@ -458,7 +523,11 @@ const styles = StyleSheet.create({
   primaryText: { fontWeight: "600" },
   disabled: { opacity: 0.45 },
   dimmed: { opacity: 0.6 },
+  placeholder: { height: 12, borderRadius: 6 },
   field: { flexShrink: 0 },
+  empty: { alignItems: "center", gap: 8, paddingVertical: 56, paddingHorizontal: 28 },
+  emptyTitle: { fontSize: 20, fontWeight: "700", textAlign: "center", marginTop: 6 },
+  emptyDetail: { fontSize: 15, lineHeight: 21, textAlign: "center" },
   headline: { flexDirection: "row", gap: 10, paddingHorizontal: 8 },
   headlineText: { flex: 1, gap: 4, paddingVertical: 2 },
   headlineTitle: { fontSize: 22, fontWeight: "700", letterSpacing: -0.4 },

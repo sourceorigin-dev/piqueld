@@ -143,9 +143,9 @@ through Tailscale. The dashboard doesn't need to be public.
 4. Select **Approve mobile app**, and use your passkey if the dashboard asks.
    To refuse it, select **Deny**.
 5. The page opens the app again. If it doesn't, select **Return to the app**,
-   or switch to the app yourself. The app then opens the installation's
-   overview. If you see **No application access**, you're signed in but
-   need [`apps:read` permission](permissions.md) to see applications.
+   or switch to the app yourself. The app then opens **Home**. If you see
+   **No application access**, you're signed in but need
+   [`apps:read` permission](permissions.md) to see applications.
 
 Only approve a request you started on your phone. The app collects its
 login from the daemon. The return link only brings the app back to the
@@ -163,54 +163,48 @@ The app's login shows as a **Cli** login named `piqueld-mobile` under
 
 ### Check an installation on iPhone
 
-1. On **Profiles**, tap a saved profile. Check the account and dashboard
-   address. **HTTP** shows whether piqueld answers. **Ready to deploy**
-   means the database, Docker and Swarm checks all passed. Every signed-in
-   account can read those checks.
+The app opens on **Home**, which reads the whole installation:
+
+1. Read the line at the top. **Ready to deploy** means the database, Docker
+   and Swarm checks all passed. Every signed-in account can read those checks.
 2. Check **Ingress** separately. A gateway or private traffic failure can
    keep users from reaching applications even when deployment is ready.
-3. Read **Needs attention** for the affected environments, the reason and
-   when piqueld observed each problem. The count covers all applications
-   you can read. The list shows up to 50 findings. Tap a finding to
-   [inspect the failed deployment](../operations/history.md#inspect-a-deployment-on-iphone)
-   or see the environment's recent deployments.
-4. Tap a deployment under **In progress** to follow its steps. A deletion
-   opens the environment. Tap **Applications** to browse the full list.
+3. Read **Needs attention** for each problem, its reason and when piqueld saw
+   it. Tap one to [inspect the failed deployment](../operations/history.md#inspect-a-deployment-on-iphone)
+   or its environment.
+4. Tap a deployment under **In progress** to follow its steps.
 5. Under **Installation**, compare **Last observation** with the snapshot
    time. Replica totals include only fresh observations. The app lists
    stale and missing counts separately.
 
-Pull down or tap **Refresh now** to check again. The overview checks on
-open, when you return and every 30 seconds while visible. Checks stop
-when you leave the overview or switch apps. The phone contacts only the
-selected dashboard. It sends no monitoring data to another service.
+The **Apps** tab lists every application.
 
-If **Checks are stale** appears, the last check is at least a minute old
-or the app is refreshing after you return. **Unreachable** means the
-phone couldn't connect. For a private dashboard, reconnect Tailscale on
-the iPhone and refresh. **Permission denied** means the dashboard refused
-the read. If the session expired or was revoked, tap **Sign in again**.
+Pull down on any screen to read it again. Screens also refresh by themselves while
+you look at them, faster during a deployment, and stop when you leave the
+app. The phone contacts only the selected dashboard.
+
+**Couldn’t refresh** means the last read failed, and says how old the data on
+screen is. For a private dashboard, reconnect Tailscale and tap **Try
+again**. If the session expired or was revoked, tap **Sign in again**.
 
 ### Switch accounts on iPhone
 
 Each profile pairs one dashboard address with one account. The iPhone
-keeps its login in the keychain. Use **Add profile** again for another
-dashboard or a different account on the same dashboard. Signing in to the
-same pair replaces its login and asks the daemon to revoke the old one.
+keeps its login in the keychain. Signing in to the same pair again replaces
+its login and asks the daemon to revoke the old one.
 
-1. Go back to **Profiles** and tap the profile you want. The last one you
-   opened appears first when you reopen the app.
-2. Check the account and dashboard address at the top of the overview or
-   application list. Tap **Manage** and choose **Rename** to give the
-   profile a name on this iPhone.
+Tap the person icon at the top left of **Home** to switch to another
+profile, add one or open **All profiles**. The same menu renames the profile
+on this iPhone. The profile you opened last opens first next time.
 
-**Sample installation** uses made-up data and leaves your selection alone.
+**Sample installation**, on the list of profiles, uses made-up data and sends
+no requests.
 
 ### Sign out on iPhone
 
-1. Open the profile and tap **Manage**.
-2. Choose **Sign out** to keep its name and address, or **Remove profile**
-   to forget the profile too.
+1. Tap the person icon at the top left of **Home**.
+2. Choose **Sign out** to keep the profile's name and address, or **Remove
+   profile** to forget it too.
 3. Check the account and address, then confirm. The app forgets that login
    and asks the daemon to revoke only that session.
 
@@ -219,9 +213,8 @@ daemon. When you can reach the dashboard, [revoke the
 `piqueld-mobile` session](accounts.md#revoke-sessions-and-tokens) for that
 account.
 
-After sign-out, expiry or revocation, open the saved profile and tap
-**Sign in again**. Approve with the account shown on the phone. To use
-another account, go back to **Profiles** and tap **Add profile**.
+After you sign out, open the profile and tap **Sign in again**. Approve
+with the account shown on the phone. To use another account, add a profile.
 
 ### Sign in over plain HTTP
 

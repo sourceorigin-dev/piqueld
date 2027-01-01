@@ -25,7 +25,10 @@ function application(
       id: `${id}-${environment}`,
       application_id: id,
       name: environment,
-      source: { type: "saved" },
+      source:
+        name === "billing" && environment === "production"
+          ? { type: "promoted", environment: `${id}-staging` }
+          : { type: "saved" },
       delete_intent: false,
       created_at_ms: minutes(60 * 24 * 30),
       updated_at_ms: minutes(12),

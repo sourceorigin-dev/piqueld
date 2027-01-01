@@ -6,7 +6,6 @@ import { sample } from "../src/sample.ts";
 import { daemon, PermissionDenied, SessionExpired, type Transport } from "../src/session.ts";
 
 const origin = "https://example.ts.net";
-const user = { id: "1", username: "ada" };
 const ready = { status: "ready" };
 const check = { ready: true, database: ready, docker: ready, swarm: ready };
 
@@ -15,8 +14,6 @@ function read(readiness: Response, overview: Response) {
     origin,
     (request) => {
       switch (new URL(request.url).pathname) {
-        case "/api/v1/auth/me":
-          return Promise.resolve(Response.json({ user, grants: [{ permission: "apps:read" }] }));
         case "/api/v1/system/readiness":
           return Promise.resolve(readiness);
         case "/api/v1/overview":
@@ -27,7 +24,7 @@ function read(readiness: Response, overview: Response) {
     },
     "mobile",
   );
-  return readHealth(session, user.id, new AbortController().signal);
+  return readHealth(session, new AbortController().signal);
 }
 
 void test("a live listener can report a failed Swarm and still return scoped findings", async () => {

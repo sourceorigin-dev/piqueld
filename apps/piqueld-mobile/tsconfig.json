@@ -6,7 +6,8 @@
     "moduleResolution": "Bundler",
     "customConditions": ["react-native"],
     "jsx": "react-jsx",
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "paths": { "@/*": ["./src/*"] }
   },
   "include": ["src"]
 }
