@@ -11,12 +11,13 @@ import * as WebBrowser from "expo-web-browser";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
 
+import { Input } from "@/integration.tsx";
 import { Redeem } from "@/passkeys.tsx";
 import { profiles, useProfiles } from "@/profileScreen.tsx";
 import { RETURN_URI, SignIn, type Ended } from "@/signIn.ts";
 import { usePalette, type Tone } from "@/theme.ts";
 import { clock } from "@/time.ts";
-import { Button, Field, Headline, Row, Screen, Section } from "@/ui.tsx";
+import { Button, Headline, Row, Screen, Section } from "@/ui.tsx";
 
 /** How each way a sign-in ends reads. */
 const endings: Record<Ended["kind"], { title: string; tone: Tone }> = {
@@ -128,7 +129,7 @@ export default function AddProfile() {
 
   const cancel = (
     <Button
-      title={confirm === undefined ? "Cancel sign-in" : "Cancel confirmation"}
+      title="Cancel"
       destructive
       onPress={() => {
         void signIn?.cancel();
@@ -138,7 +139,9 @@ export default function AddProfile() {
   if (action !== undefined && (confirm === undefined || expected?.signedIn !== true))
     return (
       <Screen>
-        <Row title="Return to your profile and sign in again." />
+        <Section>
+          <Row title="Go back and try again" detail="This request can’t be confirmed here." />
+        </Section>
       </Screen>
     );
   const step = state?.step;
@@ -157,32 +160,28 @@ export default function AddProfile() {
               approve(signIn, state.link);
             }}
           />
-          {browser === "failed" ? (
-            <Row
-              title="Couldn’t open the dashboard"
-              detail="Tap Open dashboard to try again."
-              tone="bad"
-            />
-          ) : null}
-          {state.unreachable ? (
-            <Row title="Can't reach the daemon" value="Retrying" tone="warn" busy />
-          ) : (
-            <Row title="Waiting for approval" busy />
-          )}
-          <Row title="Expires at" value={clock(state.expiresAt)} />
-          {state.requester === undefined ? null : (
-            <Row title="Request from" detail={state.requester} />
-          )}
         </Section>
         <Section
           footer={
             confirm === undefined
-              ? "Approving signs this app in as you, with your access. Approve only a request you started here, showing this code."
-              : "Check the code and account before approving. You will return to your draft to submit the change."
+              ? "Approving signs this app in as you, with all your access. Approve only the request with this code."
+              : "You return to what you were doing, and save it again."
           }
         >
-          {cancel}
+          {browser === "failed" ? (
+            <Row title="Couldn’t open the dashboard" value="Failed" tone="bad" />
+          ) : null}
+          {state.unreachable ? (
+            <Row title="Can’t reach the server" value="Retrying" tone="warn" busy />
+          ) : (
+            <Row title="Waiting for approval" busy />
+          )}
+          <Row title="Code expires" value={clock(state.expiresAt)} />
+          {state.requester === undefined ? null : (
+            <Row title="Asked from" detail={state.requester} />
+          )}
         </Section>
+        <Section>{cancel}</Section>
       </Screen>
     );
   }
@@ -194,17 +193,17 @@ export default function AddProfile() {
     return (
       <Screen>
         <Headline
-          title={step === "checking" ? "Checking the dashboard" : "Checking the new session"}
+          title={step === "checking" ? "Reaching the server" : "Signing in"}
           detail={signIn.origin}
           tone="pending"
         />
         <Section>
           <Row
-            title={step === "checking" ? "Asking for a sign-in request" : "Reading the daemon"}
+            title={step === "checking" ? "Asking for a code" : "Reading your applications"}
             busy
           />
-          {cancel}
         </Section>
+        <Section>{cancel}</Section>
       </Screen>
     );
   }
@@ -228,7 +227,7 @@ export default function AddProfile() {
     <Screen>
       {expected === undefined ? null : (
         <Stack.Screen
-          options={{ title: confirm === undefined ? "Sign in again" : "Confirm login" }}
+          options={{ title: confirm === undefined ? "Sign in again" : "Confirm it’s you" }}
         />
       )}
       {ended === undefined ? null : (
@@ -243,22 +242,19 @@ export default function AddProfile() {
           footer={
             confirm === undefined
               ? "Approve on the dashboard with this account."
-              : "Confirm your login to " +
-                confirm.replaceAll("_", " ") +
-                ". You will review the change again before submitting."
+              : "This change needs your passkey first."
           }
         >
           <Row title={expected.account.username} detail={expected.origin} />
         </Section>
       ) : (
         <Section
-          title="Dashboard address"
           footer={
             problem ??
-            "Enter the HTTPS address you use in your browser, including any custom port. If the dashboard is private, connect to Tailscale first."
+            "The address you open in your browser, starting with https. If it’s private, connect to Tailscale first."
           }
         >
-          <Field
+          <Input
             label="Dashboard address"
             value={address}
             onChangeText={(text) => {
@@ -268,8 +264,6 @@ export default function AddProfile() {
             onSubmitEditing={start}
             placeholder="https://piqueld.example:8443"
             clearButtonMode="while-editing"
-            autoCapitalize="none"
-            autoCorrect={false}
             autoFocus={ended === undefined}
             keyboardType="url"
             textContentType="URL"
@@ -289,7 +283,7 @@ export default function AddProfile() {
       {expected === undefined ? (
         <Section>
           <Row
-            title="Use an invitation or enrollment link"
+            title="I have an invitation or passkey link"
             icon="key"
             onPress={() => {
               setRedeeming(true);
@@ -334,7 +328,8 @@ function Code({ code }: { code: string }) {
 const styles = StyleSheet.create({
   code: {
     alignItems: "center",
-    borderRadius: 12,
+    borderRadius: 24,
+    borderCurve: "continuous",
     paddingVertical: 24,
     paddingHorizontal: 16,
     gap: 8,

@@ -85,15 +85,15 @@ function Previews({ profile, application }: { profile: ViewProfile; application:
                   key={preview.id}
                   title={
                     preview.kind?.type === "preview"
-                      ? [preview.kind.branch, preview.kind.slot].filter(Boolean).join(" • ")
+                      ? [preview.kind.branch, preview.kind.slot].filter(Boolean).join(" / ")
                       : preview.name
                   }
                   value={state.label}
                   tone={state.tone}
                   detail={[
-                    [branchState(branch), sync === "following" ? "Auto-sync" : null]
+                    [branchState(branch), sync === "following" ? "deploys on push" : null]
                       .filter(Boolean)
-                      .join(" · "),
+                      .join(", "),
                     ...hostnames,
                   ].join("\n")}
                   {...deploymentLink(profile.id, application, preview.id)}

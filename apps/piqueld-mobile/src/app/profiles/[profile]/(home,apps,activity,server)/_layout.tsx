@@ -1,5 +1,6 @@
-import { router, Stack } from "expo-router";
+import { Stack } from "expo-router";
 
+import { sheet } from "@/header.tsx";
 import { usePalette } from "@/theme.ts";
 
 /** Each tab starts at its own screen, and opens the shared ones above it. */
@@ -73,23 +74,7 @@ export default function TabLayout() {
         <Stack.Screen key={name} name={name} options={{ title }} />
       ))}
       {Object.entries(sheets).map(([name, title]) => (
-        <Stack.Screen
-          key={name}
-          name={name}
-          options={{
-            title,
-            presentation: "modal",
-            unstable_headerLeftItems: () => [
-              {
-                type: "button",
-                label: "Close",
-                accessibilityLabel: "Close",
-                icon: { type: "sfSymbol", name: "xmark" },
-                onPress: router.back,
-              },
-            ],
-          }}
-        />
+        <Stack.Screen key={name} name={name} options={{ ...sheet, title }} />
       ))}
     </Stack>
   );

@@ -1,4 +1,4 @@
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { Alert, Share } from "react-native";
 
 import { dashboard } from "./deployments.ts";
@@ -24,6 +24,20 @@ export interface Group {
   icon?: IconName;
   group: readonly Action[];
 }
+
+/** How a form that covers the app opens: as a sheet with a button that closes it. */
+export const sheet = {
+  presentation: "modal" as const,
+  unstable_headerLeftItems: () => [
+    {
+      type: "button" as const,
+      label: "Close",
+      accessibilityLabel: "Close",
+      icon: { type: "sfSymbol" as const, name: "xmark" as const },
+      onPress: router.back,
+    },
+  ],
+};
 
 /** A header button, which opens a menu when it has `items`. */
 export type HeaderItem =

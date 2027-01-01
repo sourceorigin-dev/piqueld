@@ -2,9 +2,11 @@ import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
 import { Alert, Keyboard } from "react-native";
 
+import { Input } from "./integration.tsx";
 import { refresh, type ViewProfile } from "./profileScreen.tsx";
-import { Button, Field, Row, Section } from "./ui.tsx";
+import { Button, Row, Section } from "./ui.tsx";
 
+/** The dashboard and purpose of a private link, or nothing when it isn’t one. */
 export function invitation(text: string, allowLocalhost = false) {
   try {
     const url = new URL(text.trim());
@@ -25,6 +27,7 @@ export function invitation(text: string, allowLocalhost = false) {
   }
 }
 
+/** The form that opens an invitation in the dashboard, where its passkey belongs. */
 export function Redeem({
   onReturn,
   close,
@@ -52,47 +55,54 @@ export function Redeem({
   }
 
   return (
-    <Section
-      title="Register a passkey"
-      footer="Check the dashboard address before continuing. Save your passkey in the browser, then tap Done to sign in here."
-    >
-      <Field
-        label="Private link"
-        placeholder="Paste the private link"
-        secureTextEntry
-        autoCorrect={false}
-        autoCapitalize="none"
-        value={text}
-        editable={!pending}
-        onChangeText={setText}
-      />
-      {link === undefined ? (
-        text !== "" && <Row title="Use the full HTTPS link from your administrator" />
-      ) : (
-        <Row
-          title={link.create ? "Create an account" : "Add a passkey"}
-          detail={link.origin}
-          icon="globe"
+    <>
+      <Section
+        title="Create your passkey"
+        footer={
+          link === undefined && text !== ""
+            ? "Paste the whole link, starting with https."
+            : "The dashboard opens to save your passkey. Tap Done there to sign in here."
+        }
+      >
+        <Input
+          label="Private link"
+          placeholder="Paste the link you were sent"
+          secureTextEntry
+          value={text}
+          editable={!pending}
+          onChangeText={setText}
         />
-      )}
-      <Button
-        primary
-        title="Continue in dashboard"
-        disabled={pending || link === undefined}
-        onPress={() => {
-          void open();
-        }}
-      />
-      <Button title="Cancel" disabled={pending} onPress={close} />
-    </Section>
+        {link === undefined ? null : (
+          <Row
+            title={link.create ? "Create an account" : "Add a passkey"}
+            detail={link.origin}
+            icon="globe"
+          />
+        )}
+      </Section>
+      <Section>
+        <Button
+          primary
+          title="Continue in dashboard"
+          disabled={pending || link === undefined}
+          onPress={() => {
+            void open();
+          }}
+        />
+      </Section>
+      <Section>
+        <Button title="Back" disabled={pending} onPress={close} />
+      </Section>
+    </>
   );
 }
 
+/** A row that opens the dashboard to save another passkey for the signed-in account. */
 export function AddPasskey({ profile }: { profile: ViewProfile }) {
   const [opening, setOpening] = useState(false);
   if (profile.origin === undefined)
     return (
-      <Row title="Add passkey" icon="safari" detail="Sign in to a dashboard to save a passkey." />
+      <Row title="Add a passkey" icon="safari" detail="Opens the dashboard of a real server" />
     );
   const { origin, account } = profile;
   async function open() {
@@ -112,8 +122,8 @@ export function AddPasskey({ profile }: { profile: ViewProfile }) {
   }
   return (
     <Row
-      title="Add passkey"
-      detail={"Use the dashboard as " + account.username + " on " + origin}
+      title="Add a passkey"
+      detail="Opens the dashboard"
       icon="safari"
       busy={opening}
       hint="Opens the dashboard in a browser sheet"

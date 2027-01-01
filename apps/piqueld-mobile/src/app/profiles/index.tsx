@@ -37,35 +37,39 @@ export default function Profiles() {
       ) : (
         <>
           {welcome ? <Welcome /> : null}
-          <Section {...(welcome ? {} : { title: "Profiles" })}>
-            {list.map((profile, index) => (
-              <Row
-                key={profile.id}
-                icon="server.rack"
-                title={profile.name}
-                detail={
-                  profile.name === new URL(profile.origin).host
-                    ? profile.account.username
-                    : `${profile.account.username}\n${profile.origin}`
-                }
-                {...(!profile.signedIn
-                  ? { value: "Signed out" }
-                  : index === 0
-                    ? { value: "Selected", tone: "ok" as const }
-                    : {})}
-                hint="Opens this profile"
-                onPress={() => {
-                  changeProfile(() => {
-                    profiles.select(profile);
-                    open(profile.id);
-                  });
-                }}
-              />
-            ))}
+          {welcome ? null : (
+            <Section title="Profiles">
+              {list.map((profile, index) => (
+                <Row
+                  key={profile.id}
+                  icon="server.rack"
+                  title={profile.name}
+                  detail={
+                    profile.name === new URL(profile.origin).host
+                      ? profile.account.username
+                      : `${profile.account.username}\n${profile.origin}`
+                  }
+                  {...(!profile.signedIn
+                    ? { value: "Signed out" }
+                    : index === 0
+                      ? { value: "Open", tone: "ok" as const }
+                      : {})}
+                  hint="Opens this profile"
+                  onPress={() => {
+                    changeProfile(() => {
+                      profiles.select(profile);
+                      open(profile.id);
+                    });
+                  }}
+                />
+              ))}
+            </Section>
+          )}
+          <Section>
             <Button
               primary={welcome}
-              title="Add profile"
-              hint="Signs in to your daemon’s dashboard"
+              title={welcome ? "Sign in" : "Add profile"}
+              hint="Signs in to your server’s dashboard"
               onPress={() => {
                 router.push("/add-profile");
               }}
@@ -74,7 +78,7 @@ export default function Profiles() {
         </>
       )}
       <Section
-        {...(welcome ? { title: "Explore offline" } : {})}
+        {...(welcome ? { title: "Just looking?" } : {})}
         {...(revision === undefined ? {} : { footer: `Build ${revision}` })}
       >
         <Row

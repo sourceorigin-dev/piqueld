@@ -13,49 +13,18 @@ import {
 import { Keyboard, StyleSheet, View } from "react-native";
 
 import { usePalette } from "./theme.ts";
-import { Field, Icon } from "./ui.tsx";
 
-export function Search({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  const palette = usePalette();
-  return (
-    <View style={[styles.search, { backgroundColor: palette.surface }]}>
-      <Icon name="magnifyingglass" tone="muted" size={16} />
-      <View style={styles.input}>
-        <Field
-          label={label}
-          placeholder={label}
-          value={value}
-          onChangeText={onChange}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          clearButtonMode="always"
-        />
-      </View>
-    </View>
-  );
-}
-
+/** A row of a form that chooses one of a few values from a native menu. */
 export function Menu<T extends string>({
   choices,
   value,
   onChange,
   label,
-  compact = false,
 }: {
   choices: readonly T[];
   value: T;
   onChange: (choice: T) => void;
   label: string;
-  compact?: boolean;
 }) {
   const palette = usePalette();
   const picker = (
@@ -65,7 +34,7 @@ export function Menu<T extends string>({
         Keyboard.dismiss();
         onChange(choice);
       }}
-      modifiers={[pickerStyle(compact ? "menu" : "inline"), accessibilityLabel(label)]}
+      modifiers={[pickerStyle("inline"), accessibilityLabel(label)]}
     >
       {choices.map((choice) => (
         <Text key={choice} modifiers={[tag(choice)]}>
@@ -74,12 +43,6 @@ export function Menu<T extends string>({
       ))}
     </Picker>
   );
-  if (compact)
-    return (
-      <Host matchContents seedColor={palette.accent}>
-        {picker}
-      </Host>
-    );
   return (
     <View style={[styles.menu, { backgroundColor: palette.surface }]}>
       <Host matchContents={{ vertical: true }} seedColor={palette.accent}>
@@ -110,8 +73,6 @@ export function Menu<T extends string>({
 
 const styles = StyleSheet.create({
   menu: { borderRadius: 24, borderCurve: "continuous", overflow: "hidden" },
-  search: { flexDirection: "row", alignItems: "center", paddingLeft: 10, borderRadius: 14 },
-  input: { flex: 1, marginLeft: -12 },
 });
 
 export const periods = ["24 hours", "7 days", "30 days"] as const;

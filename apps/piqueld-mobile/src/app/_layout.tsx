@@ -7,6 +7,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useColorScheme } from "react-native";
 
+import { sheet } from "@/header.tsx";
 import { usePalette } from "@/theme.ts";
 import { ToastHost } from "@/toast.tsx";
 
@@ -27,7 +28,7 @@ export default function RootLayout() {
         <Stack.Screen name="index" options={{ headerShown: false, animation: "none" }} />
         <Stack.Screen name="profiles/index" options={{ title: "Profiles", headerShown: false }} />
         <Stack.Screen name="profiles/[profile]" options={{ headerShown: false }} />
-        <Stack.Screen name="add-profile" options={{ title: "Add profile" }} />
+        <Stack.Screen name="add-profile" options={{ ...sheet, title: "Add profile" }} />
       </Stack>
       <ToastHost />
     </ThemeProvider>

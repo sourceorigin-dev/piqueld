@@ -64,7 +64,7 @@ export async function manifest(
         base === undefined
           ? "New application"
           : plan.operation !== undefined && plan.operation !== null
-            ? `Last deployment • Revision ${String(plan.operation.generation)}`
+            ? `Last deployment, revision ${String(plan.operation.generation)}`
             : plan.runtime_coverage === "omitted"
               ? "Saved manifest"
               : "No previous deployment",

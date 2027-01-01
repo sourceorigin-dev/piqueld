@@ -46,7 +46,7 @@ function serviceFields(service: Service) {
       },
     );
     for (const entry of values(build.args))
-      fields.push({ ...entry, title: "Build argument • " + entry.title });
+      fields.push({ ...entry, title: `Build argument ${entry.title}` });
   }
   if (mounts !== undefined && mounts.length > 0)
     fields.push({
@@ -64,11 +64,7 @@ function serviceFields(service: Service) {
     });
   fields.push({
     title: "Rollout",
-    detail:
-      (rollout?.order ?? "Order from mounts") +
-      " • Monitor " +
-      String(rollout?.monitor_seconds ?? 30) +
-      "s",
+    detail: `${rollout?.order ?? "Order from mounts"}, watched for ${String(rollout?.monitor_seconds ?? 30)}s`,
   });
   if (probe !== undefined && probe !== null)
     fields.push({
@@ -77,11 +73,7 @@ function serviceFields(service: Service) {
         probe.type === "http"
           ? "HTTP :" + String(probe.port) + probe.path
           : probe.command.join(" "),
-        "Every " +
-          String(probe.interval_seconds) +
-          "s • Timeout " +
-          String(probe.timeout_seconds) +
-          "s",
+        `Every ${String(probe.interval_seconds)}s, for up to ${String(probe.timeout_seconds)}s`,
         probe.start_period_seconds === undefined
           ? null
           : "Start period " + String(probe.start_period_seconds) + "s",
@@ -91,7 +83,10 @@ function serviceFields(service: Service) {
         .join("\n"),
     });
   if (service.receives_telemetry === true)
-    fields.push({ title: "Telemetry", detail: "Receives installation telemetry when granted" });
+    fields.push({
+      title: "Telemetry",
+      detail: "Receives every application’s telemetry when allowed",
+    });
   return fields;
 }
 
@@ -104,13 +99,13 @@ export function capturedFields(
   const groups = [
     ...services.map((service) => ({
       title: service.name,
-      detail: "Service configuration",
+      detail: "Service",
       fields: serviceFields(service),
       environment: values(service.environment),
     })),
     ...jobs.map((job) => ({
       title: job.name,
-      detail: "Run before rollout on " + job.service,
+      detail: "Runs before the rollout of " + job.service,
       fields: processFields(job),
       environment: values(job.environment),
     })),
@@ -130,22 +125,16 @@ export function CapturedFields({ data }: { data: ReturnType<typeof capturedField
       {data.warnings.length > 0 && (
         <Section title="Warnings">
           {data.warnings.map(({ code, message }, i) => (
-            <Row
-              key={i}
-              title={code}
-              detail={message}
-              icon="exclamationmark.triangle.fill"
-              tone="warn"
-            />
+            <Row key={i} title={code} detail={message} value="Warning" tone="warn" />
           ))}
         </Section>
       )}
       <Section
-        title="Release snapshot"
-        footer="Commands and environment values can contain private information. Secret mounts show names and paths only."
+        title="Everything it ran with"
+        footer="Commands and values can hold private information."
       >
         {data.variables.length > 0 && (
-          <Editor title="Variables" detail="Show values used by this deployment">
+          <Editor title="Variables" detail="Values this deployment used">
             <Rows entries={data.variables} />
           </Editor>
         )}
@@ -153,7 +142,7 @@ export function CapturedFields({ data }: { data: ReturnType<typeof capturedField
           <Editor key={detail + "/" + title} title={title} detail={detail}>
             <Rows entries={fields} />
             {environment.length > 0 && (
-              <Editor title="Environment" detail="Show variable values">
+              <Editor title="Environment" detail="Variables and their values">
                 <Rows entries={environment} />
               </Editor>
             )}
