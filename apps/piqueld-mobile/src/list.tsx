@@ -28,7 +28,7 @@ interface Source<T, C extends string | number> {
 }
 
 /** A list the daemon returns in pages, and how to read the next one. */
-interface Pages<T> {
+export interface Pages<T> {
   items: T[] | undefined;
   error: Error | null;
   /** Whether a page after the last one exists. */
