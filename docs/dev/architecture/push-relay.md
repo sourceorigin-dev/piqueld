@@ -108,6 +108,30 @@ they all wait.
 One lock covers every use of the registration, so none carries a secret that
 is being rotated.
 
+### Test phone alerts without Apple
+
+```console
+just test --package piqueld --test fake_docker push_relay
+```
+
+This starts two real daemons and two relays on loopback ports, with recorded
+phones in place of Apple, and needs no Docker, account or network. It takes
+about two minutes, one of them the daemon's wait before it retries the relay.
+On a busy disk, have it keep its databases in memory with `TMPDIR=/dev/shm`.
+It checks that:
+
+- a real failure and its recovery each alert every profile of a phone once, by
+  that profile's key;
+- an account that can't read the daemon's state, a session that signed out or
+  turned alerts off, and a phone without the app get nothing;
+- while the relay is down, the daemon still answers, the alert arrives once the
+  relay is back, and a test alert that failed meanwhile alerts nobody;
+- turning `push.enabled` off leaves nothing at the relay;
+- a daemon at its defaults never contacts its relay, through the same failure.
+
+`src/push/tests.rs` covers the cases that need time or a broken store, such as
+rotation. `apps/piqueld-relay/src/apns/` checks what Apple is sent.
+
 ## Providers
 
 `Provider` delivers a `DeviceAlert`, the profile key and category, to one

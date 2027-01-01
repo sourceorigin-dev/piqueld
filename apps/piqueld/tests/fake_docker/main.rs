@@ -871,6 +871,7 @@ mod image_retention;
 mod jobs;
 /// Promoting releases into promoted environments, which never build or fetch.
 mod promotion;
+mod push_relay;
 mod repository_deployments;
 mod rollouts;
 mod secrets;
