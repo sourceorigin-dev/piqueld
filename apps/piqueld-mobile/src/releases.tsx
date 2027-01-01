@@ -2,6 +2,7 @@ import { settle, type Schemas } from "@piqueld/client";
 import { router } from "expo-router";
 
 import { deploymentLink, Unavailable } from "./browse.tsx";
+import { reviewPromotion } from "./controls.tsx";
 import { validDeploymentId } from "./deployments.ts";
 import { List, usePages, type Pages } from "./list.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
@@ -10,7 +11,7 @@ import { envelope, resourceFailure, responseObject } from "./session.ts";
 import { clock, dateTime, day } from "./time.ts";
 import { Empty, Loading, Row, Section } from "./ui.tsx";
 
-const availability = {
+export const availability = {
   present: "Available",
   pullable: "Pull by digest",
   unavailable: "Unavailable",
@@ -106,7 +107,7 @@ export function Releases({
         <Empty
           icon="shippingbox"
           title="No releases yet"
-          detail="Each deployment keeps the images it ran as a release."
+          detail="Each deployment keeps the images it ran as a release you can promote."
         />
       }
       row={(release) => (
@@ -127,7 +128,7 @@ export function Releases({
   );
 }
 
-/** One release: its images and where it ran. */
+/** One release: its images, where it ran, and where it can go next. */
 export function ReleaseDetail({
   profile,
   application,
@@ -141,6 +142,9 @@ export function ReleaseDetail({
   if (items === undefined) return <Loading label="release" />;
   const release = items.find((item) => item.id === id);
   if (release === undefined) return <Unavailable />;
+  const targets = application.environments.filter(
+    (env) => env.source.type === "promoted" && !env.delete_intent && env.kind?.type !== "preview",
+  );
   return (
     <>
       <Section>
@@ -151,6 +155,23 @@ export function ReleaseDetail({
         ) : null}
         <Row title="Release" code detail={release.id} />
       </Section>
+      {targets.length === 0 ? null : (
+        <Section
+          title="Promote"
+          footer="Checks the release against the environment first. Nothing deploys until you confirm."
+        >
+          {targets.map((env) => (
+            <Row
+              key={env.id}
+              title={env.name}
+              icon="arrow.up.circle"
+              onPress={() => {
+                reviewPromotion(profile.id, env, id);
+              }}
+            />
+          ))}
+        </Section>
+      )}
       <Section title="Services">
         {release.images.map(({ name, image, source }) => (
           <Row key={name} title={name} code detail={`${source}\n${image}`} />

@@ -70,6 +70,10 @@ environment and revision. Starting a rollout can interrupt traffic.
 - To deploy the saved configuration, open the environment and choose
   **Deploy** from the menu at the top right. Jobs can run and migrations can
   change your data.
+- For a [promoted environment](../reference/manifest.md#promoted-environments),
+  choose **Review promotion** from the same menu. Check the problems, changed
+  settings, new volumes and images, then tap **Promote from**. The
+  destination uses its own secrets.
 - To try a failed deployment again, open it and tap **Retry**. Jobs can run
   again.
 - To go back, open an earlier successful deployment and tap **Restore this

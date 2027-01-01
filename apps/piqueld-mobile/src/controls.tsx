@@ -1,10 +1,11 @@
 import { PreviewRestore, usePreviewActions } from "./previews.tsx";
+import { router } from "expo-router";
 import { Alert } from "react-native";
 
 import { useChange } from "./change.ts";
 import { deploymentLink } from "./browse.tsx";
 import type { Detail } from "./deployments.ts";
-import { permitted, submit, type Target, type Action } from "./commands.ts";
+import { permitted, submit, type Target, type Action, type Promotion } from "./commands.ts";
 import type { Action as HeaderAction } from "./header.tsx";
 import { sampleDeployments } from "./sample.ts";
 import type { ViewProfile } from "./profileScreen.tsx";
@@ -13,6 +14,8 @@ import { toast } from "./toast.tsx";
 import { Button, Section } from "./ui.tsx";
 
 const effect = {
+  Promote:
+    "Deploy these images with the destination’s settings and secrets. Jobs and migrations can run. Traffic may be interrupted.",
   Deploy:
     "Deploy the saved configuration. This can start a stopped environment, run jobs and migrations, and replace running services. Volumes keep their data.",
   Retry:
@@ -35,17 +38,22 @@ function useDeploy({ profile, application, environment }: Props) {
     (sample || permitted(profile, application.id, "apps:deploy"));
   /** Ask, then act on the environment and follow what it starts. */
   function confirm(action: Action, revision: string) {
-    const verb = typeof action === "object" ? "Restore" : action;
-    const destructive = verb === "Stop" || verb === "Restore";
+    const verb =
+      typeof action === "object" ? ("promote" in action ? "Promote" : "Restore") : action;
+    const label =
+      typeof action === "object" && "promote" in action && action.promote === "release"
+        ? "Deploy"
+        : verb;
+    const destructive = verb === "Stop" || verb === "Restore" || verb === "Promote";
     Alert.alert(
-      `${verb} ${application.name} / ${environment.name}?`,
+      `${label} ${application.name} / ${environment.name}?`,
       `${identity}\n${revision}\n\n${effect[verb]}`,
       sample
         ? [{ text: "Done" }]
         : [
             { text: "Cancel", style: "cancel" },
             {
-              text: verb,
+              text: label,
               style: destructive ? "destructive" : "default",
               onPress: () => {
                 void send(
@@ -86,7 +94,15 @@ export function useEnvironmentActions(props: Props): {
   const stopped = environment.run_state === "stopped";
   const deployed = sample || (environment.latest_operation ?? undefined) !== undefined;
   const actions: HeaderAction[] = [];
-  if (editable && source.type !== "promoted")
+  if (source.type === "promoted")
+    actions.push({
+      title: "Review promotion",
+      icon: "arrow.up.circle",
+      run: () => {
+        reviewPromotion(profile.id, environment);
+      },
+    });
+  else if (editable)
     actions.push({
       title: "Deploy",
       detail: revision,
@@ -156,4 +172,45 @@ export function DeploymentControls(props: Props & { detail: Detail }) {
       </Section>
     );
   return null;
+}
+
+/** Deploy a release that was checked against its destination. */
+export function PromotionControls(props: Props & { promotion: Promotion & { name: string } }) {
+  const { promotion } = props;
+  const { pending, editable, confirm } = useDeploy(props);
+  if (!editable) return null;
+  const release = promotion.promote === "release";
+  return (
+    <Section>
+      <Button
+        primary
+        title={release ? "Deploy release" : `Promote from ${promotion.name}`}
+        disabled={pending}
+        onPress={() => {
+          confirm(
+            promotion,
+            promotion.promote === "release"
+              ? `Release ${promotion.release}`
+              : `From ${promotion.name}, ${promotion.promote.deployment}\nRelease ${promotion.release}`,
+          );
+        }}
+      />
+    </Section>
+  );
+}
+
+export function reviewPromotion(
+  profile: string,
+  environment: Target["environment"],
+  release?: string,
+) {
+  router.push({
+    pathname: "/profiles/[profile]/promotion",
+    params: {
+      profile,
+      application: environment.application_id,
+      environment: environment.id,
+      ...(release === undefined ? {} : { release }),
+    },
+  });
 }
