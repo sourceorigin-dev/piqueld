@@ -1,5 +1,6 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 
+import { Certificates } from "@/acme.tsx";
 import { Addresses } from "@/addresses.tsx";
 import { Unavailable } from "@/browse.tsx";
 import { Providers } from "@/dns.tsx";
@@ -9,6 +10,7 @@ import { ProfileScreen } from "@/profileScreen.tsx";
 const screens = {
   addresses: { title: "Addresses", content: Addresses },
   dns: { title: "DNS providers", content: Providers },
+  certificates: { title: "Certificates", content: Certificates },
   capacity: { title: "Capacity", content: Capacity },
   host: { title: "Host configuration", content: HostConfiguration },
 };

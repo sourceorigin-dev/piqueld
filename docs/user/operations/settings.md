@@ -23,8 +23,8 @@ configuration file take precedence, and the app says where they apply.
   hostname restarts the daemon. **Preview DNS records** shows each record
   before you save the IP addresses. Clearing them leaves current records in
   place and stops keeping them up to date.
-- **DNS providers** shows the last result of each. **Check providers** asks
-  again, with `system:operate`.
+- **DNS providers** and **Certificates** show the last result of each.
+  **Check providers** asks again, with `system:operate`.
 - **Capacity** compares previews with the installation's limits.
 - **Host configuration** lists what the configuration file sets. Change it on
   the host and restart.
