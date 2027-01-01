@@ -1,5 +1,6 @@
 import { settle, type Schemas } from "@piqueld/client";
 import { useQuery } from "@tanstack/react-query";
+import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -8,7 +9,7 @@ import { profiles, useProfileVisible, refresh } from "./profileScreen.tsx";
 import type { Profile } from "./profiles.ts";
 import { Read } from "./browse.tsx";
 import { Search, Menu } from "./filters.tsx";
-import type { EnvironmentProps } from "./runtime.tsx";
+import type { EnvironmentProps } from "./environment.tsx";
 import { sampleLogs } from "./sample.ts";
 import { envelope, failure } from "./session.ts";
 import { usePalette } from "./theme.ts";
@@ -20,12 +21,8 @@ const windows = ["15 minutes", "1 hour", "6 hours", "24 hours"] as const;
 const seconds = { "15 minutes": 900, "1 hour": 3600, "6 hours": 21600, "24 hours": 86400 };
 const limits = ["50 lines", "100 lines", "200 lines"] as const;
 
-interface Selection {
-  service: string | undefined;
-  onSelect: (service: string | undefined) => void;
-}
-
-export function Logs({ profile, environment, service, onSelect }: EnvironmentProps & Selection) {
+export function Logs({ profile, environment }: EnvironmentProps) {
+  const [service, onSelect] = useState(useLocalSearchParams<{ service?: string }>().service);
   const [period, setPeriod] = useState<(typeof windows)[number]>("1 hour");
   const [limit, setLimit] = useState<(typeof limits)[number]>("100 lines");
   const [stream, setStream] = useState<(typeof streams)[number]>("All output");

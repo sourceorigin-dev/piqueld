@@ -231,19 +231,15 @@ function Connected({ profile, children }: { profile: Profile; children: ReactNod
  * Read with the signed-in profile’s session while this screen is in front.
  * The sample installation never sends a request, and gets no data.
  */
-export function useLive<T, K extends readonly unknown[]>(
+export function useLive<T>(
   profile: ViewProfile,
-  options: (profile: Profile) => UseQueryOptions<T, Error, T, K>,
+  options: (profile: Profile) => UseQueryOptions<T>,
 ) {
   const focused = useIsFocused();
-  const idle: UseQueryOptions<T> = {
-    queryKey: [profile.id],
-    queryFn: skipToken,
-  };
-  return useQuery(
+  return useQuery<T>(
     profile.origin === undefined
-      ? idle
-      : ({ subscribed: focused, ...options(profile) } as unknown as typeof idle),
+      ? { queryKey: [profile.id], queryFn: skipToken }
+      : { subscribed: focused, ...options(profile) },
     profiles.queries,
   );
 }
@@ -288,21 +284,37 @@ export function Problem() {
   );
 }
 
-/** A scrolling screen of the open profile, with its loading and failed states. */
-export function ProfileScreen({
-  content: Content,
+/**
+ * A screen of the open profile, with its loading and failed states. The
+ * content scrolls, unless it is `bare` and brings its own list.
+ */
+export function ProfileFrame({
+  children,
+  bare = false,
 }: {
-  content: ComponentType<{ profile: ViewProfile }>;
+  children: (profile: ViewProfile) => ReactNode;
+  bare?: boolean;
 }) {
   const { view, problem } = useOpenProfile();
+  const refreshControl = useRefreshControl();
+  if (bare && view !== undefined) return children(view);
   return (
-    <Screen refreshControl={useRefreshControl()}>
+    <Screen refreshControl={refreshControl}>
       <Problem />
-      {view === undefined ? (
-        problem === undefined && <Loading label="installation" />
-      ) : (
-        <Content profile={view} />
-      )}
+      {view === undefined
+        ? problem === undefined && <Loading label="installation" />
+        : children(view)}
     </Screen>
   );
+}
+
+/** `ProfileFrame` around one component that takes the profile. */
+export function ProfileScreen({
+  content: Content,
+  bare = false,
+}: {
+  content: ComponentType<{ profile: ViewProfile }>;
+  bare?: boolean;
+}) {
+  return <ProfileFrame bare={bare}>{(profile) => <Content profile={profile} />}</ProfileFrame>;
 }

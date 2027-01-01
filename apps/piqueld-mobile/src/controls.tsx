@@ -1,14 +1,17 @@
-import { PreviewControls } from "./previews.tsx";
+import { PreviewRestore, usePreviewActions } from "./previews.tsx";
 import { router } from "expo-router";
-import { ActionSheetIOS, Alert } from "react-native";
+import { Alert } from "react-native";
 
 import { useChange } from "./change.ts";
 import { deploymentLink } from "./browse.tsx";
 import type { Detail } from "./deployments.ts";
 import { permitted, submit, type Target, type Action, type Promotion } from "./commands.ts";
+import type { Action as HeaderAction } from "./header.tsx";
 import { sampleDeployments } from "./sample.ts";
 import type { ViewProfile } from "./profileScreen.tsx";
-import { Button, Row, Section } from "./ui.tsx";
+import { dateTime } from "./time.ts";
+import { toast } from "./toast.tsx";
+import { Button, Section } from "./ui.tsx";
 
 const effect = {
   Promote:
@@ -24,52 +27,16 @@ const effect = {
     "Restore replicas and routes. The latest operation can run again, including jobs. Deploying on push can pick up missed commits.",
 };
 
-export function Controls({
-  profile,
-  application,
-  environment,
-  detail,
-  promotion,
-}: Target & {
-  promotion?: Promotion & { name: string };
-  profile: ViewProfile;
-  detail?: Detail;
-}) {
-  const { pending, identity, send: change, sample } = useChange(profile);
-  if (environment.kind?.type === "preview")
-    return (
-      <PreviewControls
-        profile={profile}
-        application={application}
-        environment={environment}
-        {...(detail === undefined ? {} : { detail })}
-      />
-    );
+type Props = Target & { profile: ViewProfile };
+
+function useDeploy({ profile, application, environment }: Props) {
+  const { pending, identity, send, sample } = useChange(profile);
   const editable =
     !application.delete_intent &&
     !environment.delete_intent &&
-    (profile.origin === undefined || permitted(profile, application.id, "apps:deploy"));
-  if (!editable && (detail !== undefined || promotion !== undefined)) return null;
-  const latest = sample
-    ? sampleDeployments(environment)[0]?.operation
-    : environment.latest_operation;
-  const stopped = environment.run_state === "stopped";
-  const send = (action: Action) =>
-    change(
-      (client, current, key, signal) =>
-        submit(client, current, { application, environment }, action, key, signal),
-      (result) => {
-        if (action === "Start" || action === "Stop") {
-          Alert.alert(
-            `${action} accepted`,
-            `Check ${environment.name} and its services under Runtime. Operation ${result.operation_id}`,
-          );
-        } else if (detail?.operation.id === result.operation_id) {
-          Alert.alert("Retry accepted", "Refresh to check the latest attempt.");
-        } else
-          deploymentLink(profile.id, application.id, environment.id, result.operation_id).onPress();
-      },
-    );
+    environment.kind?.type !== "preview" &&
+    (sample || permitted(profile, application.id, "apps:deploy"));
+  /** Ask, then act on the environment and follow what it starts. */
   function confirm(action: Action, revision: string) {
     const verb =
       typeof action === "object" ? ("promote" in action ? "Promote" : "Restore") : action;
@@ -80,10 +47,7 @@ export function Controls({
     const destructive = verb === "Stop" || verb === "Restore" || verb === "Promote";
     Alert.alert(
       `${label} ${application.name} / ${environment.name}?`,
-      `${identity}
-${revision}
-
-${effect[verb]}`,
+      `${identity}\n${revision}\n\n${effect[verb]}`,
       sample
         ? [{ text: "Done" }]
         : [
@@ -92,125 +56,144 @@ ${effect[verb]}`,
               text: label,
               style: destructive ? "destructive" : "default",
               onPress: () => {
-                void send(action);
+                void send(
+                  (client, current, key, signal) =>
+                    submit(client, current, { application, environment }, action, key, signal),
+                  ({ operation_id }) => {
+                    if (action === "Stop") toast(`Stopping ${environment.name}`);
+                    else if (action === "Start") toast(`Starting ${environment.name}`);
+                    else if (action === "Retry") toast("Trying again");
+                    else
+                      deploymentLink(
+                        profile.id,
+                        application.id,
+                        environment.id,
+                        operation_id,
+                      ).onPress();
+                  },
+                );
               },
             },
           ],
     );
   }
-  function button(action: Action, title: string, revision: string) {
-    return (
-      <Button
-        title={title}
-        destructive={typeof action === "object"}
-        disabled={pending}
-        onPress={() => {
-          confirm(action, revision);
-        }}
-      />
-    );
-  }
-  if (promotion !== undefined)
-    return (
-      <Section>
-        {button(
-          promotion,
-          promotion.promote === "release" ? "Deploy release" : `Promote from ${promotion.name}`,
-          promotion.promote === "release"
-            ? `Release ID • ${promotion.release}`
-            : `Source ${promotion.name} • ${promotion.promote.deployment}\nRelease ID • ${promotion.release}`,
-        )}
-      </Section>
-    );
-  if (detail !== undefined) {
-    const { operation } = detail;
-    const selected = `Revision ${String(operation.generation)} • ${new Date(operation.created_at_ms).toLocaleString()}
-${detail.release ?? operation.id}`;
-    const current = latest?.id === operation.id;
-    if (detail.succeeded === true && (!detail.current_target || !current)) {
-      return (
-        <Section>{button({ restore: operation.id }, "Restore this deployment", selected)}</Section>
-      );
-    }
-    if (
-      !stopped &&
-      current &&
-      operation.state === "failed" &&
-      latest.attempt === operation.attempt
-    ) {
-      return <Section>{button("Retry", "Retry latest deployment", selected)}</Section>;
-    }
-    return null;
-  }
+  return { pending, sample, editable, confirm };
+}
+
+/** What someone can do with an environment or preview, for its header menu. */
+export function useEnvironmentActions(props: Props): {
+  pending: boolean;
+  actions: HeaderAction[];
+} {
+  const { profile, application, environment } = props;
+  const { pending, editable, sample, confirm } = useDeploy(props);
+  const preview = usePreviewActions(profile, props);
+  if (environment.kind?.type === "preview") return preview;
   const revision = `Saved revision ${String(application.generation)}`;
-  const source = environment.source;
-  const manifest = {
-    title: "View saved manifest",
-    run: () => {
-      router.push({
-        pathname: "/profiles/[profile]/applications/[application]",
-        params: { profile: profile.id, application: application.id, view: "manifest" },
-      });
-    },
-  };
-  const actions = [manifest];
-  if (source.type === "promoted") {
+  const { source } = environment;
+  const stopped = environment.run_state === "stopped";
+  const deployed = sample || (environment.latest_operation ?? undefined) !== undefined;
+  const actions: HeaderAction[] = [];
+  if (source.type === "promoted")
     actions.push({
       title: "Review promotion",
+      icon: "arrow.up.circle",
       run: () => {
         reviewPromotion(profile.id, environment);
       },
     });
-  } else if (editable) {
+  else if (editable)
     actions.push({
-      title: "Deploy saved revision",
+      title: "Deploy",
+      detail: revision,
+      icon: "arrow.up.circle",
       run: () => {
         confirm(
           "Deploy",
           source.type === "branch"
-            ? `${revision}
-${source.branch} • ${source.commit ?? "latest commit"}`
+            ? `${revision}\n${source.branch}, ${source.commit ?? "latest commit"}`
             : revision,
         );
       },
     });
-  }
-  const canToggle = editable && latest !== null && latest !== undefined;
-  if (canToggle)
+  if (editable && deployed)
     actions.push({
-      title: stopped ? "Start environment" : "Stop environment",
+      title: stopped ? "Start" : "Stop",
+      icon: stopped ? "play.circle" : "stop.circle",
+      destructive: !stopped,
       run: () => {
         confirm(stopped ? "Start" : "Stop", revision);
       },
     });
-  const direct = actions.length === 1;
-  const open = () => {
-    ActionSheetIOS.showActionSheetWithOptions(
-      {
-        title: `${application.name} / ${environment.name}`,
-        message: revision,
-        options: [...actions.map((item) => item.title), "Cancel"],
-        cancelButtonIndex: actions.length,
-        ...(canToggle && !stopped ? { destructiveButtonIndex: actions.length - 1 } : {}),
-      },
-      (index) => {
-        actions[index]?.run();
-      },
+  return { pending, actions };
+}
+
+/** Retry the latest deployment when it failed, or restore an earlier one that succeeded. */
+export function DeploymentControls(props: Props & { detail: Detail }) {
+  const { environment, detail } = props;
+  const { pending, editable, sample, confirm } = useDeploy(props);
+  if (environment.kind?.type === "preview") return <PreviewRestore {...props} />;
+  if (!editable) return null;
+  const { operation } = detail;
+  const latest = sample
+    ? sampleDeployments(environment)[0]?.operation
+    : environment.latest_operation;
+  const current = latest?.id === operation.id;
+  const revision = `Revision ${String(operation.generation)}, ${dateTime(operation.created_at_ms)}\n${detail.release ?? operation.id}`;
+  if (detail.succeeded === true && (!detail.current_target || !current))
+    return (
+      <Section>
+        <Button
+          title="Restore this deployment"
+          destructive
+          disabled={pending}
+          onPress={() => {
+            confirm({ restore: operation.id }, revision);
+          }}
+        />
+      </Section>
     );
-  };
+  if (
+    current &&
+    environment.run_state !== "stopped" &&
+    operation.state === "failed" &&
+    latest.attempt === operation.attempt
+  )
+    return (
+      <Section>
+        <Button
+          primary
+          title={pending ? "Retrying…" : "Retry"}
+          disabled={pending}
+          onPress={() => {
+            confirm("Retry", revision);
+          }}
+        />
+      </Section>
+    );
+  return null;
+}
+
+/** Deploy a release that was checked against its destination. */
+export function PromotionControls(props: Props & { promotion: Promotion & { name: string } }) {
+  const { promotion } = props;
+  const { pending, editable, confirm } = useDeploy(props);
+  if (!editable) return null;
+  const release = promotion.promote === "release";
   return (
     <Section>
-      <Row
-        title={direct ? manifest.title : "Environment actions"}
-        icon={direct ? "doc.text" : "ellipsis.circle"}
-        value={`Revision ${String(application.generation)}`}
-        busy={pending}
-        hint={
-          direct
-            ? "Shows the application’s saved configuration"
-            : "Shows actions for this environment and the saved manifest"
-        }
-        {...(pending ? {} : { onPress: direct ? manifest.run : open })}
+      <Button
+        primary
+        title={release ? "Deploy release" : `Promote from ${promotion.name}`}
+        disabled={pending}
+        onPress={() => {
+          confirm(
+            promotion,
+            promotion.promote === "release"
+              ? `Release ${promotion.release}`
+              : `From ${promotion.name}, ${promotion.promote.deployment}\nRelease ${promotion.release}`,
+          );
+        }}
       />
     </Section>
   );

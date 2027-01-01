@@ -33,12 +33,21 @@ export function ago(ms: number): string {
   return minutes < 10_080 ? `${String(Math.floor(minutes / 1440))}d` : day(ms);
 }
 
+/** How long ago `ms` was, to follow a verb, as in "deployed 8m ago". */
+export function since(ms: number): string {
+  const short = ago(ms);
+  return short === "now" ? "just now" : /^\d+[mhd]$/.test(short) ? `${short} ago` : `on ${short}`;
+}
+
 /** A length of time in `ms`, to the precision someone would say it with. */
 export function duration(ms: number): string {
   const seconds = ms / 1000;
   if (seconds < 10) return `${seconds.toFixed(1)}s`;
   if (seconds < 60) return `${String(Math.round(seconds))}s`;
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${String(minutes)}m ${String(Math.round(seconds % 60))}s`;
-  return `${String(Math.floor(minutes / 60))}h ${String(minutes % 60)}m`;
+  const [whole, rest] =
+    minutes < 60
+      ? [`${String(minutes)}m`, `${String(Math.floor(seconds % 60))}s`]
+      : [`${String(Math.floor(minutes / 60))}h`, `${String(minutes % 60)}m`];
+  return rest.startsWith("0") ? whole : `${whole} ${rest}`;
 }

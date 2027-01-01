@@ -1,13 +1,10 @@
 import type { Client, Schemas } from "@piqueld/client";
-import { useQuery } from "@tanstack/react-query";
-import { router, useIsFocused, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert, Keyboard, Share } from "react-native";
+import { Keyboard } from "react-native";
 
-import { dashboard } from "./deployments.ts";
-import { refresh, profiles, useLive, type ViewProfile } from "./profileScreen.tsx";
+import { profiles, useLive, type ViewProfile } from "./profileScreen.tsx";
 import { samplePreviews } from "./sample.ts";
-import type { Profile } from "./profiles.ts";
 import { PermissionDenied, ResourceUnavailable, Unreachable } from "./session.ts";
 import { Button, Loading, Row, Section } from "./ui.tsx";
 
@@ -128,98 +125,69 @@ export function Unavailable() {
   );
 }
 
-export function PageActions({
-  profile,
-  application,
-  environment,
-  deployment,
-}: {
-  profile: Pick<ViewProfile, "id" | "origin">;
-  application?: string;
-  environment?: Schemas["EnvironmentSummary"];
-  deployment?: string | undefined;
-}) {
-  if (profile.origin === undefined) return null;
-  const url = dashboard(profile.origin, application, environment, deployment);
-  return (
-    <Section>
-      <Row
-        title="Refresh"
-        icon="arrow.clockwise"
-        onPress={() => {
-          void refresh(profile.id);
-        }}
-      />
-      <Row
-        title="Share link"
-        icon="square.and.arrow.up"
-        detail={new URL(url).host}
-        hint="Share a link that opens in a browser. Recipients need their own access."
-        onPress={() => {
-          void Share.share({ url }).catch(() => {
-            Alert.alert("Couldn’t share the link", "Try again from this screen.");
-          });
-        }}
-      />
-    </Section>
-  );
-}
-
-interface ReadProps<T> {
+interface Resource<T> {
+  profile: ViewProfile;
   resource: string;
+  /** How long until the next read of this result, in milliseconds. */
   interval?: (data: T) => number | false;
-  label: string;
   load: (client: Client, signal: AbortSignal) => Promise<T>;
-  children: (value: T) => ReactNode;
+  /** What the sample installation shows, which never sends a request. */
+  sample: () => T;
 }
 
-/** Keep sample screens entirely outside the authenticated query cache. */
-export function Read<T>({
-  profile,
-  sample,
-  ...props
-}: ReadProps<T> & { profile: ViewProfile | Profile; sample: () => T }) {
-  return profile.origin === undefined ? (
-    props.children(sample())
-  ) : (
-    <Remote profile={profile} {...props} />
-  );
+/** What one read found, and how to read it again. */
+export interface Reply<T> {
+  data: T | undefined;
+  error: Error | null;
+  reading: boolean;
+  retry: () => void;
 }
 
-/** Keep the last result on screen while it refreshes or the daemon is unreachable. */
-function Remote<T>({
-  profile,
-  resource,
-  interval,
+/** Read one resource while this screen is in front, keeping the last result meanwhile. */
+export function useRead<T>({ profile, resource, interval, load, sample }: Resource<T>): Reply<T> {
+  const query = useLive<T>(profile, (login) => ({
+    ...profiles.read(login, resource, load),
+    refetchInterval: ({ state }) =>
+      state.data !== undefined && interval !== undefined ? interval(state.data) : false,
+    retryOnMount: ({ state }) => !withdrawn(state.error),
+    refetchOnMount: ({ state }) => !withdrawn(state.error),
+  }));
+  if (profile.origin === undefined)
+    return { data: sample(), error: null, reading: false, retry: () => undefined };
+  const { data, error, isFetching, refetch } = query;
+  return { data, error, reading: isFetching, retry: () => void refetch() };
+}
+
+/** Show a reply once it has data, or why it doesn’t. Older data stays while the daemon is unreachable. */
+export function Shown<T>({
+  reply: { data, error, reading, retry },
   label,
-  load,
   children,
-}: ReadProps<T> & { profile: Profile }) {
-  const focused = useIsFocused();
-  const query = useQuery(
-    {
-      ...profiles.read(profile, resource, load),
-      subscribed: focused,
-      refetchInterval: ({ state }) =>
-        state.data !== undefined && interval !== undefined ? interval(state.data) : false,
-      retryOnMount: ({ state }) => !withdrawn(state.error),
-      refetchOnMount: ({ state }) => !withdrawn(state.error),
-    },
-    profiles.queries,
-  );
-  const { data, error } = query;
+}: {
+  reply: Reply<T>;
+  /** What is being read, such as "deployments". */
+  label: string;
+  children: (value: T) => ReactNode;
+}) {
   if (data !== undefined && (error === null || error instanceof Unreachable)) return children(data);
   if (error === null) return <Loading label={label} />;
   return (
     <Section footer={error.message}>
-      <Button
-        title={query.isFetching ? "Trying again…" : "Try again"}
-        disabled={query.isFetching}
-        onPress={() => {
-          void query.refetch();
-        }}
-      />
+      <Button title={reading ? "Trying again…" : "Try again"} disabled={reading} onPress={retry} />
     </Section>
+  );
+}
+
+/** Read one resource and show it. */
+export function Read<T>({
+  label,
+  children,
+  ...resource
+}: Resource<T> & { label: string; children: (value: T) => ReactNode }) {
+  return (
+    <Shown reply={useRead(resource)} label={label}>
+      {children}
+    </Shown>
   );
 }
 
@@ -242,12 +210,11 @@ export function LogLink({
       hint="Shows recent output from this environment"
       onPress={() => {
         router.push({
-          pathname: "/profiles/[profile]/applications/[application]/[environment]",
+          pathname: "/profiles/[profile]/applications/[application]/[environment]/logs",
           params: {
             profile: profile,
             application: environment.application_id,
             environment: environment.id,
-            view: "logs",
           },
         });
       }}

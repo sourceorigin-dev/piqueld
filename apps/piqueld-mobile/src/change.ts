@@ -5,7 +5,7 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
 
-import { refresh, profiles, type ViewProfile } from "./profileScreen.tsx";
+import { profiles, type ViewProfile } from "./profileScreen.tsx";
 import { ConfirmationRequired, type Installation } from "./session.ts";
 
 export function useChange(profile: Profile | ViewProfile) {
@@ -95,10 +95,7 @@ ${profile.account.username} on ${profile.origin}`;
               text: verb,
               style: destructive ? "destructive" : "default",
               onPress: () => {
-                void send(request, (result) => {
-                  void refresh(profile.id);
-                  accepted(result);
-                });
+                void send(request, accepted);
               },
             },
           ],

@@ -22,10 +22,25 @@ const titles = {
   settings: "Daemon settings",
   daemon: "Health",
   promotion: "Promotion",
-  editor: "Manifest",
+  editor: "Edit manifest",
   "applications/[application]": "Application",
+  "applications/[application]/previews": "Previews",
+  "applications/[application]/releases": "Releases",
+  "applications/[application]/release": "Release",
+  "applications/[application]/manifest": "Manifest",
   "applications/[application]/[environment]": "Environment",
+  "applications/[application]/[environment]/deployments": "Deployments",
+  "applications/[application]/[environment]/details": "Release, volumes and links",
+  "applications/[application]/[environment]/logs": "Logs",
+  "applications/[application]/[environment]/terminal": "Terminal",
+  "applications/[application]/[environment]/traffic": "Traffic",
   "applications/[application]/[environment]/[deployment]": "Deployment",
+  "applications/[application]/[environment]/[deployment]/configuration": "Configuration",
+};
+
+/** Forms, which cover the tab until they are sent or dismissed. */
+const sheets = {
+  "applications/[application]/new-preview": "New preview",
 };
 
 /** One tab’s stack of screens. */
@@ -47,6 +62,9 @@ export default function TabLayout() {
       <Stack.Screen name="admin" options={root("Server")} />
       {Object.entries(titles).map(([name, title]) => (
         <Stack.Screen key={name} name={name} options={{ title }} />
+      ))}
+      {Object.entries(sheets).map(([name, title]) => (
+        <Stack.Screen key={name} name={name} options={{ title, presentation: "modal" }} />
       ))}
     </Stack>
   );

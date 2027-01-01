@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Read } from "./browse.tsx";
 import { Menu, periods, daysIn } from "./filters.tsx";
-import type { EnvironmentProps } from "./runtime.tsx";
+import type { EnvironmentProps } from "./environment.tsx";
 import { sampleTraffic } from "./sample.ts";
 import { envelope, failure } from "./session.ts";
 import { usePalette } from "./theme.ts";

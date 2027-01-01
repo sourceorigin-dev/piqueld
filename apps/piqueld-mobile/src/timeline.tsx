@@ -6,129 +6,142 @@ import { attempts, type Detail, type Step } from "./deployments.ts";
 import { failureSummary, outcome, stepName } from "./deploymentStatus.ts";
 import type { ViewProfile } from "./profileScreen.tsx";
 import { usePalette } from "./theme.ts";
-import { Entry, Icon, Row, Section, symbols } from "./ui.tsx";
+import { duration } from "./time.ts";
+import { Entry, Glyph, Row, Section } from "./ui.tsx";
 
 function Line({ step, last }: { step: Step; last: boolean }) {
   const palette = usePalette();
   const status = outcome(step.state);
-  const { started_at_ms: start, finished_at_ms: end } = step;
-  const duration =
-    typeof start === "number" && typeof end === "number" && end >= start
-      ? `${((end - start) / 1000).toFixed(1)}s`
-      : null;
-  const detail = [
+  const { started_at_ms: start, finished_at_ms: end, retries, slow, wait_reason: wait } = step;
+  const notes = [
     step.resource,
-    duration,
-    step.slow === true ? "Taking longer than expected" : null,
-    typeof step.retries === "number" && step.retries > 0
-      ? `Retries: ${String(step.retries)}`
+    typeof retries === "number" && retries > 0
+      ? `retried ${String(retries)} ${retries === 1 ? "time" : "times"}`
       : null,
-    step.state === "running" && typeof step.wait_reason === "string"
-      ? `Waiting for ${step.wait_reason.replaceAll("_", " ")}`
+    step.state === "running" && typeof wait === "string"
+      ? `waiting for ${wait.replaceAll("_", " ")}`
       : null,
+    slow === true ? "taking longer than usual" : null,
   ]
     .filter(Boolean)
-    .join(" • ");
+    .join(", ");
+  const took =
+    typeof start === "number" && typeof end === "number" && end >= start
+      ? duration(end - start)
+      : undefined;
   return (
-    <View style={styles.line} accessible>
+    <View
+      style={styles.line}
+      accessible
+      accessibilityLabel={[stepName(step.phase), status.label, took, notes]
+        .filter(Boolean)
+        .join(", ")}
+    >
       <View style={styles.rail}>
-        <Icon name={symbols[status.tone]} tone={status.tone} size={16} />
+        <View style={styles.mark}>
+          <Glyph tone={status.tone} size={11} />
+        </View>
         {last ? null : <View style={[styles.connector, { backgroundColor: palette.line }]} />}
       </View>
       <View style={styles.body}>
         <View style={styles.header}>
           <Text style={[styles.name, { color: palette.ink }]}>{stepName(step.phase)}</Text>
-          <Text style={[styles.result, { color: palette.tone[status.tone] }]}>{status.label}</Text>
+          <Text
+            style={[
+              styles.result,
+              { color: palette.tone[status.tone === "ok" ? "muted" : status.tone] },
+            ]}
+          >
+            {status.tone === "ok" ? (took ?? status.label) : status.label}
+          </Text>
         </View>
-        {detail === "" ? null : (
-          <Text style={[styles.detail, { color: palette.muted }]}>{detail}</Text>
+        {notes === "" ? null : (
+          <Text style={[styles.detail, { color: palette.muted }]}>{notes}</Text>
         )}
       </View>
     </View>
   );
 }
 
-export function Timeline({ profile, detail }: { profile: ViewProfile; detail: Detail }) {
-  const { operation, steps } = detail;
-  function showEvents(attempt?: number) {
-    router.push({
-      pathname: "/profiles/[profile]/activity",
-      params: {
-        profile: profile.id,
-        operation: operation.id,
-        ...(attempt === undefined ? {} : { attempt: String(attempt) }),
-      },
-    });
-  }
+/** What a deployment did, in order, each step with its result and how long it took. */
+export function Timeline({ steps }: { steps: Step[] | undefined }) {
   return (
-    <>
-      <Section title="Steps" plain>
-        {steps === undefined ? (
-          <Row title="Step history unavailable" />
-        ) : steps.length === 0 ? (
-          <Row title="No steps recorded" />
-        ) : (
-          <View style={styles.steps}>
-            {steps.map((step, i) => (
-              <Line key={i} step={step} last={i === steps.length - 1} />
-            ))}
-          </View>
-        )}
-      </Section>
-      <Section>
-        <Row
-          title="Deployment events"
-          detail="All attempts and diagnostics"
-          icon="list.bullet.rectangle"
-          onPress={() => {
-            showEvents();
-          }}
-        />
-      </Section>
-      {operation.attempt > 1 ? (
-        <Read
-          profile={profile}
-          label="previous attempts"
-          resource={`attempts/${operation.id}/${String(operation.attempt)}`}
-          load={(client, signal) => attempts(client, signal, operation)}
-          sample={() => [{ ...operation, attempt: 1, updated_at_ms: operation.created_at_ms }]}
-        >
-          {(items) => (
-            <Section title="Previous attempts" plain>
-              {items.length === 0 ? <Row title="No earlier attempts retained" /> : null}
-              {items.map((item) => {
-                const status = outcome(item.state);
-                return (
-                  <Entry
-                    key={item.attempt}
-                    subject={`Attempt ${String(item.attempt)}`}
-                    title={status.label}
-                    tone={status.tone}
-                    time={item.updated_at_ms}
-                    hint="Shows events for this attempt"
-                    onPress={() => {
-                      showEvents(item.attempt);
-                    }}
-                    {...(item.state === "failed" ? { detail: failureSummary(item) } : {})}
-                  />
-                );
-              })}
-            </Section>
-          )}
-        </Read>
-      ) : null}
-    </>
+    <Section title="Steps">
+      {steps === undefined ? (
+        <Row title="Step history unavailable" />
+      ) : steps.length === 0 ? (
+        <Row title="No steps yet" />
+      ) : (
+        <View style={styles.steps}>
+          {steps.map((step, i) => (
+            <Line key={i} step={step} last={i === steps.length - 1} />
+          ))}
+        </View>
+      )}
+    </Section>
+  );
+}
+
+/** The attempts before this one, each with its events. Nothing for a first attempt. */
+export function Attempts({
+  profile,
+  operation,
+}: {
+  profile: ViewProfile;
+  operation: Detail["operation"];
+}) {
+  if (operation.attempt <= 1) return null;
+  return (
+    <Read
+      profile={profile}
+      label="earlier attempts"
+      resource={`attempts/${operation.id}/${String(operation.attempt)}`}
+      load={(client, signal) => attempts(client, signal, operation)}
+      sample={() => [{ ...operation, attempt: 1, updated_at_ms: operation.created_at_ms }]}
+    >
+      {(items) =>
+        items.length === 0 ? null : (
+          <Section title="Earlier attempts">
+            {items.map((item) => {
+              const status = outcome(item.state);
+              return (
+                <Entry
+                  key={item.attempt}
+                  subject={`Attempt ${String(item.attempt)}`}
+                  title={status.label}
+                  tone={status.tone}
+                  time={item.updated_at_ms}
+                  hint="Shows events for this attempt"
+                  onPress={() => {
+                    router.push({
+                      pathname: "/profiles/[profile]/activity",
+                      params: {
+                        profile: profile.id,
+                        operation: operation.id,
+                        attempt: String(item.attempt),
+                      },
+                    });
+                  }}
+                  {...(item.state === "failed" ? { detail: failureSummary(item) } : {})}
+                />
+              );
+            })}
+          </Section>
+        )
+      }
+    </Read>
   );
 }
 
 const styles = StyleSheet.create({
-  steps: { paddingTop: 8, paddingHorizontal: 3 },
-  line: { flexDirection: "row", gap: 10 },
-  rail: { alignItems: "center" },
-  connector: { width: 1, flex: 1, minHeight: 12 },
-  body: { flex: 1, paddingBottom: 16, gap: 3 },
+  steps: { paddingTop: 16, paddingHorizontal: 16 },
+  line: { flexDirection: "row", gap: 12 },
+  rail: { alignItems: "center", width: 12 },
+  mark: { height: 20, justifyContent: "center" },
+  connector: { width: 2, flex: 1, borderRadius: 1, marginVertical: 2 },
+  body: { flex: 1, paddingBottom: 18, gap: 2 },
   header: { flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", columnGap: 8 },
-  name: { fontSize: 16, fontWeight: "500", flexShrink: 1 },
-  result: { fontSize: 14, marginLeft: "auto" },
-  detail: { fontSize: 14, fontVariant: ["tabular-nums"] },
+  name: { fontSize: 16, lineHeight: 20, fontWeight: "500", flexShrink: 1 },
+  result: { fontSize: 15, marginLeft: "auto", fontVariant: ["tabular-nums"] },
+  detail: { fontSize: 14, lineHeight: 19 },
 });

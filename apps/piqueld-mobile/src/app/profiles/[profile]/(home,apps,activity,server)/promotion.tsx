@@ -3,7 +3,7 @@ import { settle, type Client } from "@piqueld/client";
 import { useLocalSearchParams } from "expo-router";
 import { Read, Unavailable, useSelection } from "@/browse.tsx";
 import type { Target } from "@/commands.ts";
-import { Controls } from "@/controls.tsx";
+import { PromotionControls } from "@/controls.tsx";
 import { validDeploymentId } from "@/deployments.ts";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
 import { availability } from "@/releases.tsx";
@@ -147,7 +147,7 @@ function Content({ profile }: { profile: ViewProfile }) {
               detail="Check the images, secrets and warnings before continuing."
             />
           ) : (
-            <Controls
+            <PromotionControls
               profile={profile}
               {...target}
               promotion={{

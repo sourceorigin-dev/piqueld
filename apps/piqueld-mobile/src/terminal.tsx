@@ -2,10 +2,12 @@ import { requireNativeModule } from "expo";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Keyboard } from "react-native";
 
-import { permitted, type Target } from "./commands.ts";
+import { permitted } from "./commands.ts";
+import type { EnvironmentProps as Props } from "./environment.tsx";
 import { Menu } from "./filters.tsx";
-import { profiles, type ViewProfile } from "./profileScreen.tsx";
-import { RuntimeReader } from "./runtime.tsx";
+import { profiles } from "./profileScreen.tsx";
+import { Shown } from "./browse.tsx";
+import { useRuntime } from "./runtime.tsx";
 import { Button, Field, Row, Section } from "./ui.tsx";
 
 interface NativeTerminal {
@@ -20,10 +22,9 @@ interface NativeTerminal {
   }): Promise<void>;
 }
 
-type Props = Target & { profile: ViewProfile };
-
 export function Terminal(props: Props) {
   const { application, environment, profile } = props;
+  const runtime = useRuntime(props);
   if (profile.origin !== undefined && !permitted(profile, application.id, "apps:exec"))
     return (
       <Section>
@@ -40,7 +41,7 @@ export function Terminal(props: Props) {
       </Section>
     );
   return (
-    <RuntimeReader profile={profile} environment={environment}>
+    <Shown reply={runtime} label="services">
       {({ observed }) => {
         const services = observed.services
           .filter((item) => item.observed_replicas > 0)
@@ -56,7 +57,7 @@ export function Terminal(props: Props) {
           <Launch {...props} key={environment.id} services={services} first={services[0]} />
         );
       }}
-    </RuntimeReader>
+    </Shown>
   );
 }
 

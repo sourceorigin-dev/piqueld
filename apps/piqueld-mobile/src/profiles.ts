@@ -1,5 +1,5 @@
 import type { Client } from "@piqueld/client";
-import { QueryClient, queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, QueryClient, queryOptions } from "@tanstack/react-query";
 
 import { liveness, readHealth } from "./health.ts";
 import {
@@ -25,6 +25,12 @@ export interface Profile {
   signedIn: boolean;
   pins?: string[];
   generation: number;
+}
+
+/** Part of a list, and the cursor of the part after it. */
+export interface Page<T, C extends string | number = string> {
+  items: T[];
+  next?: C | null | undefined;
 }
 
 interface Storage {
@@ -216,7 +222,7 @@ export class Profiles {
     });
   }
 
-  #key(profile: Profile, resource: string) {
+  #key(profile: Profile, resource: string): readonly unknown[] {
     return [profile.id, profile.origin, profile.account.id, profile.generation, resource];
   }
 
@@ -264,7 +270,31 @@ export class Profiles {
     });
   }
 
-  /** Read a resource under its own cache key. An expired session signs this profile out. */
+  /** Load with this profile’s session. An expired session signs the profile out. */
+  async #load<T>(
+    profile: Profile,
+    signal: AbortSignal,
+    load: (session: Client, signal: AbortSignal) => Promise<T>,
+  ): Promise<T> {
+    this.#requireSelected(profile);
+    try {
+      const token = this.#token(profile);
+      if (token === undefined) throw new SessionExpired("Sign in again.");
+      const data = await load(daemon(profile.origin, this.#fetch, token), signal);
+      signal.throwIfAborted();
+      return data;
+    } catch (error) {
+      const current = this.list()?.[0];
+      if (!signal.aborted && current !== undefined && this.#resolve(profile) === current) {
+        if (error instanceof SessionExpired) this.#forget(current);
+        if (error instanceof ResourceUnavailable)
+          void this.queries.invalidateQueries({ queryKey: this.query(current).queryKey });
+      }
+      throw error;
+    }
+  }
+
+  /** Read a resource under its own cache key. */
   read<T>(
     profile: Profile,
     resource: string,
@@ -272,24 +302,23 @@ export class Profiles {
   ) {
     return queryOptions({
       queryKey: this.#key(profile, resource),
-      queryFn: async ({ signal }) => {
-        this.#requireSelected(profile);
-        try {
-          const token = this.#token(profile);
-          if (token === undefined) throw new SessionExpired("Sign in again.");
-          const data = await load(daemon(profile.origin, this.#fetch, token), signal);
-          signal.throwIfAborted();
-          return data;
-        } catch (error) {
-          const current = this.list()?.[0];
-          if (!signal.aborted && current !== undefined && this.#resolve(profile) === current) {
-            if (error instanceof SessionExpired) this.#forget(current);
-            if (error instanceof ResourceUnavailable)
-              void this.queries.invalidateQueries({ queryKey: this.query(current).queryKey });
-          }
-          throw error;
-        }
-      },
+      queryFn: ({ signal }) => this.#load(profile, signal, load),
+    });
+  }
+
+  /** Read a list page by page, each from the cursor the one before it ended with. */
+  pages<T, C extends string | number>(
+    profile: Profile,
+    resource: string,
+    load: (session: Client, signal: AbortSignal, cursor: C | undefined) => Promise<Page<T, C>>,
+  ) {
+    return infiniteQueryOptions({
+      queryKey: this.#key(profile, `pages/${resource}`),
+      queryFn: ({ signal, pageParam }) =>
+        this.#load(profile, signal, (session) => load(session, signal, pageParam as C | undefined)),
+      initialPageParam: undefined as C | undefined,
+      getNextPageParam: ({ next }, _, __, read) =>
+        next !== null && next !== undefined && read.includes(next) ? undefined : next,
     });
   }
 

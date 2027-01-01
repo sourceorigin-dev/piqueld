@@ -1,161 +1,155 @@
-import { router, Stack, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
-import { Pressable } from "react-native";
-import { Controls } from "@/controls.tsx";
-import { Traffic } from "@/traffic.tsx";
-import { Logs } from "@/logs.tsx";
-import { Menu } from "@/filters.tsx";
-import { Terminal } from "@/terminal.tsx";
-import { Runtime } from "@/runtime.tsx";
-import {
-  ActivityLink,
-  PageActions,
-  deploymentLink,
-  Read,
-  Unavailable,
-  useSelection,
-} from "@/browse.tsx";
-import { usePages } from "@/history.tsx";
-import { history, deploymentLimit, type DeploymentPage } from "@/deployments.ts";
-import { optionalText, outcome, running } from "@/deploymentStatus.ts";
-import { ProfileScreen, profiles, changeProfile, type ViewProfile } from "@/profileScreen.tsx";
-import { sampleDeployments } from "@/sample.ts";
-import { Headline, Icon, Loading, Row, Section } from "@/ui.tsx";
+import { router, Stack } from "expo-router";
 
-const tabs = ["Deployments", "Runtime", "Logs", "Traffic", "Terminal"] as const;
+import { ActivityLink, Shown } from "@/browse.tsx";
+import { useEnvironmentActions } from "@/controls.tsx";
+import { RecentDeployments } from "@/deploymentList.tsx";
+import { optionalText, running } from "@/deploymentStatus.ts";
+import { EnvironmentScreen, type EnvironmentProps } from "@/environment.tsx";
+import { HeaderItems, shareAction } from "@/header.tsx";
+import { changeProfile, profiles, useOpenProfile } from "@/profileScreen.tsx";
+import { openSite, Services, site, useRuntime } from "@/runtime.tsx";
+import { since } from "@/time.ts";
+import { Headline, Row, Section, Tiles } from "@/ui.tsx";
 
 export default function Environment() {
-  return <ProfileScreen content={Content} />;
+  return <EnvironmentScreen content={Content} />;
 }
 
-function Content({ profile }: { profile: ViewProfile }) {
-  const { view } = useLocalSearchParams<{ view?: string }>();
-  const [tab, setTab] = useState<(typeof tabs)[number]>(view === "logs" ? "Logs" : "Deployments");
-  const [service, setService] = useState<string>();
-  const pages = usePages<string>("deployments", profile);
-  const { application, environment, pending } = useSelection(profile);
-  if (pending) return <Loading label="preview" />;
-  if (application === undefined || environment === undefined) return <Unavailable />;
+/** The screens about one part of an environment. */
+type Part = "logs" | "terminal" | "traffic" | "details";
+
+function Content({ profile, application, environment }: EnvironmentProps) {
+  const { login } = useOpenProfile();
+  const { pending, actions } = useEnvironmentActions({ profile, application, environment });
+  const runtime = useRuntime({ profile, environment });
+  const url = runtime.data === undefined ? undefined : site(runtime.data);
   const status = running(environment);
-  const pinned = profile.origin !== undefined && profile.pins?.includes(environment.id) === true;
   const health = optionalText(environment.status?.runtime_health);
+  const last = environment.latest_operation;
+  const preview = environment.kind?.type === "preview";
+  const pinned = login?.pins?.includes(environment.id) === true;
+  const params = {
+    profile: profile.id,
+    application: application.id,
+    environment: environment.id,
+  };
+  const open = (part: Part, service?: string) => {
+    router.push({
+      pathname: `/profiles/[profile]/applications/[application]/[environment]/${part}`,
+      params: { ...params, ...(service === undefined ? {} : { service }) },
+    });
+  };
   return (
     <>
-      <Stack.Screen
-        options={{
-          title: application.name,
-          headerRight: () =>
-            profile.origin === undefined || environment.kind?.type === "preview" ? null : (
-              <Pressable
-                style={{ height: 44, width: 44, alignItems: "center", justifyContent: "center" }}
-                accessibilityRole="button"
-                accessibilityLabel={pinned ? "Unpin from overview" : "Pin to overview"}
-                onPress={() => {
-                  changeProfile(() => {
-                    profiles.togglePin(profile, environment.id);
-                  });
-                }}
-              >
-                <Icon name={pinned ? "pin.fill" : "pin"} />
-              </Pressable>
-            ),
-        }}
+      <Stack.Screen options={{ title: `${application.name} / ${environment.name}` }} />
+      <HeaderItems
+        items={[
+          {
+            title: "Environment actions",
+            icon: pending ? "ellipsis.circle" : "ellipsis",
+            items: [
+              ...(pending ? [] : actions),
+              {
+                group: [
+                  ...(login === undefined || preview
+                    ? []
+                    : [
+                        {
+                          title: pinned ? "Unpin from Home" : "Pin to Home",
+                          icon: pinned ? ("pin.slash" as const) : ("pin" as const),
+                          run: () => {
+                            changeProfile(() => {
+                              profiles.togglePin(login, environment.id);
+                            });
+                          },
+                        },
+                      ]),
+                  ...[shareAction(profile, application.id, environment)].filter(
+                    (action) => action !== null,
+                  ),
+                ],
+              },
+            ],
+          },
+        ]}
       />
       <Headline
-        title={environment.name}
+        title={status.label}
         tone={status.tone}
-        detail={[status.label, health].filter(Boolean).join(" • ")}
+        detail={[
+          health,
+          last === null || last === undefined ? null : `Last changed ${since(last.updated_at_ms)}`,
+        ]
+          .filter(Boolean)
+          .join("\n")}
       />
-      <Menu label="View" choices={tabs} value={tab} onChange={setTab} />
-      {tab === "Terminal" ? (
-        <Terminal profile={profile} application={application} environment={environment} />
-      ) : tab === "Traffic" ? (
-        <Traffic profile={profile} environment={environment} />
-      ) : tab === "Logs" ? (
-        <Logs profile={profile} environment={environment} service={service} onSelect={setService} />
-      ) : tab === "Runtime" ? (
-        <Runtime
-          profile={profile}
-          environment={environment}
-          openLogs={(name) => {
-            setService(name);
-            setTab("Logs");
+      <Tiles
+        tiles={[
+          {
+            title: "Logs",
+            icon: "text.alignleft",
+            onPress: () => {
+              open("logs");
+            },
+          },
+          {
+            title: "Terminal",
+            icon: "apple.terminal",
+            onPress: () => {
+              open("terminal");
+            },
+          },
+          {
+            title: "Traffic",
+            icon: "chart.bar",
+            onPress: () => {
+              open("traffic");
+            },
+          },
+          {
+            title: "Open site",
+            icon: "safari",
+            hint: url ?? "No address is ready",
+            onPress:
+              url === undefined || profile.origin === undefined
+                ? undefined
+                : () => {
+                    openSite(url);
+                  },
+          },
+        ]}
+      />
+      <Shown reply={runtime} label="services">
+        {(snapshot) => (
+          <Services
+            snapshot={snapshot}
+            live={profile.origin !== undefined}
+            openLogs={(service) => {
+              open("logs", service);
+            }}
+          />
+        )}
+      </Shown>
+      <RecentDeployments profile={profile} application={application} environment={environment} />
+      <Section>
+        <ActivityLink id={profile.id} environment={environment} />
+        <Row
+          title="Release, volumes and links"
+          icon="externaldrive"
+          onPress={() => {
+            open("details");
           }}
         />
-      ) : (
-        <>
-          <Controls profile={profile} application={application} environment={environment} />
-          {pages.newer}
-          <Read<DeploymentPage>
-            profile={profile}
-            label="deployments"
-            resource={`deployments/${environment.id}/${pages.cursor ?? ""}`}
-            load={(client, signal) => history(client, signal, environment.id, pages.cursor)}
-            sample={() => {
-              const all = sampleDeployments(environment);
-              const start = Number(pages.cursor ?? 0);
-              const end = start + deploymentLimit;
-              return {
-                items: all.slice(start, end),
-                next_cursor: end < all.length ? String(end) : null,
-              };
-            }}
-          >
-            {({ items: deployments, next_cursor }) => (
-              <>
-                <Section
-                  title={pages.cursor === undefined ? "Recent deployments" : "Earlier deployments"}
-                >
-                  {deployments.length === 0 ? <Row title="No deployments yet" /> : null}
-                  {deployments.map(({ operation, git_sha, current_target }) => {
-                    const result = outcome(operation.state);
-                    const revision = typeof git_sha === "string" ? ` · ${git_sha.slice(0, 8)}` : "";
-                    return (
-                      <Row
-                        key={operation.id}
-                        title={`Revision ${String(operation.generation)}${revision}`}
-                        detail={
-                          new Date(operation.created_at_ms).toLocaleString() +
-                          (current_target ? "\nCurrent target" : "")
-                        }
-                        value={result.label}
-                        tone={result.tone}
-                        {...deploymentLink(
-                          profile.id,
-                          application.id,
-                          environment.id,
-                          operation.id,
-                        )}
-                      />
-                    );
-                  })}
-                </Section>
-                {pages.older(next_cursor)}
-              </>
-            )}
-          </Read>
-        </>
-      )}
-      <Section>
-        {environment.kind?.type !== "preview" ? (
+        {preview ? null : (
           <Row
             title="Generated secrets"
             icon="key"
             onPress={() => {
-              router.push({
-                pathname: "/profiles/[profile]/secrets",
-                params: {
-                  profile: profile.id,
-                  application: application.id,
-                  environment: environment.id,
-                },
-              });
+              router.push({ pathname: "/profiles/[profile]/secrets", params });
             }}
           />
-        ) : null}
-        <ActivityLink id={profile.id} environment={environment} />
+        )}
       </Section>
-      <PageActions profile={profile} application={application.id} environment={environment} />
     </>
   );
 }

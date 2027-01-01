@@ -10,7 +10,7 @@ export default function ProfileLayout() {
   const palette = usePalette();
   return (
     <ProfileProvider id={id} key={id}>
-      <NativeTabs tintColor={palette.accent} minimizeBehavior="onScrollDown">
+      <NativeTabs tintColor={palette.accent}>
         <NativeTabs.Trigger name="(home)">
           <NativeTabs.Trigger.Icon sf={{ default: "house", selected: "house.fill" }} />
           <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>

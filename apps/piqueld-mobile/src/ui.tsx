@@ -234,6 +234,8 @@ export interface RowProps {
   hint?: string;
   /** Shows a spinner at the row's end, for work in progress. */
   busy?: boolean;
+  /** Sets the title heavier, for the row that names its group. */
+  strong?: boolean;
   /** Turns the chevron into a disclosure arrow, for a row that opens in place. */
   expanded?: boolean;
 }
@@ -253,6 +255,7 @@ export function Row({
   onPress,
   hint,
   busy,
+  strong = false,
 }: RowProps) {
   const palette = usePalette();
   const { width, fontScale } = useWindowDimensions();
@@ -263,7 +266,9 @@ export function Row({
       {icon === undefined ? null : <Icon name={icon} size={19} />}
       <View style={styles.rowBody}>
         <View style={[styles.rowLine, stacked && styles.rowLineStacked]}>
-          <Text style={[styles.title, { color: palette.ink }]}>{title}</Text>
+          <Text style={[styles.title, strong && styles.strong, { color: palette.ink }]}>
+            {title}
+          </Text>
           {value === undefined ? null : (
             <View style={[styles.valueLine, stacked && styles.valueStacked]}>
               {tone === undefined || tone === "muted" ? null : <Glyph tone={tone} size={9} />}
@@ -403,6 +408,46 @@ export function Empty({
   );
 }
 
+/** One of a few things to do, drawn large, in a row of `Tiles`. */
+export interface Tile {
+  title: string;
+  icon: IconName;
+  hint?: string;
+  /** What a tap does. The tile is dimmed without one. */
+  onPress?: (() => void) | undefined;
+}
+
+/** What someone most often does on a screen, in one row of large targets. */
+export function Tiles({ tiles }: { tiles: readonly Tile[] }) {
+  const palette = usePalette();
+  const { fontScale } = useWindowDimensions();
+  return (
+    <View style={[styles.tiles, fontScale >= STACKED_FONT_SCALE && styles.tilesWrapped]}>
+      {tiles.map(({ title, icon, hint, onPress }) => (
+        <Pressable
+          key={title}
+          accessibilityRole="button"
+          accessibilityLabel={title}
+          accessibilityState={{ disabled: onPress === undefined }}
+          {...(hint === undefined ? {} : { accessibilityHint: hint })}
+          disabled={onPress === undefined}
+          onPress={onPress}
+          style={({ pressed }) => [
+            styles.tile,
+            { backgroundColor: palette.surface },
+            (pressed || onPress === undefined) && styles.disabled,
+          ]}
+        >
+          <Icon name={icon} size={21} />
+          <Text numberOfLines={1} style={[styles.tileText, { color: palette.ink }]}>
+            {title}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 /** A row to type text in, named `label` for screen readers. */
 export function Field({ label, style, ...input }: { label: string } & TextInputProps) {
   const palette = usePalette();
@@ -441,7 +486,7 @@ export function Headline({ title, detail, tone }: { title: string; detail?: stri
         >
           {title}
         </Text>
-        {detail === undefined ? null : (
+        {detail === undefined || detail === "" ? null : (
           <Text style={[styles.detail, { color: palette.muted }]}>{detail}</Text>
         )}
       </View>
@@ -567,6 +612,7 @@ const styles = StyleSheet.create({
   rowLine: { flexDirection: "row", alignItems: "baseline", gap: 12 },
   rowLineStacked: { flexDirection: "column", alignItems: "flex-start", gap: 3 },
   title: { flexShrink: 1, fontSize: 17 },
+  strong: { fontWeight: "600" },
   detail: { fontSize: 14, lineHeight: 19 },
   code: { fontFamily: mono, fontSize: 13 },
   valueLine: { flexDirection: "row", alignItems: "center", gap: 7, marginLeft: "auto" },
@@ -578,6 +624,19 @@ const styles = StyleSheet.create({
   dimmed: { opacity: 0.6 },
   placeholder: { height: 12, borderRadius: 6 },
   field: { flexShrink: 0 },
+  tiles: { flexDirection: "row", gap: 10 },
+  tilesWrapped: { flexWrap: "wrap" },
+  tile: {
+    flexGrow: 1,
+    flexBasis: 74,
+    alignItems: "center",
+    gap: 6,
+    paddingTop: 14,
+    paddingBottom: 12,
+    borderRadius: 20,
+    borderCurve: "continuous",
+  },
+  tileText: { fontSize: 13, fontWeight: "500" },
   empty: { alignItems: "center", gap: 8, paddingVertical: 56, paddingHorizontal: 28 },
   emptyTitle: { fontSize: 20, fontWeight: "700", textAlign: "center", marginTop: 6 },
   emptyDetail: { fontSize: 15, lineHeight: 21, textAlign: "center" },
