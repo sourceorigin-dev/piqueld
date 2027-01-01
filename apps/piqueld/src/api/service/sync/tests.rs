@@ -1,10 +1,14 @@
 pub(crate) use super::Schedule;
 use super::*;
-use crate::api::PreviewMutation;
+use crate::api::{PreviewMutation, http::UnixPeer};
 use crate::git::GitError;
+use axum::{body::Body, extract::ConnectInfo, http};
 use parking_lot::Mutex;
-use piqueld_core::{EnvironmentId, EnvironmentName, TrackedBranch, manifest::parse_template_toml};
+use piqueld_core::{
+    EnvironmentId, EnvironmentName, TrackedBranch, api::RunState, manifest::parse_template_toml,
+};
 use std::sync::Arc;
+use tower::ServiceExt as _;
 
 pub(crate) const OLD: &str = "1111111111111111111111111111111111111111";
 pub(crate) const NEW: &str = "2222222222222222222222222222222222222222";
@@ -311,4 +315,35 @@ async fn failed_listings_deploy_nothing_and_back_off() {
         .expect("sync check succeeds")
         .expect("the check has a result");
     assert_eq!(check.error, None);
+}
+
+#[tokio::test]
+async fn a_start_is_saved_and_hinted_after_its_client_disconnects() {
+    let fixture = Fixture::new("{mode='webhook'}").await;
+    let id = fixture.production().await;
+    let service = &fixture.service;
+    let stop = Mutation::Stop { id: id.clone() };
+    (service.accept(Actor::Daemon, stop, None, true, None).await).expect("the environment stops");
+    let auth =
+        crate::auth::Auth::new(&service.store, "http://localhost:7845").expect("auth builds");
+    let request = http::Request::post(format!("/api/v1/environments/{id}/start"))
+        .extension(ConnectInfo(UnixPeer { uid: Some(0) }))
+        .body(Body::empty())
+        .expect("the request builds");
+
+    let writer = service.store.hold_writer().await;
+    tokio::select! {
+        answer = service.clone().api_router(auth).oneshot(request) => {
+            panic!("answered before the start was saved: {answer:?}")
+        }
+        () = service.store.writer_waiting() => {}
+    }
+    drop(writer);
+    service.close_changes().await;
+
+    let environment = (service.store.get(&id).await)
+        .expect("it reads")
+        .environment;
+    assert_eq!(environment.run_state, RunState::Running);
+    assert_eq!(service.hints.take(), [fixture.application.clone()].into());
 }
