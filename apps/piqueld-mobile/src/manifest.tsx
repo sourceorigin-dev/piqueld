@@ -15,6 +15,7 @@ import { sampleManifest } from "./sample.ts";
 import { envelope, resourceFailure } from "./session.ts";
 import { since } from "./time.ts";
 import { Button, Row, Section, size } from "./ui.tsx";
+import { Variables } from "./variables.tsx";
 
 interface Item {
   title: string;
@@ -176,7 +177,10 @@ export function SavedManifest({
 const REPOSITORY = "@repository";
 
 /** The parts of the configuration beside the services, by the item that stands for each. */
-const parts = { "@routes": Routes } satisfies Record<string, (props: PartProps) => ReactNode>;
+const parts = { "@routes": Routes, "@variables": Variables } satisfies Record<
+  string,
+  (props: PartProps) => ReactNode
+>;
 
 /** The saved configuration, or the service or repository that is open. */
 export function Manifest({ profile, application }: App) {

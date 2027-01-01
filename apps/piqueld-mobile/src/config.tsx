@@ -208,7 +208,8 @@ export function Items<T extends object>({
   items: readonly T[];
   row: (item: T) => Pick<RowProps, "title" | "detail" | "value">;
   empty: T;
-  valid: (item: T) => boolean;
+  /** Whether an item can be saved beside the others. */
+  valid: (item: T, others: readonly T[]) => boolean;
   edit: (items: T[]) => Configuration;
   /** What removing an item does. */
   removal: string;
@@ -217,6 +218,7 @@ export function Items<T extends object>({
   const { open } = useItem();
   if (at !== undefined) {
     const saved = items[Number(at)];
+    const others = items.filter((other) => other !== saved);
     if (at !== NEW && saved === undefined) return <Unavailable />;
     return (
       <Form
@@ -224,7 +226,7 @@ export function Items<T extends object>({
         noun={noun}
         saved={saved}
         empty={empty}
-        valid={valid}
+        valid={(item) => valid(item, others)}
         edit={(item) =>
           edit(
             saved === undefined
@@ -232,11 +234,7 @@ export function Items<T extends object>({
               : items.map((other) => (other === saved ? item : other)),
           )
         }
-        removal={
-          saved === undefined
-            ? undefined
-            : { message: removal, edit: edit(items.filter((other) => other !== saved)) }
-        }
+        removal={saved === undefined ? undefined : { message: removal, edit: edit(others) }}
       >
         {children}
       </Form>
