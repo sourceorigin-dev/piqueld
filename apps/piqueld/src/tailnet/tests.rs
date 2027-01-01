@@ -1,6 +1,8 @@
 use super::*;
+use parking_lot::Mutex;
 use piqueld_config::tailscale::FakeLocalApi;
 use piqueld_core::ErrorChain as _;
+use std::sync::Arc;
 
 #[tokio::test(start_paused = true)]
 async fn noninteractive_commands_time_out_but_login_can_wait() {
@@ -134,7 +136,8 @@ async fn enrollment_mints_a_key_only_for_a_node_without_a_login() {
     )
     .expect("the client builds");
     let tag = piqueld_core::api::TailnetTag::parse("tag:piqueld").expect("the tag parses");
-    let enrollment = Enrollment::with_api(api, tag);
+    let enrollment = Arc::new(Enrollment::with_api(api, tag));
+    let slot = EnrollmentSlot::new(Mutex::new(Some(Arc::clone(&enrollment))));
     let dir = tempfile::tempdir().expect("a state directory");
     let node = |state: &str| {
         FakeLocalApi::serve(&[(
@@ -147,15 +150,12 @@ async fn enrollment_mints_a_key_only_for_a_node_without_a_login() {
 
     let logged_in = node("Running");
     assert_eq!(
-        enrollment
-            .key_file(&logged_in.api(), dir.path(), std::future::pending())
-            .await,
+        Enrollment::key_file(&slot, &logged_in.api(), dir.path(), std::future::pending()).await,
         None
     );
 
     let waiting = node("NeedsLogin");
-    let file = (enrollment
-        .key_file(&waiting.api(), dir.path(), std::future::pending())
+    let file = (Enrollment::key_file(&slot, &waiting.api(), dir.path(), std::future::pending())
         .await)
         .expect("a key is minted");
     assert_eq!(
@@ -164,4 +164,21 @@ async fn enrollment_mints_a_key_only_for_a_node_without_a_login() {
     );
     Enrollment::forget(dir.path()).await;
     assert!(!file.exists());
+
+    let socket = dir.path().join("removing.sock");
+    let listener = tokio::net::UnixListener::bind(&socket).expect("the node binds");
+    let removing = Router::new().fallback({
+        let slot = Arc::clone(&slot);
+        move || async move {
+            slot.lock().take();
+            r#"{"BackendState":"NeedsLogin"}"#
+        }
+    });
+    tokio::spawn(async move { drop(axum::serve(listener, removing).await) });
+    let api = LocalApi::new(socket, Duration::from_secs(5));
+    assert_eq!(
+        Enrollment::key_file(&slot, &api, dir.path(), std::future::pending()).await,
+        None,
+        "the OAuth client was removed while the node started"
+    );
 }

@@ -2,7 +2,9 @@
 //! stored in the database and handed to the running supervisor; the
 //! Tailscale Services OAuth client; and how ready each capability they give
 //! is.
-use super::{ApplicationError, ApplicationService, Author, readiness::Readiness};
+use super::{
+    ApplicationError, ApplicationService, Author, integration::Unreadable, readiness::Readiness,
+};
 use crate::auth::TokenPolicy;
 use crate::tailnet::{Enrollment, MissingProgram, TailnetControl};
 use piqueld_config::{Credential, TailscaleApiConfig};
@@ -448,7 +450,7 @@ impl ApplicationService {
                 .map_err(ApplicationError::TailnetServicesCheck)?;
         }
         self.store.put_tailnet_services_api(author, request).await?;
-        self.apply_tailnet_services_inner(true).await;
+        self.apply_tailnet_services(Unreadable::Keep, true).await;
         self.apply_tailnet_node().await;
         self.tailnet_services_integration().await
     }
@@ -464,27 +466,23 @@ impl ApplicationService {
         author: impl Into<Author<'_>>,
     ) -> Result<TailnetServicesIntegration, ApplicationError> {
         self.store.delete_tailnet_services_api(author).await?;
-        self.apply_tailnet_services_inner(false).await;
+        self.apply_tailnet_services(Unreadable::Discard, false)
+            .await;
         self.apply_tailnet_node().await;
         self.tailnet_services_integration().await
     }
 
     /// Hands the stored Tailscale Services credentials to the running
-    /// ingress, unless `[ingress.private.services]` pins them in the
-    /// configuration file.
-    pub(crate) async fn apply_tailnet_services(&self) {
-        self.apply_tailnet_services_inner(false).await;
-    }
-
-    /// As [`Self::apply_tailnet_services`], telling the ingress the
-    /// credentials are `verified` when a check just accepted them.
-    async fn apply_tailnet_services_inner(&self, verified: bool) {
+    /// ingress, or what `unreadable` says when they can't be read, unless
+    /// `[ingress.private.services]` pins them in the configuration file.
+    /// `verified` tells the ingress that a check just accepted them.
+    pub(crate) async fn apply_tailnet_services(&self, unreadable: Unreadable, verified: bool) {
         let Some(ingress) = &self.ingress else {
             return;
         };
         let read = self.store.tailnet_services_api_credentials();
         (self.tailnet_services)
-            .apply(read, async |stored| {
+            .apply(read, unreadable, async |stored| {
                 ingress.replace_tailnet_services(stored.map(Self::services_api), verified);
             })
             .await;

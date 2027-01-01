@@ -4,7 +4,7 @@
 //! listener that the website is served on.
 
 use super::{Diagnostic, ProxyListener, Tailscaled};
-use super::{Enrollment, ProgramPath, TailnetError};
+use super::{Enrollment, EnrollmentSlot, ProgramPath, TailnetError};
 use axum::serve::{ListenerExt, TapIo};
 use piqueld_config::{CredentialFile, DaemonConfig};
 use piqueld_core::api::{TailnetNodeRequest, TailnetStatus};
@@ -143,8 +143,9 @@ impl Node {
     /// Each step is published on `status`, with the login URL while the
     /// node waits for one, and the node keeps publishing there once it runs.
     /// Returns `Ok(None)` when `cancellation` stops startup, after killing
-    /// and waiting for `tailscaled`. A node without a login logs in through
-    /// `enrollment`, when set, instead of waiting for an interactive login.
+    /// and waiting for `tailscaled`. A node without a login logs in through the
+    /// `enrollment` set by then, if any, instead of waiting for an interactive
+    /// login.
     ///
     /// # Errors
     /// Returns state directory, tailscaled, login, certificate, or forwarding
@@ -152,7 +153,7 @@ impl Node {
     pub async fn connect(
         config: &DaemonConfig,
         request: &TailnetNodeRequest,
-        enrollment: Option<&Enrollment>,
+        enrollment: &EnrollmentSlot,
         status: watch::Sender<TailnetStatus>,
         cancellation: &CancellationToken,
     ) -> Result<Option<Self>, TailnetError> {
@@ -160,7 +161,7 @@ impl Node {
             config,
             request.hostname.as_str(),
             None,
-            enrollment,
+            Some(enrollment),
             &status,
             Some(cancellation),
         )
@@ -294,7 +295,7 @@ impl Node {
         config: &DaemonConfig,
         hostname: &str,
         auth_key: Option<&CredentialFile>,
-        enrollment: Option<&Enrollment>,
+        enrollment: Option<&EnrollmentSlot>,
         status: &watch::Sender<TailnetStatus>,
         cancellation: Option<&CancellationToken>,
     ) -> Result<Option<(Child, Tailscaled)>, TailnetError> {
@@ -313,7 +314,8 @@ impl Node {
 
         let minted = match enrollment {
             Some(enrollment) if auth_key.is_none() => {
-                (enrollment.key_file(&tailscaled.api, &dir, cancelled(cancellation))).await
+                (Enrollment::key_file(enrollment, &tailscaled.api, &dir, cancelled(cancellation)))
+                    .await
             }
             _ => None,
         };
