@@ -10,6 +10,7 @@ import { permitted } from "./commands.ts";
 import { NEW, Read, Unavailable, useItem } from "./browse.tsx";
 import type { Configured, PartProps } from "./config.tsx";
 import { Jobs } from "./jobs.tsx";
+import { Exports, Imports } from "./links.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
 import { Routes } from "./routes.tsx";
 import { sampleManifest } from "./sample.ts";
@@ -184,6 +185,8 @@ const parts = {
   "@routes": Routes,
   "@variables": Variables,
   "@volumes": Volumes,
+  "@exports": Exports,
+  "@imports": Imports,
 } satisfies Record<string, (props: PartProps) => ReactNode>;
 
 /** The saved configuration, or the service or repository that is open. */
