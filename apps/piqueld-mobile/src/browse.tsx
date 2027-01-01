@@ -1,6 +1,7 @@
 import type { Client } from "@piqueld/client";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
+import { Keyboard } from "react-native";
 
 import { profiles, ReadFailed, useLive, type ViewProfile } from "./profileScreen.tsx";
 import { PermissionDenied, ResourceUnavailable, Unreachable } from "./session.ts";
@@ -20,6 +21,7 @@ export function deploymentLink(
         ? "Shows recent deployments"
         : "Shows the deployment result and steps",
     onPress: () => {
+      Keyboard.dismiss();
       if (deployment === undefined) {
         router.push({
           pathname: "/profiles/[profile]/applications/[application]/[environment]",
