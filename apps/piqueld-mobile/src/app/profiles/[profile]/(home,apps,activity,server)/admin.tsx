@@ -68,6 +68,7 @@ function Content({ profile }: { profile: ViewProfile }) {
       </Section>
       {manage ? (
         <>
+          <Section title="Network">{link("Addresses", "globe", "addresses")}</Section>
           <Section title="Configuration">
             <Row
               title="Daemon settings"

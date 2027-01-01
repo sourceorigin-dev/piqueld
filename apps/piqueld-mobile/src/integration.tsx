@@ -1,8 +1,10 @@
-import { settle, type Result, type Schemas } from "@piqueld/client";
+import { settle, type Client, type Result, type Schemas } from "@piqueld/client";
 import { useState, type ReactNode } from "react";
 import { Keyboard } from "react-native";
 
 import { Read } from "./browse.tsx";
+import { useChange } from "./change.ts";
+import { permitted } from "./commands.ts";
 import type { ViewProfile } from "./profileScreen.tsx";
 import { sampleStatus } from "./sample.ts";
 import { failure } from "./session.ts";
@@ -11,11 +13,48 @@ import { Row } from "./ui.tsx";
 export interface Connection {
   profile: ViewProfile;
 }
+type Request<T> = (client: Client, signal: AbortSignal) => Promise<Result<{ data: T }>>;
 
 export async function readResult<T>(request: Promise<Result<{ data: T }>>) {
   const result = await request;
   if (!result.ok) throw failure(result.failure);
   return result.data.data;
+}
+
+export function useIntegration(profile: ViewProfile) {
+  const { pending, sample, confirm, send } = useChange(profile);
+  const editable = sample || permitted(profile, undefined, "settings:manage");
+  function checked<T>(run: Request<T>) {
+    return (
+      client: Client,
+      current: Parameters<typeof permitted>[0],
+      _: string,
+      signal: AbortSignal,
+    ) => {
+      if (!permitted(current, undefined, "settings:manage"))
+        throw new Error("You need settings:manage.");
+      return readResult(run(client, signal));
+    };
+  }
+  /** Confirm a change, send it, then show `accepted` or hand its result on. */
+  function save<T>(
+    title: string,
+    message: string,
+    verb: string,
+    destructive: boolean,
+    run: Request<T>,
+    accepted: string | ((data: T) => void),
+  ) {
+    Keyboard.dismiss();
+    confirm(title, message, verb, destructive, checked(run), accepted);
+  }
+  /** Ask the daemon without changing anything. The sample gets `example`. */
+  function check<T>(run: Request<T>, accepted: (data: T) => void, example: T) {
+    Keyboard.dismiss();
+    if (sample) accepted(example);
+    else void send(checked(run), accepted);
+  }
+  return { pending, editable, save, check };
 }
 
 /** A row that opens in place to what it edits. It doesn’t open without `children`. */

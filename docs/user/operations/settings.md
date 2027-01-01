@@ -18,6 +18,11 @@ The **Server** tab has one screen per connection. Reading them needs
 `system:read` and changing them `settings:manage`. Settings from the
 configuration file take precedence, and the app says where they apply.
 
+- **Addresses** has the sign-in address, the public hostnames for agents and
+  for pushes from GitHub, and the public IP addresses. Saving a different
+  hostname restarts the daemon. **Preview DNS records** shows each record
+  before you save the IP addresses. Clearing them leaves current records in
+  place and stops keeping them up to date.
 - **Capacity** compares previews with the installation's limits.
 - **Host configuration** lists what the configuration file sets. Change it on
   the host and restart.
