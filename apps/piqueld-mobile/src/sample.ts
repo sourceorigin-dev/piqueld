@@ -208,6 +208,19 @@ export function sampleRuntime(environment: Schemas["EnvironmentSummary"]): Snaps
           observed_replicas: 3,
           diagnostics: [],
         },
+        ...(degraded
+          ? [
+              {
+                name: "web",
+                image: "registry.example/web:2026.12",
+                convergence: "converged" as const,
+                desired_replicas: 1,
+                healthy_replicas: 1,
+                observed_replicas: 1,
+                diagnostics: [],
+              },
+            ]
+          : []),
       ],
     },
     urls: [
@@ -226,12 +239,17 @@ export function sampleRuntime(environment: Schemas["EnvironmentSummary"]): Snaps
 export function sampleLogs(
   environment: Schemas["EnvironmentSummary"],
   stream: string,
+  selected?: string,
 ): Schemas["ApplicationLogs"] {
   const service = sampleRuntime(environment).observed.services[0]?.name ?? "web";
   const lines = [
     ["stdout", "Listening on 0.0.0.0:8080"],
     ["stdout", "GET /health 200  3ms"],
-    ["stdout", "GET /v1/products 200  28ms"],
+    [
+      "stdout",
+      "GET /v1/products 200  28ms",
+      environment.status?.state === "degraded" ? "web" : service,
+    ],
     ...(environment.status?.state === "degraded"
       ? [
           ["stderr", "Database connection timed out after 5s"],
@@ -243,14 +261,18 @@ export function sampleLogs(
   return {
     truncated: false,
     items: lines
-      .map(([source = "", message = ""], index) => ({
-        service,
+      .map(([source = "", message = "", name = service], index) => ({
+        service: name,
         stream: source,
         message,
         task_id: index === 3 || index === 4 ? "55e09f34" : "92d3c720",
         timestamp: new Date(now - (lines.length - index) * 8000).toISOString(),
       }))
-      .filter((item) => stream === "All output" || stream === item.stream),
+      .filter(
+        (item) =>
+          (stream === "All output" || stream === item.stream) &&
+          (selected === undefined || item.service === selected),
+      ),
   };
 }
 

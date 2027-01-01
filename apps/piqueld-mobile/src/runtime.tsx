@@ -18,7 +18,11 @@ export type Snapshot = Pick<
   "observed" | "diagnostics" | "release" | "urls" | "links" | "volumes"
 >;
 
-export function Runtime({ profile, environment }: EnvironmentProps) {
+interface ServiceLink {
+  openLogs: (service: string) => void;
+}
+
+export function Runtime({ profile, environment, openLogs }: EnvironmentProps & ServiceLink) {
   return (
     <Read<Snapshot>
       profile={profile}
@@ -55,6 +59,7 @@ export function Runtime({ profile, environment }: EnvironmentProps) {
     >
       {(snapshot) => (
         <Details
+          openLogs={openLogs}
           snapshot={snapshot}
           live={profile.origin !== undefined}
           environment={environment}
@@ -84,6 +89,7 @@ function sourceName({ source, kind }: Schemas["EnvironmentSummary"]) {
 }
 
 function Details({
+  openLogs,
   snapshot,
   live,
   environment,
@@ -91,7 +97,7 @@ function Details({
   snapshot: Snapshot;
   live: boolean;
   environment: Schemas["EnvironmentSummary"];
-}) {
+} & ServiceLink) {
   const { observed, diagnostics, urls, links, volumes, release } = snapshot;
   return (
     <>
@@ -107,6 +113,10 @@ function Details({
         {observed.services.map((service) => (
           <Row
             key={service.name}
+            hint="Reads logs from this service"
+            onPress={() => {
+              openLogs(service.name);
+            }}
             title={service.name}
             value={`${String(service.healthy_replicas)}/${String(service.desired_replicas)} healthy`}
             tone={convergence[service.convergence]}

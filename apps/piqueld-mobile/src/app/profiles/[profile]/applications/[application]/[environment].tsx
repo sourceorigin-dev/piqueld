@@ -28,6 +28,7 @@ export default function Environment() {
 
 function Content({ profile }: { profile: ViewProfile }) {
   const [tab, setTab] = useState<(typeof tabs)[number]>("Deployments");
+  const [service, setService] = useState<string>();
   const pages = usePages<string>("deployments", profile);
   const { application, environment } = useSelection(profile);
   if (application === undefined || environment === undefined) return <Unavailable />;
@@ -45,9 +46,16 @@ function Content({ profile }: { profile: ViewProfile }) {
       {tab === "Traffic" ? (
         <Traffic profile={profile} environment={environment} />
       ) : tab === "Logs" ? (
-        <Logs profile={profile} environment={environment} />
+        <Logs profile={profile} environment={environment} service={service} onSelect={setService} />
       ) : tab === "Runtime" ? (
-        <Runtime profile={profile} environment={environment} />
+        <Runtime
+          profile={profile}
+          environment={environment}
+          openLogs={(name) => {
+            setService(name);
+            setTab("Logs");
+          }}
+        />
       ) : (
         <>
           {pages.newer}
