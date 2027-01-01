@@ -26,11 +26,14 @@ export default function MoveDashboard() {
 }
 
 function Move({ profile }: { profile: ViewProfile }) {
-  const { pending, send, confirm } = useChange(profile);
   const [mode, select] = useState<(typeof choices)[number]>("Tailscale");
   const [input, edit] = useState("");
   const [plan, review] = useState<Plan>();
   const [started, finish] = useState<Schemas["DashboardMoveStarted"]>();
+  const { pending, send, confirm } = useChange(
+    profile,
+    started === undefined && (mode !== choices[0] || input !== "" || plan !== undefined),
+  );
   const hostname = input.trim().toLowerCase();
   const address: Schemas["DashboardAddress"] =
     mode === "Tailscale"

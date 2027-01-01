@@ -32,19 +32,25 @@ function describe({ repository, path }: Connection) {
 
 /** The form for the repository an application’s manifest comes from. */
 export function GitSource({ profile, application, saved }: Props) {
-  const { pending, confirm, sample } = useChange(profile);
   const old = saved.repository;
   const repo = old?.repository;
-  const [url, setURL] = useState(repo?.url ?? "");
-  const [path, setPath] = useState(old?.path ?? "infra/piqueld/app.toml");
-  const [branch, setBranch] = useState(repo?.branch ?? "main");
-  const [commit, setCommit] = useState(repo?.commit ?? "");
-  const [mode, select] = useState<(typeof modes)[keyof typeof modes]>(
-    modes[old?.sync.mode ?? "off"],
-  );
-  const [seconds, setSeconds] = useState(
-    String(old?.sync.mode === "poll" ? old.sync.interval_seconds : 300),
-  );
+  const initial = {
+    url: repo?.url ?? "",
+    path: old?.path ?? "infra/piqueld/app.toml",
+    branch: repo?.branch ?? "main",
+    commit: repo?.commit ?? "",
+    mode: modes[old?.sync.mode ?? "off"],
+    seconds: String(old?.sync.mode === "poll" ? old.sync.interval_seconds : 300),
+  };
+  const [draft, setDraft] = useState(initial);
+  const { url, path, branch, commit, mode, seconds } = draft;
+  const changed = JSON.stringify(draft) !== JSON.stringify(initial);
+  const { pending, confirm, sample } = useChange(profile, changed);
+  function field<Key extends keyof typeof initial>(key: Key) {
+    return (value: (typeof initial)[Key]) => {
+      setDraft((current) => ({ ...current, [key]: value }));
+    };
+  }
   const polling = mode === modes.poll;
   const invalidInterval =
     polling && (!/^\d+$/.test(seconds) || Number(seconds) < 60 || Number(seconds) > 86400);
@@ -123,18 +129,20 @@ export function GitSource({ profile, application, saved }: Props) {
           placeholder="https://github.com/example/app.git"
           keyboardType="url"
           value={url}
-          onChangeText={setURL}
+          onChangeText={field("url")}
         />
-        {repo === undefined && <Input label="Branch" value={branch} onChangeText={setBranch} />}
+        {repo === undefined && (
+          <Input label="Branch" value={branch} onChangeText={field("branch")} />
+        )}
         {repo === undefined && (
           <Input
             label="Commit (optional)"
             placeholder="Newest on the branch"
             value={commit}
-            onChangeText={setCommit}
+            onChangeText={field("commit")}
           />
         )}
-        <Input label="Manifest file" value={path} onChangeText={setPath} />
+        <Input label="Manifest file" value={path} onChangeText={field("path")} />
       </Section>
       <Section
         footer={
@@ -150,14 +158,14 @@ export function GitSource({ profile, application, saved }: Props) {
           label="Follow changes"
           choices={Object.values(modes)}
           value={mode}
-          onChange={select}
+          onChange={field("mode")}
         />
         {polling && (
           <Input
             label="Seconds between checks"
             keyboardType="number-pad"
             value={seconds}
-            onChangeText={setSeconds}
+            onChangeText={field("seconds")}
           />
         )}
       </Section>

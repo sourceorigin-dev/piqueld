@@ -125,7 +125,7 @@ function Login({
 
 function Node({ profile, node }: Connection & { node: Schemas["TailnetStatus"] }) {
   const [hostname, setHostname] = useState(node.hostname ?? "");
-  const { pending, editable, save } = useIntegration(profile);
+  const { pending, editable, save } = useIntegration(profile, hostname !== (node.hostname ?? ""));
   const pinned = node.source === "configured";
   const name = hostname.trim();
   const absent = node.missing_program ?? undefined;
@@ -225,7 +225,10 @@ function OAuth({
   const [id, setId] = useState(client.oauth_client_id ?? "");
   const [tag, setTag] = useState(client.tag ?? "");
   const [secret, setSecret] = useState("");
-  const { pending, editable, save } = useIntegration(profile);
+  const { pending, editable, save } = useIntegration(
+    profile,
+    id !== (client.oauth_client_id ?? "") || tag !== (client.tag ?? "") || secret !== "",
+  );
   const pinned = client.source === "configured";
   const reuse = client.stored === true && client.oauth_client_id === id.trim();
   const unchanged = reuse && secret.trim() === "" && tag.trim() === (client.tag ?? "");

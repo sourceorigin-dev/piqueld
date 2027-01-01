@@ -21,8 +21,8 @@ export async function readResult<T>(request: Promise<Result<{ data: T }>>) {
   return result.data.data;
 }
 
-export function useIntegration(profile: ViewProfile) {
-  const { pending, sample, confirm, send } = useChange(profile);
+export function useIntegration(profile: ViewProfile, changed = false) {
+  const { pending, sample, confirm, send } = useChange(profile, changed);
   const editable = sample || permitted(profile, undefined, "settings:manage");
   function checked<T>(run: Request<T>) {
     return (
