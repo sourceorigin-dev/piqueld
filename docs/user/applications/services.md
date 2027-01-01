@@ -252,6 +252,11 @@ Give slow starters, such as databases, a start period.
 On the service's **Rollout** tab, select **Show** on **Health check**.
 Choose the **Check type**, then fill in its fields. **None** removes the check.
 
+### On iPhone
+
+On the service's screen, tap **Health check** and choose the kind of **Check**.
+**None** removes it.
+
 ### With piquelctl
 
 `health http` and `health command` replace the check. They take the settings
@@ -293,7 +298,8 @@ The settings above are `interval_seconds`, `timeout_seconds`, `retries` and
 
 A service can depend on other services of the same application, which must
 be ready before it is deployed. On the service's **Rollout** tab in the dashboard,
-select **Show** on **Startup dependencies** and check the services it needs. With `piquelctl`:
+select **Show** on **Startup dependencies** and check the services it needs. On
+iPhone, tap **Starts after** on the service's screen. With `piquelctl`:
 
 ```console
 piquelctl app service depends-on notes web -- db

@@ -79,7 +79,8 @@ healthy once it answers on `/`, on port 3000.
    next step replaces it.
 2. Tap `web`, then **Source**. Set **Comes from** to **Git repository**, fill in
    the repository's URL, and tap **Save source**.
-3. Open the environment and choose **Deploy** from its menu.
+3. Tap **Health check**, and set an HTTP request to port `3000`.
+4. Open the environment and choose **Deploy** from its menu.
 
 ### With piquelctl
 

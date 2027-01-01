@@ -79,25 +79,29 @@ export function Choice<V>({
   );
 }
 
-/** A field that holds a whole number, or null while it’s empty. */
-export function NumberInput({
+/**
+ * A field that holds a whole number, or null while it’s empty. With `variables`
+ * it also takes text, for a setting that can be `${{ vars.name }}`.
+ */
+export function NumberInput<V extends number | string = number>({
+  variables = false,
   value,
   onChange,
   ...input
 }: {
   label: string;
   placeholder?: string;
-  value: number | null | undefined;
-  onChange: (value: number | null) => void;
-}) {
+  value: V | null | undefined;
+  onChange: (value: V | null) => void;
+} & (string extends V ? { variables: true } : { variables?: false })) {
   return (
     <Input
       {...input}
-      keyboardType="number-pad"
+      keyboardType={variables ? "numbers-and-punctuation" : "number-pad"}
       value={String(value ?? "")}
-      onChangeText={(text) => {
-        const digits = text.replace(/\D/g, "");
-        onChange(digits === "" ? null : Number(digits));
+      onChangeText={(typed) => {
+        const text = variables ? typed.trimStart() : typed.replace(/\D/g, "");
+        onChange(text === "" ? null : ((/^\d+$/.test(text) ? Number(text) : text) as V));
       }}
     />
   );
