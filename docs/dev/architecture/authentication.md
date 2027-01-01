@@ -95,10 +95,15 @@ even when an intermediate session has already been pruned.
 ## Device login
 
 `piquelctl` and the mobile app sign in through the same device login.
-Match the browser approval to the client's pending request. The
-displayed user code identifies the request. Only the client has the
-device code needed to collect the credential. Behind a proxy, several
+The user code identifies the request, and only the client has the
+device code needed to collect the credential. `piquelctl` prints the user
+code so the approver can match it to their terminal. Behind a proxy, several
 clients can appear to have the same peer address.
+
+The mobile app opens the approval page itself and shows no code, so the
+page leaves it out of a mobile request. Nothing proves that a link came from
+the approver's own phone. The page warns against approving a link that
+someone sent.
 
 A request names its client with `client`, `cli` when absent. Both get
 sessions of kind `cli` under the same rules, told apart only by name,
