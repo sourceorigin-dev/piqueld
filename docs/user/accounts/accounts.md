@@ -28,6 +28,21 @@ access](recovery.md#someone-lost-their-passkey) so they keep their grants.
   [`piquelctl account`](../reference/cli-commands.md#piquelctl-account) lists
   their options.
 
+## Manage access on iPhone
+
+On the **Server** tab, open **People and agents** and tap a person. You see
+their access, their passkeys, and their sessions, tokens and agents.
+
+- Tap a passkey to rename or remove it.
+- Tap a session, token or agent to see what it can do. You can
+  pause an agent, and revoke any of them.
+- Open the menu at the top right to change the name or username, sign the person
+  out everywhere, or delete the account.
+
+Revoking also offers to revoke [what it issued](#what-revoking-also-revokes),
+which can remove access from other accounts. Revoking your own login signs
+you out.
+
 ## The Accounts page
 
 Open **Accounts** in the dashboard's sidebar. It lists each account with its

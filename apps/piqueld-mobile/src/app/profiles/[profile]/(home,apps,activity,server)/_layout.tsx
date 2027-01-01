@@ -12,6 +12,9 @@ export const unstable_settings = {
 };
 
 const titles = {
+  "accounts/index": "People and agents",
+  "accounts/[person]": "Account",
+  "accounts/credential": "Credential",
   analytics: "Deployment analytics",
   build: "Output",
   builds: "Builds and jobs",
