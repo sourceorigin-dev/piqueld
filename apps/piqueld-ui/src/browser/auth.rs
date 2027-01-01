@@ -1062,7 +1062,7 @@ fn DeviceApproval(
         };
         (!decided()).then(|| Tone::Warn.notice(view! {
             <strong>{only}</strong>
-            "Approval lets that client act as your account with the access shown below. Never approve a code or link someone else sent you."
+            "Approval lets that client act as your account with the access shown below. Never approve a request someone else sent you."
         }))
     };
     view! {
