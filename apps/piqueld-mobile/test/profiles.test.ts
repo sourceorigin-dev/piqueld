@@ -217,3 +217,20 @@ void test("a failed keychain write revokes the new login and preserves the previ
   assert.deepEqual(selected(restored), selectedBefore);
   assert.equal((await read(restored)).applications[0]?.name, "https://two.example/ada");
 });
+
+void test("environment pins follow the account through reapproval, not another login on the same daemon", () => {
+  const phone = new Phone();
+  const profiles = phone.launch();
+  const one = phone.signIn(profiles, first);
+  profiles.togglePin(one, "env-billing");
+  phone.signIn(profiles, other);
+  assert.equal(selected(profiles).pins, undefined);
+  assert.throws(() => {
+    profiles.togglePin(one, "env-other");
+  }, /Select this profile/);
+  const restored = phone.launch();
+  const renewed = phone.signIn(restored, { ...first, token: "renewed" });
+  assert.deepEqual(renewed.pins, ["env-billing"]);
+  restored.togglePin(renewed, "env-billing");
+  assert.deepEqual(selected(phone.launch()).pins, []);
+});

@@ -1,5 +1,6 @@
 import { Stack, router } from "expo-router";
 import { useState } from "react";
+import { Pressable } from "react-native";
 import { Controls } from "../../../../../controls.tsx";
 import { Traffic } from "../../../../../traffic.tsx";
 import { Logs } from "../../../../../logs.tsx";
@@ -16,9 +17,14 @@ import {
 import { usePages } from "../../../../../history.tsx";
 import { history, deploymentLimit, type DeploymentPage } from "../../../../../deployments.ts";
 import { optionalText, outcome, running } from "../../../../../deploymentStatus.ts";
-import { ProfileScreen, type ViewProfile } from "../../../../../profileScreen.tsx";
+import {
+  ProfileScreen,
+  profiles,
+  changeProfile,
+  type ViewProfile,
+} from "../../../../../profileScreen.tsx";
 import { sampleDeployments } from "../../../../../sample.ts";
-import { Headline, Row, Section } from "../../../../../ui.tsx";
+import { Headline, Icon, Row, Section } from "../../../../../ui.tsx";
 
 const tabs = ["Deployments", "Runtime", "Logs", "Traffic"] as const;
 
@@ -33,10 +39,30 @@ function Content({ profile }: { profile: ViewProfile }) {
   const { application, environment } = useSelection(profile);
   if (application === undefined || environment === undefined) return <Unavailable />;
   const status = running(environment);
+  const pinned = profile.origin !== undefined && profile.pins?.includes(environment.id) === true;
   const health = optionalText(environment.status?.runtime_health);
   return (
     <>
-      <Stack.Screen options={{ title: application.name }} />
+      <Stack.Screen
+        options={{
+          title: application.name,
+          headerRight: () =>
+            profile.origin === undefined || environment.kind?.type === "preview" ? null : (
+              <Pressable
+                style={{ height: 44, width: 44, alignItems: "center", justifyContent: "center" }}
+                accessibilityRole="button"
+                accessibilityLabel={pinned ? "Unpin from overview" : "Pin to overview"}
+                onPress={() => {
+                  changeProfile(() => {
+                    profiles.togglePin(profile, environment.id);
+                  });
+                }}
+              >
+                <Icon name={pinned ? "pin.fill" : "pin"} />
+              </Pressable>
+            ),
+        }}
+      />
       <Headline
         title={environment.name}
         tone={status.tone}

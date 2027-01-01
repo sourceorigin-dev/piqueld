@@ -193,7 +193,7 @@ function selectedData<T>(result: Result<{ data: T }>) {
 }
 
 /** Every application `session` may read, page by page. */
-async function listApplications(
+export async function listApplications(
   session: Client,
   signal: AbortSignal,
 ): Promise<Result<Schemas["ApplicationSummary"][]>> {

@@ -23,6 +23,7 @@ export interface Profile {
   origin: string;
   account: Login["account"];
   signedIn: boolean;
+  pins?: string[];
   generation: number;
 }
 
@@ -38,6 +39,8 @@ function valid(profile: Profile): boolean {
   return (
     /^profile-[0-9]+$/.test(profile.id) &&
     Number.isSafeInteger(profile.generation) &&
+    (profile.pins === undefined ||
+      (Array.isArray(profile.pins) && profile.pins.every((id) => typeof id === "string"))) &&
     typeof profile.name === "string" &&
     url.protocol === "https:" &&
     url.origin === profile.origin &&
@@ -125,6 +128,7 @@ export class Profiles {
       origin,
       account,
       signedIn: true,
+      ...(previous?.pins === undefined ? {} : { pins: previous.pins }),
       generation: (previous?.generation ?? 0) + 1,
     };
     let oldToken;
@@ -170,6 +174,19 @@ export class Profiles {
     const current = this.#resolve(profile);
     if (name.trim() === "" || this.#list === undefined || current === undefined) return;
     this.#save(this.#list.map((p) => (p === current ? { ...current, name: name.trim() } : p)));
+  }
+
+  /** Toggle a shortcut for the selected login without saving names or status. */
+  togglePin(profile: Profile, environment: string): void {
+    this.#requireSelected(profile);
+    const list = this.#list;
+    const current = list?.[0];
+    if (list === undefined || current === undefined) return;
+    const pins = current.pins ?? [];
+    const next = pins.includes(environment)
+      ? pins.filter((id) => id !== environment)
+      : [environment, ...pins];
+    this.#save([{ ...current, pins: next }, ...list.slice(1)]);
   }
 
   #forget(profile: Profile): void {

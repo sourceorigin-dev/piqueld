@@ -5,13 +5,19 @@ import { Stack, router } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { RefreshControl } from "react-native";
 
-import { ActivityLink, deploymentLink } from "../../../browse.tsx";
+import { Read, ActivityLink, deploymentLink } from "../../../browse.tsx";
+import { running } from "../../../deploymentStatus.ts";
 import { deploymentId } from "../../../deployments.ts";
 import { polling, unavailable } from "../../../health.ts";
-import { ProfileScreen, profiles, useProfileVisible } from "../../../profileScreen.tsx";
+import {
+  changeProfile,
+  ProfileScreen,
+  profiles,
+  useProfileVisible,
+} from "../../../profileScreen.tsx";
 import type { Profile } from "../../../profiles.ts";
 import { sample } from "../../../sample.ts";
-import { PermissionDenied, responseObject } from "../../../session.ts";
+import { PermissionDenied, responseObject, listApplications, failure } from "../../../session.ts";
 import { operationLabel, problemStatus } from "../../../status.ts";
 import { Button, Entry, Headline, Row, Screen, Section } from "../../../ui.tsx";
 
@@ -63,10 +69,11 @@ function Live({ profile, children }: { profile: Profile; children: ReactNode }) 
   const refresh = () => {
     if (!visible || pulling) return;
     setPulling(true);
-    const options = { cancelRefetch: false };
-    void Promise.all([http.refetch(options), health.refetch(options)]).finally(() => {
-      setPulling(false);
-    });
+    void profiles.queries
+      .refetchQueries({ queryKey: [profile.id], type: "active" }, { cancelRefetch: false })
+      .finally(() => {
+        setPulling(false);
+      });
   };
   const snapshot = health.isError || health.isStale ? undefined : health.data;
   const status = snapshot?.dependencies.data;
@@ -101,6 +108,7 @@ function Live({ profile, children }: { profile: Profile; children: ReactNode }) 
         />
       )}
       <ApplicationLink id={profile.id} overview={snapshot?.applications.data} />
+      {snapshot?.applications.data === undefined ? null : <Pinned profile={profile} />}
       {snapshot === undefined ? null : snapshot.applications.error === undefined ? (
         <Applications id={profile.id} overview={snapshot.applications.data} />
       ) : (
@@ -139,6 +147,60 @@ function Live({ profile, children }: { profile: Profile; children: ReactNode }) 
         />
       </Section>
     </Screen>
+  );
+}
+
+function Pinned({ profile }: { profile: Profile }) {
+  const pins = profile.pins;
+  if (pins === undefined || pins.length === 0) return null;
+  return (
+    <Read<Schemas["ApplicationSummary"][]>
+      profile={profile}
+      sensitive
+      resource="pins"
+      label="pinned environments"
+      interval={() => 30000}
+      sample={() => []}
+      load={async (client, signal) => {
+        const result = await listApplications(client, signal);
+        if (!result.ok) throw failure(result.failure);
+        return result.data;
+      }}
+    >
+      {(apps) => (
+        <Section title="Pinned" plain>
+          {pins.map((id) => {
+            const app = apps.find((item) => item.environments.some((env) => env.id === id));
+            const environment = app?.environments.find(
+              (item) => item.id === id && item.application_id === app.id,
+            );
+            if (app === undefined || environment === undefined)
+              return (
+                <Button
+                  key={id}
+                  title="Remove unavailable pin"
+                  onPress={() => {
+                    changeProfile(() => {
+                      profiles.togglePin(profile, id);
+                    });
+                  }}
+                />
+              );
+            const status = running(environment);
+            return (
+              <Row
+                key={id}
+                title={`${app.name} / ${environment.name}`}
+                icon="pin.fill"
+                value={status.label}
+                tone={status.tone}
+                {...deploymentLink(profile.id, app.id, id)}
+              />
+            );
+          })}
+        </Section>
+      )}
+    </Read>
   );
 }
 
