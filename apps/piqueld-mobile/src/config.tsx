@@ -1,10 +1,15 @@
+import { router, Stack } from "expo-router";
+import { useState, type ReactNode } from "react";
 import { Keyboard } from "react-native";
 import type { Schemas } from "@piqueld/client";
 
+import { NEW, Unavailable, useItem } from "./browse.tsx";
 import { useChange } from "./change.ts";
 import { configure, type Configuration, type Target } from "./commands.ts";
+import { Menu } from "./filters.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
 import { toast } from "./toast.tsx";
+import { Button, Input, Row, Section, type RowProps } from "./ui.tsx";
 
 /** The saved configuration a form edits, in its application. */
 export interface Configured {
@@ -48,4 +53,219 @@ export function useSave({ profile, application }: Omit<Configured, "spec">) {
       );
     },
   };
+}
+
+/** A row that chooses one of `options`, which are values by what the menu calls them. */
+export function Choice<V>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: Readonly<Record<string, V>>;
+  value: V;
+  onChange: (value: V) => void;
+}) {
+  return (
+    <Menu
+      label={label}
+      choices={Object.keys(options)}
+      value={Object.entries(options).find(([, option]) => option === value)?.[0] ?? "Choose"}
+      onChange={(name) => {
+        onChange(options[name] as V);
+      }}
+    />
+  );
+}
+
+/** A field that holds a whole number, or null while it’s empty. */
+export function NumberInput({
+  value,
+  onChange,
+  ...input
+}: {
+  label: string;
+  placeholder?: string;
+  value: number | null | undefined;
+  onChange: (value: number | null) => void;
+}) {
+  return (
+    <Input
+      {...input}
+      keyboardType="number-pad"
+      value={String(value ?? "")}
+      onChangeText={(text) => {
+        const digits = text.replace(/\D/g, "");
+        onChange(digits === "" ? null : Number(digits));
+      }}
+    />
+  );
+}
+
+/**
+ * The form for one `noun` of the configuration, starting from `saved`, or from
+ * `empty` for a new one. The save button appears once something differs.
+ */
+function Form<T extends object>({
+  noun,
+  saved,
+  empty,
+  valid,
+  edit,
+  removal,
+  children,
+  ...context
+}: Configured & {
+  noun: string;
+  saved?: T | undefined;
+  empty: T;
+  valid: (draft: T) => boolean;
+  edit: (draft: T) => Configuration;
+  /** What removing it does, and the edit that removes it. */
+  removal?: { message: string; edit: Configuration } | undefined;
+  children: (draft: T, change: (fields: Partial<T>) => void) => ReactNode;
+}) {
+  const [draft, setDraft] = useState(saved ?? empty);
+  const { pending, save } = useSave(context);
+  const done = () => {
+    router.back();
+  };
+  const verb = saved === undefined ? "Add" : "Save";
+  return (
+    <>
+      <Stack.Screen options={{ title: saved === undefined ? `New ${noun}` : `Edit ${noun}` }} />
+      {children(draft, (fields) => {
+        setDraft((current) => ({ ...current, ...fields }));
+      })}
+      {JSON.stringify(draft) === JSON.stringify(saved) ? null : (
+        <Section>
+          <Button
+            primary
+            title={`${verb} ${noun}`}
+            disabled={pending || !valid(draft)}
+            onPress={() => {
+              save({ title: `${verb} this ${noun}?`, verb, edit: edit(draft), done });
+            }}
+          />
+        </Section>
+      )}
+      {removal === undefined ? null : (
+        <Section>
+          <Button
+            destructive
+            title={`Remove ${noun}`}
+            disabled={pending}
+            onPress={() => {
+              save({
+                title: `Remove this ${noun}?`,
+                message: removal.message,
+                verb: "Remove",
+                destructive: true,
+                edit: removal.edit,
+                done,
+              });
+            }}
+          />
+        </Section>
+      )}
+    </>
+  );
+}
+
+/** Where a part of the configuration is, and what of it is open. */
+export interface PartProps extends Configured {
+  editable: boolean;
+  /** The item of the manifest screen that stands for this part. */
+  path: string;
+  /** What is open within the part: nothing for its list, else an item’s position or `NEW`. */
+  at: readonly string[];
+}
+
+/**
+ * A list of the configuration whose rows open a form each, or the form of the
+ * item that is open. Saving or removing an item saves the whole list.
+ */
+export function Items<T extends object>({
+  path,
+  at: [at],
+  editable,
+  title,
+  noun,
+  footer,
+  items,
+  row,
+  empty,
+  valid,
+  edit,
+  removal,
+  children,
+  ...context
+}: PartProps & {
+  title: string;
+  noun: string;
+  footer?: string;
+  items: readonly T[];
+  row: (item: T) => Pick<RowProps, "title" | "detail" | "value">;
+  empty: T;
+  valid: (item: T) => boolean;
+  edit: (items: T[]) => Configuration;
+  /** What removing an item does. */
+  removal: string;
+  children: (item: T, change: (fields: Partial<T>) => void) => ReactNode;
+}) {
+  const { open } = useItem();
+  if (at !== undefined) {
+    const saved = items[Number(at)];
+    if (at !== NEW && saved === undefined) return <Unavailable />;
+    return (
+      <Form
+        {...context}
+        noun={noun}
+        saved={saved}
+        empty={empty}
+        valid={valid}
+        edit={(item) =>
+          edit(
+            saved === undefined
+              ? [...items, item]
+              : items.map((other) => (other === saved ? item : other)),
+          )
+        }
+        removal={
+          saved === undefined
+            ? undefined
+            : { message: removal, edit: edit(items.filter((other) => other !== saved)) }
+        }
+      >
+        {children}
+      </Form>
+    );
+  }
+  if (!editable && items.length === 0) return null;
+  return (
+    <Section title={title} {...(footer === undefined || !editable ? {} : { footer })}>
+      {items.map((item, index) => (
+        <Row
+          key={index}
+          {...row(item)}
+          {...(editable
+            ? {
+                onPress: () => {
+                  open(`${path}/${String(index)}`);
+                },
+              }
+            : {})}
+        />
+      ))}
+      {editable ? (
+        <Button
+          title={`Add ${noun}`}
+          onPress={() => {
+            open(`${path}/${NEW}`);
+          }}
+        />
+      ) : null}
+    </Section>
+  );
 }

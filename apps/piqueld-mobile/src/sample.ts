@@ -612,6 +612,9 @@ export function sampleManifest(application: Schemas["ApplicationSummary"]): Save
         source: { type: "image", image },
         ...(limits === undefined ? {} : { resources: limits }),
       })),
+      routes: [
+        { hostname: `${application.name}.example`, service, port: 8080, visibility: "public" },
+      ],
     },
   };
 }

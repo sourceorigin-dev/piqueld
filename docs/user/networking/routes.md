@@ -123,6 +123,12 @@ On a daemon whose public and private traffic are off, as in this image, the tab 
 routes. You can still save and deploy them. piqueld serves them once you
 [enable the gateway](#enable-the-gateway).
 
+### On iPhone
+
+Open the application and tap **Manifest**, then **Add route** under **Routes**.
+Fill in the hostname, choose the service and its port, and tap **Add route**.
+Tap a route to change or remove it. Then deploy the environment.
+
 ### With `piquelctl`
 
 Add the route and deploy it with
