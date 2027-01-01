@@ -7,7 +7,7 @@
 
 import { settle, type Client, type Schemas } from "@piqueld/client";
 
-import { WrongAccount, type Profile } from "./profiles.ts";
+import { WrongAccount, type Profile, type Profiles } from "./profiles.ts";
 import {
   daemon,
   describe,
@@ -19,6 +19,11 @@ import {
 } from "./session.ts";
 
 type Save = (login: Login) => Profile;
+interface Confirmation {
+  profiles: Profiles;
+  profile: Profile;
+  action: Schemas["SensitiveAction"];
+}
 
 /** The dashboard returns here after either decision. */
 export const RETURN_URI = "piqueld-mobile://auth/return";
@@ -51,7 +56,7 @@ export type SignInState =
     }
   /** Approved: reading the daemon with the new session to check it works. */
   | { step: "verifying" }
-  /** The verified session was saved. */
+  /** The verified session was saved or the existing login was confirmed. */
   | { step: "signed_in"; profile: Profile }
   | { step: "ended"; ended: Ended };
 
@@ -68,7 +73,7 @@ export class SignIn {
   /** The dashboard's origin, which every request of the sign-in goes to. */
   readonly origin: string;
   readonly #fetch: Transport;
-  readonly #save: Save;
+  readonly #purpose: Save | Confirmation;
   readonly #client: Client;
   readonly #abort = new AbortController();
   readonly #listeners = new Set<() => void>();
@@ -80,9 +85,9 @@ export class SignIn {
   #nextAt = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
-  private constructor(origin: string, save: Save, fetch: Transport) {
+  private constructor(origin: string, purpose: Save | Confirmation, fetch: Transport) {
     this.origin = origin;
-    this.#save = save;
+    this.#purpose = purpose;
     this.#fetch = fetch;
     this.#client = daemon(origin, fetch);
   }
@@ -116,10 +121,21 @@ export class SignIn {
    * `fetch` sends its requests, using the global `fetch` by default.
    */
   static begin(origin: string, save: Save, fetch: Transport = globalThis.fetch): SignIn {
+    return SignIn.#begin(new SignIn(origin, save, fetch));
+  }
+
+  /** Confirm the existing login for one action. No new profile or token is saved. */
+  static confirm(request: Confirmation, fetch: Transport = globalThis.fetch): SignIn {
+    return SignIn.#begin(new SignIn(request.profile.origin, request, fetch));
+  }
+
+  static #begin(signIn: SignIn): SignIn {
     void SignIn.current?.cancel();
-    const signIn = new SignIn(origin, save, fetch);
     SignIn.current = signIn;
-    void signIn.#start();
+    void signIn.#start().catch((error: unknown) => {
+      if (!signIn.#cancelled())
+        signIn.#fail(error instanceof Error ? error.message : "Couldn’t start approval.");
+    });
     return signIn;
   }
 
@@ -225,9 +241,19 @@ export class SignIn {
       );
       return;
     }
-    const started = await settle(
-      this.#client.POST("/api/v1/auth/device/start", { body: { client: "mobile" } }),
-    );
+    const confirmation = typeof this.#purpose === "function" ? undefined : this.#purpose;
+    const started =
+      confirmation === undefined
+        ? await settle(
+            this.#client.POST("/api/v1/auth/device/start", { body: { client: "mobile" } }),
+          )
+        : await confirmation.profiles.change(confirmation.profile, signal, (client) =>
+            settle(
+              client.POST("/api/v1/auth/device/confirm", {
+                body: { client: "mobile", action: confirmation.action },
+              }),
+            ),
+          );
     if (!started.ok) {
       if (!this.#cancelled()) this.#fail(describe(started.failure));
       return;
@@ -245,6 +271,7 @@ export class SignIn {
     }
     const link = start.verification_uri_complete;
     if (
+      start.confirms?.action !== confirmation?.action ||
       typeof start.user_code !== "string" ||
       !/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(start.user_code) ||
       link !== `${this.origin}/dashboard/auth#device=${start.user_code}` ||
@@ -313,6 +340,17 @@ export class SignIn {
         return;
       case "complete": {
         const { token, user } = reply;
+        if (typeof this.#purpose !== "function") {
+          if (
+            (token !== undefined && token !== null) ||
+            user?.id !== this.#purpose.profile.account.id
+          ) {
+            this.#fail("The dashboard did not confirm the expected account.");
+            return;
+          }
+          this.#set({ step: "signed_in", profile: this.#purpose.profile });
+          return;
+        }
         if (typeof token !== "string" || token === "") {
           this.#fail("The daemon approved the sign-in but sent no session.");
           return;
@@ -321,7 +359,7 @@ export class SignIn {
           this.#fail("The dashboard didn't identify the approver.");
           return this.#signOut(token);
         }
-        return this.#verify(token, user);
+        return this.#verify(token, user, this.#purpose);
       }
       case undefined:
       default:
@@ -337,7 +375,7 @@ export class SignIn {
   }
 
   /** Verify the approver and revoke a new session on failure or cancellation. */
-  async #verify(token: string, user: Schemas["User"]): Promise<void> {
+  async #verify(token: string, user: Schemas["User"], save: Save): Promise<void> {
     this.#set({ step: "verifying" });
     const session = daemon(this.origin, this.#fetch, token);
     let account;
@@ -351,7 +389,7 @@ export class SignIn {
     if (this.#cancelled()) return this.#signOut(token);
     let profile;
     try {
-      profile = this.#save({ origin: this.origin, account, token });
+      profile = save({ origin: this.origin, account, token });
     } catch (error) {
       this.#fail(
         error instanceof WrongAccount

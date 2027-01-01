@@ -1,12 +1,12 @@
 import type { Profile } from "./profiles.ts";
 import type { Client } from "@piqueld/client";
 import { uuid } from "expo";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
 
 import { profiles, type ViewProfile } from "./profileScreen.tsx";
-import type { Installation } from "./session.ts";
+import { ConfirmationRequired, type Installation } from "./session.ts";
 import { toast } from "./toast.tsx";
 
 export function useChange(profile: Profile | ViewProfile) {
@@ -42,10 +42,28 @@ export function useChange(profile: Profile | ViewProfile) {
       if (!controller.signal.aborted) accepted(result);
     } catch (error) {
       if (controller.signal.aborted) return;
-      Alert.alert(
-        "Couldn’t confirm the change",
-        error instanceof Error ? error.message : String(error),
-      );
+      if (error instanceof ConfirmationRequired) {
+        Alert.alert(
+          "Confirm with your passkey",
+          "Your dashboard opens to confirm it’s you. Your draft stays here: save it again when you return.",
+          [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: "Continue",
+              onPress: () => {
+                router.push({
+                  pathname: "/add-profile",
+                  params: { reauth: profile.id, action: error.action },
+                });
+              },
+            },
+          ],
+        );
+      } else
+        Alert.alert(
+          "Couldn’t confirm the change",
+          error instanceof Error ? error.message : String(error),
+        );
     } finally {
       if (active.current === controller) {
         active.current = null;

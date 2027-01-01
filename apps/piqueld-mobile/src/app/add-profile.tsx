@@ -3,8 +3,8 @@
  * address, and the dashboard opens in the system authentication browser to
  * sign in and approve the app. That browser session is private, so iOS
  * doesn't ask first, and it keeps no dashboard login. Once the session reads the daemon, the
- * profile's overview opens. To sign in again, the dashboard
- * opens straight away. Closing it, or leaving the screen, cancels.
+ * profile's overview opens. To sign in again or confirm a change, the
+ * dashboard opens straight away. Closing it, or leaving the screen, cancels.
  */
 
 import { Stack, router, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -53,8 +53,19 @@ function noSubscription(): () => void {
   return () => undefined;
 }
 
+const actions = [
+  "set_grants",
+  "set_agent_grants",
+  "create_invitation",
+  "create_enrollment",
+  "move_dashboard",
+  "create_token",
+  "create_agent",
+] as const;
+
 export default function AddProfile() {
-  const { reauth } = useLocalSearchParams<{ reauth?: string }>();
+  const { reauth, action } = useLocalSearchParams<{ reauth?: string; action?: string }>();
+  const confirm = actions.find((item) => item === action);
   const expected = useProfiles()?.find((profile) => profile.id === reauth);
   const [redeeming, setRedeeming] = useState(false);
   const [address, setAddress] = useState("");
@@ -94,6 +105,10 @@ export default function AddProfile() {
         if (state.step !== "signed_in" && state.step !== "ended") return;
         WebBrowser.dismissAuthSession();
         if (state.step !== "signed_in") return;
+        if (confirm !== undefined) {
+          router.back();
+          return;
+        }
         router.dismissTo({
           pathname: "/profiles/[profile]",
           params: { profile: state.profile.id },
@@ -106,7 +121,7 @@ export default function AddProfile() {
         foreground.remove();
         void signIn.cancel();
       };
-    }, [signIn]),
+    }, [signIn, confirm]),
   );
 
   const start = (): void => {
@@ -118,15 +133,28 @@ export default function AddProfile() {
     setProblem(undefined);
     setReturned(false);
     setAddress(parsed.origin);
-    setSignIn(SignIn.begin(parsed.origin, (login) => profiles.add(login, expected)));
+    setSignIn(
+      confirm !== undefined && expected !== undefined
+        ? SignIn.confirm({ profile: expected, profiles, action: confirm })
+        : SignIn.begin(parsed.origin, (login) => profiles.add(login, expected)),
+    );
   };
+  const invalid = action !== undefined && (confirm === undefined || expected?.signedIn !== true);
   const started = useRef(false);
   useEffect(() => {
-    if (started.current || expected === undefined) return;
+    if (started.current || invalid || expected === undefined) return;
     started.current = true;
     start();
   });
 
+  if (invalid)
+    return (
+      <Screen>
+        <Section>
+          <Row title="Go back and try again" detail="This request can’t be confirmed here." />
+        </Section>
+      </Screen>
+    );
   if (redeeming && expected === undefined)
     return (
       <Screen key="registration">
@@ -150,10 +178,21 @@ export default function AddProfile() {
       : undefined);
   return (
     <Screen>
-      {expected === undefined ? null : <Stack.Screen options={{ title: "Sign in again" }} />}
+      {expected === undefined ? null : (
+        <Stack.Screen
+          options={{ title: confirm === undefined ? "Sign in again" : "Confirm it’s you" }}
+        />
+      )}
       {ended === undefined ? null : <Headline {...ended} />}
       {expected !== undefined ? (
-        <Section footer={note ?? "Your dashboard opens to sign in with this account."}>
+        <Section
+          footer={
+            note ??
+            (confirm === undefined
+              ? "Your dashboard opens to sign in with this account."
+              : "Your dashboard opens to confirm this change with your passkey. Then you come back here and save it again.")
+          }
+        >
           <Row title={expected.account.username} detail={expected.origin} />
         </Section>
       ) : (
@@ -188,7 +227,9 @@ export default function AddProfile() {
               ? progress[returned ? "verifying" : state.step]
               : ended !== undefined
                 ? "Try again"
-                : "Sign in"
+                : confirm === undefined
+                  ? "Sign in"
+                  : "Confirm"
           }
           hint="Opens your dashboard, where you sign in and approve this app"
           disabled={busy || dashboard.trim() === ""}
