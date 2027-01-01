@@ -3,6 +3,7 @@ import { router, Stack } from "expo-router";
 
 import { deploymentLink } from "@/browse.tsx";
 import { deploymentId } from "@/deployments.ts";
+import { Fleet } from "@/fleet.tsx";
 import { HeaderItems } from "@/header.tsx";
 import {
   changeProfile,
@@ -17,7 +18,7 @@ import {
 import { checks, failure, useHealth } from "@/readiness.tsx";
 import { sample } from "@/sample.ts";
 import { operationLabel, problemStatus } from "@/status.ts";
-import { Empty, Entry, Headline, plural, Row, Section, type RowProps } from "@/ui.tsx";
+import { Empty, Entry, Row, Section, type RowProps } from "@/ui.tsx";
 
 export default function Home() {
   const { login } = useOpenProfile();
@@ -111,6 +112,17 @@ function ProfileMenu() {
   );
 }
 
+/** How many replicas are healthy, and how much of that is known. */
+function replicas(overview: Schemas["Overview"]) {
+  const { healthy_replicas: healthy, desired_replicas: desired } = overview;
+  const unknown = overview.missing_observations + overview.stale_observations;
+  if (typeof healthy !== "number" || typeof desired !== "number" || desired === 0) return undefined;
+  return (
+    `${String(healthy)} of ${String(desired)} replicas healthy` +
+    (unknown === 0 ? "" : `, ${String(unknown)} without a recent check`)
+  );
+}
+
 function Content({ profile }: { profile: ViewProfile }) {
   const health = useHealth(profile);
   const overview = health.data?.applications.data;
@@ -129,7 +141,7 @@ function Content({ profile }: { profile: ViewProfile }) {
     );
   return (
     <>
-      <Summary overview={overview} />
+      <Fleet profile={profile} replicas={overview === undefined ? undefined : replicas(overview)} />
       {denied === undefined ? null : (
         <Section>
           <Row title="Problems and rollouts" detail={denied.message} {...failure(denied)} />
@@ -138,19 +150,6 @@ function Content({ profile }: { profile: ViewProfile }) {
       {overview === undefined ? null : <Findings profile={profile.id} overview={overview} />}
       <Daemon rows={rows} />
     </>
-  );
-}
-
-/** What the whole installation is doing, in one sentence. */
-function Summary({ overview }: { overview: Schemas["Overview"] | undefined }) {
-  if (overview === undefined) return null;
-  const { problem_count: problems, active } = overview;
-  return problems > 0 ? (
-    <Headline title={`${plural(problems, "problem")} found`} tone="bad" />
-  ) : active.length > 0 ? (
-    <Headline title={`Deploying ${plural(active.length, "environment")}`} tone="pending" />
-  ) : (
-    <Headline title="Nothing needs attention" tone="ok" />
   );
 }
 

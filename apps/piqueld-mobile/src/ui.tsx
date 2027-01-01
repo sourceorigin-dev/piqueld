@@ -174,7 +174,7 @@ function Icon({
  * is fine, a triangle is a warning, a square failed, a thick ring is working
  * and a thin ring is off.
  */
-function Glyph({ tone, color, size = 10 }: { tone: Tone; color?: string; size?: number }) {
+export function Glyph({ tone, color, size = 10 }: { tone: Tone; color?: string; size?: number }) {
   const palette = usePalette();
   const fill = color ?? palette.tone[tone];
   const box = { width: size, height: size };
