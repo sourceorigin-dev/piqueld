@@ -1,9 +1,11 @@
 import { router } from "expo-router";
 
-import { Image, StyleSheet, useColorScheme } from "react-native";
+import { Image, StyleSheet, Text, useColorScheme, View } from "react-native";
 
 import darkWordmark from "../../../assets/wordmark-dark.png";
 import lightWordmark from "../../../assets/wordmark-light.png";
+import mark from "../../../assets/icon.png";
+import { usePalette } from "@/theme.ts";
 import { changeProfile, profiles, useProfiles } from "@/profileScreen.tsx";
 import { sample } from "@/sample.ts";
 import { Button, Row, Screen, Section, Failed } from "@/ui.tsx";
@@ -18,13 +20,16 @@ function open(profile: string): void {
 export default function Profiles() {
   const dark = useColorScheme() === "dark";
   const list = useProfiles();
+  const welcome = list?.length === 0;
   return (
     <Screen>
-      <Image
-        source={dark ? darkWordmark : lightWordmark}
-        style={styles.wordmark}
-        accessibilityLabel="piqueld"
-      />
+      {welcome ? null : (
+        <Image
+          source={dark ? darkWordmark : lightWordmark}
+          style={styles.wordmark}
+          accessibilityLabel="piqueld"
+        />
+      )}
       {list === undefined ? (
         <Failed
           title="Couldn’t read saved profiles"
@@ -33,7 +38,8 @@ export default function Profiles() {
         />
       ) : (
         <>
-          {list.length === 0 ? null : (
+          {welcome ? <Welcome /> : null}
+          {welcome ? null : (
             <Section title="Profiles">
               {list.map((profile, index) => (
                 <Row
@@ -63,7 +69,8 @@ export default function Profiles() {
           )}
           <Section>
             <Button
-              title="Add profile"
+              primary={welcome}
+              title={welcome ? "Sign in" : "Add profile"}
               hint="Signs in to your server’s dashboard"
               onPress={() => {
                 router.push("/add-profile");
@@ -72,7 +79,10 @@ export default function Profiles() {
           </Section>
         </>
       )}
-      <Section {...(revision === undefined ? {} : { footer: `Build ${revision}` })}>
+      <Section
+        {...(welcome ? { title: "Just looking?" } : {})}
+        {...(revision === undefined ? {} : { footer: `Build ${revision}` })}
+      >
         <Row
           title={sample.name}
           icon="cube.transparent"
@@ -86,6 +96,31 @@ export default function Profiles() {
   );
 }
 
+function Welcome() {
+  const palette = usePalette();
+  return (
+    <View style={styles.welcome}>
+      <Image source={mark} style={styles.logo} accessible={false} />
+      <Text accessibilityRole="header" style={[styles.heading, { color: palette.ink }]}>
+        Welcome to piqueld
+      </Text>
+      <Text style={[styles.intro, { color: palette.muted }]}>
+        Use your dashboard address and passkey to follow deployments, read logs and manage services.
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   wordmark: { width: 99, height: 28, alignSelf: "center" },
+  welcome: {
+    paddingTop: 64,
+    alignItems: "center",
+    paddingHorizontal: 10,
+    gap: 12,
+    paddingBottom: 8,
+  },
+  logo: { width: 88, height: 88, borderRadius: 21, borderCurve: "continuous", marginBottom: 10 },
+  heading: { fontSize: 32, fontWeight: "700", textAlign: "center", letterSpacing: -1 },
+  intro: { fontSize: 17, lineHeight: 24, textAlign: "center", maxWidth: 360 },
 });
