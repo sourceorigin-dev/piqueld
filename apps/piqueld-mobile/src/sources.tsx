@@ -1,3 +1,4 @@
+import { GitHub } from "./github.tsx";
 import { useState } from "react";
 import { Editor, Input, useIntegration, type Connection } from "./integration.tsx";
 import { settle, type Schemas } from "@piqueld/client";
@@ -34,91 +35,9 @@ export function Sources({ profile }: { profile: ViewProfile }) {
       },
     );
   }
-  function checkGithub() {
-    confirm(
-      "Check GitHub App?",
-      "Ask GitHub which accounts have installed the connected app and check its latest delivery.",
-      "Check",
-      false,
-      async (client, _, __, signal) => {
-        const result = await settle(client.GET("/api/v1/github/check", { signal }));
-        if (!result.ok) throw failure(result.failure);
-        return result.data.data;
-      },
-      ({ installations, latest_delivery }) => {
-        const rows = installations.map((item) =>
-          [
-            item.account,
-            item.suspended
-              ? "Suspended"
-              : item.all_repositories
-                ? "All repositories"
-                : "Selected repositories",
-            item.push ? "Push enabled" : null,
-          ]
-            .filter(Boolean)
-            .join(" • "),
-        );
-        if (rows.length === 0) rows.push("No installations.");
-        if (latest_delivery !== undefined && latest_delivery !== null)
-          rows.push(
-            [
-              latest_delivery.event,
-              latest_delivery.status,
-              String(latest_delivery.status_code),
-              latest_delivery.delivered_at,
-            ].join(" • "),
-          );
-        Alert.alert("GitHub installations", rows.join("\n"));
-      },
-    );
-  }
   return (
     <>
-      <Read<Schemas["GithubStatus"]>
-        profile={profile}
-        sensitive
-        resource="github"
-        label="GitHub App"
-        sample={() => ({
-          app: {
-            name: "Deployments",
-            id: 12,
-            owner: "example",
-            organization: true,
-            slug: "example",
-            webhook: true,
-            connected_at_ms: Date.now() - 604800000,
-          },
-          last_delivery_ms: Date.now() - 60000,
-        })}
-        load={async (client, signal) => {
-          const result = await settle(client.GET("/api/v1/github", { signal }));
-          if (!result.ok) throw failure(result.failure);
-          return result.data.data;
-        }}
-      >
-        {({ app, last_delivery_ms }) => (
-          <Section title="GitHub App">
-            {app === undefined || app === null ? (
-              <Row title="No connected app" />
-            ) : (
-              <>
-                <Row
-                  title={app.name}
-                  detail={app.owner}
-                  icon="shippingbox"
-                  value={app.webhook ? "Push enabled" : "Polling"}
-                />
-                {typeof last_delivery_ms === "number" ? (
-                  <Row title="Last delivery" detail={new Date(last_delivery_ms).toLocaleString()} />
-                ) : null}
-                <Button title="Check installations" disabled={pending} onPress={checkGithub} />
-              </>
-            )}
-          </Section>
-        )}
-      </Read>
+      <GitHub profile={profile} />
       <Read<Schemas["SshRepositoryView"][]>
         profile={profile}
         sensitive

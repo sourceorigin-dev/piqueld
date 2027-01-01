@@ -20,6 +20,22 @@ repositories you install it on. Before GitHub creates it, choose what it does:
 You can turn push delivery on or off later, on the same app: see
 [turn push delivery on or off](#turn-push-delivery-on-or-off).
 
+## Manage GitHub from iPhone
+
+Open **Administration → Connections → Sources**. **Check installations**
+lists the accounts, their repository access, the delivery URL on GitHub
+and the latest attempt. Compare it with the address under **Push delivery**.
+
+With `settings:manage`, expand **Push delivery** to enable, update or
+disable the webhook. Enabling or updating it sets a new secret. Open
+**GitHub App settings** to finish activation or stop delivery on GitHub.
+Use **Choose repositories** to install the app on more repositories.
+**Disconnect GitHub App** removes the saved connection and leaves the
+app on GitHub. A connection in the configuration file stays active.
+
+If no app is connected, **Connect GitHub App** opens the dashboard to
+start GitHub's setup. Check both accounts before granting access.
+
 ## Before you start
 
 - Connecting and disconnecting the app, and turning its push delivery on or
