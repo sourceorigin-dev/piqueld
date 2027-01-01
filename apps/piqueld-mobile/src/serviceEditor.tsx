@@ -5,9 +5,15 @@ import type { Schemas } from "@piqueld/client";
 import { askName } from "./askName.ts";
 import { Unavailable, useItem } from "./browse.tsx";
 import type { Configuration } from "./commands.ts";
-import { useSave, type Configured, type PartProps, type ServicePartProps } from "./config.tsx";
+import {
+  Choice,
+  NumberInput,
+  useSave,
+  type Configured,
+  type PartProps,
+  type ServicePartProps,
+} from "./config.tsx";
 import { Files, Secrets } from "./files.tsx";
-import { Menu } from "./filters.tsx";
 import { Security, Telemetry } from "./hardening.tsx";
 import { describeCheck, Health, Startup } from "./health.tsx";
 import type { Service } from "./manifest.tsx";
@@ -18,6 +24,10 @@ import { Mounts } from "./volumes.tsx";
 
 interface Props extends Configured {
   service: Service;
+}
+
+interface SettingProps extends Props {
+  saved: Schemas["Service"];
 }
 
 function listed(names: string[], separator = "\n", none = "None") {
@@ -139,9 +149,9 @@ export function ServiceEditor({ path, at, editable, ...props }: Props & PartProp
           />
         ))}
       </Section>
-      {service.replicas === undefined ? null : <Replicas {...props} replicas={service.replicas} />}
-      <Limits {...props} />
-      <Rollout {...props} />
+      <Replicas {...props} saved={saved} />
+      <Limits {...props} saved={saved} />
+      <Rollout {...props} saved={saved} />
       <Identity {...props} />
     </>
   );
@@ -194,35 +204,31 @@ function Setting({
   );
 }
 
-function positive(value: string, max = Number.MAX_SAFE_INTEGER) {
-  return value === "" || (/^[0-9]+$/.test(value) && Number(value) > 0 && Number(value) <= max);
+/** A setting that is a number, or a variable such as `${{ vars.name }}`, or unset. */
+type Amount = number | string | null;
+
+/** Whether `value` is unset, a variable or a whole number from 1 to `max`. */
+function allowed(value: Amount, max = Number.MAX_SAFE_INTEGER) {
+  return typeof value === "string"
+    ? value.includes("${{")
+    : value === null || (value > 0 && value <= max);
 }
 
-function Replicas({ replicas, ...props }: Props & { replicas: number }) {
-  const [text, edit] = useState(String(replicas));
-  const value = text.trim();
+function Replicas({ saved, ...props }: SettingProps) {
+  const [value, edit] = useState<Amount>(saved.replicas);
   return (
     <Setting
       {...props}
       title="Replicas"
-      footer="From 1 to 100 copies."
-      from={String(replicas)}
-      to={value}
+      footer="From 1 to 100 copies, or a variable such as ${{ vars.replicas }}."
+      from={String(saved.replicas)}
+      to={String(value ?? "")}
       part="replicas"
-      body={{ value: Number(value) }}
-      valid={value !== "" && positive(value, 100)}
+      body={{ value: value ?? 1 }}
+      valid={value !== null && allowed(value, 100)}
     >
-      <Input label="Copies to run" keyboardType="number-pad" value={text} onChangeText={edit} />
+      <NumberInput label="Copies to run" variables value={value} onChange={edit} />
     </Setting>
-  );
-}
-
-/** Stands for settings this editor can’t show as fields. */
-function Template({ title }: { title: string }) {
-  return (
-    <Section title={title}>
-      <Row title="Edit on the dashboard" detail="It uses a variable or an unusual value here." />
-    </Section>
   );
 }
 
@@ -230,121 +236,94 @@ const MIB = 1024 * 1024;
 /** The most CPU one replica can have, in thousandths of a core. */
 const MAX_CPU = 1_048_576;
 
-function Limits(props: Props) {
-  const { limits } = props.service;
-  const bytes = limits?.memory_bytes;
-  const unit = typeof bytes === "number" && bytes % MIB !== 0 ? "bytes" : "MiB";
+function Limits({ saved, ...props }: SettingProps) {
+  const { cpu_millis = null, memory_bytes = null } = saved.resources ?? {};
+  const unit = typeof memory_bytes === "number" && memory_bytes % MIB !== 0 ? "bytes" : "MiB";
   const scale = unit === "bytes" ? 1 : MIB;
-  const saved = {
-    cpu: String(limits?.cpu_millis ?? ""),
-    memory: typeof bytes === "number" ? String(bytes / scale) : "",
-  };
-  const [cpu, setCPU] = useState(saved.cpu);
-  const [memory, setMemory] = useState(saved.memory);
-  if (
-    typeof limits?.cpu_millis === "string" ||
-    typeof bytes === "string" ||
-    !Number.isSafeInteger(bytes ?? 0)
-  )
-    return <Template title="Resource limits" />;
-  const describe = (limit: typeof saved) =>
+  const size = typeof memory_bytes === "number" ? memory_bytes / scale : memory_bytes;
+  const [cpu, setCPU] = useState<Amount>(cpu_millis);
+  const [memory, setMemory] = useState<Amount>(size);
+  const describe = (cpu: Amount, memory: Amount) =>
     [
-      limit.cpu === "" ? "No CPU limit" : `${limit.cpu} mCPU`,
-      limit.memory === "" ? "no memory limit" : `${limit.memory} ${unit}`,
+      cpu === null ? "No CPU limit" : `${String(cpu)} mCPU`,
+      memory === null
+        ? "no memory limit"
+        : `${String(memory)} ${typeof memory === "number" ? unit : "bytes"}`,
     ].join(", ");
   return (
     <Setting
       {...props}
       title="Resource limits"
-      footer="For each replica. 500 mCPU is half a core. Leave a field empty for no limit."
-      from={describe(saved)}
-      to={describe({ cpu, memory })}
+      footer="For each replica. 500 mCPU is half a core. Leave a field empty for no limit. A variable gives the memory in bytes."
+      from={describe(cpu_millis, size)}
+      to={describe(cpu, memory)}
       part="resources"
       body={{
         value:
-          cpu === "" && memory === ""
+          cpu === null && memory === null
             ? null
             : {
-                cpu_millis: cpu === "" ? null : Number(cpu),
-                memory_bytes: memory === "" ? null : Number(memory) * scale,
+                cpu_millis: cpu,
+                memory_bytes: typeof memory === "number" ? memory * scale : memory,
               },
       }}
-      valid={positive(cpu, MAX_CPU) && positive(memory, Number.MAX_SAFE_INTEGER / scale)}
+      valid={allowed(cpu, MAX_CPU) && allowed(memory, Number.MAX_SAFE_INTEGER / scale)}
     >
-      <Input
+      <NumberInput
         label="CPU (mCPU)"
         placeholder="No limit"
-        keyboardType="number-pad"
+        variables
         value={cpu}
-        onChangeText={setCPU}
+        onChange={setCPU}
       />
-      <Input
+      <NumberInput
         label={`Memory (${unit})`}
         placeholder="No limit"
-        keyboardType="number-pad"
+        variables
         value={memory}
-        onChangeText={setMemory}
+        onChange={setMemory}
       />
     </Setting>
   );
 }
 
-const orders = {
-  Default: {
-    value: null,
-    effect:
-      "Services start the new replica first. Those with writable volumes or telemetry receivers stop the old one first.",
-  },
-  "Start first": {
-    value: "start-first",
-    effect: "Both versions run together briefly. Check that they can share storage.",
-  },
-  "Stop first": {
-    value: "stop-first",
-    effect:
-      "The old replica stops before its replacement starts, so a single replica has downtime.",
-  },
-} as const;
-type Order = keyof typeof orders;
+const orders = { Default: null, "Start first": "start-first", "Stop first": "stop-first" };
+const effects: Record<string, string> = {
+  "start-first": "Both versions run together briefly. Check that they can share storage.",
+  "stop-first":
+    "The old replica stops before its replacement starts, so a single replica has downtime.",
+};
 
-function Rollout(props: Props) {
-  const { rollout } = props.service;
-  const previous = rollout?.order ?? null;
-  const known = (Object.keys(orders) as Order[]).find((name) => orders[name].value === previous);
-  const monitor = rollout?.monitor_seconds ?? null;
-  const [order, setOrder] = useState<Order>(known ?? "Default");
-  const [seconds, setSeconds] = useState(String(monitor ?? ""));
-  if (known === undefined || typeof monitor === "string") return <Template title="Rollout" />;
-  const describe = (name: Order, time: string) =>
-    `${name} order, watched for ${time === "" ? "the default 30" : time} seconds`;
+function Rollout({ saved, ...props }: SettingProps) {
+  const { order: before = null, monitor_seconds = null } = saved.rollout ?? {};
+  const [order, setOrder] = useState(before);
+  const [seconds, setSeconds] = useState<Amount>(monitor_seconds);
+  const options: Record<string, string | null> =
+    before === null || before in effects ? orders : { ...orders, [before]: before };
+  const describe = (order: string | null, time: Amount) =>
+    `${order ?? "default"} order, watched for ${String(time ?? "the default 30")} seconds`;
   return (
     <Setting
       {...props}
       title="Rollout"
-      footer={orders[order].effect}
-      from={describe(known, String(monitor ?? ""))}
+      footer={
+        order === null
+          ? "Services start the new replica first. Those with writable volumes or telemetry receivers stop the old one first."
+          : (effects[order] ?? "The variable’s value decides.")
+      }
+      from={describe(before, monitor_seconds)}
       to={describe(order, seconds)}
       part="rollout"
-      body={{
-        value: {
-          order: orders[order].value,
-          monitor_seconds: seconds === "" ? null : Number(seconds),
-        },
-      }}
-      valid={positive(seconds, 3600)}
+      body={{ value: { order, monitor_seconds: seconds } }}
+      valid={allowed(seconds, 3600)}
     >
-      <Menu
-        label="Order"
-        choices={Object.keys(orders) as Order[]}
-        value={order}
-        onChange={setOrder}
-      />
-      <Input
+      <Choice label="Order" options={options} value={order} onChange={setOrder} />
+      <NumberInput
         label="Seconds to watch for failures (up to 3,600)"
         placeholder="30"
-        keyboardType="number-pad"
+        variables
         value={seconds}
-        onChangeText={setSeconds}
+        onChange={setSeconds}
       />
     </Setting>
   );

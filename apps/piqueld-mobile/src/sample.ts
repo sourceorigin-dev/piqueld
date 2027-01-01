@@ -581,7 +581,6 @@ export function sampleManifest(application: Schemas["ApplicationSummary"]): Save
               title: "api",
               value: "3 replicas",
               replicas: 3,
-              limits: { cpu_millis: 500, memory_bytes: 268435456 },
               image: "registry.example/api:2026.12",
               detail: "registry.example/api:2026.12\nHTTP check on port 8080\n500 mCPU, 256 MiB",
             },
@@ -605,7 +604,7 @@ export function sampleManifest(application: Schemas["ApplicationSummary"]): Save
   return {
     ...saved,
     spec: {
-      services: saved.services.map(({ title, image = "", replicas = 1, limits }) => ({
+      services: saved.services.map(({ title, image = "", replicas = 1 }) => ({
         name: title,
         replicas,
         receives_telemetry: false,
@@ -623,7 +622,7 @@ export function sampleManifest(application: Schemas["ApplicationSummary"]): Save
         ...(billing && title === "web" ? { depends_on: ["api"] } : {}),
         secrets: [{ name: "db-password", target: "/run/secrets/db-password" }],
         mounts: [{ volume: "data", target: "/data", read_only: false }],
-        ...(limits === undefined ? {} : { resources: limits }),
+        ...(title === "api" ? { resources: { cpu_millis: 500, memory_bytes: 268435456 } } : {}),
       })),
       routes: [
         { hostname: `${application.name}.example`, service, port: 8080, visibility: "public" },
