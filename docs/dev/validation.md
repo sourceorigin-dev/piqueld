@@ -10,7 +10,7 @@ checkout root, then [check the whole change](#checking-a-change).
 | Rust types or dependencies | `just lint --package <crate>` |
 | Dashboard | `just ui-check` and try the [worktree build](development.md#browser) |
 | Wire contract | `just generate`, inspect the diff, then `just openapi-check` and `just ts-check` |
-| Mobile app | `just ts-check` and [run the app on a Mac](mobile.md#run-the-app-while-you-change-it) |
+| Mobile app | `just ts-check`, [`just mobile test-daemon`](mobile.md#test-the-client-against-disposable-daemons) and [run the app on a Mac](mobile.md#run-the-app-while-you-change-it) |
 | Engine behavior | Choose a [Docker suite](#docker-test-suites) |
 | Flake or NixOS modules | `just nix-check`, then the affected [release check](#release-checks) |
 

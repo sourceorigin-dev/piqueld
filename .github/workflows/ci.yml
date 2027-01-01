@@ -41,6 +41,7 @@ jobs:
       deny: ${{ github.event_name != 'pull_request' || steps.filter.outputs.deny == 'true' }}
       scripts: ${{ github.event_name != 'pull_request' || steps.filter.outputs.scripts == 'true' }}
       ui: ${{ github.event_name != 'pull_request' || steps.filter.outputs.ui == 'true' }}
+      daemon: ${{ github.event_name != 'pull_request' || steps.filter.outputs.daemon == 'true' }}
       typescript: ${{ github.event_name != 'pull_request' || steps.filter.outputs.typescript == 'true' }}
       nix: ${{ github.event_name != 'pull_request' || steps.filter.outputs.nix == 'true' }}
       cli: ${{ (github.event_name != 'pull_request' && github.event_name != 'merge_group') || (steps.filter.outputs.cli == 'true' && !github.event.pull_request.draft) }}
@@ -232,6 +233,27 @@ jobs:
       - run: just ts-check
       - run: just ts-audit
 
+  mobile-daemon:
+    name: mobile-daemon
+    needs: changes
+    if: needs.changes.outputs.typescript == 'true' || needs.changes.outputs.daemon == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: taiki-e/install-action@3f74d7c16a4242f1c95561e98edc25d36adb4375 # v2
+        with:
+          tool: just
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          key: mobile-daemon
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/node-packages
+      - run: just mobile test-daemon
+
   # Three shards, each against an engine of its own.
   docker-integration:
     name: docker-integration (${{ matrix.name }})
@@ -388,6 +410,7 @@ jobs:
       - msrv
       - wasm-ui
       - typescript
+      - mobile-daemon
       - docker-integration
       - browser-playwright
       - macos-cli
@@ -398,5 +421,5 @@ jobs:
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
-          allowed-skips: checks, rust, msrv, wasm-ui, typescript, docker-integration, browser-playwright, macos-cli, nix
+          allowed-skips: checks, rust, msrv, wasm-ui, typescript, mobile-daemon, docker-integration, browser-playwright, macos-cli, nix
           jobs: ${{ toJSON(needs) }}
