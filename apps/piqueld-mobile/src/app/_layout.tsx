@@ -38,6 +38,7 @@ export default function RootLayout() {
         <Stack.Screen name="profiles/[profile]/index" options={{ title: "Overview" }} />
         <Stack.Screen name="profiles/[profile]/accounts" options={{ title: "Accounts" }} />
         <Stack.Screen name="profiles/[profile]/audit" options={{ title: "Audit trail" }} />
+        <Stack.Screen name="profiles/[profile]/move" options={{ title: "Move dashboard" }} />
         <Stack.Screen name="profiles/[profile]/admin" options={{ title: "Administration" }} />
         <Stack.Screen name="profiles/[profile]/updates" options={{ title: "Updates" }} />
         <Stack.Screen

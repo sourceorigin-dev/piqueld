@@ -226,7 +226,7 @@ function Credential({ profile, access, describe, close }: Form) {
   );
 }
 
-function Issued({
+export function Issued({
   title,
   value,
   detail,

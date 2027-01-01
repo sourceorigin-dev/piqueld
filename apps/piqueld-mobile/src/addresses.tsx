@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { settle, type Schemas } from "@piqueld/client";
 import { useState } from "react";
 import { Alert } from "react-native";
@@ -7,6 +8,7 @@ import { Editor, Input, readResult, useIntegration, type Connection } from "./in
 import { Button, Row, Section } from "./ui.tsx";
 
 export function Addresses({ profile }: Connection) {
+  const { editable } = useIntegration(profile);
   return (
     <>
       <Read<Schemas["Addresses"]>
@@ -16,7 +18,7 @@ export function Addresses({ profile }: Connection) {
         label="addresses"
         sample={() => ({
           public_url: "https://console.example.com",
-          public_url_source: "configured",
+          public_url_source: "changed",
           public_traffic: "direct",
           mcp_hostname_source: "changed",
           mcp_hostname: "mcp.example.com",
@@ -35,6 +37,30 @@ export function Addresses({ profile }: Connection) {
               detail={data.public_url}
               value={data.public_traffic ?? "Unknown"}
             />
+            {data.dashboard_move !== undefined && data.dashboard_move !== null ? (
+              <Row
+                title="Move pending"
+                detail={
+                  "An administrator must sign in at " +
+                  data.dashboard_move.to +
+                  " with a new passkey."
+                }
+              />
+            ) : (
+              editable &&
+              data.public_url_source !== "configured" && (
+                <Row
+                  title="Move dashboard"
+                  detail="Check the destination before restarting"
+                  onPress={() => {
+                    router.push({
+                      pathname: "/profiles/[profile]/move",
+                      params: { profile: profile.id },
+                    });
+                  }}
+                />
+              )
+            )}
             <Hostname profile={profile} data={data} kind="MCP" key={data.mcp_hostname ?? "mcp"} />
             <Hostname
               profile={profile}

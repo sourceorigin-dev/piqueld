@@ -104,12 +104,13 @@ export function AddPasskey({ profile }: { profile: ViewProfile }) {
   );
 }
 
-export function invitation(text: string) {
+export function invitation(text: string, allowLocalhost = false) {
   try {
     const url = new URL(text.trim());
     const match = /^#(invite|enroll)=([a-zA-Z0-9_-]+)$/.exec(url.hash);
     if (
-      url.protocol !== "https:" ||
+      (url.protocol !== "https:" &&
+        !(allowLocalhost && url.protocol === "http:" && url.hostname === "localhost")) ||
       url.username !== "" ||
       url.password !== "" ||
       url.pathname !== "/dashboard/auth" ||

@@ -1,3 +1,4 @@
+import type { Profile } from "./profiles.ts";
 import type { Client } from "@piqueld/client";
 import { uuid } from "expo";
 import { router, useFocusEffect } from "expo-router";
@@ -7,7 +8,7 @@ import { Alert } from "react-native";
 import { refresh, profiles, type ViewProfile } from "./profileScreen.tsx";
 import { ConfirmationRequired, type Installation } from "./session.ts";
 
-export function useChange(profile: ViewProfile) {
+export function useChange(profile: Profile | ViewProfile) {
   const [pending, setPending] = useState(false);
   const active = useRef<AbortController | null>(null);
   useFocusEffect(

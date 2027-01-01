@@ -88,6 +88,20 @@ internet.
    manager selects **Create enrollment link** on each account's passkeys,
    and sends the link to its owner. API tokens and agents keep working.
 
+### On iPhone
+
+From **Administration → Connections → Network**, select **Move dashboard**.
+Choose the destination and tap **Check destination**. Review the affected
+accounts and integrations, then tap **Move and restart**. If prompted,
+confirm your login with your passkey and review the move again.
+
+Reveal the enrollment link and copy it before tapping **Done**. Register
+a new passkey there. For **Localhost**, open the link on the server.
+For a reachable HTTPS destination, add a profile for the new address on
+the phone. The existing profile keeps the old address. Have an administrator
+sign in with a passkey at the new address to finish the move. If that
+fails, [roll back on the host](#roll-back-a-move).
+
 ### With piquelctl
 
 See what a move involves, without changing anything:

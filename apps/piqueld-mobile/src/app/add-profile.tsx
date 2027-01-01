@@ -49,6 +49,7 @@ const actions = [
   "set_agent_grants",
   "create_invitation",
   "create_enrollment",
+  "move_dashboard",
   "create_token",
   "create_agent",
 ] as const;
