@@ -54,6 +54,9 @@ You need [`apps:read`](../accounts/permissions.md) on the application.
    **Earlier attempts** lists the ones before a retry.
 5. Check **Source** for the commit and release, and for the deployment it
    was promoted, restored or rolled back from.
+6. Tap **Configuration** for the services, probes, jobs, routes and volumes
+   this deployment ran with. Everything else it ran with, such as commands and
+   variables, is at the end. It can hold private information.
 
 A deployment in progress refreshes by itself. To send a link to it, choose
 **Share link** from the menu at the top right. People who open it need their own

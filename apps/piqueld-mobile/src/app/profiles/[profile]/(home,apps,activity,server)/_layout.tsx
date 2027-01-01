@@ -31,6 +31,7 @@ const titles = {
   "applications/[application]/[environment]/terminal": "Terminal",
   "applications/[application]/[environment]/traffic": "Traffic",
   "applications/[application]/[environment]/[deployment]": "Deployment",
+  "applications/[application]/[environment]/[deployment]/configuration": "Configuration",
 };
 
 /** Forms, which cover the tab until they are sent or dismissed. */

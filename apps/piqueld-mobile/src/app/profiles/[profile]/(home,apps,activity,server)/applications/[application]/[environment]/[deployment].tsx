@@ -103,6 +103,18 @@ function Content(props: EnvironmentProps) {
               <Origin {...props} detail={detail} />
               <Section>
                 <Row
+                  title="Configuration"
+                  icon="doc.text"
+                  hint="Shows the manifest and values captured for this deployment"
+                  onPress={() => {
+                    router.push({
+                      pathname:
+                        "/profiles/[profile]/applications/[application]/[environment]/[deployment]/configuration",
+                      params: { ...params, deployment: id },
+                    });
+                  }}
+                />
+                <Row
                   title="Events"
                   icon="list.bullet.rectangle"
                   hint="Shows all attempts and diagnostics"

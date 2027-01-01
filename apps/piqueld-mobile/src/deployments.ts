@@ -115,7 +115,7 @@ export async function history(
 }
 
 /** Fetch a deployment and check its identity before projecting it for display. */
-async function snapshot(
+export async function snapshot(
   client: Client,
   signal: AbortSignal,
   environment: string,
