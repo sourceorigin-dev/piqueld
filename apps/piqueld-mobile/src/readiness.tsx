@@ -1,7 +1,7 @@
 import type { Schemas } from "@piqueld/client";
 
 import { polling, unavailable, type Health } from "./health.ts";
-import { profiles, useLive } from "./profileScreen.tsx";
+import { profiles, useLive, type ViewProfile } from "./profileScreen.tsx";
 import { sampleHealth } from "./sample.ts";
 import { PermissionDenied, responseObject } from "./session.ts";
 import type { Tone } from "./theme.ts";
@@ -14,6 +14,21 @@ export function useHealth(profile: Parameters<typeof useLive>[0]): {
 } {
   const query = useLive(profile, (login) => ({ ...profiles.health(login), ...polling }));
   return profile.origin === undefined ? { data: sampleHealth, error: null } : query;
+}
+
+/** Whether the daemon answers at its public address, without signing in. */
+export function useLiveness(profile: ViewProfile): RowProps {
+  const title = "HTTPS address";
+  const { data, error } = useLive(profile, (login) => ({
+    ...profiles.liveness(login),
+    ...polling,
+  }));
+  if (profile.origin === undefined) return { title, value: "Answering", tone: "ok" };
+  if (error !== null) return { title, value: "Unreachable", tone: "warn", detail: error.message };
+  if (data === undefined) return { title, busy: true };
+  return data
+    ? { title, value: "Answering", tone: "ok" }
+    : { title, value: "Unexpected reply", tone: "warn" };
 }
 
 const names = { database: "Database", docker: "Docker", swarm: "Swarm" } as const;

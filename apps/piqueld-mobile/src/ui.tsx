@@ -105,10 +105,13 @@ export function Screen({
 export function Section({
   title,
   footer,
+  plain = false,
   children,
 }: {
   title?: string;
   footer?: string;
+  /** Leaves out the group's background, for content that draws its own. */
+  plain?: boolean;
   children?: ReactNode;
 }) {
   const palette = usePalette();
@@ -121,11 +124,16 @@ export function Section({
         </Text>
       )}
       {rows.length === 0 ? null : (
-        <View style={[styles.group, { backgroundColor: palette.surface }]}>
+        <View style={plain ? null : [styles.group, { backgroundColor: palette.surface }]}>
           {rows.map((row, index) => (
             <Fragment key={index}>
               {index === 0 ? null : (
-                <View style={[styles.separator, { backgroundColor: palette.line }]} />
+                <View
+                  style={[
+                    styles.separator,
+                    { backgroundColor: palette.line, marginLeft: plain ? 0 : 16 },
+                  ]}
+                />
               )}
               {row}
             </Fragment>
@@ -606,6 +614,12 @@ export function MissingProfile() {
   );
 }
 
+export function size(bytes: number) {
+  if (bytes < 1024) return plural(bytes, "byte");
+  const power = Math.min(Math.floor(Math.log2(bytes) / 10), 4);
+  return `${(bytes / 1024 ** power).toFixed(1)} ${["KiB", "MiB", "GiB", "TiB"][power - 1] ?? ""}`;
+}
+
 /** A count and what it counts, such as `1 replica` or `1,200 requests`. */
 export function plural(count: number, noun: string) {
   return `${count.toLocaleString()} ${noun}${count === 1 ? "" : "s"}`;
@@ -616,7 +630,7 @@ const styles = StyleSheet.create({
   section: { gap: 9 },
   heading: { fontSize: 17, fontWeight: "600", paddingHorizontal: 16 },
   group: { borderRadius: 24, borderCurve: "continuous", overflow: "hidden" },
-  separator: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
+  separator: { height: StyleSheet.hairlineWidth },
   footer: { fontSize: 13, lineHeight: 18, paddingHorizontal: 16 },
   row: {
     flexDirection: "row",

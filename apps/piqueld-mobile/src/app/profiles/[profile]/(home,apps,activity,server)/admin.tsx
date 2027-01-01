@@ -1,0 +1,42 @@
+import { router } from "expo-router";
+
+import { permitted } from "@/commands.ts";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { checks, useHealth } from "@/readiness.tsx";
+import { Row, Section, type RowProps } from "@/ui.tsx";
+
+export default function Server() {
+  return <ProfileScreen content={Content} />;
+}
+
+/** Each screen about the installation itself, grouped by what it is about. */
+function Content({ profile }: { profile: ViewProfile }) {
+  const system = profile.origin === undefined || permitted(profile, undefined, "system:read");
+  return (
+    <>
+      {system ? (
+        <Section>
+          <Health profile={profile} />
+        </Section>
+      ) : null}
+    </>
+  );
+}
+
+/** The way to the daemon’s checks, with the worst of them in a word. */
+function Health({ profile }: { profile: ViewProfile }) {
+  const rows = checks(useHealth(profile));
+  const worst = rows.find(({ tone }) => tone === "bad") ?? rows.find(({ tone }) => tone === "warn");
+  const summary: Pick<RowProps, "value" | "tone"> =
+    rows.length === 0 ? {} : { value: worst?.title ?? "Ready", tone: worst?.tone ?? "ok" };
+  return (
+    <Row
+      title="Health"
+      icon="waveform.path.ecg"
+      {...summary}
+      onPress={() => {
+        router.push({ pathname: "/profiles/[profile]/daemon", params: { profile: profile.id } });
+      }}
+    />
+  );
+}

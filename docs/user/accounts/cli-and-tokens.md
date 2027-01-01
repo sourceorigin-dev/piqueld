@@ -170,9 +170,9 @@ The app opens on **Home**, which reads the whole installation:
    or its environment.
 3. Tap a deployment under **In progress** to follow its steps.
 4. Check **Ready to deploy**, which means the database, Docker and Swarm all
-   answer.
+   answer. Tap it for the checks behind it.
 
-The **Apps** tab lists every application.
+The other tabs are **Apps** for every application and **Server** for the daemon, its connections and its accounts.
 
 Pull down on any screen to read it again. Screens also refresh by themselves while
 you look at them, faster during a deployment, and stop when you leave the
