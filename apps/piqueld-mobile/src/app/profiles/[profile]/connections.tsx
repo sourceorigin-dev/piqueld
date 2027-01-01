@@ -1,3 +1,4 @@
+import { Sources } from "../../../sources.tsx";
 import { settle, type Schemas } from "@piqueld/client";
 import { useState } from "react";
 import { Alert } from "react-native";
@@ -11,7 +12,7 @@ import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
 import { failure } from "../../../session.ts";
 import { Button, Row, Section, size } from "../../../ui.tsx";
 
-const tabs = ["Network", "Capacity", "Host"] as const;
+const tabs = ["Network", "Sources", "Capacity", "Host"] as const;
 const example: Schemas["SystemStatus"] = {
   api_version: "v1",
   daemon_version: "0.9.0",
@@ -81,7 +82,7 @@ function Content({ profile }: { profile: ViewProfile }) {
   }
   return (
     <>
-      {system ? <Filters choices={tabs} value={tab} onChange={set} /> : null}
+      <Filters choices={system ? tabs : tabs.slice(0, 2)} value={tab} onChange={set} />
       {tab === "Network" ? (
         <Read<Schemas["Addresses"]>
           profile={profile}
@@ -116,7 +117,9 @@ function Content({ profile }: { profile: ViewProfile }) {
           )}
         </Read>
       ) : null}
-      {tab === "Host" ? (
+      {tab === "Sources" ? (
+        <Sources profile={profile} />
+      ) : tab === "Host" && system ? (
         <>
           <Search label="Find a host setting" value={query} onChange={search} />
           <Read<Schemas["HostConfiguration"]>

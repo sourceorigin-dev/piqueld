@@ -9,6 +9,15 @@ Choose what belongs in Git. If you only need an image, follow this page.
 To keep service settings alongside the code and deploy changes automatically,
 [connect a repository manifest](deploy-on-push.md) instead.
 
+## Check the build setup on iPhone
+
+From **Administration → Connections → Sources**, check the connected
+GitHub App, its last delivery and which SSH repositories have host trust
+configured. **Check installations** asks GitHub where the app is installed.
+This needs `system:read` or `settings:manage`. For a remote builder, check
+the registry and last result. **Check build machine** runs a new check
+with `system:operate`. Use **Configure connections** to change the setup.
+
 ## Before you start
 
 - Run the `piquelctl` examples on a machine where you've
