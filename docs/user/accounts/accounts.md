@@ -20,6 +20,14 @@ link, touch and hold to copy it, then tap **Done**. Share it privately.
 It works once within 24 hours. If you lose the link, revoke it under
 **Pending** before creating another one.
 
+To issue credentials under your own access, choose **Create an agent**
+under **Agents** or tap your name and choose **Create API token**. Set a
+name and lifetime, add grants and optionally enter a tailnet user or tag.
+Agents must expire. Leaving the lifetime blank for an API token requests
+no expiry, subject to the installation’s limits. Review the scope and
+lifetime before creating it. Reveal the token and store it privately
+before tapping **Done**. You can’t display it again.
+
 ## Choose how to grant access
 
 | Who needs access? | Give them | When they're done |

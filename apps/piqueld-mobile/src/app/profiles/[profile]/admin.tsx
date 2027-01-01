@@ -83,8 +83,7 @@ function Content({ profile }: { profile: ViewProfile }) {
       <DashboardLinks
         profile={profile}
         links={{
-          "Invite people": "/dashboard/accounts",
-          "Create an agent": "/dashboard/agents/new",
+          "Manage accounts": "/dashboard/accounts",
           "Manage agents": "/dashboard/agents",
           ...(system ? { "System status": "/dashboard/system" } : {}),
         }}

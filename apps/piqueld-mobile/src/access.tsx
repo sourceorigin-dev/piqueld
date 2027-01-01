@@ -1,17 +1,21 @@
 import { settle, type Schemas } from "@piqueld/client";
 import { useState } from "react";
-import { Text } from "react-native";
+import { Keyboard, Text } from "react-native";
 
 import { useChange } from "./change.ts";
 import { permitted } from "./commands.ts";
 import { GrantDraft } from "./grants.tsx";
+import { Input } from "./integration.tsx";
 import { invitation } from "./passkeys.tsx";
 import { useProfileVisible, type ViewProfile } from "./profileScreen.tsx";
 import { failure } from "./session.ts";
 import { usePalette } from "./theme.ts";
 import { Button, Row, Section } from "./ui.tsx";
 
-export type Access = { kind: "invitation" } | { kind: "enrollment"; user: Schemas["User"] };
+export type Access =
+  | { kind: "agent" | "token" }
+  | { kind: "invitation" }
+  | { kind: "enrollment"; user: Schemas["User"] };
 
 interface Form {
   profile: ViewProfile;
@@ -20,7 +24,15 @@ interface Form {
   close: () => void;
 }
 
-export function CreateAccess({ profile, access, describe, close }: Form) {
+export function CreateAccess(props: Form) {
+  return props.access.kind === "token" || props.access.kind === "agent" ? (
+    <Credential {...props} />
+  ) : (
+    <Link {...props} />
+  );
+}
+
+function Link({ profile, access, describe, close }: Form) {
   const [grants, update] = useState<Schemas["Grants"]>([]);
   const [issued, setIssued] = useState<string>();
   const { pending, confirm } = useChange(profile);
@@ -103,6 +115,111 @@ export function CreateAccess({ profile, access, describe, close }: Form) {
       )}
       <Section>
         <Button title={"Review " + title.toLowerCase()} disabled={pending} onPress={review} />
+        <Button title="Cancel" disabled={pending} onPress={close} />
+      </Section>
+    </>
+  );
+}
+
+function Credential({ profile, access, describe, close }: Form) {
+  const agent = access.kind === "agent";
+  const title = agent ? "Agent" : "API token";
+  const [grants, update] = useState<Schemas["Grants"]>([]);
+  const [issued, setIssued] = useState<string>();
+  const [name, setName] = useState("");
+  const [expiry, setExpiry] = useState(agent ? "30" : "90");
+  const [binding, setBinding] = useState("");
+  const { pending, confirm } = useChange(profile);
+  const days = Number(expiry.trim());
+  const permanent = !agent && expiry.trim() === "";
+  const valid =
+    permanent ||
+    (/^[0-9]+$/.test(expiry.trim()) &&
+      Number.isSafeInteger(days) &&
+      days > 0 &&
+      days <= 4294967295);
+  const tailnet = binding.trim() === "" ? null : binding.trim();
+  function review() {
+    Keyboard.dismiss();
+    const common = { name: name.trim(), grants, tailnet };
+    const body: Extract<Schemas["Manage"], { action: "create_token" | "create_agent" }> = agent
+      ? { action: "create_agent", days, ...common }
+      : { action: "create_token", days: permanent ? null : days, ...common };
+    confirm(
+      "Create " + (agent ? "agent" : "API token") + "?",
+      [
+        common.name,
+        permanent ? "Never expires" : "Expires in " + String(days) + " days",
+        tailnet === null ? "No tailnet restriction" : "Only from " + tailnet,
+        grants.length === 0 ? "No grants" : describe(grants),
+      ].join("\n\n"),
+      "Create",
+      false,
+      async (client, _, __, signal) => {
+        const result = await settle(client.POST("/api/v1/auth/manage", { body, signal }));
+        if (!result.ok) throw failure(result.failure, body.action);
+        const token = result.data.token;
+        if (typeof token !== "string" || token === "")
+          throw new Error("No usable token returned. Check the directory before creating another.");
+        return token;
+      },
+      setIssued,
+    );
+  }
+  if (issued !== undefined)
+    return (
+      <Issued
+        title={title}
+        detail={name.trim() + " • Store this token privately."}
+        value={issued}
+        close={close}
+      />
+    );
+  return (
+    <>
+      <Section
+        title={agent ? "New agent" : "New API token"}
+        footer={
+          !valid
+            ? "Enter a positive number of days."
+            : permanent
+              ? "This token will never expire."
+              : "The installation may limit the lifetime."
+        }
+      >
+        <Input
+          label="Name"
+          value={name}
+          onChangeText={setName}
+          placeholder={agent ? "Release assistant" : "CI"}
+        />
+        <Input
+          label={agent ? "Expires in days" : "Expires in days (blank for no expiry)"}
+          value={expiry}
+          onChangeText={setExpiry}
+          keyboardType="number-pad"
+        />
+        <Input
+          label="Tailnet user or tag (optional)"
+          placeholder="tag:ci"
+          value={binding}
+          onChangeText={setBinding}
+        />
+      </Section>
+      <GrantDraft
+        profile={profile}
+        agent={agent}
+        label="Access"
+        grants={grants}
+        update={update}
+        pending={pending}
+      />
+      <Section footer="Requests use these grants within your account’s current access.">
+        <Button
+          title={agent ? "Review agent" : "Review API token"}
+          disabled={pending || name.trim() === "" || !valid}
+          onPress={review}
+        />
         <Button title="Cancel" disabled={pending} onPress={close} />
       </Section>
     </>

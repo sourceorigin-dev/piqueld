@@ -298,6 +298,18 @@ function Content({ profile }: { profile: ViewProfile }) {
           />
         </Section>
       )}
+      {tab === "Agents" && (
+        <Section>
+          <Row
+            title="Create an agent"
+            icon="cpu"
+            detail="Use limited access from your account"
+            onPress={() => {
+              create({ kind: "agent" });
+            }}
+          />
+        </Section>
+      )}
       <Read<Schemas["Directory"]>
         profile={profile}
         sensitive
@@ -478,6 +490,18 @@ function Content({ profile }: { profile: ViewProfile }) {
                       }}
                     />,
                   ])}
+                </Section>
+              )}
+              {own && (
+                <Section>
+                  <Row
+                    title="Create API token"
+                    icon="key"
+                    detail="For scripts and automation"
+                    onPress={() => {
+                      create({ kind: "token" });
+                    }}
+                  />
                 </Section>
               )}
               <DashboardLinks

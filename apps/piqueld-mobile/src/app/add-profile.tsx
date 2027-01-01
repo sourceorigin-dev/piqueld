@@ -49,6 +49,8 @@ const actions = [
   "set_agent_grants",
   "create_invitation",
   "create_enrollment",
+  "create_token",
+  "create_agent",
 ] as const;
 
 export default function AddProfile() {
