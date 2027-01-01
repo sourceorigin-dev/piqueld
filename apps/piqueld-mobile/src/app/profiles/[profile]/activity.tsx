@@ -1,15 +1,21 @@
 import { useLocalSearchParams } from "expo-router";
 
+import { useState } from "react";
+import { Builds } from "../../../builds.tsx";
+import { Filters } from "../../../filters.tsx";
 import { Unavailable, useSelection } from "../../../browse.tsx";
 import { Events } from "../../../events.tsx";
 import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
 import { Row, Section } from "../../../ui.tsx";
+
+const views = ["Events", "Builds and jobs"] as const;
 
 export default function Activity() {
   return <ProfileScreen content={Content} />;
 }
 
 function Content({ profile }: { profile: ViewProfile }) {
+  const [view, setView] = useState<(typeof views)[number]>("Events");
   const params = useLocalSearchParams<{ environment?: string }>();
   const { application, environment } = useSelection(profile);
   if (params.environment !== undefined && environment === undefined) return <Unavailable />;
@@ -20,7 +26,12 @@ function Content({ profile }: { profile: ViewProfile }) {
           <Row title={application.name} value={environment.name} />
         </Section>
       )}
-      <Events profile={profile} environment={environment} />
+      <Filters choices={views} value={view} onChange={setView} />
+      {view === "Events" ? (
+        <Events profile={profile} environment={environment} />
+      ) : (
+        <Builds profile={profile} environment={environment} />
+      )}
     </>
   );
 }

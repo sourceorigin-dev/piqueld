@@ -256,6 +256,18 @@ what to do next.
   on each application's **Releases** tab. With `piquelctl`, `piquelctl build list`
   lists recent builds, and `piquelctl build logs <id>` prints one's output.
 
+### On iPhone
+
+From the overview or an environment, open **Activity** and tap
+**Builds and jobs**. The list needs `apps:read`. Tap a run to read its
+output with `logs:read`. Tap again to hide it. Output can include
+sensitive data. Press and hold to select text.
+
+Use **Older builds** and **Newer builds** to page through runs.
+**Older output** loads earlier text from the same run. **Output expired**
+means retention removed it. **Output truncated** means the daemon
+reached its capture limit.
+
 ## Watch the daemon itself
 
 The dashboard's **Daemon status** page shows:

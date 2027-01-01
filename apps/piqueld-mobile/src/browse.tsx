@@ -51,7 +51,7 @@ export function ActivityLink({
     <Row
       title="Activity"
       icon="clock.arrow.circlepath"
-      hint="Shows events and diagnostics"
+      hint="Shows events, builds and jobs"
       onPress={() => {
         router.push({
           pathname: "/profiles/[profile]/activity",

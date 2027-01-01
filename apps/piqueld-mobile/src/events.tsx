@@ -2,48 +2,35 @@ import { settle, type Schemas } from "@piqueld/client";
 import { useState } from "react";
 import { Alert } from "react-native";
 
-import { Read, refresh } from "./browse.tsx";
-import { Filters, Search } from "./filters.tsx";
-import type { ViewProfile } from "./profileScreen.tsx";
+import { Read } from "./browse.tsx";
+import { Menu, Search } from "./filters.tsx";
+import { usePages, type Scope } from "./history.tsx";
 import { sampleEvents } from "./sample.ts";
 import { envelope, failure } from "./session.ts";
-import { Button, Entry, Row, Section } from "./ui.tsx";
+import { Entry, Row, Section } from "./ui.tsx";
 
 const choices = ["All events", "Failures", "Daemon"] as const;
 type Filter = (typeof choices)[number];
-export interface Scope {
-  profile: ViewProfile;
-  environment: Schemas["EnvironmentSummary"] | undefined;
-}
-
 export function Events({ profile, environment }: Scope) {
   const [filter, setFilter] = useState<Filter>("All events");
   const [search, setSearch] = useState("");
-  const [pages, setPages] = useState<string[]>([]);
-  const cursor = pages.at(-1);
+  const pages = usePages<string>("events", profile);
+  const { cursor } = pages;
   const errors_only = filter === "Failures";
   const daemon = filter === "Daemon";
   return (
     <>
-      <Filters
+      <Menu
+        label="Show events"
         choices={environment === undefined ? choices : choices.slice(0, 2)}
         value={filter}
         onChange={(choice) => {
           setFilter(choice);
-          setPages([]);
+          pages.reset();
         }}
       />
       <Search label="Search this page of events" value={search} onChange={setSearch} />
-      {cursor === undefined ? null : (
-        <Section>
-          <Button
-            title="Newer events"
-            onPress={() => {
-              setPages(pages.slice(0, -1));
-            }}
-          />
-        </Section>
-      )}
+      {pages.newer}
       <Read<Schemas["Envelope_Page_Event"]["data"]>
         profile={profile}
         label="events"
@@ -150,31 +137,12 @@ export function Events({ profile, environment }: Scope) {
                   rows
                 )}
               </Section>
-              {typeof next_cursor === "string" ? (
-                <Section>
-                  <Button
-                    title="Older events"
-                    onPress={() => {
-                      setPages([...pages, next_cursor]);
-                    }}
-                  />
-                </Section>
-              ) : null}
+              {pages.older(next_cursor)}
             </>
           );
         }}
       </Read>
-      {profile.origin === undefined ? null : (
-        <Section>
-          <Button
-            title="Refresh"
-            onPress={() => {
-              setPages([]);
-              refresh(profile.id);
-            }}
-          />
-        </Section>
-      )}
+      {pages.reload}
     </>
   );
 }
