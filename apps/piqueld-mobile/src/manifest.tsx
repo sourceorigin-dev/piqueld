@@ -3,8 +3,10 @@ import { snapshot, type Detail } from "./deployments.ts";
 import { settle, type Schemas } from "@piqueld/client";
 
 import { capturedFields, CapturedFields } from "./captured.tsx";
+import { ServiceEditor } from "./serviceEditor.tsx";
 
-import { Read } from "./browse.tsx";
+import { permitted } from "./commands.ts";
+import { Read, Unavailable, useItem } from "./browse.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
 import { sampleManifest } from "./sample.ts";
 import { envelope, resourceFailure } from "./session.ts";
@@ -17,7 +19,9 @@ interface Item {
   value?: string;
 }
 
-interface Service extends Item {
+export interface Service extends Item {
+  limits?: Schemas["ResourceLimits"];
+  rollout?: Schemas["Rollout"];
   replicas?: number;
   image?: string;
 }
@@ -50,6 +54,8 @@ function describe(service: Schemas["Service"] | Schemas["ValidatedService"]): Se
         : "No health check";
   return {
     title: name,
+    ...(resources === undefined || resources === null ? {} : { limits: resources }),
+    ...(service.rollout === undefined ? {} : { rollout: service.rollout }),
     ...(typeof replicas === "number" ? { replicas } : {}),
     ...(source.type === "image" && !source.image.includes("${{") ? { image: source.image } : {}),
     value: `${String(replicas)} ${replicas === 1 ? "replica" : "replicas"}`,
@@ -155,11 +161,29 @@ function SavedManifest({
   );
 }
 
-/** The saved configuration. */
+/** The saved configuration, or the service that is open. */
 export function Manifest({ profile, application }: App) {
+  const { item, open } = useItem();
   return (
     <SavedManifest profile={profile} application={application}>
       {(saved) => {
+        const editable =
+          !application.delete_intent &&
+          application.generation === saved.generation &&
+          (profile.origin === undefined || permitted(profile, application.id, "apps:write"));
+        if (item !== undefined) {
+          const service = saved.services.find(({ title }) => title === item);
+          return service === undefined || !editable ? (
+            <Unavailable />
+          ) : (
+            <ServiceEditor
+              key={saved.generation}
+              profile={profile}
+              application={application}
+              service={service}
+            />
+          );
+        }
         const { repository } = saved;
         return (
           <>
@@ -176,7 +200,19 @@ export function Manifest({ profile, application }: App) {
             <Items title="Environments that differ" rows={saved.drift} />
             <Section title="Services">
               {saved.services.map(({ title, detail, value = "" }) => (
-                <Row key={title} title={title} detail={detail} value={value} />
+                <Row
+                  key={title}
+                  title={title}
+                  detail={detail}
+                  value={value}
+                  {...(editable
+                    ? {
+                        onPress: () => {
+                          open(title);
+                        },
+                      }
+                    : {})}
+                />
               ))}
             </Section>
             <Resources saved={saved} />
