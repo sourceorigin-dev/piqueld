@@ -269,6 +269,8 @@ export interface RowProps {
   strong?: boolean;
   /** Marks one of several choices, with a tick in place of the chevron when chosen. */
   selected?: boolean;
+  /** Turns the chevron into a disclosure arrow, for a row that opens in place. */
+  expanded?: boolean;
 }
 
 /**
@@ -276,6 +278,7 @@ export interface RowProps {
  * detail and value, and, when it opens something, as a button with `hint`.
  */
 export function Row({
+  expanded,
   title,
   icon,
   detail,
@@ -319,7 +322,7 @@ export function Row({
       {busy === true ? <ActivityIndicator /> : null}
       {selected === undefined ? (
         onPress === undefined ? null : (
-          <Chevron />
+          <Chevron turned={expanded} />
         )
       ) : (
         <View style={styles.tick}>{selected ? <Icon name="checkmark" size={15} /> : null}</View>
@@ -343,6 +346,7 @@ export function Row({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{
+        ...(expanded === undefined ? {} : { expanded }),
         ...(selected === undefined ? {} : { selected }),
       }}
       {...(hint === undefined ? {} : { accessibilityHint: hint })}
@@ -573,13 +577,18 @@ export function Headline({ title, detail, tone }: { title: string; detail?: stri
   );
 }
 
-/** The chevron of a row that opens another screen. */
-function Chevron() {
+/** The chevron of a row that opens another screen, or points down and up for one that opens in place. */
+function Chevron({ turned }: { turned: boolean | undefined }) {
   const palette = usePalette();
+  const angle = turned === undefined ? "45deg" : turned ? "-45deg" : "135deg";
   return (
     <View
       accessibilityElementsHidden
-      style={[styles.chevron, { borderColor: palette.muted, transform: [{ rotate: "45deg" }] }]}
+      style={[
+        styles.chevron,
+        { borderColor: palette.muted, transform: [{ rotate: angle }] },
+        turned === undefined ? null : styles.disclosure,
+      ]}
     />
   );
 }
@@ -733,6 +742,7 @@ const styles = StyleSheet.create({
     borderRightWidth: 2,
     marginRight: 2,
   },
+  disclosure: { marginHorizontal: 2 },
   tick: { width: 23 },
   entry: { flexDirection: "row", gap: 12, paddingVertical: 13, paddingHorizontal: 16 },
   entryMark: { width: 12, alignItems: "center", paddingTop: 6 },

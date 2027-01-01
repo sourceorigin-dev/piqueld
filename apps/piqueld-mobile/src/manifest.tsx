@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
+import { snapshot, type Detail } from "./deployments.ts";
 import { settle, type Schemas } from "@piqueld/client";
+
+import { capturedFields, CapturedFields } from "./captured.tsx";
 
 import { Read } from "./browse.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
@@ -14,19 +17,24 @@ interface Item {
   value?: string;
 }
 
+interface Service extends Item {
+  replicas?: number;
+  image?: string;
+}
+
 export interface Saved {
   generation: number;
   source: string;
   repository?: Schemas["RepositoryManifest"];
   checked?: string;
-  services: Item[];
+  services: Service[];
   jobs: Item[];
   volumes: string[];
   routes: Item[];
   drift: Item[];
 }
 
-function describe(service: Schemas["Service"] | Schemas["ValidatedService"]): Item {
+function describe(service: Schemas["Service"] | Schemas["ValidatedService"]): Service {
   const { name, source, healthcheck, replicas, depends_on, resources } = service;
   const image =
     source.type === "image"
@@ -42,6 +50,8 @@ function describe(service: Schemas["Service"] | Schemas["ValidatedService"]): It
         : "No health check";
   return {
     title: name,
+    ...(typeof replicas === "number" ? { replicas } : {}),
+    ...(source.type === "image" && !source.image.includes("${{") ? { image: source.image } : {}),
     value: `${String(replicas)} ${replicas === 1 ? "replica" : "replicas"}`,
     detail: [
       image,
@@ -199,5 +209,93 @@ function Resources({ saved }: { saved: Saved }) {
         </Section>
       )}
     </>
+  );
+}
+
+export function Captured({
+  profile,
+  application,
+  detail,
+}: {
+  profile: ViewProfile;
+  application: Schemas["ApplicationSummary"];
+  detail: Detail;
+}) {
+  const { id, environment_id, generation } = detail.operation;
+  return (
+    <Read
+      profile={profile}
+      resource={"snapshot/" + environment_id + "/" + id}
+      label="captured configuration"
+      sample={() => {
+        const saved = { ...sampleManifest(application), generation };
+        return {
+          saved,
+          rendered: true,
+          fields: capturedFields(
+            saved.services.map((service) => ({
+              name: service.title,
+              replicas: service.replicas ?? 1,
+              receives_telemetry: false,
+              source: { type: "image", image: service.image ?? "example" },
+              command: ["/app/" + service.title],
+              environment: { PORT: "8080" },
+              healthcheck: {
+                type: "http",
+                port: 8080,
+                path: "/health",
+                interval_seconds: 10,
+                timeout_seconds: 3,
+                retries: 3,
+                start_period_seconds: 5,
+              },
+            })),
+            saved.jobs.map((job) => ({
+              name: job.title,
+              service: "api",
+              timeout_seconds: 120,
+              command: ["/app/migrate"],
+              run: "before-rollout",
+              stop_service: false,
+            })),
+            { region: "eu-west", workers: 3 },
+            [],
+          ),
+        };
+      }}
+      load={async (client, signal) => {
+        const data = await snapshot(client, signal, environment_id, id);
+        const captured = data.application ?? data.template;
+        if (captured.id !== application.id || data.operation.generation !== generation)
+          throw new Error("The snapshot doesn’t match this application and revision.");
+        return {
+          saved: summary({ application: captured, generation }),
+          fields: capturedFields(
+            captured.spec.services,
+            captured.spec.jobs ?? [],
+            data.variables,
+            data.warnings,
+          ),
+          rendered: data.application !== undefined && data.application !== null,
+        };
+      }}
+    >
+      {({ saved, rendered, fields }) => (
+        <>
+          <Section
+            footer={
+              rendered
+                ? "Rendered for this deployment. The saved manifest may have changed."
+                : "Captured template. The repository manifest has not been fetched."
+            }
+          >
+            <Row title="Source" detail={saved.source} />
+          </Section>
+          <Items title="Services" rows={saved.services} />
+          <Resources saved={saved} />
+          <CapturedFields data={fields} />
+        </>
+      )}
+    </Read>
   );
 }

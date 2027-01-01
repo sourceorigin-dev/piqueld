@@ -580,6 +580,8 @@ export function sampleManifest(application: Schemas["ApplicationSummary"]): Save
             {
               title: "api",
               value: "3 replicas",
+              replicas: 3,
+              image: "registry.example/api:2026.12",
               detail: "registry.example/api:2026.12\nHTTP check on port 8080\n500 mCPU, 256 MiB",
             },
           ]
@@ -587,6 +589,8 @@ export function sampleManifest(application: Schemas["ApplicationSummary"]): Save
       {
         title: service,
         value: "1 replica",
+        replicas: 1,
+        image: `registry.example/${service}:2026.12`,
         detail: `registry.example/${service}:2026.12\nHTTP check on port 8080${billing ? "\nDepends on api" : ""}`,
       },
     ],
