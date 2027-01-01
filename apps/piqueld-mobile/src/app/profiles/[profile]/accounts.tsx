@@ -1,3 +1,4 @@
+import { AddPasskey } from "../../../passkeys.tsx";
 import { Grants, type Recipient } from "../../../grants.tsx";
 import { permitted } from "../../../commands.ts";
 import { DashboardLinks } from "../../../dashboard.tsx";
@@ -355,6 +356,8 @@ function Content({ profile }: { profile: ViewProfile }) {
             );
           const { user, grants } = account;
           const path = "/dashboard/accounts/" + encodeURIComponent(user.id);
+          const own =
+            profile.origin === undefined ? user.id === "1" : profile.account.id === user.id;
           const keys = data.passkeys.filter((item) => item.user_id === user.id);
           return (
             <>
@@ -400,8 +403,17 @@ function Content({ profile }: { profile: ViewProfile }) {
                   }}
                 />
               </Section>
-              {keys.length === 0 ? null : (
+              {keys.length === 0 && !own ? null : (
                 <Section title="Passkeys">
+                  {own && <AddPasskey profile={profile} />}
+                  {own && profile.origin !== undefined && (
+                    <Button
+                      title="Sign in again"
+                      onPress={() => {
+                        router.push({ pathname: "/add-profile", params: { reauth: profile.id } });
+                      }}
+                    />
+                  )}
                   {keys.flatMap((key) => [
                     <Row
                       key={key.id}
