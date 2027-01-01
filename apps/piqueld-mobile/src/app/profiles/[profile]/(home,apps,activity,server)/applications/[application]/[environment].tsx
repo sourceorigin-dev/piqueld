@@ -16,7 +16,7 @@ export default function Environment() {
 }
 
 /** The screens about one part of an environment. */
-type Part = "logs" | "details";
+type Part = "logs" | "terminal" | "details";
 
 function Content({ profile, application, environment }: EnvironmentProps) {
   const { login } = useOpenProfile();
@@ -90,6 +90,13 @@ function Content({ profile, application, environment }: EnvironmentProps) {
             icon: "text.alignleft",
             onPress: () => {
               open("logs");
+            },
+          },
+          {
+            title: "Terminal",
+            icon: "apple.terminal",
+            onPress: () => {
+              open("terminal");
             },
           },
           {

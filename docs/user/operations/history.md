@@ -88,6 +88,8 @@ earlier image running. **Addresses** lists each route and what it still
 waits for. Tap one, or **Open site**, to open it. **Release, volumes and
 links** has the rest.
 
+**Terminal** [runs a command](../applications/commands.md#on-iphone).
+
 ### Read service logs on iPhone
 
 Open an environment and tap **Logs**, or tap a service for its logs alone. The

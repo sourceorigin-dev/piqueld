@@ -1,7 +1,7 @@
 # Running commands in a container
 
 Run a one-off command in a running container of a service, such as a database
-console or an administration task, from the dashboard or with `piquelctl`.
+console or an administration task, from the dashboard, on iPhone or with `piquelctl`.
 
 ## Before you start
 
@@ -38,6 +38,32 @@ it: to use pipes or variables, run one, such as `sh -c 'ls | wc -l'`.
 
 Switching to another tab keeps the session. **Disconnect**, running another
 command, or leaving the page closes it.
+
+### On iPhone
+
+1. Open an environment and tap **Terminal**.
+2. For a shell, tap a service under **Open a shell**.
+3. For another command, use **Run a command**. Choose the service and the
+   mode, and enter the program. To open the database console, enter `psql` as
+   the program and use **Add argument** twice to enter `-U` and `notes`
+   separately. Spaces within an argument are literal. **Output only** suits
+   a command that needs no input. Tap **Run in** and check the command.
+
+Hold an arrow key to repeat it. Tap **ctrl**, then **c** to interrupt.
+Swipe along the key row to find **tab** and punctuation. Long-press output
+to select text. The clipboard button pastes into the active terminal,
+where a newline can run a command.
+
+Choose **Find in terminal** from the ellipsis menu to search the current
+session's output. Use the arrows to move between matches. The search field
+keeps your query out of the running command. Tap **×** to leave search,
+then choose **Jump to latest** to return to the newest output.
+
+The same menu lets you change the text size, start another session with
+the same command, switch sessions or close one. The exit code appears in
+the header when the command ends. Going back or leaving the app closes
+all sessions and discards their output. A command may continue in its
+container after disconnection. Check its effect before running it again.
 
 ### With piquelctl
 

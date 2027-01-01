@@ -498,7 +498,7 @@ export function Tiles({ tiles }: { tiles: readonly Tile[] }) {
 }
 
 /** A row to type text in, named `label` for screen readers. */
-function Field({ label, style, ...input }: { label: string } & TextInputProps) {
+export function Field({ label, style, ...input }: { label: string } & TextInputProps) {
   const palette = usePalette();
   return (
     <TextInput
