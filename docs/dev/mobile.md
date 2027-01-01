@@ -350,7 +350,7 @@ fake keychain and daemons that share an application ID.
 To try it, run a disposable daemon whose dashboard has an HTTPS address
 your Mac or iPhone reaches through Tailscale, such as
 `https://piqueld.<tailnet>.ts.net`. `just dev` serves plain HTTP on
-localhost, which the app refuses. Tap **Add profile**,
+localhost, which the app refuses. Tap **Sign in** or **Add profile**,
 enter the address and tap **Sign in**. Approve it on the dashboard with
 your passkey, and **Home** opens. `test/signIn.test.ts` covers polling, `slow_down`, denial, expiry and
 cancellation against a fake daemon, and `just ts-check` runs it.

@@ -133,7 +133,7 @@ The piqueld mobile app for iPhone isn't released yet, but development builds
 sign in. The iPhone must reach the dashboard's HTTPS address, for example
 through Tailscale. The dashboard doesn't need to be public.
 
-1. In the app, tap **Add profile**.
+1. In the app, tap **Sign in**, or **Add profile** if you already have one.
    Enter the address you open the dashboard at, such as `https://piqueld.example.ts.net:8443`, and
    tap **Sign in**. The dashboard opens over the app.
 2. Sign in with your passkey.
