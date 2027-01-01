@@ -1,6 +1,90 @@
 [
   {
     "version": {
+      "number": "0.4.0-nightly.20270101T005316",
+      "commit": "ac4929c15c05a0d5747a81ffa6885e9251b235c9",
+      "committed_at_ms": 1798764796000,
+      "channel": "nightly"
+    },
+    "sections": [
+      {
+        "heading": "Highlights",
+        "changes": [
+          "iPhone access: Connect to private dashboards, switch saved accounts, check live health, and inspect failed deployments.",
+          "SELinux support: Diagnose and repair supported Fedora 45 and Bazzite 45 installations, with approval preserved across updates and rollbacks.",
+          "Safer rollouts: Stopped environments stay stopped during automatic rollback and blocked deployments; old services stay down after migrations.",
+          "Clearer readiness: Setup, status, doctor, and the dashboard distinguish components awaiting action from failures.",
+          "Agent visibility: Review effective access before approval, inspect recent request outcomes, and diagnose public MCP discovery.",
+          "Reliable operations: Environment stops and volume or secret deletions finish even if the requesting client disconnects.",
+          "Safer recovery: Backup restores use service groups, and rollback decisions check database schema compatibility."
+        ]
+      },
+      {
+        "heading": "Breaking changes and upgrading",
+        "changes": [
+          "Before updating an install-script host, check id -nG piqueld; if it does not list docker, run sudo usermod --append --groups docker piqueld once.",
+          "Rust users of piqueld-store must update Store::recover_secret_key callers: read CommittedRecovery.report for the previous value and check key_retired for subsequent errors."
+        ]
+      },
+      {
+        "heading": "Other fixes and performance improvements · 14",
+        "changes": []
+      }
+    ],
+    "changelog": [
+      "feat(agents): show the last recorded success and failure (#1324)",
+      "fix(cli): print the Claude Code command without the agent's token (#1284)",
+      "feat(agents): explain effective access before OAuth approval (#1325)",
+      "feat(agents): diagnose public MCP and OAuth discovery in doctor (#1326)",
+      "fix(daemon): keep content that dependencies log out of the daemon's logs (#1285)",
+      "fix(cli): open one-time links in the browser through a private page (#1283)",
+      "fix(server): keep a stopped environment down through automatic rollback (#1320)",
+      "chore: build the Expo app for iOS (#1139)",
+      "feat(packaging): ship the Fedora policy with checked release archives (#1292)",
+      "feat(daemon): diagnose host labels and gateway access from piqueld doctor (#1293)",
+      "feat(packaging): offer explicit SELinux repair and removal on the host (#1294)",
+      "feat(daemon): preserve SELinux approval across updates and rollbacks (#1295)",
+      "feat(daemon): report degraded checks after switching builds (#1296)",
+      "fix(packaging): support provisioning without a home directory (#1297)",
+      "fix(reconcile): keep old services down after a migration until rollout (#1321)",
+      "fix(reconcile): stop retrying blocked deployments while stopped (#1322)",
+      "fix(packaging): write the initial config before the SELinux check (#1344)",
+      "test(packaging): exercise installation and rollback on enforcing Fedora (#1298)",
+      "feat(site): publish Markdown guides, indexes and sitemaps (#1273)",
+      "fix(ingress): explain persistent dashboard outages and reload on recovery (#1262)",
+      "feat(auth): sign in to a private dashboard with a passkey on iPhone (#1348)",
+      "fix(ui): stop panicking when a page is left mid-request or mid-frame (#1328)",
+      "fix(ui): keep the secret and variable cards up to date (#1329)",
+      "test: stop failing on a busy machine unless something hangs (#1346)",
+      "fix(store): keep the database open when pooled connections expire (#1349)",
+      "fix(tailnet)!: apply a key recovery to the dashboard's node, even if a step fails (#1332)",
+      "test(daemon): wait for events instead of 100 ms in two flaky tests (#1336)",
+      "fix(api): finish deleting a volume or a secret when the client disconnects (#1338)",
+      "fix(server): finish stopping an environment when the client disconnects (#1350)",
+      "fix(server): keep a failed action's error when it can't be recorded (#1339)",
+      "fix(ui): keep each service file's own editor when another is removed (#1331)",
+      "fix(notifications): keep a refused destination, and show a failed test as one (#1333)",
+      "fix(config): cap an absurd token lifetime from Tailscale at a day (#1337)",
+      "fix(cli): show sizes in status as KiB, MiB or GiB (#1343)",
+      "docs: correct stale help texts and comments (#1345)",
+      "fix(server): follow an update when the clock steps back (#1340)",
+      "chore(ui): ban animation frames that outlive their page (#1352)",
+      "feat(auth): keep iPhone logins separate across dashboards and accounts (#1351)",
+      "feat(ui): show live instance health and application findings on iPhone (#1354)",
+      "fix(tailnet): show a node waiting for a person as pending everywhere (#1330)",
+      "fix(dns): stop setup waiting for DNS providers piqueld can't read (#1334)",
+      "feat(api): tell a part that is starting or waiting from one that fails (#1341)",
+      "fix(ui): show a part that starts or waits for a person as pending (#1342)",
+      "feat(ui): inspect deployment results and steps on iPhone (#1355)",
+      "feat(ui): use the piqueld logo on iPhone (#1356)",
+      "fix(server): restore a backup with the service's groups (#1353)",
+      "feat(ui): open failing deployments from the iPhone overview (#1357)",
+      "fix(server): decide a rollback from the database's schema (#1347)",
+      "chore: release piqueld 0.3.0 (#1361)"
+    ]
+  },
+  {
+    "version": {
       "number": "0.3.0-nightly.20261231T023119",
       "commit": "18812cc1bcdca88fd2f8b215385cd32240cf40c8",
       "committed_at_ms": 1798684279000,
