@@ -1,95 +1,109 @@
 import { settle, type Schemas } from "@piqueld/client";
 import { useState } from "react";
-import { Alert } from "react-native";
 
 import { Read } from "./browse.tsx";
 import { Menu } from "./filters.tsx";
-import { Editor, Input, readResult, useIntegration, type Connection } from "./integration.tsx";
+import {
+  Input,
+  readResult,
+  SystemStatus,
+  useIntegration,
+  type Connection,
+} from "./integration.tsx";
+import { toast } from "./toast.tsx";
 import { Button, Row, Section } from "./ui.tsx";
 
+/** Where logs, metrics and traces are sent, and whether they arrive. */
 export function Collector({ profile }: Connection) {
   return (
-    <Read<Schemas["TelemetryExport"]>
-      profile={profile}
-      resource="telemetry-export"
-      label="telemetry collector"
-      sample={() => ({
-        endpoint: "https://otel.example.com:4317",
-        source: "changed",
-        headers: true,
-        stored: true,
-      })}
-      load={(client, signal) =>
-        readResult(settle(client.GET("/api/v1/system/telemetry/export", { signal })))
-      }
-    >
-      {(data) => (
-        <Section title="Telemetry collector">
-          <Editor
-            title={data.endpoint ?? "No external collector"}
-            value={data.source ?? "default"}
-            detail={
-              data.unavailable === true
-                ? "Collector unavailable"
-                : data.headers === true
-                  ? "Headers saved"
-                  : "No headers"
-            }
-          >
-            <Actions key={JSON.stringify(data)} profile={profile} data={data} />
-          </Editor>
-        </Section>
-      )}
-    </Read>
+    <>
+      <SystemStatus profile={profile} label="telemetry delivery">
+        {({ telemetry }) =>
+          telemetry === undefined || telemetry.destinations.length === 0 ? null : (
+            <Section title="Delivery">
+              {telemetry.destinations.map((row, index) => (
+                <Row
+                  key={index}
+                  title={row.endpoint}
+                  value={row.failing ? "Failing" : row.connected === true ? "Connected" : "Idle"}
+                  tone={row.failing ? "bad" : row.connected === true ? "ok" : "muted"}
+                  detail={`${row.dropped.toLocaleString()} records dropped`}
+                />
+              ))}
+            </Section>
+          )
+        }
+      </SystemStatus>
+      <Read<Schemas["TelemetryExport"]>
+        profile={profile}
+        resource="telemetry-export"
+        label="telemetry collector"
+        sample={() => ({
+          endpoint: "https://otel.example.com:4317",
+          source: "changed",
+          headers: true,
+          stored: true,
+        })}
+        load={(client, signal) =>
+          readResult(settle(client.GET("/api/v1/system/telemetry/export", { signal })))
+        }
+      >
+        {(data) => <Export key={JSON.stringify(data)} profile={profile} data={data} />}
+      </Read>
+    </>
   );
 }
 
-const modes = ["Keep", "Replace", "Remove"] as const;
-function Actions({ profile, data }: Connection & { data: Schemas["TelemetryExport"] }) {
-  const { editable, pending, save } = useIntegration(profile);
+const modes = ["Keep saved", "Replace", "Remove"] as const;
+
+function Export({ profile, data }: Connection & { data: Schemas["TelemetryExport"] }) {
+  const { editable, pending, save, check } = useIntegration(profile);
+  const initial = data.headers === true ? "Keep saved" : "None";
   const [address, setAddress] = useState(data.endpoint ?? "");
-  const [mode, setMode] = useState<(typeof modes)[number] | "None">(
-    data.headers === true ? "Keep" : "None",
-  );
+  const [mode, setMode] = useState<(typeof modes)[number] | "None">(initial);
   const [values, setValues] = useState([""]);
   const endpoint = address.trim();
   const pinned = data.source === "configured";
-  const changed = endpoint !== data.endpoint;
-  const keep = data.headers === true && mode === "Keep";
+  const changed = endpoint !== (data.endpoint ?? "");
+  const keep = data.headers === true && mode === "Keep saved";
   const replace = mode === "Replace";
   const invalid =
     endpoint === "" ||
     (changed && keep) ||
     (replace && values.some((value) => !/^[^:\s]+:\s*\S/.test(value) || /[\r\n]/.test(value)));
-  if (!editable)
-    return <Row title="Read only" detail="Changing the collector requires settings:manage." />;
-  function clear() {
-    setMode(data.headers === true ? "Keep" : "None");
-    setValues([""]);
-  }
   return (
     <>
-      {pinned ? (
-        <Row title="Set in host configuration" />
-      ) : (
-        <>
+      <Section
+        title="Your collector"
+        footer={
+          pinned
+            ? "Set in the host configuration."
+            : !editable
+              ? "Changing the collector requires settings:manage."
+              : changed && keep
+                ? "Saved headers belong to the old endpoint. Replace or remove them."
+                : replace
+                  ? "Write each header as name: value. You can’t read them back."
+                  : "Receives every application’s telemetry over OTLP gRPC."
+        }
+      >
+        {data.unavailable === true ? (
+          <Row title="Collector unavailable" value="Failing" tone="bad" />
+        ) : null}
+        {pinned || !editable ? (
+          <Row title={data.endpoint ?? "No collector"} />
+        ) : (
           <Input
-            label="OTLP gRPC endpoint"
+            label="Endpoint"
             value={address}
             keyboardType="url"
             onChangeText={setAddress}
             placeholder="https://otel.example.com:4317"
           />
-          <Row
-            title="Headers"
-            detail={
-              changed && keep
-                ? "Replace or remove saved headers to use another endpoint."
-                : "One name: value pair per field. Saved headers stay private."
-            }
-          />
+        )}
+        {pinned || !editable ? null : (
           <Menu
-            label="Saved headers"
+            label="Headers"
             choices={data.headers === true ? modes : ["None", "Replace"]}
             value={mode}
             onChange={(next) => {
@@ -97,37 +111,40 @@ function Actions({ profile, data }: Connection & { data: Schemas["TelemetryExpor
               setValues([""]);
             }}
           />
-          {replace && (
-            <>
-              {values.map((value, i) => (
-                <Input
-                  key={i}
-                  label={"Header " + String(i + 1)}
-                  placeholder="name: value"
-                  secureTextEntry
-                  textContentType="none"
-                  value={value}
-                  onChangeText={(next) => {
-                    setValues(values.map((old, j) => (j === i ? next : old)));
-                  }}
-                />
-              ))}
-              <Button
-                title="Add header"
-                onPress={() => {
-                  setValues([...values, ""]);
-                }}
-              />
-              {values.length > 1 && (
-                <Button
-                  title="Remove last header"
-                  onPress={() => {
-                    setValues(values.slice(0, -1));
-                  }}
-                />
-              )}
-            </>
-          )}
+        )}
+        {replace &&
+          values.map((value, index) => (
+            <Input
+              key={index}
+              label={`Header ${String(index + 1)}`}
+              placeholder="name: value"
+              secureTextEntry
+              textContentType="none"
+              value={value}
+              onChangeText={(next) => {
+                setValues(values.map((old, other) => (other === index ? next : old)));
+              }}
+            />
+          ))}
+        {replace && (
+          <Button
+            title="Add header"
+            onPress={() => {
+              setValues([...values, ""]);
+            }}
+          />
+        )}
+        {replace && values.length > 1 && (
+          <Button
+            title="Remove last header"
+            onPress={() => {
+              setValues(values.slice(0, -1));
+            }}
+          />
+        )}
+      </Section>
+      {editable && !pinned && (changed || mode !== initial) && (
+        <Section>
           <Button
             primary
             title="Test and save"
@@ -135,13 +152,13 @@ function Actions({ profile, data }: Connection & { data: Schemas["TelemetryExpor
             onPress={() => {
               save(
                 "Export telemetry here?",
-                endpoint +
-                  "\nAfter a successful test, the collector receives installation telemetry, including application output. " +
-                  (keep
+                `${endpoint}\nAfter a successful test, the collector receives installation telemetry, including application output. ${
+                  keep
                     ? "Keep the saved headers."
                     : replace
                       ? "Use the new headers."
-                      : "Send without headers."),
+                      : "Send without headers."
+                }`,
                 "Save",
                 false,
                 (client, signal) =>
@@ -155,57 +172,54 @@ function Actions({ profile, data }: Connection & { data: Schemas["TelemetryExpor
                     }),
                   ),
                 () => {
-                  clear();
-                  Alert.alert("Collector saved");
+                  setMode(initial);
+                  setValues([""]);
+                  toast("Collector saved");
                 },
               );
             }}
           />
-        </>
+        </Section>
       )}
-      {typeof data.endpoint === "string" && (
-        <Button
-          title="Send test"
-          disabled={pending}
-          onPress={() => {
-            save(
-              "Send a test log?",
-              "Send a single test record to the active collector at " + String(data.endpoint) + ".",
-              "Send",
-              false,
-              (client, signal) =>
-                settle(client.POST("/api/v1/system/telemetry/export/test", { signal })),
-              () => {
-                Alert.alert("Test delivered");
-              },
-            );
-          }}
-        />
-      )}
-      {data.stored === true && (
-        <Button
-          title="Remove saved collector"
-          destructive
-          disabled={pending}
-          onPress={() => {
-            save(
-              "Remove saved collector?",
-              pinned
-                ? "The configured collector remains active."
-                : "Export to " +
-                    String(data.endpoint) +
-                    " stops immediately. Its saved headers will be removed.",
-              "Remove",
-              true,
-              (client, signal) =>
-                settle(client.DELETE("/api/v1/system/telemetry/export", { signal })),
-              () => {
-                clear();
-                Alert.alert("Saved collector removed");
-              },
-            );
-          }}
-        />
+      {editable && (typeof data.endpoint === "string" || data.stored === true) && (
+        <Section>
+          {typeof data.endpoint === "string" && (
+            <Button
+              title="Send a test record"
+              disabled={pending}
+              onPress={() => {
+                check(
+                  (client, signal) =>
+                    settle(client.POST("/api/v1/system/telemetry/export/test", { signal })),
+                  () => {
+                    toast("The collector accepted a record");
+                  },
+                  undefined,
+                );
+              }}
+            />
+          )}
+          {data.stored === true && (
+            <Button
+              title="Remove saved collector"
+              destructive
+              disabled={pending}
+              onPress={() => {
+                save(
+                  "Remove saved collector?",
+                  pinned
+                    ? "The configured collector remains active."
+                    : `Export to ${String(data.endpoint)} stops immediately. Its saved headers will be removed.`,
+                  "Remove",
+                  true,
+                  (client, signal) =>
+                    settle(client.DELETE("/api/v1/system/telemetry/export", { signal })),
+                  "Collector removed",
+                );
+              }}
+            />
+          )}
+        </Section>
       )}
     </>
   );

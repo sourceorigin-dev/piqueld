@@ -2,6 +2,7 @@ import { settle, type Schemas } from "@piqueld/client";
 import { useState } from "react";
 
 import { Read } from "@/browse.tsx";
+import { SystemStatus } from "@/integration.tsx";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
 import { checks, useHealth, useLiveness } from "@/readiness.tsx";
 import { sampleStats, sampleChecks } from "@/sample.ts";
@@ -29,29 +30,17 @@ function Content({ profile }: Props) {
           rows.map((row) => <Row key={row.title} {...row} />)
         )}
       </Section>
-      <Read
-        profile={profile}
-        resource="system/status"
-        label="version"
-        sample={() => ({ daemon_version: "0.9.0", api_version: "v1" })}
-        load={async (client, signal) => {
-          const result = await settle(client.GET("/api/v1/system/status", { signal }));
-          if (!result.ok) throw failure(result.failure);
-          const data = envelope(result.data);
-          if (typeof data?.daemon_version !== "string") throw new Error("Missing daemon version.");
-          return { daemon_version: data.daemon_version, api_version: data.api_version };
-        }}
-      >
-        {(status) => (
+      <SystemStatus profile={profile} label="version">
+        {({ daemon_version, api_version }) => (
           <Section>
             <Row
-              title={`piqueld ${status.daemon_version}`}
+              title={`piqueld ${daemon_version}`}
               icon="server.rack"
-              value={`API ${status.api_version}`}
+              value={`API ${api_version}`}
             />
           </Section>
         )}
-      </Read>
+      </SystemStatus>
       <Read
         profile={profile}
         resource="system/resources"

@@ -1,14 +1,57 @@
-import { router } from "expo-router";
 import { settle, type Schemas } from "@piqueld/client";
+import { router, Stack } from "expo-router";
 import { useState } from "react";
 import { Alert } from "react-native";
 
-import { Read } from "./browse.tsx";
-import { Editor, Input, readResult, useIntegration, type Connection } from "./integration.tsx";
+import { Read, useItem } from "./browse.tsx";
+import { Input, readResult, useIntegration, type Connection } from "./integration.tsx";
+import { toast } from "./toast.tsx";
 import { Button, Row, Section } from "./ui.tsx";
 
+/** Where the installation answers, and the addresses its DNS records point at. */
 export function Addresses({ profile }: Connection) {
+  const { item, open } = useItem();
   const { editable } = useIntegration(profile);
+  const records = (
+    <Read<Schemas["PublicDns"]>
+      profile={profile}
+      resource="public-dns"
+      label="public addresses"
+      sample={() => ({
+        source: "changed",
+        addresses: ["203.0.113.24"],
+        candidates: [{ address: "203.0.113.24", scope: "public" }],
+        public_traffic: "direct",
+      })}
+      load={(client, signal) =>
+        readResult(settle(client.GET("/api/v1/system/public-dns", { signal })))
+      }
+    >
+      {(data) =>
+        item === undefined ? (
+          <Section title="Public addresses" footer="Managed DNS records point here.">
+            <Row
+              title={data.addresses.length > 0 ? data.addresses.join("\n") : "Not managed"}
+              icon="mappin.and.ellipse"
+              hint="Shows and changes the addresses in DNS records"
+              onPress={() => {
+                open("public-dns");
+              }}
+            />
+          </Section>
+        ) : (
+          <PublicDNS key={data.addresses.join(",")} profile={profile} data={data} />
+        )
+      }
+    </Read>
+  );
+  if (item !== undefined)
+    return (
+      <>
+        <Stack.Screen options={{ title: "Public addresses" }} />
+        {records}
+      </>
+    );
   return (
     <>
       <Read<Schemas["Addresses"]>
@@ -29,63 +72,49 @@ export function Addresses({ profile }: Connection) {
         }
       >
         {(data) => (
-          <Section title="Addresses">
-            <Row
+          <>
+            <Section
               title="Dashboard"
-              icon="globe"
-              detail={data.public_url}
-              value={data.public_traffic ?? "Unknown"}
-            />
-            {data.dashboard_move !== undefined && data.dashboard_move !== null ? (
-              <Row
-                title="Move pending"
-                detail={
-                  "An administrator must sign in at " +
-                  data.dashboard_move.to +
-                  " with a new passkey."
-                }
-              />
-            ) : (
-              editable &&
-              data.public_url_source !== "configured" && (
+              {...(data.public_url_source === "configured"
+                ? { footer: "Set in the host configuration." }
+                : {})}
+            >
+              <Row title="Sign-in address" icon="globe" detail={data.public_url} />
+              {data.dashboard_move !== undefined && data.dashboard_move !== null ? (
                 <Row
-                  title="Move dashboard"
-                  detail="Check the destination before restarting"
-                  onPress={() => {
-                    router.push({
-                      pathname: "/profiles/[profile]/move",
-                      params: { profile: profile.id },
-                    });
-                  }}
+                  title="Move pending"
+                  value="Waiting"
+                  tone="pending"
+                  detail={`An administrator must sign in at ${data.dashboard_move.to} with a new passkey.`}
                 />
-              )
-            )}
-            <Hostname profile={profile} data={data} kind="MCP" key={data.mcp_hostname ?? "mcp"} />
+              ) : (
+                editable &&
+                data.public_url_source !== "configured" && (
+                  <Row
+                    title="Move dashboard"
+                    icon="arrow.right.arrow.left"
+                    hint="Checks a new address before anything changes"
+                    onPress={() => {
+                      router.push({
+                        pathname: "/profiles/[profile]/move",
+                        params: { profile: profile.id },
+                      });
+                    }}
+                  />
+                )
+              )}
+            </Section>
+            <Hostname profile={profile} data={data} mcp key={`mcp ${data.mcp_hostname ?? ""}`} />
             <Hostname
               profile={profile}
               data={data}
-              kind="GitHub pushes"
-              key={data.webhook_hostname ?? "push"}
+              mcp={false}
+              key={`push ${data.webhook_hostname ?? ""}`}
             />
-          </Section>
+          </>
         )}
       </Read>
-      <Read<Schemas["PublicDns"]>
-        profile={profile}
-        resource="public-dns"
-        label="public DNS"
-        sample={() => ({
-          source: "changed",
-          addresses: ["203.0.113.24"],
-          candidates: [{ address: "203.0.113.24", scope: "public" }],
-          public_traffic: "direct",
-        })}
-        load={(client, signal) =>
-          readResult(settle(client.GET("/api/v1/system/public-dns", { signal })))
-        }
-      >
-        {(data) => <PublicDNS key={data.addresses.join(",")} profile={profile} data={data} />}
-      </Read>
+      {records}
     </>
   );
 }
@@ -105,38 +134,57 @@ function effect({ restart, github_app }: Schemas["AddressesChange"]) {
     .join("\n");
 }
 
+/** The public hostname for agents, or for pushes from GitHub. */
 function Hostname({
   profile,
   data,
-  kind,
-}: Connection & { data: Schemas["Addresses"]; kind: "MCP" | "GitHub pushes" }) {
-  const { pending, editable, save, preview } = useIntegration(profile);
-  const mcp = kind === "MCP";
+  mcp,
+}: Connection & { data: Schemas["Addresses"]; mcp: boolean }) {
+  const { pending, editable, save, check } = useIntegration(profile);
+  const title = mcp ? "Agents on the internet" : "Pushes from GitHub";
   const current = mcp ? data.mcp_hostname : data.webhook_hostname;
   const source = mcp ? data.mcp_hostname_source : data.webhook_hostname_source;
   const [draft, setDraft] = useState(current ?? "");
   const hostname = draft.trim().toLowerCase();
   const url = "https://" + hostname + (mcp ? "" : "/hooks/github");
+  const path = mcp ? "/api/v1/system/addresses/mcp" : "/api/v1/system/addresses/webhook";
   function done(change: Schemas["AddressesChange"]) {
     Alert.alert("Hostname saved", effect(change));
   }
+  if (!editable || source === "configured")
+    return (
+      <Section
+        title={title}
+        {...(source === "configured" ? { footer: "Set in the host configuration." } : {})}
+      >
+        <Row title={current ?? "No public hostname"} />
+      </Section>
+    );
   return (
-    <Editor title={kind} value={source ?? "default"} detail={current ?? "No public hostname"}>
-      {editable && source !== "configured" && (
+    <Section
+      title={title}
+      footer={
+        mcp
+          ? "Agents reach the MCP endpoint at this hostname."
+          : "GitHub delivers pushes to this hostname."
+      }
+    >
+      <Input
+        label="Public hostname"
+        placeholder={mcp ? "mcp.example.com" : "git.example.com"}
+        keyboardType="url"
+        editable={!pending}
+        value={draft}
+        onChangeText={setDraft}
+      />
+      {hostname === "" || hostname === current ? null : (
         <>
-          <Input
-            label="Public hostname"
-            keyboardType="url"
-            editable={!pending}
-            value={draft}
-            onChangeText={setDraft}
-          />
           {!mcp && (
             <Button
               title="Check hostname"
-              disabled={pending || hostname === ""}
+              disabled={pending}
               onPress={() => {
-                preview(
+                check(
                   (client, signal) =>
                     settle(
                       client.POST("/api/v1/system/addresses/webhook/check", {
@@ -145,76 +193,60 @@ function Hostname({
                       }),
                     ),
                   (change) => {
-                    Alert.alert("Webhook preview", url + "\n" + effect(change));
+                    Alert.alert("This hostname works", url + "\n" + effect(change));
                   },
-                  {
-                    addresses: data,
-                    restart: hostname !== current,
-                    github_app: "update_webhook_url",
-                  },
+                  { addresses: data, restart: true, github_app: "update_webhook_url" },
                 );
               }}
             />
           )}
           <Button
-            primary
             title="Save hostname"
-            disabled={pending || hostname === "" || hostname === current}
+            disabled={pending}
             onPress={() => {
               save(
-                "Change " + kind + "?",
-                url +
-                  "\nThe daemon will restart. " +
-                  (mcp
+                mcp ? "Change the MCP hostname?" : "Change the webhook hostname?",
+                `${url}\nThe daemon will restart. ${
+                  mcp
                     ? "Agents on the internet can reach the public MCP endpoint."
-                    : "Update the GitHub App’s webhook URL on GitHub too."),
+                    : "Update the GitHub App’s webhook URL on GitHub too."
+                }`,
                 "Save",
                 false,
-                (client, signal) =>
-                  settle(
-                    client.PUT(
-                      mcp ? "/api/v1/system/addresses/mcp" : "/api/v1/system/addresses/webhook",
-                      { body: { hostname }, signal },
-                    ),
-                  ),
+                (client, signal) => settle(client.PUT(path, { body: { hostname }, signal })),
                 done,
               );
             }}
           />
-          {typeof current === "string" && (
-            <Button
-              destructive
-              title="Remove public hostname"
-              disabled={pending}
-              onPress={() => {
-                save(
-                  "Remove " + current + "?",
-                  "The daemon will restart. " +
-                    (mcp
-                      ? "Public MCP clients will lose access."
-                      : "Deployments relying on GitHub webhooks will stop following pushes."),
-                  "Remove",
-                  true,
-                  (client, signal) =>
-                    settle(
-                      client.DELETE(
-                        mcp ? "/api/v1/system/addresses/mcp" : "/api/v1/system/addresses/webhook",
-                        { signal },
-                      ),
-                    ),
-                  done,
-                );
-              }}
-            />
-          )}
         </>
       )}
-    </Editor>
+      {typeof current === "string" && (
+        <Button
+          destructive
+          title="Remove hostname"
+          disabled={pending}
+          onPress={() => {
+            save(
+              `Remove ${current}?`,
+              `The daemon will restart. ${
+                mcp
+                  ? "Public MCP clients will lose access."
+                  : "Deployments relying on GitHub webhooks will stop following pushes."
+              }`,
+              "Remove",
+              true,
+              (client, signal) => settle(client.DELETE(path, { signal })),
+              done,
+            );
+          }}
+        />
+      )}
+    </Section>
   );
 }
 
 function PublicDNS({ profile, data }: Connection & { data: Schemas["PublicDns"] }) {
-  const { pending, editable, save, preview } = useIntegration(profile);
+  const { pending, editable, save, check } = useIntegration(profile);
   const [draft, setDraft] = useState(data.addresses.join("\n"));
   const [plan, show] = useState<Schemas["PublicDnsPreview"]>();
   const addresses = draft.split(/[\s,]+/).filter(Boolean);
@@ -222,29 +254,21 @@ function PublicDNS({ profile, data }: Connection & { data: Schemas["PublicDns"] 
   const canEdit = editable && data.source !== "configured";
   const done = () => {
     show(undefined);
-    Alert.alert("Public addresses updated");
+    toast("Public addresses updated");
   };
   return (
-    <Section>
-      <Editor
-        title="Public DNS"
-        detail={data.addresses.length > 0 ? data.addresses.join(", ") : "Manual records"}
-        value={data.source}
+    <>
+      <Section
+        footer={
+          data.source === "configured"
+            ? "Set in the host configuration."
+            : "One address per line. Leave it empty to manage the records yourself."
+        }
       >
-        {data.candidates.map((item) => (
-          <Row
-            key={item.address}
-            title={item.address}
-            value={item.scope}
-            detail="Detected address"
-          />
-        ))}
-        {Array.isArray(data.overridden) && (
-          <Row title="Overridden addresses" detail={data.overridden.join(", ")} />
-        )}
-        {canEdit && (
+        {canEdit ? (
           <Input
             label="IPv4 or IPv6 addresses"
+            placeholder="203.0.113.24"
             multiline
             editable={!pending}
             value={draft}
@@ -253,13 +277,41 @@ function PublicDNS({ profile, data }: Connection & { data: Schemas["PublicDns"] 
               show(undefined);
             }}
           />
+        ) : (
+          <Row title={data.addresses.length > 0 ? data.addresses.join("\n") : "Not managed"} />
         )}
-        {editable && (
+        {Array.isArray(data.overridden) && (
+          <Row title="Overridden by the host" detail={data.overridden.join(", ")} />
+        )}
+      </Section>
+      {data.candidates.length === 0 ? null : (
+        <Section title="Found on this host">
+          {data.candidates.map(({ address, scope }) =>
+            canEdit && !addresses.includes(address) ? (
+              <Row
+                key={address}
+                title={address}
+                value={scope}
+                icon="plus.circle"
+                hint="Adds this address"
+                onPress={() => {
+                  setDraft([...addresses, address].join("\n"));
+                  show(undefined);
+                }}
+              />
+            ) : (
+              <Row key={address} title={address} value={scope} />
+            ),
+          )}
+        </Section>
+      )}
+      {editable && plan === undefined && (
+        <Section>
           <Button
             title="Preview DNS records"
             disabled={pending}
             onPress={() => {
-              preview(
+              check(
                 (client, signal) =>
                   settle(
                     client.POST("/api/v1/system/public-dns/addresses/check", {
@@ -290,13 +342,14 @@ function PublicDNS({ profile, data }: Connection & { data: Schemas["PublicDns"] 
               );
             }}
           />
-        )}
-        {plan !== undefined && (
-          <>
+        </Section>
+      )}
+      {plan !== undefined && (
+        <>
+          <Section title="DNS records after saving">
             {plan.warnings?.map((warning) => (
-              <Row key={warning} tone="warn" title={warning} />
+              <Row key={warning} tone="warn" value="Warning" title={warning} />
             ))}
-            {(plan.hidden ?? 0) > 0 && <Row title="Hidden hostnames" value={String(plan.hidden)} />}
             {plan.hostnames.length === 0 && <Row title="No visible records" />}
             {plan.hostnames.map((record) => (
               <Row
@@ -313,7 +366,12 @@ function PublicDNS({ profile, data }: Connection & { data: Schemas["PublicDns"] 
                 ].join("\n")}
               />
             ))}
-            {canEdit && (
+            {(plan.hidden ?? 0) > 0 && (
+              <Row title="Records you can’t see" value={String(plan.hidden)} />
+            )}
+          </Section>
+          {canEdit && (
+            <Section>
               <Button
                 primary
                 title="Save addresses"
@@ -323,9 +381,7 @@ function PublicDNS({ profile, data }: Connection & { data: Schemas["PublicDns"] 
                     "Save public addresses?",
                     addresses.length === 0
                       ? manual
-                      : "Managed direct routes and public endpoints will point at " +
-                          addresses.join(", ") +
-                          ".",
+                      : `Managed direct routes and public endpoints will point at ${addresses.join(", ")}.`,
                     "Save",
                     true,
                     (client, signal) =>
@@ -339,10 +395,12 @@ function PublicDNS({ profile, data }: Connection & { data: Schemas["PublicDns"] 
                   );
                 }}
               />
-            )}
-          </>
-        )}
-        {canEdit && data.source === "changed" && (
+            </Section>
+          )}
+        </>
+      )}
+      {canEdit && data.source === "changed" && (
+        <Section>
           <Button
             destructive
             title="Reset addresses"
@@ -359,8 +417,8 @@ function PublicDNS({ profile, data }: Connection & { data: Schemas["PublicDns"] 
               );
             }}
           />
-        )}
-      </Editor>
-    </Section>
+        </Section>
+      )}
+    </>
   );
 }

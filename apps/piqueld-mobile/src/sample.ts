@@ -647,3 +647,40 @@ export const sampleHealth = {
   },
   applications: { data: sample.overview },
 } satisfies Health;
+
+/** The daemon status of the built-in installation. */
+export const sampleStatus: Schemas["SystemStatus"] = {
+  api_version: "v1",
+  daemon_version: "0.9.0",
+  instance_id: "sample",
+  status: "ready",
+  dns: {
+    providers: [
+      {
+        name: "public-zone",
+        healthy: true,
+        kind: "Cloudflare",
+        message: "Zone verified",
+        zones: ["example.com"],
+      },
+    ],
+    certificates: [
+      { name: "public", hostnames: ["*.example.com"], expires_at_ms: Date.now() + 6048000000 },
+    ],
+  },
+  previews: {
+    total: 3,
+    cpu_millis: 1250,
+    memory_bytes: 2147483648,
+    applications: [{ id: "app-billing", name: "billing", previews: 3 }],
+    limits: {
+      max_per_application: 5,
+      max_replicas: 2,
+      max_total: 20,
+      default_cpu_millis: 250,
+      default_memory_bytes: 268435456,
+    },
+  },
+  images: { images: 24, reclaimed_bytes: 104857600 },
+  snapshots: { max_files: 20000, max_upload_bytes: 104857600, max_tree_bytes: 524288000 },
+};

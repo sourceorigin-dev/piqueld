@@ -6,10 +6,13 @@ import { Alert } from "react-native";
 import { Read } from "./browse.tsx";
 import { useChange } from "./change.ts";
 import { GitHubSetup } from "./githubSetup.tsx";
-import { Editor, readResult, useIntegration, type Connection } from "./integration.tsx";
+import { readResult, useIntegration, type Connection } from "./integration.tsx";
 import { refresh } from "./profileScreen.tsx";
-import { Button, Row, Section } from "./ui.tsx";
+import { since } from "./time.ts";
+import { toast } from "./toast.tsx";
+import { Button, Empty, Headline, Row, Section } from "./ui.tsx";
 
+/** The GitHub App that reads private repositories and reports pushes. */
 export function GitHub({ profile }: Connection) {
   return (
     <Read<Schemas["GithubStatus"]>
@@ -52,9 +55,11 @@ function App({ profile, data }: Connection & { data: Schemas["GithubStatus"] }) 
     return editable ? (
       <GitHubSetup profile={profile} webhook={url ?? null} />
     ) : (
-      <Section title="GitHub App">
-        <Row title="No connected app" />
-      </Section>
+      <Empty
+        icon="chevron.left.forwardslash.chevron.right"
+        title="No GitHub App"
+        detail="Connecting one requires settings:manage."
+      />
     );
   const pinned = data.source === "configured";
   const busy = pending || check.pending;
@@ -65,7 +70,7 @@ function App({ profile, data }: Connection & { data: Schemas["GithubStatus"] }) 
     slug;
   async function visit(path: string) {
     if (profile.origin === undefined) {
-      Alert.alert("Sample only", "No GitHub account is connected.");
+      toast("The sample has no GitHub account", "muted");
       return;
     }
     try {
@@ -98,146 +103,158 @@ function App({ profile, data }: Connection & { data: Schemas["GithubStatus"] }) 
     );
   }
   const attempt = report?.latest_delivery;
+  const push = !app.webhook
+    ? { value: "Off" }
+    : typeof url !== "string"
+      ? { value: "No hostname", tone: "warn" as const }
+      : typeof last === "number"
+        ? { value: "Receiving", tone: "ok" as const }
+        : { value: "Waiting", tone: "pending" as const };
   return (
-    <Section title="GitHub App">
-      <Row
+    <>
+      <Headline
+        tone="ok"
         title={app.name}
-        icon="shippingbox"
-        detail={"@" + app.owner}
-        value={pinned ? "Configured" : "Connected"}
+        detail={`Connected to ${app.owner}${pinned ? " by the host configuration" : ""}`}
       />
-      <Editor
-        title="Push delivery"
-        value={
-          !app.webhook
-            ? "Off"
-            : typeof url !== "string"
-              ? "Missing host"
-              : typeof last === "number"
-                ? "Receiving"
-                : "Waiting"
-        }
-        detail={url ?? "Set a webhook hostname under Network."}
-      >
-        {typeof last === "number" && (
-          <Row title="Last accepted" detail={new Date(last).toLocaleString()} />
+      <Section>
+        {editable && (
+          <Row
+            title="Choose repositories"
+            icon="folder.badge.plus"
+            hint="Opens GitHub"
+            onPress={() => {
+              void visit(`/apps/${slug}/installations/new`);
+            }}
+          />
         )}
-        {editable && !pinned && (
-          <>
-            {typeof url === "string" && (
-              <Button
-                title={app.webhook ? "Update webhook" : "Enable push delivery"}
-                disabled={busy}
-                onPress={() => {
-                  save(
-                    "Update " + app.name + " on GitHub?",
-                    "Point its webhook at " +
-                      url +
-                      " and replace the secret. Installations stay connected.",
-                    "Update",
-                    false,
-                    (client, signal) =>
-                      settle(client.PUT("/api/v1/github/app/webhook", { signal })),
-                    ({ activate }) => {
-                      setReport(undefined);
-                      Alert.alert(
-                        "Webhook updated",
-                        activate
-                          ? "In GitHub App settings, turn on Active and subscribe to Push."
-                          : "Check the next delivery in GitHub App settings.",
-                      );
-                    },
-                  );
-                }}
-              />
-            )}
-            {app.webhook && (
-              <Button
-                title="Disable push delivery"
-                disabled={busy}
-                destructive
-                onPress={() => {
-                  save(
-                    "Disable pushes for " + app.name + "?",
-                    "Applications depending on the webhook will stop following pushes. Repository reads continue.",
-                    "Disable",
-                    true,
-                    (client, signal) =>
-                      settle(client.DELETE("/api/v1/github/app/webhook", { signal })),
-                    () => {
-                      setReport(undefined);
-                      Alert.alert("Delivery disabled", "Turn off the webhook on GitHub too.");
-                    },
-                  );
-                }}
-              />
-            )}
-          </>
-        )}
-        <Button
-          title="GitHub App settings"
+        <Row
+          title="App settings on GitHub"
+          icon="safari"
+          hint="Opens GitHub"
           onPress={() => {
             void visit(settings);
           }}
         />
-      </Editor>
-      <Button title="Check installations" disabled={busy} onPress={inspect} />
-      {report !== undefined && (
-        <>
-          {report.installations.length === 0 && <Row title="No installations" />}
+      </Section>
+      <Section
+        title="Pushes"
+        footer={
+          typeof url === "string"
+            ? "GitHub reports pushes here, so branches deploy as they change."
+            : "Set a hostname for pushes under Addresses to deploy branches as they change."
+        }
+      >
+        <Row
+          title={typeof last === "number" ? `Last push ${since(last)}` : "No pushes yet"}
+          icon="arrow.down.circle"
+          {...push}
+          {...(typeof url === "string" ? { detail: url } : {})}
+        />
+        {editable && !pinned && typeof url === "string" && (
+          <Button
+            title={app.webhook ? "Replace webhook" : "Turn on pushes"}
+            disabled={busy}
+            onPress={() => {
+              save(
+                `Update ${app.name} on GitHub?`,
+                `Point its webhook at ${url} and replace the secret. Installations stay connected.`,
+                "Update",
+                false,
+                (client, signal) => settle(client.PUT("/api/v1/github/app/webhook", { signal })),
+                ({ activate }) => {
+                  setReport(undefined);
+                  if (activate)
+                    Alert.alert(
+                      "One step left on GitHub",
+                      "In the app’s settings, turn on Active and subscribe to Push.",
+                    );
+                  else toast("Webhook updated");
+                },
+              );
+            }}
+          />
+        )}
+        {editable && !pinned && app.webhook && (
+          <Button
+            title="Turn off pushes"
+            disabled={busy}
+            destructive
+            onPress={() => {
+              save(
+                `Turn off pushes for ${app.name}?`,
+                "Applications depending on the webhook will stop following pushes. Repository reads continue.",
+                "Turn off",
+                true,
+                (client, signal) => settle(client.DELETE("/api/v1/github/app/webhook", { signal })),
+                () => {
+                  setReport(undefined);
+                  Alert.alert("Pushes are off", "Turn off the webhook on GitHub too.");
+                },
+              );
+            }}
+          />
+        )}
+      </Section>
+      {report === undefined ? (
+        <Section footer="Asks GitHub where the app is installed and how the last delivery went.">
+          <Button title="Check with GitHub" disabled={busy} onPress={inspect} />
+        </Section>
+      ) : (
+        <Section title="On GitHub">
+          {report.installations.length === 0 && (
+            <Row title="Not installed" detail="Choose repositories to install the app." />
+          )}
           {report.installations.map((item) => (
             <Row
               key={item.account}
               title={item.account}
-              value={item.suspended ? "Suspended" : item.push ? "Push" : "Read"}
+              {...(item.suspended
+                ? { value: "Suspended", tone: "warn" as const }
+                : { value: item.push ? "Reads and pushes" : "Reads" })}
               detail={item.all_repositories ? "All repositories" : "Selected repositories"}
             />
           ))}
           <Row
-            title="Delivery URL on GitHub"
+            title="Webhook"
             detail={report.webhook_url ?? "None"}
-            tone={app.webhook && report.webhook_url !== url ? "warn" : "muted"}
+            {...(app.webhook && report.webhook_url !== url
+              ? { value: "Different address", tone: "warn" as const }
+              : {})}
           />
           {attempt !== undefined && attempt !== null && (
             <Row
-              title={attempt.event + " · " + attempt.status}
+              title={`Last delivery, ${attempt.event}`}
               value={String(attempt.status_code)}
-              detail={attempt.delivered_at}
+              tone={attempt.status_code < 300 ? "ok" : "bad"}
+              detail={`${attempt.status}, ${since(Date.parse(attempt.delivered_at))}`}
             />
           )}
-        </>
-      )}
-      {editable && (
-        <Button
-          title="Choose repositories"
-          onPress={() => {
-            void visit("/apps/" + slug + "/installations/new");
-          }}
-        />
+        </Section>
       )}
       {editable && (!pinned || data.overrides_stored === true) && (
-        <Button
-          disabled={busy}
-          title={pinned ? "Delete saved app" : "Disconnect GitHub App"}
-          destructive
-          onPress={() => {
-            save(
-              "Remove saved GitHub connection?",
-              pinned
-                ? "The configured app stays active."
-                : "Private builds and push deployments using " +
-                    app.name +
-                    " may stop. The app stays on GitHub.",
-              "Disconnect",
-              true,
-              (client, signal) => settle(client.DELETE("/api/v1/github/app", { signal })),
-              (removed) => {
-                Alert.alert("Disconnected " + removed.name);
-              },
-            );
-          }}
-        />
+        <Section>
+          <Button
+            disabled={busy}
+            title={pinned ? "Delete saved app" : "Disconnect"}
+            destructive
+            onPress={() => {
+              save(
+                pinned ? "Delete saved app?" : `Disconnect ${app.name}?`,
+                pinned
+                  ? "The configured app stays active."
+                  : "Private builds and push deployments may stop. The app stays on GitHub.",
+                pinned ? "Delete" : "Disconnect",
+                true,
+                (client, signal) => settle(client.DELETE("/api/v1/github/app", { signal })),
+                (removed) => {
+                  toast(`Disconnected ${removed.name}`);
+                },
+              );
+            }}
+          />
+        </Section>
       )}
-    </Section>
+    </>
   );
 }

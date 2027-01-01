@@ -21,7 +21,7 @@ const titles = {
   move: "Move dashboard",
   updates: "Updates",
   manage: "Application settings",
-  connections: "Connections",
+  "connections/[connection]": "Connection",
   volumes: "Volumes",
   secrets: "Secrets",
   settings: "Daemon settings",

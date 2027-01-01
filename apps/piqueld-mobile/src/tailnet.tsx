@@ -4,9 +4,20 @@ import { useState } from "react";
 import { Alert } from "react-native";
 
 import { Read } from "./browse.tsx";
-import { Editor, Input, readResult, useIntegration, type Connection } from "./integration.tsx";
+import { Input, readResult, useIntegration, type Connection } from "./integration.tsx";
 import { refresh } from "./profileScreen.tsx";
+import { dateTime } from "./time.ts";
+import { toast } from "./toast.tsx";
 import { Button, Row, Section } from "./ui.tsx";
+
+const states = {
+  ready: { value: "Ready", tone: "ok" },
+  pending: { value: "Pending", tone: "pending" },
+  degraded: { value: "Degraded", tone: "warn" },
+  blocked: { value: "Blocked", tone: "bad" },
+  unconfigured: { value: "Not set up", tone: "muted" },
+  disabled: { value: "Off", tone: "muted" },
+} as const;
 
 const names = {
   dashboard_node: "Dashboard node",
@@ -15,6 +26,7 @@ const names = {
   token_bindings: "Token bindings",
 };
 
+/** The installation’s place on a tailnet: its nodes, and the client that signs them in. */
 export function Tailnet({ profile }: Connection) {
   return (
     <Read<Schemas["TailscaleOverview"]>
@@ -52,7 +64,21 @@ export function Tailnet({ profile }: Connection) {
       }
     >
       {({ dashboard, services, capabilities }) => (
-        <Section title="Tailscale">
+        <>
+          <Login profile={profile} url={dashboard.login_url} name="dashboard" />
+          <Login profile={profile} url={services.login_url} name="apps" />
+          {capabilities.length > 0 && (
+            <Section title="What works">
+              {capabilities.map(({ id, state, message, next_step }) => (
+                <Row
+                  key={id}
+                  title={names[id]}
+                  {...states[state]}
+                  detail={[message, next_step].filter(Boolean).join("\n")}
+                />
+              ))}
+            </Section>
+          )}
           <Node profile={profile} node={dashboard} key={dashboard.hostname ?? "node"} />
           <OAuth
             profile={profile}
@@ -64,25 +90,7 @@ export function Tailnet({ profile }: Connection) {
               services.stored,
             ])}
           />
-          <Login profile={profile} url={dashboard.login_url} name="dashboard" />
-          <Login profile={profile} url={services.login_url} name="apps" />
-          {capabilities.length > 0 && (
-            <Editor
-              title="Capabilities"
-              detail={`${capabilities.filter((item) => item.state === "ready").length.toString()} of ${capabilities.length.toString()} ready`}
-            >
-              {capabilities.map((item) => (
-                <Row
-                  key={item.id}
-                  title={names[item.id]}
-                  value={item.state}
-                  tone={item.state === "ready" ? "ok" : item.state === "blocked" ? "bad" : "muted"}
-                  detail={[item.message, item.next_step].filter(Boolean).join("\n")}
-                />
-              ))}
-            </Editor>
-          )}
-        </Section>
+        </>
       )}
     </Read>
   );
@@ -105,10 +113,14 @@ function Login({
       await WebBrowser.openBrowserAsync(link);
       await refresh(profile.id);
     } catch {
-      Alert.alert("Couldn’t open Tailscale", "Refresh Connections and try again.");
+      Alert.alert("Couldn’t open Tailscale", "Pull down to refresh and try again.");
     }
   }
-  return <Button title={"Sign in the " + name + " node"} onPress={() => void login(url)} />;
+  return (
+    <Section footer="Tailscale waits for someone to approve this node.">
+      <Button primary title={`Sign in the ${name} node`} onPress={() => void login(url)} />
+    </Section>
+  );
 }
 
 function Node({ profile, node }: Connection & { node: Schemas["TailnetStatus"] }) {
@@ -116,66 +128,74 @@ function Node({ profile, node }: Connection & { node: Schemas["TailnetStatus"] }
   const { pending, editable, save } = useIntegration(profile);
   const pinned = node.source === "configured";
   const name = hostname.trim();
+  const absent = node.missing_program ?? undefined;
+  const expires = node.certificate_expires_at_ms ?? undefined;
   return (
-    <Editor title={node.dns_name ?? "Dashboard node"} value={node.state} detail={node.message}>
-      {pinned && <Row title="Managed by host configuration" />}
-      {node.missing_program !== undefined && node.missing_program !== null && (
+    <Section
+      title="Dashboard node"
+      footer={
+        pinned
+          ? "Set in the host configuration."
+          : node.public_url_matches
+            ? "You sign in at this node’s address. Move the dashboard before disconnecting it."
+            : "Puts the dashboard on your tailnet under its own name."
+      }
+    >
+      <Row
+        title={node.dns_name ?? (node.enabled ? "Connecting" : "Not connected")}
+        icon="network"
+        {...(node.enabled
+          ? { value: node.healthy ? "Online" : "Offline", tone: node.healthy ? "ok" : "warn" }
+          : {})}
+        detail={node.message}
+      />
+      {absent !== undefined && (
         <Row
-          title={"Missing " + node.missing_program}
+          title={`${absent} is missing`}
+          value="Blocked"
+          tone="bad"
           detail="Install it on the host before connecting."
         />
       )}
-      {node.certificate_expires_at_ms !== null && node.certificate_expires_at_ms !== undefined && (
-        <Row
-          title="Certificate expires"
-          detail={new Date(node.certificate_expires_at_ms).toLocaleString()}
+      {expires !== undefined && <Row title="Certificate expires" value={dateTime(expires)} />}
+      {editable && !pinned && absent === undefined && (
+        <Input
+          label="Node name"
+          placeholder="console"
+          value={hostname}
+          onChangeText={setHostname}
         />
       )}
-      {editable &&
-        !pinned &&
-        (node.missing_program === undefined || node.missing_program === null) && (
-          <>
-            <Input
-              label="Dashboard node name"
-              placeholder="console"
-              value={hostname}
-              onChangeText={setHostname}
-            />
-            <Button
-              title="Connect dashboard node"
-              disabled={pending || name === "" || (node.public_url_matches && node.healthy)}
-              onPress={() => {
-                save(
-                  "Connect dashboard node?",
-                  "Use " +
-                    name +
-                    " on the tailnet. This replaces any saved node and leaves the sign-in address unchanged.",
-                  "Connect",
-                  false,
-                  (client, signal) =>
-                    settle(
-                      client.PUT("/api/v1/system/tailnet", { signal, body: { hostname: name } }),
-                    ),
-                  (result) => {
-                    Alert.alert("Dashboard node", result.message);
-                  },
-                );
-              }}
-            />
-          </>
-        )}
+      {editable && !pinned && absent === undefined && (
+        <Button
+          title={node.enabled ? "Replace node" : "Connect node"}
+          disabled={
+            pending ||
+            name === "" ||
+            (node.healthy && (node.public_url_matches || name === node.hostname))
+          }
+          onPress={() => {
+            save(
+              "Connect dashboard node?",
+              `Use ${name} on the tailnet. This replaces any saved node and leaves the sign-in address unchanged.`,
+              "Connect",
+              false,
+              (client, signal) =>
+                settle(client.PUT("/api/v1/system/tailnet", { signal, body: { hostname: name } })),
+              ({ message }) => {
+                toast(message);
+              },
+            );
+          }}
+        />
+      )}
       {editable &&
         node.hostname !== undefined &&
         node.hostname !== null &&
         (!pinned || !node.enabled) &&
-        (node.public_url_matches ? (
-          <Row
-            title="This is the sign-in address"
-            detail="Move the dashboard before disconnecting."
-          />
-        ) : (
+        !node.public_url_matches && (
           <Button
-            title={node.enabled ? "Disconnect dashboard node" : "Forget saved node"}
+            title={node.enabled ? "Disconnect node" : "Forget saved node"}
             destructive
             disabled={pending}
             onPress={() => {
@@ -187,14 +207,14 @@ function Node({ profile, node }: Connection & { node: Schemas["TailnetStatus"] }
                 "Remove",
                 true,
                 (client, signal) => settle(client.DELETE("/api/v1/system/tailnet", { signal })),
-                (result) => {
-                  Alert.alert("Dashboard node", result.message);
+                ({ message }) => {
+                  toast(message);
                 },
               );
             }}
           />
-        ))}
-    </Editor>
+        )}
+    </Section>
   );
 }
 
@@ -208,59 +228,73 @@ function OAuth({
   const { pending, editable, save } = useIntegration(profile);
   const pinned = client.source === "configured";
   const reuse = client.stored === true && client.oauth_client_id === id.trim();
+  const unchanged = reuse && secret.trim() === "" && tag.trim() === (client.tag ?? "");
   return (
-    <Editor
+    <Section
       title="OAuth client"
-      value={pinned ? "Configured" : client.configured ? "Connected" : "Set up"}
-      detail={client.status?.message ?? "Tailscale Services and node sign-in"}
+      footer={
+        pinned
+          ? "Set in the host configuration."
+          : "Creates Tailscale Services for private routes. With a tag, new nodes sign themselves in."
+      }
     >
-      {pinned && <Row title="Managed by host configuration" />}
+      <Row
+        title={client.configured ? "Connected" : "Not set up"}
+        icon="key"
+        {...(client.status === undefined || client.status === null
+          ? {}
+          : {
+              value: client.status.healthy ? "Healthy" : "Failed",
+              tone: client.status.healthy ? "ok" : "bad",
+              detail: client.status.message,
+            })}
+      />
+      {editable && !pinned && <Input label="Client ID" value={id} onChangeText={setId} />}
       {editable && !pinned && (
-        <>
-          <Input label="Client ID" value={id} onChangeText={setId} />
-          <Input
-            label="Client secret"
-            secureTextEntry
-            placeholder={reuse ? "Keep saved secret" : "Client secret"}
-            value={secret}
-            onChangeText={setSecret}
-          />
-          <Input
-            label="Node tag (optional)"
-            placeholder="tag:piqueld"
-            value={tag}
-            onChangeText={setTag}
-          />
-          <Button
-            title="Check and save client"
-            disabled={pending || id.trim() === "" || (!reuse && secret.trim() === "")}
-            onPress={() => {
-              save(
-                "Save Tailscale client?",
-                "Verify " +
-                  id.trim() +
-                  " with Tailscale and use it immediately. With a tag, new nodes can sign in automatically.",
-                "Save",
-                false,
-                (c, signal) =>
-                  settle(
-                    c.PUT("/api/v1/system/tailnet-services", {
-                      signal,
-                      body: {
-                        oauth_client_id: id.trim(),
-                        ...(secret.trim() !== "" ? { oauth_client_secret: secret.trim() } : {}),
-                        tag: tag.trim() === "" ? null : tag.trim(),
-                      },
-                    }),
-                  ),
-                () => {
-                  setSecret("");
-                  Alert.alert("OAuth client saved");
-                },
-              );
-            }}
-          />
-        </>
+        <Input
+          label="Client secret"
+          secureTextEntry
+          placeholder={reuse ? "Keep the saved secret" : "Client secret"}
+          value={secret}
+          onChangeText={setSecret}
+        />
+      )}
+      {editable && !pinned && (
+        <Input
+          label="Node tag (optional)"
+          placeholder="tag:piqueld"
+          value={tag}
+          onChangeText={setTag}
+        />
+      )}
+      {editable && !pinned && (
+        <Button
+          title="Check and save"
+          disabled={pending || unchanged || id.trim() === "" || (!reuse && secret.trim() === "")}
+          onPress={() => {
+            save(
+              "Save Tailscale client?",
+              `Verify ${id.trim()} with Tailscale and use it immediately.`,
+              "Save",
+              false,
+              (c, signal) =>
+                settle(
+                  c.PUT("/api/v1/system/tailnet-services", {
+                    signal,
+                    body: {
+                      oauth_client_id: id.trim(),
+                      ...(secret.trim() !== "" ? { oauth_client_secret: secret.trim() } : {}),
+                      tag: tag.trim() === "" ? null : tag.trim(),
+                    },
+                  }),
+                ),
+              () => {
+                setSecret("");
+                toast("OAuth client saved");
+              },
+            );
+          }}
+        />
       )}
       {editable && client.stored === true && (
         <Button
@@ -276,14 +310,11 @@ function OAuth({
               "Remove",
               true,
               (c, signal) => settle(c.DELETE("/api/v1/system/tailnet-services", { signal })),
-              () => {
-                setSecret("");
-                Alert.alert("Saved client removed");
-              },
+              "OAuth client removed",
             );
           }}
         />
       )}
-    </Editor>
+    </Section>
   );
 }

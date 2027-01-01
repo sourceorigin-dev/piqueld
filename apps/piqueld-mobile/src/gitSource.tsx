@@ -135,7 +135,7 @@ function Draft({ profile, application, saved }: Props) {
         onChangeText={setURL}
       />
       {inline && (
-        <Row title="Remove credentials from the URL" detail="Set up access under Connections." />
+        <Row title="Remove credentials from the URL" detail="Set up access on the Server tab." />
       )}
       {repo === undefined && (
         <>
@@ -162,7 +162,7 @@ function Draft({ profile, application, saved }: Props) {
       {mode === modes.webhook && (
         <Row
           title="GitHub App"
-          detail="Use a GitHub HTTPS URL and turn on push delivery under Connections."
+          detail="Use a GitHub HTTPS URL and turn on pushes for the GitHub App on the Server tab."
         />
       )}
       {denied && <Row title="Turning on automatic deployment requires apps:deploy." />}

@@ -7,6 +7,7 @@ import { Alert } from "react-native";
 
 import { profiles, type ViewProfile } from "./profileScreen.tsx";
 import { ConfirmationRequired, type Installation } from "./session.ts";
+import { toast } from "./toast.tsx";
 
 export function useChange(profile: Profile | ViewProfile) {
   const [pending, setPending] = useState(false);
@@ -74,19 +75,19 @@ export function useChange(profile: Profile | ViewProfile) {
   const sample = profile.origin === undefined;
   const identity = sample
     ? "Sample only. No changes will be sent."
-    : `${profile.name}
-${profile.account.username} on ${profile.origin}`;
+    : `${profile.account.username} on ${profile.name}`;
+  /** Ask before sending a change, then report it with a toast or hand its result on. */
   function confirm<T>(
     title: string,
     message: string,
     verb: string,
     destructive: boolean,
     request: Parameters<typeof send<T>>[0],
-    accepted: (result: T) => void,
+    accepted: string | ((result: T) => void),
   ) {
     Alert.alert(
       title,
-      `${identity}\n${message}`,
+      `${message}\n\n${identity}`,
       sample
         ? [{ text: "Done" }]
         : [
@@ -95,7 +96,14 @@ ${profile.account.username} on ${profile.origin}`;
               text: verb,
               style: destructive ? "destructive" : "default",
               onPress: () => {
-                void send(request, accepted);
+                void send(
+                  request,
+                  typeof accepted === "string"
+                    ? () => {
+                        toast(accepted);
+                      }
+                    : accepted,
+                );
               },
             },
           ],

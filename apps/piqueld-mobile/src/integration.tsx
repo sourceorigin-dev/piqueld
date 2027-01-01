@@ -1,10 +1,12 @@
-import { type Client, type Result } from "@piqueld/client";
+import { settle, type Client, type Result, type Schemas } from "@piqueld/client";
 import { useState, type ReactNode } from "react";
-import { Keyboard, Text, View, type TextInputProps } from "react-native";
+import { Keyboard, StyleSheet, Text, View, type TextInputProps } from "react-native";
 
+import { Read } from "./browse.tsx";
 import { useChange } from "./change.ts";
 import { permitted } from "./commands.ts";
 import type { ViewProfile } from "./profileScreen.tsx";
+import { sampleStatus } from "./sample.ts";
 import { failure } from "./session.ts";
 import { usePalette } from "./theme.ts";
 import { Field, Row } from "./ui.tsx";
@@ -35,25 +37,28 @@ export function useIntegration(profile: ViewProfile) {
       return readResult(run(client, signal));
     };
   }
+  /** Confirm a change, send it, then show `accepted` or hand its result on. */
   function save<T>(
     title: string,
     message: string,
     verb: string,
     destructive: boolean,
     run: Request<T>,
-    accepted: (data: T) => void,
+    accepted: string | ((data: T) => void),
   ) {
     Keyboard.dismiss();
     confirm(title, message, verb, destructive, checked(run), accepted);
   }
-  function preview<T>(run: Request<T>, accepted: (data: T) => void, example: T) {
+  /** Ask the daemon without changing anything. The sample gets `example`. */
+  function check<T>(run: Request<T>, accepted: (data: T) => void, example: T) {
     Keyboard.dismiss();
     if (sample) accepted(example);
     else void send(checked(run), accepted);
   }
-  return { pending, editable, save, preview };
+  return { pending, editable, save, check };
 }
 
+/** A row that opens in place to what it edits. It doesn’t open without `children`. */
 export function Editor({
   title,
   detail,
@@ -84,20 +89,45 @@ export function Editor({
   );
 }
 
+/** A text field of a form, under its label. */
 export function Input({ label, ...props }: { label: string } & TextInputProps) {
   const palette = usePalette();
   return (
-    <View style={{ marginHorizontal: 14, marginVertical: 8, gap: 5 }}>
-      <Text style={{ color: palette.muted, fontWeight: "500", fontSize: 13 }}>{label}</Text>
-      <View style={{ backgroundColor: palette.page, borderRadius: 10 }}>
-        <Field
-          label={label}
-          placeholder={label}
-          autoCorrect={false}
-          autoCapitalize="none"
-          {...props}
-        />
-      </View>
+    <View style={styles.input}>
+      <Text style={[styles.label, { color: palette.muted }]}>{label}</Text>
+      <Field
+        label={label}
+        placeholder={label}
+        autoCorrect={false}
+        autoCapitalize="none"
+        {...props}
+        style={[styles.field, props.style]}
+      />
     </View>
   );
 }
+
+/** Reads the daemon’s status, for the parts of it a screen shows. */
+export function SystemStatus({
+  profile,
+  label,
+  children,
+}: Connection & { label: string; children: (status: Schemas["SystemStatus"]) => ReactNode }) {
+  return (
+    <Read
+      profile={profile}
+      resource="system/status"
+      label={label}
+      sample={() => sampleStatus}
+      load={(client, signal) => readResult(settle(client.GET("/api/v1/system/status", { signal })))}
+    >
+      {children}
+    </Read>
+  );
+}
+
+const styles = StyleSheet.create({
+  input: { paddingHorizontal: 16, paddingTop: 10 },
+  label: { fontSize: 13, fontWeight: "500" },
+  field: { paddingHorizontal: 0, minHeight: 40, paddingTop: 4, paddingBottom: 10 },
+});

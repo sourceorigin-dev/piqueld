@@ -1,18 +1,19 @@
 import { settle, type Schemas } from "@piqueld/client";
+import { router } from "expo-router";
 import { useState } from "react";
-import { Alert } from "react-native";
 
 import { Read } from "./browse.tsx";
 import { ProviderList } from "./dns.tsx";
 import { Menu } from "./filters.tsx";
-import { Editor, Input, readResult, useIntegration, type Connection } from "./integration.tsx";
-import { Button, Row, Section } from "./ui.tsx";
+import { Input, readResult, useIntegration, type Connection } from "./integration.tsx";
+import { Button, Headline, Row, Section } from "./ui.tsx";
 
 type State = Schemas["TunnelState"];
 const impact =
   "Cloudflare will handle HTTPS and see unencrypted requests for every public route. Ports 80 and 443 on the host will close.";
-const modes = ["Create", "Import"] as const;
+const modes = ["Create a tunnel", "Import credentials"] as const;
 
+/** How public requests arrive: through a Cloudflare Tunnel or the host’s own ports. */
 export function Tunnel({ profile }: Connection) {
   return (
     <Read<State>
@@ -22,22 +23,7 @@ export function Tunnel({ profile }: Connection) {
       sample={() => ({ mode: "direct", public: { enabled: true, pinned: false } })}
       load={(client, signal) => readResult(settle(client.GET("/api/v1/system/tunnel", { signal })))}
     >
-      {(state) => (
-        <Section>
-          <Editor
-            title="Cloudflare Tunnel"
-            value={state.tunnel?.connected === true ? "Connected" : state.mode}
-            detail={
-              state.tunnel?.message ??
-              (state.public.enabled
-                ? "Public routes use ports 80 and 443"
-                : "Public traffic is off")
-            }
-          >
-            <Controls profile={profile} state={state} key={state.tunnel?.id ?? "setup"} />
-          </Editor>
-        </Section>
-      )}
+      {(state) => <Controls profile={profile} state={state} key={state.tunnel?.id ?? "setup"} />}
     </Read>
   );
 }
@@ -68,45 +54,79 @@ function Controls({ profile, state }: Connection & { state: State }) {
       title,
       destructive,
       (client, signal) => settle(client.POST("/api/v1/system/tunnel", { signal, body })),
-      (result) => {
-        Alert.alert("Public traffic updated", result.tunnel?.message ?? result.mode);
-      },
+      "Public traffic updated",
     );
   }
   function connect(body: Schemas["TunnelChange"]) {
     const target =
       body.kind === "create"
-        ? [body.owner.provider, body.owner.account_id, body.owner.name].join(" • ")
+        ? `${body.owner.name}, in account ${body.owner.account_id}`
         : body.kind === "connect"
           ? body.id
           : "Imported credentials";
     change(body, "Connect tunnel", target + "\n" + impact, false);
   }
+  const connected = tunnel?.connected === true;
+  const headline = !state.public.enabled
+    ? { title: "Public traffic is off", tone: "muted" as const }
+    : active
+      ? connected
+        ? { title: "Served through Cloudflare", tone: "ok" as const }
+        : { title: "The tunnel isn’t connected", tone: "bad" as const }
+      : { title: "Served from ports 80 and 443", tone: "ok" as const };
   return (
     <>
+      <Headline
+        {...headline}
+        detail={
+          tunnel?.message ??
+          (blocked
+            ? "The host configuration turns public traffic off."
+            : state.off === true
+              ? "The host configuration turns tunnels off."
+              : active || !state.public.enabled
+                ? ""
+                : "Connect a tunnel to serve public routes without opening ports.")
+        }
+      />
       {tunnel !== undefined && (
-        <Row
-          title={tunnel.owner?.name ?? "Tunnel ID"}
-          detail={tunnel.id}
-          value={pinned ? "Configured" : tunnel.source}
-        />
+        <Section {...(pinned ? { footer: "Set in the host configuration." } : {})}>
+          <Row
+            title={tunnel.owner?.name ?? "Tunnel"}
+            code
+            detail={tunnel.id}
+            value={connected ? "Connected" : "Offline"}
+            tone={connected ? "ok" : "muted"}
+          />
+        </Section>
       )}
-      {blocked && <Row title="Host configuration turns public traffic off" />}
-      {state.off === true && <Row title="Host configuration turns tunnels off" />}
       {connectable && (tunnel === undefined || tunnel.source === "missing") && (
         <SetupForm profile={profile} pending={pending} connect={connect} />
       )}
-      {connectable && tunnel?.source === "stored" && !tunnel.connected && (
-        <Button
-          title={active ? "Retry connection" : "Connect tunnel"}
-          disabled={pending}
-          onPress={() => {
-            connect({ kind: "connect", id: tunnel.id });
-          }}
-        />
-      )}
       {editable && !pinned && tunnel !== undefined && (
-        <>
+        <Section>
+          {connectable && tunnel.source === "stored" && !connected && (
+            <Button
+              title={active ? "Retry connection" : "Connect tunnel"}
+              disabled={pending}
+              onPress={() => {
+                connect({ kind: "connect", id: tunnel.id });
+              }}
+            />
+          )}
+          {tunnel.selected && !blocked && (
+            <Button
+              title="Use ports 80 and 443 instead"
+              disabled={pending}
+              onPress={() => {
+                change(
+                  { kind: "ports", id: tunnel.id },
+                  "Open ports 80 and 443",
+                  "Publish public routes directly on this host. The tunnel stays saved.",
+                );
+              }}
+            />
+          )}
           {active && !state.public.pinned && (
             <Button
               title="Turn off public traffic"
@@ -126,43 +146,26 @@ function Controls({ profile, state }: Connection & { state: State }) {
                         body: { value: false },
                       }),
                     ),
-                  () => {
-                    Alert.alert("Public traffic turned off");
-                  },
+                  "Public traffic turned off",
                 );
               }}
             />
           )}
-          {tunnel.selected && !blocked && (
-            <Button
-              title="Switch to ports 80 and 443"
-              disabled={pending}
-              onPress={() => {
-                change(
-                  { kind: "ports", id: tunnel.id },
-                  "Open ports 80 and 443",
-                  "Publish public routes directly on this host. The tunnel stays saved.",
-                );
-              }}
-            />
-          )}
-        </>
+        </Section>
       )}
       {editable && saved !== undefined && (pinned || !active) && (
-        <>
-          {pinned && <Row title="Unused saved tunnel" detail={saved.id} />}
+        <Section {...(pinned ? { footer: `Another tunnel is saved, ${saved.id}.` } : {})}>
           <Button
-            title={pinned ? "Forget saved tunnel" : "Forget tunnel"}
+            title="Forget saved tunnel"
             destructive
             disabled={pending}
             onPress={() => {
               change(
                 { kind: "forget", id: saved.id },
                 "Forget tunnel",
-                "Remove saved credentials for " +
-                  saved.id +
-                  " from piqueld. The tunnel stays in Cloudflare." +
-                  (pinned ? " The configured tunnel stays in use." : ""),
+                `Remove the saved credentials for ${saved.id} from piqueld. The tunnel stays in Cloudflare.${
+                  pinned ? " The configured tunnel stays in use." : ""
+                }`,
               );
             }}
           />
@@ -175,28 +178,28 @@ function Controls({ profile, state }: Connection & { state: State }) {
                 change(
                   { kind: "delete", id: saved.id },
                   "Delete in Cloudflare",
-                  "Permanently delete " +
-                    saved.id +
-                    " in Cloudflare and remove the saved credentials.",
+                  `Permanently delete ${saved.id} in Cloudflare and remove the saved credentials.`,
                 );
               }}
             />
           )}
-        </>
-      )}
-      {!editable && tunnel === undefined && (
-        <Row title="No tunnel" detail="Setup requires settings:manage." />
+        </Section>
       )}
     </>
   );
 }
 
 function SetupForm(props: Setup) {
-  const [mode, setMode] = useState<(typeof modes)[number]>("Create");
+  const [mode, setMode] = useState<(typeof modes)[number]>(modes[0]);
   return (
     <>
-      <Menu label="Setup" choices={modes} value={mode} onChange={setMode} />
-      {mode === "Import" ? (
+      <Section
+        title="Connect a tunnel"
+        footer="Cloudflare terminates HTTPS and sees unencrypted requests for every public route. Ports 80 and 443 close."
+      >
+        <Menu label="Start with" choices={modes} value={mode} onChange={setMode} />
+      </Section>
+      {mode === modes[1] ? (
         <ImportTunnel {...props} />
       ) : (
         <ProviderList profile={props.profile}>
@@ -208,10 +211,18 @@ function SetupForm(props: Setup) {
                 providers.set(name, item.manage_records);
             const first = [...providers.keys()][0];
             return first === undefined ? (
-              <Row
-                title="Add a Cloudflare provider in DNS"
-                detail="Name the provider and grant Cloudflare Tunnel Edit on the account."
-              />
+              <Section footer="Its API token needs Cloudflare Tunnel Edit on the account.">
+                <Row
+                  title="Add a Cloudflare provider"
+                  icon="globe"
+                  onPress={() => {
+                    router.push({
+                      pathname: "/profiles/[profile]/connections/[connection]",
+                      params: { profile: props.profile.id, connection: "dns" },
+                    });
+                  }}
+                />
+              </Section>
             ) : (
               <Create
                 {...props}
@@ -231,14 +242,19 @@ function ImportTunnel({ pending, connect }: Setup) {
   const [secret, set] = useState("");
   return (
     <>
-      <Input label="Tunnel credentials JSON" secureTextEntry value={secret} onChangeText={set} />
-      <Button
-        title="Import and connect"
-        disabled={pending || secret.trim() === ""}
-        onPress={() => {
-          connect({ kind: "import", credentials: secret.trim() });
-        }}
-      />
+      <Section>
+        <Input label="Tunnel credentials JSON" secureTextEntry value={secret} onChangeText={set} />
+      </Section>
+      <Section>
+        <Button
+          primary
+          title="Import and connect"
+          disabled={pending || secret.trim() === ""}
+          onPress={() => {
+            connect({ kind: "import", credentials: secret.trim() });
+          }}
+        />
+      </Section>
     </>
   );
 }
@@ -251,12 +267,16 @@ function Create({
   const [provider, select] = useState(first);
   return (
     <>
-      <Menu
-        label="DNS provider"
-        choices={[...providers.keys()]}
-        value={provider}
-        onChange={select}
-      />
+      {providers.size > 1 && (
+        <Section>
+          <Menu
+            label="DNS provider"
+            choices={[...providers.keys()]}
+            value={provider}
+            onChange={select}
+          />
+        </Section>
+      )}
       <Read<Schemas["TunnelAccounts"]>
         profile={props.profile}
         resource={"cloudflare-accounts/" + provider}
@@ -275,7 +295,9 @@ function Create({
       >
         {({ accounts }) =>
           accounts.length === 0 ? (
-            <Row title="No accounts found" detail="Check the token’s zone access." />
+            <Section>
+              <Row title="No accounts found" detail="Check the token’s zone access." />
+            </Section>
           ) : (
             <Owner
               key={JSON.stringify([provider, accounts])}
@@ -297,41 +319,44 @@ function Owner({
   pending,
   connect,
 }: Setup & Schemas["TunnelAccounts"] & { provider: string; managed: boolean }) {
-  const choices = accounts.map((a) => a.name + " · " + a.id);
+  const choices = accounts.map((a) => `${a.name} (${a.id})`);
   const [account, setAccount] = useState(accounts.length === 1 ? (choices[0] ?? "") : "");
   const [name, set] = useState("piqueld");
   const selected = accounts[choices.indexOf(account)];
   const placeholder = "Choose an account";
   return (
     <>
-      <Menu
-        label="Account"
-        choices={account === "" ? [placeholder, ...choices] : choices}
-        value={account === "" ? placeholder : account}
-        onChange={(value) => {
-          if (value !== placeholder) setAccount(value);
-        }}
-      />
-      <Input label="Tunnel name" value={name} onChangeText={set} />
-      <Row
-        title={managed ? "Managed DNS" : "Manual DNS"}
-        detail={
+      <Section
+        footer={
           managed
-            ? "piqueld will create proxied CNAME records in this provider’s zones."
+            ? "piqueld creates proxied CNAME records in this provider’s zones."
             : "Point each public hostname at the tunnel yourself."
         }
-      />
-      <Button
-        title="Create and connect tunnel"
-        disabled={pending || selected === undefined || name.trim() === ""}
-        onPress={() => {
-          if (selected !== undefined)
-            connect({
-              kind: "create",
-              owner: { provider, account_id: selected.id, name: name.trim() },
-            });
-        }}
-      />
+      >
+        <Menu
+          label="Account"
+          choices={account === "" ? [placeholder, ...choices] : choices}
+          value={account === "" ? placeholder : account}
+          onChange={(value) => {
+            if (value !== placeholder) setAccount(value);
+          }}
+        />
+        <Input label="Tunnel name" value={name} onChangeText={set} />
+      </Section>
+      <Section>
+        <Button
+          primary
+          title="Create and connect"
+          disabled={pending || selected === undefined || name.trim() === ""}
+          onPress={() => {
+            if (selected !== undefined)
+              connect({
+                kind: "create",
+                owner: { provider, account_id: selected.id, name: name.trim() },
+              });
+          }}
+        />
+      </Section>
     </>
   );
 }

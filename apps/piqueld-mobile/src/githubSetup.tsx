@@ -1,14 +1,15 @@
 import { settle, type Schemas } from "@piqueld/client";
 import { requireNativeModule } from "expo";
 import { useState } from "react";
-import { Alert, Keyboard } from "react-native";
+import { Keyboard } from "react-native";
 
 import { useChange } from "./change.ts";
 import { permitted } from "./commands.ts";
 import { Menu } from "./filters.tsx";
 import { Input, readResult, type Connection } from "./integration.tsx";
 import { profiles } from "./profileScreen.tsx";
-import { Button, Row, Section } from "./ui.tsx";
+import { toast } from "./toast.tsx";
+import { Button, Section, Toggle } from "./ui.tsx";
 
 interface GitHubBrowser {
   prepareGitHub(): Promise<number>;
@@ -21,17 +22,14 @@ interface GitHubBrowser {
 }
 
 const accounts = ["Personal", "Organization"] as const;
-const access = ["Read repositories", "Read and receive pushes"] as const;
 
+/** Creates a private GitHub App on GitHub, then connects it. */
 export function GitHubSetup({ profile, webhook }: Connection & { webhook: string | null }) {
   const { pending, confirm } = useChange(profile);
   const [account, select] = useState<(typeof accounts)[number]>("Personal");
   const [name, setName] = useState("");
-  const [scope, choose] = useState<(typeof access)[number]>(
-    webhook === null ? access[0] : access[1],
-  );
+  const [push, choose] = useState(webhook !== null);
   const organization = account === "Organization" ? name.trim() : null;
-  const push = scope === access[1];
   const invalid =
     organization !== null && !/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/.test(organization);
 
@@ -82,46 +80,49 @@ export function GitHubSetup({ profile, webhook }: Connection & { webhook: string
         }
       },
       (app) => {
-        if (app !== null)
-          Alert.alert("Connected " + app.name, "Choose repositories to install the app on GitHub.");
+        if (app !== null) toast(`Connected ${app.name}. Choose its repositories next.`);
       },
     );
   }
   return (
-    <Section
-      title="Connect GitHub App"
-      footer="GitHub will ask you to confirm the app. You choose which repositories it can read after connecting."
-    >
-      <Menu label="Owner" choices={accounts} value={account} onChange={select} />
-      {organization !== null && (
-        <Input
-          label="Organization"
-          placeholder="GitHub organization name"
-          value={name}
-          onChangeText={setName}
+    <>
+      <Section
+        title="Connect a GitHub App"
+        footer={
+          invalid && name !== ""
+            ? "Organization names have up to 39 letters, digits or internal hyphens."
+            : "piqueld reads private repositories through an app of your own. GitHub asks you to confirm it, then which repositories it can read."
+        }
+      >
+        <Menu label="Owner" choices={accounts} value={account} onChange={select} />
+        {organization !== null && (
+          <Input
+            label="Organization"
+            placeholder="Name on GitHub"
+            value={name}
+            onChangeText={setName}
+          />
+        )}
+        <Toggle
+          title="Deploy on push"
+          detail={
+            webhook === null
+              ? "Set a hostname for pushes under Addresses first."
+              : `GitHub reports pushes to ${webhook}`
+          }
+          value={push}
+          disabled={webhook === null}
+          onChange={choose}
         />
-      )}
-      {invalid && name !== "" && (
-        <Row
-          title="Enter a valid organization name"
-          detail="Use up to 39 letters, digits or internal hyphens."
+      </Section>
+      <Section>
+        <Button
+          primary
+          title={pending ? "Connecting…" : "Continue to GitHub"}
+          disabled={pending || invalid}
+          onPress={connect}
         />
-      )}
-      {webhook === null ? (
-        <Row
-          title="Read repositories"
-          detail="Set a webhook hostname under Network to receive pushes."
-        />
-      ) : (
-        <Menu label="Access" choices={access} value={scope} onChange={choose} />
-      )}
-      {push && webhook !== null && <Row title="Push delivery" detail={webhook} />}
-      <Button
-        primary
-        title={pending ? "Connecting…" : "Continue to GitHub"}
-        disabled={pending || invalid || (push && webhook === null)}
-        onPress={connect}
-      />
-    </Section>
+      </Section>
+    </>
   );
 }

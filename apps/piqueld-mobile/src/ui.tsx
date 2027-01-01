@@ -11,6 +11,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -360,6 +361,7 @@ export function Button({
         styles.row,
         primary && [styles.primary, { backgroundColor: tint }],
         pressed && (primary ? styles.dimmed : { backgroundColor: palette.pressed }),
+        disabled && styles.disabled,
       ]}
     >
       <Text
@@ -367,12 +369,46 @@ export function Button({
           styles.title,
           primary && styles.primaryText,
           { color: primary ? palette.onAccent : tint },
-          disabled ? styles.disabled : null,
         ]}
       >
         {title}
       </Text>
     </Pressable>
+  );
+}
+
+/** A row that turns something on or off. */
+export function Toggle({
+  title,
+  detail,
+  value,
+  onChange,
+  disabled = false,
+}: {
+  title: string;
+  detail?: string;
+  value: boolean;
+  onChange: (value: boolean) => void;
+  disabled?: boolean;
+}) {
+  const palette = usePalette();
+  return (
+    <View style={styles.row}>
+      <View style={styles.rowBody}>
+        <Text style={[styles.title, { color: palette.ink }]}>{title}</Text>
+        {detail === undefined ? null : (
+          <Text style={[styles.detail, { color: palette.muted }]}>{detail}</Text>
+        )}
+      </View>
+      <Switch
+        accessibilityLabel={title}
+        {...(detail === undefined ? {} : { accessibilityHint: detail })}
+        trackColor={{ true: palette.accent }}
+        value={value}
+        onValueChange={onChange}
+        disabled={disabled}
+      />
+    </View>
   );
 }
 
