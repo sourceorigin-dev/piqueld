@@ -615,6 +615,7 @@ export function sampleManifest(application: Schemas["ApplicationSummary"]): Save
       routes: [
         { hostname: `${application.name}.example`, service, port: 8080, visibility: "public" },
       ],
+      variables: { region: "eu-west", workers: 3 },
     },
   };
 }

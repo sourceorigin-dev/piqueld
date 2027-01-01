@@ -65,6 +65,7 @@ To declare another one, such as `session-key`:
   `--rsa-bits 3072` makes an RSA key instead. `app generated-secret list
   notes` lists the declarations, and `app generated-secret remove` removes
   one.
+
 - **In the manifest,** add a `[[spec.secrets]]` table.
 
 Then mount it [as a stored secret is mounted](#store-a-secret), on the
@@ -261,6 +262,9 @@ set how many replicas `web` runs with `web_replicas`:
   fill in **Name** with `web_replicas` and **Default** with `2`, and select
   **Save changes**. Then set `web`'s **Replicas** to
   `${{ vars.web_replicas }}`.
+- **On iPhone,** open the application, tap **Manifest**, then **Add variable**
+  under **Variables**. Each environment and previews have a field of their
+  own; leave one empty to use the default.
 - **With `piquelctl`,** quote the reference so that your shell leaves it
   alone:
 
