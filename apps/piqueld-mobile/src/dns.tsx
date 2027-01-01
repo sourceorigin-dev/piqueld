@@ -23,7 +23,7 @@ function describe(item: Account | Schemas["FileDnsProvider"]) {
 }
 
 /** Reads the accounts at DNS providers, both saved and from the host configuration. */
-function ProviderList({
+export function ProviderList({
   profile,
   children,
 }: Connection & { children: (data: Schemas["DnsProviders"]) => ReactNode }) {
