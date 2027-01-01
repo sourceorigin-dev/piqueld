@@ -115,6 +115,9 @@ pub enum ApplicationError {
     /// This host can't update from piqueld, or has no build to go to.
     #[error("{0}")]
     UpdateUnavailable(String),
+    /// piqueld is stopping, and makes no further change.
+    #[error("piqueld is shutting down")]
+    ShuttingDown,
     /// An update or rollback hasn't finished.
     #[error("an update or rollback is running")]
     UpdateRunning,
@@ -339,8 +342,8 @@ pub struct ApplicationService {
     mcp_observed: Arc<tokio::sync::Mutex<Option<checks::McpObservation>>>,
     /// Public hostname serving the MCP endpoint, `ingress.mcp_hostname`.
     mcp_hostname: Option<piqueld_core::manifest::Hostname>,
-    /// Changes that finish without their client (see `finish`), which shutdown
-    /// waits for.
+    /// Changes that `begin_change` began and that haven't ended, which
+    /// shutdown waits for.
     changes: tokio_util::task::TaskTracker,
     /// Cancelled when the daemon shuts down, ending long-lived connections.
     shutdown: tokio_util::sync::CancellationToken,
@@ -879,7 +882,7 @@ impl ApplicationService {
     /// returns the original response. Once recorded, the change is applied even
     /// when the caller stops waiting.
     /// # Errors
-    /// Returns validation, conflict, or persistence errors.
+    /// Validation, conflict and persistence errors, and [`ApplicationError::ShuttingDown`].
     pub async fn accept(
         &self,
         author: impl Into<Author<'_>>,
@@ -895,13 +898,15 @@ impl ApplicationService {
             Mutation::Reconcile { id } => Some(id.clone()),
             _ => None,
         };
+        let change = self.begin_change()?;
         let (response, wake) =
             Box::pin(
                 self.store
                     .accept(author, mutation, expected_generation, force, request_id),
             )
             .await?;
-        let follow_up = |service: Self| async move {
+        let service = self.clone();
+        let follow_up = async move {
             if stops
                 && let Some(ingress) = &service.ingress
                 && let Err(error) = ingress.refresh().await
@@ -927,7 +932,7 @@ impl ApplicationService {
                 service.runtime.trigger_full_scan();
             }
         };
-        self.clone().finish("accepted change", follow_up).await;
+        change.finish("accepted change", follow_up).await;
         Ok(response)
     }
 }

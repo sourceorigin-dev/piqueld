@@ -37,11 +37,11 @@ pub(super) enum DetachedChange {
 
 impl DetachedChange {
     /// Runs `change`, which gets `state`, to its end, whether or not the caller
-    /// waits for it (see `ApplicationService::finish`).
+    /// waits for it (see `RunningChange::finish`).
     ///
     /// # Errors
-    /// The change's error, or a 500 when it panicked or piqueld is shutting
-    /// down.
+    /// The change's error, a 500 when it panicked, or a 503 without starting it
+    /// when piqueld is shutting down.
     pub(super) async fn run<T, F>(
         self,
         state: ApiState,
@@ -51,11 +51,10 @@ impl DetachedChange {
         T: Send + 'static,
         F: Future<Output = Result<T, ApplicationError>> + Send + 'static,
     {
-        let change = |state| {
-            let change = change(state);
-            async { change.await.map_err(ApiError::from) }
-        };
-        state
+        let running = state.begin_change()?;
+        let change = Box::pin(change(state));
+        let change = async { change.await.map_err(ApiError::from) };
+        running
             .finish(self.describe().0, change)
             .await
             .unwrap_or_else(|| Err(self.stopped()))
@@ -83,7 +82,7 @@ impl DetachedChange {
         }
     }
 
-    /// The 500 for a change that didn't finish, which points to the daemon's log.
+    /// The 500 for a change that panicked, which points to the daemon's log.
     fn stopped(self) -> ApiError {
         let (name, code) = self.describe();
         let message = match self {

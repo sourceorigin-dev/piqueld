@@ -1,8 +1,9 @@
 use super::{
-    ApplicationService,
+    ApplicationError,
     sync::tests::{Fixture, OLD},
 };
 use futures_util::FutureExt as _;
+use piqueld_core::api::RunState;
 use piqueld_store::{Actor, Mutation};
 use std::{sync::Arc, time::Duration};
 use tokio::{net::UnixListener, sync::Notify};
@@ -45,23 +46,28 @@ async fn a_stop_wakes_the_reconciler_after_its_client_disconnects() {
 
 #[tokio::test]
 async fn shutdown_waits_for_a_change_whose_client_disconnected() {
-    let directory = tempfile::tempdir().expect("the temp dir is created");
-    let store = piqueld_store::Store::open_unsynced(directory.path().join("db")).await;
-    let store = Arc::new(store.expect("the store opens"));
-    let service = ApplicationService::unconnected(store, directory.path()).await;
+    let fixture = Fixture::new("{mode='webhook'}").await;
+    let id = fixture.production().await;
+    let service = &fixture.service;
     let answer = Arc::new(Notify::new());
     let change = {
         let answer = Arc::clone(&answer);
-        |_| async move { answer.notified().await }
+        async move { answer.notified().await }
     };
-    let started = service.clone().finish("test change", change);
+    let running = service.begin_change().expect("the change begins");
+    let started = running.finish("test change", change);
     assert!(started.now_or_never().is_none());
 
     let finished = service.close_changes();
     tokio::pin!(finished);
     assert!(finished.as_mut().now_or_never().is_none());
-    let late = service.clone().finish("late change", async |_| ());
-    assert_eq!(late.await, None);
+    let late = Mutation::Stop { id: id.clone() };
+    let late = service.accept(Actor::Daemon, late, None, true, None).await;
+    assert!(matches!(late, Err(ApplicationError::ShuttingDown)));
+    let environment = (service.store.get(&id).await)
+        .expect("it reads")
+        .environment;
+    assert_eq!(environment.run_state, RunState::Running, "nothing is saved");
     answer.notify_one();
     finished.await;
 }

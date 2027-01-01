@@ -247,6 +247,7 @@ impl Carrier for ApplicationError {
             | Self::Snapshot(_)
             | Self::Busy(_)
             | Self::UpdateUnavailable(_)
+            | Self::ShuttingDown
             | Self::UpdateRunning
             | Self::IntegrationPinned(_)
             | Self::IntegrationOff { .. }

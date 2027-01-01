@@ -927,6 +927,7 @@
           "configuration_unavailable",
           "server_busy",
           "builder_not_configured",
+          "shutting_down",
           "docker_unavailable",
           "runtime_request_failed",
           "git_build_failed",
