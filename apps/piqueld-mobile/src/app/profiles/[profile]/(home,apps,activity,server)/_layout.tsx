@@ -1,5 +1,6 @@
 import { Stack } from "expo-router";
 
+import { sheet } from "@/header.tsx";
 import { usePalette } from "@/theme.ts";
 
 /** Each tab starts at its own screen, and opens the shared ones above it. */
@@ -18,6 +19,7 @@ const titles = {
   events: "Events",
   daemon: "Health",
   "applications/[application]": "Application",
+  "applications/[application]/previews": "Previews",
   "applications/[application]/manifest": "Manifest",
   "applications/[application]/[environment]": "Environment",
   "applications/[application]/[environment]/deployments": "Deployments",
@@ -26,6 +28,11 @@ const titles = {
   "applications/[application]/[environment]/terminal": "Terminal",
   "applications/[application]/[environment]/traffic": "Traffic",
   "applications/[application]/[environment]/[deployment]": "Deployment",
+};
+
+/** Forms, which cover the tab until they are sent or dismissed. */
+const sheets = {
+  "applications/[application]/new-preview": "New preview",
 };
 
 /** One tab’s stack of screens. */
@@ -47,6 +54,9 @@ export default function TabLayout() {
       <Stack.Screen name="admin" options={root("Server")} />
       {Object.entries(titles).map(([name, title]) => (
         <Stack.Screen key={name} name={name} options={{ title }} />
+      ))}
+      {Object.entries(sheets).map(([name, title]) => (
+        <Stack.Screen key={name} name={name} options={{ ...sheet, title }} />
       ))}
     </Stack>
   );

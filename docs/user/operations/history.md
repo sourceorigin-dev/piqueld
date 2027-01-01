@@ -77,7 +77,8 @@ environment and revision. Starting a rollout can interrupt traffic.
   The captured images and secret versions return. Jobs don't run, and
   volumes and migrations stay as they are.
 
-If the phone loses the reply, refresh and check the latest deployment
+For [previews](../applications/previews.md), the menu has the preview's own
+actions. If the phone loses the reply, refresh and check the latest deployment
 before you send anything again.
 
 ### Check what runs on iPhone

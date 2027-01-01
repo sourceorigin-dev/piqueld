@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Keyboard } from "react-native";
 
 import { profiles, ReadFailed, useLive, type ViewProfile } from "./profileScreen.tsx";
+import { samplePreviews } from "./sample.ts";
 import { PermissionDenied, ResourceUnavailable, Unreachable } from "./session.ts";
 import { Loading, Row, Section } from "./ui.tsx";
 
@@ -97,7 +98,20 @@ export function useSelection(profile: ViewProfile) {
     }),
     enabled: live,
   }));
-  const environment = listed ?? (live ? (preview.data ?? undefined) : undefined);
+  const sample =
+    profile.origin === undefined && missing
+      ? samplePreviews.find(
+          ({ preview }) =>
+            preview.id === params.environment && preview.application_id === application?.id,
+        )
+      : undefined;
+  const environment =
+    listed ??
+    (sample === undefined
+      ? live
+        ? (preview.data ?? undefined)
+        : undefined
+      : { ...sample.preview, status: sample.status });
   return {
     application,
     environment,

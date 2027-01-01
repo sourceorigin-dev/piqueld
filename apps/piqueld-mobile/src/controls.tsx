@@ -1,3 +1,4 @@
+import { PreviewRestore, usePreviewActions } from "./previews.tsx";
 import { Alert } from "react-native";
 
 import { useChange } from "./change.ts";
@@ -71,13 +72,15 @@ function useDeploy({ profile, application, environment }: Props) {
   return { pending, sample, editable, confirm };
 }
 
-/** What someone can do with an environment, for its header menu. */
+/** What someone can do with an environment or preview, for its header menu. */
 export function useEnvironmentActions(props: Props): {
   pending: boolean;
   actions: HeaderAction[];
 } {
-  const { application, environment } = props;
+  const { profile, application, environment } = props;
   const { pending, editable, sample, confirm } = useDeploy(props);
+  const preview = usePreviewActions(profile, props);
+  if (environment.kind?.type === "preview") return preview;
   const revision = `Saved revision ${String(application.generation)}`;
   const { source } = environment;
   const stopped = environment.run_state === "stopped";
@@ -113,6 +116,7 @@ export function useEnvironmentActions(props: Props): {
 export function DeploymentControls(props: Props & { detail: Detail }) {
   const { environment, detail } = props;
   const { pending, editable, sample, confirm } = useDeploy(props);
+  if (environment.kind?.type === "preview") return <PreviewRestore {...props} />;
   if (!editable) return null;
   const { operation } = detail;
   const latest = sample
