@@ -206,7 +206,7 @@ export function CreateCredential({ profile, agent }: { profile: ViewProfile; age
  * A secret the daemon shows once, hidden until asked for. The screen can’t be
  * swiped away by accident; leaving it goes back, or runs `close`.
  */
-function Issued({
+export function Issued({
   title,
   value,
   detail,
