@@ -10,9 +10,11 @@ import { ProfileScreen } from "@/profileScreen.tsx";
 import { Repositories } from "@/repositories.tsx";
 import { BuildMachine } from "@/sources.tsx";
 import { Tailnet } from "@/tailnet.tsx";
+import { Tunnel } from "@/tunnel.tsx";
 
 const screens = {
   addresses: { title: "Addresses", content: Addresses },
+  tunnel: { title: "Cloudflare Tunnel", content: Tunnel },
   tailscale: { title: "Tailscale", content: Tailnet },
   dns: { title: "DNS providers", content: Providers },
   certificates: { title: "Certificates", content: Certificates },

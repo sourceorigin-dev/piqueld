@@ -207,6 +207,19 @@ piqueld. **Delete in Cloudflare** also deletes the remote tunnel and is
 available only for tunnels piqueld created. Stop using the tunnel before
 either action.
 
+### Manage a tunnel on iPhone
+
+On the **Server** tab, open **Cloudflare Tunnel**. The top of the screen says
+how public traffic arrives now. With `settings:manage`, choose to create a
+tunnel or to import credentials. To create one, choose the DNS provider and
+account and enter a name. To import one, paste the credentials JSON. Check what
+changes for public routes before you confirm.
+
+To stop using a tunnel, tap **Use ports 80 and 443 instead** or **Turn off
+public traffic**. **Forget saved tunnel** removes its credentials from
+piqueld. **Delete in Cloudflare** also deletes the tunnel there, and only
+works for tunnels piqueld created.
+
 ### Create the tunnel with piquelctl
 
 Use the name of a [Cloudflare DNS provider](#use-cloudflare-as-a-dns-provider),
