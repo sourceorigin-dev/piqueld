@@ -364,6 +364,62 @@ export const sampleEvents: Schemas["Event"][] = [
   },
 ];
 
+export const sampleBuilds: Schemas["BuildRecord"][] = [
+  {
+    id: 54,
+    environment_id: "app-storefront-staging",
+    operation_id: "op-storefront-staging-5",
+    service: "web",
+    state: "running",
+    started_at_ms: minutes(1),
+    source: { type: "image", image: "registry.example/web:5" },
+    log_expired: false,
+    log_truncated: false,
+    log_bytes: 44,
+  },
+  {
+    id: 53,
+    environment_id: "app-search-production",
+    operation_id: "op-search-production-5",
+    service: "indexer",
+    state: "succeeded",
+    started_at_ms: minutes(11),
+    source: { type: "image", image: "registry.example/indexer:5" },
+    commit: "c193a72e",
+    log_expired: false,
+    log_truncated: false,
+    log_bytes: 128,
+  },
+  {
+    id: 52,
+    environment_id: "app-billing-production",
+    operation_id: "op-billing-production-5",
+    service: "api",
+    job: "migrate",
+    state: "succeeded",
+    exit_code: 0,
+    started_at_ms: minutes(24),
+    source: { type: "image", image: "registry.example/api:5" },
+    log_expired: false,
+    log_truncated: false,
+    log_bytes: 22,
+  },
+];
+
+export function sampleOutput(id: number): Schemas["BuildLogPage"] {
+  const text =
+    id === 54
+      ? "Preparing build context…"
+      : id === 53
+        ? "Compiling indexer v1.2.0\nFinished release build in 48s\nPushed registry.example/indexer:5"
+        : "Migration complete.";
+  return {
+    items: [{ offset: 0, stream: "stdout", timestamp_ms: minutes(1), text }],
+    expired: false,
+    truncated: false,
+  };
+}
+
 export const sampleStats: Schemas["DaemonStats"] = {
   sampled_at_ms: now,
   uptime_seconds: 378215,

@@ -24,7 +24,7 @@ export interface Scope {
 const filters = ["Everything", "Failures", "Daemon"] as const;
 
 /** An application and environment by name, as far as this account can see them. */
-function subject(
+export function subject(
   profile: ViewProfile,
   application: string | null | undefined,
   environment: string | null | undefined,

@@ -1,3 +1,5 @@
+import { router } from "expo-router";
+
 import { Events } from "@/events.tsx";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
 
@@ -6,5 +8,21 @@ export default function Activity() {
 }
 
 function Content({ profile }: { profile: ViewProfile }) {
-  return <Events profile={profile} />;
+  return (
+    <Events
+      profile={profile}
+      actions={[
+        {
+          title: "Builds and jobs",
+          icon: "hammer",
+          run: () => {
+            router.push({
+              pathname: "/profiles/[profile]/builds",
+              params: { profile: profile.id },
+            });
+          },
+        },
+      ]}
+    />
+  );
 }
