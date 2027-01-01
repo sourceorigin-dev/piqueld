@@ -23,6 +23,10 @@ configuration file take precedence, and the app says where they apply.
   hostname restarts the daemon. **Preview DNS records** shows each record
   before you save the IP addresses. Clearing them leaves current records in
   place and stops keeping them up to date.
+- **Tailscale** shows what works, such as private routes. You can connect a
+  dashboard node and an OAuth client here. Connecting a node leaves the
+  dashboard's address unchanged. Move the dashboard away from the node's
+  address before you disconnect it.
 - **DNS providers** and **Certificates** show the last result of each.
   **Check providers** asks again, with `system:operate`.
 - **Capacity** compares previews with the installation's limits.

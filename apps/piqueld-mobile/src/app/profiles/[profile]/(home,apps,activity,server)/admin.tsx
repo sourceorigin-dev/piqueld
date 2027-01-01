@@ -72,6 +72,7 @@ function Content({ profile }: { profile: ViewProfile }) {
             {link("Addresses", "globe", "addresses")}
             {link("DNS providers", "point.3.connected.trianglepath.dotted", "dns")}
             {link("Certificates", "lock.shield", "certificates")}
+            {link("Tailscale", "network", "tailscale")}
           </Section>
           <Section title="Code and builds">
             {link("GitHub App", "chevron.left.forwardslash.chevron.right", "github")}
