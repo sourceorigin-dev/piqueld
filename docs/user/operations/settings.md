@@ -12,6 +12,16 @@ describe the host itself, such as its listeners and its Docker socket. Those
 only change in the [configuration file](../reference/configuration.md), with
 a restart.
 
+## Check connections on iPhone
+
+The **Server** tab has one screen per connection. Reading them needs
+`system:read` and changing them `settings:manage`. Settings from the
+configuration file take precedence, and the app says where they apply.
+
+- **Capacity** compares previews with the installation's limits.
+- **Host configuration** lists what the configuration file sets. Change it on
+  the host and restart.
+
 ## Before you start
 
 - Reading the daemon settings needs `system:read` or `settings:manage`.
