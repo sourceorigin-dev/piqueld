@@ -11,6 +11,12 @@ result. If you already know which token to check, open **Accounts**,
 select the account, then open its **Access** tab. Select **Activity**
 beside that token.
 
+On iPhone, open **Administration** → **Audit trail**. Filter by outcome
+or search within a page of requests. Tap a request for its HTTP status,
+credential and target when recorded. With `audit:read`, tap **Verify
+audit trail** to check the retained records, including those outside the
+current filter.
+
 ## Before you start
 
 - Every account can read its own requests, and API tokens and limited CLI

@@ -9,32 +9,42 @@ export default function Administration() {
 function Content({ profile }: { profile: ViewProfile }) {
   const params = { profile: profile.id };
   const system = profile.origin === undefined || permitted(profile, undefined, "system:read");
-  if (!system && !permitted(profile, undefined, "settings:manage"))
-    return <Row title="No installation access" detail="You need system:read or settings:manage." />;
   return (
     <>
-      <Section title="Installation">
-        {system || permitted(profile, undefined, "settings:manage") ? (
-          <Row
-            title="Settings"
-            icon="slider.horizontal.3"
-            detail="Resources, limits and retention"
-            onPress={() => {
-              router.push({ pathname: "/profiles/[profile]/settings", params });
-            }}
-          />
-        ) : null}
-        {system ? (
-          <Row
-            title="Daemon"
-            icon="server.rack"
-            detail="Resources and diagnostic checks"
-            onPress={() => {
-              router.push({ pathname: "/profiles/[profile]/daemon", params });
-            }}
-          />
-        ) : null}
+      <Section title="Access">
+        <Row
+          title="Audit trail"
+          icon="list.bullet.rectangle"
+          detail="Requests, outcomes and verification"
+          onPress={() => {
+            router.push({ pathname: "/profiles/[profile]/audit", params });
+          }}
+        />
       </Section>
+      {system || permitted(profile, undefined, "settings:manage") ? (
+        <Section title="Installation">
+          {system || permitted(profile, undefined, "settings:manage") ? (
+            <Row
+              title="Settings"
+              icon="slider.horizontal.3"
+              detail="Resources, limits and retention"
+              onPress={() => {
+                router.push({ pathname: "/profiles/[profile]/settings", params });
+              }}
+            />
+          ) : null}
+          {system ? (
+            <Row
+              title="Daemon"
+              icon="server.rack"
+              detail="Resources and diagnostic checks"
+              onPress={() => {
+                router.push({ pathname: "/profiles/[profile]/daemon", params });
+              }}
+            />
+          ) : null}
+        </Section>
+      ) : null}
     </>
   );
 }
