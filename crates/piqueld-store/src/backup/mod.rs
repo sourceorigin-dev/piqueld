@@ -58,15 +58,24 @@ impl DatabaseFile {
         if schema_version == 0 {
             return Ok(None);
         }
+        Ok(Some(DatabaseIdentity {
+            schema_version,
+            instance_id: self.instance_id().await?,
+        }))
+    }
+
+    /// The instance a migrated database belongs to, even when its schema
+    /// metadata disagrees.
+    ///
+    /// # Errors
+    /// Returns a storage error, also when the database records none.
+    pub async fn instance_id(&mut self) -> Result<InstanceId, StoreError> {
         let instance_id =
             sqlx::query_scalar!("SELECT instance_id FROM instance_metadata WHERE singleton=1")
                 .fetch_one(&mut self.0)
                 .await
                 .map_err(StoreError::database)?;
-        Ok(Some(DatabaseIdentity {
-            schema_version,
-            instance_id: InstanceId::parse(instance_id).map_err(StoreError::corrupt)?,
-        }))
+        InstanceId::parse(instance_id).map_err(StoreError::corrupt)
     }
 
     /// Writes a transactionally consistent copy of the database, including

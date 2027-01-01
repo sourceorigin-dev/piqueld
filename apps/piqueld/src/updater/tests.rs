@@ -321,7 +321,8 @@ case "$#: $*" in
     {start}
     ;;
 "4: --config {root}/piqueld.toml restore-compatible --backup="*)
-    echo "{version} restores ${{4#--backup=}}" >>calls.log
+    [ "$PIQUELD_REPLACE_DAMAGED" = true ] && over=" over any damage"
+    echo "{version} restores ${{4#--backup=}}$over" >>calls.log
     {restore}
     ;;
 *) exit 1 ;;
@@ -1199,6 +1200,12 @@ async fn a_restore_for_the_build_that_runs_only_restarts_it() {
 
     host.restore("pre-1-1").await.expect("the restore succeeds");
 
+    assert!(
+        host.calls()
+            .contains(&"0.2.0 restores pre-1-1 over any damage".to_owned()),
+        "{:?}",
+        host.calls()
+    );
     assert_eq!(host.links(), links("0.2.0", "0.1.0"));
     assert_eq!(host.answering().await, "0.2.0");
 }

@@ -120,7 +120,10 @@ Run it as the daemon\*(Aqs user while the daemon is stopped, such as before each
 \fBpiqueld restore\-compatible\fR [OPTIONS]
 .TP
 \fB\-\-backup\fR \fI<NAME>\fR
-Restore this pre\-migration backup, such as \fBpre\-41\-1796300897000\fR, instead, whatever the database: its state goes aside as above.
+Restore this pre\-migration backup, such as \fBpre\-41\-1796300897000\fR, instead, even when this piqueld can open the database. The state goes aside as above.
+.TP
+\fB\-\-replace\-damaged\fR
+With \fB\-\-backup\fR, also replace a damaged database. piqueld may then be unable to check that the backup is from this installation, so make sure it is.
 .SS
 piqueld update
 .PP
@@ -155,7 +158,7 @@ piqueld update restore
 .PP
 Restore a pre\-migration backup of the database, and restart the service on the build it goes with.
 .PP
-That is the previous build when it can\*(Aqt read the current build\*(Aqs database and the backup is the newest it can read, else the current build. Every change since the backup is discarded: the state it replaces is kept in the data directory\*(Aqs \fBrolled\-back\-<time>\fR.
+That is the previous build when it can\*(Aqt read the current build\*(Aqs database and the backup is the newest it can read, else the current build. Every change since the backup is discarded: the state it replaces is kept in the data directory\*(Aqs \fBrolled\-back\-<time>\fR. It also replaces a damaged database.
 .PP
 \fBpiqueld update restore\fR [OPTIONS] <BACKUP>
 .TP

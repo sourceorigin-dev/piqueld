@@ -459,6 +459,14 @@ async fn restore_compatible(data_dir: &Path) -> (Result<CompatibleRestore>, Opti
     restore_compatible_stopping(data_dir, Ok(())).await
 }
 
+/// The choice of `backup`, without replacing a damaged database.
+fn chosen(backup: &str) -> Chosen<'_> {
+    Chosen {
+        backup,
+        replace_damaged: false,
+    }
+}
+
 /// A data directory a newer daemon migrated after backing it up, its backup
 /// and its instance ID.
 async fn migrated_by_a_newer_daemon() -> (tempfile::TempDir, PathBuf, String) {
@@ -532,6 +540,7 @@ async fn roll_back_restores_the_newest_backup_this_binary_opens() {
         backup: restored,
         manifest,
         aside,
+        damage: None,
     }) = result
     else {
         panic!("the state is rolled back: {result:?}");
@@ -637,7 +646,7 @@ async fn roll_back_to_a_chosen_backup_restores_it_whatever_the_database() {
 
     let before = state(data_dir);
     let unknown = backups
-        .restore_compatible(Some("pre-1-1"), async |_| Ok(()))
+        .restore_compatible(Some(chosen("pre-1-1")), async |_| Ok(()))
         .await
         .expect_err("an unknown backup is refused");
     assert!(
@@ -648,7 +657,7 @@ async fn roll_back_to_a_chosen_backup_restores_it_whatever_the_database() {
 
     let mut stopped = None;
     let result = backups
-        .restore_compatible(Some(&name), async |stopping| {
+        .restore_compatible(Some(chosen(&name)), async |stopping| {
             stopped = Some(stopping.as_str().to_owned());
             Ok(())
         })
@@ -664,6 +673,89 @@ async fn roll_back_to_a_chosen_backup_restores_it_whatever_the_database() {
     assert_eq!(restored, backup);
     assert!(aside.exists(), "the replaced state is kept aside");
     assert_eq!(stopped.as_deref(), Some(instance.as_str()));
+}
+
+#[tokio::test]
+async fn a_damaged_database_is_replaced_only_when_asked() {
+    let (data_dir, backup, instance) = migrated_by_a_newer_daemon().await;
+    let data_dir = data_dir.path();
+    let (database, log) = (data_dir.join(DATABASE), data_dir.join("piqueld.db-wal"));
+    let strict = chosen(
+        backup
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("the backup has a name"),
+    );
+    let over_damage = Chosen {
+        replace_damaged: true,
+        ..strict
+    };
+    let backups = Backups::new(data_dir);
+    let garbage = "not a database".repeat(1000);
+    fs::write(&database, &garbage).expect("the database is overwritten");
+    fs::write(&log, "log").expect("a write-ahead log is left");
+    let before = state(data_dir);
+
+    backups
+        .restore_compatible(Some(strict), async |_| Ok(()))
+        .await
+        .expect_err("the damaged database is refused");
+    assert_eq!(state(data_dir), before);
+
+    let mut stopped = None;
+    let result = backups
+        .restore_compatible(Some(over_damage), async |stopping| {
+            stopped = Some(stopping.as_str().to_owned());
+            Ok(())
+        })
+        .await;
+    let Ok(CompatibleRestore::Restored {
+        aside,
+        damage: Some(_),
+        ..
+    }) = result
+    else {
+        panic!("the damaged database is replaced: {result:?}");
+    };
+    assert_eq!(stopped, Some(instance));
+    assert_eq!(
+        fs::read(aside.join(DATABASE)).expect("the damaged database is kept"),
+        garbage.as_bytes()
+    );
+    assert!(aside.join("piqueld.db-wal").exists());
+
+    tamper(
+        data_dir,
+        "PRAGMA user_version=7; UPDATE instance_metadata SET instance_id='instance-other'",
+    )
+    .await;
+    let other = backups
+        .restore_compatible(Some(over_damage), async |_| Ok(()))
+        .await;
+    assert!(
+        matches!(
+            other,
+            Err(BackupError::Refusal(Refusal::OtherInstance { .. }))
+        ),
+        "{other:?}"
+    );
+
+    tamper(data_dir, "DELETE FROM instance_metadata").await;
+    let before = state(data_dir);
+    backups
+        .restore_compatible(Some(over_damage), async |_| Ok(()))
+        .await
+        .expect_err("a database that names no instance is refused");
+    assert_eq!(state(data_dir), before);
+
+    fs::remove_file(&database).expect("the database is deleted");
+    let missing = backups
+        .restore_compatible(Some(over_damage), async |_| Ok(()))
+        .await;
+    assert!(
+        matches!(missing, Err(BackupError::Refusal(Refusal::NoDatabase(_)))),
+        "{missing:?}"
+    );
 }
 
 /// A roll-back whose ingress doesn't stop fails before it moves anything,
@@ -815,7 +907,7 @@ async fn choosing_the_interrupted_backup_finishes_it_once() {
 
     let mut stops = 0;
     let result = backups
-        .restore_compatible(Some(name), async |_| {
+        .restore_compatible(Some(chosen(name)), async |_| {
             stops += 1;
             Ok(())
         })

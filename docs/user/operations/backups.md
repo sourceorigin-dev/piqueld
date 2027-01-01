@@ -169,7 +169,8 @@ before it updated the database. With the install script or NixOS's managed
 updates, `sudo piqueld update restore <backup>` does all of it; see
 [restore a backup](updates.md#restore-a-backup). To restore a pre-migration
 backup other than the newest one this version opens, pass its name with
-`--backup`.
+`--backup`, and add `--replace-damaged` if the database is
+[damaged](updates.md#restore-a-backup-over-a-damaged-database).
 
 > **Warning:** restoring a backup also undoes every change made since it was
 > taken: application edits, accounts and deployment history.

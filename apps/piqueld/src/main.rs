@@ -6,7 +6,7 @@ use clap::Parser;
 use piqueld::api::ApplicationService;
 use piqueld::api::http::{self, ApiState, UiAssets, UnixPeer};
 use piqueld::auth::Auth;
-use piqueld::backup::{Backups, CompatibleRestore};
+use piqueld::backup::{Backups, Chosen, CompatibleRestore};
 use piqueld::cli::{Args, Command, DEFAULT_CONFIG_PATH};
 use piqueld::ingress::{DashboardSocket, Ingress, McpSocket};
 use piqueld::tailnet::{
@@ -108,12 +108,19 @@ async fn main() -> Result<()> {
             }
             Ok(())
         }
-        Some(Command::RestoreCompatible { backup }) => {
+        Some(Command::RestoreCompatible {
+            backup,
+            replace_damaged,
+        }) => {
             let config = load_config(args.config.as_deref(), DaemonConfig::load_structural)?;
             let socket = &config.docker.socket;
             let data_dir = &config.server.data_dir;
+            let chosen = backup.as_deref().map(|backup| Chosen {
+                backup,
+                replace_damaged: *replace_damaged,
+            });
             let rolled_back = Backups::new(data_dir)
-                .restore_compatible(backup.as_deref(), async |instance| {
+                .restore_compatible(chosen, async |instance| {
                     let stopped = Ingress::stop_offline(socket, instance).await?;
                     println!("stopped {stopped} ingress containers");
                     Ok(())
@@ -131,12 +138,18 @@ async fn main() -> Result<()> {
                     backup,
                     manifest,
                     aside,
-                } => println!(
-                    "restored backup {} (schema {}); the state it replaced is in {}",
-                    backup.display(),
-                    manifest.schema_version,
-                    aside.display()
-                ),
+                    damage,
+                } => {
+                    if let Some(why) = damage {
+                        println!("the database it replaces is damaged: {why}");
+                    }
+                    println!(
+                        "restored backup {} (schema {}); the state it replaced is in {}",
+                        backup.display(),
+                        manifest.schema_version,
+                        aside.display()
+                    );
+                }
             }
             Ok(())
         }

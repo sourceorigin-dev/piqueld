@@ -11,6 +11,7 @@
 pub mod policy;
 
 use crate::backup::{Backups, Compatibility, PreMigration, WayBack};
+use crate::cli::REPLACE_DAMAGED;
 use anyhow::{Context, Result, bail, ensure};
 use piqueld_config::DaemonConfig;
 use piqueld_config::directories::DirectoryLock;
@@ -1460,9 +1461,12 @@ impl Updater {
         };
         self.set_phase(run, UpdateRunPhase::Restoring);
         tracing::info!("Restoring {backup} for {target}");
-        if let Err(error) = self.restore_compatible(&current, Some(Path::new(backup))) {
-            let again = self.start_again(&ran).await;
-            return Err(error.context(format!("couldn't restore {backup}; {again}")));
+        match self.restore_compatible(&current, Path::new(backup), true) {
+            Ok(said) => said.lines().for_each(|line| tracing::info!("{line}")),
+            Err(error) => {
+                let again = self.start_again(&ran).await;
+                return Err(error.context(format!("couldn't restore {backup}; {again}")));
+            }
         }
         self.set_phase(run, UpdateRunPhase::Restarting);
         let working = working.unwrap_or_else(|| PathBuf::from(&current));
@@ -1733,7 +1737,7 @@ impl Updater {
                 "{failed_build} didn't start after updating the database; restoring {} for {ran_build}",
                 backup.display()
             );
-            if let Err(error) = self.restore_compatible(failed, Some(backup)) {
+            if let Err(error) = self.restore_compatible(failed, backup, false) {
                 let name = Path::new(backup.file_name().unwrap_or(backup.as_os_str())).display();
                 bail!(
                     "{failed_build} didn't start after updating the database, and restoring the backup taken before failed: {error:#}. See: journalctl -u piqueld. Once you fix the cause, run sudo piqueld update restore {name}"
@@ -1762,22 +1766,28 @@ impl Updater {
 
     /// Stops the service, then runs the build `version`'s `piqueld
     /// restore-compatible` as the daemon's user ([`Self::as_daemon`]): it
-    /// restores the pre-migration backup named by `backup`'s last
-    /// component, or the newest backup that build can open, and moves the
-    /// state it replaces into a `rolled-back-<time>` directory.
+    /// restores the pre-migration backup named by `backup`'s last component,
+    /// and moves the state it replaces into a `rolled-back-<time>` directory.
+    /// It replaces a damaged database only when `replace_damaged` is set and
+    /// `version` has that option. Returns what it printed.
     ///
     /// # Errors
     /// Fails when the service doesn't stop, or the restore fails.
-    fn restore_compatible(&self, version: &str, backup: Option<&Path>) -> Result<()> {
+    fn restore_compatible(
+        &self,
+        version: &str,
+        backup: &Path,
+        replace_damaged: bool,
+    ) -> Result<String> {
         self.layout.systemctl(&["stop", SERVICE])?;
-        run(self.as_daemon(version)?.arg("restore-compatible").args(
-            backup.and_then(Path::file_name).map(|name| {
-                let mut argument = std::ffi::OsString::from("--backup=");
-                argument.push(name);
-                argument
-            }),
-        ))
-        .with_context(|| format!("restore the database for piqueld {version}"))
+        let mut argument = std::ffi::OsString::from("--backup=");
+        argument.push(backup.file_name().unwrap_or(backup.as_os_str()));
+        let mut command = self.as_daemon(version)?;
+        command
+            .arg("restore-compatible")
+            .arg(argument)
+            .env(REPLACE_DAMAGED, replace_damaged.to_string());
+        said(&mut command).with_context(|| format!("restore the database for piqueld {version}"))
     }
 
     /// The build `version`'s `piqueld` with the daemon's configuration, run as
@@ -1816,6 +1826,12 @@ impl Updater {
 
 /// Runs `command`, failing with its output unless it succeeds.
 fn run(command: &mut Command) -> Result<()> {
+    said(command).map(drop)
+}
+
+/// Runs `command` and returns its standard output, failing with all its output
+/// unless it succeeds.
+fn said(command: &mut Command) -> Result<String> {
     let name = command.get_program().to_string_lossy().into_owned();
     let output = command.output().with_context(|| format!("run {name}"))?;
     ensure!(
@@ -1825,7 +1841,7 @@ fn run(command: &mut Command) -> Result<()> {
         String::from_utf8_lossy(&output.stdout).trim(),
         String::from_utf8_lossy(&output.stderr).trim()
     );
-    Ok(())
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 #[cfg(test)]

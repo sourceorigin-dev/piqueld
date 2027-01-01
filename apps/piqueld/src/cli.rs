@@ -11,6 +11,10 @@ use std::{os::unix::fs::OpenOptionsExt, path::PathBuf};
 /// Configuration read when `--config` is not supplied.
 pub const DEFAULT_CONFIG_PATH: &str = "/etc/piqueld/config.toml";
 
+/// The environment variable that sets `--replace-damaged` of
+/// `restore-compatible`, to `true` or `false`.
+pub(crate) const REPLACE_DAMAGED: &str = "PIQUELD_REPLACE_DAMAGED";
+
 /// Run the piqueld single-node Docker control plane.
 ///
 /// piqueld deploys applications to the Docker Engine of the host it runs
@@ -117,9 +121,15 @@ pub enum Command {
     /// piqueld build instead, see `piqueld update rollback`.
     RestoreCompatible {
         /// Restore this pre-migration backup, such as `pre-41-1796300897000`,
-        /// instead, whatever the database: its state goes aside as above.
+        /// instead, even when this piqueld can open the database. The state
+        /// goes aside as above.
         #[arg(long, value_name = "NAME")]
         backup: Option<String>,
+        /// With `--backup`, also replace a damaged database. piqueld may then be
+        /// unable to check that the backup is from this installation, so make
+        /// sure it is.
+        #[arg(long, requires = "backup", env = REPLACE_DAMAGED)]
+        replace_damaged: bool,
     },
     /// Print the newest database schema version this piqueld reads.
     #[command(hide = true)]
@@ -181,7 +191,8 @@ pub enum UpdateAction {
     /// That is the previous build when it can't read the current build's
     /// database and the backup is the newest it can read, else the current
     /// build. Every change since the backup is discarded: the state it
-    /// replaces is kept in the data directory's `rolled-back-<time>`.
+    /// replaces is kept in the data directory's `rolled-back-<time>`. It also
+    /// replaces a damaged database.
     Restore {
         /// The backup, such as `pre-41-1796300897000`, from
         /// `piquelctl update status`.

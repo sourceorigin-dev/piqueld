@@ -75,7 +75,7 @@ tonic = { version = "0.14.6", default-features = false, features = ["channel", "
 webauthn-rs-core = "=0.5.5"
 bytes = "1.10.1"
 bollard = "0.22.0"
-clap = { version = "4.5.40", features = ["derive"] }
+clap = { version = "4.5.40", features = ["derive", "env"] }
 clap_complete = "4.6.11"
 futures-channel = "0.3.31"
 futures-util = "0.3.31"
