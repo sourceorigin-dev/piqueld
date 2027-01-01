@@ -148,12 +148,19 @@ piqueld records every deployment step, configuration change, secret change
 and failure as an event. Secret values, environment values and webhook URLs
 are never part of them.
 
-- In the dashboard, the **Events** page lists every event you can read, and
-  each environment's **Events** tab lists that environment's.
-- On iPhone, open the **Activity** tab, or tap **Events** in an environment.
-  Filter by **Failures**, or by **Daemon** for the instance itself. Older
-  events load as you scroll. Tap one for its full time, causes and what to do.
-  Application events need `events:read` and daemon events need `system:read`.
+- In the dashboard, the **Events** page lists every event you can read.
+  Open the **Events** tab of an application or environment to narrow the list.
+- On iPhone, open **Apps**, tap an application’s name, then tap **Events**.
+  You’ll see its environments and previews together, newest first. Tap
+  **Events** in an environment to see just its history. Both views need
+  `events:read` on the application. For all events you can read, open
+  **Activity**. Its **Daemon** filter needs `system:read`.
+
+  Filter by **Failures**, pull down to refresh or scroll for older events.
+  Search checks the events already loaded. Tap **Search older events** to
+  check the next page. Tap a failure with a diagnostic to see its causes
+  and what to do. Other linked events open their deployment. A deleted
+  environment’s events remain in the list, but its deployments can’t open.
 - With `piquelctl`, `piquelctl event` lists every event you can read. Narrow
   it to an application with `--app`, and to one of its environments with
   `--env`:

@@ -2,7 +2,8 @@ import { settle, type Schemas } from "@piqueld/client";
 import { router, Stack } from "expo-router";
 
 import { outcome } from "./deploymentStatus.ts";
-import { subject, type Scope } from "./events.tsx";
+import { subject } from "./eventHistory.ts";
+import type { Scope } from "./events.tsx";
 import { List, usePages } from "./list.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
 import { sampleBuilds, sampleOutput } from "./sample.ts";

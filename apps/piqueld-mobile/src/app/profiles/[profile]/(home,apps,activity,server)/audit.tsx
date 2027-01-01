@@ -5,7 +5,7 @@ import { Alert } from "react-native";
 
 import { useChange } from "@/change.ts";
 import { permitted } from "@/commands.ts";
-import { subject } from "@/events.tsx";
+import { subject } from "@/eventHistory.ts";
 import { HeaderItems } from "@/header.tsx";
 import { List, usePages } from "@/list.tsx";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";

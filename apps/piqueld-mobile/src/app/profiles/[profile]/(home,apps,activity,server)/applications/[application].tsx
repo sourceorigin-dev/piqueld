@@ -3,6 +3,7 @@ import { router, Stack } from "expo-router";
 import { deploymentLink, Unavailable, useSelection } from "@/browse.tsx";
 import { type Target } from "@/commands.ts";
 import { running } from "@/deploymentStatus.ts";
+import { canReadEvents } from "@/eventHistory.ts";
 import { HeaderItems, shareAction } from "@/header.tsx";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
 import { since } from "@/time.ts";
@@ -35,6 +36,7 @@ function Content({ profile }: { profile: ViewProfile }) {
       | "/profiles/[profile]/applications/[application]/previews"
       | "/profiles/[profile]/applications/[application]/releases"
       | "/profiles/[profile]/applications/[application]/manifest"
+      | "/profiles/[profile]/events"
       | "/profiles/[profile]/secrets"
       | "/profiles/[profile]/manage",
   ) => ({
@@ -98,6 +100,12 @@ function Content({ profile }: { profile: ViewProfile }) {
             "/profiles/[profile]/applications/[application]/releases",
           )}
         />
+        {canReadEvents(profile, application.id) ? (
+          <Row
+            {...link("Events", "clock.arrow.circlepath", "/profiles/[profile]/events")}
+            hint="Shows events across environments and previews"
+          />
+        ) : null}
       </Section>
       <Section>
         <Row
