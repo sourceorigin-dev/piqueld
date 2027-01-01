@@ -3,6 +3,7 @@ import { snapshot, type Detail } from "./deployments.ts";
 import { router } from "expo-router";
 import { settle, type Schemas } from "@piqueld/client";
 
+import { capturedFields, CapturedFields } from "./captured.tsx";
 import { GitSource } from "./gitSource.tsx";
 import { ServiceEditor } from "./serviceEditor.tsx";
 
@@ -299,7 +300,42 @@ export function Captured({
           sensitive
           resource={"snapshot/" + environment_id + "/" + id}
           label="captured configuration"
-          sample={() => ({ saved: { ...sampleManifest(application), generation }, rendered: true })}
+          sample={() => {
+            const saved = { ...sampleManifest(application), generation };
+            return {
+              saved,
+              rendered: true,
+              fields: capturedFields(
+                saved.services.map((service) => ({
+                  name: service.title,
+                  replicas: service.replicas ?? 1,
+                  receives_telemetry: false,
+                  source: { type: "image", image: service.image ?? "example" },
+                  command: ["/app/" + service.title],
+                  environment: { PORT: "8080" },
+                  healthcheck: {
+                    type: "http",
+                    port: 8080,
+                    path: "/health",
+                    interval_seconds: 10,
+                    timeout_seconds: 3,
+                    retries: 3,
+                    start_period_seconds: 5,
+                  },
+                })),
+                saved.jobs.map((job) => ({
+                  name: job.title,
+                  service: "api",
+                  timeout_seconds: 120,
+                  command: ["/app/migrate"],
+                  run: "before-rollout",
+                  stop_service: false,
+                })),
+                { region: "eu-west", workers: 3 },
+                [],
+              ),
+            };
+          }}
           load={async (client, signal) => {
             const data = await snapshot(client, signal, environment_id, id);
             const captured = data.application ?? data.template;
@@ -307,11 +343,17 @@ export function Captured({
               throw new Error("The snapshot doesn’t match this application and revision.");
             return {
               saved: summary({ application: captured, generation }),
+              fields: capturedFields(
+                captured.spec.services,
+                captured.spec.jobs ?? [],
+                data.variables,
+                data.warnings,
+              ),
               rendered: data.application !== undefined && data.application !== null,
             };
           }}
         >
-          {({ saved, rendered }) => (
+          {({ saved, rendered, fields }) => (
             <>
               <Section
                 footer={
@@ -324,6 +366,7 @@ export function Captured({
               </Section>
               <Items title="Services" rows={saved.services} />
               <Resources saved={saved} />
+              <CapturedFields data={fields} />
             </>
           )}
         </Read>

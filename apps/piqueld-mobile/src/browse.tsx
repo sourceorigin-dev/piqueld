@@ -125,10 +125,9 @@ export function Dashboard({
   if (profile.origin === undefined) return null;
   const link = dashboard("", application, environment, deployment);
   const links: Record<string, string> = { "Open in dashboard": link };
-  if (deployment !== undefined) links["Release snapshot"] = link + "?tab=snapshot";
-  else if (environment !== undefined) {
+  if (deployment === undefined && environment !== undefined) {
     links["Environment settings"] = link + "?tab=settings";
-  } else if (application !== undefined) {
+  } else if (deployment === undefined && application !== undefined) {
     links["Services, jobs and volumes"] = link + "?tab=services";
     links["Routes and links"] = link + "?tab=networking";
     links["Variables and secrets"] = link + "?tab=configuration";

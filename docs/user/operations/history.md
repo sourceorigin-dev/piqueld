@@ -65,11 +65,11 @@ Event history requires `events:read` on the application.
    **Rolled back** to trace the deployment to an earlier one when available.
    Expand **Captured configuration** for services, probes, jobs, routes
    and volumes from this deployment. Until the repository manifest arrives,
-   the app shows the captured template. The summary omits commands, file
-   contents and variable values.
-   Tap **Release snapshot** to inspect the manifest in the dashboard or
-   **Open in dashboard** to open the deployment timeline. Check the browser
-   account before making changes. Tap **Done** to return and refresh.
+   the app shows the captured template. Under **Release snapshot**, tap
+   **Variables** for the values used by the deployment. Open a service or
+   job for its command and mounts. Tap **Environment** to reveal the
+   environment values. Check that nobody else can see your screen first.
+   Secret files show names and paths only.
 
 Open **Terminal** on the environment to [run a command](../applications/commands.md#on-iphone).
 An application offers its service editor, routes and links, configuration
