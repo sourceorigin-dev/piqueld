@@ -1,8 +1,7 @@
 import { CreateAccess, type Access } from "../../../access.tsx";
-import { AddPasskey } from "../../../passkeys.tsx";
 import { Grants, type Recipient } from "../../../grants.tsx";
 import { permitted } from "../../../commands.ts";
-import { DashboardLinks } from "../../../dashboard.tsx";
+import { DashboardLink } from "../../../dashboard.tsx";
 import { settle, type Schemas } from "@piqueld/client";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -443,7 +442,21 @@ function Content({ profile }: { profile: ViewProfile }) {
               </Section>
               {keys.length === 0 && !own && !manage ? null : (
                 <Section title="Passkeys">
-                  {own && <AddPasskey profile={profile} />}
+                  {own &&
+                    (profile.origin === undefined ? (
+                      <Row
+                        title="Add passkey"
+                        icon="safari"
+                        detail="Sign in to a dashboard to save a passkey."
+                      />
+                    ) : (
+                      <DashboardLink
+                        profile={profile}
+                        title="Add passkey"
+                        detail={"Use the dashboard as " + user.username + " on " + profile.origin}
+                        path={path + "?tab=access"}
+                      />
+                    ))}
                   {(own || manage) && (
                     <Button
                       title="Create enrollment link"
@@ -504,13 +517,6 @@ function Content({ profile }: { profile: ViewProfile }) {
                   />
                 </Section>
               )}
-              <DashboardLinks
-                profile={profile}
-                links={{
-                  "Profile and grants": path + "?tab=profile",
-                  "Passkeys and tokens": path + "?tab=access",
-                }}
-              />
               {data.credentials
                 .filter((item) => item.user_id === user.id)
                 .map((item) => credential(item, user.username))}

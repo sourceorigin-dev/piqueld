@@ -216,7 +216,7 @@ export default function AddProfile() {
           close={() => {
             setRedeeming(false);
           }}
-          onSuccess={(origin) => {
+          onReturn={(origin) => {
             setAddress(origin);
             setProblem(undefined);
           }}

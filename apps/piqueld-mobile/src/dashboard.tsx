@@ -5,45 +5,65 @@ import { Alert } from "react-native";
 import { refresh, type ViewProfile } from "./profileScreen.tsx";
 import { Row, Section } from "./ui.tsx";
 
+type DashboardProfile = Pick<ViewProfile, "origin" | "id">;
+
 export function DashboardLinks({
   profile,
   links,
 }: {
-  profile: Pick<ViewProfile, "origin" | "id">;
+  profile: DashboardProfile;
   links: Record<string, string>;
 }) {
-  const [opening, setOpening] = useState<string>();
   const origin = profile.origin;
   if (origin === undefined) return null;
-  async function open(path: string) {
-    if (opening !== undefined || origin === undefined) return;
-    setOpening(path);
-    try {
-      await WebBrowser.openBrowserAsync(origin + path, { dismissButtonStyle: "done" });
-      await refresh(profile.id);
-    } catch (error) {
-      Alert.alert("Couldn’t open the dashboard", error instanceof Error ? error.message : origin);
-    } finally {
-      setOpening(undefined);
-    }
-  }
   return (
     <Section
       title="Dashboard"
       footer={`${origin}\nCheck the browser account before making changes. It may differ from this profile.`}
     >
       {Object.entries(links).map(([title, path]) => (
-        <Row
-          key={path}
-          title={title}
-          icon="safari"
-          busy={opening === path}
-          hint="Opens the dashboard in a browser sheet"
-          onPress={() => {
-            void open(path);
-          }}
-        />
+        <DashboardLink key={path} profile={profile} title={title} path={path} />
       ))}
     </Section>
+  );
+}
+
+export function DashboardLink({
+  profile,
+  title,
+  path,
+  detail,
+}: {
+  profile: DashboardProfile;
+  title: string;
+  path: string;
+  detail?: string;
+}) {
+  const [opening, setOpening] = useState(false);
+  const origin = profile.origin;
+  if (origin === undefined) return null;
+  async function open() {
+    if (opening || origin === undefined) return;
+    setOpening(true);
+    try {
+      await WebBrowser.openBrowserAsync(origin + path, { dismissButtonStyle: "done" });
+      await refresh(profile.id);
+    } catch (error) {
+      Alert.alert("Couldn’t open the dashboard", error instanceof Error ? error.message : origin);
+    } finally {
+      setOpening(false);
+    }
+  }
+  return (
+    <Row
+      title={title}
+      {...(detail === undefined ? {} : { detail })}
+      icon="safari"
+      busy={opening}
+      hint="Opens the dashboard in a browser sheet"
+      onPress={() => {
+        void open();
+      }}
+    />
   );
 }

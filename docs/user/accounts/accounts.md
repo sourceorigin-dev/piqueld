@@ -163,25 +163,20 @@ $ piquelctl account invitation revoke 01a16b52-3f0e-7c41-9d2a-6b8e0f4c7d15
 
 ## Add a passkey
 
-Each passkey belongs to one account, and only that account adds one: from a
-browser or the iPhone app where it's signed in, or through an enrollment link.
+Each passkey belongs to one account. Add one from a signed-in browser
+or through an enrollment link.
 
 ### On iPhone
 
 From **Administration**, open **Accounts** and choose your own account.
-Tap **Add passkey**, enter a device name, and confirm with iOS. You need
-a passkey sign-in within the last two minutes. If it has expired, tap
-**Sign in again**, approve and return to your account.
+Tap **Add passkey**. In the browser, check the address and account, then
+[add the passkey](#to-your-own-account). Tap **Done** to return to the app
+and refresh your passkeys.
 
 If someone sent you a private link, open **Add profile** and tap **Use an
-invitation or enrollment link**. Paste the complete link. Check the dashboard
-address. An invitation also asks for a username and optional display name.
-Choose a passkey name and tap **Create passkey**. Continue to sign in
-with the passkey you just saved.
-
-iOS needs a [build linked to your dashboard domain](../../dev/mobile.md#link-a-dashboard-for-passkeys).
-On other builds, use **Passkeys and tokens** on your account or open
-the original private link in Safari. Then sign in to the app.
+invitation or enrollment link**. Paste the complete link, check the address
+and tap **Continue in dashboard**. Finish registration there. Tap **Done**
+and sign in to the app at the address already filled in.
 
 ### To your own account
 

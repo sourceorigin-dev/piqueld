@@ -223,26 +223,14 @@ Xcode signs a Release build with the screens and assets bundled. It runs
 without a development server, a hosted build service, a piqueld relay or
 notification permission. It still needs a route to the dashboard for live data.
 
-## Link a dashboard for passkeys
+## Passkey registration
 
-For a private build that registers passkeys in the app, enable Associated
-Domains for its App ID. In `apps/piqueld-mobile/app.json`, add
-`"associatedDomains": ["webcredentials:console.example.com"]` inside
-`expo.ios`, replacing the hostname with your dashboard's. Use one entry
-per host, without scheme or port. Regenerate the project and sign the build
-with a provisioning profile that includes the entitlement.
-
-On the dashboard host, serve Apple's
-[association file](https://developer.apple.com/documentation/xcode/supporting-associated-domains)
-at `/.well-known/apple-app-site-association` over HTTPS without a redirect.
-Set `webcredentials.apps` to an array containing the signed application
-identifier, including its App ID prefix. Verify with a disposable account on
-a device. Add a passkey in **Accounts**, sign in with it and remove it.
-Adding a second passkey in the app needs iOS 17.4 or newer to exclude
-credentials that are already registered.
-
-Unlinked builds use the dashboard for registration. Device approval
-continues to work without the entitlement.
+The app opens the selected dashboard in a browser sheet for registration
+and approval. The dashboard owns the passkeys for its hostname. The same
+build works with different hosts without an Associated Domains entitlement.
+Use a disposable HTTPS installation to [try both registration paths](../user/accounts/accounts.md#on-iphone).
+Closing an invitation or enrollment sheet returns to sign-in with only the
+dashboard address filled in. It does not confirm registration or sign in the app.
 
 ## Verify a private build
 
