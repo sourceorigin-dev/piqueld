@@ -25,18 +25,23 @@ export type PathArguments = {
 }[OperationName];
 
 /**
- * The characters `encodePath` escapes: controls, space, ``"#%/<>?`{}`` and
+ * The characters `encodePath` escapes: controls, space, ``"#%/<>?\^`{}`` and
  * everything outside ASCII.
  */
-const escaped = /[\0- "#%/<>?`{}\x7F-\u{10FFFF}]/gu;
+const escaped = /[\0- "#%/<>?\\^`{}\x7F-\u{10FFFF}]/gu;
 
 /**
  * Percent-encodes `segment` as one path segment, byte for byte as the Rust
  * client does: each character `escaped` matches becomes its UTF-8 bytes.
  *
+ * @throws TypeError if `segment` is empty, `.` or `..`, which no URL can
+ * carry as one path segment.
  * @throws URIError if `segment` holds a lone surrogate, which is not text.
  */
 export function encodePath(segment: string): string {
+  if (segment === "" || segment === "." || segment === "..") {
+    throw new TypeError(`${JSON.stringify(segment)} can't be a path parameter`);
+  }
   return segment.replace(escaped, encodeURIComponent);
 }
 
@@ -44,7 +49,8 @@ export function encodePath(segment: string): string {
  * Fills each `{name}` in `template` with `parameters[name]`, escaped by
  * `encodePath`.
  *
- * @throws TypeError if a parameter is missing or neither a string nor a number.
+ * @throws TypeError if a parameter is missing or neither a string nor a
+ * number, or as `encodePath` does.
  */
 export function fillPath(template: string, parameters: Partial<Record<string, unknown>>): string {
   return template.replace(/\{(\w+)\}/g, (_, name: string) => {

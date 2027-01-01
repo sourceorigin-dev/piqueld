@@ -70,7 +70,7 @@ impl Client {
         let mut query = vec![("branch", branch.to_owned())];
         query.extend(slot.map(|slot| ("slot", slot.to_owned())));
         self.send(
-            &paths::deploy_local_preview(application),
+            &paths::deploy_local_preview(application)?,
             &query,
             &[("Content-Length", length.to_string())],
             ("application/octet-stream", bundle.into()),

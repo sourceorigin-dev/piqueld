@@ -19,7 +19,7 @@
 #[allow(unused_imports)]
 pub use progenitor_client::{ByteStream, ClientInfo, Error, ResponseValue};
 #[allow(unused_imports)]
-use progenitor_client::{ClientHooks, OperationInfo, QueryParam, RequestBuilderExt, encode_path};
+use progenitor_client::{ClientHooks, OperationInfo, QueryParam, RequestBuilderExt};
 /// Items consumers will typically use such as the Client.
 pub mod prelude {
     #[allow(unused_imports)]
@@ -515,7 +515,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -584,7 +584,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -673,7 +673,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/environments",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -773,8 +773,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/environments/{}/rollback",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&environment.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&environment.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -881,8 +881,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/environments/{}/visibility",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&environment.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&environment.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -979,7 +979,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/exports",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -1076,7 +1076,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/generated-secrets",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -1173,7 +1173,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/imports",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -1270,7 +1270,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/jobs",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -1354,7 +1354,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/manifest",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -1417,7 +1417,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/name",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -1507,7 +1507,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/previews",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -1577,7 +1577,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/previews",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -1669,7 +1669,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/previews/local",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -1758,7 +1758,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/previews/prune",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -1842,7 +1842,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/releases",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -1911,7 +1911,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/repository",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -2011,7 +2011,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/repository",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -2098,7 +2098,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/repository/path",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -2195,7 +2195,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/repository/sync",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -2292,7 +2292,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/repository/url",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -2389,7 +2389,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/routes",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -2476,7 +2476,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/secrets",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -2560,8 +2560,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/secrets/{}",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&name.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&name.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -2651,8 +2651,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/secrets/{}",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&name.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&name.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -2727,8 +2727,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/secrets/{}/access",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&name.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&name.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -2806,7 +2806,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -2907,8 +2907,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -2997,8 +2997,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/arguments",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -3097,8 +3097,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/command",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -3197,8 +3197,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/depends-on",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -3297,8 +3297,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/environment",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -3399,9 +3399,9 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/environment/{}",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
-            encode_path(&key.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
+            crate::segment::encode_path(&key.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -3504,9 +3504,9 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/environment/{}",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
-            encode_path(&key.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
+            crate::segment::encode_path(&key.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -3595,8 +3595,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/file",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -3695,8 +3695,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/file",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -3795,8 +3795,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/files",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -3895,8 +3895,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/general",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -3995,8 +3995,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/healthcheck",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -4095,8 +4095,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/healthcheck/command",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -4195,8 +4195,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/healthcheck/interval",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -4295,8 +4295,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/healthcheck/path",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -4395,8 +4395,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/healthcheck/port",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -4495,8 +4495,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/healthcheck/retries",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -4595,8 +4595,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/healthcheck/start-period",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -4695,8 +4695,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/healthcheck/timeout",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -4795,8 +4795,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/mount",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -4895,8 +4895,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/mount",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -4995,8 +4995,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/mounts",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -5095,8 +5095,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/name",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -5195,8 +5195,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/process",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -5295,8 +5295,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/receives-telemetry",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -5395,8 +5395,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/replicas",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -5495,8 +5495,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/resources",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -5595,8 +5595,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/resources/cpu",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -5695,8 +5695,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/resources/memory",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -5795,8 +5795,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/rollout",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -5895,8 +5895,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/secrets",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -5995,8 +5995,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/security",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -6095,8 +6095,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/source",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -6195,8 +6195,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/source/git/branch",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -6295,8 +6295,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/source/git/commit",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -6395,8 +6395,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/source/git/context",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -6495,8 +6495,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/source/git/dockerfile",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -6595,8 +6595,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/source/git/url",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -6695,8 +6695,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/services/{}/source/image",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&service.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&service.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -6793,7 +6793,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/variables",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -6890,7 +6890,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/volumes",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -6987,7 +6987,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/volumes",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -7088,8 +7088,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/applications/{}/volumes/{}",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&volume.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&volume.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -7301,7 +7301,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/auth/accounts/{}/hidden-setup-items",
             self.baseurl,
-            encode_path(&account.to_string()),
+            crate::segment::encode_path(&account.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -7357,7 +7357,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/auth/accounts/{}/hidden-setup-items",
             self.baseurl,
-            encode_path(&account.to_string()),
+            crate::segment::encode_path(&account.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -7417,7 +7417,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/auth/accounts/{}/hidden-setup-items",
             self.baseurl,
-            encode_path(&account.to_string()),
+            crate::segment::encode_path(&account.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -7474,8 +7474,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/auth/accounts/{}/hidden-setup-items/{}",
             self.baseurl,
-            encode_path(&account.to_string()),
-            encode_path(&item.to_string()),
+            crate::segment::encode_path(&account.to_string())?,
+            crate::segment::encode_path(&item.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -9018,7 +9018,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/builds/{}/logs",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -9079,7 +9079,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/diagnostics/{}",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -9132,7 +9132,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -9199,7 +9199,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -9286,7 +9286,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/branch",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -9385,7 +9385,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/deploy",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -9474,7 +9474,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/deployments",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -9536,8 +9536,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/deployments/{}",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&deployment.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&deployment.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -9604,8 +9604,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/deployments/{}/attempts",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&deployment.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&deployment.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -9662,7 +9662,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/detail",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -9738,7 +9738,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/logs",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -9816,7 +9816,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/logs/stream",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -9891,7 +9891,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/promote",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -9979,7 +9979,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/promote/plan",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -10068,7 +10068,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/reconcile",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -10154,7 +10154,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/rename",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -10237,7 +10237,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/restore",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -10314,7 +10314,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/secrets",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -10370,8 +10370,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/secrets/{}",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&name.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&name.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -10444,8 +10444,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/secrets/{}/regenerate",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&name.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&name.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -10525,7 +10525,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/source",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -10615,7 +10615,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/start",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -10685,7 +10685,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/status",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -10761,7 +10761,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/stop",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -10840,7 +10840,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/sync",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -10922,7 +10922,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/telemetry",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -11010,7 +11010,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/traffic",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -11070,7 +11070,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/volumes",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -11139,8 +11139,8 @@ impl Client {
         let url = format!(
             "{}/api/v1/environments/{}/volumes/{}",
             self.baseurl,
-            encode_path(&id.to_string()),
-            encode_path(&name.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
+            crate::segment::encode_path(&name.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -11931,7 +11931,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/notifications/deliveries/{}/retry",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -12053,7 +12053,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/notifications/destinations/{}",
             self.baseurl,
-            encode_path(&name.to_string()),
+            crate::segment::encode_path(&name.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -12118,7 +12118,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/notifications/destinations/{}",
             self.baseurl,
-            encode_path(&name.to_string()),
+            crate::segment::encode_path(&name.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -12177,7 +12177,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/notifications/destinations/{}/test",
             self.baseurl,
-            encode_path(&name.to_string()),
+            crate::segment::encode_path(&name.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -12264,7 +12264,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/operations/{}",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -12325,7 +12325,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/operations/{}/timeline",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -12387,7 +12387,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/operations/{}/timeline/stream",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -12483,7 +12483,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/previews/{}",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -12544,7 +12544,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/previews/{}",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -12610,7 +12610,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/previews/{}/deploy",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -12684,7 +12684,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/previews/{}/restore",
             self.baseurl,
-            encode_path(&id.to_string()),
+            crate::segment::encode_path(&id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(2usize);
         header_map.append(
@@ -12880,7 +12880,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/setup/dns/providers/{}",
             self.baseurl,
-            encode_path(&name.to_string()),
+            crate::segment::encode_path(&name.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -12947,7 +12947,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/setup/dns/providers/{}",
             self.baseurl,
-            encode_path(&name.to_string()),
+            crate::segment::encode_path(&name.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -14284,7 +14284,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/system/dns/providers/{}",
             self.baseurl,
-            encode_path(&name.to_string()),
+            crate::segment::encode_path(&name.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -14354,7 +14354,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/system/dns/providers/{}",
             self.baseurl,
-            encode_path(&name.to_string()),
+            crate::segment::encode_path(&name.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -14945,7 +14945,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/system/settings/{}",
             self.baseurl,
-            encode_path(&key.to_string()),
+            crate::segment::encode_path(&key.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -15022,7 +15022,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/system/settings/{}",
             self.baseurl,
-            encode_path(&key.to_string()),
+            crate::segment::encode_path(&key.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -15084,7 +15084,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/system/ssh-hosts/{}/scan",
             self.baseurl,
-            encode_path(&host.to_string()),
+            crate::segment::encode_path(&host.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -15190,7 +15190,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/system/ssh-repositories/{}",
             self.baseurl,
-            encode_path(&repository.to_string()),
+            crate::segment::encode_path(&repository.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -15254,7 +15254,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/system/ssh-repositories/{}",
             self.baseurl,
-            encode_path(&repository.to_string()),
+            crate::segment::encode_path(&repository.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -15308,7 +15308,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/system/ssh-repositories/{}/check",
             self.baseurl,
-            encode_path(&repository.to_string()),
+            crate::segment::encode_path(&repository.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -16287,7 +16287,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/system/tunnel/accounts/{}",
             self.baseurl,
-            encode_path(&provider.to_string()),
+            crate::segment::encode_path(&provider.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -16654,7 +16654,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/volumes/{}",
             self.baseurl,
-            encode_path(&volume.to_string()),
+            crate::segment::encode_path(&volume.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
@@ -16714,7 +16714,7 @@ impl Client {
         let url = format!(
             "{}/api/v1/volumes/{}",
             self.baseurl,
-            encode_path(&volume.to_string()),
+            crate::segment::encode_path(&volume.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(

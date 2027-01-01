@@ -51,7 +51,7 @@ pub(super) fn ApplicationSections() -> impl IntoView {
             <div class="page-actions">
                 <a
                     class="btn btn-ghost"
-                    href={paths::download_application_manifest(&id)}
+                    href={paths::download_application_manifest(&id).ok()}
                     download
                     title="Download the saved manifest as TOML"
                 >
