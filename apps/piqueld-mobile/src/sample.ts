@@ -684,3 +684,67 @@ export const sampleStatus: Schemas["SystemStatus"] = {
   images: { images: 24, reclaimed_bytes: 104857600 },
   snapshots: { max_files: 20000, max_upload_bytes: 104857600, max_tree_bytes: 524288000 },
 };
+
+export const sampleUpdates: Schemas["UpdateStatus"] = {
+  current: { number: "0.9.0" },
+  channel: "stable",
+  available: true,
+  checks: true,
+  install: "script",
+  latest: {
+    version: { number: "0.11.0" },
+    archive_sha256: "sample",
+    archive_url: "",
+    notes_url: "",
+  },
+  previous: "0.8.0",
+  checked_at_ms: minutes(1),
+  backups: [
+    {
+      name: "pre-41-example",
+      created_at_ms: minutes(60 * 24),
+      taken_by: "0.8.0",
+      schema_version: 41,
+    },
+  ],
+  rollback_restores: "pre-41-example",
+  release_notes: [
+    {
+      version: { number: "0.11.0" },
+      sections: [
+        {
+          heading: "Highlights",
+          changes: [
+            "Deployment history: See how long each step took, and compare an attempt with the one before it.",
+            "Traffic reports: Requests, errors and response times for each route, kept for 90 days.",
+            "Safer updates: An update that fails part of the way returns to the last working build.",
+          ],
+        },
+        {
+          heading: "Breaking changes and upgrading",
+          changes: [
+            "On a server set up with the install script, check that id -nG piqueld lists docker before you update. If it doesn’t, run this once:\nsudo usermod --append --groups docker piqueld\nMembers of docker have root access to the host.",
+            "DNS provider responses no longer include pinned. Update piquelctl with the daemon.",
+          ],
+        },
+        {
+          heading: "Deployments",
+          changes: [
+            "A repair no longer looks like a new release in the history.",
+            "Stopping an environment finishes even if the client that asked disconnects.",
+          ],
+        },
+        { heading: "Other fixes and performance improvements · 8", changes: [] },
+      ],
+    },
+    {
+      version: { number: "0.10.0" },
+      sections: [
+        {
+          heading: "Highlights",
+          changes: ["Previews: Deploy a branch or local changes to an environment of its own."],
+        },
+      ],
+    },
+  ],
+};

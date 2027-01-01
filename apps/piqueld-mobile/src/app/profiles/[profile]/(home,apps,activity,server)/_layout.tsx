@@ -21,6 +21,8 @@ const titles = {
   builds: "Builds and jobs",
   diagnostic: "Diagnostic",
   events: "Events",
+  updates: "Updates",
+  "release-notes": "Release notes",
   manage: "Application settings",
   secrets: "Secrets",
   daemon: "Health",
