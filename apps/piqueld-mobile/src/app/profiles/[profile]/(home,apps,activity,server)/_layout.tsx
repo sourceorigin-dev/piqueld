@@ -26,6 +26,7 @@ const titles = {
   manage: "Application settings",
   volumes: "Volumes",
   secrets: "Secrets",
+  settings: "Daemon settings",
   daemon: "Health",
   promotion: "Promotion",
   "applications/[application]": "Application",
