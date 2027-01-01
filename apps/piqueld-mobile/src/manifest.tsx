@@ -36,6 +36,7 @@ export interface Saved {
   volumes: string[];
   routes: Item[];
   drift: Item[];
+  policies?: Record<string, Pick<Schemas["EnvironmentConfig"], "visibility" | "rollback">>;
 }
 
 function describe(service: Schemas["Service"] | Schemas["ValidatedService"]): Service {
@@ -86,6 +87,11 @@ function summary(
 
   return {
     generation: view.generation,
+    policies: Object.fromEntries(
+      Object.entries("environments" in spec ? (spec.environments ?? {}) : {}).map(
+        ([name, config]) => [name, { visibility: config.visibility, rollback: config.rollback }],
+      ),
+    ),
     source:
       repo === null || repo === undefined
         ? "Saved on daemon"
@@ -128,7 +134,7 @@ interface App {
   profile: ViewProfile;
   application: Schemas["ApplicationSummary"];
 }
-function SavedManifest({
+export function SavedManifest({
   profile,
   application,
   children,

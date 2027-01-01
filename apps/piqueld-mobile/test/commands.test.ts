@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { modify } from "../src/lifecycle.ts";
 import { changeSecret } from "../src/secrets.ts";
 import { submit, saveService } from "../src/commands.ts";
 import { Profiles } from "../src/profiles.ts";
@@ -181,6 +182,36 @@ void test("service edits require write access and save the reviewed revision wit
   }
 });
 
+void test("renaming recreates an environment and requires both permissions", async () => {
+  const [app] = sample.applications;
+  assert.ok(app !== undefined);
+  const [env] = app.environments;
+  assert.ok(env !== undefined);
+  const requests: Request[] = [];
+  const client = daemon("https://one.example", (request) => {
+    requests.push(request);
+    return Promise.resolve(Response.json({ data: { ...env, name: "qa", id: "replacement" } }));
+  });
+  const rename = (remove: boolean) =>
+    modify(
+      client,
+      {
+        applications: [app],
+        grants: remove
+          ? [{ permission: "apps:write" }, { permission: "apps:delete" }]
+          : [{ permission: "apps:write" }],
+      },
+      app,
+      { kind: "rename", env, name: "qa" },
+      "rename-key",
+      new AbortController().signal,
+    );
+  await assert.rejects(rename(false), /apps:delete/);
+  await rename(true);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(await requests[0]?.json(), { name: "qa", expected_generation: app.generation });
+});
+
 void test("stored secrets start closed and replacement pins access without exposing the value in the URL", async () => {
   const [app] = sample.applications;
   assert.ok(app !== undefined);
@@ -215,4 +246,37 @@ void test("stored secrets start closed and replacement pins access without expos
   });
   assert.equal(replace.headers.get("Content-Type"), "application/octet-stream");
   assert.equal(await replace.text(), value);
+});
+
+void test("environment policy edits use the name within the application and never deploy", async () => {
+  const [app] = sample.applications;
+  assert.ok(app !== undefined);
+  const [env] = app.environments;
+  assert.ok(env !== undefined);
+  const writes: Request[] = [];
+  const client = daemon("https://one.example", (request) => {
+    writes.push(request);
+    return Promise.resolve(
+      Response.json({ data: { application_id: app.id, generation: app.generation + 1 } }),
+    );
+  });
+  const current = { applications: [app], grants: [{ permission: "apps:write" as const }] };
+  await modify(
+    client,
+    current,
+    app,
+    { kind: "rollback", env, value: null },
+    "policy-key",
+    new AbortController().signal,
+  );
+  const [write] = writes;
+  assert.ok(write !== undefined);
+  const url = new URL(write.url);
+  assert.equal(
+    url.pathname,
+    ["", "api", "v1", "applications", app.id, "environments", env.name, "rollback"].join("/"),
+  );
+  assert.equal(url.searchParams.get("deploy"), "false");
+  assert.equal(url.searchParams.get("expected_generation"), String(app.generation));
+  assert.deepEqual(await write.json(), { value: null });
 });
