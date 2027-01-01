@@ -1,3 +1,4 @@
+import { Certificates } from "../../../acme.tsx";
 import { Providers } from "../../../dns.tsx";
 import { Collector } from "../../../collector.tsx";
 import { Addresses } from "../../../addresses.tsx";
@@ -92,7 +93,12 @@ function Content({ profile }: { profile: ViewProfile }) {
           <Collector profile={profile} />
         </>
       ) : null}
-      {tab === "DNS" && <Providers profile={profile} />}
+      {tab === "DNS" && (
+        <>
+          <Providers profile={profile} />
+          <Certificates profile={profile} />
+        </>
+      )}
       {tab === "Sources" ? (
         <Sources profile={profile} />
       ) : tab === "Host" && system ? (
