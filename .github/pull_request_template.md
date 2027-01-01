@@ -9,6 +9,9 @@ Keep the pull request to one change; stack dependent ones. -->
 
 - [ ] The feature reaches each surface in `AGENTS.md` it applies to,
       documentation included, with its reverse states.
+- [ ] For each dashboard workflow changed, I updated the
+      [iPhone inventory](https://github.com/sourceorigin-dev/piqueld/blob/main/docs/dev/mobile-workflows.md)
+      or explained why its support, fallback and evidence still apply.
 
 ## Testing
 

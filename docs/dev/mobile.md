@@ -271,6 +271,9 @@ history unavailable**.
 
 ## Check a change
 
+Find the [dashboard workflow](mobile-workflows.md) and check what the
+existing tests cover before choosing a simulator or daemon check.
+
 ```console
 just ts-check
 just mobile bundle
