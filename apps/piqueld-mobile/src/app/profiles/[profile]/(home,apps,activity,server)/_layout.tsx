@@ -1,4 +1,4 @@
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 
 import { usePalette } from "@/theme.ts";
 
@@ -11,7 +11,9 @@ export const unstable_settings = {
 };
 
 const titles = {
-  accounts: "People and agents",
+  "accounts/index": "People and agents",
+  "accounts/[person]": "Account",
+  "accounts/credential": "Credential",
   analytics: "Deployment analytics",
   audit: "Audit trail",
   build: "Output",
@@ -45,6 +47,8 @@ const titles = {
 
 /** Forms, which cover the tab until they are sent or dismissed. */
 const sheets = {
+  "accounts/create": "Give access",
+  "accounts/grants": "Change access",
   "applications/[application]/new-preview": "New preview",
 };
 
@@ -69,7 +73,23 @@ export default function TabLayout() {
         <Stack.Screen key={name} name={name} options={{ title }} />
       ))}
       {Object.entries(sheets).map(([name, title]) => (
-        <Stack.Screen key={name} name={name} options={{ title, presentation: "modal" }} />
+        <Stack.Screen
+          key={name}
+          name={name}
+          options={{
+            title,
+            presentation: "modal",
+            unstable_headerLeftItems: () => [
+              {
+                type: "button",
+                label: "Close",
+                accessibilityLabel: "Close",
+                icon: { type: "sfSymbol", name: "xmark" },
+                onPress: router.back,
+              },
+            ],
+          }}
+        />
       ))}
     </Stack>
   );

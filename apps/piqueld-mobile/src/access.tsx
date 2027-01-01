@@ -1,53 +1,39 @@
 import { settle, type Schemas } from "@piqueld/client";
+import { router, Stack } from "expo-router";
 import { useState } from "react";
-import { Keyboard, Text } from "react-native";
+import { Keyboard, Share } from "react-native";
 
 import { useChange } from "./change.ts";
 import { permitted } from "./commands.ts";
-import { GrantDraft } from "./grants.tsx";
+import { describe, GrantDraft } from "./grants.tsx";
 import { Input } from "./integration.tsx";
 import { invitation } from "./passkeys.tsx";
 import { useProfileVisible, type ViewProfile } from "./profileScreen.tsx";
 import { failure } from "./session.ts";
-import { usePalette } from "./theme.ts";
-import { Button, Row, Section } from "./ui.tsx";
+import { Button, Headline, Row, Section } from "./ui.tsx";
 
-export type Access =
-  | { kind: "agent" | "token" }
-  | { kind: "invitation" }
-  | { kind: "enrollment"; user: Schemas["User"] };
-
-interface Form {
+/** The form for a link that invites someone, or adds a passkey to `account`. It works once. */
+export function CreateLink({
+  profile,
+  account,
+}: {
   profile: ViewProfile;
-  access: Access;
-  describe: (grants: Schemas["Grants"]) => string;
-  close: () => void;
-}
-
-export function CreateAccess(props: Form) {
-  return props.access.kind === "token" || props.access.kind === "agent" ? (
-    <Credential {...props} />
-  ) : (
-    <Link {...props} />
-  );
-}
-
-function Link({ profile, access, describe, close }: Form) {
+  account?: Schemas["User"];
+}) {
   const [grants, update] = useState<Schemas["Grants"]>([]);
   const [issued, setIssued] = useState<string>();
   const { pending, confirm } = useChange(profile);
-  const account = access.kind === "enrollment" ? access.user : undefined;
-  const title = account === undefined ? "Invitation" : "Enrollment link";
+  const title = account === undefined ? "Invitation" : "Passkey link";
   const details =
     account === undefined
-      ? "Anyone with this link can create an account with the grants below."
+      ? "Anyone with this link can create an account with this access."
       : "Anyone with this link can add a passkey to " + account.username + " and sign in as them.";
   const summary =
     account === undefined
       ? grants.length === 0
-        ? "No grants"
-        : describe(grants)
-      : account.display_name + " · " + account.username;
+        ? "No access yet"
+        : describe(profile, grants)
+      : `${account.display_name} (${account.username})`;
   function review() {
     const body: Extract<Schemas["Manage"], { action: "create_invitation" | "create_enrollment" }> =
       account === undefined
@@ -83,7 +69,9 @@ function Link({ profile, access, describe, close }: Form) {
           parsed?.origin !== profile.origin ||
           parsed.create !== (account === undefined)
         )
-          throw new Error("No usable link returned. Check Pending before creating another link.");
+          throw new Error(
+            "No usable link returned. Check the links waiting to be used before creating another.",
+          );
         return link;
       },
       setIssued,
@@ -94,35 +82,32 @@ function Link({ profile, access, describe, close }: Form) {
       <Issued
         value={issued}
         title={title}
-        close={close}
-        detail="Works once within 24 hours. Send privately to the intended person."
+        detail="Works once within 24 hours. Send it privately to the person it’s for."
       />
     );
   return (
     <>
-      <Section footer="Works once within 24 hours. You can revoke it under Pending.">
-        <Row title={account?.username ?? "Invite someone"} detail={details} />
+      <Stack.Screen options={{ title: account === undefined ? "Invite someone" : title }} />
+      <Section footer="Works once within 24 hours. Revoke it from People and agents.">
+        <Row title={account?.username ?? "A new account"} icon="link" detail={details} />
       </Section>
       {account === undefined && (
-        <GrantDraft
-          profile={profile}
-          agent={false}
-          label="Initial grants"
-          grants={grants}
-          update={update}
-          pending={pending}
-        />
+        <GrantDraft profile={profile} agent={false} grants={grants} update={update} />
       )}
       <Section>
-        <Button title={"Review " + title.toLowerCase()} disabled={pending} onPress={review} />
-        <Button title="Cancel" disabled={pending} onPress={close} />
+        <Button
+          primary
+          title={pending ? "Creating…" : "Create link"}
+          disabled={pending}
+          onPress={review}
+        />
       </Section>
     </>
   );
 }
 
-function Credential({ profile, access, describe, close }: Form) {
-  const agent = access.kind === "agent";
+/** The form for an agent, or for a token that scripts sign in with. */
+export function CreateCredential({ profile, agent }: { profile: ViewProfile; agent: boolean }) {
   const title = agent ? "Agent" : "API token";
   const [grants, update] = useState<Schemas["Grants"]>([]);
   const [issued, setIssued] = useState<string>();
@@ -150,8 +135,8 @@ function Credential({ profile, access, describe, close }: Form) {
       [
         common.name,
         permanent ? "Never expires" : "Expires in " + String(days) + " days",
-        tailnet === null ? "No tailnet restriction" : "Only from " + tailnet,
-        grants.length === 0 ? "No grants" : describe(grants),
+        tailnet === null ? "From anywhere" : "Only from " + tailnet,
+        describe(profile, grants),
       ].join("\n\n"),
       "Create",
       false,
@@ -170,21 +155,20 @@ function Credential({ profile, access, describe, close }: Form) {
     return (
       <Issued
         title={title}
-        detail={name.trim() + " • Store this token privately."}
+        detail={`${name.trim()} signs in with this. Store it privately.`}
         value={issued}
-        close={close}
       />
     );
   return (
     <>
+      <Stack.Screen options={{ title: agent ? "New agent" : "New API token" }} />
       <Section
-        title={agent ? "New agent" : "New API token"}
         footer={
           !valid
-            ? "Enter a positive number of days."
+            ? "Enter a whole number of days."
             : permanent
-              ? "This token will never expire."
-              : "The installation may limit the lifetime."
+              ? "This token never expires."
+              : "The installation may limit how long it lasts."
         }
       >
         <Input
@@ -194,73 +178,72 @@ function Credential({ profile, access, describe, close }: Form) {
           placeholder={agent ? "Release assistant" : "CI"}
         />
         <Input
-          label={agent ? "Expires in days" : "Expires in days (blank for no expiry)"}
+          label={agent ? "Days until it expires" : "Days until it expires (empty for never)"}
           value={expiry}
           onChangeText={setExpiry}
           keyboardType="number-pad"
         />
         <Input
-          label="Tailnet user or tag (optional)"
+          label="Only from this tailnet user or tag (optional)"
           placeholder="tag:ci"
           value={binding}
           onChangeText={setBinding}
         />
       </Section>
-      <GrantDraft
-        profile={profile}
-        agent={agent}
-        label="Access"
-        grants={grants}
-        update={update}
-        pending={pending}
-      />
-      <Section footer="Requests use these grants within your account’s current access.">
+      <GrantDraft profile={profile} agent={agent} grants={grants} update={update} />
+      <Section footer="It never gets more access than your account has.">
         <Button
-          title={agent ? "Review agent" : "Review API token"}
+          primary
+          title={pending ? "Creating…" : agent ? "Create agent" : "Create token"}
           disabled={pending || name.trim() === "" || !valid}
           onPress={review}
         />
-        <Button title="Cancel" disabled={pending} onPress={close} />
       </Section>
     </>
   );
 }
 
+/**
+ * A secret the daemon shows once, hidden until asked for. The screen can’t be
+ * swiped away by accident; leaving it goes back, or runs `close`.
+ */
 export function Issued({
   title,
   value,
   detail,
-  close,
+  close = router.back,
 }: {
   title: string;
   value: string;
   detail: string;
-  close: () => void;
+  close?: () => void;
 }) {
   const [revealed, reveal] = useState(false);
-  const palette = usePalette();
   const visible = useProfileVisible();
   return (
-    <Section
-      title={title}
-      footer="Touch and hold to copy. You can’t retrieve it again after tapping Done."
-    >
-      <Row title="Created" detail={detail} />
-      {revealed && visible && (
-        <Text
-          selectable
-          style={{ padding: 16, fontFamily: "Menlo", fontSize: 15, color: palette.ink }}
-        >
-          {value}
-        </Text>
-      )}
-      <Button
-        title={revealed ? "Hide" : "Reveal"}
-        onPress={() => {
-          reveal(!revealed);
-        }}
+    <>
+      <Stack.Screen
+        options={{ title, gestureEnabled: false, unstable_headerLeftItems: () => [] }}
       />
-      <Button title="Done" onPress={close} />
-    </Section>
+      <Headline title={`${title} created`} tone="ok" detail={detail} />
+      <Section footer="piqueld can’t show this again.">
+        {revealed && visible && <Row title="Keep this secret" code detail={value} />}
+        <Button
+          title={revealed ? "Hide" : "Show"}
+          onPress={() => {
+            reveal(!revealed);
+          }}
+        />
+        <Button
+          title="Copy or share…"
+          onPress={() => {
+            void Share.share({ message: value });
+          }}
+        />
+      </Section>
+      <Section>
+        <Button primary title="Done" onPress={close} />
+      </Section>
+    </>
   );
 }
