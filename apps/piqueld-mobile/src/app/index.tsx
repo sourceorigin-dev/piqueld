@@ -1,8 +1,9 @@
-import { router, Stack } from "expo-router";
+import { router } from "expo-router";
 
-import { Image, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Image, StyleSheet, Text, useColorScheme, View } from "react-native";
 
+import darkWordmark from "../../assets/wordmark-dark.png";
+import lightWordmark from "../../assets/wordmark-light.png";
 import mark from "../../assets/icon.png";
 import { deploymentLink } from "../browse.tsx";
 import { usePalette } from "../theme.ts";
@@ -18,11 +19,18 @@ function open(profile: string): void {
 }
 
 export default function Profiles() {
+  const dark = useColorScheme() === "dark";
   const list = useProfiles();
   const welcome = list?.length === 0;
   return (
     <Screen>
-      <Stack.Screen options={{ headerShown: !welcome }} />
+      {welcome ? null : (
+        <Image
+          source={dark ? darkWordmark : lightWordmark}
+          style={styles.wordmark}
+          accessibilityLabel="piqueld"
+        />
+      )}
       {list === undefined ? (
         <Section footer="Couldn’t read saved profiles. Unlock this iPhone and try again.">
           <Button title="Try again" onPress={profiles.restore} />
@@ -90,9 +98,8 @@ export default function Profiles() {
 
 function Welcome() {
   const palette = usePalette();
-  const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.welcome, { paddingTop: insets.top + 38 }]}>
+    <View style={styles.welcome}>
       <Image source={mark} style={styles.logo} accessible={false} />
       <Text accessibilityRole="header" style={[styles.heading, { color: palette.ink }]}>
         Welcome to piqueld
@@ -140,7 +147,14 @@ function Scenarios() {
 }
 
 const styles = StyleSheet.create({
-  welcome: { alignItems: "center", paddingHorizontal: 10, gap: 12, paddingBottom: 8 },
+  wordmark: { width: 99, height: 28, alignSelf: "center" },
+  welcome: {
+    paddingTop: 64,
+    alignItems: "center",
+    paddingHorizontal: 10,
+    gap: 12,
+    paddingBottom: 8,
+  },
   logo: { width: 88, height: 88, borderRadius: 21, borderCurve: "continuous", marginBottom: 10 },
   heading: { fontSize: 32, fontWeight: "700", textAlign: "center", letterSpacing: -1 },
   intro: { fontSize: 17, lineHeight: 24, textAlign: "center", maxWidth: 360 },

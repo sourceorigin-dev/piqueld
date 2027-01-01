@@ -6,10 +6,8 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { AppState, Image, useColorScheme } from "react-native";
+import { AppState, useColorScheme } from "react-native";
 
-import darkWordmark from "../../assets/wordmark-dark.png";
-import lightWordmark from "../../assets/wordmark-light.png";
 import { profiles } from "../profileScreen.tsx";
 import { usePalette } from "../theme.ts";
 
@@ -35,19 +33,7 @@ export default function RootLayout() {
           contentStyle: { backgroundColor: palette.page },
         }}
       >
-        <Stack.Screen
-          name="index"
-          options={{
-            title: "Profiles",
-            headerTitle: () => (
-              <Image
-                source={dark ? darkWordmark : lightWordmark}
-                style={{ width: 99, height: 28 }}
-                accessibilityLabel="piqueld"
-              />
-            ),
-          }}
-        />
+        <Stack.Screen name="index" options={{ title: "Profiles", headerShown: false }} />
         <Stack.Screen name="add-profile" options={{ title: "Add profile" }} />
         <Stack.Screen name="profiles/[profile]/index" options={{ title: "Overview" }} />
         <Stack.Screen name="profiles/[profile]/daemon" options={{ title: "Daemon" }} />
