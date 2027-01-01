@@ -16,7 +16,8 @@ GitHub App, its last delivery and which SSH repositories have host trust
 configured. **Check installations** asks GitHub where the app is installed.
 This needs `system:read` or `settings:manage`. For a remote builder, check
 the registry and last result. **Check build machine** runs a new check
-with `system:operate`. Use **Configure connections** to change the setup.
+with `system:operate`. With `settings:manage`, use **Change build machine**
+or **Connect build machine** to [choose the builder and registry](build-machine.md#point-the-host-at-them).
 
 ## Before you start
 

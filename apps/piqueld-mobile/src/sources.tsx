@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { Editor, Input, useIntegration, type Connection } from "./integration.tsx";
 import { settle, type Schemas } from "@piqueld/client";
 import { Alert } from "react-native";
 
@@ -161,10 +163,10 @@ export function Sources({ profile }: { profile: ViewProfile }) {
         resource="build-machine"
         label="build machine"
         sample={() => ({
-          source: "configured",
-          stored: false,
+          source: "changed",
+          stored: true,
           status: {
-            endpoint: "builder.example.com",
+            endpoint: "tls://build.example.ts.net:1234",
             repository: "registry.example.com/builds",
             last_check: { checked_at_ms: Date.now() - 240000, reachable: true },
           },
@@ -175,7 +177,8 @@ export function Sources({ profile }: { profile: ViewProfile }) {
           return result.data.data;
         }}
       >
-        {({ status }) => {
+        {(data) => {
+          const { status } = data;
           const check = status?.last_check;
           return (
             <Section title="Build machine">
@@ -200,10 +203,111 @@ export function Sources({ profile }: { profile: ViewProfile }) {
                   ) : null}
                 </>
               )}
+              <BuildMachine
+                profile={profile}
+                data={data}
+                key={JSON.stringify([
+                  data.source,
+                  data.stored,
+                  status?.endpoint,
+                  status?.repository,
+                ])}
+              />
             </Section>
           );
         }}
       </Read>
+    </>
+  );
+}
+
+function BuildMachine({
+  profile,
+  data: { source, stored, status },
+}: Connection & { data: Schemas["BuildMachine"] }) {
+  const { pending, editable, save } = useIntegration(profile);
+  const pinned = source === "configured";
+  const [endpoint, setEndpoint] = useState(status?.endpoint ?? "");
+  const [image, setImage] = useState(status?.repository ?? "");
+  const builder = endpoint.trim();
+  const repository = image.trim();
+  if (!editable) return null;
+  return (
+    <>
+      {pinned ? (
+        <Row title="Set in host configuration" detail="The configured machine takes precedence." />
+      ) : (
+        <Editor
+          title={stored ? "Change build machine" : "Connect build machine"}
+          detail="Use a remote BuildKit daemon for new builds."
+        >
+          <Input
+            label="BuildKit address"
+            placeholder="tls://build.example.ts.net:1234"
+            keyboardType="url"
+            value={endpoint}
+            onChangeText={setEndpoint}
+          />
+          <Input
+            label="Registry repository"
+            placeholder="registry.example.ts.net:5000/piqueld"
+            value={image}
+            onChangeText={setImage}
+          />
+          <Button
+            primary
+            title="Check and connect"
+            disabled={
+              pending ||
+              !builder.startsWith("tls://") ||
+              repository === "" ||
+              (builder === status?.endpoint && repository === status.repository)
+            }
+            onPress={() => {
+              save(
+                "Connect build machine?",
+                builder +
+                  "\n" +
+                  repository +
+                  "\nNew builds will send source to this machine after both checks pass. Running builds stay where they started.",
+                "Connect",
+                false,
+                (client, signal) =>
+                  settle(
+                    client.PUT("/api/v1/system/build-machine", {
+                      signal,
+                      body: { builder, repository },
+                    }),
+                  ),
+                () => {
+                  Alert.alert("Build machine connected");
+                },
+              );
+            }}
+          />
+        </Editor>
+      )}
+      {stored && (
+        <Button
+          destructive
+          disabled={pending}
+          title="Disconnect saved machine"
+          onPress={() => {
+            save(
+              "Disconnect saved machine?",
+              pinned
+                ? "The configured machine stays in use."
+                : "New builds will run on the daemon host. Running builds finish on the remote machine.",
+              "Disconnect",
+              true,
+              (client, signal) => settle(client.DELETE("/api/v1/system/build-machine", { signal })),
+              () => {
+                Alert.alert("Saved machine disconnected");
+              },
+            );
+          }}
+        />
+      )}
     </>
   );
 }
