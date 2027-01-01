@@ -59,7 +59,7 @@ export const sample = {
     fresh_since_ms: minutes(10),
     applications: applications.length,
     environments: 6,
-    previews: 0,
+    previews: 3,
     healthy_replicas: 17,
     desired_replicas: 19,
     missing_observations: 0,
@@ -428,3 +428,35 @@ export function sampleAnalytics(days: number, scoped: boolean): Schemas["Deploym
     failures: [{ code: "service_failed", count: failed }],
   };
 }
+
+export const samplePreviews: Schemas["PreviewView"][] = (
+  [
+    ["checkout", "feat/checkout", "moved"],
+    ["new-search", "feat/new-search", "exists"],
+    ["cart", "fix/cart", "local"],
+  ] as const
+).map(([name, branch, state]) => {
+  const id = `preview-${name}`;
+  const head = "1842b77f";
+  return {
+    preview: {
+      id,
+      application_id: "app-storefront",
+      name,
+      kind: { type: "preview", branch, slug: name },
+      source: { type: "branch", branch },
+      delete_intent: false,
+      created_at_ms: minutes(1440),
+      updated_at_ms: minutes(20),
+    },
+    status: { environment_id: id, state: "ready", updated_at_ms: minutes(1) },
+    branch:
+      state === "moved"
+        ? { state, head, deployed: "ae64196a" }
+        : state === "local"
+          ? { state }
+          : { state: "exists", head },
+    sync: state === "exists" ? "following" : "off",
+    hostnames: [`${name}.storefront.example`],
+  };
+});

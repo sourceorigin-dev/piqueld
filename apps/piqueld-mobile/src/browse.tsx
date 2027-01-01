@@ -6,6 +6,7 @@ import { Alert, Keyboard, Linking } from "react-native";
 
 import { dashboard } from "./deployments.ts";
 import { profiles, useProfileVisible, type ViewProfile } from "./profileScreen.tsx";
+import { samplePreviews } from "./sample.ts";
 import type { Profile } from "./profiles.ts";
 import { ResourceUnavailable } from "./session.ts";
 import { Button, Row, Section } from "./ui.tsx";
@@ -75,9 +76,19 @@ export function useSelection(profile: ViewProfile) {
     deployment: string;
   }>();
   const application = profile.applications.find((app) => app.id === params.application);
-  const environment = application?.environments.find(
-    (env) => env.id === params.environment && env.application_id === application.id,
-  );
+  const preview =
+    profile.origin === undefined
+      ? samplePreviews.find(
+          ({ preview }) =>
+            preview.id === params.environment && preview.application_id === application?.id,
+        )
+      : undefined;
+  const environment =
+    preview === undefined
+      ? application?.environments.find(
+          (env) => env.id === params.environment && env.application_id === application.id,
+        )
+      : { ...preview.preview, status: preview.status };
   return { application, environment, deployment: params.deployment };
 }
 

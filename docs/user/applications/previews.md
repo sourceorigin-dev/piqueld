@@ -176,6 +176,11 @@ piquelctl preview show blog feat/login
 `preview logs --follow` keeps printing new output, as the **Logs** tab shows
 it, until you press Ctrl-C.
 
+On iPhone, open **Applications**, tap the application name, then
+**Previews**. Each row lists the branch, its state and the preview's
+hostnames. Tap a preview and choose **Runtime** to open a route or **Logs**
+to read service output.
+
 ## Give previews stored secrets
 
 Each preview generates its own values for the secrets the manifest
