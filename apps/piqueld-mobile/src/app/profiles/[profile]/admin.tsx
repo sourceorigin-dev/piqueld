@@ -52,6 +52,16 @@ function Content({ profile }: { profile: ViewProfile }) {
           ) : null}
           {system ? (
             <Row
+              title="Volumes"
+              icon="externaldrive"
+              detail="Storage and detached data"
+              onPress={() => {
+                router.push({ pathname: "/profiles/[profile]/volumes", params });
+              }}
+            />
+          ) : null}
+          {system ? (
+            <Row
               title="Daemon"
               icon="server.rack"
               detail="Resources and diagnostic checks"

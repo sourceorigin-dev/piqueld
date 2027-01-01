@@ -3,6 +3,18 @@
 Keep a service's data across deployments in a named volume, and give services
 read-only configuration files.
 
+## Recover detached data on iPhone
+
+In **Administration → Volumes**, filter by **Detached** and check the
+previous application, environment, Docker name and volume ID. Choose a
+destination and enter an unbound volume name from its manifest. Tap
+**Review attachment**. The next deployment can read the volume's data.
+Only attach data you trust to an environment allowed to use it.
+
+Listing volumes requires `system:read`. Attaching requires `system:operate`
+and `apps:write` on the destination. **Delete volume** needs
+`system:operate` and permanently erases the detached volume's data.
+
 ## Before you start
 
 - You have an application, such as the one from
