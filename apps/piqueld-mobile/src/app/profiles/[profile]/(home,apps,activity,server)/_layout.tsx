@@ -6,10 +6,13 @@ import { usePalette } from "@/theme.ts";
 export const unstable_settings = {
   home: { anchor: "index" },
   apps: { anchor: "applications" },
+  activity: { anchor: "activity" },
   server: { anchor: "admin" },
 };
 
 const titles = {
+  diagnostic: "Diagnostic",
+  events: "Events",
   daemon: "Health",
   "applications/[application]": "Application",
   "applications/[application]/[environment]": "Environment",
@@ -34,6 +37,7 @@ export default function TabLayout() {
     >
       <Stack.Screen name="index" options={root("Home")} />
       <Stack.Screen name="applications" options={root("Apps")} />
+      <Stack.Screen name="activity" options={root("Activity")} />
       <Stack.Screen name="admin" options={root("Server")} />
       {Object.entries(titles).map(([name, title]) => (
         <Stack.Screen key={name} name={name} options={{ title }} />

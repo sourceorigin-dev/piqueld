@@ -1,4 +1,4 @@
-import type { Client } from "@piqueld/client";
+import type { Client, Schemas } from "@piqueld/client";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { Keyboard } from "react-native";
@@ -35,6 +35,32 @@ export function deploymentLink(
       }
     },
   };
+}
+
+/** Rows to what happened in one environment: its events, builds and analytics. */
+export function ActivityLinks({
+  id,
+  environment,
+}: {
+  id: string;
+  environment: Schemas["EnvironmentSummary"];
+}) {
+  const params = {
+    profile: id,
+    application: environment.application_id,
+    environment: environment.id,
+  };
+  return (
+    <>
+      <Row
+        title="Events"
+        icon="clock.arrow.circlepath"
+        onPress={() => {
+          router.push({ pathname: "/profiles/[profile]/events", params });
+        }}
+      />
+    </>
+  );
 }
 
 /** Resolve the route's IDs within this login's applications, reading a preview when needed. */
@@ -153,4 +179,30 @@ export function Read<T>({
 /** Access that ended stays refused until someone asks again. */
 function withdrawn(error: Error | null) {
   return error instanceof ResourceUnavailable || error instanceof PermissionDenied;
+}
+
+export function LogLink({
+  profile,
+  environment,
+}: {
+  profile: string;
+  environment: Schemas["EnvironmentSummary"];
+}) {
+  return (
+    <Row
+      title="Service logs"
+      icon="terminal"
+      hint="Shows recent output from this environment"
+      onPress={() => {
+        router.push({
+          pathname: "/profiles/[profile]/applications/[application]/[environment]/logs",
+          params: {
+            profile: profile,
+            application: environment.application_id,
+            environment: environment.id,
+          },
+        });
+      }}
+    />
+  );
 }

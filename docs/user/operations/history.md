@@ -26,6 +26,17 @@ and none appeared, [check the branch first](../applications/deploy-on-push.md#tr
 | Waiting for healthy replicas | [Service logs](#read-logs-and-build-output) and the [health check](../applications/services.md#health-checks) port and path |
 | Several applications at once | **Daemon status** → **Run checks** for [installation problems](#watch-the-daemon-itself) |
 
+## Investigate a failure on iPhone
+
+On the **Activity** tab, filter by **Failures** and tap an event. Read **What
+to do** and its causes, then open the deployment or environment.
+**Events around it** shows what else happened in the same operation. The
+request ID, when there is one, matches the error to a request.
+
+From a deployment, tap **Events** for the whole operation, or an attempt
+under **Earlier attempts** for its own events. Reading events requires
+`events:read` on the application.
+
 ## Inspect a deployment on iPhone
 
 You need [`apps:read`](../accounts/permissions.md) on the application.
@@ -124,6 +135,10 @@ are never part of them.
 
 - In the dashboard, the **Events** page lists every event you can read, and
   each environment's **Events** tab lists that environment's.
+- On iPhone, open the **Activity** tab, or tap **Events** in an environment.
+  Filter by **Failures**, or by **Daemon** for the instance itself. Older
+  events load as you scroll. Tap one for its full time, causes and what to do.
+  Application events need `events:read` and daemon events need `system:read`.
 - With `piquelctl`, `piquelctl event` lists every event you can read. Narrow
   it to an application with `--app`, and to one of its environments with
   `--env`:

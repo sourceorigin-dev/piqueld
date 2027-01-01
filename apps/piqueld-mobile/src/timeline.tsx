@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Read } from "./browse.tsx";
@@ -108,6 +109,17 @@ export function Attempts({
                   title={status.label}
                   tone={status.tone}
                   time={item.updated_at_ms}
+                  hint="Shows events for this attempt"
+                  onPress={() => {
+                    router.push({
+                      pathname: "/profiles/[profile]/events",
+                      params: {
+                        profile: profile.id,
+                        operation: operation.id,
+                        attempt: String(item.attempt),
+                      },
+                    });
+                  }}
                   {...(item.state === "failed" ? { detail: failureSummary(item) } : {})}
                 />
               );
