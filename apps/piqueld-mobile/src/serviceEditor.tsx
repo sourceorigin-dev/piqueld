@@ -3,19 +3,61 @@ import { useState, type ReactNode } from "react";
 import type { Schemas } from "@piqueld/client";
 
 import { askName } from "./askName.ts";
+import { Unavailable, useItem } from "./browse.tsx";
 import type { Configuration } from "./commands.ts";
-import { useSave, type Configured } from "./config.tsx";
+import { useSave, type Configured, type PartProps, type ServicePartProps } from "./config.tsx";
 import { Menu } from "./filters.tsx";
 import type { Service } from "./manifest.tsx";
 import { Input, Button, Row, Section } from "./ui.tsx";
+import { Mounts } from "./volumes.tsx";
 
 interface Props extends Configured {
   service: Service;
 }
 
-/** One service’s saved settings. Saving one never deploys it. */
-export function ServiceEditor(props: Props) {
-  const { service } = props;
+function listed(names: string[]) {
+  return names.length === 0 ? "None" : names.join("\n");
+}
+
+/** The settings of a service with a screen of their own, and what its row says of them. */
+const parts: Record<
+  string,
+  {
+    title: string;
+    summary: (service: Schemas["Service"]) => string;
+    Part: (props: ServicePartProps) => ReactNode;
+  }
+> = {
+  mounts: {
+    title: "Volume mounts",
+    summary: ({ mounts = [] }) => listed(mounts.map(({ target }) => target)),
+    Part: Mounts,
+  },
+};
+
+/** One service’s saved settings, or the part that is open. Saving one never deploys it. */
+export function ServiceEditor({ path, at, editable, ...props }: Props & PartProps) {
+  const { open } = useItem();
+  const { service, spec } = props;
+  const [name, ...within] = at;
+  const saved = (spec.services ?? []).find((item) => item.name === service.title);
+  if (saved === undefined) return <Unavailable />;
+  if (name !== undefined) {
+    const part = parts[name];
+    if (part === undefined) return <Unavailable />;
+    return (
+      <>
+        <Stack.Screen options={{ title: part.title }} />
+        <part.Part
+          {...props}
+          service={saved}
+          editable={editable}
+          path={`${path}/${name}`}
+          at={within}
+        />
+      </>
+    );
+  }
   return (
     <>
       <Stack.Screen options={{ title: service.title }} />
@@ -26,6 +68,18 @@ export function ServiceEditor(props: Props) {
       ) : (
         <Image {...props} image={service.image} />
       )}
+      <Section>
+        {Object.entries(parts).map(([key, { title, summary }]) => (
+          <Row
+            key={key}
+            title={title}
+            detail={summary(saved)}
+            onPress={() => {
+              open(`${path}/${key}`);
+            }}
+          />
+        ))}
+      </Section>
       {service.replicas === undefined ? null : <Replicas {...props} replicas={service.replicas} />}
       <Limits {...props} />
       <Rollout {...props} />
