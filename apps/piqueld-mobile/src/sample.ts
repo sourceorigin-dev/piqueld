@@ -176,6 +176,13 @@ export function sampleDeployments(environment: Schemas["EnvironmentSummary"]): D
   return [
     deployment(5, active ? 1 : 8, failed ? "failed" : active ? "running" : "succeeded"),
     deployment(4, 82, "succeeded"),
+    ...(environment.application_id === "app-docs"
+      ? Array.from({ length: 10 }, (_, i) => {
+          const item = deployment(3, 240 * (i + 1), "succeeded");
+          item.operation.id += `-${String(i + 1)}`;
+          return item;
+        })
+      : []),
   ];
 }
 

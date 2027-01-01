@@ -37,7 +37,7 @@ You need [`apps:read`](../accounts/permissions.md) on the application.
    an environment. Search by application, environment or status, and combine
    words, such as `billing production`.
 3. Tap a row under **Deployments**. **Current** marks the version piqueld is
-   trying to run, even if a newer build failed.
+   trying to run, even if a newer build failed. **Show all** lists the rest.
 4. Read the result at the top. For a failure, **What went wrong** gives the
    reason and **Steps** shows where it stopped and how long each step took.
    **Earlier attempts** lists the ones before a retry.
