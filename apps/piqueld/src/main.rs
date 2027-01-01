@@ -316,10 +316,10 @@ async fn serve(mut config: DaemonConfig, telemetry: Telemetry) -> Result<Exit> {
     })
 }
 
-/// Joins the HTTP listeners and the tailnet supervisor, closes the service to
-/// changes and waits for the running ones, drains pending audit records, and
-/// joins the reconciliation controller. Returns the first of the tasks' errors,
-/// once all have ended.
+/// Joins the HTTP listeners, the tailnet supervisor and the reconciliation
+/// controller, whose sync makes changes too. Then closes the service to changes,
+/// waits for the running ones, and drains pending audit records. Returns the
+/// first of the tasks' errors, once all have ended.
 async fn drain_tasks(
     apis: Vec<ApiTask>,
     service: &ApiState,
@@ -340,14 +340,14 @@ async fn drain_tasks(
             .context("tailnet supervisor failed")
             .and_then(|result| result.map_err(anyhow::Error::from)),
     );
-    service.close_changes().await;
-    service.drain_audit(SHUTDOWN_GRACE).await;
     results.push(
         controller
             .await
             .context("reconciliation controller failed")
             .and_then(|result| result.context("reconciliation controller stopped unexpectedly")),
     );
+    service.close_changes().await;
+    service.drain_audit(SHUTDOWN_GRACE).await;
     results.into_iter().collect()
 }
 

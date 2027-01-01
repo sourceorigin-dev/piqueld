@@ -29215,6 +29215,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     resetAcmeAccount: {
@@ -29245,6 +29254,15 @@ export interface operations {
             };
             /** @description Structured, sanitized error */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30414,6 +30432,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description Structured, sanitized error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     resetPublicAddresses: {
@@ -30444,6 +30471,15 @@ export interface operations {
             };
             /** @description Structured, sanitized error */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Structured, sanitized error */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -604,9 +604,10 @@ impl ApiState {
     /// Records a server error's diagnostic (`diagnostic`, or a synthesized one)
     /// in `environment`'s history, attributed to the request's `actor`, and
     /// exposes its ID as `details.diagnostic_id`. Client errors,
-    /// `configuration_unavailable`, `server_busy` and `tailnet_unavailable`
-    /// are left untouched: the last two would only add writes to a daemon
-    /// that is overloaded or whose `tailscaled` hangs.
+    /// `configuration_unavailable`, `server_busy`, `shutting_down` and
+    /// `tailnet_unavailable` are left untouched: the last three would only add
+    /// writes to a daemon that is overloaded, is stopping, or whose
+    /// `tailscaled` hangs.
     async fn record_failure(
         &self,
         status: StatusCode,
@@ -622,6 +623,7 @@ impl ApiState {
                 Some(
                     ApiErrorCode::ConfigurationUnavailable
                         | ApiErrorCode::ServerBusy
+                        | ApiErrorCode::ShuttingDown
                         | ApiErrorCode::TailnetUnavailable
                 )
             )
