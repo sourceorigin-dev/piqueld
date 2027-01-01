@@ -133,28 +133,26 @@ The piqueld mobile app for iPhone isn't released yet, but development builds
 sign in. The iPhone must reach the dashboard's HTTPS address, for example
 through Tailscale. The dashboard doesn't need to be public.
 
-1. In the app, on **Profiles**, tap **Add profile**. Enter the address you
-   open the dashboard at, such as `https://piqueld.example.ts.net:8443`, and
-   tap **Continue**. The app shows a code, and the address the daemon sees
-   the phone at.
-2. Tap **Open dashboard**. The approval page opens with the code filled in.
-3. Check that the code is the one the app shows, and that **Client** shows
-   **piqueld mobile app**. Any request can claim that name, so go by the code.
-4. Select **Approve mobile app**, and use your passkey if the dashboard asks.
-   To refuse it, select **Deny**.
-5. The page opens the app again. If it doesn't, select **Return to the app**,
+1. In the app, tap **Add profile**.
+   Enter the address you open the dashboard at, such as `https://piqueld.example.ts.net:8443`, and
+   tap **Sign in**. The dashboard opens over the app.
+2. Sign in with your passkey.
+3. Select **Approve mobile app**, and use your passkey again if the dashboard
+   asks. To refuse it, select **Deny**.
+4. The page opens the app again. If it doesn't, select **Return to the app**,
    or switch to the app yourself. The app then opens **Home**. If you see
-   **No applications to show**, you're signed in but need [`apps:read` permission](permissions.md) to see applications.
+   **No applications to show**, you're signed in but need
+   [`apps:read` permission](permissions.md) to see applications.
 
-Only approve a request you started on your phone. The app collects its
-login from the daemon. The return link only brings the app back to the
+Only approve a request you started in the app yourself. Anyone can send you
+a link to an approval page, and approving it signs in their app, not yours.
+The app collects its login from the daemon. The return link only brings the app back to the
 foreground. You use your passkey on the dashboard in the browser.
 
 If the address check fails, use the dashboard's exact HTTPS hostname and
 port. The app won't follow API redirects. If Tailscale disconnects while
-you wait, reconnect it. The app keeps checking until the code expires.
-Tap **Cancel sign-in** to stop or **Start again** to get a new code after
-the request ends.
+you wait, reconnect it. The app keeps checking for 10 minutes. To stop,
+close the dashboard. Tap **Sign in** to start again.
 
 The app's login shows as a **Cli** login named `piqueld-mobile` under
 [**Sessions and API tokens**](accounts.md#revoke-sessions-and-tokens) and in
