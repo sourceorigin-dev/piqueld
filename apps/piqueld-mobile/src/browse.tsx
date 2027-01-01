@@ -40,6 +40,33 @@ export function deploymentLink(
   };
 }
 
+export function ActivityLink({
+  id,
+  environment,
+}: {
+  id: string;
+  environment?: Schemas["EnvironmentSummary"];
+}) {
+  return (
+    <Row
+      title="Activity"
+      icon="clock.arrow.circlepath"
+      hint="Shows events and diagnostics"
+      onPress={() => {
+        router.push({
+          pathname: "/profiles/[profile]/activity",
+          params: {
+            profile: id,
+            ...(environment === undefined
+              ? {}
+              : { application: environment.application_id, environment: environment.id }),
+          },
+        });
+      }}
+    />
+  );
+}
+
 /** Resolve route IDs only within this login's visible applications. */
 export function useSelection(profile: ViewProfile) {
   const params = useLocalSearchParams<{
@@ -65,7 +92,7 @@ export function Unavailable() {
   );
 }
 
-function refresh(id: string) {
+export function refresh(id: string) {
   void profiles.queries.invalidateQueries({ queryKey: [id] });
 }
 

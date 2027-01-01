@@ -136,6 +136,12 @@ are never part of them.
 
 - In the dashboard, the **Events** page lists every event you can read, and
   each environment's **Events** tab lists that environment's.
+- On iPhone, tap **Activity** on the overview or an environment.
+  Choose **Failures** for diagnostics or **Daemon** on the overview for
+  instance events. The app lists 30 events at a time, newest first. Search
+  the current page by name, operation ID or message. Tap a row for the
+  full time and any recorded causes and next action. Application events
+  need `events:read` and daemon events need `system:read`.
 - With `piquelctl`, `piquelctl event` lists every event you can read. Narrow
   it to an application with `--app`, and to one of its environments with
   `--env`:

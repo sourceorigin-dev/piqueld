@@ -283,3 +283,67 @@ export function sampleTraffic(
     referrers: [],
   };
 }
+
+export const sampleEvents: Schemas["Event"][] = [
+  {
+    id: 24,
+    kind: "operation_started",
+    application_id: "app-storefront",
+    environment_id: "app-storefront-staging",
+    operation_id: "op-storefront-staging-5",
+    attempt: 1,
+    created_at_ms: minutes(1),
+    message: "Deploying revision 5",
+  },
+  {
+    id: 23,
+    kind: "diagnostic",
+    application_id: "app-billing",
+    environment_id: "app-billing-production",
+    created_at_ms: minutes(3),
+    diagnostic: {
+      id: "d-billing",
+      code: "health_check_failed",
+      summary: "One api replica is unhealthy.",
+      scope: "application",
+      retryable: true,
+      causes: ["GET /health returned 503."],
+      next_action: "Check the api service logs.",
+    },
+  },
+  {
+    id: 22,
+    kind: "operation_failed",
+    application_id: "app-search",
+    environment_id: "app-search-production",
+    operation_id: "op-search-production-5",
+    attempt: 2,
+    created_at_ms: minutes(8),
+    diagnostic: {
+      id: "d-indexer",
+      code: "service_failed",
+      summary: indexerFailure,
+      scope: "application",
+      retryable: true,
+      causes: ["Container exited with status 1."],
+      next_action: "Check the indexer logs before retrying.",
+    },
+  },
+  {
+    id: 21,
+    kind: "operation_started",
+    application_id: "app-search",
+    environment_id: "app-search-production",
+    operation_id: "op-search-production-5",
+    attempt: 2,
+    created_at_ms: minutes(11),
+    message: "Retrying revision 5",
+  },
+  {
+    id: 20,
+    kind: "configuration_changed",
+    scope: "daemon",
+    created_at_ms: minutes(35),
+    message: "Updated the public gateway.",
+  },
+];

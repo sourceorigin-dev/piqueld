@@ -5,7 +5,7 @@ import { Stack, router } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { RefreshControl } from "react-native";
 
-import { deploymentLink } from "../../../browse.tsx";
+import { ActivityLink, deploymentLink } from "../../../browse.tsx";
 import { deploymentId } from "../../../deployments.ts";
 import { polling, unavailable } from "../../../health.ts";
 import { ProfileScreen, profiles, useProfileVisible } from "../../../profileScreen.tsx";
@@ -167,6 +167,7 @@ function ApplicationLink({ id, overview }: OverviewProps) {
           });
         }}
       />
+      <ActivityLink id={id} />
     </Section>
   );
 }

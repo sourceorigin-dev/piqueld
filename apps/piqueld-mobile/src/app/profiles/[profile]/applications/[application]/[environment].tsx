@@ -6,6 +6,7 @@ import { Logs } from "../../../../../logs.tsx";
 import { Filters } from "../../../../../filters.tsx";
 import { Runtime } from "../../../../../runtime.tsx";
 import {
+  ActivityLink,
   Dashboard,
   deploymentLink,
   Read,
@@ -77,6 +78,9 @@ function Content({ profile }: { profile: ViewProfile }) {
           )}
         </Read>
       )}
+      <Section>
+        <ActivityLink id={profile.id} environment={environment} />
+      </Section>
       {tab === "Deployments" ? (
         <Controls profile={profile} application={application} environment={environment} />
       ) : null}
