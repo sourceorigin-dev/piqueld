@@ -227,14 +227,21 @@ its certificate is for. `repository` is a repository on the registry, such as
 `piqueld`. Give each piqueld installation its own repository.
 
 In the dashboard, open **Settings**, then **Connections**, and select
-**Connect** on the **Build machine** card. Or run on your machine:
+**Connect** on the **Build machine** card.
+
+On iPhone, open **Build machine** on the **Server** tab. Enter the BuildKit
+address and registry repository, then tap **Check and connect**. To return
+to local builds, tap **Disconnect saved machine**. A machine set in the
+configuration file stays active even if you disconnect a saved machine.
+
+Or run on your machine:
 
 ```console
 piquelctl builder connect --builder tls://build.example.ts.net:1234 \
   --repository registry.example.ts.net:5000/piqueld
 ```
 
-Both need the `settings:manage`
+All three need the `settings:manage`
 [permission](../accounts/permissions.md#grants). piqueld checks the BuildKit
 node and the registry API [before saving the pair](#check-that-it-works).
 If either check fails, `build_machine_check_failed` names the service and

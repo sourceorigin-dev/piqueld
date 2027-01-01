@@ -9,6 +9,15 @@ Choose what belongs in Git. If you only need an image, follow this page.
 To keep service settings alongside the code and deploy changes automatically,
 [connect a repository manifest](deploy-on-push.md) instead.
 
+## Check the build setup on iPhone
+
+The **Server** tab lists **GitHub App** and **Build machine**. You need
+`system:read` or `settings:manage`.
+
+- **Check again** tests the build machine and its registry, with
+  `system:operate`. With `settings:manage` you can also
+  [choose the builder and registry](build-machine.md#point-the-host-at-them).
+
 ## Before you start
 
 - Run the `piquelctl` examples on a machine where you've
