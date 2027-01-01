@@ -92,7 +92,7 @@ paths = [".github/actions/dashboard/action.yml"]
 scopes = [
   "accounts", "agents", "api", "auth", "build", "builds", "ci", "cli",
   "client", "config", "core", "daemon", "deploy", "deps", "dev", "dns",
-  "docker", "docs", "git", "ingress", "just", "lints", "logs", "manifest",
+  "docker", "docs", "git", "ingress", "just", "lints", "logs", "manifest", "mobile",
   "nix", "notifications", "observability", "packaging", "piquelctl",
   "playwright", "previews", "probe", "reconcile", "secrets", "server", "site",
   "standard", "store", "tailnet", "tests", "ui", "user", "web", "xtask",
