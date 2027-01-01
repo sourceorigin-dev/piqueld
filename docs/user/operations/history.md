@@ -43,7 +43,10 @@ and none appeared, [check the branch first](../applications/deploy-on-push.md#tr
    marks the version piqueld is trying to run, even if a newer build failed.
 4. Read the result and check the configuration revision and attempt.
    For a failure, compare the summary with the failed row under **Steps**.
-   Tap **Refresh** to check for another attempt.
+   Each completed step shows its duration when recorded. For a retry,
+   check **Previous attempts** for earlier failures. Queued and running
+   deployments refresh every five seconds while visible. Tap **Refresh**
+   to check for another attempt after a failure.
 5. For older deployments or recovery, tap **Open in dashboard**.
    The app is read-only. The link opens the same page on the profile's
    dashboard in your browser. Check which account the browser is using.

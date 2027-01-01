@@ -128,7 +128,7 @@ export function Icon({ name, tone, size = 18 }: { name: IconName; tone?: Tone; s
   );
 }
 
-const symbols: Record<Tone, IconName> = {
+export const symbols: Record<Tone, IconName> = {
   ok: "checkmark.circle.fill",
   bad: "xmark.circle.fill",
   warn: "exclamationmark.triangle.fill",

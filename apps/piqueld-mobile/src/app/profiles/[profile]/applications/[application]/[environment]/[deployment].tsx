@@ -5,8 +5,9 @@ import {
   Unavailable,
   useSelection,
 } from "../../../../../../browse.tsx";
+import { Timeline } from "../../../../../../timeline.tsx";
 import { inspect, validDeploymentId, type Detail } from "../../../../../../deployments.ts";
-import { failureSummary, outcome, stepName } from "../../../../../../deploymentStatus.ts";
+import { failureSummary, outcome } from "../../../../../../deploymentStatus.ts";
 import { ProfileScreen, type ViewProfile } from "../../../../../../profileScreen.tsx";
 import { sampleDeployments } from "../../../../../../sample.ts";
 import { Headline, Row, Section } from "../../../../../../ui.tsx";
@@ -24,6 +25,11 @@ function Content({ profile }: { profile: ViewProfile }) {
       <Read<Detail | undefined>
         profile={profile}
         label="deployment"
+        interval={(detail) =>
+          detail?.operation.state === "running" || detail?.operation.state === "requested"
+            ? 5000
+            : false
+        }
         resource={`deployment/${environment.id}/${deployment}`}
         load={(client, signal) => inspect(client, signal, environment.id, deployment)}
         sample={() =>
@@ -32,7 +38,7 @@ function Content({ profile }: { profile: ViewProfile }) {
       >
         {(detail) => {
           if (detail === undefined) return <Unavailable />;
-          const { operation, steps, git_sha } = detail;
+          const { operation, git_sha } = detail;
           const result = outcome(operation.state);
           return (
             <>
@@ -55,6 +61,7 @@ function Content({ profile }: { profile: ViewProfile }) {
                 />
                 {typeof git_sha === "string" ? <Row title="Git commit" detail={git_sha} /> : null}
               </Section>
+              <Timeline detail={detail} profile={profile} />
               <Section>
                 <Row
                   title="Inspect environment"
@@ -62,23 +69,6 @@ function Content({ profile }: { profile: ViewProfile }) {
                   detail="Runtime, logs and deployment history"
                   {...deploymentLink(profile.id, application.id, environment.id)}
                 />
-              </Section>
-              <Section title="Steps">
-                {steps === undefined ? (
-                  <Row title="Step history unavailable" />
-                ) : steps.length === 0 ? (
-                  <Row title="No steps recorded" />
-                ) : (
-                  steps.map(({ phase, resource, state }, index) => (
-                    <Row
-                      key={index}
-                      title={stepName(phase)}
-                      {...(typeof resource === "string" ? { detail: resource } : {})}
-                      value={outcome(state).label}
-                      tone={outcome(state).tone}
-                    />
-                  ))
-                )}
               </Section>
             </>
           );
