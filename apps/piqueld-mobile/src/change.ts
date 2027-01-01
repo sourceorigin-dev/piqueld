@@ -4,7 +4,7 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
 
-import { profiles, type ViewProfile } from "./profileScreen.tsx";
+import { refresh, profiles, type ViewProfile } from "./profileScreen.tsx";
 import type { Installation } from "./session.ts";
 
 export function useChange(profile: ViewProfile) {
@@ -57,5 +57,33 @@ export function useChange(profile: ViewProfile) {
     ? "Sample only. No changes will be sent."
     : `${profile.name}
 ${profile.account.username} on ${profile.origin}`;
-  return { identity, pending, send, sample };
+  function confirm<T>(
+    title: string,
+    message: string,
+    verb: string,
+    destructive: boolean,
+    request: Parameters<typeof send<T>>[0],
+    accepted: (result: T) => void,
+  ) {
+    Alert.alert(
+      title,
+      `${identity}\n${message}`,
+      sample
+        ? [{ text: "Done" }]
+        : [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: verb,
+              style: destructive ? "destructive" : "default",
+              onPress: () => {
+                void send(request, (result) => {
+                  void refresh(profile.id);
+                  accepted(result);
+                });
+              },
+            },
+          ],
+    );
+  }
+  return { identity, pending, send, sample, confirm };
 }

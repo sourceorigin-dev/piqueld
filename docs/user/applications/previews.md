@@ -181,6 +181,16 @@ On iPhone, open **Applications**, tap the application name, then
 hostnames. Tap a preview and choose **Runtime** to open a route or **Logs**
 to read service output.
 
+Tap **New preview** and enter a pushed branch, optionally with a slot.
+**Create preview** opens the existing preview if there is one. Open a
+preview to **Redeploy branch head** or **Delete preview**. Deploying
+the head replaces any local snapshot. To return to a successful deployment,
+open it in the history and tap **Restore preview deployment**.
+
+**Prune missing branches** lists the previews selected for deletion.
+The daemon checks the branches again. Deleting a preview also permanently
+removes its volumes and secrets. Upload local changes with the CLI.
+
 ## Give previews stored secrets
 
 Each preview generates its own values for the secrets the manifest

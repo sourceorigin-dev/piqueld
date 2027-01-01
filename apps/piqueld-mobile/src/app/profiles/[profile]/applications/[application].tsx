@@ -1,3 +1,4 @@
+import { PreviewActions } from "../../../../previews.tsx";
 import { settle, type Schemas } from "@piqueld/client";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
@@ -105,27 +106,34 @@ function Previews({ profile, application }: { profile: ViewProfile; application:
       }}
     >
       {(rows) => (
-        <Section plain>
-          {rows.length === 0 ? <Row title="No previews yet" /> : null}
-          {rows.map(({ preview, status, branch, sync, hostnames }) => {
-            const state = running({ ...preview, status });
-            return (
-              <Row
-                key={preview.id}
-                title={preview.kind?.type === "preview" ? preview.kind.branch : preview.name}
-                value={state.label}
-                tone={state.tone}
-                detail={[
-                  [branchState(branch), sync === "following" ? "Auto-sync" : null]
-                    .filter(Boolean)
-                    .join(" · "),
-                  ...hostnames,
-                ].join("\n")}
-                {...deploymentLink(profile.id, application, preview.id)}
-              />
-            );
-          })}
-        </Section>
+        <>
+          <PreviewActions profile={profile} application={application} rows={rows} />
+          <Section plain>
+            {rows.length === 0 ? <Row title="No previews yet" /> : null}
+            {rows.map(({ preview, status, branch, sync, hostnames }) => {
+              const state = running({ ...preview, status });
+              return (
+                <Row
+                  key={preview.id}
+                  title={
+                    preview.kind?.type === "preview"
+                      ? [preview.kind.branch, preview.kind.slot].filter(Boolean).join(" • ")
+                      : preview.name
+                  }
+                  value={state.label}
+                  tone={state.tone}
+                  detail={[
+                    [branchState(branch), sync === "following" ? "Auto-sync" : null]
+                      .filter(Boolean)
+                      .join(" · "),
+                    ...hostnames,
+                  ].join("\n")}
+                  {...deploymentLink(profile.id, application, preview.id)}
+                />
+              );
+            })}
+          </Section>
+        </>
       )}
     </Read>
   );

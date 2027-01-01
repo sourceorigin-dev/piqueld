@@ -66,7 +66,7 @@ Open **Deployments** → **Environment actions**. Tap **View saved manifest**
 to check the application revision, or choose a deployment action with
 `apps:deploy` access. When the manifest is the only option, it appears
 directly above the history.
-Previews use the dashboard. Review the profile, application, environment
+For [previews](../applications/previews.md), use the preview's own actions. Review the profile, application, environment
 and revision before you confirm. Starting a rollout can interrupt traffic.
 
 - **Deploy saved revision** deploys the current saved configuration. For

@@ -1,3 +1,4 @@
+import { PreviewControls } from "./previews.tsx";
 import { router } from "expo-router";
 import { ActionSheetIOS, Alert } from "react-native";
 
@@ -35,10 +36,18 @@ export function Controls({
   detail?: Detail;
 }) {
   const { pending, identity, send: change, sample } = useChange(profile);
+  if (environment.kind?.type === "preview")
+    return (
+      <PreviewControls
+        profile={profile}
+        application={application}
+        environment={environment}
+        {...(detail === undefined ? {} : { detail })}
+      />
+    );
   const editable =
     !application.delete_intent &&
     !environment.delete_intent &&
-    environment.kind?.type !== "preview" &&
     (profile.origin === undefined || permitted(profile, application.id, "apps:deploy"));
   if (!editable && (detail !== undefined || promotion !== undefined)) return null;
   const latest = sample
