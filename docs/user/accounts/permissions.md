@@ -13,6 +13,21 @@ them on the **Accounts** page or with `piquelctl account access`.
   `piquelctl` is [signed in](cli-and-tokens.md) with your account's full
   access. A limited login or token can't change grants.
 
+## Edit grants on iPhone
+
+On the **Server** tab, open **People and agents** and choose a person or an
+agent. Tap **Change access**.
+
+Under **Access**, choose where the permissions apply: one application, **All
+applications**, which includes later ones, or **The installation**. Then
+turn permissions on or off. `admin` on all applications gives full access to the
+installation.
+
+Tap **Save access**, check the summary and confirm. It applies to existing
+sessions too. If the app asks you to confirm with your passkey, tap
+**Continue**, then check the account and action on the dashboard before you
+approve. The app then returns to your changes. Tap **Save access** again: confirming alone changes nothing.
+
 ## Grants
 
 A grant gives one permission, either on every application or only on the

@@ -136,6 +136,18 @@ function Account({
         {scopes(profile, grants).map(({ name, permissions }) => (
           <Row key={name} title={name} detail={permissions.join(", ")} />
         ))}
+        {manage ? (
+          <Row
+            title="Change access"
+            icon="slider.horizontal.3"
+            onPress={() => {
+              router.push({
+                pathname: "/profiles/[profile]/accounts/grants",
+                params: { ...params, person: user.id },
+              });
+            }}
+          />
+        ) : null}
       </Section>
       {keys.length === 0 && !own && !manage ? null : (
         <Section title="Passkeys">

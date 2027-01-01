@@ -60,6 +60,18 @@ function Detail({
             <Row key={name} title={name} detail={permissions.join(", ")} />
           ))
         )}
+        {agent && limited !== undefined && (
+          <Row
+            title="Change access"
+            icon="slider.horizontal.3"
+            onPress={() => {
+              router.push({
+                pathname: "/profiles/[profile]/accounts/grants",
+                params: { profile: profile.id, credential: item.id },
+              });
+            }}
+          />
+        )}
       </Section>
       <Section>
         {typeof item.expires_at === "number" ? (
