@@ -12,6 +12,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -407,6 +408,42 @@ export function Button({
   );
 }
 
+/** A row that turns something on or off. */
+export function Toggle({
+  title,
+  detail,
+  value,
+  onChange,
+  disabled = false,
+}: {
+  title: string;
+  detail?: string;
+  value: boolean;
+  onChange: (value: boolean) => void;
+  disabled?: boolean;
+}) {
+  const palette = usePalette();
+  return (
+    <View style={styles.row}>
+      <View style={styles.rowBody}>
+        <Text style={[styles.title, { color: palette.ink }]}>{title}</Text>
+        {detail === undefined ? null : (
+          <Text style={[styles.detail, { color: palette.muted }]}>{detail}</Text>
+        )}
+      </View>
+      <Switch
+        accessibilityLabel={title}
+        {...(detail === undefined ? {} : { accessibilityHint: detail })}
+        trackColor={{ true: palette.accent }}
+        style={styles.toggle}
+        value={value}
+        onValueChange={onChange}
+        disabled={disabled}
+      />
+    </View>
+  );
+}
+
 /** What couldn’t be read and why, with a button that reads it again. */
 export function Failed({
   title,
@@ -697,6 +734,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   rowBody: { flex: 1, gap: 3 },
+  toggle: { alignSelf: "center" },
   rowLine: { flexDirection: "row", alignItems: "baseline", gap: 12 },
   rowLineStacked: { flexDirection: "column", alignItems: "flex-start", gap: 3 },
   title: { flexShrink: 1, fontSize: 17 },

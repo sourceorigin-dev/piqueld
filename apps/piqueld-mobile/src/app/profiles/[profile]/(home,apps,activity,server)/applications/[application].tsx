@@ -34,7 +34,8 @@ function Content({ profile }: { profile: ViewProfile }) {
     pathname:
       | "/profiles/[profile]/applications/[application]/previews"
       | "/profiles/[profile]/applications/[application]/releases"
-      | "/profiles/[profile]/applications/[application]/manifest",
+      | "/profiles/[profile]/applications/[application]/manifest"
+      | "/profiles/[profile]/secrets",
   ) => ({
     title,
     icon,
@@ -102,6 +103,7 @@ function Content({ profile }: { profile: ViewProfile }) {
           )}
           value={`Revision ${String(application.generation)}`}
         />
+        <Row {...link("Secrets", "key", "/profiles/[profile]/secrets")} />
       </Section>
     </>
   );
