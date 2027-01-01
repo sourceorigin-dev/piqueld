@@ -62,7 +62,10 @@ removed it or changed your access.
 
 ### Deploy or recover on iPhone
 
-With `apps:deploy` access, open an environment and choose an action.
+Open **Deployments** → **Environment actions**. Tap **View saved manifest**
+to check the application revision, or choose a deployment action with
+`apps:deploy` access. When the manifest is the only option, it appears
+directly above the history.
 Previews use the dashboard. Review the profile, application, environment
 and revision before you confirm. Starting a rollout can interrupt traffic.
 

@@ -1,4 +1,4 @@
-import { Stack, router, useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Pressable } from "react-native";
 import { Controls } from "../../../../../controls.tsx";
@@ -85,6 +85,7 @@ function Content({ profile }: { profile: ViewProfile }) {
         />
       ) : (
         <>
+          <Controls profile={profile} application={application} environment={environment} />
           {pages.newer}
           <Read<DeploymentPage>
             profile={profile}
@@ -137,28 +138,8 @@ function Content({ profile }: { profile: ViewProfile }) {
         </>
       )}
       <Section>
-        {environment.source.type === "promoted" && tab === "Deployments" ? (
-          <Row
-            icon="arrow.up.circle"
-            title="Review promotion"
-            hint="Plans a promotion without changing the environment"
-            onPress={() => {
-              router.push({
-                pathname: "/profiles/[profile]/promotion",
-                params: {
-                  profile: profile.id,
-                  application: application.id,
-                  environment: environment.id,
-                },
-              });
-            }}
-          />
-        ) : null}
         <ActivityLink id={profile.id} environment={environment} />
       </Section>
-      {tab === "Deployments" ? (
-        <Controls profile={profile} application={application} environment={environment} />
-      ) : null}
       <Dashboard profile={profile} application={application.id} environment={environment} />
     </>
   );

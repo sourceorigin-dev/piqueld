@@ -1,5 +1,5 @@
 import { settle, type Schemas } from "@piqueld/client";
-import { Stack } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 
 import { Manifest } from "../../../../manifest.tsx";
@@ -18,7 +18,10 @@ export default function Application() {
 }
 
 function Content({ profile }: { profile: ViewProfile }) {
-  const [tab, setTab] = useState<(typeof tabs)[number]>("Environments");
+  const { view } = useLocalSearchParams<{ view?: string }>();
+  const [tab, setTab] = useState<(typeof tabs)[number]>(
+    view === "manifest" ? "Manifest" : "Environments",
+  );
   const { application } = useSelection(profile);
   if (application === undefined) return <Unavailable />;
   return (

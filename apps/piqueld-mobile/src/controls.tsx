@@ -1,4 +1,5 @@
-import { Alert } from "react-native";
+import { router } from "expo-router";
+import { ActionSheetIOS, Alert } from "react-native";
 
 import { useChange } from "./change.ts";
 import { deploymentLink } from "./browse.tsx";
@@ -6,7 +7,7 @@ import type { Detail } from "./deployments.ts";
 import { permitted, submit, type Target, type Action, type Promotion } from "./commands.ts";
 import { sampleDeployments } from "./sample.ts";
 import type { ViewProfile } from "./profileScreen.tsx";
-import { Button, Section } from "./ui.tsx";
+import { Button, Row, Section } from "./ui.tsx";
 
 const effect = {
   Promote:
@@ -34,13 +35,12 @@ export function Controls({
   detail?: Detail;
 }) {
   const { pending, identity, send: change, sample } = useChange(profile);
-  if (
-    application.delete_intent ||
-    environment.delete_intent ||
-    environment.kind?.type === "preview" ||
-    (profile.origin !== undefined && !permitted(profile, application.id, "apps:deploy"))
-  )
-    return null;
+  const editable =
+    !application.delete_intent &&
+    !environment.delete_intent &&
+    environment.kind?.type !== "preview" &&
+    (profile.origin === undefined || permitted(profile, application.id, "apps:deploy"));
+  if (!editable && (detail !== undefined || promotion !== undefined)) return null;
   const latest = sample
     ? sampleDeployments(environment)[0]?.operation
     : environment.latest_operation;
@@ -61,35 +61,38 @@ export function Controls({
           deploymentLink(profile.id, application.id, environment.id, result.operation_id).onPress();
       },
     );
-  function button(action: Action, title: string, revision: string) {
+  function confirm(action: Action, revision: string) {
     const verb =
       typeof action === "object" ? ("promote" in action ? "Promote" : "Restore") : action;
     const destructive = verb === "Stop" || verb === "Restore" || verb === "Promote";
-    return (
-      <Button
-        title={title}
-        destructive={destructive}
-        disabled={pending}
-        onPress={() => {
-          Alert.alert(
-            `${verb} ${application.name} / ${environment.name}?`,
-            `${identity}
+    Alert.alert(
+      `${verb} ${application.name} / ${environment.name}?`,
+      `${identity}
 ${revision}
 
 ${effect[verb]}`,
-            sample
-              ? [{ text: "Done" }]
-              : [
-                  { text: "Cancel", style: "cancel" },
-                  {
-                    text: verb,
-                    style: destructive ? "destructive" : "default",
-                    onPress: () => {
-                      void send(action);
-                    },
-                  },
-                ],
-          );
+      sample
+        ? [{ text: "Done" }]
+        : [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: verb,
+              style: destructive ? "destructive" : "default",
+              onPress: () => {
+                void send(action);
+              },
+            },
+          ],
+    );
+  }
+  function button(action: Action, title: string, revision: string) {
+    return (
+      <Button
+        title={title}
+        destructive={typeof action === "object"}
+        disabled={pending}
+        onPress={() => {
+          confirm(action, revision);
         }}
       />
     );
@@ -126,27 +129,77 @@ ${detail.release ?? operation.id}`;
   }
   const revision = `Saved revision ${String(application.generation)}`;
   const source = environment.source;
-  const deployed = latest !== null && latest !== undefined;
-  if (!deployed && source.type === "promoted") return null;
-  return (
-    <Section title="Actions">
-      {source.type === "promoted"
-        ? null
-        : button(
-            "Deploy",
-            "Deploy saved revision",
-            source.type === "branch"
-              ? `${revision}
+  const manifest = {
+    title: "View saved manifest",
+    run: () => {
+      router.push({
+        pathname: "/profiles/[profile]/applications/[application]",
+        params: { profile: profile.id, application: application.id, view: "manifest" },
+      });
+    },
+  };
+  const actions = [manifest];
+  if (source.type === "promoted") {
+    actions.push({
+      title: "Review promotion",
+      run: () => {
+        router.push({
+          pathname: "/profiles/[profile]/promotion",
+          params: { profile: profile.id, application: application.id, environment: environment.id },
+        });
+      },
+    });
+  } else if (editable) {
+    actions.push({
+      title: "Deploy saved revision",
+      run: () => {
+        confirm(
+          "Deploy",
+          source.type === "branch"
+            ? `${revision}
 ${source.branch} • ${source.commit ?? "latest commit"}`
-              : revision,
-          )}
-      {deployed
-        ? button(
-            stopped ? "Start" : "Stop",
-            stopped ? "Start environment" : "Stop environment",
-            revision,
-          )
-        : null}
+            : revision,
+        );
+      },
+    });
+  }
+  const canToggle = editable && latest !== null && latest !== undefined;
+  if (canToggle)
+    actions.push({
+      title: stopped ? "Start environment" : "Stop environment",
+      run: () => {
+        confirm(stopped ? "Start" : "Stop", revision);
+      },
+    });
+  const direct = actions.length === 1;
+  const open = () => {
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        title: `${application.name} / ${environment.name}`,
+        message: revision,
+        options: [...actions.map((item) => item.title), "Cancel"],
+        cancelButtonIndex: actions.length,
+        ...(canToggle && !stopped ? { destructiveButtonIndex: actions.length - 1 } : {}),
+      },
+      (index) => {
+        actions[index]?.run();
+      },
+    );
+  };
+  return (
+    <Section>
+      <Row
+        title={direct ? manifest.title : "Environment actions"}
+        icon={direct ? "doc.text" : "ellipsis.circle"}
+        value={`Revision ${String(application.generation)}`}
+        busy={pending}
+        hint={
+          direct
+            ? "Shows the application’s saved configuration"
+            : "Shows actions for this environment and the saved manifest"
+        }
+        {...(pending ? {} : { onPress: direct ? manifest.run : open })}
+      />
     </Section>
   );
 }

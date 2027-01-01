@@ -670,7 +670,8 @@ run again. For an application with a single environment, `piquelctl app stop
 hello` and `piquelctl app start hello` do the same.
 
 On iPhone, open a deployed environment with `apps:deploy` access.
-Tap **Stop environment** or **Start environment** and check the profile,
+Tap **Environment actions**, then **Stop environment** or **Start
+environment**. Check the profile,
 account, application, environment and saved revision before confirming.
 A stop interrupts traffic. Starting can run jobs again. After acceptance,
 check **Runtime** to see how many replicas are healthy. If confirmation
