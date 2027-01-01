@@ -50,3 +50,10 @@ export const operationLabel: Record<Schemas["OperationKind"], string> = {
 export function needsAttention({ tone }: Status): boolean {
   return tone === "bad" || tone === "warn";
 }
+
+export const deliveryStatus: Record<Schemas["DeliveryState"], Status> = {
+  pending: { label: "Pending", tone: "pending" },
+  delivered: { label: "Delivered", tone: "ok" },
+  failed: { label: "Failed", tone: "bad" },
+  cancelled: { label: "Cancelled", tone: "muted" },
+};

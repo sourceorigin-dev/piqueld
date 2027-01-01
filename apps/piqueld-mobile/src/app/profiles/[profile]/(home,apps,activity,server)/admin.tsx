@@ -5,6 +5,7 @@ import { checks, summary } from "@/healthStatus.ts";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
 import { useHealth } from "@/readiness.tsx";
 import { Row, Section, type IconName } from "@/ui.tsx";
+import { webhookAccess } from "@/webhooks.ts";
 
 import type { Connection } from "./connections/[connection].tsx";
 
@@ -49,6 +50,18 @@ function Content({ profile }: { profile: ViewProfile }) {
             }}
           />
           {link("Capacity", "gauge.with.dots.needle.33percent", "capacity")}
+        </Section>
+      ) : null}
+      {webhookAccess(profile, profile.origin === undefined).list ? (
+        <Section>
+          <Row
+            title="Webhooks"
+            detail="Slack, Discord and JSON destinations for this server"
+            icon="paperplane"
+            onPress={() => {
+              router.push({ pathname: "/profiles/[profile]/webhooks", params });
+            }}
+          />
         </Section>
       ) : null}
       <Section title="Access">
