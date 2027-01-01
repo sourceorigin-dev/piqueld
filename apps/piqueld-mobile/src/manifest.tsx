@@ -3,6 +3,7 @@ import { snapshot, type Detail } from "./deployments.ts";
 import { settle, type Schemas } from "@piqueld/client";
 
 import { capturedFields, CapturedFields } from "./captured.tsx";
+import { GitSource } from "./gitSource.tsx";
 import { ServiceEditor } from "./serviceEditor.tsx";
 
 import { permitted } from "./commands.ts";
@@ -167,7 +168,10 @@ export function SavedManifest({
   );
 }
 
-/** The saved configuration, or the service that is open. */
+/** The item of this screen that is the repository. No service has this name. */
+const REPOSITORY = "@repository";
+
+/** The saved configuration, or the service or repository that is open. */
 export function Manifest({ profile, application }: App) {
   const { item, open } = useItem();
   return (
@@ -177,6 +181,17 @@ export function Manifest({ profile, application }: App) {
           !application.delete_intent &&
           application.generation === saved.generation &&
           (profile.origin === undefined || permitted(profile, application.id, "apps:write"));
+        if (item === REPOSITORY)
+          return editable ? (
+            <GitSource
+              key={saved.generation}
+              profile={profile}
+              application={application}
+              saved={saved}
+            />
+          ) : (
+            <Unavailable />
+          );
         if (item !== undefined) {
           const service = saved.services.find(({ title }) => title === item);
           return service === undefined || !editable ? (
@@ -195,13 +210,22 @@ export function Manifest({ profile, application }: App) {
           <>
             <Section footer="What the next deployment uses. An environment can be running something older.">
               <Row title={`Revision ${String(saved.generation)}`} icon="doc.text" />
-              {repository === undefined ? null : (
+              {repository !== undefined || editable ? (
                 <Row
-                  title={repository.repository.url}
+                  title={repository?.repository.url ?? "Connect a Git repository"}
                   icon="arrow.triangle.branch"
-                  detail={[saved.source, saved.checked].filter(Boolean).join("\n")}
+                  {...(repository === undefined
+                    ? { detail: "Deploy the manifest in a repository" }
+                    : { detail: [saved.source, saved.checked].filter(Boolean).join("\n") })}
+                  {...(editable
+                    ? {
+                        onPress: () => {
+                          open(REPOSITORY);
+                        },
+                      }
+                    : {})}
                 />
-              )}
+              ) : null}
             </Section>
             <Items title="Environments that differ" rows={saved.drift} />
             <Section title="Services">
