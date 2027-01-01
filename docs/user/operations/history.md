@@ -112,10 +112,12 @@ from the past hour. Choose
 **stderr** or **stdout** to request that stream alone. Search the loaded
 lines by service name, task ID or message. Press and hold to copy text.
 
-On a live profile, tap **Update every 5 seconds** for a fresh window
-while the screen is visible. Busy services can exceed the line limit
-between checks. Tap **Pause updates** to study a line. If a check
-fails, tap **Try again** to reconnect.
+Tap **Follow live** to stream new lines from the daemon. The most recent
+lines stay on screen up to the selected limit. **Pause updates** holds
+them still. Following resumes after the newest timestamp you have, so
+late output from another container can be missed. Leaving the screen
+closes the stream. If the connection ends, tap **Reload recent logs**
+to check access and fetch a fresh window.
 
 ## Check the recovery
 

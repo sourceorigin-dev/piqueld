@@ -290,6 +290,18 @@ disposable HTTPS daemon with a non-default port. Open a deployment, tap
 browser. For a preview, check that the path contains `/previews/`. The
 sample installation has no dashboard link.
 
+## Follow service output
+
+On a disposable daemon, choose **Runtime**, tap a service, then **Follow
+live**. Produce output for longer than 30 seconds. Check that the first
+line stays visible while you pause and that resuming fetches newer lines.
+Go back and check that the daemon closes the stream.
+
+`src/follow.ts` reads the daemon's server-sent events. The 30-second
+request timeout applies until the stream opens. The request keeps the
+query's cancellation signal for the life of the connection. When access
+ends, the screen hides the output until a fresh read succeeds.
+
 ## Sign in to a daemon
 
 **Add profile** signs the app in through the daemon's

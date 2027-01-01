@@ -1,7 +1,11 @@
 import { settle, type Schemas } from "@piqueld/client";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
+import { followLogs, type Filter } from "./follow.ts";
+import { profiles, useProfileVisible, refresh } from "./profileScreen.tsx";
+import type { Profile } from "./profiles.ts";
 import { Read } from "./browse.tsx";
 import { Filters, Search, Menu } from "./filters.tsx";
 import type { EnvironmentProps } from "./runtime.tsx";
@@ -26,7 +30,12 @@ export function Logs({ profile, environment, service, onSelect }: EnvironmentPro
   const [limit, setLimit] = useState<(typeof limits)[number]>("100 lines");
   const [stream, setStream] = useState<(typeof streams)[number]>("All output");
   const [search, setSearch] = useState("");
-  const [follow, setFollow] = useState(false);
+  const filter: Filter = {
+    ...(service === undefined ? {} : { service }),
+    ...(stream === "All output" ? {} : { stream }),
+  };
+  const resource = `logs/${environment.id}/${service ?? ""}/${stream}/${period}/${limit}`;
+  const tail = parseInt(limit, 10);
   return (
     <>
       {service === undefined ? null : (
@@ -50,22 +59,11 @@ export function Logs({ profile, environment, service, onSelect }: EnvironmentPro
           <Menu label="Maximum lines" choices={limits} value={limit} onChange={setLimit} />
         </View>
       </View>
-      {profile.origin === undefined ? null : (
-        <Section footer="Refreshing can skip output between checks.">
-          <Button
-            title={follow ? "Pause updates" : "Update every 5 seconds"}
-            onPress={() => {
-              setFollow(!follow);
-            }}
-          />
-        </Section>
-      )}
       <Read<Schemas["ApplicationLogs"]>
         profile={profile}
         label="service logs"
         sensitive
-        resource={`logs/${environment.id}/${service ?? ""}/${stream}/${period}/${limit}`}
-        interval={() => (follow ? 5000 : false)}
+        resource={resource}
         sample={() => sampleLogs(environment, stream, service)}
         load={async (client, signal) => {
           const result = await settle(
@@ -73,10 +71,9 @@ export function Logs({ profile, environment, service, onSelect }: EnvironmentPro
               params: {
                 path: { id: environment.id },
                 query: {
-                  tail: parseInt(limit, 10),
+                  tail,
                   since_seconds: seconds[period],
-                  ...(service === undefined ? {} : { service }),
-                  ...(stream === "All output" ? {} : { stream }),
+                  ...filter,
                 },
               },
               signal,
@@ -92,8 +89,94 @@ export function Logs({ profile, environment, service, onSelect }: EnvironmentPro
           return data;
         }}
       >
-        {(data) => <Output data={data} search={search} />}
+        {(data) =>
+          profile.origin === undefined ? (
+            <Output data={data} search={search} />
+          ) : (
+            <Feed
+              key={resource}
+              profile={profile}
+              initial={data}
+              resource={resource}
+              id={environment.id}
+              filter={filter}
+              tail={tail}
+              search={search}
+            />
+          )
+        }
       </Read>
+    </>
+  );
+}
+
+function Feed({
+  profile,
+  initial,
+  resource,
+  id,
+  filter,
+  tail,
+  search,
+}: {
+  profile: Profile;
+  initial: Schemas["ApplicationLogs"];
+  resource: string;
+  id: string;
+  filter: Filter;
+  tail: number;
+  search: string;
+}) {
+  const visible = useProfileVisible();
+  const [following, setFollowing] = useState(false);
+  const [data, setData] = useState(initial);
+  const active = visible && following;
+  const stream = useQuery(
+    {
+      ...profiles.read(profile, `follow/${resource}`, (client, signal) => {
+        const after = data.items.reduce<string | undefined>(
+          (latest, item) =>
+            latest === undefined || item.timestamp > latest ? item.timestamp : latest,
+          undefined,
+        );
+        return followLogs(client, signal, id, filter, after, (lines) => {
+          setData((previous) => {
+            const items = previous.items.concat(lines);
+            return {
+              items: items.slice(-tail),
+              truncated: previous.truncated || items.length > tail,
+            };
+          });
+        });
+      }),
+      subscribed: active,
+      enabled: active,
+      gcTime: 0,
+    },
+    profiles.queries,
+  );
+  if (stream.isError)
+    return (
+      <Section footer={stream.error.message}>
+        <Button
+          title="Reload recent logs"
+          onPress={() => {
+            void refresh(profile.id);
+          }}
+        />
+      </Section>
+    );
+  return (
+    <>
+      <Section>
+        <Button
+          title={following ? "Pause updates" : "Follow live"}
+          onPress={() => {
+            setFollowing(!following);
+          }}
+        />
+      </Section>
+      <Output data={data} search={search} />
     </>
   );
 }
