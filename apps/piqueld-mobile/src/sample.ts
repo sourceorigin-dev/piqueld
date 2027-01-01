@@ -3,6 +3,7 @@ import type { Schemas } from "@piqueld/client";
 
 import type { Detail } from "./deployments.ts";
 import type { Saved } from "./manifest.tsx";
+import type { Release } from "./releases.tsx";
 import type { Snapshot } from "./runtime.tsx";
 import type { Installation } from "./session.ts";
 
@@ -577,4 +578,34 @@ export function sampleManifest(application: Schemas["ApplicationSummary"]): Save
     volumes: [],
     drift: [],
   };
+}
+
+export function sampleReleases(application: Schemas["ApplicationSummary"]): Release[] {
+  const environment = application.environments[0];
+  if (environment === undefined) return [];
+  const { services } = sampleManifest(application);
+  return sampleDeployments(environment)
+    .slice(0, 2)
+    .map(({ operation, release, git_sha, origin }, i) => ({
+      id: release ?? operation.id,
+      time: operation.created_at_ms,
+      commit: git_sha ?? null,
+      state: i === 0 ? "present" : "pullable",
+      images: services.map(({ title }, j) => ({
+        name: title,
+        image: `registry.example/${title}@sha256:${String(10 + 2 * i + j).repeat(32)}`,
+        source: `registry.example/${title}:${String(operation.generation)}`,
+      })),
+      destinations:
+        origin?.type === "promotion"
+          ? [
+              {
+                deployment_id: operation.id,
+                environment_id: environment.id,
+                created_at_ms: operation.created_at_ms,
+                origin,
+              },
+            ]
+          : [],
+    }));
 }

@@ -2,6 +2,7 @@ import { settle, type Schemas } from "@piqueld/client";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 
+import { Releases } from "../../../../releases.tsx";
 import { Manifest } from "../../../../manifest.tsx";
 import { Filters } from "../../../../filters.tsx";
 import { samplePreviews } from "../../../../sample.ts";
@@ -11,7 +12,7 @@ import { running } from "../../../../deploymentStatus.ts";
 import { ProfileScreen, type ViewProfile } from "../../../../profileScreen.tsx";
 import { Row, Section } from "../../../../ui.tsx";
 
-const tabs = ["Environments", "Previews", "Manifest"] as const;
+const tabs = ["Environments", "Previews", "Releases", "Manifest"] as const;
 
 export default function Application() {
   return <ProfileScreen content={Content} />;
@@ -28,7 +29,9 @@ function Content({ profile }: { profile: ViewProfile }) {
     <>
       <Stack.Screen options={{ title: application.name }} />
       <Filters choices={tabs} value={tab} onChange={setTab} />
-      {tab === "Manifest" ? (
+      {tab === "Releases" ? (
+        <Releases profile={profile} application={application} />
+      ) : tab === "Manifest" ? (
         <Manifest profile={profile} application={application} />
       ) : tab === "Previews" ? (
         <Previews profile={profile} application={application.id} />

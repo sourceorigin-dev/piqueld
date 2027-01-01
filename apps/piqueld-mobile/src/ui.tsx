@@ -179,13 +179,24 @@ export interface RowProps {
   hint?: string;
   /** Shows a spinner at the row's end, for work in progress. */
   busy?: boolean;
+  expanded?: boolean;
 }
 
 /**
  * A row of a section. A screen reader reads it as one element: its title,
  * detail and value, and, when it opens something, as a button with `hint`.
  */
-export function Row({ title, icon, detail, value, tone = "muted", onPress, hint, busy }: RowProps) {
+export function Row({
+  expanded,
+  title,
+  icon,
+  detail,
+  value,
+  tone = "muted",
+  onPress,
+  hint,
+  busy,
+}: RowProps) {
   const palette = usePalette();
   const { width, fontScale } = useWindowDimensions();
   const stacked = fontScale >= STACKED_FONT_SCALE || width / fontScale < 350;
@@ -209,7 +220,11 @@ export function Row({ title, icon, detail, value, tone = "muted", onPress, hint,
         )}
       </View>
       {busy === true ? <ActivityIndicator /> : null}
-      {onPress === undefined ? null : <Chevron />}
+      {onPress === undefined ? null : expanded === undefined ? (
+        <Chevron />
+      ) : (
+        <Icon name={expanded ? "chevron.up" : "chevron.down"} tone="muted" size={13} />
+      )}
     </>
   );
   if (onPress === undefined) {
@@ -228,6 +243,7 @@ export function Row({ title, icon, detail, value, tone = "muted", onPress, hint,
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      {...(expanded === undefined ? {} : { accessibilityState: { expanded } })}
       {...(hint === undefined ? {} : { accessibilityHint: hint })}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed ? { backgroundColor: palette.line } : null]}

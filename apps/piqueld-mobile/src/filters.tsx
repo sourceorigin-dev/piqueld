@@ -76,6 +76,7 @@ export function Filters<T extends string>({ choices, value, onChange }: Options<
             <Text
               style={[
                 styles.choice,
+                choices.length >= 4 ? { paddingHorizontal: 9, fontSize: 13 } : null,
                 {
                   color: selected ? palette.page : palette.muted,
                   backgroundColor: selected ? palette.ink : palette.surface,

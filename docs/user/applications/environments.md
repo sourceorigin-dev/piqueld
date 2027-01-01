@@ -481,6 +481,13 @@ rel-01a16d95e1627d5191c37f6cf0e8a041  commit 16139dfe6e37dc5f6a12c04c24629136d4c
   Deployed to: production as operation-01a16d964c787761b0128e7898e78122, promoted from staging's deployment operation-01a16d95dac676919a2e9efe0dc3299b
 ```
 
+On iPhone, tap the application name in **Applications**, then **Releases**.
+Tap a release to check its service images, commits and destinations.
+**Pull by digest** means piqueld needs to fetch an image again. **Unknown**
+means the daemon couldn't check availability. Tap a promotion or restore
+to open that deployment if the environment still exists. Use **Older releases**
+to go back another page.
+
 To go back to an earlier one, expand the release on the **Releases** tab, and
 select **Deploy to production**. Review the plan, then select **Deploy
 release**. With `piquelctl`, deploy it to the promoted

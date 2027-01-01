@@ -5,13 +5,14 @@ import type { Target } from "../../../commands.ts";
 import { Controls } from "../../../controls.tsx";
 import { validDeploymentId } from "../../../deployments.ts";
 import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
+import { availability } from "../../../releases.tsx";
 import { envelope, failure } from "../../../session.ts";
 import { Row, Section } from "../../../ui.tsx";
 
 interface Review {
   deployment: string;
   release: string;
-  images: "present" | "pullable" | "unavailable" | "unknown";
+  images: keyof typeof availability;
   fields: string[];
   volumes: string[];
   warnings: string[];
@@ -102,14 +103,7 @@ function Content({ profile }: { profile: ViewProfile }) {
             <Row title="Release" detail={review.release} />
             <Row
               title="Images"
-              value={
-                {
-                  present: "Available",
-                  pullable: "Pull by digest",
-                  unavailable: "Unavailable",
-                  unknown: "Unknown",
-                }[review.images]
-              }
+              value={availability[review.images]}
               tone={review.images === "present" ? "ok" : "warn"}
             />
           </Section>
