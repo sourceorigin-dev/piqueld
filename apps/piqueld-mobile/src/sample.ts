@@ -581,6 +581,7 @@ export function sampleManifest(application: Schemas["ApplicationSummary"]): Save
               title: "api",
               value: "3 replicas",
               replicas: 3,
+              limits: { cpu_millis: 500, memory_bytes: 268435456 },
               image: "registry.example/api:2026.12",
               detail: "registry.example/api:2026.12\nHTTP check on port 8080\n500 mCPU, 256 MiB",
             },

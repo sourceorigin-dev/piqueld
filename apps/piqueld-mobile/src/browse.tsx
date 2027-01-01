@@ -1,5 +1,5 @@
 import type { Client, Schemas } from "@piqueld/client";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, usePathname } from "expo-router";
 import type { ReactNode } from "react";
 import { Keyboard } from "react-native";
 
@@ -76,6 +76,21 @@ export function ActivityLinks({
       />
     </>
   );
+}
+
+/**
+ * Which item of its list this screen is open on, or nothing for the list
+ * itself. `open` shows another item, or a form for a `NEW` one, on top.
+ */
+export function useItem() {
+  const params = useLocalSearchParams<{ item?: string }>();
+  const pathname = usePathname();
+  return {
+    item: params.item,
+    open: (item: string) => {
+      router.push({ pathname, params: { ...params, item } });
+    },
+  };
 }
 
 /** Resolve the route's IDs within this login's applications, reading a preview when needed. */

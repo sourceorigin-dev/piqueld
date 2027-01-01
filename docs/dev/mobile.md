@@ -85,6 +85,9 @@ whichever tab you are in and each tab keeps its own stack. Each screen resolves
 the profile ID against the selected login. The application, environment and
 deployment screens also take the IDs of the items you opened.
 
+A list and its items share a route. `useItem` in `src/browse.tsx` opens an
+item, or a form for a new one, on top of its list.
+
 The sample data in `src/sample.ts` uses types from `@piqueld/client`.
 It needs no session and never enters the query cache.
 

@@ -153,3 +153,65 @@ export async function createApplication(
     );
   return saved.application_id;
 }
+
+export type ServiceEdit =
+  | number
+  | string
+  | { limits: Schemas["ResourcesValue"]["value"] }
+  | { rollout: Schemas["Rollout"] };
+
+export async function saveService(
+  client: Client,
+  current: Installation,
+  application: Target["application"],
+  service: string,
+  value: ServiceEdit,
+  key: string,
+  signal: AbortSignal,
+) {
+  const app = current.applications.find((item) => item.id === application.id);
+  if (!permitted(current, application.id, "apps:write"))
+    throw new Error("You need apps:write access to this application.");
+  if (
+    app === undefined ||
+    app.delete_intent ||
+    app.name !== application.name ||
+    app.generation !== application.generation
+  )
+    throw new Error("The application changed. Refresh the manifest and check the new revision.");
+  const params = {
+    path: { id: app.id, service },
+    query: { expected_generation: app.generation, deploy: false },
+    header: { "Idempotency-Key": key },
+  };
+  const response = await settle(
+    typeof value === "object"
+      ? "limits" in value
+        ? client.PUT("/api/v1/applications/{id}/services/{service}/resources", {
+            params,
+            body: { value: value.limits },
+            signal,
+          })
+        : client.PUT("/api/v1/applications/{id}/services/{service}/rollout", {
+            params,
+            body: { value: value.rollout },
+            signal,
+          })
+      : typeof value === "number"
+        ? client.PUT("/api/v1/applications/{id}/services/{service}/replicas", {
+            params,
+            body: { value },
+            signal,
+          })
+        : client.PUT("/api/v1/applications/{id}/services/{service}/source/image", {
+            params,
+            body: { value },
+            signal,
+          }),
+  );
+  if (!response.ok) throw failure(response.failure);
+  const data = envelope(response.data);
+  if (data?.application_id !== app.id || typeof data.generation !== "number")
+    throw new Error("No save confirmation. Check the manifest before trying again.");
+  return data.generation;
+}
