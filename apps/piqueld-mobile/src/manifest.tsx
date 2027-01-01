@@ -1,5 +1,9 @@
 import { settle, type Schemas } from "@piqueld/client";
 
+import { ActionSheetIOS, Alert } from "react-native";
+
+import { useChange } from "./change.ts";
+import { permitted, saveService } from "./commands.ts";
 import { Read } from "./browse.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
 import { sampleManifest } from "./sample.ts";
@@ -12,18 +16,23 @@ interface Item {
   value?: string;
 }
 
+interface Service extends Item {
+  replicas?: number;
+  image?: string;
+}
+
 export interface Saved {
   generation: number;
   source: string;
   sync?: string;
-  services: Item[];
+  services: Service[];
   jobs: Item[];
   volumes: string[];
   routes: Item[];
   drift: Item[];
 }
 
-function describe(service: Schemas["Service"]): Item {
+function describe(service: Schemas["Service"]): Service {
   const { name, source, healthcheck, replicas, depends_on, resources } = service;
   const image =
     source.type === "image"
@@ -39,6 +48,8 @@ function describe(service: Schemas["Service"]): Item {
         : "No health check";
   return {
     title: name,
+    ...(typeof replicas === "number" ? { replicas } : {}),
+    ...(source.type === "image" && !source.image.includes("${{") ? { image: source.image } : {}),
     value: `${String(replicas)} ${replicas === 1 ? "replica" : "replicas"}`,
     detail: [
       image,
@@ -121,7 +132,7 @@ export function Manifest({
     <Read<Saved>
       profile={profile}
       sensitive
-      resource={`manifest/${application.id}`}
+      resource={`manifest/${application.id}/${String(application.generation)}`}
       label="saved manifest"
       sample={() => sampleManifest(application)}
       load={async (client, signal) => {
@@ -152,7 +163,7 @@ export function Manifest({
             {saved.sync === undefined ? null : <Row title="Repository sync" detail={saved.sync} />}
           </Section>
           <Items title="Environment differences" rows={saved.drift} />
-          <Items title="Services" rows={saved.services} />
+          <Services profile={profile} application={application} saved={saved} />
           <Items title="Before rollout" rows={saved.jobs} />
           <Items title="Routes" rows={saved.routes} />
           {saved.volumes.length === 0 ? null : (
@@ -173,6 +184,106 @@ function Items({ title, rows }: { title: string; rows: Item[] }) {
       {rows.map((row, i) => (
         <Row key={i} {...row} />
       ))}
+    </Section>
+  );
+}
+
+function Services({
+  profile,
+  application,
+  saved,
+}: {
+  profile: ViewProfile;
+  application: Schemas["ApplicationSummary"];
+  saved: Saved;
+}) {
+  const { send, pending, sample, identity } = useChange(profile);
+  const writable =
+    !pending &&
+    !application.delete_intent &&
+    application.generation === saved.generation &&
+    (sample || permitted(profile, application.id, "apps:write"));
+  function edit(service: string, previous: number | string) {
+    const count = typeof previous === "number";
+    Alert.prompt(
+      count ? "Replica count" : "Container image",
+      count ? "Enter a number from 1 to 100." : "Enter an image with its tag or digest.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Review",
+          onPress: (input) => {
+            const text = input?.trim() ?? "";
+            if (count ? !/^(?:[1-9]\d?|100)$/.test(text) : text === "" || text.includes("${{")) {
+              Alert.alert(count ? "Enter 1 to 100 replicas" : "Enter a literal image reference");
+              return;
+            }
+            const value = count ? Number(text) : text;
+            if (value === previous) return;
+            Alert.alert(
+              `Save ${application.name} / ${service}?`,
+              `${identity}\nRevision ${String(saved.generation)}\n${count ? "Replicas" : "Image"}\n${String(previous)} → ${text}\n\nChanges the shared manifest. Running services stay as they are until deployment. A future Git update can replace this edit.`,
+              sample
+                ? [{ text: "Done" }]
+                : [
+                    { text: "Cancel", style: "cancel" },
+                    {
+                      text: "Save",
+                      onPress: () => {
+                        void send(
+                          (client, current, key, signal) =>
+                            saveService(client, current, application, service, value, key, signal),
+                          (generation) => {
+                            Alert.alert(
+                              `Revision ${String(generation)} saved`,
+                              "Open an environment to deploy it when ready.",
+                            );
+                          },
+                        );
+                      },
+                    },
+                  ],
+            );
+          },
+        },
+      ],
+      "plain-text",
+      String(previous),
+      count ? "number-pad" : "url",
+    );
+  }
+  return (
+    <Section title="Services">
+      {saved.services.map(({ replicas, image, ...row }) => {
+        const options = [
+          ...(replicas === undefined ? [] : [{ title: "Change replicas", value: replicas }]),
+          ...(image === undefined ? [] : [{ title: "Change image", value: image }]),
+        ];
+        return (
+          <Row
+            key={row.title}
+            {...row}
+            {...(writable && options.length > 0
+              ? {
+                  hint: "Edit the saved service",
+                  onPress: () => {
+                    ActionSheetIOS.showActionSheetWithOptions(
+                      {
+                        title: row.title,
+                        options: [...options.map((item) => item.title), "Cancel"],
+                        cancelButtonIndex: options.length,
+                      },
+                      (i) => {
+                        const option = options[i];
+                        if (option !== undefined) edit(row.title, option.value);
+                      },
+                    );
+                  },
+                }
+              : {})}
+          />
+        );
+      })}
     </Section>
   );
 }

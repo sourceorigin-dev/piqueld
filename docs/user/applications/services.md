@@ -21,6 +21,14 @@ counts, health checks, dependencies, jobs, routes and volumes. You need
 [Open **Runtime**](../operations/history.md#inspect-a-deployment-on-iphone)
 in an environment to compare its running services.
 
+With `apps:write`, tap a service under **Manifest** to change its replica
+count (1–100) or its image. Git builds keep their source. Edit templated
+fields in the dashboard or repository. Tap **Review**, check the old and
+new values, then **Save**. This changes the shared manifest. A later Git
+update can replace the edit. To apply it, open the target environment and
+tap **Deploy saved revision** with `apps:deploy`. To undo the edit, save
+the previous value and redeploy wherever needed.
+
 ## Set it up
 
 `notes` has two services:

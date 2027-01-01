@@ -15,12 +15,16 @@ export interface Promotion {
 
 export type Action = Promotion | "Start" | "Stop" | "Deploy" | "Retry" | { restore: string };
 
-export function canDeploy({ grants }: Installation, application: string) {
+export function permitted(
+  { grants }: Installation,
+  application: string,
+  permission: "apps:deploy" | "apps:write",
+) {
   return (
     grants?.some(
       (grant) =>
         grant.permission === "admin" ||
-        (grant.permission === "apps:deploy" &&
+        (grant.permission === permission &&
           (grant.applications === null ||
             grant.applications === undefined ||
             grant.applications.includes(application))),
@@ -38,7 +42,7 @@ export async function submit(
 ) {
   const app = current.applications.find((item) => item.id === application.id);
   const target = app?.environments.find((item) => item.id === environment.id);
-  if (!canDeploy(current, application.id))
+  if (!permitted(current, application.id, "apps:deploy"))
     throw new Error("You need apps:deploy access to this application.");
   if (
     app === undefined ||
@@ -107,4 +111,48 @@ export async function submit(
     );
   }
   return result;
+}
+
+export async function saveService(
+  client: Client,
+  current: Installation,
+  application: Target["application"],
+  service: string,
+  value: number | string,
+  key: string,
+  signal: AbortSignal,
+) {
+  const app = current.applications.find((item) => item.id === application.id);
+  if (!permitted(current, application.id, "apps:write"))
+    throw new Error("You need apps:write access to this application.");
+  if (
+    app === undefined ||
+    app.delete_intent ||
+    app.name !== application.name ||
+    app.generation !== application.generation
+  )
+    throw new Error("The application changed. Refresh the manifest and check the new revision.");
+  const params = {
+    path: { id: app.id, service },
+    query: { expected_generation: app.generation, deploy: false },
+    header: { "Idempotency-Key": key },
+  };
+  const response = await settle(
+    typeof value === "number"
+      ? client.PUT("/api/v1/applications/{id}/services/{service}/replicas", {
+          params,
+          body: { value },
+          signal,
+        })
+      : client.PUT("/api/v1/applications/{id}/services/{service}/source/image", {
+          params,
+          body: { value },
+          signal,
+        }),
+  );
+  if (!response.ok) throw failure(response.failure);
+  const data = envelope(response.data);
+  if (data?.application_id !== app.id || typeof data.generation !== "number")
+    throw new Error("No save confirmation. Check the manifest before trying again.");
+  return data.generation;
 }

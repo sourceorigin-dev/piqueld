@@ -1,13 +1,11 @@
-import { uuid } from "expo";
-import { useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
 
+import { useChange } from "./change.ts";
 import { deploymentLink } from "./browse.tsx";
 import type { Detail } from "./deployments.ts";
-import { canDeploy, submit, type Target, type Action, type Promotion } from "./commands.ts";
+import { permitted, submit, type Target, type Action, type Promotion } from "./commands.ts";
 import { sampleDeployments } from "./sample.ts";
-import { profiles, type ViewProfile } from "./profileScreen.tsx";
+import type { ViewProfile } from "./profileScreen.tsx";
 import { Button, Section } from "./ui.tsx";
 
 const effect = {
@@ -35,67 +33,34 @@ export function Controls({
   profile: ViewProfile;
   detail?: Detail;
 }) {
-  const [pending, setPending] = useState(false);
-  const active = useRef<AbortController | null>(null);
-  useFocusEffect(
-    useCallback(
-      () => () => {
-        active.current?.abort();
-        active.current = null;
-        setPending(false);
-      },
-      [],
-    ),
-  );
+  const { pending, identity, send: change, sample } = useChange(profile);
   if (
     application.delete_intent ||
     environment.delete_intent ||
     environment.kind?.type === "preview" ||
-    (profile.origin !== undefined && !canDeploy(profile, application.id))
+    (profile.origin !== undefined && !permitted(profile, application.id, "apps:deploy"))
   )
     return null;
-  const sample = profile.origin === undefined;
   const latest = sample
     ? sampleDeployments(environment)[0]?.operation
     : environment.latest_operation;
   const stopped = environment.run_state === "stopped";
-  const send = async (action: Action) => {
-    if (profile.origin === undefined || active.current !== null) return;
-    const controller = new AbortController();
-    active.current = controller;
-    setPending(true);
-    try {
-      const result = await profiles.change(profile, controller.signal, (client, current) =>
-        submit(client, current, { application, environment }, action, uuid.v4(), controller.signal),
-      );
-      if (controller.signal.aborted) return;
-      if (action === "Start" || action === "Stop") {
-        Alert.alert(
-          `${action} accepted`,
-          `Check ${environment.name} and its services under Runtime. Operation ${result.operation_id}`,
-        );
-      } else if (detail?.operation.id === result.operation_id) {
-        Alert.alert("Retry accepted", "Refresh to check the latest attempt.");
-      } else
-        deploymentLink(profile.id, application.id, environment.id, result.operation_id).onPress();
-    } catch (error) {
-      if (!controller.signal.aborted)
-        Alert.alert(
-          "Couldn’t confirm the change",
-          error instanceof Error ? error.message : String(error),
-        );
-    } finally {
-      if (active.current === controller) {
-        active.current = null;
-        setPending(false);
-      }
-    }
-  };
-
-  const identity = sample
-    ? "Sample only. No changes will be sent."
-    : `${profile.name}
-${profile.account.username} on ${profile.origin}`;
+  const send = (action: Action) =>
+    change(
+      (client, current, key, signal) =>
+        submit(client, current, { application, environment }, action, key, signal),
+      (result) => {
+        if (action === "Start" || action === "Stop") {
+          Alert.alert(
+            `${action} accepted`,
+            `Check ${environment.name} and its services under Runtime. Operation ${result.operation_id}`,
+          );
+        } else if (detail?.operation.id === result.operation_id) {
+          Alert.alert("Retry accepted", "Refresh to check the latest attempt.");
+        } else
+          deploymentLink(profile.id, application.id, environment.id, result.operation_id).onPress();
+      },
+    );
   function button(action: Action, title: string, revision: string) {
     const verb =
       typeof action === "object" ? ("promote" in action ? "Promote" : "Restore") : action;

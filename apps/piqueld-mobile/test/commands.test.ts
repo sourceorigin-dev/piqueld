@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { submit } from "../src/commands.ts";
+import { submit, saveService } from "../src/commands.ts";
 import { Profiles } from "../src/profiles.ts";
 import { daemon } from "../src/session.ts";
 import { sample, sampleDeployments } from "../src/sample.ts";
@@ -126,4 +126,44 @@ void test("promotion pins the reviewed source deployment and destination generat
     deployment: "op-reviewed",
     expected_generation: application.generation,
   });
+});
+
+void test("service edits require write access and save the reviewed revision without deploying", async () => {
+  const [application] = sample.applications;
+  assert.ok(application !== undefined);
+  const writes: Request[] = [];
+  const client = daemon("https://one.example", (request) => {
+    writes.push(request);
+    return Promise.resolve(
+      Response.json({ data: { application_id: application.id, generation: 6 } }),
+    );
+  });
+  const save = (
+    value: number | string,
+    permission: "apps:write" | "apps:deploy",
+    generation = application.generation,
+  ) =>
+    saveService(
+      client,
+      { applications: [{ ...application, generation }], grants: [{ permission }] },
+      application,
+      "api",
+      value,
+      String(value),
+      new AbortController().signal,
+    );
+  await assert.rejects(save(2, "apps:deploy"), /apps:write/);
+  await assert.rejects(save(2, "apps:write", 6), /changed/);
+  await save(2, "apps:write");
+  await save("api:v6", "apps:write");
+  assert.equal(writes.length, 2);
+  for (const request of writes) {
+    const url = new URL(request.url);
+    assert.equal(request.method, "PUT");
+    assert.equal(url.searchParams.get("deploy"), "false");
+    assert.equal(url.searchParams.get("expected_generation"), "5");
+    assert.deepEqual(await request.json(), {
+      value: url.pathname.endsWith("/replicas") ? 2 : "api:v6",
+    });
+  }
 });
