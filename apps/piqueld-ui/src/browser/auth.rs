@@ -988,8 +988,9 @@ impl Feedback {
 
 /// Device approval for piquelctl or the mobile app: shows which client asks
 /// and from where, then approves or denies the request. A `code` from the
-/// client's link is reviewed straight away. Once a mobile request is
-/// decided, the page opens the app's return address.
+/// client's link is reviewed straight away. The app opens the page itself
+/// and shows no code, so the page leaves it out of a mobile request. Once one
+/// is decided, the page opens the app's return address.
 #[component]
 fn DeviceApproval(
     /// Name of the signed-in account, shown with the request.
@@ -1038,28 +1039,27 @@ fn DeviceApproval(
         });
     };
     let decided = move || returning.get().is_some();
-    let heading = move || {
-        request.with(
-            |pending| match pending.as_ref().map(|pending| pending.client) {
-                Some(DeviceClient::Mobile) => "Sign in to the mobile app",
-                Some(DeviceClient::Cli) => "Connect piquelctl",
-                None if decided() => "Sign in to the mobile app",
-                None => "Approve a sign-in",
-            },
-        )
+    let client = move || request.with(|pending| pending.as_ref().map(|pending| pending.client));
+    let heading = move || match client() {
+        Some(DeviceClient::Mobile) => "Sign in to the mobile app",
+        Some(DeviceClient::Cli) => "Connect piquelctl",
+        None if decided() => "Sign in to the mobile app",
+        None => "Approve a sign-in",
     };
+    let opening = move || prefilled && feedback.busy.get() && client().is_none();
     let warning = move || {
-        let started =
-            request.with(
-                |pending| match pending.as_ref().map(|pending| pending.client) {
-                    Some(DeviceClient::Mobile) => "in the piqueld app on your own phone",
-                    Some(DeviceClient::Cli) => "in a terminal you started yourself",
-                    None => "in a terminal or the piqueld app you started yourself",
-                },
-            );
+        let only = match client() {
+            Some(DeviceClient::Mobile) => {
+                "Only approve if the piqueld app on your own phone just opened this page."
+            }
+            Some(DeviceClient::Cli) => {
+                "Only approve a code shown in a terminal you started yourself in the last ten minutes."
+            }
+            None => "Only approve a sign-in you started yourself in the last ten minutes.",
+        };
         (!decided()).then(|| Tone::Warn.notice(view! {
-            <strong>{format!("Only approve a code shown {started} in the last ten minutes.")}</strong>
-            "Approval lets that client act as your account with the access shown below. Never approve a code or link someone else sent you."
+            <strong>{only}</strong>
+            "Approval lets that client act as your account with the access shown below. Never approve a request someone else sent you."
         }))
     };
     view! {
@@ -1067,7 +1067,7 @@ fn DeviceApproval(
         <p class="hint">
             "Signed in as " <strong>{who}</strong> "."
             {move || {
-                (!decided())
+                (!decided() && !opening() && client() != Some(DeviceClient::Mobile))
                     .then_some(" Check or enter the code shown by the client you are connecting.")
             }}
         </p>
@@ -1087,6 +1087,7 @@ fn DeviceApproval(
                     }
                         .into_any()
                 }
+                (None, None) if opening() => ().into_any(),
                 (None, None) => {
                     view! {
                         <div class="stack-sm">
@@ -1113,6 +1114,7 @@ fn DeviceApproval(
                         .into_any()
                 }
                 (Some(pending), _) => {
+                    let mobile = pending.client == DeviceClient::Mobile;
                     let (what, printed) = match &pending.confirms {
                         Some(confirms) => {
                             (
@@ -1151,15 +1153,20 @@ fn DeviceApproval(
                         <dl class="kv device-request">
                             <dt>"Client"</dt>
                             <dd>{pending.client_label()}</dd>
-                            <dt>"Code"</dt>
-                            <dd class="device-code">{pending.user_code.clone()}</dd>
+                            {(!mobile)
+                                .then(|| {
+                                    view! {
+                                        <dt>"Code"</dt>
+                                        <dd class="device-code">{pending.user_code.clone()}</dd>
+                                    }
+                                })}
                             <dt>"Requested from"</dt>
                             <dd>{pending.requester_label()}</dd>
                             <dt>"Started"</dt>
                             <dd>{pending.age_label()}</dd>
                             {what}
                         </dl>
-                        <p class="hint mt-sm">{printed}</p>
+                        {(!mobile).then(|| view! { <p class="hint mt-sm">{printed}</p> })}
                         <div class="form-actions">
                             <button
                                 type="button"
@@ -1175,13 +1182,18 @@ fn DeviceApproval(
                             >
                                 "Deny"
                             </button>
-                            <button
-                                type="button"
-                                class="btn btn-ghost"
-                                on:click={move |_| request.set(None)}
-                            >
-                                "Enter another code"
-                            </button>
+                            {(!mobile)
+                                .then(|| {
+                                    view! {
+                                        <button
+                                            type="button"
+                                            class="btn btn-ghost"
+                                            on:click={move |_| request.set(None)}
+                                        >
+                                            "Enter another code"
+                                        </button>
+                                    }
+                                })}
                         </div>
                     }
                         .into_any()
