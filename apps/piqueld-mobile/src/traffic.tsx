@@ -3,14 +3,13 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Read } from "./browse.tsx";
-import { Menu } from "./filters.tsx";
+import { Menu, periods, daysIn } from "./filters.tsx";
 import type { EnvironmentProps } from "./runtime.tsx";
 import { sampleTraffic } from "./sample.ts";
 import { envelope, failure } from "./session.ts";
 import { usePalette } from "./theme.ts";
 import { Row, Section } from "./ui.tsx";
 
-const windows = ["24 hours", "7 days", "30 days"] as const;
 const metrics = ["Requests", "Page views", "Visitors", "5xx"] as const;
 const fields = {
   Requests: "requests",
@@ -22,14 +21,14 @@ type Metric = (typeof metrics)[number];
 type Report = Schemas["TrafficReport"];
 
 export function Traffic({ profile, environment }: EnvironmentProps) {
-  const [period, setPeriod] = useState<(typeof windows)[number]>("24 hours");
+  const [period, setPeriod] = useState<(typeof periods)[number]>("24 hours");
   const [metric, setMetric] = useState<Metric>("Requests");
-  const days = period === "24 hours" ? 1 : period === "7 days" ? 7 : 30;
+  const days = daysIn[period];
   return (
     <>
       <View style={[styles.axis, { alignItems: "center" }]}>
         <Menu choices={metrics} label="Traffic metric" value={metric} onChange={setMetric} />
-        <Menu choices={windows} label="Period" value={period} onChange={setPeriod} />
+        <Menu choices={periods} label="Period" value={period} onChange={setPeriod} />
       </View>
       <Read<Report>
         profile={profile}

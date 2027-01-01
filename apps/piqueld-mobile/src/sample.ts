@@ -403,3 +403,28 @@ export function sampleOutput(id: number): Schemas["BuildLogPage"] {
     truncated: false,
   };
 }
+
+export function sampleAnalytics(days: number, scoped: boolean): Schemas["DeploymentAnalytics"] {
+  const deployments = Math.min(days, 90) * (scoped ? 1 : 4);
+  const failed = Math.ceil(deployments / 16);
+  return {
+    deployments,
+    succeeded: deployments - failed,
+    failed,
+    failed_attempts: failed + 2,
+    retry_attempts: 3,
+    action_retries: 7,
+    since_ms: minutes(days * 1440),
+    until_ms: now,
+    history_started_at_ms: minutes(90 * 1440),
+    incomplete: days > 90,
+    mean_duration_ms: 94000,
+    actions: [
+      { phase: "building_git", count: deployments, mean_ms: 48000 },
+      { phase: "wait_for_service", count: deployments, mean_ms: 32400 },
+      { phase: "ensure_service", count: deployments, mean_ms: 8400 },
+      { phase: "planning", count: deployments, mean_ms: 2400 },
+    ],
+    failures: [{ code: "service_failed", count: failed }],
+  };
+}
