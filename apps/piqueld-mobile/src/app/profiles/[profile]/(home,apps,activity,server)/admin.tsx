@@ -13,6 +13,7 @@ export default function Server() {
 function Content({ profile }: { profile: ViewProfile }) {
   const params = { profile: profile.id };
   const system = profile.origin === undefined || permitted(profile, undefined, "system:read");
+  const manage = system || permitted(profile, undefined, "settings:manage");
   return (
     <>
       {system ? (
@@ -50,6 +51,19 @@ function Content({ profile }: { profile: ViewProfile }) {
           }}
         />
       </Section>
+      {manage ? (
+        <>
+          <Section title="Configuration">
+            <Row
+              title="Daemon settings"
+              icon="slider.horizontal.3"
+              onPress={() => {
+                router.push({ pathname: "/profiles/[profile]/settings", params });
+              }}
+            />
+          </Section>
+        </>
+      ) : null}
     </>
   );
 }

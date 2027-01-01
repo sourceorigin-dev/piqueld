@@ -23,6 +23,14 @@ a restart.
   `settings:manage`, **Settings** has no **Host** tab, and `piquelctl
   settings` lists only the daemon settings.
 
+## Change settings on iPhone
+
+On the **Server** tab, open **Daemon settings**. Search by name, or filter
+by **Changed** or **Set by the host**. Tap a setting to see its value and
+default, then change it or tap **Reset to default**. The confirmation says when
+a change deletes records or waits for a restart. Resetting a retention
+period can't recover records already removed.
+
 ## See the settings
 
 In the dashboard, open **Settings** under System. Its tabs group the
