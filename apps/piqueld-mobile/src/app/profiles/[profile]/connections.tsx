@@ -1,3 +1,4 @@
+import { Providers } from "../../../dns.tsx";
 import { Collector } from "../../../collector.tsx";
 import { Addresses } from "../../../addresses.tsx";
 import { Sources } from "../../../sources.tsx";
@@ -14,7 +15,7 @@ import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
 import { failure } from "../../../session.ts";
 import { Button, Row, Section, size } from "../../../ui.tsx";
 
-const tabs = ["Network", "Sources", "Capacity", "Host"] as const;
+const tabs = ["Network", "Sources", "DNS", "Capacity", "Host"] as const;
 const example: Schemas["SystemStatus"] = {
   api_version: "v1",
   daemon_version: "0.9.0",
@@ -84,13 +85,14 @@ function Content({ profile }: { profile: ViewProfile }) {
   }
   return (
     <>
-      <Filters choices={system ? tabs : tabs.slice(0, 2)} value={tab} onChange={set} />
+      <Filters choices={system ? tabs : tabs.slice(0, 3)} value={tab} onChange={set} />
       {tab === "Network" ? (
         <>
           <Addresses profile={profile} />
           <Collector profile={profile} />
         </>
       ) : null}
+      {tab === "DNS" && <Providers profile={profile} />}
       {tab === "Sources" ? (
         <Sources profile={profile} />
       ) : tab === "Host" && system ? (
@@ -152,7 +154,38 @@ function Content({ profile }: { profile: ViewProfile }) {
           }}
         >
           {({ dns, tailscale, previews, images, snapshots, telemetry }) =>
-            tab === "Network" ? (
+            tab === "DNS" ? (
+              dns !== undefined ? (
+                <Section title="DNS and certificates">
+                  {dns.providers.length === 0 ? <Row title="No DNS providers" /> : null}
+                  {dns.providers.map((row, index) => (
+                    <Row
+                      key={index}
+                      title={row.name ?? row.kind}
+                      value={row.healthy ? "Healthy" : "Check failed"}
+                      tone={row.healthy ? "ok" : "bad"}
+                      detail={[row.zones.join(", "), row.message].filter(Boolean).join("\n")}
+                    />
+                  ))}
+                  {dns.certificates.map((row) => (
+                    <Row
+                      key={row.name}
+                      title={row.hostnames.join(", ")}
+                      detail={
+                        row.error ??
+                        (typeof row.expires_at_ms === "number"
+                          ? "Expires " + new Date(row.expires_at_ms).toLocaleString()
+                          : "No expiry reported")
+                      }
+                      tone={typeof row.error === "string" ? "bad" : "muted"}
+                    />
+                  ))}
+                  {operate && dns.providers.length > 0 ? (
+                    <Button title="Check DNS providers" disabled={pending} onPress={check} />
+                  ) : null}
+                </Section>
+              ) : null
+            ) : tab === "Network" ? (
               <>
                 {tailscale !== undefined ? (
                   <Section title="Tailnet">
@@ -162,36 +195,6 @@ function Content({ profile }: { profile: ViewProfile }) {
                       detail={tailscale.message}
                       tone={!tailscale.enabled ? "muted" : tailscale.healthy ? "ok" : "bad"}
                     />
-                  </Section>
-                ) : null}
-                {dns !== undefined ? (
-                  <Section title="DNS and certificates">
-                    {dns.providers.length === 0 ? <Row title="No DNS providers" /> : null}
-                    {dns.providers.map((row, index) => (
-                      <Row
-                        key={index}
-                        title={row.name ?? row.kind}
-                        value={row.healthy ? "Healthy" : "Check failed"}
-                        tone={row.healthy ? "ok" : "bad"}
-                        detail={[row.zones.join(", "), row.message].filter(Boolean).join("\n")}
-                      />
-                    ))}
-                    {dns.certificates.map((row) => (
-                      <Row
-                        key={row.name}
-                        title={row.hostnames.join(", ")}
-                        detail={
-                          row.error ??
-                          (typeof row.expires_at_ms === "number"
-                            ? "Expires " + new Date(row.expires_at_ms).toLocaleString()
-                            : "No expiry reported")
-                        }
-                        tone={typeof row.error === "string" ? "bad" : "muted"}
-                      />
-                    ))}
-                    {operate && dns.providers.length > 0 ? (
-                      <Button title="Check DNS providers" disabled={pending} onPress={check} />
-                    ) : null}
                   </Section>
                 ) : null}
                 {telemetry !== undefined && telemetry.destinations.length > 0 ? (
