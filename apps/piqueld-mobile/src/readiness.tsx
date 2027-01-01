@@ -8,7 +8,7 @@ import type { Tone } from "./theme.ts";
 import type { RowProps } from "./ui.tsx";
 
 /** The daemon’s checks and the applications’ problems, read again while the screen is in front. */
-export function useHealth(profile: ViewProfile): {
+export function useHealth(profile: Parameters<typeof useLive>[0]): {
   data?: Health | undefined;
   error: Error | null;
 } {

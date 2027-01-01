@@ -9,7 +9,7 @@ import type { EnvironmentProps } from "./environment.tsx";
 import { sampleTraffic } from "./sample.ts";
 import { envelope, failure } from "./session.ts";
 import { usePalette } from "./theme.ts";
-import { Row, Section, size } from "./ui.tsx";
+import { Row, Section, size, plural } from "./ui.tsx";
 
 const metrics = ["Requests", "Page views", "Visitors", "Server errors"] as const;
 const fields = {
@@ -213,8 +213,8 @@ function ReportView({ onMetric, ...view }: Shown & { onMetric: (metric: Metric) 
             <Row
               key={hostname + service}
               title={hostname}
-              detail={`${service}, ${counts.server_errors.toLocaleString()} server errors`}
-              value={`${counts.requests.toLocaleString()} requests`}
+              detail={`${service}, ${plural(counts.server_errors, "server error")}`}
+              value={plural(counts.requests, "request")}
             />
           ))}
         </Section>
@@ -223,11 +223,7 @@ function ReportView({ onMetric, ...view }: Shown & { onMetric: (metric: Metric) 
         report[key].length === 0 ? null : (
           <Section key={key} title={key === "pages" ? "Top pages" : "Referring sites"}>
             {report[key].map((item) => (
-              <Row
-                key={item.value}
-                title={item.value}
-                value={`${item.page_views.toLocaleString()} views`}
-              />
+              <Row key={item.value} title={item.value} value={plural(item.page_views, "view")} />
             ))}
           </Section>
         ),

@@ -16,7 +16,7 @@ import { Profiles, type Profile } from "./profiles.ts";
 import { sample } from "./sample.ts";
 import type { Installation } from "./session.ts";
 import { clock } from "./time.ts";
-import { Button, Empty, Loading, MissingProfile, Screen, Section } from "./ui.tsx";
+import { Button, Empty, Failed, Loading, MissingProfile, Screen, Section } from "./ui.tsx";
 
 export const profiles = new Profiles({
   getItem: SecureStore.getItem,
@@ -198,7 +198,7 @@ function interval({ applications }: Installation) {
 }
 
 function Connected({ profile, children }: { profile: Profile; children: ReactNode }) {
-  const { data, error, dataUpdatedAt, isFetching, refetch } = useQuery(
+  const { data, error, dataUpdatedAt, isFetching } = useQuery(
     {
       ...profiles.query(profile),
       refetchInterval: ({ state }) => (state.data === undefined ? false : interval(state.data)),
@@ -217,7 +217,7 @@ function Connected({ profile, children }: { profile: Profile; children: ReactNod
                 message: error.message,
                 ...(data === undefined ? {} : { since: dataUpdatedAt }),
                 retrying: isFetching,
-                retry: () => void refetch(),
+                retry: () => void refresh(profile.id),
               },
             }),
       }}
@@ -232,7 +232,7 @@ function Connected({ profile, children }: { profile: Profile; children: ReactNod
  * The sample installation never sends a request, and gets no data.
  */
 export function useLive<T>(
-  profile: ViewProfile,
+  profile: Profile | { id: string; origin?: never },
   options: (profile: Profile) => UseQueryOptions<T>,
 ) {
   const focused = useIsFocused();
@@ -267,20 +267,38 @@ export function useRefreshControl() {
 export function Problem() {
   const { problem } = useOpenProfile();
   if (problem === undefined) return null;
+  const { message, since, retrying, retry } = problem;
   return (
-    <Section
-      footer={
-        problem.since === undefined
-          ? problem.message
-          : `${problem.message} Showing data from ${clock(problem.since)}.`
-      }
-    >
-      <Button
-        title={problem.retrying ? "Trying again…" : "Try again"}
-        disabled={problem.retrying}
-        onPress={problem.retry}
-      />
-    </Section>
+    <Failed
+      title={since === undefined ? "Couldn’t open this profile" : "Couldn’t refresh"}
+      message={since === undefined ? message : `${message} Showing data from ${clock(since)}.`}
+      reading={retrying}
+      retry={retry}
+    />
+  );
+}
+
+/** Why `label` couldn’t be read, unless `Problem` already says so at the top of the screen. */
+export function ReadFailed({
+  label,
+  error,
+  reading,
+  retry,
+}: {
+  label: string;
+  error: Error;
+  reading: boolean;
+  retry: () => void;
+}) {
+  const { problem } = useOpenProfile();
+  if (problem?.message === error.message) return null;
+  return (
+    <Failed
+      title={`Couldn’t read ${label}`}
+      message={error.message}
+      reading={reading}
+      retry={retry}
+    />
   );
 }
 

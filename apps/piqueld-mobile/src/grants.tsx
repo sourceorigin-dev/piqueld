@@ -7,7 +7,7 @@ import { Menu } from "./filters.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
 import { failure } from "./session.ts";
 import { toast } from "./toast.tsx";
-import { Button, Row, Section, Toggle } from "./ui.tsx";
+import { Button, Row, Section, Toggle, plural } from "./ui.tsx";
 
 type List = Schemas["Grants"];
 type Permission = Schemas["Permission"];
@@ -89,7 +89,7 @@ export function summary(grants: List) {
     return "access to all applications";
   return applications.size === 0
     ? "access to the installation"
-    : `access to ${String(applications.size)} ${applications.size === 1 ? "application" : "applications"}`;
+    : `access to ${plural(applications.size, "application")}`;
 }
 
 /** Grants in one order, to tell whether two lists allow the same. */

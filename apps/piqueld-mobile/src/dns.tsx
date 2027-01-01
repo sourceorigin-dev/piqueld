@@ -16,7 +16,7 @@ import {
 } from "./integration.tsx";
 import { refresh } from "./profileScreen.tsx";
 import { toast } from "./toast.tsx";
-import { Button, Empty, Row, Section, Toggle } from "./ui.tsx";
+import { Button, Empty, Row, Section, Toggle, plural } from "./ui.tsx";
 
 type Account = Schemas["DnsProviderAccount"];
 const providers = { cloudflare: "Cloudflare", ovh: "OVH" };
@@ -95,7 +95,7 @@ function Accounts({ profile, accounts, file = [] }: Connection & Schemas["DnsPro
       },
       (failed) => {
         if (failed === 0) toast("Every provider is healthy");
-        else toast(`${String(failed)} ${failed === 1 ? "provider" : "providers"} failed`, "bad");
+        else toast(`${plural(failed, "provider")} failed`, "bad");
       },
     );
   }

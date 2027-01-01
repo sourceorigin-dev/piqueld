@@ -23,6 +23,7 @@ import { Button, Empty, Entry, Row, Section, type RowProps } from "@/ui.tsx";
 
 export default function Home() {
   const { login } = useOpenProfile();
+  useHealth(login ?? sample);
   return (
     <>
       <Stack.Screen options={{ title: login?.name ?? sample.name }} />

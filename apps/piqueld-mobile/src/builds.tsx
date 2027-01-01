@@ -9,7 +9,7 @@ import { sampleBuilds, sampleOutput } from "./sample.ts";
 import { envelope, failure } from "./session.ts";
 import { Transcript, type Printed } from "./transcript.tsx";
 import { day } from "./time.ts";
-import { Empty, Entry, Loading, Screen, Button, Section } from "./ui.tsx";
+import { Empty, Entry, Loading, Screen, Failed } from "./ui.tsx";
 
 type Build = Schemas["BuildRecord"];
 
@@ -167,9 +167,12 @@ export function BuildOutput({
           {error === null ? (
             <Loading label="output" />
           ) : (
-            <Section footer={error.message}>
-              <Button title="Try again" onPress={pages.retry} />
-            </Section>
+            <Failed
+              title="Couldn’t read output"
+              message={error.message}
+              reading={pages.reading}
+              retry={pages.retry}
+            />
           )}
         </Screen>
       ) : (

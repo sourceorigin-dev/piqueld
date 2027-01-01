@@ -7,7 +7,7 @@ import { failureSummary, outcome, stepName } from "./deploymentStatus.ts";
 import type { ViewProfile } from "./profileScreen.tsx";
 import { usePalette } from "./theme.ts";
 import { duration } from "./time.ts";
-import { Entry, Glyph, Row, Section } from "./ui.tsx";
+import { Entry, Glyph, Row, Section, plural } from "./ui.tsx";
 
 function Line({ step, last }: { step: Step; last: boolean }) {
   const palette = usePalette();
@@ -15,9 +15,7 @@ function Line({ step, last }: { step: Step; last: boolean }) {
   const { started_at_ms: start, finished_at_ms: end, retries, slow, wait_reason: wait } = step;
   const notes = [
     step.resource,
-    typeof retries === "number" && retries > 0
-      ? `retried ${String(retries)} ${retries === 1 ? "time" : "times"}`
-      : null,
+    typeof retries === "number" && retries > 0 ? `retried ${plural(retries, "time")}` : null,
     step.state === "running" && typeof wait === "string"
       ? `waiting for ${wait.replaceAll("_", " ")}`
       : null,

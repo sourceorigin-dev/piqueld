@@ -10,12 +10,8 @@ import {
   type Transport,
 } from "./session.ts";
 
-/** Subscribe only while the overview is in front. Resubscribing starts a fresh check. */
-export const polling = {
-  refetchOnMount: "always",
-  refetchInterval: 30_000,
-  staleTime: 60_000,
-} as const;
+/** How often a screen in front checks the daemon again. */
+export const polling = { refetchInterval: 30_000 } as const;
 
 /** The unversioned probe is public and outside the daemon's OpenAPI document. */
 export async function liveness(origin: string, fetch: Transport, signal: AbortSignal) {

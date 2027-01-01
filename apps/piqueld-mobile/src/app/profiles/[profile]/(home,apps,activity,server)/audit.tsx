@@ -12,7 +12,7 @@ import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
 import { envelope, failure } from "@/session.ts";
 import { clock, day } from "@/time.ts";
 import { toast } from "@/toast.tsx";
-import { Empty, Row, Section } from "@/ui.tsx";
+import { Empty, Row, Section, plural } from "@/ui.tsx";
 
 type Event = Schemas["AuditEvent"];
 const examples: Event[] = [
@@ -101,7 +101,7 @@ function Content({ profile }: { profile: ViewProfile }) {
   /** Ask the daemon to check that no recorded request was changed or removed. */
   const verify = () => {
     const report = ({ checked, broken_at }: Schemas["AuditVerification"]) => {
-      const count = `${checked.toLocaleString()} requests`;
+      const count = plural(checked, "request");
       if (typeof broken_at === "number")
         Alert.alert(
           "The audit trail was changed",

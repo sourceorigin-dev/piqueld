@@ -8,7 +8,7 @@ import mark from "../../../assets/icon.png";
 import { usePalette } from "@/theme.ts";
 import { changeProfile, profiles, useProfiles } from "@/profileScreen.tsx";
 import { sample } from "@/sample.ts";
-import { Button, Row, Screen, Section } from "@/ui.tsx";
+import { Button, Row, Screen, Section, Failed } from "@/ui.tsx";
 
 declare const process: { env: { EXPO_PUBLIC_PIQUELD_REVISION?: string } };
 const revision = process.env.EXPO_PUBLIC_PIQUELD_REVISION;
@@ -31,9 +31,11 @@ export default function Profiles() {
         />
       )}
       {list === undefined ? (
-        <Section footer="Couldn’t read saved profiles. Unlock this iPhone and try again.">
-          <Button title="Try again" onPress={profiles.restore} />
-        </Section>
+        <Failed
+          title="Couldn’t read saved profiles"
+          message="Unlock this iPhone and try again."
+          retry={profiles.restore}
+        />
       ) : (
         <>
           {welcome ? <Welcome /> : null}

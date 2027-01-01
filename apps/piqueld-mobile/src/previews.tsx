@@ -12,7 +12,7 @@ import { Input } from "./integration.tsx";
 import { type ViewProfile } from "./profileScreen.tsx";
 import { envelope, failure } from "./session.ts";
 import { toast } from "./toast.tsx";
-import { Button, Section } from "./ui.tsx";
+import { Button, Section, plural } from "./ui.tsx";
 
 type Change =
   | { branch: string; slot?: string }
@@ -95,8 +95,7 @@ function usePreview(profile: ViewProfile, application: string) {
           : { id: action.id, operation: data.operation_id };
       },
       (result) => {
-        if ("count" in result)
-          toast(`Deleting ${String(result.count)} ${result.count === 1 ? "preview" : "previews"}`);
+        if ("count" in result) toast(`Deleting ${plural(result.count, "preview")}`);
         else if ("deleted" in result) {
           router.back();
           toast("Deleting the preview");
@@ -144,7 +143,7 @@ export function PreviewActions({
       {remove && gone.length > 0 ? (
         <Section footer="Their branches no longer exist in the repository.">
           <Button
-            title={`Delete ${String(gone.length)} stale ${gone.length === 1 ? "preview" : "previews"}`}
+            title={`Delete ${plural(gone.length, "stale preview")}`}
             destructive
             disabled={pending}
             onPress={() => {

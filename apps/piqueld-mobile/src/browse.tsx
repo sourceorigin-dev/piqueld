@@ -3,10 +3,10 @@ import { router, useLocalSearchParams, usePathname } from "expo-router";
 import type { ReactNode } from "react";
 import { Keyboard } from "react-native";
 
-import { profiles, useLive, type ViewProfile } from "./profileScreen.tsx";
+import { profiles, ReadFailed, useLive, type ViewProfile } from "./profileScreen.tsx";
 import { samplePreviews } from "./sample.ts";
 import { PermissionDenied, ResourceUnavailable, Unreachable } from "./session.ts";
-import { Button, Loading, Row, Section } from "./ui.tsx";
+import { Loading, Row, Section } from "./ui.tsx";
 
 /** Open the same screen from an overview row or the application list. */
 export function deploymentLink(
@@ -206,11 +206,7 @@ export function Shown<T>({
 }) {
   if (data !== undefined && (error === null || error instanceof Unreachable)) return children(data);
   if (error === null) return <Loading label={label} />;
-  return (
-    <Section footer={error.message}>
-      <Button title={reading ? "Trying again…" : "Try again"} disabled={reading} onPress={retry} />
-    </Section>
-  );
+  return <ReadFailed label={label} error={error} reading={reading} retry={retry} />;
 }
 
 /** Read one resource and show it. */

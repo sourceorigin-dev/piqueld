@@ -4,7 +4,13 @@ import { useIsFocused } from "expo-router";
 import type { ReactNode } from "react";
 import { ActivityIndicator, SectionList, StyleSheet, View } from "react-native";
 
-import { Problem, profiles, useRefreshControl, type ViewProfile } from "./profileScreen.tsx";
+import {
+  Problem,
+  profiles,
+  ReadFailed,
+  useRefreshControl,
+  type ViewProfile,
+} from "./profileScreen.tsx";
 import type { Page } from "./profiles.ts";
 import { Unreachable } from "./session.ts";
 import { usePalette } from "./theme.ts";
@@ -155,13 +161,12 @@ export function List<T>({
       ListFooterComponent={
         error !== null ? (
           <View style={styles.footer}>
-            <Section footer={error.message}>
-              <Button
-                title={reading ? "Trying again…" : "Try again"}
-                disabled={reading}
-                onPress={pages.retry}
-              />
-            </Section>
+            <ReadFailed
+              label={items === undefined ? label : `more ${label}`}
+              error={error}
+              reading={reading}
+              retry={pages.retry}
+            />
           </View>
         ) : more && matches !== undefined ? (
           <View style={styles.footer}>

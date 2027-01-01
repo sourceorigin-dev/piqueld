@@ -413,6 +413,27 @@ export function Toggle({
   );
 }
 
+/** What couldn’t be read and why, with a button that reads it again. */
+export function Failed({
+  title,
+  message,
+  reading = false,
+  retry,
+}: {
+  title: string;
+  message: string;
+  /** Whether it is being read again now. */
+  reading?: boolean;
+  retry: () => void;
+}) {
+  return (
+    <Section>
+      <Row title={title} detail={message} icon="exclamationmark.triangle" />
+      <Button title={reading ? "Trying again…" : "Try again"} disabled={reading} onPress={retry} />
+    </Section>
+  );
+}
+
 /** Placeholder rows where `label` will appear. */
 export function Loading({ label }: { label: string }) {
   const palette = usePalette();
@@ -630,9 +651,14 @@ export function MissingProfile() {
 }
 
 export function size(bytes: number) {
-  return bytes >= 1073741824
-    ? `${(bytes / 1073741824).toFixed(1)} GiB`
-    : `${(bytes / 1048576).toFixed(1)} MiB`;
+  if (bytes < 1024) return plural(bytes, "byte");
+  const power = Math.min(Math.floor(Math.log2(bytes) / 10), 4);
+  return `${(bytes / 1024 ** power).toFixed(1)} ${["KiB", "MiB", "GiB", "TiB"][power - 1] ?? ""}`;
+}
+
+/** A count and what it counts, such as `1 replica` or `1,200 requests`. */
+export function plural(count: number, noun: string) {
+  return `${count.toLocaleString()} ${noun}${count === 1 ? "" : "s"}`;
 }
 
 const styles = StyleSheet.create({

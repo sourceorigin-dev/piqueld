@@ -5,7 +5,7 @@ import { running } from "./deploymentStatus.ts";
 import type { ViewProfile } from "./profileScreen.tsx";
 import { needsAttention } from "./status.ts";
 import { brand, type Tone } from "./theme.ts";
-import { Glyph } from "./ui.tsx";
+import { Glyph, plural } from "./ui.tsx";
 
 /** How many applications the map draws before it points at the list. */
 const SHOWN = 8;
@@ -14,10 +14,6 @@ const CELLS = 6;
 
 /** Worst first, so what needs someone is on top. */
 const rank: Record<Tone, number> = { bad: 0, warn: 1, pending: 2, ok: 3, muted: 4 };
-
-function plural(count: number, noun: string) {
-  return `${String(count)} ${noun}${count === 1 ? "" : "s"}`;
-}
 
 /** What the whole installation is doing, in one sentence. */
 function summary(tones: readonly Tone[], failing: number) {
