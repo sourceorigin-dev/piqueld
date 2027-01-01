@@ -1,7 +1,8 @@
-import { Stack, router } from "expo-router";
+import { Stack } from "expo-router";
 
 import {
   ActivityLink,
+  LogLink,
   deploymentLink,
   Dashboard,
   Read,
@@ -110,22 +111,7 @@ function Content({ profile }: { profile: ViewProfile }) {
               </Section>
               {operation.state === "failed" ? (
                 <Section>
-                  <Row
-                    title="Service logs"
-                    icon="terminal"
-                    hint="Shows recent output from this environment"
-                    onPress={() => {
-                      router.push({
-                        pathname: "/profiles/[profile]/applications/[application]/[environment]",
-                        params: {
-                          profile: profile.id,
-                          application: application.id,
-                          environment: environment.id,
-                          view: "logs",
-                        },
-                      });
-                    }}
-                  />
+                  <LogLink profile={profile.id} environment={environment} />
                   <ActivityLink id={profile.id} environment={environment} builds />
                 </Section>
               ) : null}

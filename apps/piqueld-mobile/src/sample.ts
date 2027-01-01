@@ -395,6 +395,17 @@ export const sampleEvents: Schemas["Event"][] = [
   },
   {
     id: 20,
+    kind: "operation_failed",
+    application_id: "app-search",
+    environment_id: "app-search-production",
+    operation_id: "op-search-production-5",
+    attempt: 1,
+    created_at_ms: minutes(12),
+    message: indexerFailure,
+    error_code: "service_failed",
+  },
+  {
+    id: 19,
     kind: "configuration_changed",
     scope: "daemon",
     created_at_ms: minutes(35),

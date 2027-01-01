@@ -223,3 +223,30 @@ function Remote<T>({
     );
   return children(query.data.result);
 }
+
+export function LogLink({
+  profile,
+  environment,
+}: {
+  profile: string;
+  environment: Schemas["EnvironmentSummary"];
+}) {
+  return (
+    <Row
+      title="Service logs"
+      icon="terminal"
+      hint="Shows recent output from this environment"
+      onPress={() => {
+        router.push({
+          pathname: "/profiles/[profile]/applications/[application]/[environment]",
+          params: {
+            profile: profile,
+            application: environment.application_id,
+            environment: environment.id,
+            view: "logs",
+          },
+        });
+      }}
+    />
+  );
+}

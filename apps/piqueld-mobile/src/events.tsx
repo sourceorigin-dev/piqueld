@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { settle, type Schemas } from "@piqueld/client";
 import { useState } from "react";
 import { Alert } from "react-native";
@@ -11,36 +12,62 @@ import { Entry, Row, Section } from "./ui.tsx";
 
 const choices = ["All events", "Failures", "Daemon"] as const;
 type Filter = (typeof choices)[number];
-export function Events({ profile, environment }: Scope) {
+export function Events({
+  profile,
+  environment,
+  operation,
+  attempt,
+  current,
+}: Scope & { operation?: string; attempt?: number | undefined; current?: string }) {
   const [filter, setFilter] = useState<Filter>("All events");
   const [search, setSearch] = useState("");
   const pages = usePages<string>("events", profile);
   const { cursor } = pages;
   const errors_only = filter === "Failures";
   const daemon = filter === "Daemon";
+  function matches(event: Schemas["Event"]) {
+    return (
+      (environment === undefined || event.environment_id === environment.id) &&
+      (operation === undefined || event.operation_id === operation) &&
+      (attempt === undefined || event.attempt === attempt)
+    );
+  }
   return (
     <>
-      <Menu
-        label="Show events"
-        choices={environment === undefined ? choices : choices.slice(0, 2)}
-        value={filter}
-        onChange={(choice) => {
-          setFilter(choice);
-          pages.reset();
-        }}
-      />
+      {operation === undefined ? (
+        <Menu
+          label="Show events"
+          choices={environment === undefined ? choices : choices.slice(0, 2)}
+          value={filter}
+          onChange={(choice) => {
+            setFilter(choice);
+            pages.reset();
+          }}
+        />
+      ) : (
+        <Section>
+          <Row
+            title={
+              attempt === undefined ? "Operation events" : `Events for attempt ${String(attempt)}`
+            }
+            detail={operation}
+          />
+        </Section>
+      )}
       <Search label="Search this page of events" value={search} onChange={setSearch} />
       {pages.newer}
       <Read<Schemas["Envelope_Page_Event"]["data"]>
         profile={profile}
         label="events"
         sensitive
-        resource={`events/${environment?.id ?? ""}/${filter}/${cursor ?? ""}`}
+        resource={`events/${environment?.id ?? ""}/${operation ?? ""}/${String(attempt ?? "")}/${filter}/${cursor ?? ""}`}
         sample={() => ({
           items: sampleEvents.filter(
             (event) =>
-              (environment === undefined || event.environment_id === environment.id) &&
-              (!errors_only || event.diagnostic !== undefined) &&
+              matches(event) &&
+              (!errors_only ||
+                typeof event.error_code === "string" ||
+                typeof event.diagnostic?.id === "string") &&
               (!daemon || event.scope === "daemon"),
           ),
         })}
@@ -53,6 +80,8 @@ export function Events({ profile, environment }: Scope) {
                   descending: true,
                   limit: 30,
                   errors_only,
+                  ...(operation === undefined ? {} : { operation_id: operation }),
+                  ...(attempt === undefined ? {} : { attempt }),
                   ...(daemon ? { scope: "daemon" as const } : {}),
                   ...(environment === undefined ? {} : { environment_id: environment.id }),
                   ...(cursor === undefined ? {} : { cursor }),
@@ -62,12 +91,7 @@ export function Events({ profile, environment }: Scope) {
           );
           if (!result.ok) throw failure(result.failure);
           const data = envelope(result.data);
-          if (
-            !Array.isArray(data?.items) ||
-            data.items.some(
-              (item) => environment !== undefined && item.environment_id !== environment.id,
-            )
-          )
+          if (!Array.isArray(data?.items) || data.items.some((item) => !matches(item)))
             throw new Error("The dashboard returned unexpected events.");
           return data;
         }}
@@ -123,6 +147,13 @@ export function Events({ profile, environment }: Scope) {
                 {...(detail === "" ? {} : { detail })}
                 hint="Shows event details"
                 onPress={() => {
+                  if (typeof diagnostic?.id === "string" && diagnostic.id !== current) {
+                    router.push({
+                      pathname: "/profiles/[profile]/activity",
+                      params: { profile: profile.id, diagnostic: diagnostic.id },
+                    });
+                    return;
+                  }
                   Alert.alert(title, [subject, detail, more].filter(Boolean).join("\n\n"));
                 }}
               />,

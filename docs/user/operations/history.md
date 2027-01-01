@@ -26,6 +26,18 @@ and none appeared, [check the branch first](../applications/deploy-on-push.md#tr
 | Waiting for healthy replicas | [Service logs](#read-logs-and-build-output) and the [health check](../applications/services.md#health-checks) port and path |
 | Several applications at once | **Daemon status** → **Run checks** for [installation problems](#watch-the-daemon-itself) |
 
+## Investigate a failure on iPhone
+
+From **Activity → Events**, choose **Failures** and tap a diagnostic.
+Read **What to do** and its causes, then open the environment's service
+logs. For a deployment failure, scroll down for the events of the same
+operation. Tap another failure to compare diagnostics. The request ID,
+when available, helps correlate an error with a request.
+
+From a deployment, open **Deployment events** for the full operation
+or tap an earlier attempt under **Previous attempts** to see its events.
+Event history requires `events:read` on the application.
+
 ## Inspect a deployment on iPhone
 
 1. [Sign in to the iPhone app](../accounts/cli-and-tokens.md#approve-the-mobile-app)

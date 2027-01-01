@@ -1,5 +1,6 @@
+import { Diagnostic } from "../../../diagnostic.tsx";
 import { DashboardLinks } from "../../../dashboard.tsx";
-import { useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 
 import { useState } from "react";
 import { Analytics } from "../../../analytics.tsx";
@@ -17,12 +18,32 @@ export default function Activity() {
 }
 
 function Content({ profile }: { profile: ViewProfile }) {
-  const params = useLocalSearchParams<{ environment?: string; view?: string }>();
+  const params = useLocalSearchParams<{
+    environment?: string;
+    view?: string;
+    diagnostic?: string;
+    operation?: string;
+    attempt?: string;
+  }>();
   const [view, setView] = useState<(typeof views)[number]>(
     params.view === "builds" ? "Builds and jobs" : "Events",
   );
   const { application, environment } = useSelection(profile);
   if (params.environment !== undefined && environment === undefined) return <Unavailable />;
+  if (typeof params.diagnostic === "string")
+    return <Diagnostic profile={profile} id={params.diagnostic} />;
+  if (typeof params.operation === "string")
+    return (
+      <>
+        <Stack.Screen options={{ title: "Deployment events" }} />
+        <Events
+          profile={profile}
+          environment={environment}
+          operation={params.operation}
+          attempt={params.attempt === undefined ? undefined : Number(params.attempt)}
+        />
+      </>
+    );
   return (
     <>
       {environment === undefined || application === undefined ? null : (

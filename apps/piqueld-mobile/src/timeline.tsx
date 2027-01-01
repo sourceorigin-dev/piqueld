@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Read } from "./browse.tsx";
@@ -49,6 +50,16 @@ function Line({ step, last }: { step: Step; last: boolean }) {
 
 export function Timeline({ profile, detail }: { profile: ViewProfile; detail: Detail }) {
   const { operation, steps } = detail;
+  function showEvents(attempt?: number) {
+    router.push({
+      pathname: "/profiles/[profile]/activity",
+      params: {
+        profile: profile.id,
+        operation: operation.id,
+        ...(attempt === undefined ? {} : { attempt: String(attempt) }),
+      },
+    });
+  }
   return (
     <>
       <Section title="Steps" plain>
@@ -63,6 +74,16 @@ export function Timeline({ profile, detail }: { profile: ViewProfile; detail: De
             ))}
           </View>
         )}
+      </Section>
+      <Section>
+        <Row
+          title="Deployment events"
+          detail="All attempts and diagnostics"
+          icon="list.bullet.rectangle"
+          onPress={() => {
+            showEvents();
+          }}
+        />
       </Section>
       {operation.attempt > 1 ? (
         <Read
@@ -84,6 +105,10 @@ export function Timeline({ profile, detail }: { profile: ViewProfile; detail: De
                     title={status.label}
                     tone={status.tone}
                     time={item.updated_at_ms}
+                    hint="Shows events for this attempt"
+                    onPress={() => {
+                      showEvents(item.attempt);
+                    }}
                     {...(item.state === "failed" ? { detail: failureSummary(item) } : {})}
                   />
                 );
