@@ -25,7 +25,7 @@ import {
   type ViewProfile,
 } from "../../../../../profileScreen.tsx";
 import { sampleDeployments } from "../../../../../sample.ts";
-import { Headline, Icon, Row, Section } from "../../../../../ui.tsx";
+import { Headline, Icon, Loading, Row, Section } from "../../../../../ui.tsx";
 
 const tabs = ["Deployments", "Runtime", "Logs", "Traffic", "Terminal"] as const;
 
@@ -38,7 +38,8 @@ function Content({ profile }: { profile: ViewProfile }) {
   const [tab, setTab] = useState<(typeof tabs)[number]>(view === "logs" ? "Logs" : "Deployments");
   const [service, setService] = useState<string>();
   const pages = usePages<string>("deployments", profile);
-  const { application, environment } = useSelection(profile);
+  const { application, environment, pending } = useSelection(profile);
+  if (pending) return <Loading label="preview" />;
   if (application === undefined || environment === undefined) return <Unavailable />;
   const status = running(environment);
   const pinned = profile.origin !== undefined && profile.pins?.includes(environment.id) === true;

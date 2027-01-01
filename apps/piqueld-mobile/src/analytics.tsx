@@ -24,7 +24,6 @@ export function Analytics({ profile, environment }: Scope) {
         profile={profile}
         resource={`analytics/${environment?.id ?? ""}/${period}`}
         label="deployment analytics"
-        sensitive
         interval={() => 60000}
         sample={() => sampleAnalytics(days, environment !== undefined)}
         load={async (client, signal) => {

@@ -241,7 +241,6 @@ function Content({ profile }: { profile: ViewProfile }) {
   return (
     <Read<string>
       profile={profile}
-      sensitive
       label="manifest"
       resource={`toml/${application.id}/${String(application.generation)}`}
       sample={() => starter.replace('"hello"', JSON.stringify(application.name))}

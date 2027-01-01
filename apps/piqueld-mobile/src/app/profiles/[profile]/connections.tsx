@@ -101,7 +101,6 @@ function Content({ profile }: { profile: ViewProfile }) {
           <Search label="Find a host setting" value={query} onChange={search} />
           <Read<Schemas["HostConfiguration"]>
             profile={profile}
-            sensitive
             resource="host-configuration"
             label="host configuration"
             sample={() => ({
@@ -144,7 +143,6 @@ function Content({ profile }: { profile: ViewProfile }) {
       ) : system ? (
         <Read<Schemas["SystemStatus"]>
           profile={profile}
-          sensitive
           resource="connections/status"
           label="system status"
           sample={() => example}

@@ -11,7 +11,6 @@ export function Collector({ profile }: Connection) {
   return (
     <Read<Schemas["TelemetryExport"]>
       profile={profile}
-      sensitive
       resource="telemetry-export"
       label="telemetry collector"
       sample={() => ({

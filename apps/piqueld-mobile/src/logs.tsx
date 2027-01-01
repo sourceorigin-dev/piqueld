@@ -62,7 +62,6 @@ export function Logs({ profile, environment, service, onSelect }: EnvironmentPro
       <Read<Schemas["ApplicationLogs"]>
         profile={profile}
         label="service logs"
-        sensitive
         resource={resource}
         sample={() => sampleLogs(environment, stream, service)}
         load={async (client, signal) => {

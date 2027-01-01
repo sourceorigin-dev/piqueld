@@ -4,7 +4,6 @@ import {
   envelope,
   failure,
   PermissionDenied,
-  readAccount,
   send,
   SessionExpired,
   Unreachable,
@@ -69,8 +68,7 @@ async function observe<T>(request: Promise<T>) {
   }
 }
 
-export async function readHealth(session: Client, accountId: string, signal: AbortSignal) {
-  const account = await readAccount(session, accountId, signal);
+export async function readHealth(session: Client, signal: AbortSignal) {
   const [dependencies, applications] = await Promise.all([
     observe(readiness(session, signal)),
     observe(readOverview(session, signal)),
@@ -78,5 +76,5 @@ export async function readHealth(session: Client, accountId: string, signal: Abo
   signal.throwIfAborted();
   if (dependencies.error !== undefined && applications.error !== undefined)
     throw dependencies.error;
-  return { account, dependencies, applications };
+  return { dependencies, applications };
 }

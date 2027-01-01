@@ -20,7 +20,6 @@ export function Builds({ profile, environment }: Scope) {
       <Read<Schemas["Envelope_Page_BuildRecord"]["data"]>
         profile={profile}
         label="builds and jobs"
-        sensitive
         resource={`builds/${environment?.id ?? ""}/${cursor ?? ""}`}
         sample={() => ({
           items: sampleBuilds.filter(
@@ -108,7 +107,6 @@ function Output({ profile, id }: { profile: Scope["profile"]; id: number }) {
     <Read<Schemas["BuildLogPage"]>
       profile={profile}
       label="output"
-      sensitive
       resource={`build-output/${String(id)}/${String(before)}`}
       sample={() => sampleOutput(id)}
       load={async (client, signal) => {

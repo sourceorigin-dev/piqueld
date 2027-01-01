@@ -299,6 +299,25 @@ export function Button({
   );
 }
 
+/** Placeholder rows where `label` will appear. */
+export function Loading({ label }: { label: string }) {
+  const palette = usePalette();
+  return (
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={`Loading ${label}`}
+      style={[styles.group, { backgroundColor: palette.surface }]}
+    >
+      {(["45%", "60%", "35%"] as const).map((width) => (
+        <View key={width} style={styles.row}>
+          <View style={[styles.placeholder, { width, backgroundColor: palette.line }]} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** A row to type text in, named `label` for screen readers. */
 export function Field({ label, ...input }: { label: string } & TextInputProps) {
   const palette = usePalette();
@@ -447,6 +466,7 @@ const styles = StyleSheet.create({
     paddingRight: 14,
     gap: 12,
   },
+  placeholder: { height: 12, borderRadius: 6 },
   rowBody: {
     flex: 1,
     gap: 2,

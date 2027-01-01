@@ -80,7 +80,6 @@ function Content({ profile }: { profile: ViewProfile }) {
       {pages.newer}
       <Read<{ items: Event[]; next_cursor?: string | null }>
         profile={profile}
-        sensitive
         resource={JSON.stringify(["audit", credential, filter, cursor])}
         label="audit trail"
         sample={() => ({
@@ -181,7 +180,6 @@ function Content({ profile }: { profile: ViewProfile }) {
           />
           {verify ? (
             <Read<Schemas["AuditVerification"]>
-              sensitive
               profile={profile}
               resource="audit/verify"
               label="verification"

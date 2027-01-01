@@ -158,8 +158,10 @@ export async function readInstallation(
   signal: AbortSignal,
   selection?: Selection,
 ) {
-  const { account, grants } = await identity(session, accountId, signal);
-  const applications = await listApplications(session, signal);
+  const [{ account, grants }, applications] = await Promise.all([
+    identity(session, accountId, signal),
+    listApplications(session, signal),
+  ]);
   signal.throwIfAborted();
   if (!applications.ok) throw failure(applications.failure);
   if (selection !== undefined) {
@@ -172,7 +174,7 @@ export async function readInstallation(
   return { account, grants, applications: applications.data };
 }
 
-async function readPreview(
+export async function readPreview(
   session: Client,
   { application, environment }: Selection,
   signal: AbortSignal,

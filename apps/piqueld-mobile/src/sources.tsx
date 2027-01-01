@@ -42,7 +42,6 @@ export function Sources({ profile }: { profile: ViewProfile }) {
       <Repositories profile={profile} />
       <Read<Schemas["BuildMachine"]>
         profile={profile}
-        sensitive
         resource="build-machine"
         label="build machine"
         sample={() => ({

@@ -16,14 +16,15 @@ import { inspect, validDeploymentId, type Detail } from "../../../../../../deplo
 import { failureSummary, outcome } from "../../../../../../deploymentStatus.ts";
 import { ProfileScreen, type ViewProfile } from "../../../../../../profileScreen.tsx";
 import { sampleDeployments } from "../../../../../../sample.ts";
-import { Headline, Row, Section } from "../../../../../../ui.tsx";
+import { Headline, Loading, Row, Section } from "../../../../../../ui.tsx";
 
 export default function Deployment() {
   return <ProfileScreen content={Content} />;
 }
 
 function Content({ profile }: { profile: ViewProfile }) {
-  const { application, environment, deployment } = useSelection(profile);
+  const { application, environment, deployment, pending } = useSelection(profile);
+  if (pending) return <Loading label="preview" />;
   if (application === undefined || environment === undefined || !validDeploymentId(deployment))
     return <Unavailable />;
   return (

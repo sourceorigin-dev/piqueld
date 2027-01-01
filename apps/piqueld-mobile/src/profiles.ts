@@ -4,8 +4,8 @@ import { QueryClient, queryOptions } from "@tanstack/react-query";
 import { liveness, readHealth } from "./health.ts";
 import {
   daemon,
-  readAccount,
   readInstallation,
+  readPreview,
   revoke,
   ResourceUnavailable,
   SessionExpired,
@@ -52,7 +52,7 @@ function valid(profile: Profile): boolean {
 /** The most recently selected profile comes first. Tokens stay in their own keychain items. */
 export class Profiles {
   readonly queries = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    defaultOptions: { queries: { retry: false, staleTime: 5000 } },
   });
   readonly #storage: Storage;
   readonly #fetch: Transport;
@@ -237,27 +237,38 @@ export class Profiles {
   }
 
   health(profile: Profile) {
-    return this.#query(profile, "health", readHealth);
+    return this.read(profile, "health", readHealth);
   }
 
-  query(profile: Profile, selection?: Selection) {
-    const installation = this.#query(profile, "installation", (...args) => {
-      void this.queries.resetQueries({ queryKey: this.health(profile).queryKey });
-      return readInstallation(...args, selection);
+  /** Read the visible applications, and confirm that the session still belongs to this account. */
+  query(profile: Profile) {
+    return this.read(profile, "installation", async (session, signal) => {
+      const { account, ...installation } = await readInstallation(
+        session,
+        profile.account.id,
+        signal,
+      );
+      signal.throwIfAborted();
+      const [current, ...rest] = this.list() ?? [];
+      if (current?.id === profile.id && current.account.username !== account.username)
+        this.#save([{ ...current, account }, ...rest]);
+      return installation;
     });
-    const key = installation.queryKey;
-    return {
-      ...installation,
-      queryKey:
-        selection === undefined ? key : [...key, selection.application, selection.environment],
-      staleTime: 0,
-    };
   }
 
-  #query<T extends { account: Login["account"] }>(
+  /** Read a preview, which the list of applications leaves out. */
+  preview(profile: Profile, selection: Selection) {
+    return this.read(profile, `preview/${selection.environment}`, async (session, signal) => {
+      const preview = await readPreview(session, selection, signal);
+      return preview ?? null;
+    });
+  }
+
+  /** Read a resource under its own cache key. An expired session signs this profile out. */
+  read<T>(
     profile: Profile,
     resource: string,
-    read: (session: Client, accountId: string, signal: AbortSignal) => Promise<T>,
+    load: (session: Client, signal: AbortSignal) => Promise<T>,
   ) {
     return queryOptions({
       queryKey: this.#key(profile, resource),
@@ -266,25 +277,15 @@ export class Profiles {
         try {
           const token = this.#token(profile);
           if (token === undefined) throw new SessionExpired("Sign in again.");
-          const { account, ...data } = await read(
-            daemon(profile.origin, this.#fetch, token),
-            profile.account.id,
-            signal,
-          );
+          const data = await load(daemon(profile.origin, this.#fetch, token), signal);
           signal.throwIfAborted();
-          const list = this.list() ?? [];
-          const current = list[0];
-          if (current?.id === profile.id && current.account.username !== account.username) {
-            this.#save([{ ...current, account }, ...list.slice(1)]);
-          }
           return data;
         } catch (error) {
           const current = this.list()?.[0];
           if (!signal.aborted && current !== undefined && this.#resolve(profile) === current) {
             if (error instanceof SessionExpired) this.#forget(current);
-            if (error instanceof ResourceUnavailable) {
+            if (error instanceof ResourceUnavailable)
               void this.queries.invalidateQueries({ queryKey: this.query(current).queryKey });
-            }
           }
           throw error;
         }
@@ -318,19 +319,7 @@ export class Profiles {
         this.#forget(profile);
       throw error;
     } finally {
-      void this.queries.invalidateQueries({ queryKey: this.#key(profile, "installation") });
+      void this.queries.invalidateQueries({ queryKey: [profile.id] });
     }
-  }
-
-  /** Verify the selected account before reading a resource under its own cache key. */
-  read<T>(
-    profile: Profile,
-    resource: string,
-    load: (session: Client, signal: AbortSignal) => Promise<T>,
-  ) {
-    return this.#query(profile, resource, async (session, accountId, signal) => {
-      const account = await readAccount(session, accountId, signal);
-      return { account, result: await load(session, signal) };
-    });
   }
 }

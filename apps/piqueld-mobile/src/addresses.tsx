@@ -13,7 +13,6 @@ export function Addresses({ profile }: Connection) {
     <>
       <Read<Schemas["Addresses"]>
         profile={profile}
-        sensitive
         resource="addresses"
         label="addresses"
         sample={() => ({
@@ -73,7 +72,6 @@ export function Addresses({ profile }: Connection) {
       </Read>
       <Read<Schemas["PublicDns"]>
         profile={profile}
-        sensitive
         resource="public-dns"
         label="public DNS"
         sample={() => ({

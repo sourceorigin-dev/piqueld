@@ -143,7 +143,6 @@ export function SavedManifest({
   return (
     <Read<Saved>
       profile={profile}
-      sensitive
       resource={`manifest/${application.id}/${String(application.generation)}`}
       label="saved manifest"
       sample={() => sampleManifest(application)}
@@ -297,7 +296,6 @@ export function Captured({
       {open ? (
         <Read
           profile={profile}
-          sensitive
           resource={"snapshot/" + environment_id + "/" + id}
           label="captured configuration"
           sample={() => {

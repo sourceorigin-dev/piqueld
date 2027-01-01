@@ -17,7 +17,6 @@ export function Tunnel({ profile }: Connection) {
   return (
     <Read<State>
       profile={profile}
-      sensitive
       resource="cloudflare-tunnel"
       label="Cloudflare Tunnel"
       sample={() => ({ mode: "direct", public: { enabled: true, pinned: false } })}
@@ -260,7 +259,6 @@ function Create({
       />
       <Read<Schemas["TunnelAccounts"]>
         profile={props.profile}
-        sensitive
         resource={"cloudflare-accounts/" + provider}
         label="Cloudflare accounts"
         sample={() => ({ accounts: [{ id: "sample", name: "Example" }] })}

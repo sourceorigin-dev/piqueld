@@ -14,7 +14,6 @@ export function GitHub({ profile }: Connection) {
   return (
     <Read<Schemas["GithubStatus"]>
       profile={profile}
-      sensitive
       resource="github"
       label="GitHub App"
       sample={() => ({

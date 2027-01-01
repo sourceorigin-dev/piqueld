@@ -59,7 +59,6 @@ export function Events({
       <Read<Schemas["Envelope_Page_Event"]["data"]>
         profile={profile}
         label="events"
-        sensitive
         resource={`events/${environment?.id ?? ""}/${operation ?? ""}/${String(attempt ?? "")}/${filter}/${cursor ?? ""}`}
         sample={() => ({
           items: sampleEvents.filter(

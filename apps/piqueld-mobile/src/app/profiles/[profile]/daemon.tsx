@@ -57,7 +57,6 @@ function Content({ profile }: Props) {
         profile={profile}
         resource="system/resources"
         label="resource usage"
-        sensitive
         interval={() => 30000}
         sample={() => sampleStats}
         load={async (client, signal) => {
@@ -154,7 +153,6 @@ function Checks({ profile }: Props) {
           profile={profile}
           resource="system/checks"
           label="installation checks"
-          sensitive
           sample={() => sampleChecks}
           load={async (client, signal) => {
             const result = await settle(client.GET("/api/v1/system/checks", { signal }));

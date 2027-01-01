@@ -8,7 +8,7 @@ import { Menu } from "../../../filters.tsx";
 import { Unavailable, useSelection } from "../../../browse.tsx";
 import { Events } from "../../../events.tsx";
 import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
-import { Row, Section } from "../../../ui.tsx";
+import { Loading, Row, Section } from "../../../ui.tsx";
 
 const views = ["Events", "Builds and jobs", "Analytics"] as const;
 
@@ -27,7 +27,8 @@ function Content({ profile }: { profile: ViewProfile }) {
   const [view, setView] = useState<(typeof views)[number]>(
     params.view === "builds" ? "Builds and jobs" : "Events",
   );
-  const { application, environment } = useSelection(profile);
+  const { application, environment, pending } = useSelection(profile);
+  if (pending) return <Loading label="preview" />;
   if (params.environment !== undefined && environment === undefined) return <Unavailable />;
   if (typeof params.diagnostic === "string")
     return <Diagnostic profile={profile} id={params.diagnostic} />;

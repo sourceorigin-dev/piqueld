@@ -311,7 +311,6 @@ function Content({ profile }: { profile: ViewProfile }) {
       )}
       <Read<Schemas["Directory"]>
         profile={profile}
-        sensitive
         resource="directory"
         label="accounts"
         sample={() => sample}

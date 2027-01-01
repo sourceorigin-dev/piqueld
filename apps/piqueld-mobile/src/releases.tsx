@@ -64,7 +64,6 @@ export function Releases({
   return (
     <Read<{ items: Release[]; next?: string | null }>
       profile={profile}
-      sensitive
       resource={`releases/${application.id}/${cursor ?? ""}`}
       label="releases"
       sample={() => ({ items: sampleReleases(application) })}

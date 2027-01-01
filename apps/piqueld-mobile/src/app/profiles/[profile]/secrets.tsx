@@ -99,7 +99,6 @@ function Content({ profile }: { profile: ViewProfile }) {
   return (
     <Read<Item[]>
       profile={profile}
-      sensitive
       label="secrets"
       resource={`secrets/${app.id}/${environment?.id ?? "stored"}`}
       sample={() => {

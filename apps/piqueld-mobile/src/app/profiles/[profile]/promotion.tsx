@@ -102,7 +102,6 @@ function Content({ profile }: { profile: ViewProfile }) {
       profile={profile}
       label="promotion plan"
       resource={`promotion/${environment.id}/${String(application.generation)}/${release ?? ""}`}
-      sensitive
       load={(client, signal) => plan(client, signal, target, release)}
       sample={() => ({
         deployment: release === undefined ? "op-billing-staging-5" : null,

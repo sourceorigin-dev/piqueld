@@ -19,7 +19,6 @@ export function Tailnet({ profile }: Connection) {
   return (
     <Read<Schemas["TailscaleOverview"]>
       profile={profile}
-      sensitive
       resource="tailscale"
       label="Tailscale"
       sample={() => ({

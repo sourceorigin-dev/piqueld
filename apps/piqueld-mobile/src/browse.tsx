@@ -1,15 +1,15 @@
 import type { Client, Schemas } from "@piqueld/client";
 import { useQuery } from "@tanstack/react-query";
-import { router, useLocalSearchParams, useRoute } from "expo-router";
+import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { Alert, Keyboard, Share } from "react-native";
 
 import { dashboard } from "./deployments.ts";
-import { refresh, profiles, useProfileVisible, type ViewProfile } from "./profileScreen.tsx";
+import { refresh, profiles, type ViewProfile } from "./profileScreen.tsx";
 import { samplePreviews } from "./sample.ts";
 import type { Profile } from "./profiles.ts";
-import { ResourceUnavailable } from "./session.ts";
-import { Button, Row, Section } from "./ui.tsx";
+import { PermissionDenied, ResourceUnavailable, Unreachable } from "./session.ts";
+import { Button, Loading, Row, Section } from "./ui.tsx";
 
 /** Open the same screen from an overview row or the application list. */
 export function deploymentLink(
@@ -75,28 +75,51 @@ export function ActivityLink({
   );
 }
 
-/** Resolve route IDs only within this login's visible applications. */
+/** Resolve the route's IDs within this login's applications, reading a preview when needed. */
 export function useSelection(profile: ViewProfile) {
   const params = useLocalSearchParams<{
     application: string;
-    environment: string;
+    environment?: string;
     deployment: string;
   }>();
+  const focused = useIsFocused();
   const application = profile.applications.find((app) => app.id === params.application);
-  const preview =
-    profile.origin === undefined
+  const listed = application?.environments.find(
+    (env) => env.id === params.environment && env.application_id === application.id,
+  );
+  const missing = params.environment !== undefined && listed === undefined;
+  const live = profile.origin !== undefined && application !== undefined && missing;
+  const preview = useQuery(
+    {
+      ...profiles.preview(profile as Profile, {
+        application: params.application,
+        environment: params.environment ?? "",
+      }),
+      enabled: live,
+      subscribed: live && focused,
+    },
+    profiles.queries,
+  );
+  const sample =
+    profile.origin === undefined && missing
       ? samplePreviews.find(
           ({ preview }) =>
             preview.id === params.environment && preview.application_id === application?.id,
         )
       : undefined;
   const environment =
-    preview === undefined
-      ? application?.environments.find(
-          (env) => env.id === params.environment && env.application_id === application.id,
-        )
-      : { ...preview.preview, status: preview.status };
-  return { application, environment, deployment: params.deployment };
+    listed ??
+    (sample === undefined
+      ? live
+        ? (preview.data ?? undefined)
+        : undefined
+      : { ...sample.preview, status: sample.status });
+  return {
+    application,
+    environment,
+    deployment: params.deployment,
+    pending: live && preview.isPending,
+  };
 }
 
 export function Unavailable() {
@@ -150,7 +173,6 @@ export function PageActions({
 interface ReadProps<T> {
   resource: string;
   interval?: (data: T) => number | false;
-  sensitive?: boolean;
   label: string;
   load: (client: Client, signal: AbortSignal) => Promise<T>;
   children: (value: T) => ReactNode;
@@ -169,56 +191,46 @@ export function Read<T>({
   );
 }
 
-/** Retry transient failures on mount, but keep access errors visible until the next visit. */
-function retryOnMount({ state }: { state: { error: Error | null } }) {
-  return !(state.error instanceof ResourceUnavailable);
-}
-
+/** Keep the last result on screen while it refreshes or the daemon is unreachable. */
 function Remote<T>({
   profile,
   resource,
   interval,
-  sensitive,
   label,
   load,
   children,
 }: ReadProps<T> & { profile: Profile }) {
-  const visible = useProfileVisible();
-  const route = useRoute();
-
+  const focused = useIsFocused();
   const query = useQuery(
     {
-      ...profiles.read(profile, `${resource}/${route.key}`, load),
-      subscribed: visible,
-      ...(sensitive === true ? { gcTime: 0 } : {}),
+      ...profiles.read(profile, resource, load),
+      subscribed: focused,
       refetchInterval: ({ state }) =>
-        state.status === "success" && state.data !== undefined && interval !== undefined
-          ? interval(state.data.result)
-          : false,
-      staleTime: 0,
-      retryOnMount,
-      refetchOnMount: retryOnMount,
+        state.data !== undefined && interval !== undefined ? interval(state.data) : false,
+      retryOnMount: ({ state }) => !withdrawn(state.error),
+      refetchOnMount: ({ state }) => !withdrawn(state.error),
     },
     profiles.queries,
   );
-  if (query.isError && !query.isFetching)
-    return (
-      <Section footer={query.error.message}>
-        <Button
-          title="Try again"
-          onPress={() => {
-            void query.refetch();
-          }}
-        />
-      </Section>
-    );
-  if (!query.isSuccess || !visible)
-    return (
-      <Section>
-        <Row title={`Reading ${label}`} busy />
-      </Section>
-    );
-  return children(query.data.result);
+  const { data, error } = query;
+  if (data !== undefined && (error === null || error instanceof Unreachable)) return children(data);
+  if (error === null) return <Loading label={label} />;
+  return (
+    <Section footer={error.message}>
+      <Button
+        title={query.isFetching ? "Trying again…" : "Try again"}
+        disabled={query.isFetching}
+        onPress={() => {
+          void query.refetch();
+        }}
+      />
+    </Section>
+  );
+}
+
+/** Access that ended stays refused until someone asks again. */
+function withdrawn(error: Error | null) {
+  return error instanceof ResourceUnavailable || error instanceof PermissionDenied;
 }
 
 export function LogLink({

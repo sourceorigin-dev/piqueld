@@ -10,7 +10,6 @@ export function Certificates({ profile }: Connection) {
   return (
     <Read<Schemas["AcmeAccount"]>
       profile={profile}
-      sensitive
       resource="acme"
       label="certificate authority"
       sample={() => ({

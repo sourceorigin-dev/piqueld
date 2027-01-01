@@ -1,19 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
+import { focusManager, useQuery } from "@tanstack/react-query";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import * as SecureStore from "expo-secure-store";
-import {
-  Activity,
-  useState,
-  useSyncExternalStore,
-  type ComponentType,
-  type ReactNode,
-} from "react";
+import { useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { ActionSheetIOS, Alert, AppState, RefreshControl } from "react-native";
 
+import { running } from "./deploymentStatus.ts";
 import { Profiles, type Profile } from "./profiles.ts";
 import { sample } from "./sample.ts";
 import type { Installation } from "./session.ts";
-import { Account, Button, MissingProfile, Row, Screen, Section } from "./ui.tsx";
+import { Account, Button, clock, Loading, MissingProfile, Screen, Section } from "./ui.tsx";
 
 export const profiles = new Profiles({
   getItem: SecureStore.getItem,
@@ -31,6 +26,16 @@ profiles.onUnconfirmed = ({ origin, account }) => {
   );
 };
 
+/** Poll only in the foreground, and refresh stale data on return. */
+focusManager.setEventListener((setFocused) => {
+  const subscription = AppState.addEventListener("change", (state) => {
+    setFocused(state === "active");
+  });
+  return () => {
+    subscription.remove();
+  };
+});
+
 function subscribe(listener: () => void) {
   const subscription = AppState.addEventListener("change", listener);
   return () => {
@@ -38,6 +43,7 @@ function subscribe(listener: () => void) {
   };
 }
 
+/** Whether this screen is in front in the foreground, for connections that must end when it isn't. */
 export function useProfileVisible() {
   const active = useSyncExternalStore(subscribe, () => AppState.currentState === "active");
   return useIsFocused() && active;
@@ -133,7 +139,6 @@ export function ProfileScreen({
 }) {
   const { profile: id } = useLocalSearchParams<{ profile: string }>();
   const current = useProfiles()?.[0];
-  const visible = useProfileVisible();
   const [pulling, setPulling] = useState(false);
   if (id === sample.id)
     return (
@@ -164,7 +169,7 @@ export function ProfileScreen({
           <RefreshControl
             refreshing={pulling}
             onRefresh={() => {
-              if (!visible || pulling) return;
+              if (pulling) return;
               setPulling(true);
               void refresh(current.id).finally(() => {
                 setPulling(false);
@@ -195,40 +200,48 @@ export function ProfileScreen({
   );
 }
 
+/** How often open screens read the installation: faster while something is changing. */
+function interval({ applications }: Installation) {
+  return applications.some((app) => app.environments.some((env) => running(env).tone === "pending"))
+    ? 4000
+    : 30_000;
+}
+
 function Connected({ profile, content: Content }: { profile: Profile; content: Content }) {
-  const visible = useProfileVisible();
-  const { application, environment } = useLocalSearchParams<{
-    application?: string;
-    environment?: string;
-  }>();
-  const selection =
-    application !== undefined && environment !== undefined
-      ? { application, environment }
-      : undefined;
+  const focused = useIsFocused();
   const query = useQuery(
-    { ...profiles.query(profile, selection), subscribed: visible },
+    {
+      ...profiles.query(profile),
+      subscribed: focused,
+      refetchInterval: ({ state }) => (state.data === undefined ? false : interval(state.data)),
+    },
     profiles.queries,
   );
-  const show = visible && query.isSuccess && query.isFetchedAfterMount && !query.isFetching;
+  const { data, error } = query;
   return (
     <>
-      {query.isError && !query.isFetching ? (
-        <Section footer={query.error.message}>
+      {error === null ? null : (
+        <Section
+          footer={
+            data === undefined
+              ? error.message
+              : `${error.message} Showing data from ${clock(query.dataUpdatedAt)}.`
+          }
+        >
           <Button
-            title="Try again"
+            title={query.isFetching ? "Trying again…" : "Try again"}
+            disabled={query.isFetching}
             onPress={() => {
               void query.refetch();
             }}
           />
         </Section>
-      ) : show ? null : (
-        <Section>
-          <Row title="Reading the daemon" busy />
-        </Section>
       )}
-      <Activity mode={show ? "visible" : "hidden"}>
-        <Content profile={{ ...profile, ...(query.data ?? { applications: [] }) }} />
-      </Activity>
+      {data === undefined ? (
+        error === null && <Loading label="installation" />
+      ) : (
+        <Content profile={{ ...profile, ...data }} />
+      )}
     </>
   );
 }

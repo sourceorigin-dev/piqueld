@@ -40,7 +40,6 @@ export function Traffic({ profile, environment }: EnvironmentProps) {
         profile={profile}
         resource={`traffic/${environment.id}/${period}`}
         label="traffic"
-        sensitive
         interval={() => 60000}
         sample={() => sampleTraffic(days, environment)}
         load={async (client, signal) => {

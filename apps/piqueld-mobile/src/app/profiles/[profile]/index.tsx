@@ -156,7 +156,6 @@ function Pinned({ profile }: { profile: Profile }) {
   return (
     <Read<Schemas["ApplicationSummary"][]>
       profile={profile}
-      sensitive
       resource="pins"
       label="pinned environments"
       interval={() => 30000}

@@ -16,7 +16,6 @@ export function Repositories({ profile }: Connection) {
   return (
     <Read<Repository[]>
       profile={profile}
-      sensitive
       resource="ssh-repositories"
       label="SSH repositories"
       sample={() => [

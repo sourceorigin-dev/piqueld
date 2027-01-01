@@ -89,7 +89,6 @@ function Content({ profile }: { profile: ViewProfile }) {
   return (
     <Read<Status>
       profile={profile}
-      sensitive
       resource="updates"
       label="updates"
       load={updates}

@@ -15,7 +15,6 @@ export function Diagnostic({ profile, id }: { profile: ViewProfile; id: string }
       <Stack.Screen options={{ title: "Diagnostic" }} />
       <Read<Schemas["Event"] | undefined>
         profile={profile}
-        sensitive
         resource={"diagnostic/" + id}
         label="diagnostic"
         sample={() => sampleEvents.find((event) => event.diagnostic?.id === id)}

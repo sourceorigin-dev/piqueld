@@ -27,7 +27,6 @@ export function ProviderList({
   return (
     <Read<Schemas["DnsProviders"]>
       profile={profile}
-      sensitive
       resource="dns-accounts"
       label="provider accounts"
       sample={() => ({
