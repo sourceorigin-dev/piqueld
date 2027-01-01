@@ -1,13 +1,22 @@
-import { useQuery } from "@tanstack/react-query";
-import { router, useIsFocused, useLocalSearchParams } from "expo-router";
+import { focusManager, skipToken, useQuery, type UseQueryOptions } from "@tanstack/react-query";
+import { router, useIsFocused } from "expo-router";
 import * as SecureStore from "expo-secure-store";
-import { Activity, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
-import { ActionSheetIOS, Alert, AppState } from "react-native";
+import {
+  createContext,
+  use,
+  useState,
+  useSyncExternalStore,
+  type ComponentType,
+  type ReactNode,
+} from "react";
+import { Alert, AppState, RefreshControl } from "react-native";
 
+import { running } from "./deploymentStatus.ts";
 import { Profiles, type Profile } from "./profiles.ts";
 import { sample } from "./sample.ts";
 import type { Installation } from "./session.ts";
-import { Button, MissingProfile, Row, Screen, Section } from "./ui.tsx";
+import { clock } from "./time.ts";
+import { Button, Empty, Failed, Loading, MissingProfile, Screen, Section } from "./ui.tsx";
 
 export const profiles = new Profiles({
   getItem: SecureStore.getItem,
@@ -21,24 +30,26 @@ export const profiles = new Profiles({
 profiles.onUnconfirmed = ({ origin, account }) => {
   Alert.alert(
     "Sign-out unconfirmed",
-    `The previous login for ${account.username} on ${origin} may still work. Revoke that piqueld-mobile session under Sessions and API tokens on the dashboard.`,
+    `The previous login for ${account.username} on ${origin} may still work. Revoke that piqueld-mobile session under Administration → Accounts from another login.`,
   );
 };
 
-function subscribe(listener: () => void) {
-  const subscription = AppState.addEventListener("change", listener);
+/** Poll only in the foreground, and refresh stale data on return. */
+focusManager.setEventListener((setFocused) => {
+  const subscription = AppState.addEventListener("change", (state) => {
+    setFocused(state === "active");
+  });
   return () => {
     subscription.remove();
   };
-}
-
-export function useProfileVisible() {
-  const active = useSyncExternalStore(subscribe, () => AppState.currentState === "active");
-  return useIsFocused() && active;
-}
+});
 
 export function useProfiles() {
   return useSyncExternalStore(profiles.subscribe, profiles.list);
+}
+
+function refresh(id: string) {
+  return profiles.queries.invalidateQueries({ queryKey: [id] });
 }
 
 export function changeProfile(change: () => void): void {
@@ -49,163 +60,266 @@ export function changeProfile(change: () => void): void {
   }
 }
 
-function manage(profile: Profile): void {
-  const remove = "Remove profile";
-  const signOut = "Sign out";
-  const options = ["Rename", ...(profile.signedIn ? [signOut] : []), remove, "Cancel"];
-  const identity = `${profile.account.username} on ${profile.origin}`;
-  ActionSheetIOS.showActionSheetWithOptions(
-    {
-      title: profile.name,
-      message: identity,
-      options,
-      cancelButtonIndex: options.length - 1,
-      destructiveButtonIndex: options.indexOf(remove),
-    },
-    (index) => {
-      const action = options[index];
-      if (action === "Rename") {
-        Alert.prompt(
-          "Rename profile",
-          profile.origin,
-          [
-            { text: "Cancel", style: "cancel" },
-            {
-              text: "Save",
-              onPress: (name) => {
-                if (name !== undefined)
-                  changeProfile(() => {
-                    profiles.rename(profile, name);
-                  });
-              },
-            },
-          ],
-          "plain-text",
-          profile.name,
-        );
-      } else if (action === remove || action === signOut) {
-        const effect =
-          action === remove
-            ? "Remove this profile from this iPhone."
-            : "Keep this profile so you can sign in again.";
-        const warning = profile.signedIn
-          ? " If the daemon is offline, the session may remain valid there."
-          : "";
-        Alert.alert(`${action}?`, `${identity}\n${effect}${warning}`, [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: action,
-            style: "destructive",
-            onPress: () => {
-              changeProfile(() => {
-                profiles.end(profile, action === remove);
-                router.dismissTo("/");
-              });
-            },
-          },
-        ]);
-      }
-    },
+/** Ask for a new local name for `profile`. */
+export function renameProfile(profile: Profile): void {
+  Alert.prompt(
+    "Rename profile",
+    profile.origin,
+    [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Save",
+        onPress: (name) => {
+          if (name !== undefined)
+            changeProfile(() => {
+              profiles.rename(profile, name);
+            });
+        },
+      },
+    ],
+    "plain-text",
+    profile.name,
+  );
+}
+
+/** Confirm, then sign out of `profile`, and forget it on this device when `remove`. */
+export function endProfile(profile: Profile, remove: boolean): void {
+  const action = remove ? "Remove profile" : "Sign out";
+  const effect = remove
+    ? "Remove this profile from this device."
+    : "Keep this profile so you can sign in again.";
+  const warning = profile.signedIn
+    ? " If the daemon is offline, the session may remain valid there."
+    : "";
+  Alert.alert(
+    `${action}?`,
+    `${profile.account.username} on ${profile.origin}\n${effect}${warning}`,
+    [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: action,
+        style: "destructive",
+        onPress: () => {
+          changeProfile(() => {
+            profiles.end(profile, remove);
+            if (remove) router.dismissTo("/profiles");
+          });
+        },
+      },
+    ],
   );
 }
 
 export type ViewProfile = Installation &
   (Profile | (Pick<Profile, "id" | "name"> & { origin?: never }));
-type Content = ComponentType<{ profile: ViewProfile }>;
 
-/** Keep the account and daemon visible even when the profile can't load. */
-export function ProfileScreen({
-  content: Content,
-  live: Live,
-}: {
-  content: Content;
-  live?: ComponentType<{ profile: Profile; children: ReactNode }>;
-}) {
-  const { profile: id } = useLocalSearchParams<{ profile: string }>();
+/** The open profile: what it can see, once read, and how the last read went. */
+interface Open {
+  /** The signed-in profile, or nothing for the sample installation. */
+  login?: Profile;
+  view?: ViewProfile;
+  problem?: { message: string; since?: number; retrying: boolean; retry: () => void };
+}
+
+const Current = createContext<Open>({});
+
+/** The open profile, for the headers and screens under `ProfileProvider`. */
+export function useOpenProfile(): Open {
+  return use(Current);
+}
+
+/** Open the profile `id` for the screens inside, or say why it can’t be. */
+export function ProfileProvider({ id, children }: { id: string; children: ReactNode }) {
   const current = useProfiles()?.[0];
-  if (id === sample.id)
-    return (
-      <Screen>
-        <Content profile={sample} />
-      </Screen>
-    );
+  if (id === sample.id) return <Current value={{ view: sample }}>{children}</Current>;
   if (current?.id !== id) return <MissingProfile />;
-  const account = (
-    <Section>
-      <Row
-        title={current.account.username}
-        detail={current.origin}
-        value="Manage"
-        hint="Rename, sign out or remove this profile"
-        onPress={() => {
-          manage(current);
-        }}
-      />
-    </Section>
+  if (!current.signedIn) return <SignedOut profile={current} />;
+  return (
+    <Connected key={`${id}-${String(current.generation)}`} profile={current}>
+      {children}
+    </Connected>
   );
-  if (current.signedIn && Live !== undefined)
-    return (
-      <Live key={`${id}-${String(current.generation)}`} profile={current}>
-        {account}
-      </Live>
-    );
+}
+
+function SignedOut({ profile }: { profile: Profile }) {
   return (
     <Screen>
-      {account}
-      {current.signedIn ? (
-        <Connected
-          key={`${id}-${String(current.generation)}`}
-          profile={current}
-          content={Content}
+      <Empty
+        icon="lock"
+        title={`Signed out of ${profile.name}`}
+        detail={`Sessions expire after 30 days, and can be revoked from the dashboard. Sign in as ${profile.account.username} to continue.`}
+      />
+      <Section>
+        <Button
+          primary
+          title="Sign in again"
+          onPress={() => {
+            router.push({ pathname: "/add-profile", params: { reauth: profile.id } });
+          }}
         />
-      ) : (
-        <Section footer="This profile is signed out. Sessions expire after 30 days and can be revoked on the dashboard.">
-          <Button
-            title="Sign in again"
-            onPress={() => {
-              router.replace({ pathname: "/add-profile", params: { reauth: id } });
-            }}
-          />
-        </Section>
-      )}
+      </Section>
+      <Section>
+        <Button
+          title="All profiles"
+          onPress={() => {
+            router.dismissTo("/profiles");
+          }}
+        />
+        <Button
+          title="Remove profile"
+          destructive
+          onPress={() => {
+            endProfile(profile, true);
+          }}
+        />
+      </Section>
     </Screen>
   );
 }
 
-function Connected({ profile, content: Content }: { profile: Profile; content: Content }) {
-  const visible = useProfileVisible();
-  const { application, environment } = useLocalSearchParams<{
-    application?: string;
-    environment?: string;
-  }>();
-  const selection =
-    application !== undefined && environment !== undefined
-      ? { application, environment }
-      : undefined;
-  const query = useQuery(
-    { ...profiles.query(profile, selection), subscribed: visible },
+/** How often to read the installation: faster while something is changing. */
+function interval({ applications }: Installation) {
+  return applications.some((app) => app.environments.some((env) => running(env).tone === "pending"))
+    ? 4000
+    : 30_000;
+}
+
+function Connected({ profile, children }: { profile: Profile; children: ReactNode }) {
+  const { data, error, dataUpdatedAt, isFetching } = useQuery(
+    {
+      ...profiles.query(profile),
+      refetchInterval: ({ state }) => (state.data === undefined ? false : interval(state.data)),
+    },
     profiles.queries,
   );
-  const show = visible && query.isSuccess && query.isFetchedAfterMount && !query.isFetching;
   return (
-    <>
-      {query.isError && !query.isFetching ? (
-        <Section footer={query.error.message}>
-          <Button
-            title="Try again"
-            onPress={() => {
-              void query.refetch();
-            }}
-          />
-        </Section>
-      ) : show ? null : (
-        <Section>
-          <Row title="Reading the daemon" busy />
-        </Section>
-      )}
-      <Activity mode={show ? "visible" : "hidden"}>
-        <Content profile={{ ...profile, applications: show ? query.data.applications : [] }} />
-      </Activity>
-    </>
+    <Current
+      value={{
+        login: profile,
+        ...(data === undefined ? {} : { view: { ...profile, ...data } }),
+        ...(error === null
+          ? {}
+          : {
+              problem: {
+                message: error.message,
+                ...(data === undefined ? {} : { since: dataUpdatedAt }),
+                retrying: isFetching,
+                retry: () => void refresh(profile.id),
+              },
+            }),
+      }}
+    >
+      {children}
+    </Current>
   );
+}
+
+/**
+ * Read with the signed-in profile’s session while this screen is in front.
+ * The sample installation never sends a request, and gets no data.
+ */
+export function useLive<T>(
+  profile: Profile | { id: string; origin?: never },
+  options: (profile: Profile) => UseQueryOptions<T>,
+) {
+  const focused = useIsFocused();
+  return useQuery<T>(
+    profile.origin === undefined
+      ? { queryKey: [profile.id], queryFn: skipToken }
+      : { subscribed: focused, ...options(profile) },
+    profiles.queries,
+  );
+}
+
+/** Pulling down reads everything on screen again, unless the profile is the sample. */
+function useRefreshControl() {
+  const { login } = useOpenProfile();
+  const [pulling, setPulling] = useState(false);
+  if (login === undefined) return undefined;
+  return (
+    <RefreshControl
+      refreshing={pulling}
+      onRefresh={() => {
+        if (pulling) return;
+        setPulling(true);
+        void refresh(login.id).finally(() => {
+          setPulling(false);
+        });
+      }}
+    />
+  );
+}
+
+/** Why the last read failed and since when the data is old, with a way to try again. */
+function Problem() {
+  const { problem } = useOpenProfile();
+  if (problem === undefined) return null;
+  const { message, since, retrying, retry } = problem;
+  return (
+    <Failed
+      title={since === undefined ? "Couldn’t open this profile" : "Couldn’t refresh"}
+      message={since === undefined ? message : `${message} Showing data from ${clock(since)}.`}
+      reading={retrying}
+      retry={retry}
+    />
+  );
+}
+
+/** Why `label` couldn’t be read, unless `Problem` already says so at the top of the screen. */
+export function ReadFailed({
+  label,
+  error,
+  reading,
+  retry,
+}: {
+  label: string;
+  error: Error;
+  reading: boolean;
+  retry: () => void;
+}) {
+  const { problem } = useOpenProfile();
+  if (problem?.message === error.message) return null;
+  return (
+    <Failed
+      title={`Couldn’t read ${label}`}
+      message={error.message}
+      reading={reading}
+      retry={retry}
+    />
+  );
+}
+
+/**
+ * A screen of the open profile, with its loading and failed states. The
+ * content scrolls, unless it is `bare` and brings its own list.
+ */
+function ProfileFrame({
+  children,
+  bare = false,
+}: {
+  children: (profile: ViewProfile) => ReactNode;
+  bare?: boolean;
+}) {
+  const { view, problem } = useOpenProfile();
+  const refreshControl = useRefreshControl();
+  if (bare && view !== undefined) return children(view);
+  return (
+    <Screen refreshControl={refreshControl}>
+      <Problem />
+      {view === undefined
+        ? problem === undefined && <Loading label="installation" />
+        : children(view)}
+    </Screen>
+  );
+}
+
+/** `ProfileFrame` around one component that takes the profile. */
+export function ProfileScreen({
+  content: Content,
+  bare = false,
+}: {
+  content: ComponentType<{ profile: ViewProfile }>;
+  bare?: boolean;
+}) {
+  return <ProfileFrame bare={bare}>{(profile) => <Content profile={profile} />}</ProfileFrame>;
 }

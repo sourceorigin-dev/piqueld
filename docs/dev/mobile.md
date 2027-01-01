@@ -20,14 +20,13 @@ Run `just mobile` from the repository root to list the mobile commands.
    just mobile dev
    ```
 
-3. On **Profiles**, tap **Sample installation**. The overview shows two
-   problems. Tap **Applications**, then change **All applications** to
-   **Needs attention**. Only **billing** and **search** should remain.
+3. Tap **Sample installation**. **Home** shows two problems. Open the
+   **Apps** tab.
 4. Tap **search**, then **production** and the failed **Revision 5**.
    Check **Wait for healthy replicas** under **Steps**. Go back and open
    **Revision 4**. Its result should be **Succeeded**.
-5. Save a change to the text in `apps/piqueld-mobile/src/app/index.tsx`.
-   Go back to **Profiles** to see it. Most screen edits appear immediately.
+5. Save a change to the text in `src/status.ts`, such as
+   **Degraded**. The screen changes without a restart.
 
 Once the debug app is installed, you can restart just the development
 server and open **piqueld** yourself. Run all recipes from the repository root.
@@ -62,18 +61,13 @@ The app has two parts. You usually change only the second.
    edits to the running app. A release build includes the code and
    assets in the app itself.
 
-For example, the applications filter is a SwiftUI picker from
-[Expo UI](https://docs.expo.dev/versions/latest/sdk/ui/). Picking **Needs
-attention** changes a value in the screen's memory. React works out
-which rows to show. React Native updates the iOS views. Nothing goes to
-a server when you filter the list.
-
 [Expo Router](https://docs.expo.dev/router/basics/core-concepts/) maps
-files in `src/app/` to screens. The root layout defines a navigation
-stack. Opening a profile puts its overview on top of **Profiles**.
-Going back removes the overview. Each screen resolves the profile ID
-against the selected login. The application, environment and deployment
-screens also take the IDs of the items you opened.
+files in `src/app/` to screens. A profile opens native tabs:
+**Home** and **Apps**. They share the routes in
+`src/app/profiles/[profile]/(home,apps,activity,server)/`, so a screen opens in
+whichever tab you are in and each tab keeps its own stack. Each screen resolves
+the profile ID against the selected login. The application, environment and
+deployment screens also take the IDs of the items you opened.
 
 The sample data in `src/sample.ts` uses types from `@piqueld/client`.
 It needs no session and never enters the query cache.
@@ -85,31 +79,33 @@ token stay out of navigation. Opening a saved profile checks the account again
 before reading its data.
 
 Use `ProfileScreen` in `src/profileScreen.tsx` for screens that read the
-installation. TanStack Query keeps the overview and applications in memory
+installation, and `Read` in `src/browse.tsx` for what a screen reads itself.
+Both keep the last data on display while they refresh, and say when a read
+fails.
+TanStack Query keeps what was read in memory
 under the profile ID, origin, account ID and login generation. Switching
 clears the cache and aborts its requests. Returning to the foreground
 refreshes the open installation.
 
-## Check the live overview
+## Check Home with a real daemon
 
 1. Open a [saved profile](../user/accounts/cli-and-tokens.md#check-an-installation-on-iphone)
    on a disposable HTTPS daemon with `apps:read` and no `system:read`.
-   Confirm that readiness and only the account's applications appear.
-2. Make Docker unavailable on that disposable instance. Pull down to
-   refresh. With HTTP still live, a readiness 503 should show **Not ready
-   to deploy** and the failed dependency. Restore Docker.
+   Confirm that only the account's applications appear.
+2. Make Docker unavailable on that disposable instance and pull down. **Not
+   ready to deploy** should appear, with the failed dependency below. Restore Docker.
 3. For a dashboard reachable only over the tailnet, disconnect Tailscale
-   on the test iPhone. Return to the app and check for **Unreachable**.
-   Reconnect and check that the time advances.
-4. Open **Applications** or put the app in the background. Watch the
-   daemon for a minute. Overview polling should stop and resume when
-   you return. **Sample installation** makes no requests.
+   on the test iPhone. Return to the app and check for **Couldn’t refresh**
+   above the last data. Reconnect and tap **Try again**.
+4. Open another tab or put the app in the background. Watch the daemon for a
+   minute. Reads for **Home** should stop, and resume when you return.
+   **Sample installation** makes no requests.
 
-`src/health.ts` reads the public `/health` probe without a token. The
-profile's authenticated check verifies the account before fetching
-`/api/v1/system/readiness` and `/api/v1/overview` together. The latter
-includes the findings. The live overview subscribes to both queries only
-while focused in the foreground. Unsubscribing cancels in-flight reads.
+`src/health.ts` reads the public `/health` probe without a token, and
+`/api/v1/system/readiness` and `/api/v1/overview` with the profile's session.
+A screen subscribes to its reads only while it's in front. Unsubscribing
+cancels those in flight. The list of applications refreshes every 30 seconds
+for the whole profile, and every 4 seconds during a deployment.
 
 ## When to rebuild
 
@@ -208,9 +204,9 @@ notification permission. It still needs a route to the dashboard for live data.
 ## Verify a private build
 
 1. Open **Sample installation**. Under **Needs attention**, tap **search,
-   production**. Check **Failed**, **Revision 5**, **Attempt 2** and the
-   failed **Wait for healthy replicas** step for **indexer**. Go back and
-   tap **billing, production** to see recent deployments. Under **In
+   production**. Check **Failed**, **Revision 5** and the failed **Wait for
+   healthy replicas** step for **indexer**. Go back and tap **billing,
+   production** to see recent deployments. Under **In
    progress**, **storefront, staging** opens a running deployment.
 2. On disposable HTTPS installations, [approve two test profiles](../user/accounts/cli-and-tokens.md#approve-the-mobile-app).
    Give one account access to an application with a failed deployment.
@@ -221,15 +217,14 @@ notification permission. It still needs a route to the dashboard for live data.
    Switch between profiles and compare each account, address and findings.
    Open the failure and [check the dashboard link](#inspect-a-deployment).
 4. Withdraw the first account's application grant on the test daemon.
-   Tap **Refresh** on the deployment. Check that **No longer available**
-   replaces the previous details. Go back
-   to the overview and check that the finding is gone.
+   Pull down on the deployment. Check that **No longer available** replaces
+   the previous details and that the problem is gone from **Home**.
 5. On a test phone using a tailnet-only dashboard, disconnect Tailscale.
-   Return to the app and refresh. Check for **Unreachable**, then reconnect
-   and check that **Last checked** advances.
-6. On the first test profile, tap **Manage** and **Remove profile**.
-   Confirm the account and address before removing it. Reopen the app
-   and check that the other account still works.
+   Return to the app and check for **Couldn’t refresh**, then reconnect and
+   check that it goes away.
+6. On the first test profile, tap the person icon on **Home** and choose
+   **Remove profile**. Confirm the account and address before removing it.
+   Reopen the app and check that the other account still works.
 
 Record the **Build** value, iPhone model, iOS and daemon versions, and
 which steps passed in the pull request. List simulator, sample and local
@@ -269,10 +264,13 @@ just mobile ios
 
 ## Add a screen
 
-1. In `apps/piqueld-mobile`, create `src/app/<path>.tsx`. Export the screen
-   as the default. Use `Screen`, `Section` and `Row` from `src/ui.tsx` for
-   safe areas, system text size, appearance and VoiceOver labels.
-2. Set its title in `src/app/_layout.tsx` and link to it from another screen.
+1. In `apps/piqueld-mobile`, create the screen under
+   `src/app/profiles/[profile]/(home,apps,activity,server)/`. Export it as the
+   default. Use `Section` and `Row` from `src/ui.tsx` for safe areas, system
+   text size, appearance and VoiceOver labels, and `HeaderItems` from
+   `src/header.tsx` for its header buttons and menus.
+2. Add its title to `titles` in the `_layout.tsx` beside it, and link to it
+   from another screen.
 3. If the screen shows a new API state, give it a label in `src/status.ts`.
 4. Run `just ts-check` and try the screen with `just mobile dev`.
 
@@ -315,8 +313,8 @@ sample installation has no dashboard link.
    after 30 seconds. The code can expire while a poll is in flight.
 5. It checks that `GET /api/v1/auth/me` with the new token identifies the
    approver. If verification fails, the app asks the daemon to revoke
-   the session. After sign-in, the overview reads findings. Opening
-   **Applications** fetches the list of applications the account can read.
+   the session. After sign-in, **Home** reads the applications the
+   account can read and their problems.
 
 The browser closing, the app returning to the foreground and
 `piqueld-mobile://auth/return` all only call `SignIn.wake`. That polls as
@@ -352,8 +350,7 @@ your Mac or iPhone reaches through Tailscale, such as
 `https://piqueld.<tailnet>.ts.net`. `just dev` serves plain HTTP on
 localhost, which the app refuses. On **Profiles**, tap **Add profile**,
 enter the address and tap **Continue**. Check that the code matches the
-approval page, approve it with your passkey, and the profile's overview
-opens. `test/signIn.test.ts` covers polling, `slow_down`, denial, expiry and
+approval page, approve it with your passkey, and **Home** opens. `test/signIn.test.ts` covers polling, `slow_down`, denial, expiry and
 cancellation against a fake daemon, and `just ts-check` runs it.
 
 On Android, `openAuthSessionAsync` opens a Custom Tab and returns through

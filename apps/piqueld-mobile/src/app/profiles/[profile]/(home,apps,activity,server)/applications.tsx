@@ -7,11 +7,11 @@ import { Host, Picker } from "@expo/ui";
 import { router, useLocalSearchParams } from "expo-router";
 import { StyleSheet, View } from "react-native";
 
-import { Dashboard } from "../../../browse.tsx";
-import { running } from "../../../deploymentStatus.ts";
-import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
-import { needsAttention } from "../../../status.ts";
-import { Row, Section } from "../../../ui.tsx";
+import { Dashboard } from "@/browse.tsx";
+import { running } from "@/deploymentStatus.ts";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { needsAttention } from "@/status.ts";
+import { Row, Section } from "@/ui.tsx";
 
 /** Which applications the list shows. */
 type Filter = "all" | "attention";

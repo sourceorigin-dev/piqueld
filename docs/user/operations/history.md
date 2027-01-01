@@ -33,7 +33,7 @@ and none appeared, [check the branch first](../applications/deploy-on-push.md#tr
    [`apps:read`](../accounts/permissions.md) on the application.
 2. Tap a **Deployment failed** row under **Needs attention**. If the
    daemon identifies the deployment, the app opens its result directly.
-   To browse instead, tap **Applications**, then the application and its
+   To browse instead, open the **Apps** tab, then the application and its
    environment. The **Needs attention** filter narrows the list to
    applications with a failed or degraded environment.
 3. If you're on the environment screen, choose a row under **Recent
@@ -41,7 +41,7 @@ and none appeared, [check the branch first](../applications/deploy-on-push.md#tr
    marks the version piqueld is trying to run, even if a newer build failed.
 4. Read the result and check the configuration revision and attempt.
    For a failure, compare the summary with the failed row under **Steps**.
-   Tap **Refresh** to check for another attempt.
+   A deployment in progress refreshes by itself.
 5. For older deployments, logs or recovery, tap **Open in dashboard**.
    The app is read-only. The link opens the same page on the profile's
    dashboard in your browser. Check which account the browser is using.

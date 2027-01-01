@@ -1,28 +1,127 @@
 /** A profile’s deployment checks, ingress and findings for visible applications. */
 import type { ReadinessStatus, Schemas } from "@piqueld/client";
-import { useQuery } from "@tanstack/react-query";
 import { Stack, router } from "expo-router";
-import { useState, type ReactNode } from "react";
-import { RefreshControl } from "react-native";
+import type { ReactNode } from "react";
 
-import { deploymentLink } from "../../../browse.tsx";
-import { deploymentId } from "../../../deployments.ts";
-import { polling, unavailable } from "../../../health.ts";
-import { ProfileScreen, profiles, useProfileVisible } from "../../../profileScreen.tsx";
-import type { Profile } from "../../../profiles.ts";
-import { sample } from "../../../sample.ts";
-import { PermissionDenied, responseObject } from "../../../session.ts";
-import { operationLabel, problemStatus } from "../../../status.ts";
-import { Button, Headline, Row, Screen, Section } from "../../../ui.tsx";
+import { deploymentLink } from "@/browse.tsx";
+import { deploymentId } from "@/deployments.ts";
+import { HeaderItems } from "@/header.tsx";
+import { polling, unavailable } from "@/health.ts";
+import {
+  changeProfile,
+  endProfile,
+  profiles,
+  ProfileScreen,
+  renameProfile,
+  useLive,
+  useOpenProfile,
+  useProfiles,
+  type ViewProfile,
+} from "@/profileScreen.tsx";
+import type { Profile } from "@/profiles.ts";
+import { sample } from "@/sample.ts";
+import { PermissionDenied, responseObject } from "@/session.ts";
+import { operationLabel, problemStatus } from "@/status.ts";
+import { Headline, Row, Section } from "@/ui.tsx";
 
 export default function Overview() {
-  return <ProfileScreen content={Sample} live={Live} />;
+  const { login } = useOpenProfile();
+  return (
+    <>
+      <Stack.Screen options={{ title: login?.name ?? sample.name }} />
+      <ProfileMenu />
+      <ProfileScreen content={Content} />
+    </>
+  );
+}
+
+/** Switch to another profile, or change this one. */
+function ProfileMenu() {
+  const { login } = useOpenProfile();
+  const others = (useProfiles() ?? []).filter(({ id }) => id !== login?.id);
+  return (
+    <HeaderItems
+      placement="left"
+      items={[
+        {
+          title: "Profiles",
+          icon: "person.crop.circle",
+          items: [
+            {
+              group: [
+                ...others.map((profile) => ({
+                  title: profile.name,
+                  detail: profile.signedIn ? profile.account.username : "Signed out",
+                  icon: "server.rack" as const,
+                  run: () => {
+                    changeProfile(() => {
+                      profiles.select(profile);
+                      router.replace({
+                        pathname: "/profiles/[profile]",
+                        params: { profile: profile.id },
+                      });
+                    });
+                  },
+                })),
+                {
+                  title: "Add profile",
+                  icon: "plus",
+                  run: () => {
+                    router.push("/add-profile");
+                  },
+                },
+                {
+                  title: "All profiles",
+                  icon: "list.bullet",
+                  run: () => {
+                    router.dismissTo("/profiles");
+                  },
+                },
+              ],
+            },
+            login === undefined
+              ? null
+              : {
+                  group: [
+                    {
+                      title: "Rename",
+                      icon: "pencil",
+                      detail: `${login.account.username} on ${new URL(login.origin).host}`,
+                      run: () => {
+                        renameProfile(login);
+                      },
+                    },
+                    {
+                      title: "Sign out",
+                      icon: "rectangle.portrait.and.arrow.right",
+                      run: () => {
+                        endProfile(login, false);
+                      },
+                    },
+                    {
+                      title: "Remove profile",
+                      icon: "trash",
+                      destructive: true,
+                      run: () => {
+                        endProfile(login, true);
+                      },
+                    },
+                  ],
+                },
+          ],
+        },
+      ]}
+    />
+  );
+}
+
+function Content({ profile }: { profile: ViewProfile }) {
+  return profile.origin === undefined ? <Sample /> : <Live profile={profile} />;
 }
 
 function Sample() {
   return (
     <>
-      <Stack.Screen options={{ title: sample.name }} />
       <Headline title="Ready to deploy" detail="Sample data. No live checks." tone="ok" />
       <ApplicationLink id={sample.id} overview={sample.overview} />
       <Checks
@@ -48,44 +147,26 @@ function errorTone(error: Error) {
   return error instanceof PermissionDenied ? "muted" : "warn";
 }
 
-function Live({ profile, children }: { profile: Profile; children: ReactNode }) {
-  const visible = useProfileVisible();
-  const http = useQuery(
-    { ...profiles.liveness(profile), ...polling, subscribed: visible },
-    profiles.queries,
-  );
-  const health = useQuery(
-    { ...profiles.health(profile), ...polling, subscribed: visible },
-    profiles.queries,
-  );
-  const [pulling, setPulling] = useState(false);
-  const refresh = () => {
-    if (!visible || pulling) return;
-    setPulling(true);
-    const options = { cancelRefetch: false };
-    void Promise.all([http.refetch(options), health.refetch(options)]).finally(() => {
-      setPulling(false);
-    });
-  };
-  const snapshot = health.isError || health.isStale ? undefined : health.data;
+function Live({ profile }: { profile: Profile }) {
+  const http = useLive(profile, (login) => ({ ...profiles.liveness(login), ...polling }));
+  const health = useLive(profile, (login) => ({ ...profiles.health(login), ...polling }));
+  const snapshot = health.data;
   const status = snapshot?.dependencies.data;
   const last = health.dataUpdatedAt === 0 ? "" : `Last checked ${observed(health.dataUpdatedAt)}`;
   return (
-    <Screen refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} />}>
-      <Stack.Screen options={{ title: profile.name }} />
-      {children}
-      {health.isPending ? (
-        <Section>
-          <Row title="Checking deployment readiness" busy />
-        </Section>
-      ) : health.isError ? (
-        <Headline
-          title={unavailable(health.error)}
-          detail={[health.error.message, last].filter(Boolean).join("\n")}
-          tone={errorTone(health.error)}
-        />
-      ) : snapshot === undefined ? (
-        <Headline title="Checks are stale" detail={last} tone="warn" />
+    <>
+      {snapshot === undefined ? (
+        health.error === null ? (
+          <Section>
+            <Row title="Checking deployment readiness" busy />
+          </Section>
+        ) : (
+          <Headline
+            title={unavailable(health.error)}
+            detail={health.error.message}
+            tone={errorTone(health.error)}
+          />
+        )
       ) : status === undefined ? (
         <Headline
           title={`Readiness: ${unavailable(snapshot.dependencies.error)}`}
@@ -107,8 +188,6 @@ function Live({ profile, children }: { profile: Profile; children: ReactNode }) 
             <Row title="HTTP" busy />
           ) : http.isError ? (
             <Row title="HTTP" value="Unreachable" tone="warn" />
-          ) : http.isStale ? (
-            <Row title="HTTP" value="Stale" tone="warn" />
           ) : (
             <Row
               title="HTTP"
@@ -129,14 +208,7 @@ function Live({ profile, children }: { profile: Profile; children: ReactNode }) 
           />
         </Section>
       )}
-      <Section>
-        <Button
-          title={pulling ? "Refreshing…" : "Refresh now"}
-          onPress={refresh}
-          disabled={pulling}
-        />
-      </Section>
-    </Screen>
+    </>
   );
 }
 

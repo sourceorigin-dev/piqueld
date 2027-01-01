@@ -1,0 +1,37 @@
+import { Stack } from "expo-router";
+
+import { usePalette } from "@/theme.ts";
+
+/** Each tab starts at its own screen, and opens the shared ones above it. */
+export const unstable_settings = {
+  home: { anchor: "index" },
+  apps: { anchor: "applications" },
+};
+
+const titles = {
+  "applications/[application]": "Application",
+  "applications/[application]/[environment]": "Environment",
+  "applications/[application]/[environment]/[deployment]": "Deployment",
+};
+
+/** One tab’s stack of screens. */
+export default function TabLayout() {
+  const palette = usePalette();
+  const root = (title: string) => ({ title, headerLargeTitleEnabled: true });
+  return (
+    <Stack
+      screenOptions={{
+        headerTransparent: true,
+        headerBackButtonDisplayMode: "minimal",
+        headerShadowVisible: false,
+        contentStyle: { backgroundColor: palette.page },
+      }}
+    >
+      <Stack.Screen name="index" options={root("Home")} />
+      <Stack.Screen name="applications" options={root("Apps")} />
+      {Object.entries(titles).map(([name, title]) => (
+        <Stack.Screen key={name} name={name} options={{ title }} />
+      ))}
+    </Stack>
+  );
+}

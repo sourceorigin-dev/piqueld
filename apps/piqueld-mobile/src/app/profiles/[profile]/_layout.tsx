@@ -1,0 +1,27 @@
+import { useLocalSearchParams } from "expo-router";
+import { NativeTabs } from "expo-router/native-tabs";
+
+import { ProfileProvider } from "@/profileScreen.tsx";
+import { usePalette } from "@/theme.ts";
+
+/** One installation: its tabs, over the profile they all read. */
+export default function ProfileLayout() {
+  const { profile: id } = useLocalSearchParams<{ profile: string }>();
+  const palette = usePalette();
+  return (
+    <ProfileProvider id={id} key={id}>
+      <NativeTabs tintColor={palette.accent}>
+        <NativeTabs.Trigger name="(home)">
+          <NativeTabs.Trigger.Icon sf={{ default: "house", selected: "house.fill" }} />
+          <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="(apps)">
+          <NativeTabs.Trigger.Icon
+            sf={{ default: "square.grid.2x2", selected: "square.grid.2x2.fill" }}
+          />
+          <NativeTabs.Trigger.Label>Apps</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+      </NativeTabs>
+    </ProfileProvider>
+  );
+}

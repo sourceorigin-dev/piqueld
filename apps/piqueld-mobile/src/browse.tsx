@@ -1,14 +1,12 @@
 import type { Client, Schemas } from "@piqueld/client";
-import { useQuery } from "@tanstack/react-query";
-import { router, useIsFocused, useLocalSearchParams, useRoute } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { Alert, Linking } from "react-native";
 
 import { dashboard } from "./deployments.ts";
-import { profiles, type ViewProfile } from "./profileScreen.tsx";
-import type { Profile } from "./profiles.ts";
-import { ResourceUnavailable } from "./session.ts";
-import { Button, Row, Section } from "./ui.tsx";
+import { profiles, ReadFailed, useLive, type ViewProfile } from "./profileScreen.tsx";
+import { PermissionDenied, ResourceUnavailable, Unreachable } from "./session.ts";
+import { Button, Loading, Row, Section } from "./ui.tsx";
 
 /** Open the same screen from an overview row or the application list. */
 export function deploymentLink(
@@ -39,20 +37,36 @@ export function deploymentLink(
   };
 }
 
-/** Resolve route IDs only within this login's visible applications. */
+/** Resolve the route's IDs within this login's applications, reading a preview when needed. */
 export function useSelection(profile: ViewProfile) {
   const params = useLocalSearchParams<{
     application: string;
-    environment: string;
+    environment?: string;
     deployment: string;
   }>();
   const application = profile.applications.find((app) => app.id === params.application);
-  const environment = application?.environments.find(
+  const listed = application?.environments.find(
     (env) => env.id === params.environment && env.application_id === application.id,
   );
-  return { application, environment, deployment: params.deployment };
+  const missing = params.environment !== undefined && listed === undefined;
+  const live = profile.origin !== undefined && application !== undefined && missing;
+  const preview = useLive(profile, (login) => ({
+    ...profiles.preview(login, {
+      application: params.application,
+      environment: params.environment ?? "",
+    }),
+    enabled: live,
+  }));
+  const environment = listed ?? (live ? (preview.data ?? undefined) : undefined);
+  return {
+    application,
+    environment,
+    deployment: params.deployment,
+    pending: live && preview.isPending,
+  };
 }
 
+/** What a screen shows when its item was removed or hidden. */
 export function Unavailable() {
   return (
     <Section>
@@ -64,10 +78,7 @@ export function Unavailable() {
   );
 }
 
-function refresh(id: string) {
-  void profiles.queries.invalidateQueries({ queryKey: [id] });
-}
-
+/** A link to the same page on the profile’s dashboard. Nothing for the sample installation. */
 export function Dashboard({
   profile,
   application,
@@ -84,12 +95,6 @@ export function Dashboard({
   return (
     <Section footer={profile.origin}>
       <Button
-        title="Refresh"
-        onPress={() => {
-          refresh(profile.id);
-        }}
-      />
-      <Button
         title="Open in dashboard"
         hint="Opens this page in your browser"
         onPress={() => {
@@ -102,77 +107,69 @@ export function Dashboard({
   );
 }
 
-interface ReadProps<T> {
-  environment: Schemas["EnvironmentSummary"];
-  deployment?: string;
+interface Resource<T> {
+  profile: ViewProfile;
+  resource: string;
+  /** How long until the next read of this result, in milliseconds. */
+  interval?: (data: T) => number | false;
   load: (client: Client, signal: AbortSignal) => Promise<T>;
-  children: (value: T) => ReactNode;
+  /** What the sample installation shows, which never sends a request. */
+  sample: () => T;
 }
 
-/** Keep sample screens entirely outside the authenticated query cache. */
-export function Read<T>({
-  profile,
-  sample,
-  ...props
-}: ReadProps<T> & { profile: ViewProfile; sample: () => T }) {
-  return profile.origin === undefined ? (
-    props.children(sample())
-  ) : (
-    <Remote profile={profile} {...props} />
-  );
+/** What one read found, and how to read it again. */
+interface Reply<T> {
+  data: T | undefined;
+  error: Error | null;
+  reading: boolean;
+  retry: () => void;
 }
 
-/** Retry transient failures on mount, but keep access errors visible until the next visit. */
-function retryOnMount({ state }: { state: { error: Error | null } }) {
-  return !(state.error instanceof ResourceUnavailable);
+/** Read one resource while this screen is in front, keeping the last result meanwhile. */
+function useRead<T>({ profile, resource, interval, load, sample }: Resource<T>): Reply<T> {
+  const query = useLive<T>(profile, (login) => ({
+    ...profiles.read(login, resource, load),
+    refetchInterval: ({ state }) =>
+      state.data !== undefined && interval !== undefined ? interval(state.data) : false,
+    retryOnMount: ({ state }) => !withdrawn(state.error),
+    refetchOnMount: ({ state }) => !withdrawn(state.error),
+  }));
+  if (profile.origin === undefined)
+    return { data: sample(), error: null, reading: false, retry: () => undefined };
+  const { data, error, isFetching, refetch } = query;
+  return { data, error, reading: isFetching, retry: () => void refetch() };
 }
 
-function Remote<T>({
-  profile,
-  environment,
-  deployment,
-  load,
+/** Show a reply once it has data, or why it doesn’t. Older data stays while the daemon is unreachable. */
+function Shown<T>({
+  reply: { data, error, reading, retry },
+  label,
   children,
-}: ReadProps<T> & { profile: Profile }) {
-  const focused = useIsFocused();
-  const route = useRoute();
-  const resource = `deployments/${environment.id}/${deployment ?? ""}/${route.key}`;
-  const query = useQuery(
-    {
-      ...profiles.read(profile, resource, load),
-      enabled: focused,
-      staleTime: 0,
-      retryOnMount,
-      refetchOnMount: retryOnMount,
-    },
-    profiles.queries,
-  );
-  if (query.isError && !query.isFetching)
-    return (
-      <Section footer={query.error.message}>
-        <Button
-          title="Try again"
-          onPress={() => {
-            void query.refetch();
-          }}
-        />
-      </Section>
-    );
-  if (!query.isSuccess || query.isFetching)
-    return (
-      <Section>
-        <Row title="Reading deployments" busy />
-      </Section>
-    );
+}: {
+  reply: Reply<T>;
+  /** What is being read, such as "deployments". */
+  label: string;
+  children: (value: T) => ReactNode;
+}) {
+  if (data !== undefined && (error === null || error instanceof Unreachable)) return children(data);
+  if (error === null) return <Loading label={label} />;
+  return <ReadFailed label={label} error={error} reading={reading} retry={retry} />;
+}
+
+/** Read one resource and show it. */
+export function Read<T>({
+  label,
+  children,
+  ...resource
+}: Resource<T> & { label: string; children: (value: T) => ReactNode }) {
   return (
-    <>
-      {children(query.data.result)}
-      <Dashboard
-        profile={profile}
-        application={environment.application_id}
-        environment={environment}
-        deployment={deployment}
-      />
-    </>
+    <Shown reply={useRead(resource)} label={label}>
+      {children}
+    </Shown>
   );
+}
+
+/** Access that ended stays refused until someone asks again. */
+function withdrawn(error: Error | null) {
+  return error instanceof ResourceUnavailable || error instanceof PermissionDenied;
 }

@@ -1,9 +1,9 @@
-import { deploymentLink, Read, Unavailable, useSelection } from "../../../../../browse.tsx";
-import { recent } from "../../../../../deployments.ts";
-import { optionalText, outcome, running } from "../../../../../deploymentStatus.ts";
-import { ProfileScreen, type ViewProfile } from "../../../../../profileScreen.tsx";
-import { sampleDeployments } from "../../../../../sample.ts";
-import { Row, Section } from "../../../../../ui.tsx";
+import { Dashboard, deploymentLink, Read, Unavailable, useSelection } from "@/browse.tsx";
+import { recent } from "@/deployments.ts";
+import { optionalText, outcome, running } from "@/deploymentStatus.ts";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { sampleDeployments } from "@/sample.ts";
+import { Row, Section } from "@/ui.tsx";
 
 export default function Environment() {
   return <ProfileScreen content={Content} />;
@@ -22,7 +22,8 @@ function Content({ profile }: { profile: ViewProfile }) {
       </Section>
       <Read
         profile={profile}
-        environment={environment}
+        resource={`deployments/${environment.id}`}
+        label="deployments"
         load={(client, signal) => recent(client, signal, environment.id)}
         sample={() => sampleDeployments(environment)}
       >
@@ -49,6 +50,7 @@ function Content({ profile }: { profile: ViewProfile }) {
           </Section>
         )}
       </Read>
+      <Dashboard profile={profile} application={application.id} environment={environment} />
     </>
   );
 }
