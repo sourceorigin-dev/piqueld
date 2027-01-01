@@ -1,8 +1,10 @@
 import { router, Stack } from "expo-router";
 import { useState } from "react";
-import { Keyboard } from "react-native";
+import { Alert, Keyboard } from "react-native";
 
 import { deploymentLink } from "@/browse.tsx";
+import { useChange } from "@/change.ts";
+import { createApplication, permitted } from "@/commands.ts";
 import { running } from "@/deploymentStatus.ts";
 import { HeaderItems } from "@/header.tsx";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
@@ -35,6 +37,39 @@ function Content({ profile }: { profile: ViewProfile }) {
         : [];
     })
     .sort((a, b) => a.application.name.localeCompare(b.application.name));
+  const { identity, pending, sample, send } = useChange(profile);
+  const show = (application: string) => {
+    router.push({
+      pathname: "/profiles/[profile]/applications/[application]",
+      params: { profile: profile.id, application },
+    });
+  };
+  const create =
+    sample || permitted(profile, undefined, "apps:create")
+      ? () => {
+          Alert.prompt(
+            "New application",
+            `It starts empty. Nothing deploys until you ask.\n\n${identity}`,
+            sample
+              ? [{ text: "Done" }]
+              : [
+                  { text: "Cancel", style: "cancel" },
+                  {
+                    text: "Create",
+                    onPress: (value) => {
+                      const name = value?.trim() ?? "";
+                      if (name === "") return;
+                      void send(
+                        (client, current, key, signal) =>
+                          createApplication(client, current, name, key, signal),
+                        show,
+                      );
+                    },
+                  },
+                ],
+          );
+        }
+      : undefined;
   return (
     <>
       <Stack.SearchBar
@@ -61,14 +96,25 @@ function Content({ profile }: { profile: ViewProfile }) {
               },
             })),
           },
+          create === undefined
+            ? null
+            : { title: "New application", icon: "plus", disabled: pending, run: create },
         ]}
       />
       {shown.length > 0 ? null : profile.applications.length === 0 ? (
         <Empty
           icon="shippingbox"
           title="No applications yet"
-          detail="Applications you can read appear here."
-        />
+          detail={
+            create === undefined
+              ? "Applications you can read appear here."
+              : "Create one here, then add what it runs."
+          }
+        >
+          {create === undefined ? null : (
+            <Button title="New application" disabled={pending} onPress={create} />
+          )}
+        </Empty>
       ) : (
         <Empty
           icon="magnifyingglass"
@@ -97,10 +143,7 @@ function Content({ profile }: { profile: ViewProfile }) {
             hint="Shows this application’s environments, releases and settings"
             onPress={() => {
               Keyboard.dismiss();
-              router.push({
-                pathname: "/profiles/[profile]/applications/[application]",
-                params: { profile: profile.id, application: application.id },
-              });
+              show(application.id);
             }}
           />
           {environments.map((env) => {

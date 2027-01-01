@@ -127,3 +127,29 @@ export async function submit(
   }
   return result;
 }
+
+/** Create an empty application named `name`, and return its ID. */
+export async function createApplication(
+  client: Client,
+  current: Installation,
+  name: string,
+  key: string,
+  signal: AbortSignal,
+) {
+  if (!permitted(current, undefined, "apps:create"))
+    throw new Error("You need apps:create to add an application.");
+  const result = await settle(
+    client.POST("/api/v1/applications", {
+      params: { query: { deploy: false }, header: { "Idempotency-Key": key } },
+      body: { value: name },
+      signal,
+    }),
+  );
+  if (!result.ok) throw failure(result.failure);
+  const saved = envelope(result.data);
+  if (typeof saved?.application_id !== "string")
+    throw new Error(
+      "No confirmation from the daemon. Check your applications before trying again.",
+    );
+  return saved.application_id;
+}
