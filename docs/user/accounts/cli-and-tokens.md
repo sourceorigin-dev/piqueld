@@ -218,6 +218,22 @@ profile, and so does signing out once the daemon
   turned the registration off. Turn them on again. If the screen shows
   **Unavailable**, an administrator has to turn the registration on first.
 
+### Keep edits on iPhone
+
+You can switch tabs or leave the app briefly while editing a manifest,
+daemon setting or account's access. When you go back with unsaved changes,
+tap **Keep editing** to stay or **Discard** to leave. The app keeps edits
+in memory only. Signing out or closing the app completely loses them.
+
+If the dashboard asks for a passkey, confirming or cancelling brings you
+back to the form. Review your edits and save again when you're ready.
+The app never retries a write on its own.
+
+If the daemon rejects a value, correct it in the form. If the manifest or
+setting changed while you were editing, note the changes you want to keep.
+Go back, tap **Discard** and reopen the form to review the saved version
+before making the changes again.
+
 ### Switch accounts on iPhone
 
 Each profile pairs one dashboard address with one account. The iPhone

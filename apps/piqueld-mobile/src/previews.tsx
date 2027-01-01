@@ -13,8 +13,8 @@ import { changePreview, deletingPreview, type Change } from "./preview.ts";
 import { toast } from "./toast.tsx";
 import { Input, Button, Section, plural } from "./ui.tsx";
 
-function usePreview(profile: ViewProfile, application: string) {
-  const { confirm: ask, sample, pending } = useChange(profile);
+function usePreview(profile: ViewProfile, application: string, changed = false) {
+  const { confirm: ask, sample, pending } = useChange(profile, changed);
   const deploy = sample || permitted(profile, application, "previews:deploy");
   const remove = sample || permitted(profile, application, "previews:delete");
   function confirm(title: string, message: string, action: Change) {
@@ -103,9 +103,13 @@ export function NewPreview({
   profile: ViewProfile;
   application: Target["application"];
 }) {
-  const { deploy, pending, confirm } = usePreview(profile, application.id);
   const [branch, setBranch] = useState("");
   const [slot, setSlot] = useState("");
+  const { deploy, pending, confirm } = usePreview(
+    profile,
+    application.id,
+    branch !== "" || slot !== "",
+  );
   const chosen = { branch: branch.trim(), slot: slot.trim() };
   if (!deploy) return <Unavailable />;
   return (

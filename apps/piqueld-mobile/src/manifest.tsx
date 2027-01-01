@@ -3,6 +3,7 @@ import { snapshot, type Detail } from "./deployments.ts";
 import { settle, type Schemas } from "@piqueld/client";
 
 import { capturedFields, CapturedFields } from "./captured.tsx";
+import { useOriginal } from "./drafts.tsx";
 import { GeneratedSecrets } from "./generated.tsx";
 import { GitSource } from "./gitSource.tsx";
 import { NewService, ServiceEditor } from "./serviceEditor.tsx";
@@ -142,9 +143,10 @@ interface App {
 }
 export function SavedManifest({
   profile,
-  application,
+  application: latest,
   children,
-}: App & { children: (saved: Saved) => ReactNode }) {
+}: App & { children: (saved: Saved, application: App["application"]) => ReactNode }) {
+  const application = useOriginal(latest);
   return (
     <Read<Saved>
       profile={profile}
@@ -168,7 +170,22 @@ export function SavedManifest({
         return { ...summary(data), spec: data.application.spec };
       }}
     >
-      {children}
+      {(saved, current) => {
+        const generation = Math.max(latest.generation, current.generation);
+        return (
+          <>
+            {saved.generation === application.generation && saved.generation < generation && (
+              <Section>
+                <Row
+                  title="The manifest changed"
+                  detail={`You edited revision ${String(saved.generation)}. Go back and reopen the form to review revision ${String(generation)}.`}
+                />
+              </Section>
+            )}
+            {children(saved, application)}
+          </>
+        );
+      }}
     </Read>
   );
 }
@@ -188,11 +205,11 @@ const parts: Record<string, (props: PartProps) => ReactNode> = {
 };
 
 /** The saved configuration, or the service or repository that is open. */
-export function Manifest({ profile, application }: App) {
+export function Manifest({ profile, application: latest }: App) {
   const { item, open } = useItem();
   return (
-    <SavedManifest profile={profile} application={application}>
-      {(saved) => {
+    <SavedManifest profile={profile} application={latest}>
+      {(saved, application) => {
         const editable =
           !application.delete_intent &&
           application.generation === saved.generation &&

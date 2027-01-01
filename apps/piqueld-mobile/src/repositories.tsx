@@ -229,11 +229,14 @@ function Trust({
   importOnly = false,
   close,
 }: Connection & { target?: string; importOnly?: boolean; close?: () => void }) {
-  const { pending, save } = useIntegration(profile);
   const [url, setURL] = useState("");
   const [text, setText] = useState("");
   const [mode, select] = useState<(typeof keyOptions)[number]>(keyOptions[0]);
   const [choosing, choose] = useState(false);
+  const { pending, save } = useIntegration(
+    profile,
+    url !== "" || text !== "" || mode !== keyOptions[0],
+  );
   const importing = importOnly || mode === keyOptions[1];
   const repository = target ?? url.trim();
   const keys = text

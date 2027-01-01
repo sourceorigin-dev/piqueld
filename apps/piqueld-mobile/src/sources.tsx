@@ -50,12 +50,15 @@ function Machine({
   profile,
   data: { source, stored, status },
 }: Connection & { data: Schemas["BuildMachine"] }) {
-  const { pending, editable, save } = useIntegration(profile);
   const check = useChange(profile);
   const operate = check.sample || permitted(profile, undefined, "system:operate");
   const pinned = source === "configured";
   const [endpoint, setEndpoint] = useState(status?.endpoint ?? "");
   const [image, setImage] = useState(status?.repository ?? "");
+  const { pending, editable, save } = useIntegration(
+    profile,
+    endpoint !== (status?.endpoint ?? "") || image !== (status?.repository ?? ""),
+  );
   const builder = endpoint.trim();
   const repository = image.trim();
   const last = status?.last_check;

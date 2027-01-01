@@ -178,13 +178,14 @@ function Setting({
   children: ReactNode;
   setting: ServiceSetting;
 }) {
-  const { pending, save } = useSave(context);
+  const [saved, setSaved] = useState(from);
+  const { pending, save } = useSave(context, saved !== to);
   return (
     <>
       <Section title={title} {...(footer === undefined ? {} : { footer })}>
         {children}
       </Section>
-      {from === to ? null : (
+      {saved === to ? null : (
         <Section>
           <Button
             primary
@@ -193,7 +194,10 @@ function Setting({
             onPress={() => {
               save({
                 title: `Change ${title.toLowerCase()} of ${service.title}?`,
-                message: `${from} → ${to}`,
+                message: `${saved} → ${to}`,
+                done: () => {
+                  setSaved(to);
+                },
                 edit: { service: service.title, ...setting },
               });
             }}
@@ -374,9 +378,9 @@ function Identity({ service, ...context }: Props) {
 
 /** The form for a service that runs an image. Its other settings come after. */
 export function NewService(context: Configured) {
-  const { pending, save } = useSave(context);
   const [name, setName] = useState("");
   const [image, setImage] = useState("");
+  const { pending, save } = useSave(context, name !== "" || image !== "");
   const service: Schemas["Service"] = {
     name: name.trim(),
     replicas: 1,

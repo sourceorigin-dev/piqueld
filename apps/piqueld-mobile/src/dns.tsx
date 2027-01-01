@@ -174,7 +174,6 @@ function Provider({
   file = [],
 }: Connection & Schemas["DnsProviders"] & { item: string }) {
   const account = accounts.find((row) => row.name === item);
-  const { pending, save, editable } = useIntegration(profile);
   const [draft, setName] = useState(account?.name ?? "");
   const [kind, choose] = useState<"Cloudflare" | "OVH">(
     account?.kind === "ovh" ? "OVH" : "Cloudflare",
@@ -183,6 +182,11 @@ function Provider({
   const [replace, setReplace] = useState(account === undefined);
   const [records, manage] = useState(account?.manage_records === true);
   const [values, setValues] = useState(blank);
+  const changed =
+    account === undefined
+      ? draft !== "" || kind !== "Cloudflare" || records || Object.values(values).some(Boolean)
+      : replace || records !== account.manage_records;
+  const { pending, save, editable } = useIntegration(profile, changed);
   if (account === undefined && item !== NEW) return <Unavailable />;
   const pinned = file.some((row) => row.name === item);
   const name = draft.trim();

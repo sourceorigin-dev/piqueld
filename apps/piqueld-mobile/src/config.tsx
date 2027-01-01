@@ -28,8 +28,8 @@ interface Review {
 }
 
 /** Saves one part of the configuration once confirmed. Saving never deploys. */
-export function useSave({ profile, application }: Omit<Configured, "spec">) {
-  const { pending, confirm } = useChange(profile);
+export function useSave({ profile, application }: Omit<Configured, "spec">, changed = false) {
+  const { pending, confirm } = useChange(profile, changed);
   return {
     pending,
     save: ({ title, message, verb = "Save", destructive = false, edit, done }: Review) => {
@@ -143,7 +143,8 @@ export function Form<T extends object>({
   children: (draft: T, change: (fields: Partial<T>) => void) => ReactNode;
 }) {
   const [draft, setDraft] = useState(saved ?? empty);
-  const { pending, save } = useSave(context);
+  const changed = JSON.stringify(draft) !== JSON.stringify(saved ?? empty);
+  const { pending, save } = useSave(context, changed);
   const done = () => {
     router.back();
   };
@@ -154,7 +155,7 @@ export function Form<T extends object>({
       {children(draft, (fields) => {
         setDraft((current) => ({ ...current, ...fields }));
       })}
-      {JSON.stringify(draft) === JSON.stringify(saved) ? null : (
+      {saved !== undefined && !changed ? null : (
         <Section>
           <Button
             primary

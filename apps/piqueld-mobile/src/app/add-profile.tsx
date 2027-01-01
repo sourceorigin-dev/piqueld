@@ -95,6 +95,7 @@ export default function AddProfile() {
           setReturned(true);
           signIn.wake();
         } catch {
+          opened = false;
           setProblem("The dashboard didn’t open. Try again.");
           await signIn.cancel();
         }
@@ -104,11 +105,14 @@ export default function AddProfile() {
         if (state.step === "waiting" && !opened) open(state.link).catch(reportFailure);
         if (state.step !== "signed_in" && state.step !== "ended") return;
         WebBrowser.dismissAuthSession();
-        if (state.step !== "signed_in") return;
-        if (confirm !== undefined) {
+        if (
+          confirm !== undefined &&
+          (state.step === "signed_in" || (state.ended.kind === "cancelled" && opened))
+        ) {
           router.back();
           return;
         }
+        if (state.step !== "signed_in") return;
         router.dismissTo({
           pathname: "/profiles/[profile]",
           params: { profile: state.profile.id },

@@ -19,6 +19,7 @@ import {
 import { Alert, RefreshControl } from "react-native";
 
 import { useUnlocked } from "./appLock.ts";
+import { DraftScreen, ProfileDrafts } from "./drafts.tsx";
 import { running } from "./deploymentStatus.ts";
 import { activeRun, runTitle, runTone, updates } from "./maintenance.ts";
 import { Profiles, type Profile } from "./profiles.ts";
@@ -106,7 +107,7 @@ export function endProfile(profile: Profile, remove: boolean): void {
     ? "Remove this profile from this device."
     : "Keep this profile so you can sign in again.";
   const warning = profile.signedIn
-    ? " If the daemon is offline, the session may remain valid there."
+    ? " Unsaved edits on all tabs will be lost. If the daemon is offline, the session may remain valid there."
     : "";
   Alert.alert(
     `${action}?`,
@@ -150,13 +151,14 @@ export function useOpenProfile(): Open {
 /** Open the profile `id` for the screens inside, or say why it can’t be. */
 export function ProfileProvider({ id, children }: { id: string; children: ReactNode }) {
   const current = useProfiles()?.[0];
-  if (id === sample.id) return <Current value={{ view: sample }}>{children}</Current>;
+  const tabs = <ProfileDrafts>{children}</ProfileDrafts>;
+  if (id === sample.id) return <Current value={{ view: sample }}>{tabs}</Current>;
   if (current?.id !== id) return <MissingProfile />;
   if (!current.signedIn) return <SignedOut profile={current} />;
   return (
     <QueryClientProvider client={profiles.queries}>
       <Connected key={`${id}-${String(current.generation)}`} profile={current}>
-        {children}
+        {tabs}
       </Connected>
     </QueryClientProvider>
   );
@@ -403,5 +405,13 @@ export function ProfileScreen({
   content: ComponentType<{ profile: ViewProfile }>;
   bare?: boolean;
 }) {
-  return <ProfileFrame bare={bare}>{(profile) => <Content profile={profile} />}</ProfileFrame>;
+  return (
+    <ProfileFrame bare={bare}>
+      {(profile) => (
+        <DraftScreen>
+          <Content profile={profile} />
+        </DraftScreen>
+      )}
+    </ProfileFrame>
+  );
 }

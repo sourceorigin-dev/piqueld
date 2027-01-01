@@ -104,7 +104,8 @@ export function Grants({ profile, recipient }: { profile: ViewProfile; recipient
   const { kind, label, grants: before } = original;
   const agent = kind === "agent";
   const [grants, update] = useState(before);
-  const { pending, confirm } = useChange(profile);
+  const changed = canonical(grants) !== canonical(before);
+  const { pending, confirm } = useChange(profile, changed);
   return (
     <>
       <GrantDraft profile={profile} agent={agent} grants={grants} update={update} />
@@ -112,7 +113,7 @@ export function Grants({ profile, recipient }: { profile: ViewProfile; recipient
         <Button
           primary
           title="Save access"
-          disabled={pending || canonical(grants) === canonical(before)}
+          disabled={pending || !changed}
           onPress={() => {
             confirm(
               `Change what ${label} can do?`,

@@ -21,7 +21,7 @@ export function CreateLink({
 }) {
   const [grants, update] = useState<Schemas["Grants"]>([]);
   const [issued, setIssued] = useState<string>();
-  const { pending, confirm } = useChange(profile);
+  const { pending, confirm } = useChange(profile, issued === undefined && grants.length > 0);
   const title = account === undefined ? "Invitation" : "Passkey link";
   const details =
     account === undefined
@@ -111,9 +111,14 @@ export function CreateCredential({ profile, agent }: { profile: ViewProfile; age
   const [grants, update] = useState<Schemas["Grants"]>([]);
   const [issued, setIssued] = useState<string>();
   const [name, setName] = useState("");
-  const [expiry, setExpiry] = useState(agent ? "30" : "90");
+  const initialExpiry = agent ? "30" : "90";
+  const [expiry, setExpiry] = useState(initialExpiry);
   const [binding, setBinding] = useState("");
-  const { pending, confirm } = useChange(profile);
+  const { pending, confirm } = useChange(
+    profile,
+    issued === undefined &&
+      (grants.length > 0 || name !== "" || expiry !== initialExpiry || binding !== ""),
+  );
   const days = Number(expiry.trim());
   const permanent = !agent && expiry.trim() === "";
   const valid =

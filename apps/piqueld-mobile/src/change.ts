@@ -5,12 +5,14 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
 
+import { useDraft } from "./drafts.tsx";
 import { profiles, type ViewProfile } from "./profileScreen.tsx";
 import { ConfirmationRequired, type Installation } from "./session.ts";
 import { toast } from "./toast.tsx";
 import { reportFailure } from "./ui.tsx";
 
-export function useChange(profile: Profile | ViewProfile) {
+export function useChange(profile: Profile | ViewProfile, changed = false) {
+  const draft = useDraft(changed);
   const [pending, setPending] = useState(false);
   const active = useRef<AbortController | null>(null);
   useFocusEffect(
@@ -35,6 +37,7 @@ export function useChange(profile: Profile | ViewProfile) {
     if (profile.origin === undefined || active.current !== null) return;
     const controller = new AbortController();
     active.current = controller;
+    if (changed) draft.report?.(undefined);
     setPending(true);
     try {
       const result = await profiles.change(profile, controller.signal, (client, current) =>
@@ -60,11 +63,11 @@ export function useChange(profile: Profile | ViewProfile) {
             },
           ],
         );
-      } else
-        Alert.alert(
-          "Couldn’t confirm the change",
-          error instanceof Error ? error.message : String(error),
-        );
+      } else {
+        const message = error instanceof Error ? error.message : String(error);
+        if (changed) draft.report?.(message);
+        Alert.alert("Couldn’t confirm the change", message);
+      }
     } finally {
       if (active.current === controller) {
         active.current = null;
@@ -101,14 +104,11 @@ export function useChange(profile: Profile | ViewProfile) {
               text: verb,
               style: destructive ? "destructive" : "default",
               onPress: () => {
-                send(
-                  request,
-                  typeof accepted === "string"
-                    ? () => {
-                        toast(accepted);
-                      }
-                    : accepted,
-                );
+                send(request, (result) => {
+                  if (changed) draft.saved();
+                  if (typeof accepted === "string") toast(accepted);
+                  else accepted(result);
+                });
               },
             },
           ],

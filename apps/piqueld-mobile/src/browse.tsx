@@ -10,6 +10,7 @@ import {
   useOpenProfile,
   type ViewProfile,
 } from "./profileScreen.tsx";
+import { useEditing, useOriginal } from "./drafts.tsx";
 import { samplePreviews } from "./sample.ts";
 import { PermissionDenied, ResourceUnavailable, Unreachable } from "./session.ts";
 import { reportFailure, Loading, Row, Section } from "./ui.tsx";
@@ -211,21 +212,26 @@ export function useRead<T>({
 
 /** Show a reply once it has data, or why it doesn’t. Older data stays while the daemon is unreachable or updating. */
 export function Shown<T>({
-  reply: { data, error, reading, retry },
+  reply: { data: latest, error, reading, retry },
   label,
   children,
 }: {
   reply: Reply<T>;
   /** What is being read, such as "deployments". */
   label: string;
-  children: (value: T) => ReactNode;
+  children: (value: T, latest: T) => ReactNode;
 }) {
   const { update } = useOpenProfile();
+  const data = useOriginal(latest);
+  const editing = useEditing();
   if (
     data !== undefined &&
-    (error === null || error instanceof Unreachable || update !== undefined)
+    (error === null ||
+      error instanceof Unreachable ||
+      update !== undefined ||
+      (editing && !withdrawn(error)))
   )
-    return children(data);
+    return children(data, latest ?? data);
   if (error === null) return <Loading label={label} />;
   return <ReadFailed label={label} error={error} reading={reading} retry={retry} />;
 }
@@ -235,7 +241,7 @@ export function Read<T>({
   label,
   children,
   ...resource
-}: Resource<T> & { label: string; children: (value: T) => ReactNode }) {
+}: Resource<T> & { label: string; children: (value: T, latest: T) => ReactNode }) {
   return (
     <Shown reply={useRead(resource)} label={label}>
       {children}

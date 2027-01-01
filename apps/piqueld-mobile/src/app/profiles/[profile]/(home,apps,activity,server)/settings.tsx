@@ -7,8 +7,8 @@ import { useChange } from "@/change.ts";
 import { permitted } from "@/commands.ts";
 import { Menu } from "@/filters.tsx";
 import { HeaderItems } from "@/header.tsx";
-import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
-import { settings, saveSetting } from "@/administration.ts";
+import { profiles, ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { matches, settings, saveSetting } from "@/administration.ts";
 import { toast } from "@/toast.tsx";
 import { Input, Button, Empty, Headline, Row, Section, Toggle } from "@/ui.tsx";
 
@@ -108,13 +108,19 @@ function Content({ profile }: { profile: ViewProfile }) {
         sample={() => examples}
         load={settings}
       >
-        {(items) => {
+        {(items, latest) => {
           if (item !== undefined) {
-            const setting = items.find(({ key }) => key === item);
+            const selected = ({ key }: Setting) => key === item;
+            const setting = items.find(selected);
             return setting === undefined ? (
               <Unavailable />
             ) : (
-              <Editor key={JSON.stringify(setting.value)} profile={profile} setting={setting} />
+              <Editor
+                key={JSON.stringify(setting.value)}
+                profile={profile}
+                setting={setting}
+                stale={!matches(setting, latest.find(selected))}
+              />
             );
           }
           const shown = items.filter(
@@ -148,18 +154,28 @@ function Content({ profile }: { profile: ViewProfile }) {
   );
 }
 
+
 /** One setting: what it does, where its value comes from, and a control that fits its kind. */
-function Editor({ profile, setting }: { profile: ViewProfile; setting: Setting }) {
-  const { pending, confirm, sample } = useChange(profile);
-  const manage = sample || permitted(profile, undefined, "settings:manage");
+function Editor({
+  profile,
+  setting,
+  stale,
+}: {
+  profile: ViewProfile;
+  setting: Setting;
+  stale: boolean;
+}) {
   const { kind } = setting;
   const configured = setting.source === "configured";
-  const editable = manage && setting.editable === true && !configured;
+
   const written =
     typeof setting.value === "number" || typeof setting.value === "string"
       ? String(setting.value)
       : "";
   const [draft, edit] = useState(written);
+  const { pending, confirm, sample } = useChange(profile, draft !== written);
+  const manage = sample || permitted(profile, undefined, "settings:manage");
+  const editable = manage && setting.editable === true && !configured;
   const raw = draft.trim();
   const number = Number(raw);
   const valid =
@@ -192,6 +208,13 @@ function Editor({ profile, setting }: { profile: ViewProfile; setting: Setting }
       prune || typeof setting.interrupts === "string",
       (client, current, _, signal) => saveSetting(client, current, setting, value, signal),
       (saved) => {
+        if (profile.origin !== undefined) {
+          const { queryKey } = profiles.read(profile, "settings", settings);
+          profiles.queries.setQueryData(queryKey, (items) =>
+            items?.map((row) => (row.key === saved.key ? saved : row)),
+          );
+        }
+        edit(written);
         toast(`${saved.label} is now ${display(saved.value, saved)}`);
       },
     );
@@ -204,6 +227,14 @@ function Editor({ profile, setting }: { profile: ViewProfile; setting: Setting }
         detail={setting.description}
         tone={setting.source === "changed" ? "ok" : "muted"}
       />
+      {stale && (
+        <Section>
+          <Row
+            title="The setting changed"
+            detail="Go back and reopen it to review the saved value."
+          />
+        </Section>
+      )}
       <Section
         {...(configured
           ? { footer: "Set in the host configuration, which takes precedence." }
@@ -224,7 +255,7 @@ function Editor({ profile, setting }: { profile: ViewProfile; setting: Setting }
           <Toggle
             title={setting.label}
             value={setting.value === true}
-            disabled={pending}
+            disabled={pending || stale}
             onChange={save}
           />
         ) : kind.type === "choice" ? (
@@ -254,7 +285,7 @@ function Editor({ profile, setting }: { profile: ViewProfile; setting: Setting }
           <Button
             primary
             title="Save"
-            disabled={pending || !valid}
+            disabled={pending || stale || !valid}
             onPress={() => {
               save(kind.type === "integer" ? number : raw);
             }}
@@ -266,7 +297,7 @@ function Editor({ profile, setting }: { profile: ViewProfile; setting: Setting }
           {kind.type === "integer" && kind.nullable && setting.value !== null ? (
             <Button
               title="Remove limit"
-              disabled={pending}
+              disabled={pending || stale}
               onPress={() => {
                 save(null);
               }}
@@ -275,7 +306,7 @@ function Editor({ profile, setting }: { profile: ViewProfile; setting: Setting }
           {setting.source === "changed" ? (
             <Button
               title="Reset to default"
-              disabled={pending}
+              disabled={pending || stale}
               onPress={() => {
                 save(undefined);
               }}

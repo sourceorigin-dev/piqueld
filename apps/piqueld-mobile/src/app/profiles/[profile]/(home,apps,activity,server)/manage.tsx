@@ -6,6 +6,7 @@ import { askName } from "@/askName.ts";
 import { NEW, Unavailable, useItem, useSelection } from "@/browse.tsx";
 import { useChange } from "@/change.ts";
 import { permitted, type Target } from "@/commands.ts";
+import { useDraft, useOriginal } from "@/drafts.tsx";
 import { Menu } from "@/filters.tsx";
 import { HeaderItems } from "@/header.tsx";
 import { modify, type Edit } from "@/lifecycle.ts";
@@ -22,9 +23,11 @@ export default function Manage() {
 }
 
 function Content({ profile }: { profile: ViewProfile }) {
-  const { application } = useSelection(profile);
+  const { application: latest } = useSelection(profile);
+  const application = useOriginal(latest);
   const { item } = useItem();
-  if (application === undefined || application.delete_intent) return <Unavailable />;
+  if (latest === undefined || latest.delete_intent || application === undefined)
+    return <Unavailable />;
   const environments = application.environments.filter(({ kind }) => kind?.type !== "preview");
   const props = { profile, application, environments };
   if (item === undefined) return <Overview {...props} />;
@@ -436,6 +439,11 @@ function Source({
       (mode === modes[1]
         ? tracking.branch === following?.branch && commit.trim() === (following.commit ?? "")
         : from === origin0));
+  const form = useDraft(
+    env === undefined
+      ? draft !== "" || mode !== original || branch !== "" || commit !== ""
+      : !unchanged,
+  );
   const impossible =
     env !== undefined &&
     ((mode === modes[1] && promoted) || (mode === modes[0] && following !== undefined));
@@ -520,6 +528,7 @@ function Source({
                 } Nothing deploys now.`,
                 verb: env === undefined ? "Create" : "Save",
                 done: () => {
+                  form.saved();
                   if (env === undefined) router.back();
                   toast(env === undefined ? `Created ${name}` : "Source saved");
                 },
