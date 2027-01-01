@@ -156,13 +156,14 @@ export const test = base.extend<{ gitHost: GitHost }>({
  * pixels above it, the page scrolled under the sidebar, instead of at the
  * top of the page.
  *
- * The image records a fingerprint of the page it shows: its content and
- * styles, not its pixels, which antialiasing varies between runs. A page
- * whose fingerprint matches its image's isn't shot again. With
+ * The image records a fingerprint of what the browser draws: each element's
+ * content and computed style, not its pixels, which antialiasing varies
+ * between runs. A page whose fingerprint matches its image's isn't shot
+ * again, so a change the image can't show leaves it as it is. With
  * `--update-snapshots=none`, as in CI, a page that no longer matches fails
  * instead. */
 export async function shoot(page: Page, name: string, through?: Locator, from?: Locator) {
-  await save(page, `docs/images/${name}.png`, 1280, () => screenshot(page), through, from);
+  await save(page, `docs/images/${name}.png`, 1280, () => page.screenshot({ animations: 'disabled' }), through, from);
 }
 
 /** Saves `only`, a part of the page, for piqueld.dev, with 12 pixels around
@@ -212,6 +213,9 @@ async function save(page: Page, path: string, width: number, take: () => Promise
   const bottom = await through?.evaluate(element => element.getBoundingClientRect().bottom + scrollY + 12);
   await page.setViewportSize({ width, height: bottom ? Math.ceil(bottom - top) : 800 });
   await page.evaluate(top => scrollTo(0, top), top);
+  // What moved under the mouse would be highlighted or not, depending on when
+  // the browser notices.
+  await page.mouse.move(0, 0);
   const frozen = await freeze(page);
   const file = new URL(path, repository);
   const drawn = await fingerprint(page);
@@ -230,22 +234,6 @@ async function save(page: Page, path: string, width: number, take: () => Promise
   // new timestamps as just now.
   await page.clock.setSystemTime(Date.now());
   await page.clock.resume();
-}
-
-/** The page as a PNG, its DOM left as it was. Playwright hides the text
- * caret through each field's inline style, and restoring it leaves an empty
- * `style` attribute on the fields that had none. A later shot of the same
- * page would fingerprint it, so it would depend on whether this one was
- * saved, which CI never does. */
-async function screenshot(page: Page): Promise<Buffer> {
-  const unstyled = await page.evaluateHandle(() =>
-    Array.from(document.querySelectorAll('input, textarea, [contenteditable]')).filter(field => !field.hasAttribute('style')));
-  try {
-    return await page.screenshot({ animations: 'disabled' });
-  } finally {
-    await unstyled.evaluate(fields => fields.forEach(field => { if (field.getAttribute('style') === '') field.removeAttribute('style'); }));
-    await unstyled.dispose();
-  }
 }
 
 /** Steadies the deployment pages the specs show, whose steps the fake engine
@@ -299,45 +287,69 @@ async function varying(page: Page): Promise<string[]> {
   return page.evaluate(pattern => [...new Set(document.body.innerText.match(new RegExp(pattern, 'g')))], `${identifier}|${date}`);
 }
 
-/** What the frozen page draws, for `shoot` to hash: the window's size and,
- * when scrolled, where, its styles, and its content, with form values,
- * without scripts, and with each element's attributes sorted. IDs and dates
- * left in attributes, such as links, are replaced like `freeze` replaces
- * text: each ID by its order on the page, keeping its format and length. */
+/** What the frozen page draws, for `shoot` to hash: the window's size, then
+ * each element with its text, form value, attributes, scroll position and
+ * computed style. Leaves out what never draws: an HTML element that is
+ * `display: none`, the attributes only scripts, links and screen readers
+ * use, and the rules no element matches. Of what is outside the image, keeps
+ * the place and size, which move what shows, and keeps all of what another
+ * element covers. Stops the page's animations the way Playwright does for
+ * the image. */
 async function fingerprint(page: Page): Promise<string> {
   const drawn = await page.evaluate(() => {
-    const body = document.body.cloneNode(true) as HTMLElement;
-    body.querySelectorAll('script').forEach(script => script.remove());
-    // Attributes in a fixed order: a redraw that removes one and sets it
-    // again moves it last, though the page draws the same.
-    for (const element of [body, ...Array.from(body.querySelectorAll('*'))]) {
-      for (const { name, value } of Array.from(element.attributes).sort((a, b) => a.name.localeCompare(b.name))) {
-        element.removeAttribute(name);
-        element.setAttribute(name, value);
-      }
+    for (const animation of document.getAnimations()) {
+      if (animation.effect?.getComputedTiming().endTime === Infinity) animation.cancel();
+      else animation.finish();
     }
-    const styles = Array.from(document.styleSheets).flatMap(sheet => Array.from(sheet.cssRules, rule => rule.cssText));
-    const values = Array.from(document.querySelectorAll('input, select, textarea'), field => (field as HTMLInputElement).value);
-    const size = scrollY ? `${innerWidth}x${innerHeight}+${scrollY}` : `${innerWidth}x${innerHeight}`;
-    return [size, ...styles, ...values, body.outerHTML].join('\n');
+    // What no computed style below tells: animations, fonts, and the
+    // browser's own parts of a form field.
+    const rules = (list: CSSRuleList): string[] => Array.from(list).flatMap(rule =>
+      rule instanceof CSSGroupingRule
+        ? rules(rule.cssRules).map(text => `${rule instanceof CSSConditionRule ? rule.conditionText : ''} ${text}`)
+        : /^@|::(?!before|after|marker|placeholder|backdrop)/.test(rule.cssText) ? rule.cssText : []);
+    // Above or below the image, further than a shadow reaches.
+    const apart = (element: Element) => {
+      const { top, bottom } = element.getBoundingClientRect();
+      return bottom < -100 || top > innerHeight + 100;
+    };
+    const draw = (element: Element): string => {
+      if (element instanceof HTMLElement && getComputedStyle(element).display === 'none') return '';
+      // A table's rows also set the width of the columns that show, and a
+      // dialog can show far from the card it belongs to.
+      if (element instanceof HTMLElement && !element.closest('table') && apart(element)
+        && Array.from(element.querySelectorAll('*')).every(part => !part.getClientRects().length || apart(part))) {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return `<${[element.localName, ...[x, y, width, height].map(Math.round)].join(' ')}>\n`;
+      }
+      const style: string[] = [];
+      // As specified, not as laid out, which the age of an event changes.
+      element.computedStyleMap().forEach((values, name) => { if (!name.startsWith('--')) style.push(`${name}:${values.join()}`); });
+      const parts = ['::before', '::after'].filter(part => !['none', 'normal'].includes(getComputedStyle(element, part).content));
+      if (getComputedStyle(element).display.includes('list-item')) parts.push('::marker');
+      if (element.matches(':placeholder-shown')) parts.push('::placeholder');
+      if (element.matches(':modal')) parts.push('::backdrop');
+      for (const part of parts) {
+        const computed = getComputedStyle(element, part);
+        style.push(part, ...Array.from(computed).filter(name => !name.startsWith('--')).map(name => `${name}:${computed.getPropertyValue(name)}`));
+      }
+      const attributes = Array.from(element.attributes, ({ name, value }) => `${name}=${value}`)
+        .filter(attribute => !/^(?:class|style|id|for|name|href|title|role|value|aria-[\w-]+|data-[\w-]+)=/.test(attribute)).sort();
+      // Which option is selected shows, but not its value.
+      const { value, checked, selected } = element as HTMLInputElement & HTMLOptionElement;
+      const scrolled = element.scrollLeft || element.scrollTop ? [`+${Math.round(element.scrollLeft)}+${Math.round(element.scrollTop)}`] : [];
+      const children = Array.from(element.childNodes, node => node instanceof Element ? draw(node) : node instanceof Text ? node.data : '');
+      return `<${[element.localName, ...attributes, element.matches('select, option') ? selected : value, checked, ...scrolled].join(' ')}>\n${style.join(';')}\n${children.join('')}\n`;
+    };
+    return [`${innerWidth}x${innerHeight}`, ...Array.from(document.styleSheets).flatMap(sheet => rules(sheet.cssRules)), draw(document.documentElement)].join('\n');
   });
-  const order = new Map<string, number>();
-  const stable = drawn
-    .replace(new RegExp(identifier, 'g'), id => {
-      if (!order.has(id)) order.set(id, order.size);
-      return `id-${order.get(id)}:${id.replace(/[0-9a-f]/g, 'x')}`;
-    })
+  return drawn
     .replace(new RegExp(`${date}|${isoDate}`, 'g'), 'date')
     // Passkey credential IDs, as audit records name them: the browser's
     // authenticator draws them at random on every run.
     .replace(/passkey "[\w-]+"/g, 'passkey "id"')
     // Ages such as "just now" or "2 min ago" grow with how long the spec
     // took to reach the page, which varies between machines.
-    .replace(/\b(?:just now|in a moment|in \d+ (?:min|h|d)|\d+ (?:min|h|d) ago)\b/g, 'age')
-    // Tab and dialog element IDs carry a counter that every redraw of a
-    // component advances, so it depends on how often the page refreshed.
-    .replace(/\b(dialog|tab|panel)-\d+-/g, '$1-n-');
-  return stable;
+    .replace(/\b(?:just now|in a moment|in \d+ (?:min|h|d)|\d+ (?:min|h|d) ago)\b/g, 'age');
 }
 
 /** The fingerprint `shoot` records in a PNG, as a `tEXt` chunk. */

@@ -75,8 +75,9 @@ working tree and index stay separate from the examples.
    helpers in `docs.ts` to seed the same data and wait for the page to
    settle. Use `shoot` for a book image or `shootForSite` for the site.
 3. Run `just docs-screenshots`. Inspect the changed files under
-   `docs/images` and `apps/site`. The recipe compares content and style
-   fingerprints so unchanged pages keep their images.
+   `docs/images` and `apps/site`. Each image records a fingerprint of what
+   its page draws, so a change it can't show, such as to a closed dialog or
+   an unused style, leaves it as it is.
 4. Reference the image from the guide, describe the result in its alt
    text and run `just docs-screenshots --update-snapshots=none` to check
    freshness without updating snapshots.
