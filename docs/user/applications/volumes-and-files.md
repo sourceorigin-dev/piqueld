@@ -275,6 +275,8 @@ piqueld can mount a configuration file you write, such as nginx's
 - **In the dashboard,** select **Show** beside **Files** on the service's
   **Configuration** tab. Select **Add file**, then enter the **Container path** and the **Content**,
   and select **Save changes**.
+- **On iPhone,** tap **Manifest** in the application, then the service,
+  **Files** and **Add file**.
 - **With `piquelctl`,** read the content from a file on your machine:
 
   ```console

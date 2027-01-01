@@ -6,6 +6,7 @@ import { askName } from "./askName.ts";
 import { Unavailable, useItem } from "./browse.tsx";
 import type { Configuration } from "./commands.ts";
 import { useSave, type Configured, type PartProps, type ServicePartProps } from "./config.tsx";
+import { Files, Secrets } from "./files.tsx";
 import { Menu } from "./filters.tsx";
 import type { Service } from "./manifest.tsx";
 import { Environment, Process } from "./process.tsx";
@@ -44,6 +45,16 @@ const parts: Record<
     title: "Volume mounts",
     summary: ({ mounts = [] }) => listed(mounts.map(({ target }) => target)),
     Part: Mounts,
+  },
+  files: {
+    title: "Files",
+    summary: ({ files = [] }) => listed(files.map(({ target }) => target)),
+    Part: Files,
+  },
+  secrets: {
+    title: "Secret files",
+    summary: ({ secrets = [] }) => listed(secrets.map(({ name }) => name)),
+    Part: Secrets,
   },
 };
 
