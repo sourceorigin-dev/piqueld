@@ -422,7 +422,7 @@ export function Empty({
 }
 
 /** A row to type text in, named `label` for screen readers. */
-export function Field({ label, style, ...input }: { label: string } & TextInputProps) {
+function Field({ label, style, ...input }: { label: string } & TextInputProps) {
   const palette = usePalette();
   return (
     <TextInput
@@ -432,6 +432,24 @@ export function Field({ label, style, ...input }: { label: string } & TextInputP
       style={[styles.row, styles.title, styles.field, { color: palette.ink }, style]}
       {...input}
     />
+  );
+}
+
+/** A text field of a form, under its label. */
+export function Input({ label, ...props }: { label: string } & TextInputProps) {
+  const palette = usePalette();
+  return (
+    <View style={styles.inputGroup}>
+      <Text style={[styles.label, { color: palette.muted }]}>{label}</Text>
+      <Field
+        label={label}
+        placeholder={label}
+        autoCorrect={false}
+        autoCapitalize="none"
+        {...props}
+        style={[styles.inputField, props.style]}
+      />
+    </View>
   );
 }
 
@@ -583,6 +601,9 @@ const styles = StyleSheet.create({
   dimmed: { opacity: 0.6 },
   placeholder: { height: 12, borderRadius: 6 },
   field: { flexShrink: 0 },
+  inputGroup: { paddingHorizontal: 16, paddingTop: 10 },
+  label: { fontSize: 13, fontWeight: "500" },
+  inputField: { paddingHorizontal: 0, minHeight: 40, paddingTop: 4, paddingBottom: 10 },
   empty: { alignItems: "center", gap: 8, paddingVertical: 56, paddingHorizontal: 28 },
   emptyTitle: { fontSize: 20, fontWeight: "700", textAlign: "center", marginTop: 6 },
   emptyDetail: { fontSize: 15, lineHeight: 21, textAlign: "center" },

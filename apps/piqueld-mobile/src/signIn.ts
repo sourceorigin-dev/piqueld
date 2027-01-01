@@ -39,15 +39,13 @@ export type SignInState =
   /** Checking the dashboard's address and asking the daemon for a request. */
   | { step: "checking" }
   /**
-   * Waiting for the request to be approved on `link`, the approval page with
-   * `userCode` filled in. `unreachable` while the last poll failed to reach
+   * Waiting for the request to be approved on `link`, its own approval page.
+   * `unreachable` while the last poll failed to reach
    * the daemon; polling continues until `expiresAt`, in Unix milliseconds.
    */
   | {
       step: "waiting";
-      userCode: string;
       link: string;
-      requester: string | undefined;
       expiresAt: number;
       unreachable: boolean;
     }
@@ -263,9 +261,7 @@ export class SignIn {
     this.#nextAt = now + this.#interval;
     this.#set({
       step: "waiting",
-      userCode: start.user_code,
       link,
-      requester: start.requester ?? undefined,
       expiresAt: now + start.expires_in * 1_000,
       unreachable: false,
     });
