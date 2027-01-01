@@ -56,7 +56,8 @@ disappears, someone removed it or changed your access.
 Open an environment. The top says whether it's healthy. **Services** shows how
 many replicas of each are healthy, and its image. A failed build can leave an
 earlier image running. **Addresses** lists each route and what it still
-waits for. Tap one, or **Open site**, to open it.
+waits for. Tap one, or **Open site**, to open it. **Release, volumes and
+links** has the rest.
 
 ## Check the recovery
 

@@ -1,4 +1,4 @@
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 
 import { Shown } from "@/browse.tsx";
 import { RecentDeployments } from "@/deploymentList.tsx";
@@ -8,11 +8,14 @@ import { HeaderItems, shareAction } from "@/header.tsx";
 import { changeProfile, profiles, useOpenProfile } from "@/profileScreen.tsx";
 import { openSite, Services, site, useRuntime } from "@/runtime.tsx";
 import { since } from "@/time.ts";
-import { Headline, Tiles } from "@/ui.tsx";
+import { Headline, Row, Section, Tiles } from "@/ui.tsx";
 
 export default function Environment() {
   return <EnvironmentScreen content={Content} />;
 }
+
+/** The screens about one part of an environment. */
+type Part = "details";
 
 function Content({ profile, application, environment }: EnvironmentProps) {
   const { login } = useOpenProfile();
@@ -23,6 +26,17 @@ function Content({ profile, application, environment }: EnvironmentProps) {
   const last = environment.latest_operation;
   const preview = environment.kind?.type === "preview";
   const pinned = login?.pins?.includes(environment.id) === true;
+  const params = {
+    profile: profile.id,
+    application: application.id,
+    environment: environment.id,
+  };
+  const open = (part: Part, service?: string) => {
+    router.push({
+      pathname: `/profiles/[profile]/applications/[application]/[environment]/${part}`,
+      params: { ...params, ...(service === undefined ? {} : { service }) },
+    });
+  };
   return (
     <>
       <Stack.Screen options={{ title: `${application.name} / ${environment.name}` }} />
@@ -85,6 +99,15 @@ function Content({ profile, application, environment }: EnvironmentProps) {
         {(snapshot) => <Services snapshot={snapshot} live={profile.origin !== undefined} />}
       </Shown>
       <RecentDeployments profile={profile} application={application} environment={environment} />
+      <Section>
+        <Row
+          title="Release, volumes and links"
+          icon="externaldrive"
+          onPress={() => {
+            open("details");
+          }}
+        />
+      </Section>
     </>
   );
 }
