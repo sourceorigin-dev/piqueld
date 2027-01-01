@@ -9,7 +9,7 @@ import { PlatformColor, useColorScheme, type ColorValue } from "react-native";
 export type Tone = "ok" | "warn" | "bad" | "pending" | "muted";
 
 /** The colours one appearance uses. */
-export interface Palette {
+interface Palette {
   /** Behind the grouped sections. */
   page: ColorValue;
   /** A section's rows. */
@@ -18,33 +18,44 @@ export interface Palette {
   ink: ColorValue;
   /** Secondary text. */
   muted: ColorValue;
-  /** Hairlines between rows, and the highlight of a pressed row. */
+  /** Hairlines between rows. */
   line: ColorValue;
-  /** The navigation theme's primary colour, which tints the header's buttons on iOS. */
+  /** The highlight of a pressed row, and placeholder bars. */
+  pressed: ColorValue;
+  /** Buttons, links and the selected tab. */
   accent: string;
+  /** Text on an accent-coloured button. */
+  onAccent: string;
   /** Each tone's text colour. */
-  tone: Record<Tone, ColorValue>;
+  tone: Record<Tone, string>;
 }
+
+/** The font of logs, commits, images and commands. */
+export const mono = "ui-monospace";
 
 /** The neutrals iOS draws grouped lists with, in either appearance. */
 const neutrals = {
   page: PlatformColor("systemGroupedBackground"),
   surface: PlatformColor("secondarySystemGroupedBackground"),
   ink: PlatformColor("label"),
-  muted: PlatformColor("secondaryLabel"),
   line: PlatformColor("separator"),
+  pressed: PlatformColor("systemFill"),
 };
 
 const dark: Palette = {
   ...neutrals,
-  accent: "#bfaaff",
-  tone: { ok: "#78dfbe", warn: "#ffcd85", bad: "#ffa4a6", pending: "#b1a9c4", muted: "#a4aec1" },
+  accent: "#c3b0f5",
+  onAccent: "#221a33",
+  muted: "#a3a3ab",
+  tone: { ok: "#78dfbe", warn: "#ffc76f", bad: "#ff9a9d", pending: "#92c6ff", muted: "#a3a3ab" },
 };
 
 const light: Palette = {
   ...neutrals,
-  accent: "#704ac6",
-  tone: { ok: "#17775c", warn: "#8a5a00", bad: "#b3262d", pending: "#6b6384", muted: "#5b6477" },
+  accent: "#6a47b8",
+  onAccent: "#ffffff",
+  muted: "#66666e",
+  tone: { ok: "#14715a", warn: "#8a5a00", bad: "#b3262d", pending: "#1263ad", muted: "#66666e" },
 };
 
 /** The palette of the current appearance; re-renders when it changes. */
