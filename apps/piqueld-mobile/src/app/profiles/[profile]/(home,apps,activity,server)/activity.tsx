@@ -22,6 +22,16 @@ function Content({ profile }: { profile: ViewProfile }) {
             });
           },
         },
+        {
+          title: "Deployment analytics",
+          icon: "chart.bar",
+          run: () => {
+            router.push({
+              pathname: "/profiles/[profile]/analytics",
+              params: { profile: profile.id },
+            });
+          },
+        },
       ]}
     />
   );

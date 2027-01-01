@@ -325,6 +325,12 @@ piquelctl analytics --since 7d
 `--app` limits it to one application's environment. Name the environment
 with `--env` when the application has several.
 
+On iPhone, tap the chart at the top right of the **Activity** tab. Choose a
+period to compare deployment outcomes, mean step times, retries and failure
+codes. It covers applications where you have `events:read`. In an environment,
+tap **Deployment analytics** for that environment alone. **Partial history**
+means the daemon lacks records for part of the period.
+
 ## How long history is kept
 
 | Setting | Default | What it keeps |
