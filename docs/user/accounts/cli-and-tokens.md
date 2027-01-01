@@ -213,6 +213,8 @@ same pair replaces its login and asks the daemon to revoke the old one.
    profile a name on this iPhone.
 
 **Sample installation** uses made-up data and leaves your selection alone.
+On first launch, **Explore offline** also links directly to a failed
+deployment and a rollout in progress.
 
 ### Sign out on iPhone
 

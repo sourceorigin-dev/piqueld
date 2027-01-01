@@ -1,8 +1,14 @@
-import { router } from "expo-router";
+import { router, Stack } from "expo-router";
 
+import { Image, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import mark from "../../assets/icon.png";
+import { deploymentLink } from "../browse.tsx";
+import { usePalette } from "../theme.ts";
 import { changeProfile, profiles, useProfiles } from "../profileScreen.tsx";
 import { sample } from "../sample.ts";
-import { Button, Headline, Row, Screen, Section } from "../ui.tsx";
+import { Button, Row, Screen, Section } from "../ui.tsx";
 
 declare const process: { env: { EXPO_PUBLIC_PIQUELD_REVISION?: string } };
 const revision = process.env.EXPO_PUBLIC_PIQUELD_REVISION;
@@ -13,22 +19,18 @@ function open(profile: string): void {
 
 export default function Profiles() {
   const list = useProfiles();
+  const welcome = list?.length === 0;
   return (
     <Screen>
+      <Stack.Screen options={{ headerShown: !welcome }} />
       {list === undefined ? (
         <Section footer="Couldn’t read saved profiles. Unlock this iPhone and try again.">
           <Button title="Try again" onPress={profiles.restore} />
         </Section>
       ) : (
         <>
-          {list.length === 0 ? (
-            <Headline
-              title="Connect to piqueld"
-              detail="Sign in with a passkey to check your installations and follow deployments."
-              tone="muted"
-            />
-          ) : null}
-          <Section {...(list.length === 0 ? {} : { title: "Profiles" })}>
+          {welcome ? <Welcome /> : null}
+          <Section {...(welcome ? {} : { title: "Profiles" })}>
             {list.map((profile, index) => (
               <Row
                 key={profile.id}
@@ -54,7 +56,7 @@ export default function Profiles() {
               />
             ))}
             <Button
-              primary={list.length === 0}
+              primary={welcome}
               title="Add profile"
               hint="Signs in to your daemon’s dashboard"
               onPress={() => {
@@ -64,16 +66,82 @@ export default function Profiles() {
           </Section>
         </>
       )}
-      <Section {...(revision === undefined ? {} : { footer: `Build ${revision}` })}>
+      <Section
+        {...(welcome ? { title: "Explore offline" } : {})}
+        {...(revision === undefined ? {} : { footer: `Build ${revision}` })}
+      >
         <Row
           title={sample.name}
           icon="cube.transparent"
-          detail="Try the app offline with example data"
+          detail={
+            welcome
+              ? "Open the overview with example data"
+              : "Try the app offline with example data"
+          }
           onPress={() => {
             open(sample.id);
           }}
         />
+        {welcome ? <Scenarios /> : null}
       </Section>
     </Screen>
   );
 }
+
+function Welcome() {
+  const palette = usePalette();
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.welcome, { paddingTop: insets.top + 38 }]}>
+      <Image source={mark} style={styles.logo} accessible={false} />
+      <Text accessibilityRole="header" style={[styles.heading, { color: palette.ink }]}>
+        Welcome to piqueld
+      </Text>
+      <Text style={[styles.intro, { color: palette.muted }]}>
+        Use your dashboard address and passkey to follow deployments, read logs and manage services.
+      </Text>
+    </View>
+  );
+}
+
+function Scenarios() {
+  const failure = sample.overview.problems.find((problem) => problem.kind === "deployment_failed");
+  const rollout = sample.overview.active[0];
+  return (
+    <>
+      {failure === undefined ? null : (
+        <Row
+          title="Investigate a failure"
+          detail={`${failure.application} / ${failure.environment}`}
+          icon="exclamationmark.triangle"
+          {...deploymentLink(
+            sample.id,
+            failure.application_id,
+            failure.environment_id,
+            failure.operation_id,
+          )}
+        />
+      )}
+      {rollout === undefined ? null : (
+        <Row
+          title="Follow a rollout"
+          detail={`${rollout.application} / ${rollout.environment}`}
+          icon="arrow.triangle.2.circlepath"
+          {...deploymentLink(
+            sample.id,
+            rollout.application_id,
+            rollout.environment_id,
+            rollout.operation_id,
+          )}
+        />
+      )}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  welcome: { alignItems: "center", paddingHorizontal: 10, gap: 12, paddingBottom: 8 },
+  logo: { width: 88, height: 88, borderRadius: 21, borderCurve: "continuous", marginBottom: 10 },
+  heading: { fontSize: 32, fontWeight: "700", textAlign: "center", letterSpacing: -1 },
+  intro: { fontSize: 17, lineHeight: 24, textAlign: "center", maxWidth: 360 },
+});

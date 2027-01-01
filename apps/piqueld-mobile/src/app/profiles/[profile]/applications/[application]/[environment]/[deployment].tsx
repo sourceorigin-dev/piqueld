@@ -1,3 +1,5 @@
+import { Stack } from "expo-router";
+
 import {
   deploymentLink,
   Dashboard,
@@ -23,6 +25,9 @@ function Content({ profile }: { profile: ViewProfile }) {
     return <Unavailable />;
   return (
     <>
+      {profile.origin === undefined ? (
+        <Stack.Screen options={{ title: "Sample deployment" }} />
+      ) : null}
       <Read<Detail | undefined>
         profile={profile}
         label="deployment"

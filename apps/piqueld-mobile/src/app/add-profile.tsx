@@ -195,7 +195,7 @@ export default function AddProfile() {
           title="Dashboard address"
           footer={
             problem ??
-            "Connect to Tailscale and enter your dashboard’s HTTPS address. Include the port if it isn’t 443."
+            "Enter the HTTPS address you use in your browser, including any custom port. If the dashboard is private, connect to Tailscale first."
           }
         >
           <Field

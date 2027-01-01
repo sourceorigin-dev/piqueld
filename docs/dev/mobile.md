@@ -20,7 +20,9 @@ Run `just mobile` from the repository root to list the mobile commands.
    just mobile dev
    ```
 
-3. On **Profiles**, tap **Sample installation**. The overview shows two
+3. Before you save a profile, **Investigate a failure** and **Follow a
+   rollout** open sample deployments directly. Go back and tap
+   **Sample installation**. The overview shows two
    problems. Tap **Applications**, then switch from **All** to
    **Needs attention**. Only **billing** and **search** should remain.
 4. Tap **search**, then **production** and the failed **Revision 5**.
