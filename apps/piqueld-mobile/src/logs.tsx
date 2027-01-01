@@ -13,6 +13,7 @@ import { useRuntime } from "./runtime.tsx";
 import { sampleLogs } from "./sample.ts";
 import { envelope, failure, PermissionDenied, SessionExpired } from "./session.ts";
 import { brand } from "./theme.ts";
+import { day } from "./time.ts";
 import { Transcript } from "./transcript.tsx";
 import { Empty, Glyph, Screen } from "./ui.tsx";
 
@@ -271,12 +272,18 @@ function Feed({
       lines={matching.map(({ order, message, timestamp, stream, service, task_id }, i) => {
         const before = matching[i - 1];
         const same = before?.service === service && before.task_id === task_id;
+        const at = time(timestamp);
+        const today = day(Date.parse(timestamp));
+        const changed = before !== undefined && day(Date.parse(before.timestamp)) !== today;
+        const headed = (!single && !same) || changed;
         return {
           key: String(order),
           text: message,
-          time: time(timestamp),
-          failed: stream === "stderr",
-          ...(single || same ? {} : { from: { name: service, id: task_id.slice(0, 8) } }),
+          time: !headed && before !== undefined && time(before.timestamp) === at ? "" : at,
+          stderr: stream === "stderr",
+          day: changed ? today : undefined,
+          from: single || !headed ? undefined : service,
+          copy: single || !headed ? undefined : task_id.slice(0, 8),
         };
       })}
       empty={
