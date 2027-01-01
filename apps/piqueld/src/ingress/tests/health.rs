@@ -272,6 +272,10 @@ async fn caddy_denial_explains_private_setup_until_recovery_without_exposing_log
             PublicIngressStatus::Direct,
             private,
         );
+        health.pass = Some(Pass {
+            applied: gateway,
+            tunnel_starting: false,
+        });
     };
     pass(false).await;
     let denial = "Error: open /config/caddy/autosave.json: permission denied";
@@ -283,6 +287,12 @@ async fn caddy_denial_explains_private_setup_until_recovery_without_exposing_log
     assert!(status.message.contains("autosave.json"));
     assert!(!status.message.contains(PRIVATE_BODY));
 
+    ingress.select_tunnel(None).await;
+    let changing = ingress.status().await;
+    assert!(!changing.message.contains("autosave.json"));
+    pass(false).await;
+    assert_eq!(ingress.status().await.message, status.message);
+
     pass(true).await;
     ingress.diagnostics.lock().caddy(at, denial);
     pass(false).await;
@@ -292,7 +302,7 @@ async fn caddy_denial_explains_private_setup_until_recovery_without_exposing_log
 #[test]
 fn connector_denials_stay_with_their_listener_and_expire() {
     let mut diagnostics = diagnostics::Diagnostics::default();
-    let mut status = IngressStatus {
+    let mut status = GatewayHealth::from(IngressStatus {
         enabled: true,
         gateway: true,
         message: "An application network is unavailable.".into(),
@@ -306,7 +316,7 @@ fn connector_denials_stay_with_their_listener_and_expire() {
             ..PrivateIngressStatus::default()
         },
         ..IngressStatus::default()
-    };
+    });
     let at = piqueld_docker::now_ns();
     let socket = "safesocket.Listen: listen unix /run/tailscaled.sock: bind: permission denied";
     let credentials = "open /etc/cloudflared/credentials.json: permission denied (private detail)";
@@ -318,7 +328,7 @@ fn connector_denials_stay_with_their_listener_and_expire() {
     assert!(snapshot.message.starts_with(&status.message));
     assert!(snapshot.message.contains("ingress/tunnel"));
     assert!(
-        matches!(snapshot.public, PublicIngressStatus::Tunnel { message, .. }
+        matches!(snapshot.status.public, PublicIngressStatus::Tunnel { message, .. }
         if message.contains("ingress/tunnel") && !message.contains("private detail"))
     );
     diagnostics.clear_tunnel();
@@ -329,7 +339,7 @@ fn connector_denials_stay_with_their_listener_and_expire() {
     assert_eq!(status.private.message, "");
     diagnostics.explain(&mut status);
     assert!(
-        matches!(status.public, PublicIngressStatus::Tunnel { message, .. }
+        matches!(status.status.public, PublicIngressStatus::Tunnel { message, .. }
         if message == "Disconnected")
     );
 }

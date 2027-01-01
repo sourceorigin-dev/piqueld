@@ -1,4 +1,5 @@
 //! Short-lived, operator-facing explanations for failed container checks.
+use super::GatewayHealth;
 use piqueld_core::api::{IngressStatus, PublicIngressStatus};
 use piqueld_docker::now_ns;
 
@@ -89,8 +90,12 @@ impl Diagnostics {
     }
 
     /// Adds recent causes to unavailable listeners without changing readiness.
-    pub(super) fn explain(&self, status: &mut IngressStatus) {
-        if status.enabled
+    /// Leaves out the gateway's while `health` isn't reconciled.
+    pub(super) fn explain(&self, health: &mut GatewayHealth) {
+        let reconciled = health.reconciled();
+        let status = &mut health.status;
+        if reconciled
+            && status.enabled
             && !status.gateway
             && let Some(message) = self.gateway.recent()
         {

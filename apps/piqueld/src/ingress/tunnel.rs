@@ -126,7 +126,9 @@ impl Ingress {
         self.tunnel.read().clone()
     }
 
-    /// Applies a stored choice between gateway passes and wakes the gateway.
+    /// Applies a stored choice, `None` for no tunnel, between gateway passes
+    /// and wakes the gateway. While the gateway is on, its status is
+    /// unreconciled until the next pass ends. Takes the gateway writer lock.
     pub(crate) async fn select_tunnel(&self, selected: Option<Selected>) {
         let _guard = self.update.lock().await;
         self.gateway_converged
@@ -135,9 +137,9 @@ impl Ingress {
         *self.tunnel.write() = selected.map(Arc::new);
         self.diagnostics.lock().clear_tunnel();
         health.public = self.public_pending();
-        if let Some(pass) = &mut health.pass {
-            pass.tunnel_starting =
-                (self.tunnel()).is_some_and(|selected| selected.credentials().is_some());
+        if health.enabled {
+            health.pass = None;
+            health.message = "The gateway is applying a change to how public routes arrive".into();
         }
         self.invalidate_probes(&mut health, |visibility| visibility == Visibility::Public);
         self.tunnel_changed.notify_one();
