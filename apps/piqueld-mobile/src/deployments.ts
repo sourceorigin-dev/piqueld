@@ -114,13 +114,13 @@ export async function history(
   };
 }
 
-/** Read the exact deployment and keep only its revision, result and steps. */
-export async function inspect(
+/** Fetch a deployment and check its identity before projecting it for display. */
+export async function snapshot(
   client: Client,
   signal: AbortSignal,
   environment: string,
   deployment: string,
-): Promise<Detail> {
+) {
   const snapshot = await settle(
     client.GET("/api/v1/environments/{id}/deployments/{deployment}", {
       params: { path: { id: environment, deployment } },
@@ -131,6 +131,17 @@ export async function inspect(
   const data = envelope(snapshot.data);
   if (data === undefined) throw new Error("The dashboard returned an invalid deployment.");
   checkOperation(data.operation, environment, deployment);
+  return data;
+}
+
+/** Read the exact deployment and keep only its revision, result and steps. */
+export async function inspect(
+  client: Client,
+  signal: AbortSignal,
+  environment: string,
+  deployment: string,
+): Promise<Detail> {
+  const data = await snapshot(client, signal, environment, deployment);
   signal.throwIfAborted();
   const timeline = await settle(
     client.GET("/api/v1/operations/{id}/timeline", {

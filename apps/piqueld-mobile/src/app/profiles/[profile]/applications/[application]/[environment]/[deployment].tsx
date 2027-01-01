@@ -1,3 +1,4 @@
+import { Captured } from "../../../../../../manifest.tsx";
 import { Stack } from "expo-router";
 
 import {
@@ -116,6 +117,7 @@ function Content({ profile }: { profile: ViewProfile }) {
                 </Section>
               ) : null}
               <Timeline detail={detail} profile={profile} />
+              <Captured profile={profile} application={application} detail={detail} />
               <Controls
                 profile={profile}
                 application={application}

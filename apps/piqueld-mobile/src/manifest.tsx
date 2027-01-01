@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { snapshot, type Detail } from "./deployments.ts";
 import { router } from "expo-router";
 import { settle, type Schemas } from "@piqueld/client";
 
@@ -33,7 +35,7 @@ export interface Saved {
   drift: Item[];
 }
 
-function describe(service: Schemas["Service"]): Service {
+function describe(service: Schemas["Service"] | Schemas["ValidatedService"]): Service {
   const { name, source, healthcheck, replicas, depends_on, resources } = service;
   const image =
     source.type === "image"
@@ -67,8 +69,13 @@ function describe(service: Schemas["Service"]): Service {
 }
 
 /** Keep the saved topology without commands, file contents or variable values. */
-function summary(view: Schemas["ApplicationView"]): Saved {
-  const spec: Partial<Schemas["ApplicationSpec"]> = view.application.spec;
+function summary(
+  view: Pick<Schemas["ApplicationView"], "generation" | "drift" | "sync_check"> & {
+    application: Schemas["ApplicationTemplate"] | Schemas["NormalizedApplication"];
+  },
+): Saved {
+  const spec: Partial<Schemas["ApplicationSpec"]> | Schemas["ValidatedSpec"] =
+    view.application.spec;
   const repo = spec.manifest;
   const check = view.sync_check;
   const sync = repo?.sync;
@@ -98,16 +105,16 @@ function summary(view: Schemas["ApplicationView"]): Saved {
     jobs: (spec.jobs ?? []).map((job) => ({
       title: job.name,
       value: `${String(job.timeout_seconds)}s timeout`,
-      detail: `${job.service}${job.stop_service ? " • stops service first" : ""}`,
+      detail: `${job.service}${job.stop_service === true ? " • stops service first" : ""}`,
     })),
     volumes: (spec.volumes ?? []).map((volume) => volume.name),
     routes: (spec.routes ?? []).map((route) => ({
       title: route.hostname,
       detail:
-        typeof route.service !== "string"
+        !("service" in route) || typeof route.service !== "string"
           ? "Redirect"
           : `${route.service} • port ${String(route.port)}`,
-      value: route.visibility,
+      ...(route.visibility === undefined ? {} : { value: route.visibility }),
     })),
     drift: (view.drift ?? []).map((item) => ({
       title: item.environment,
@@ -178,13 +185,7 @@ export function Manifest({
           </Section>
           <Items title="Environment differences" rows={saved.drift} />
           <Services profile={profile} application={application} saved={saved} />
-          <Items title="Before rollout" rows={saved.jobs} />
-          <Items title="Routes" rows={saved.routes} />
-          {saved.volumes.length === 0 ? null : (
-            <Section title="Volumes">
-              <Row title={saved.volumes.join("\n")} />
-            </Section>
-          )}
+          <Resources saved={saved} />
         </>
       )}
     </Read>
@@ -299,5 +300,82 @@ function Services({
         );
       })}
     </Section>
+  );
+}
+
+function Resources({ saved }: { saved: Saved }) {
+  return (
+    <>
+      <Items title="Before rollout" rows={saved.jobs} />
+      <Items title="Routes" rows={saved.routes} />
+      {saved.volumes.length === 0 ? null : (
+        <Section title="Volumes">
+          <Row title={saved.volumes.join("\n")} />
+        </Section>
+      )}
+    </>
+  );
+}
+
+export function Captured({
+  profile,
+  application,
+  detail,
+}: {
+  profile: ViewProfile;
+  application: Schemas["ApplicationSummary"];
+  detail: Detail;
+}) {
+  const [open, toggle] = useState(false);
+  const { id, environment_id, generation } = detail.operation;
+  return (
+    <>
+      <Section>
+        <Row
+          title="Captured configuration"
+          icon="doc.text"
+          detail={`Revision ${String(generation)} • Read only`}
+          expanded={open}
+          onPress={() => {
+            toggle(!open);
+          }}
+        />
+      </Section>
+      {open ? (
+        <Read
+          profile={profile}
+          sensitive
+          resource={"snapshot/" + environment_id + "/" + id}
+          label="captured configuration"
+          sample={() => ({ saved: { ...sampleManifest(application), generation }, rendered: true })}
+          load={async (client, signal) => {
+            const data = await snapshot(client, signal, environment_id, id);
+            const captured = data.application ?? data.template;
+            if (captured.id !== application.id || data.operation.generation !== generation)
+              throw new Error("The snapshot doesn’t match this application and revision.");
+            return {
+              saved: summary({ application: captured, generation }),
+              rendered: data.application !== undefined && data.application !== null,
+            };
+          }}
+        >
+          {({ saved, rendered }) => (
+            <>
+              <Section
+                footer={
+                  rendered
+                    ? "Rendered for this deployment. The saved manifest may have changed."
+                    : "Captured template. The repository manifest has not been fetched."
+                }
+              >
+                <Row title="Source" detail={saved.source} />
+              </Section>
+              <Items title="Services" rows={saved.services} />
+              <Resources saved={saved} />
+            </>
+          )}
+        </Read>
+      ) : null}
+    </>
   );
 }

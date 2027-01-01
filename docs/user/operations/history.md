@@ -63,6 +63,10 @@ Event history requires `events:read` on the application.
    to check for another attempt after a failure.
 5. Check the release ID. Tap **Promoted from**, **Restored from** or
    **Rolled back** to trace the deployment to an earlier one when available.
+   Expand **Captured configuration** for services, probes, jobs, routes
+   and volumes from this deployment. Until the repository manifest arrives,
+   the app shows the captured template. The summary omits commands, file
+   contents and variable values.
    Tap **Release snapshot** to inspect the manifest in the dashboard or
    **Open in dashboard** to open the deployment timeline. Check the browser
    account before making changes. Tap **Done** to return and refresh.
