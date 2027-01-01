@@ -989,8 +989,8 @@ impl Feedback {
 /// Device approval for piquelctl or the mobile app: shows which client asks
 /// and from where, then approves or denies the request. A `code` from the
 /// client's link is reviewed straight away. The app opens the page itself
-/// and shows no code, so neither does its request. Once a mobile request is
-/// decided, the page opens the app's return address.
+/// and shows no code, so the page leaves it out of a mobile request. Once one
+/// is decided, the page opens the app's return address.
 #[component]
 fn DeviceApproval(
     /// Name of the signed-in account, shown with the request.
@@ -1039,26 +1039,23 @@ fn DeviceApproval(
         });
     };
     let decided = move || returning.get().is_some();
-    let heading = move || {
-        request.with(
-            |pending| match pending.as_ref().map(|pending| pending.client) {
-                Some(DeviceClient::Mobile) => "Sign in to the mobile app",
-                Some(DeviceClient::Cli) => "Connect piquelctl",
-                None if decided() => "Sign in to the mobile app",
-                None => "Approve a sign-in",
-            },
-        )
+    let client = move || request.with(|pending| pending.as_ref().map(|pending| pending.client));
+    let heading = move || match client() {
+        Some(DeviceClient::Mobile) => "Sign in to the mobile app",
+        Some(DeviceClient::Cli) => "Connect piquelctl",
+        None if decided() => "Sign in to the mobile app",
+        None => "Approve a sign-in",
     };
-    let mobile = move || {
-        request.with(
-            |pending| matches!(pending, Some(pending) if pending.client == DeviceClient::Mobile),
-        )
-    };
+    let opening = move || prefilled && feedback.busy.get() && client().is_none();
     let warning = move || {
-        let only = if mobile() {
-            "Only approve if the piqueld app on your own phone just opened this page."
-        } else {
-            "Only approve a code shown in a terminal you started yourself in the last ten minutes."
+        let only = match client() {
+            Some(DeviceClient::Mobile) => {
+                "Only approve if the piqueld app on your own phone just opened this page."
+            }
+            Some(DeviceClient::Cli) => {
+                "Only approve a code shown in a terminal you started yourself in the last ten minutes."
+            }
+            None => "Only approve a sign-in you started yourself in the last ten minutes.",
         };
         (!decided()).then(|| Tone::Warn.notice(view! {
             <strong>{only}</strong>
@@ -1070,7 +1067,7 @@ fn DeviceApproval(
         <p class="hint">
             "Signed in as " <strong>{who}</strong> "."
             {move || {
-                (!decided() && !mobile())
+                (!decided() && !opening() && client() != Some(DeviceClient::Mobile))
                     .then_some(" Check or enter the code shown by the client you are connecting.")
             }}
         </p>
@@ -1090,6 +1087,7 @@ fn DeviceApproval(
                     }
                         .into_any()
                 }
+                (None, None) if opening() => ().into_any(),
                 (None, None) => {
                     view! {
                         <div class="stack-sm">

@@ -102,8 +102,8 @@ clients can appear to have the same peer address.
 
 The mobile app opens the approval page itself and shows no code, so the
 page leaves it out of a mobile request. Nothing proves that a link came from
-the approver's own phone. The page warns against approving a link that
-someone sent.
+the approver's own phone. The page warns against approving a request that
+someone else sent.
 
 A request names its client with `client`, `cli` when absent. Both get
 sessions of kind `cli` under the same rules, told apart only by name,

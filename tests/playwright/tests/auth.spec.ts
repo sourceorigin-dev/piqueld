@@ -737,7 +737,6 @@ test('a mobile sign-in is named on the device page and returns to the app, which
   await page.goto(start.verification_uri_complete!);
   const request = page.locator('.device-request');
   await expect(request).toContainText('piqueld mobile app');
-  // The app shows no code to compare.
   await expect(request).not.toContainText(start.user_code);
   await expect(page.getByRole('heading', { name: 'Sign in to the mobile app', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Approve mobile app', exact: true }).click();
