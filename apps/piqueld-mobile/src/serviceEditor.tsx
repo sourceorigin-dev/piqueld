@@ -8,6 +8,7 @@ import type { Configuration } from "./commands.ts";
 import { useSave, type Configured, type PartProps, type ServicePartProps } from "./config.tsx";
 import { Files, Secrets } from "./files.tsx";
 import { Menu } from "./filters.tsx";
+import { Security, Telemetry } from "./hardening.tsx";
 import { describeCheck, Health, Startup } from "./health.tsx";
 import type { Service } from "./manifest.tsx";
 import { Environment, Process } from "./process.tsx";
@@ -77,6 +78,26 @@ const parts: Record<
     title: "Starts after",
     summary: ({ depends_on = [] }) => listed(depends_on),
     Part: Startup,
+  },
+  security: {
+    title: "Security",
+    summary: ({ security }) =>
+      listed(
+        [
+          typeof security?.user === "string" ? `Runs as ${security.user}` : "",
+          security?.read_only_root === true ? "Read-only filesystem" : "",
+          security?.drop_capabilities === true ? "No capabilities" : "",
+          security?.no_new_privileges === true ? "No new privileges" : "",
+        ].filter((limit) => limit !== ""),
+        "\n",
+        "The image’s own",
+      ),
+    Part: Security,
+  },
+  telemetry: {
+    title: "Telemetry",
+    summary: ({ receives_telemetry }) => (receives_telemetry ? "Receives it" : "Off"),
+    Part: Telemetry,
   },
 };
 

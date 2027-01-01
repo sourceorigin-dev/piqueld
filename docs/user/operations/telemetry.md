@@ -193,7 +193,8 @@ any port.
    [receives telemetry](../reference/manifest-settings.md#specservicesreceives_telemetry).
    An application can have one, with one replica. On the service's **Security**
    tab, select **Show** beside **Telemetry**. Tick **Receive telemetry**
-   and select **Save changes**. With `piquelctl`, run
+   and select **Save changes**. On iPhone, turn it on under **Telemetry** on
+   the service's screen. With `piquelctl`, run
    `piquelctl app service telemetry <app> collector on`. In the manifest:
 
    ```toml
