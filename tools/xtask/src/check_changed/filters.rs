@@ -38,6 +38,8 @@ named_enum! {
         Playwright => "playwright",
         /// The TypeScript workspace's inputs.
         Typescript => "typescript",
+        /// The iOS app and the contracts it bundles.
+        Mobile => "mobile",
         /// The flake's inputs.
         Nix => "nix",
     }
