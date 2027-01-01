@@ -209,7 +209,6 @@ impl Card {
 
     /// The dialog setting the endpoint and headers.
     fn dialog(self) -> impl IntoView {
-        let busy = move || self.dialog.outcome.busy.get();
         let placeholder = move || {
             if self.saved_headers.get() {
                 "Leave empty to keep headers for this endpoint"
@@ -219,7 +218,7 @@ impl Card {
         };
         view! {
             <CardModal title="Telemetry collector" dialog={self.dialog}>
-                <fieldset class="stack-sm" disabled={busy}>
+                <div class="stack-sm">
                     {text_field("Endpoint", self.endpoint)}
                     <p class="hint">
                         "https://host:port, http://host:port, or unix:///path for a socket on this machine."
@@ -241,7 +240,7 @@ impl Card {
                             {checkbox("Remove the saved headers", self.no_headers)}
                         })
                     }}
-                </fieldset>
+                </div>
                 <p class="hint">
                     "Saving sends the collector a test log record first. Nothing is saved if it's refused."
                 </p>
@@ -250,7 +249,6 @@ impl Card {
                     <button
                         type="button"
                         class="btn btn-primary"
-                        disabled={busy}
                         on:click={move |_| self.save()}
                     >
                         "Save"

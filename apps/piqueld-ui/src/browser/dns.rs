@@ -247,7 +247,6 @@ impl Card {
                     <button
                         type="button"
                         class="btn btn-primary"
-                        disabled={move || self.dialog.outcome.busy.get()}
                         on:click={move |_| self.save()}
                     >
                         {move || {

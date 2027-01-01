@@ -730,7 +730,6 @@ fn Create(
                 <button
                     type="button"
                     class="btn btn-primary"
-                    disabled={move || outcome.busy.get()}
                     on:click={create}
                 >
                     {Icon::GitHub.view()}

@@ -317,7 +317,6 @@ impl Card {
 
     /// The dialog adding or changing a host.
     fn dialog(self) -> impl IntoView {
-        let busy = move || self.dialog.outcome.busy.get();
         let key_placeholder = move || {
             if self.editing.get() {
                 "Leave empty to keep the current key"
@@ -364,7 +363,7 @@ impl Card {
                 })}
                 dialog={self.dialog}
             >
-                <fieldset class="stack-sm" disabled={busy}>
+                <div class="stack-sm">
                     <fieldset class="stack-sm" disabled={move || self.editing.get()}>
                         {text_input("Repository", self.repository, String::clone, move |host, value| {
                             *host = value;
@@ -408,13 +407,13 @@ impl Card {
                     <p class="hint">
                         "An OpenSSH key without a passphrase. It's stored encrypted and never shown again."
                     </p>
-                </fieldset>
+                </div>
                 {move || self.dialog.outcome.notice()}
                 <div class="form-actions">
                     <button
                         type="button"
                         class="btn btn-primary"
-                        disabled={move || busy() || invalid() || (verify() && !self.trusted.get())}
+                        disabled={move || invalid() || (verify() && !self.trusted.get())}
                         on:click={move |_| if let Ok(keys) = keys.get_untracked() { self.save(keys); }}
                     >
                         "Save"

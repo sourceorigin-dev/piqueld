@@ -178,7 +178,6 @@ impl Card {
     /// The dialog changing the directory and email: a field for each that
     /// the configuration file leaves, and what saving does.
     fn dialog(self) -> impl IntoView {
-        let busy = move || self.dialog.outcome.busy.get();
         let field = move |label, value, source: fn(&AcmeAccount) -> SettingSource| {
             move || {
                 self.editing.with(|account| {
@@ -191,10 +190,10 @@ impl Card {
         };
         view! {
             <CardModal title="Certificate authority" dialog={self.dialog}>
-                <fieldset class="stack-sm" disabled={busy}>
+                <div class="stack-sm">
                     {field("Directory URL", self.directory, |account| account.directory_source)}
                     {field("Email", self.email, |account| account.email_source)}
-                </fieldset>
+                </div>
                 <p class="hint">
                     "The directory is the HTTPS URL of the certificate authority's ACME API. The email receives its expiry and policy notices; leave it empty for none."
                 </p>
@@ -206,7 +205,6 @@ impl Card {
                     <button
                         type="button"
                         class="btn btn-primary"
-                        disabled={busy}
                         on:click={move |_| self.save()}
                     >
                         "Save"

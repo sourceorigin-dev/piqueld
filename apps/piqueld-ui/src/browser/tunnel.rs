@@ -206,9 +206,7 @@ pub(super) fn Tunnel() -> impl IntoView {
             </div>
             <CardModal title="Connect Cloudflare Tunnel" dialog={card.dialog}>
                 <Show when={move || card.dialog.is_open()}>
-                    <fieldset disabled={move || card.dialog.outcome.busy.get()}>
-                        {move || card.setup()}
-                    </fieldset>
+                    {move || card.setup()}
                     {move || card.dialog.outcome.notice()}
                 </Show>
             </CardModal>

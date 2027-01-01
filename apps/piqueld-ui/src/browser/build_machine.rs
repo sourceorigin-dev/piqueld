@@ -49,9 +49,7 @@ pub(super) fn BuildMachineCard(
             </div>
             <CardModal title="Connect a build machine" dialog={card.dialog}>
                 <Show when={move || card.dialog.is_open()}>
-                    <fieldset disabled={move || card.dialog.outcome.busy.get()}>
-                        {card.form(data.get_untracked().and_then(Result::ok))}
-                    </fieldset>
+                    {card.form(data.get_untracked().and_then(Result::ok))}
                     {move || card.dialog.outcome.notice()}
                 </Show>
             </CardModal>
