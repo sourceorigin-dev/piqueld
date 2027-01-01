@@ -28,28 +28,24 @@ and none appeared, [check the branch first](../applications/deploy-on-push.md#tr
 
 ## Inspect a deployment on iPhone
 
-1. [Sign in to the iPhone app](../accounts/cli-and-tokens.md#approve-the-mobile-app)
-   and check the account and dashboard address. You need
-   [`apps:read`](../accounts/permissions.md) on the application.
-2. Tap a **Deployment failed** row under **Needs attention**. If the
-   daemon identifies the deployment, the app opens its result directly.
-   To browse instead, open the **Apps** tab, then the application and its
-   environment. The **Needs attention** filter narrows the list to
-   applications with a failed or degraded environment.
-3. If you're on the environment screen, choose a row under **Recent
-   deployments**. The app lists up to ten, newest first. **Current target**
-   marks the version piqueld is trying to run, even if a newer build failed.
-4. Read the result and check the configuration revision and attempt.
-   For a failure, compare the summary with the failed row under **Steps**.
-   A deployment in progress refreshes by itself.
-5. For older deployments, logs or recovery, tap **Open in dashboard**.
-   The app is read-only. The link opens the same page on the profile's
-   dashboard in your browser. Check which account the browser is using.
+You need [`apps:read`](../accounts/permissions.md) on the application.
 
-The Git commit and runtime health appear when the daemon reports them.
-If step history has expired, you can still see the deployment result.
-If the item disappears, go back and check the list. Someone may have
-removed it or changed your access.
+1. [Sign in to the iPhone app](../accounts/cli-and-tokens.md#approve-the-mobile-app).
+   On **Home**, tap a problem under **Needs attention** to open the
+   deployment that failed.
+2. To browse instead, open the **Apps** tab and choose an application, then
+   an environment.
+3. Tap a row under **Deployments**. **Current** marks the version piqueld is
+   trying to run, even if a newer build failed.
+4. Read the result at the top, with the reason for a failure. **Steps** shows
+   where it stopped.
+
+A deployment in progress refreshes by itself. To send a link to it, choose
+**Share link** from the menu at the top right. People who open it need their own
+access to the dashboard.
+
+If the step history has expired, you still see the result. If the deployment
+disappears, someone removed it or changed your access.
 
 ## Check the recovery
 

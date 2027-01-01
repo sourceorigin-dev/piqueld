@@ -1,5 +1,8 @@
 import { Stack } from "expo-router";
+import { Alert, Share } from "react-native";
 
+import { dashboard } from "./deployments.ts";
+import type { ViewProfile } from "./profileScreen.tsx";
 import type { IconName } from "./ui.tsx";
 
 /** Something a header button or its menu does. */
@@ -86,4 +89,21 @@ export function HeaderItems({
       {items.map((entry) => (entry === null ? null : item(entry)))}
     </Stack.Toolbar>
   );
+}
+
+/** Share a dashboard link to what the screen shows. Nothing for the sample installation. */
+export function shareAction(
+  { origin }: Pick<ViewProfile, "origin">,
+  ...target: Parameters<typeof dashboard> extends [string, ...infer Rest] ? Rest : never
+): Action | null {
+  if (origin === undefined) return null;
+  return {
+    title: "Share link",
+    icon: "square.and.arrow.up",
+    run: () => {
+      void Share.share({ url: dashboard(origin, ...target) }).catch(() => {
+        Alert.alert("Couldn’t share the link", "Try again from this screen.");
+      });
+    },
+  };
 }
