@@ -9,13 +9,14 @@ import { HeaderItems } from "@/header.tsx";
 import {
   activeRun,
   perform,
+  runSteps,
   runTitle,
   runTone,
   updates,
   type Status,
   type Task,
 } from "@/maintenance.ts";
-import { ProfileScreen, refresh, type ViewProfile } from "@/profileScreen.tsx";
+import { ProfileScreen, refresh, useOpenProfile, type ViewProfile } from "@/profileScreen.tsx";
 import { breakingCount, groups, versionName } from "@/releaseNotes.ts";
 import { sampleUpdates } from "@/sample.ts";
 import { dateTime, since } from "@/time.ts";
@@ -34,18 +35,55 @@ function Content({ profile }: { profile: ViewProfile }) {
       label="updates"
       load={updates}
       sample={() => sampleUpdates}
-      interval={(status) => (activeRun(status) === undefined ? false : 4000)}
     >
-      {(status) => <Build profile={profile} status={status} />}
+      {(status) => {
+        const run = activeRun(status);
+        return run === undefined ? (
+          <Build profile={profile} status={status} />
+        ) : (
+          <Progress run={run} current={status.current.number} />
+        );
+      }}
     </Read>
+  );
+}
+
+/** How far the update in progress is. The daemon stops answering for part of it. */
+function Progress({ run, current }: { run: Schemas["UpdateRun"]; current: string }) {
+  const { update } = useOpenProfile();
+  const { steps, step } = runSteps(run, current);
+  const stalled = update?.stalled === true;
+  const back = run.phase === "rolling_back";
+  return (
+    <>
+      <Headline
+        title={runTitle(run)}
+        tone={stalled || back ? "warn" : "pending"}
+        detail={
+          stalled
+            ? "piqueld hasn’t answered for over two minutes. On the host, run journalctl -u piqueld-update to see why."
+            : back
+              ? "The new build didn’t start, so piqueld is going back to the previous one."
+              : "piqueld restarts and reconnects by itself. Your applications keep running."
+        }
+      />
+      <Section>
+        {steps.map((title, i) => (
+          <Row
+            key={title}
+            title={title}
+            busy={i === step}
+            {...(i < step ? { value: "Done", tone: "ok" as const } : {})}
+          />
+        ))}
+      </Section>
+    </>
   );
 }
 
 /** The running build, the next one, and the ways back. */
 function Build({ profile, status }: { profile: ViewProfile; status: Status }) {
-  const { confirm, send, sample, ...changing } = useChange(profile);
-  const active = activeRun(status) !== undefined;
-  const pending = changing.pending || active;
+  const { confirm, pending, send, sample } = useChange(profile);
   const operate = sample || permitted(profile, undefined, "system:operate");
   const manage = operate && status.install === "script";
   const latest = status.latest?.version.number;
@@ -214,8 +252,7 @@ function Build({ profile, status }: { profile: ViewProfile; status: Status }) {
               .filter(Boolean)
               .join("\n")}
             tone={runTone(run)}
-            busy={active}
-            {...(active ? {} : { value: run.state === "failed" ? "Failed" : "Done" })}
+            value={run.state === "failed" ? "Failed" : "Done"}
           />
         </Section>
       )}

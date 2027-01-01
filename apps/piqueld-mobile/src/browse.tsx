@@ -3,7 +3,13 @@ import { router, useLocalSearchParams, usePathname } from "expo-router";
 import type { ReactNode } from "react";
 import { Keyboard } from "react-native";
 
-import { profiles, ReadFailed, useLive, type ViewProfile } from "./profileScreen.tsx";
+import {
+  profiles,
+  ReadFailed,
+  useLive,
+  useOpenProfile,
+  type ViewProfile,
+} from "./profileScreen.tsx";
 import { samplePreviews } from "./sample.ts";
 import { PermissionDenied, ResourceUnavailable, Unreachable } from "./session.ts";
 import { Loading, Row, Section } from "./ui.tsx";
@@ -193,7 +199,7 @@ export function useRead<T>({
   return { data, error, reading: isFetching, retry: () => void refetch() };
 }
 
-/** Show a reply once it has data, or why it doesn’t. Older data stays while the daemon is unreachable. */
+/** Show a reply once it has data, or why it doesn’t. Older data stays while the daemon is unreachable or updating. */
 export function Shown<T>({
   reply: { data, error, reading, retry },
   label,
@@ -204,7 +210,12 @@ export function Shown<T>({
   label: string;
   children: (value: T) => ReactNode;
 }) {
-  if (data !== undefined && (error === null || error instanceof Unreachable)) return children(data);
+  const { update } = useOpenProfile();
+  if (
+    data !== undefined &&
+    (error === null || error instanceof Unreachable || update !== undefined)
+  )
+    return children(data);
   if (error === null) return <Loading label={label} />;
   return <ReadFailed label={label} error={error} reading={reading} retry={retry} />;
 }

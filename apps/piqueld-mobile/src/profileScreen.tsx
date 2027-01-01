@@ -1,9 +1,11 @@
 import { focusManager, skipToken, useQuery, type UseQueryOptions } from "@tanstack/react-query";
-import { router, useIsFocused } from "expo-router";
+import { router, useIsFocused, usePathname } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import {
   createContext,
   use,
+  useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type ComponentType,
@@ -12,11 +14,13 @@ import {
 import { Alert, AppState, RefreshControl } from "react-native";
 
 import { running } from "./deploymentStatus.ts";
+import { activeRun, runTitle, runTone, updates } from "./maintenance.ts";
 import { Profiles, type Profile } from "./profiles.ts";
 import { sample } from "./sample.ts";
 import type { Installation } from "./session.ts";
 import { clock } from "./time.ts";
-import { Button, Empty, Failed, Loading, MissingProfile, Screen, Section } from "./ui.tsx";
+import { toast } from "./toast.tsx";
+import { Button, Empty, Failed, Loading, MissingProfile, Row, Screen, Section } from "./ui.tsx";
 
 export const profiles = new Profiles({
   getItem: SecureStore.getItem,
@@ -132,6 +136,8 @@ interface Open {
   login?: Profile;
   view?: ViewProfile;
   problem?: { message: string; since?: number; retrying: boolean; retry: () => void };
+  /** The update in progress. It restarts the daemon, so failed reads are expected until it stalls. */
+  update?: { stalled: boolean };
 }
 
 const Current = createContext<Open>({});
@@ -197,11 +203,48 @@ function interval({ applications }: Installation) {
     : 30_000;
 }
 
+/** How often to ask about an update in progress, in milliseconds. */
+const UPDATING_MS = 3000;
+/** How long the daemon can stay silent during an update before something is wrong. */
+const STALLED_MS = 120_000;
+
+/** Follow the update that the last read of `updates` found in progress, and say how it ended. */
+function useUpdateRun(profile: Profile) {
+  const { data, dataUpdatedAt, errorUpdatedAt } = useQuery(
+    {
+      ...profiles.read(profile, "updates", updates),
+      enabled: ({ state }) => activeRun(state.data) !== undefined,
+      refetchInterval: UPDATING_MS,
+    },
+    profiles.queries,
+  );
+  const active = activeRun(data);
+  const followed = useRef<number>(undefined);
+  const run = data?.run;
+  useEffect(() => {
+    if (active !== undefined) followed.current = active.started_at_ms;
+    else if (run !== undefined && run !== null && followed.current === run.started_at_ms) {
+      followed.current = undefined;
+      toast(runTitle(run), runTone(run));
+      void refresh(profile.id);
+    }
+  }, [active, run, profile.id]);
+  return active === undefined
+    ? undefined
+    : { stalled: errorUpdatedAt - dataUpdatedAt > STALLED_MS };
+}
+
 function Connected({ profile, children }: { profile: Profile; children: ReactNode }) {
+  const update = useUpdateRun(profile);
   const { data, error, dataUpdatedAt, isFetching } = useQuery(
     {
       ...profiles.query(profile),
-      refetchInterval: ({ state }) => (state.data === undefined ? false : interval(state.data)),
+      refetchInterval: ({ state }) =>
+        update !== undefined
+          ? UPDATING_MS
+          : state.data === undefined
+            ? false
+            : interval(state.data),
     },
     profiles.queries,
   );
@@ -209,6 +252,7 @@ function Connected({ profile, children }: { profile: Profile; children: ReactNod
     <Current
       value={{
         login: profile,
+        ...(update === undefined ? {} : { update }),
         ...(data === undefined ? {} : { view: { ...profile, ...data } }),
         ...(error === null
           ? {}
@@ -263,10 +307,28 @@ export function useRefreshControl() {
   );
 }
 
-/** Why the last read failed and since when the data is old, with a way to try again. */
+/**
+ * Why the last read failed and since when the data is old, with a way to try
+ * again. During an update it says that the daemon is restarting instead.
+ */
 export function Problem() {
-  const { problem } = useOpenProfile();
+  const { login, problem, update } = useOpenProfile();
+  const pathname = usePathname();
   if (problem === undefined) return null;
+  if (update !== undefined && pathname.endsWith("/updates")) return null;
+  if (login !== undefined && update?.stalled === false)
+    return (
+      <Section>
+        <Row
+          title="piqueld is restarting"
+          detail="An update is being installed. This screen catches up by itself."
+          busy
+          onPress={() => {
+            router.push({ pathname: "/profiles/[profile]/updates", params: { profile: login.id } });
+          }}
+        />
+      </Section>
+    );
   const { message, since, retrying, retry } = problem;
   return (
     <Failed
@@ -278,7 +340,7 @@ export function Problem() {
   );
 }
 
-/** Why `label` couldn’t be read, unless `Problem` already says so at the top of the screen. */
+/** Why `label` couldn’t be read, unless `Problem` already says so or an update is restarting the daemon. */
 export function ReadFailed({
   label,
   error,
@@ -290,7 +352,8 @@ export function ReadFailed({
   reading: boolean;
   retry: () => void;
 }) {
-  const { problem } = useOpenProfile();
+  const { problem, update } = useOpenProfile();
+  if (update?.stalled === false) return <Loading label={label} />;
   if (problem?.message === error.message) return null;
   return (
     <Failed

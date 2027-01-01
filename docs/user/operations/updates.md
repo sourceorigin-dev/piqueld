@@ -31,6 +31,11 @@ If the older build can't read today's database, rolling back restores its
 backup. Tap a backup under **Database backups** to restore it directly.
 Restoring loses later changes.
 
+While it updates, **Updates** shows which step piqueld is on. piqueld doesn't
+answer while it restarts. The app keeps what it last read on display,
+reconnects by itself and says how the update ended. After two minutes without
+an answer, it tells you where to look on the host.
+
 ## SELinux on script installations
 
 If you [installed the Fedora policy](../getting-started/selinux.md), the
