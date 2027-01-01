@@ -59,6 +59,13 @@ export function ActivityLinks({
           router.push({ pathname: "/profiles/[profile]/events", params });
         }}
       />
+      <Row
+        title="Builds and jobs"
+        icon="hammer"
+        onPress={() => {
+          router.push({ pathname: "/profiles/[profile]/builds", params });
+        }}
+      />
     </>
   );
 }

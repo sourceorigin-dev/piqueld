@@ -8,7 +8,7 @@ import { brand, mono, usePalette } from "./theme.ts";
 import { Icon } from "./ui.tsx";
 
 /** A line of output. */
-interface Printed {
+export interface Printed {
   key: string;
   text: string;
   /** When it was written, shown before the text. */

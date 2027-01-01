@@ -84,6 +84,16 @@ function Content(props: EnvironmentProps) {
                         });
                       },
                     },
+                    {
+                      title: "Build output",
+                      icon: "hammer",
+                      onPress: () => {
+                        router.push({
+                          pathname: "/profiles/[profile]/builds",
+                          params,
+                        });
+                      },
+                    },
                   ]}
                 />
               ) : null}

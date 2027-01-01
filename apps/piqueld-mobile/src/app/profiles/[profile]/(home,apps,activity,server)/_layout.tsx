@@ -11,6 +11,8 @@ export const unstable_settings = {
 };
 
 const titles = {
+  build: "Output",
+  builds: "Builds and jobs",
   diagnostic: "Diagnostic",
   events: "Events",
   daemon: "Health",
