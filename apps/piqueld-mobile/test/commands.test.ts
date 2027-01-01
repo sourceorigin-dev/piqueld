@@ -196,6 +196,7 @@ void test("manifest review and save send the same TOML and pin both identity and
           application_id: base.id,
           generation: base.generation,
           changes: [],
+          rollouts: [],
           plan: { diagnostics: [] },
         },
       }),
@@ -204,15 +205,19 @@ void test("manifest review and save send the same TOML and pin both identity and
   const draft = { base, text: 'name = "hello"\n' };
   const signal = new AbortController().signal;
   const current = { applications: [base], grants: [{ permission: "apps:write" as const }] };
-  await manifest(client, current, draft, signal);
-  await manifest(client, current, draft, signal, "key");
+  await manifest(client, current, draft, signal, { environment: "staging-id" });
+  await assert.rejects(
+    manifest(client, current, draft, signal, { key: "key", remove: ["staging"] }),
+    /apps:delete/,
+  );
+  await manifest(client, current, draft, signal, { key: "key" });
   await assert.rejects(
     manifest(
       client,
       { ...current, applications: [{ ...base, generation: base.generation + 1 }] },
       draft,
       signal,
-      "key",
+      { key: "key" },
     ),
     /changed/,
   );
@@ -222,7 +227,7 @@ void test("manifest review and save send the same TOML and pin both identity and
       { ...current, grants: [{ permission: "admin", applications: ["another"] }] },
       draft,
       signal,
-      "key",
+      { key: "key" },
     ),
     /permission/,
   );
@@ -233,6 +238,7 @@ void test("manifest review and save send the same TOML and pin both identity and
     assert.equal(request.headers.get("X-Expected-Application-Id"), base.id);
     assert.equal(await request.text(), draft.text);
   }
+  assert.equal(new URL(requests[0]?.url ?? "").searchParams.get("environment"), "staging-id");
   assert.equal(requests[1]?.url, "https://one.example/api/v1/applications/apply?deploy=false");
 });
 

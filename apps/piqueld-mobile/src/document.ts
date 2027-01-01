@@ -8,17 +8,21 @@ export interface Document {
   text: string;
 }
 export interface Review {
-  fields: string[];
-  environments: string[];
-  issues: string[];
+  fields: Schemas["ManifestChange"][];
+  environments: Schemas["EnvironmentChange"][];
+  issues: Schemas["PlanDiagnostic"][];
+  rollouts: Schemas["ServiceRolloutView"][];
+  coverage?: Schemas["RuntimeCoverage"] | undefined;
+  baseline: string;
 }
+type Options = { environment?: string } | { key: string; remove?: string[] };
 
 export async function manifest(
   client: Client,
   current: Installation,
   draft: Document,
   signal: AbortSignal,
-  key?: string,
+  action: Options = {},
 ) {
   const { base, text } = draft;
   const app = current.applications.find((item) => item.id === base?.id);
@@ -38,9 +42,10 @@ export async function manifest(
     ...(base === undefined ? {} : { "X-Expected-Application-Id": base.id }),
   };
   const options = { signal, headers, body: text };
-  if (key === undefined) {
+  if (!("key" in action)) {
+    const query = action.environment === undefined ? {} : { environment: action.environment };
     const result = await settle(
-      client.POST("/api/v1/applications/plan", { ...options, params: { header } }),
+      client.POST("/api/v1/applications/plan", { ...options, params: { header, query } }),
     );
     if (!result.ok) throw failure(result.failure);
     const plan = envelope(result.data);
@@ -50,15 +55,34 @@ export async function manifest(
     )
       throw new Error("The plan does not match this revision.");
     return {
-      fields: plan.changes.map((c) => c.field),
-      environments: (plan.environments ?? []).map((c) => `${c.environment} • ${c.change}`),
-      issues: plan.plan.diagnostics.map((d) => d.message),
-    };
+      fields: plan.changes,
+      environments: plan.environments ?? [],
+      issues: plan.plan.diagnostics,
+      coverage: plan.runtime_coverage,
+      rollouts: plan.rollouts,
+      baseline:
+        base === undefined
+          ? "New application"
+          : plan.operation !== undefined && plan.operation !== null
+            ? `Last deployment • Revision ${String(plan.operation.generation)}`
+            : plan.runtime_coverage === "omitted"
+              ? "Saved manifest"
+              : "No previous deployment",
+    } satisfies Review;
   }
+  const remove = action.remove ?? [];
+  if (remove.length > 0 && (base === undefined || !permitted(current, base.id, "apps:delete")))
+    throw new Error("You need apps:delete to remove these environments.");
   const result = await settle(
     client.POST("/api/v1/applications/apply", {
       ...options,
-      params: { header: { ...header, "Idempotency-Key": key }, query: { deploy: false } },
+      params: {
+        header: { ...header, "Idempotency-Key": action.key },
+        query: {
+          deploy: false,
+          ...(remove.length === 0 ? {} : { delete_environments: remove.join(",") }),
+        },
+      },
     }),
   );
   if (!result.ok) throw failure(result.failure);

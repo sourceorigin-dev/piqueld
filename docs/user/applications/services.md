@@ -25,7 +25,15 @@ For the complete manifest, tap **Edit TOML** with `apps:write`. To start
 from an example instead, tap **New application** in **Applications**
 with `apps:create`. Edit the TOML, tap **Check manifest**, review the
 fields, environments and diagnostics, then **Save without deploying**.
-The plan can compare with the last deployment when there is one environment.
+For one environment the comparison uses its last deployment. With several,
+choose the saved manifest or an environment before checking. This changes
+the comparison only. The save still updates the shared manifest.
+
+Removing a block offers **Save and keep environments**. They keep running
+outside the manifest. With `apps:delete` you can instead select **Save and
+delete removed environments**. Check the names carefully. This deletes
+their services, secrets and deployment history and detaches their volumes.
+
 Sync and environment settings can take effect when saved. Leave secret
 values out of the file. Leaving the editor discards the draft. If another
 person saves first, copy your changes and reopen the editor.

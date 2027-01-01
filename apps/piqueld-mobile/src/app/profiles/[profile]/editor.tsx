@@ -1,9 +1,11 @@
-import { settle } from "@piqueld/client";
+import { settle, type Schemas } from "@piqueld/client";
 import { router, Stack, usePreventRemove, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Alert, Keyboard } from "react-native";
 
 import { Read, Unavailable, useSelection } from "../../../browse.tsx";
+import { Menu } from "../../../filters.tsx";
+import { permitted } from "../../../commands.ts";
 import { useChange } from "../../../change.ts";
 import { manifest, type Document, type Review } from "../../../document.ts";
 import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
@@ -32,6 +34,11 @@ export default function Editor() {
 function Content({ profile }: { profile: ViewProfile }) {
   const params = useLocalSearchParams<{ application?: string }>();
   const { application } = useSelection(profile);
+  const [against, compare] = useState("Saved manifest");
+  const targets =
+    application?.environments.filter((env) => !env.delete_intent && env.kind?.type !== "preview") ??
+    [];
+  const environment = targets.find((env) => env.name === against);
   const [draft, setDraft] = useState<Document>();
   const [review, setReview] = useState<Review>();
   const { pending, identity, send, sample } = useChange(profile);
@@ -50,19 +57,30 @@ function Content({ profile }: { profile: ViewProfile }) {
     ]);
   });
   if (params.application !== undefined && application === undefined) return <Unavailable />;
-  function save(doc: Document) {
+  const removed =
+    review?.environments.filter((row) => row.change === "delete").map((row) => row.environment) ??
+    [];
+  function save(doc: Document, remove: string[] = []) {
+    const warning =
+      remove.length > 0
+        ? `\nDelete ${remove.join(", ")} with all services, secrets and deployment history. Volumes detach and keep their data. This can’t be undone.`
+        : removed.length > 0
+          ? `\nKeep ${removed.join(", ")} running without their manifest blocks.`
+          : "";
     Alert.alert(
       doc.base === undefined ? "Create application?" : `Save ${doc.base.name}?`,
-      `${identity}\nSave configuration without deploying. Changes to sync and environment settings can take effect immediately.`,
+      `${identity}\nSave configuration without deploying. Changes to sync and environment settings can take effect immediately.${warning}`,
       sample
         ? [{ text: "Done" }]
         : [
             { text: "Cancel", style: "cancel" },
             {
-              text: "Save",
+              text: remove.length > 0 ? "Save and delete" : "Save",
+              style: remove.length > 0 ? "destructive" : "default",
               onPress: () => {
                 void send(
-                  (client, current, key, signal) => manifest(client, current, doc, signal, key),
+                  (client, current, key, signal) =>
+                    manifest(client, current, doc, signal, { key, remove }),
                   (result) => {
                     if ("generation" in result) {
                       setDraft(undefined);
@@ -120,6 +138,14 @@ function Content({ profile }: { profile: ViewProfile }) {
               }}
             />
           ) : null}
+          {review === undefined && targets.length > 1 ? (
+            <Menu
+              label="Compare with"
+              choices={["Saved manifest", ...targets.map((env) => env.name)]}
+              value={against}
+              onChange={compare}
+            />
+          ) : null}
           {review === undefined ? (
             <Button
               primary
@@ -129,13 +155,45 @@ function Content({ profile }: { profile: ViewProfile }) {
                 Keyboard.dismiss();
                 setDraft(doc);
                 if (sample) {
-                  setReview({ fields: ["services.web.replicas"], environments: [], issues: [] });
+                  setReview({
+                    fields: [{ field: "services.web.replicas", before: "1", after: "2" }],
+                    environments: [],
+                    issues: [],
+                    rollouts: [
+                      {
+                        service: "web",
+                        order: "start-first",
+                        order_source: "derived",
+                        monitor_seconds: 15,
+                      },
+                    ],
+                    baseline:
+                      base === undefined
+                        ? "New application"
+                        : environment === undefined
+                          ? "Saved manifest"
+                          : "Last deployment • Revision 4",
+                  });
                   return;
                 }
                 void send(
-                  (client, current, _, signal) => manifest(client, current, doc, signal),
+                  (client, current, _, signal) =>
+                    manifest(
+                      client,
+                      current,
+                      doc,
+                      signal,
+                      environment === undefined ? {} : { environment: environment.id },
+                    ),
                   (result) => {
-                    if ("fields" in result) setReview(result);
+                    if ("fields" in result)
+                      setReview({
+                        ...result,
+                        baseline:
+                          environment === undefined
+                            ? result.baseline
+                            : environment.name + " • " + result.baseline,
+                      });
                   },
                 );
               }}
@@ -152,27 +210,26 @@ function Content({ profile }: { profile: ViewProfile }) {
         </Section>
         {review === undefined ? null : (
           <>
-            <Section title="Planned changes">
-              <Row
-                title="Fields"
-                detail={review.fields.length === 0 ? "No field changes" : review.fields.join("\n")}
-              />
-              {review.environments.length > 0 ? (
-                <Row title="Environments" detail={review.environments.join("\n")} />
-              ) : null}
-              {review.issues.length > 0 ? (
-                <Row title="Deployment diagnostics" detail={review.issues.join("\n")} />
-              ) : null}
-            </Section>
+            <Plan review={review} />
             <Section>
               <Button
                 primary
-                title="Save without deploying"
+                title={removed.length > 0 ? "Save and keep environments" : "Save without deploying"}
                 disabled={pending}
                 onPress={() => {
                   save(doc);
                 }}
               />
+              {removed.length > 0 && (sample || permitted(profile, base?.id, "apps:delete")) ? (
+                <Button
+                  destructive
+                  title="Save and delete removed environments"
+                  disabled={pending}
+                  onPress={() => {
+                    save(doc, removed);
+                  }}
+                />
+              ) : null}
             </Section>
           </>
         )}
@@ -202,5 +259,94 @@ function Content({ profile }: { profile: ViewProfile }) {
     >
       {(text) => render(draft ?? { text, base: application })}
     </Read>
+  );
+}
+
+function source(value: Schemas["DeclaredSource"]) {
+  switch (value.type) {
+    case "saved":
+      return "Saved manifest";
+    case "branch":
+      return [value.branch, value.commit].filter(Boolean).join(" • ");
+    case "promoted":
+      return "Promote from " + value.from;
+  }
+}
+function description(row: Schemas["EnvironmentChange"]) {
+  switch (row.change) {
+    case "delete":
+      return "Block removed. Choose whether to keep this environment when saving.";
+    case "undeclared":
+      return "Outside the manifest. Keeps running.";
+    case "create":
+      return `Create • ${source(row.source)} • Sync ${row.sync ? "on" : "off"}`;
+    case "source":
+      return source(row.from) + " → " + source(row.to);
+    case "sync":
+      return row.sync ? "Enable sync" : "Disable sync";
+  }
+}
+function Plan({ review }: { review: Review }) {
+  return (
+    <>
+      {review.issues.length === 0 ? null : (
+        <Section title="Deployment diagnostics">
+          {review.issues.map((row, index) => (
+            <Row
+              key={index}
+              tone={row.blocking ? "bad" : "pending"}
+              value={row.blocking ? "Blocking" : row.severity}
+              title={row.resource}
+              detail={row.message}
+            />
+          ))}
+        </Section>
+      )}
+      {review.environments.length === 0 ? null : (
+        <Section title="Environments">
+          {review.environments.map((row, index) => (
+            <Row key={index} title={row.environment} detail={description(row)} />
+          ))}
+        </Section>
+      )}
+      <Section title="Planned changes">
+        <Row title="Compare with" detail={review.baseline} />
+        {review.fields.length === 0 ? (
+          <Row title="No field changes" />
+        ) : (
+          review.fields.map(({ field, before, after }, index) => (
+            <Row
+              key={index}
+              title={field}
+              detail={[
+                typeof before === "string" ? "− " + before : null,
+                typeof after === "string" ? "+ " + after : null,
+              ]
+                .filter(Boolean)
+                .join("\n")}
+            />
+          ))
+        )}
+      </Section>
+      {review.rollouts.length === 0 ? null : (
+        <Section
+          title="Rollout on deployment"
+          footer={
+            review.coverage === "resolution"
+              ? "Image resolution is still required."
+              : "Saving does not deploy."
+          }
+        >
+          {review.rollouts.map((row) => (
+            <Row
+              key={row.service}
+              title={row.service}
+              detail={row.order.replaceAll("-", " ")}
+              value={`${String(row.monitor_seconds)}s monitor`}
+            />
+          ))}
+        </Section>
+      )}
+    </>
   );
 }
