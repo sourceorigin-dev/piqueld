@@ -1,3 +1,5 @@
+import { Grants, type Recipient } from "../../../grants.tsx";
+import { permitted } from "../../../commands.ts";
 import { DashboardLinks } from "../../../dashboard.tsx";
 import { settle, type Schemas } from "@piqueld/client";
 import { router } from "expo-router";
@@ -66,6 +68,8 @@ export default function Accounts() {
   return <ProfileScreen content={Content} />;
 }
 function Content({ profile }: { profile: ViewProfile }) {
+  const [recipient, edit] = useState<Recipient>();
+  const manage = profile.origin === undefined || permitted(profile, undefined, "accounts:manage");
   const [query, search] = useState("");
   const [tab, setTab] = useState<(typeof tabs)[number]>("People");
   const [selected, select] = useState<string>();
@@ -197,6 +201,16 @@ function Content({ profile }: { profile: ViewProfile }) {
             }}
           />
         ) : null}
+        {open && agent && Array.isArray(item.grants) ? (
+          <Button
+            title="Edit agent grants"
+            disabled={pending}
+            onPress={() => {
+              if (Array.isArray(item.grants))
+                edit({ kind: "agent", id: item.id, label: item.name, grants: item.grants });
+            }}
+          />
+        ) : null}
         {open && agent ? (
           <Button
             disabled={pending}
@@ -233,6 +247,17 @@ function Content({ profile }: { profile: ViewProfile }) {
       </Section>
     );
   }
+  if (recipient !== undefined)
+    return (
+      <Grants
+        profile={profile}
+        recipient={recipient}
+        describe={access}
+        close={() => {
+          edit(undefined);
+        }}
+      />
+    );
   return (
     <>
       <Search label="Search accounts or agents" value={query} onChange={search} />
@@ -341,6 +366,15 @@ function Content({ profile }: { profile: ViewProfile }) {
                   }}
                 />
                 <Row title={user.display_name} value={user.username} detail={access(grants)} />
+                {manage ? (
+                  <Button
+                    title="Edit grants"
+                    disabled={pending}
+                    onPress={() => {
+                      edit({ kind: "account", id: user.id, label: user.username, grants });
+                    }}
+                  />
+                ) : null}
                 <Button
                   title="Edit username"
                   disabled={pending}

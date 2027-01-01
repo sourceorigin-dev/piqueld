@@ -13,6 +13,19 @@ them on the **Accounts** page or with `piquelctl account access`.
   `piquelctl` is [signed in](cli-and-tokens.md) with your account's full
   access. A limited login or token can't change grants.
 
+## Edit grants on iPhone
+
+From **Administration → Accounts**, choose a person and tap **Edit grants**.
+For an agent, select it under **Agents** and tap **Edit agent grants**.
+Tap a grant to remove it from the draft. To add one, choose the scope
+and permission, then tap **Add to draft**. **All applications** includes
+future applications. Giving `admin` this scope grants full installation
+access.
+
+Tap **Review changes** and compare the current and proposed grants.
+If a recent passkey sign-in is required, use **Edit in dashboard** and
+verify the browser account before making the change there.
+
 ## Grants
 
 A grant gives one permission, either on every application or only on the
