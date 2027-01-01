@@ -10,7 +10,7 @@
 import { Stack, router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AppState } from "react-native";
+import { AccessibilityInfo, AppState, type TextInputInstance } from "react-native";
 
 import { Redeem } from "@/passkeys.tsx";
 import { profiles, useProfiles } from "@/profileScreen.tsx";
@@ -69,6 +69,7 @@ export default function AddProfile() {
   const expected = useProfiles()?.find((profile) => profile.id === reauth);
   const [redeeming, setRedeeming] = useState(false);
   const [address, setAddress] = useState("");
+  const addressField = useRef<TextInputInstance>(null);
   const dashboard = expected?.origin ?? address;
   const [problem, setProblem] = useState<string | undefined>();
   const [signIn, setSignIn] = useState<SignIn | undefined>();
@@ -132,6 +133,8 @@ export default function AddProfile() {
     const parsed = SignIn.origin(dashboard);
     if (!parsed.ok) {
       setProblem(parsed.problem);
+      addressField.current?.focus();
+      AccessibilityInfo.announceForAccessibilityWithOptions(parsed.problem, { queue: true });
       return;
     }
     setProblem(undefined);
@@ -207,7 +210,10 @@ export default function AddProfile() {
           }
         >
           <Input
+            ref={addressField}
             label="Dashboard address"
+            autoFocus={address !== ""}
+            submitBehavior="submit"
             value={address}
             editable={!busy}
             onChangeText={(text) => {
