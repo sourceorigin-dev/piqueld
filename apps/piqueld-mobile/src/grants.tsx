@@ -43,33 +43,8 @@ export function Grants({
   const { id, kind, label, grants: before } = recipient;
   const agent = kind === "agent";
   const [grants, update] = useState(before);
-  const [scope, setScope] = useState("Choose scope");
-  const [permission, setPermission] = useState<Permission>("apps:read");
   const { pending, confirm } = useChange(profile);
-  const application = profile.applications.find((row) => row.name === scope);
-  const every = scope === "All applications";
-  const installation = scope === "Installation";
-  const permissions: Permission[] = installation
-    ? agent
-      ? global
-      : [
-          ...global,
-          "system:operate",
-          "accounts:manage",
-          "audit:read",
-          "settings:manage",
-          "telemetry:grant",
-        ]
-    : agent
-      ? apps
-      : [...apps, "apps:exec", "secrets:write", "admin"];
   const changed = JSON.stringify(grants) !== JSON.stringify(before);
-  const duplicate = grants.some(
-    (row) =>
-      row.permission === permission &&
-      (!Array.isArray(row.applications) ||
-        (application !== undefined && row.applications.includes(application.id))),
-  );
   function review() {
     confirm(
       "Replace grants?",
@@ -103,6 +78,68 @@ export function Grants({
     );
   }
   const path = "/dashboard/" + (agent ? "agents/" : "accounts/") + encodeURIComponent(id);
+  return (
+    <>
+      <GrantDraft
+        profile={profile}
+        agent={agent}
+        label={label}
+        grants={grants}
+        update={update}
+        pending={pending}
+      />
+      <Section footer="Some changes require a recent passkey sign-in. Confirm if prompted, then review and submit again.">
+        <Button title="Review changes" disabled={pending || !changed} onPress={review} />
+        <Button title="Cancel" disabled={pending} onPress={close} />
+      </Section>
+      <DashboardLinks
+        profile={profile}
+        links={{ "Edit in dashboard": path + (agent ? "?tab=access" : "?tab=profile") }}
+      />
+    </>
+  );
+}
+
+export function GrantDraft({
+  profile,
+  agent,
+  label,
+  grants,
+  update,
+  pending,
+}: {
+  profile: ViewProfile;
+  agent: boolean;
+  label: string;
+  grants: Schemas["Grants"];
+  update: (grants: Schemas["Grants"]) => void;
+  pending: boolean;
+}) {
+  const [scope, setScope] = useState("Choose scope");
+  const [permission, setPermission] = useState<Permission>("apps:read");
+  const application = profile.applications.find((row) => row.name === scope);
+  const every = scope === "All applications";
+  const installation = scope === "Installation";
+  const permissions: Permission[] = installation
+    ? agent
+      ? global
+      : [
+          ...global,
+          "system:operate",
+          "accounts:manage",
+          "audit:read",
+          "settings:manage",
+          "telemetry:grant",
+        ]
+    : agent
+      ? apps
+      : [...apps, "apps:exec", "secrets:write", "admin"];
+  const duplicate = grants.some(
+    (row) =>
+      row.permission === permission &&
+      (!Array.isArray(row.applications) ||
+        (application !== undefined && row.applications.includes(application.id))),
+  );
   return (
     <>
       <Section
@@ -170,14 +207,6 @@ export function Grants({
           }}
         />
       </Section>
-      <Section footer="Some changes require a recent passkey sign-in. Confirm if prompted, then review and submit again.">
-        <Button title="Review changes" disabled={pending || !changed} onPress={review} />
-        <Button title="Cancel" disabled={pending} onPress={close} />
-      </Section>
-      <DashboardLinks
-        profile={profile}
-        links={{ "Edit in dashboard": path + (agent ? "?tab=access" : "?tab=profile") }}
-      />
     </>
   );
 }

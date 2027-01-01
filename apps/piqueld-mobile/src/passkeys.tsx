@@ -104,7 +104,7 @@ export function AddPasskey({ profile }: { profile: ViewProfile }) {
   );
 }
 
-function invitation(text: string) {
+export function invitation(text: string) {
   try {
     const url = new URL(text.trim());
     const match = /^#(invite|enroll)=([a-zA-Z0-9_-]+)$/.exec(url.hash);

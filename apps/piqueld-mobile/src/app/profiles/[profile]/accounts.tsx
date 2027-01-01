@@ -1,3 +1,4 @@
+import { CreateAccess, type Access } from "../../../access.tsx";
 import { AddPasskey } from "../../../passkeys.tsx";
 import { Grants, type Recipient } from "../../../grants.tsx";
 import { permitted } from "../../../commands.ts";
@@ -69,6 +70,7 @@ export default function Accounts() {
   return <ProfileScreen content={Content} />;
 }
 function Content({ profile }: { profile: ViewProfile }) {
+  const [creating, create] = useState<Access>();
   const [recipient, edit] = useState<Recipient>();
   const manage = profile.origin === undefined || permitted(profile, undefined, "accounts:manage");
   const [query, search] = useState("");
@@ -248,6 +250,17 @@ function Content({ profile }: { profile: ViewProfile }) {
       </Section>
     );
   }
+  if (creating !== undefined)
+    return (
+      <CreateAccess
+        profile={profile}
+        access={creating}
+        describe={access}
+        close={() => {
+          create(undefined);
+        }}
+      />
+    );
   if (recipient !== undefined)
     return (
       <Grants
@@ -273,6 +286,18 @@ function Content({ profile }: { profile: ViewProfile }) {
           setTab(value);
         }}
       />
+      {manage && tab !== "Agents" && (selected === undefined || tab === "Pending") && (
+        <Section>
+          <Row
+            title="Invite someone"
+            icon="person.badge.plus"
+            detail="Create a single-use link"
+            onPress={() => {
+              create({ kind: "invitation" });
+            }}
+          />
+        </Section>
+      )}
       <Read<Schemas["Directory"]>
         profile={profile}
         sensitive
@@ -404,9 +429,18 @@ function Content({ profile }: { profile: ViewProfile }) {
                   }}
                 />
               </Section>
-              {keys.length === 0 && !own ? null : (
+              {keys.length === 0 && !own && !manage ? null : (
                 <Section title="Passkeys">
                   {own && <AddPasskey profile={profile} />}
+                  {(own || manage) && (
+                    <Button
+                      title="Create enrollment link"
+                      disabled={pending}
+                      onPress={() => {
+                        create({ kind: "enrollment", user });
+                      }}
+                    />
+                  )}
                   {own && profile.origin !== undefined && (
                     <Button
                       title="Sign in again"

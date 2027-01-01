@@ -44,7 +44,12 @@ function noSubscription(): () => void {
   return () => undefined;
 }
 
-const actions = ["set_grants", "set_agent_grants"] as const;
+const actions = [
+  "set_grants",
+  "set_agent_grants",
+  "create_invitation",
+  "create_enrollment",
+] as const;
 
 export default function AddProfile() {
   const { reauth, action } = useLocalSearchParams<{ reauth?: string; action?: string }>();

@@ -10,11 +10,15 @@ From the installation overview, open **Administration**. In **Accounts**,
 choose a person to review grants, passkeys and sessions. Use **Agents**
 to pause or resume an agent and **Pending** to revoke an unused invitation.
 
-To invite someone or create an agent, use the **Dashboard** section in
-**Administration**. For a particular person, choose **Profile and grants**
-or **Passkeys and tokens** on their account. The dashboard opens in a browser
-sheet with its own sign-in. Check the installation address and account
-before making changes. Tap **Done** to return to the refreshed screen.
+With `accounts:manage`, tap **Invite someone**, add the grants the new
+account needs and review them. For an existing account, select the person
+and tap **Create enrollment link** under **Passkeys**. An enrollment link
+lets its holder add a passkey to that account, keeping its current access.
+
+If asked, confirm with your passkey and submit the draft again. Reveal the
+link, touch and hold to copy it, then tap **Done**. Share it privately.
+It works once within 24 hours. If you lose the link, revoke it under
+**Pending** before creating another one.
 
 ## Choose how to grant access
 
