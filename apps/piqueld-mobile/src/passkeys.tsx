@@ -6,7 +6,7 @@ import { refresh, type ViewProfile } from "./profileScreen.tsx";
 import { Input, Button, Row, Section } from "./ui.tsx";
 
 /** The dashboard and purpose of a private link, or nothing when it isn’t one. */
-function invitation(text: string, allowLocalhost = false) {
+export function invitation(text: string, allowLocalhost = false) {
   try {
     const url = new URL(text.trim());
     const match = /^#(invite|enroll)=([a-zA-Z0-9_-]+)$/.exec(url.hash);

@@ -188,6 +188,18 @@ function Account({
             />
           ))}
           {own && <AddPasskey profile={profile} />}
+          {(own || manage) && (
+            <Row
+              title="Create a link for a new passkey"
+              icon="link"
+              onPress={() => {
+                router.push({
+                  pathname: "/profiles/[profile]/accounts/create",
+                  params: { ...params, kind: "enrollment", person: user.id },
+                });
+              }}
+            />
+          )}
         </Section>
       )}
       {sessions.length === 0 ? null : (
