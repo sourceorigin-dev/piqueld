@@ -48,10 +48,7 @@ final class TerminalController: UIViewController {
         for (button, symbol, label) in [(close, "chevron.left", "Back to environment"),
                                         (keyboard, "keyboard", "Toggle keyboard"),
                                         (menu, "ellipsis.circle", "Terminal options")] {
-            button.setImage(UIImage(systemName: symbol), for: .normal)
-            button.tintColor = .white
-            button.accessibilityLabel = label
-            button.widthAnchor.constraint(equalToConstant: 44).isActive = true
+            configure(button, symbol: symbol, label: label)
         }
         heading.font = .preferredFont(forTextStyle: .headline)
         heading.adjustsFontForContentSizeCategory = true
@@ -101,6 +98,14 @@ final class TerminalController: UIViewController {
         if count == 0 { addSession() }
     }
 
+    private func configure(_ button: UIButton, symbol: String, label: String) {
+        button.setImage(UIImage(systemName: symbol), for: .normal)
+        button.tintColor = .white
+        button.accessibilityLabel = label
+        button.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 44).isActive = true
+    }
+
     private func configureFindBar() {
         findBar.isHidden = true
         findBar.alignment = .center
@@ -123,15 +128,11 @@ final class TerminalController: UIViewController {
         findBar.addArrangedSubview(matches)
         for (symbol, label) in [("chevron.up", "Previous match"), ("chevron.down", "Next match"), ("xmark", "Done finding")] {
             let button = UIButton(type: .system)
-            button.tintColor = .white
-            button.setImage(UIImage(systemName: symbol), for: .normal)
-            button.accessibilityLabel = label
+            configure(button, symbol: symbol, label: label)
             button.addAction(UIAction { [weak self] _ in
                 if symbol == "xmark" { self?.endFind() }
                 else { self?.find(previous: symbol == "chevron.up") }
             }, for: .touchUpInside)
-            button.widthAnchor.constraint(equalToConstant: 44).isActive = true
-            button.heightAnchor.constraint(equalToConstant: 44).isActive = true
             findBar.addArrangedSubview(button)
         }
     }

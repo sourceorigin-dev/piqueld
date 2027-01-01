@@ -105,6 +105,30 @@ If an account is needed, use a separate installation
 with synthetic data and no access to the private tailnet. Internal TestFlight
 testing is independent of this decision.
 
+## Check accessibility on a small iPhone
+
+On your Mac, run the accessibility suite from the repository root.
+
+```console
+just mobile test-ios AccessibilityTests
+```
+
+The suite uses a disposable iPhone SE simulator. It audits onboarding,
+Home, a failed deployment, the service editor, its confirmation and the
+terminal controls in light mode at the default text size and in dark mode
+at **Accessibility Large**. It checks that actions fit on screen after
+scrolling. Check the local test output for the failing screen and element.
+For sample failures, look for `sample.png` in the run’s directory under
+`target/ios-report/`. The suite suppresses no audit findings.
+
+The invitation test opens a synthetic loopback link and closes the browser
+sheet without registering a passkey. The address tests type without
+tapping the field again to check keyboard focus after an error and on
+return. The tests inspect the error text and the order of accessible
+elements. With VoiceOver on, check that you hear the error, can swipe
+through the controls in order and return to the address field. Keyboard
+focus alone can’t confirm where VoiceOver lands or what it says.
+
 ## Check the iOS terminal
 
 After a native change, rebuild with `just mobile ios`. Open **Sample
