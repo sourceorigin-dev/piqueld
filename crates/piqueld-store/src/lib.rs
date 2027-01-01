@@ -279,6 +279,25 @@ impl StoreError {
         Self::Secret(SecretFailure::Source(source))
     }
 
+    /// Whether this error comes from what the database's file holds: SQLite
+    /// finds it corrupt or not a database, or its schema metadata is invalid or
+    /// disagrees. `false` for any other failure, such as permissions, a lock, a
+    /// full disk or an I/O error.
+    #[must_use]
+    pub fn is_damage(&self) -> bool {
+        /// SQLite's `SQLITE_CORRUPT` and `SQLITE_NOTADB`. An extended code
+        /// holds its primary one in the low byte.
+        const DAMAGE: [i32; 2] = [11, 26];
+        match self {
+            Self::SchemaMismatch | Self::SchemaMismatchSource(_) => true,
+            Self::DatabaseSource(source) => source
+                .as_database_error()
+                .and_then(|error| error.code()?.parse::<i32>().ok())
+                .is_some_and(|code| DAMAGE.contains(&(code & 0xff))),
+            _ => false,
+        }
+    }
+
     /// Classifies constraint violations on writes that name or reference rows.
     fn constraint(source: sqlx::Error) -> Self {
         match source.as_database_error() {

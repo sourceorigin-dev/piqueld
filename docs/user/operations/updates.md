@@ -290,8 +290,8 @@ offers that restore itself, saying when the backup was taken, before it
 discards every change since. When no backup is old enough, there is no way
 back: the dialog and `piquelctl update status` show no previous build, and
 `piquelctl update rollback` says why. It is also refused when piqueld can't
-read the database's version, such as when the database is damaged. Restoring a
-backup fails then too: [roll back by hand](backups.md#roll-back-by-hand).
+read the database's version, such as when the database is damaged: then
+[restore a backup](#restore-a-backup-over-a-damaged-database).
 
 While the version you run may still update the database, as when it is
 starting, rollback is refused too. Wait until it runs, or stop it with
@@ -353,6 +353,42 @@ sudo piqueld update restore pre-41-1796300897000 --current
 The first update of an installation from before piqueld updated itself keeps
 the old binaries as `previous`. They have no `piqueld update`, so after going
 back to them, run the install script again to go forward.
+
+### Restore a backup over a damaged database
+
+The daemon doesn't start on a damaged database. On the host, stop anything else
+that writes to it, such as an open `sqlite3`, and list the backups:
+
+```console
+sudo ls /var/lib/piqueld/backups
+```
+
+Before you restore one:
+
+- Check that it is this installation's. A damaged database may not say which
+  installation it belongs to, and then piqueld can't check.
+- Copy any `rolled-back-<time>` directory you still need out of the data
+  directory. piqueld keeps only the three newest, and this restore adds one.
+
+Then restore it:
+
+```console
+sudo piqueld update restore pre-41-1796300897000
+```
+
+It says why it can't read the database, moves it into a new
+`rolled-back-<time>`, and starts the daemon on the backup. To try to recover
+data from the damaged database, copy that directory elsewhere too.
+
+It only replaces a database whose contents are damaged. When piqueld can't read
+it for another reason, such as its permissions, a lock or a failing disk, the
+database stays in place and piqueld tries to start the service again: fix the
+cause the error names, then retry. The automatic restore after a failed update
+refuses a damaged database too.
+
+[Restore the backup by hand](backups.md#roll-back-by-hand) when the database is
+missing or empty, or with piqueld 0.3.0 or earlier, which refuses a damaged
+database.
 
 ## Troubleshooting
 

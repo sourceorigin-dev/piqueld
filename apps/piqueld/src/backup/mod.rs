@@ -20,13 +20,14 @@ mod tests;
 mod way_back;
 
 pub use error::{BackupError, StagingKept};
+use piqueld_core::InstanceId;
 use piqueld_store::{DatabaseCopy, DatabaseFile, DatabaseIdentity, SCHEMA_VERSION};
 pub use restore::Refusal;
 
 /// What a backup operation returns.
 type Result<T> = std::result::Result<T, BackupError>;
 use roll_back::RolledBack;
-pub use roll_back::{CompatibleRestore, RollBackReport};
+pub use roll_back::{Chosen, CompatibleRestore, RollBackReport};
 pub use rotation::PreMigration;
 use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags};
 use serde::{Deserialize, Serialize};
@@ -97,6 +98,15 @@ pub struct Backups {
     data_dir: PathBuf,
 }
 
+/// Why the data directory's database can't be read, when its contents are the
+/// cause ([`StoreError::is_damage`](piqueld_store::StoreError::is_damage)).
+struct Damage {
+    /// The failed read.
+    cause: BackupError,
+    /// The instance it belongs to, unless the damage hides that too.
+    instance: Option<InstanceId>,
+}
+
 impl Backups {
     /// The backups of the data directory `data_dir`.
     #[must_use]
@@ -147,6 +157,12 @@ impl Backups {
     /// The identity of the data directory's database, without migrating it:
     /// `None` when there is none, or it has no schema yet.
     async fn identity(&self) -> Result<Option<DatabaseIdentity>> {
+        let identity = self.inspect().await?.transpose();
+        identity.map_err(|damage| damage.cause)
+    }
+
+    /// What [`Self::identity`] returns, or the [`Damage`] that hides it.
+    async fn inspect(&self) -> Result<Option<std::result::Result<DatabaseIdentity, Damage>>> {
         let database = self.data_dir.join(DATABASE);
         if !database
             .try_exists()
@@ -157,10 +173,24 @@ impl Backups {
         let mut live = DatabaseFile::open(&database)
             .await
             .map_err(BackupError::database("open", &database))?;
-        let identity = live
-            .identity()
-            .await
-            .map_err(BackupError::live("read the database's schema"))?;
+        let identity = match live.identity().await {
+            Ok(identity) => identity.map(Ok),
+            Err(source) => {
+                let damaged = source.is_damage();
+                let cause = BackupError::live("read the database's schema")(source);
+                if !damaged {
+                    return Err(cause);
+                }
+                let instance = match live.instance_id().await {
+                    Ok(instance) => Some(instance),
+                    Err(source) if source.is_damage() => None,
+                    Err(source) => {
+                        return Err(BackupError::live("read the database's instance")(source));
+                    }
+                };
+                Some(Err(Damage { cause, instance }))
+            }
+        };
         live.close()
             .await
             .map_err(BackupError::live("close the database"))?;

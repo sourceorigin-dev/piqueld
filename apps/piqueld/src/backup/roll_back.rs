@@ -11,7 +11,7 @@ use super::{BackupError, Result};
 use super::{Backups, Manifest, PreMigration, Refusal, entries, millis_after};
 use crate::ingress::IngressError;
 use piqueld_config::directories::PrivateFileError;
-use piqueld_core::InstanceId;
+use piqueld_core::{ErrorChain as _, InstanceId};
 use piqueld_store::SCHEMA_VERSION;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -59,6 +59,16 @@ impl RolledBack {
     }
 }
 
+/// The backup a roll-back restores, rather than the newest this binary opens.
+#[derive(Clone, Copy, Debug)]
+pub struct Chosen<'a> {
+    /// The pre-migration backup's name.
+    pub backup: &'a str,
+    /// Whether it may replace a damaged database, even one whose instance
+    /// can't be read to check it against the backup's.
+    pub replace_damaged: bool,
+}
+
 /// What [`Backups::restore_compatible`] did.
 #[derive(Debug)]
 pub enum CompatibleRestore {
@@ -75,6 +85,8 @@ pub enum CompatibleRestore {
         manifest: Manifest,
         /// The directory holding the state it replaced.
         aside: PathBuf,
+        /// Why the database it replaced couldn't be read, if it was damaged.
+        damage: Option<String>,
     },
 }
 
@@ -84,7 +96,8 @@ pub enum CompatibleRestore {
 pub struct RollBackReport {
     /// The name of the backup restored.
     pub backup: String,
-    /// The schema version of the database it replaced.
+    /// The schema version of the database it replaced, or zero when that was
+    /// damaged.
     pub from_schema: u64,
     /// The schema version it restored.
     pub to_schema: u64,
@@ -100,10 +113,13 @@ impl RollBackReport {
     /// What it says, for people.
     #[must_use]
     pub fn message(&self) -> String {
+        let from = match self.from_schema {
+            0 => "from a damaged database".to_owned(),
+            schema => format!("from schema {schema}"),
+        };
         format!(
-            "piqueld rolled back to backup {}, from schema {} to {}; the state it replaced is in {}",
+            "piqueld rolled back to backup {}, {from} to schema {}; the state it replaced is in {}",
             self.backup,
-            self.from_schema,
             self.to_schema,
             self.replaced.display()
         )
@@ -189,20 +205,19 @@ impl Backups {
         Ok(RollBackReport::remove(&self.data_dir).await?)
     }
 
-    /// Finishes an unfinished restore, if any, and stops there unless
-    /// `chosen` names another backup than the one it restores. Then, for a `chosen` backup whatever the database, or once
-    /// a newer piqueld migrated it, rolls back to it, else the newest this
-    /// binary opens: verifies
-    /// it as [`Self::restore`] does, calls `stop_ingress` with the instance,
+    /// Locks the data directory, finishes an unfinished restore, if any, and
+    /// stops there unless `chosen` names another backup. Then rolls back to
+    /// `chosen`, or, if a newer piqueld migrated the database, to the newest
+    /// backup this binary opens: calls `stop_ingress` with the backup's instance,
     /// prunes the [`RolledBack`] directories and [finishes](Self::finish) it.
     ///
     /// # Errors
-    /// A [`Refusal`] when no backup fits or `chosen` names none, before
-    /// anything changes, or the failed step; once state moved, a failure
-    /// leaves the restore unfinished, for the next run to finish.
+    /// A [`Refusal`] or why the database can't be read, before the roll-back
+    /// changes anything, else the failed step. Once the roll-back moves state, a
+    /// failure leaves it unfinished, for the next run to finish.
     pub async fn restore_compatible(
         &self,
-        chosen: Option<&str>,
+        chosen: Option<Chosen<'_>>,
         stop_ingress: impl AsyncFnOnce(&InstanceId) -> std::result::Result<(), IngressError>,
     ) -> Result<CompatibleRestore> {
         let data_dir = &self.data_dir;
@@ -220,27 +235,33 @@ impl Backups {
             }
             .map(|report| report.backup);
             self.finish(staging)?;
-            if chosen.is_none() || chosen == restoring.as_deref() {
+            if chosen.is_none() || chosen.map(|chosen| chosen.backup) == restoring.as_deref() {
                 return Ok(CompatibleRestore::Finished);
             }
         }
-        let live = match (chosen, self.identity().await?) {
-            (Some(_), Some(live)) => live,
-            (None, Some(live)) if live.schema_version > SCHEMA_VERSION => live,
-            (None, _) => return Ok(CompatibleRestore::Unneeded),
-            (Some(_), None) => return Err(Refusal::NoDatabase(data_dir.clone()).into()),
+        let replace_damaged = chosen.is_some_and(|chosen| chosen.replace_damaged);
+        let live = match self.inspect().await? {
+            Some(Err(damage)) if !replace_damaged => return Err(damage.cause),
+            Some(Err(damage)) => Err(damage),
+            Some(Ok(live)) if chosen.is_some() || live.schema_version > SCHEMA_VERSION => Ok(live),
+            _ if chosen.is_none() => return Ok(CompatibleRestore::Unneeded),
+            _ => return Err(Refusal::NoDatabase(data_dir.clone()).into()),
+        };
+        let (from_schema, instance) = match &live {
+            Ok(live) => (live.schema_version, Some(&live.instance_id)),
+            Err(damage) => (0, damage.instance.as_ref()),
         };
 
         let directory = self.directory();
         let mut backups = PreMigration::list(&directory)?.into_iter();
         let Some(newest) = (match chosen {
-            Some(name) => backups.find(|backup| backup.name() == name),
+            Some(chosen) => backups.find(|backup| backup.name() == chosen.backup),
             None => backups.find(|backup| backup.schema_version <= SCHEMA_VERSION),
         }) else {
             return Err(match chosen {
-                Some(name) => Refusal::UnknownBackup(name.to_owned()),
+                Some(chosen) => Refusal::UnknownBackup(chosen.backup.to_owned()),
                 None => Refusal::NoBackup {
-                    schema: live.schema_version,
+                    schema: from_schema,
                     directory,
                 },
             }
@@ -248,7 +269,7 @@ impl Backups {
         };
         let backup = directory.join(newest.name());
         let manifest = Self::manifest(&backup)?;
-        if manifest.instance_id != live.instance_id.as_str() {
+        if instance.is_some_and(|instance| instance.as_str() != manifest.instance_id) {
             return Err(Refusal::OtherInstance {
                 backup: newest.name(),
                 instance: manifest.instance_id,
@@ -256,14 +277,16 @@ impl Backups {
             .into());
         }
         let staged = self.copy_verified(&backup, &manifest).await?;
-        stop_ingress(&live.instance_id).await?;
+        let instance =
+            InstanceId::parse(manifest.instance_id.clone()).map_err(BackupError::ParseInstance)?;
+        stop_ingress(&instance).await?;
         RolledBack::prune(data_dir, RolledBack::KEEP - 1)?;
 
         let at_ms = piqueld_store::now_ms();
         let aside = data_dir.join(RolledBack::name(at_ms));
         RollBackReport {
             backup: newest.name(),
-            from_schema: live.schema_version,
+            from_schema,
             to_schema: manifest.schema_version,
             replaced: aside.clone(),
         }
@@ -283,6 +306,7 @@ impl Backups {
             backup,
             manifest,
             aside,
+            damage: live.err().map(|damage| damage.cause.chain()),
         })
     }
 }
