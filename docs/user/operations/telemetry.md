@@ -26,6 +26,17 @@ Setting the collector needs the `settings:manage` permission. You can set it
 from the dashboard or `piquelctl` without a restart, or in the daemon's
 configuration on the host, which then takes the place of the saved one.
 
+## Set the collector from iPhone
+
+On the **Server** tab, open **Telemetry**. Under **Your collector**, enter the
+OTLP gRPC address and add a header for each credential, written as
+`name: value`. You can keep saved headers only at the same endpoint.
+
+**Test and save** sends one log record, and export starts if it arrives.
+**Send a test record** checks the active collector. **Remove saved
+collector** stops export to the saved endpoint. A collector set in the
+configuration file stays active.
+
 ## Set the collector from the dashboard
 
 1. Open **Settings**, then **Connections**, and find the **Telemetry

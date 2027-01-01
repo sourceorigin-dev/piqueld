@@ -3,6 +3,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { Certificates } from "@/acme.tsx";
 import { Addresses } from "@/addresses.tsx";
 import { Unavailable } from "@/browse.tsx";
+import { Collector } from "@/collector.tsx";
 import { Providers } from "@/dns.tsx";
 import { GitHub } from "@/github.tsx";
 import { Capacity, HostConfiguration } from "@/host.tsx";
@@ -21,6 +22,7 @@ const screens = {
   github: { title: "GitHub App", content: GitHub },
   repositories: { title: "SSH repositories", content: Repositories },
   builder: { title: "Build machine", content: BuildMachine },
+  telemetry: { title: "Telemetry", content: Collector },
   capacity: { title: "Capacity", content: Capacity },
   host: { title: "Host configuration", content: HostConfiguration },
 };

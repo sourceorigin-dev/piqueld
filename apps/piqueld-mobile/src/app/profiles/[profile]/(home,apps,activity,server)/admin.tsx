@@ -88,6 +88,7 @@ function Content({ profile }: { profile: ViewProfile }) {
                 router.push({ pathname: "/profiles/[profile]/settings", params });
               }}
             />
+            {link("Telemetry", "chart.xyaxis.line", "telemetry")}
             {system ? link("Host configuration", "doc.text", "host") : null}
           </Section>
         </>
