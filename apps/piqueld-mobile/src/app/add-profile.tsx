@@ -12,6 +12,7 @@ import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 
+import { Redeem } from "@/passkeys.tsx";
 import { profiles, useProfiles } from "@/profileScreen.tsx";
 import { RETURN_URI, SignIn, type Ended, type SignInState } from "@/signIn.ts";
 import type { Tone } from "@/theme.ts";
@@ -55,6 +56,7 @@ function noSubscription(): () => void {
 export default function AddProfile() {
   const { reauth } = useLocalSearchParams<{ reauth?: string }>();
   const expected = useProfiles()?.find((profile) => profile.id === reauth);
+  const [redeeming, setRedeeming] = useState(false);
   const [address, setAddress] = useState("");
   const dashboard = expected?.origin ?? address;
   const [problem, setProblem] = useState<string | undefined>();
@@ -125,6 +127,20 @@ export default function AddProfile() {
     start();
   });
 
+  if (redeeming && expected === undefined)
+    return (
+      <Screen key="registration">
+        <Redeem
+          close={() => {
+            setRedeeming(false);
+          }}
+          onReturn={(origin) => {
+            setAddress(origin);
+            setProblem(undefined);
+          }}
+        />
+      </Screen>
+    );
   const busy = state !== undefined && state.step !== "ended";
   const ended = state?.step === "ended" ? ending(state.ended) : undefined;
   const note =
@@ -186,6 +202,16 @@ export default function AddProfile() {
             destructive
             onPress={() => {
               void signIn?.cancel();
+            }}
+          />
+        </Section>
+      ) : expected === undefined ? (
+        <Section>
+          <Row
+            title="I have an invitation or passkey link"
+            icon="key"
+            onPress={() => {
+              setRedeeming(true);
             }}
           />
         </Section>

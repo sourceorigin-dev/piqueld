@@ -143,8 +143,20 @@ $ piquelctl account invitation revoke 01a16b52-3f0e-7c41-9d2a-6b8e0f4c7d15
 
 ## Add a passkey
 
-Each passkey belongs to one account, and only that account adds one: from a
-browser where it's signed in, or through an enrollment link.
+Each passkey belongs to one account. Add one from a signed-in browser
+or through an enrollment link.
+
+### On iPhone
+
+To add a passkey to your own account, open **People and agents** on the
+**Server** tab and tap your name. Tap **Add a passkey**. In the browser, check
+the address and account, then [add the passkey](#to-your-own-account). Tap
+**Done** to return to the app.
+
+If someone sent you a private link, tap **Add profile**, then **I have an
+invitation or passkey link**. Paste the whole link, check the address and
+tap **Continue in dashboard**. Finish there, tap **Done**, and sign in to the
+app at the address already filled in.
 
 ### To your own account
 

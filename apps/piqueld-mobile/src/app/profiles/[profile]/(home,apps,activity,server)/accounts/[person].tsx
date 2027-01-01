@@ -7,6 +7,7 @@ import { permitted } from "@/commands.ts";
 import { Directory, identify, isOwn, useAccounts } from "@/directory.tsx";
 import { scopes } from "@/grants.tsx";
 import { HeaderItems } from "@/header.tsx";
+import { AddPasskey } from "@/passkeys.tsx";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
 import { since } from "@/time.ts";
 import { toast } from "@/toast.tsx";
@@ -174,6 +175,7 @@ function Account({
               }}
             />
           ))}
+          {own && <AddPasskey profile={profile} />}
         </Section>
       )}
       {sessions.length === 0 ? null : (
