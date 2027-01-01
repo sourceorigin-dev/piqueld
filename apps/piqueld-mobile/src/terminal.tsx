@@ -4,11 +4,12 @@ import { Alert, Keyboard } from "react-native";
 
 import { permitted } from "./commands.ts";
 import type { EnvironmentProps as Props } from "./environment.tsx";
+import { argumentRows } from "./arguments.tsx";
 import { Menu } from "./filters.tsx";
 import { profiles } from "./profileScreen.tsx";
 import { Shown } from "./browse.tsx";
 import { useRuntime } from "./runtime.tsx";
-import { Button, Field, Row, Section } from "./ui.tsx";
+import { Button, Row, Section } from "./ui.tsx";
 
 interface NativeTerminal {
   open(request: {
@@ -159,36 +160,7 @@ function Launch({
             <Menu choices={services} label="Service" value={service} onChange={select} />
           )}
           <Menu label="Mode" choices={modes} value={mode} onChange={setMode} />
-          {command.map((value, i) => {
-            const label = i === 0 ? "Program" : `Argument ${String(i)}`;
-            return (
-              <Field
-                key={i}
-                label={label}
-                placeholder={label}
-                autoCorrect={false}
-                autoCapitalize="none"
-                value={value}
-                onChangeText={(text) => {
-                  setCommand(command.map((arg, index) => (index === i ? text : arg)));
-                }}
-              />
-            );
-          })}
-          <Button
-            title="Add argument"
-            onPress={() => {
-              setCommand([...command, ""]);
-            }}
-          />
-          {command.length > 1 && (
-            <Button
-              title="Remove last argument"
-              onPress={() => {
-                setCommand(command.slice(0, -1));
-              }}
-            />
-          )}
+          {argumentRows(command, setCommand, "Program", 1)}
           <Button
             title={`Run in ${service}`}
             disabled={

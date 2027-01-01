@@ -610,6 +610,7 @@ export function sampleManifest(application: Schemas["ApplicationSummary"]): Save
         replicas,
         receives_telemetry: false,
         source: { type: "image", image },
+        environment: { LOG_LEVEL: "info", REGION: "${{ vars.region }}" },
         mounts: [{ volume: "data", target: "/data", read_only: false }],
         ...(limits === undefined ? {} : { resources: limits }),
       })),

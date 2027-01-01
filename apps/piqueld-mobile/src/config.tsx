@@ -107,7 +107,7 @@ export function NumberInput({
  * The form for one `noun` of the configuration, starting from `saved`, or from
  * `empty` for a new one. The save button appears once something differs.
  */
-function Form<T extends object>({
+export function Form<T extends object>({
   noun,
   saved,
   empty,
