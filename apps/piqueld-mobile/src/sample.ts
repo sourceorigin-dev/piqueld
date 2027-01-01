@@ -197,6 +197,7 @@ export function sampleRuntime(environment: Schemas["EnvironmentSummary"]): Snaps
       : degraded
         ? [{ code: "health_check_failed", message: "The api service did not answer on port 8080." }]
         : [],
+    release: environment.status?.state === "deploying" ? "release-4" : "release-5",
     observed: {
       network_count: 1,
       volume_count: 0,

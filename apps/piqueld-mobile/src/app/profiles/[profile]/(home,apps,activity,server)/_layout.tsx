@@ -14,6 +14,7 @@ const titles = {
   "applications/[application]": "Application",
   "applications/[application]/[environment]": "Environment",
   "applications/[application]/[environment]/deployments": "Deployments",
+  "applications/[application]/[environment]/details": "Release, volumes and links",
   "applications/[application]/[environment]/[deployment]": "Deployment",
 };
 
