@@ -48,7 +48,7 @@ and none appeared, [check the branch first](../applications/deploy-on-push.md#tr
    deployments refresh every five seconds while visible. Tap **Refresh**
    to check for another attempt after a failure.
 5. For older deployments or recovery, tap **Open in dashboard**.
-   The app is read-only. The link opens the same page on the profile's
+   The link opens the same page on the profile's
    dashboard in your browser. Check which account the browser is using.
 
 The Git commit and runtime health appear when the daemon reports them.

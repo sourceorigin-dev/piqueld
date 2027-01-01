@@ -10,6 +10,7 @@ import {
   ResourceUnavailable,
   SessionExpired,
   type Login,
+  type Installation,
   type Selection,
   type Transport,
 } from "./session.ts";
@@ -272,6 +273,35 @@ export class Profiles {
         }
       },
     });
+  }
+
+  /** Recheck this login and its current installation before sending one confirmed change. */
+  async change<T>(
+    profile: Profile,
+    signal: AbortSignal,
+    submit: (session: Client, installation: Installation) => Promise<T>,
+  ) {
+    this.#requireSelected(profile);
+    const token = this.#token(profile);
+    if (token === undefined) throw new SessionExpired("Sign in again.");
+    const session = daemon(profile.origin, this.#fetch, token);
+    try {
+      const current = await readInstallation(session, profile.account.id, signal);
+      signal.throwIfAborted();
+      this.#requireSelected(profile);
+      if (this.#token(profile) !== token) throw new SessionExpired("Sign in again.");
+      return await submit(session, current);
+    } catch (error) {
+      if (
+        error instanceof SessionExpired &&
+        this.#resolve(profile) === this.list()?.[0] &&
+        this.#token(profile) === token
+      )
+        this.#forget(profile);
+      throw error;
+    } finally {
+      void this.queries.invalidateQueries({ queryKey: this.#key(profile, "installation") });
+    }
   }
 
   /** Verify the selected account before reading a resource under its own cache key. */

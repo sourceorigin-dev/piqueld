@@ -204,7 +204,7 @@ function Connected({ profile, content: Content }: { profile: Profile; content: C
         </Section>
       )}
       <Activity mode={show ? "visible" : "hidden"}>
-        <Content profile={{ ...profile, applications: show ? query.data.applications : [] }} />
+        <Content profile={{ ...profile, ...(show ? query.data : { applications: [] }) }} />
       </Activity>
     </>
   );

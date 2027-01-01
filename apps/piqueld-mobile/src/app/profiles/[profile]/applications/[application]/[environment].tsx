@@ -1,5 +1,6 @@
 import { Stack } from "expo-router";
 import { useState } from "react";
+import { Controls } from "../../../../../controls.tsx";
 import { Logs } from "../../../../../logs.tsx";
 import { Filters } from "../../../../../filters.tsx";
 import { Runtime } from "../../../../../runtime.tsx";
@@ -73,6 +74,7 @@ function Content({ profile }: { profile: ViewProfile }) {
           )}
         </Read>
       )}
+      <Controls profile={profile} application={application} environment={environment} />
       <Dashboard profile={profile} application={application.id} environment={environment} />
     </>
   );
