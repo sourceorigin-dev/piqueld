@@ -18,7 +18,10 @@ export function permitted(
   return (
     grants?.some(
       (grant) =>
-        (grant.permission === "admin" || grant.permission === permission) &&
+        (grant.permission === "admin" ||
+          grant.permission === permission ||
+          (permission === "previews:deploy" && grant.permission === "apps:deploy") ||
+          (permission === "previews:delete" && grant.permission === "apps:delete")) &&
         (grant.applications === null ||
           grant.applications === undefined ||
           (application !== undefined && grant.applications.includes(application))),

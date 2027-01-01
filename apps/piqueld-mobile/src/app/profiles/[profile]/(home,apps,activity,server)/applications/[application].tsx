@@ -31,7 +31,9 @@ function Content({ profile }: { profile: ViewProfile }) {
   const link = (
     title: string,
     icon: IconName,
-    pathname: "/profiles/[profile]/applications/[application]/manifest",
+    pathname:
+      | "/profiles/[profile]/applications/[application]/previews"
+      | "/profiles/[profile]/applications/[application]/manifest",
   ) => ({
     title,
     icon,
@@ -74,6 +76,15 @@ function Content({ profile }: { profile: ViewProfile }) {
           })}
         </Section>
       )}
+      <Section>
+        <Row
+          {...link(
+            "Previews",
+            "arrow.triangle.branch",
+            "/profiles/[profile]/applications/[application]/previews",
+          )}
+        />
+      </Section>
       <Section>
         <Row
           {...link(

@@ -176,6 +176,20 @@ piquelctl preview show blog feat/login
 `preview logs --follow` keeps printing new output, as the **Logs** tab shows
 it, until you press Ctrl-C.
 
+On iPhone, open the application and tap **Previews**. Each row shows the
+branch, its state and whether the branch has moved. Tap one to open its
+logs, terminal and addresses like any environment.
+
+Tap **+** and enter a pushed branch, with a slot if you want a second preview
+of it. **Create preview** opens the existing preview if there is one. In a
+preview, the menu at the top right has **Redeploy branch head**, which replaces
+any local snapshot, and **Delete preview**. To return to an earlier
+deployment, open it and tap **Restore this deployment**.
+
+When branches are gone from the repository, a button offers to delete their
+stale previews. Deleting a preview permanently removes its volumes and
+secrets. Upload local changes with the CLI.
+
 ## Give previews stored secrets
 
 Each preview generates its own values for the secrets the manifest
