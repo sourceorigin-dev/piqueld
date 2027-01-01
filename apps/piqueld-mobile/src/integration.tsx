@@ -52,7 +52,7 @@ export function useIntegration(profile: ViewProfile) {
   function check<T>(run: Request<T>, accepted: (data: T) => void, example: T) {
     Keyboard.dismiss();
     if (sample) accepted(example);
-    else void send(checked(run), accepted);
+    else send(checked(run), accepted);
   }
   return { pending, editable, save, check };
 }

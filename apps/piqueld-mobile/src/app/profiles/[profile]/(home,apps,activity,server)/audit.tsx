@@ -56,7 +56,7 @@ const outcomes = {
   Denied: "denied",
   Failed: "failed",
 } as const;
-type Filter = keyof typeof outcomes;
+type Filter = (typeof outcomes)[keyof typeof outcomes];
 
 export default function Audit() {
   return <ProfileScreen bare content={Content} />;
@@ -64,14 +64,13 @@ export default function Audit() {
 
 function Content({ profile }: { profile: ViewProfile }) {
   const { credential } = useLocalSearchParams<{ credential?: string }>();
-  const [filter, select] = useState<Filter>("All");
+  const [outcome, select] = useState<Filter>();
   const [query, search] = useState("");
   const { pending, send, sample } = useChange(profile);
-  const outcome = outcomes[filter];
   const term = query.trim().toLowerCase();
   const pages = usePages<Event>({
     profile,
-    resource: JSON.stringify(["audit", credential, filter]),
+    resource: JSON.stringify(["audit", credential, outcome]),
     sample: () =>
       examples.filter(
         (event) =>
@@ -111,7 +110,7 @@ function Content({ profile }: { profile: ViewProfile }) {
     };
     if (sample) report({ checked: 49 });
     else
-      void send(async (client, _, __, signal) => {
+      send(async (client, _, __, signal) => {
         const result = await settle(client.GET("/api/v1/audit/verify", { signal }));
         if (!result.ok) throw failure(result.failure);
         const data = envelope(result.data);
@@ -142,14 +141,14 @@ function Content({ profile }: { profile: ViewProfile }) {
           {
             title: "Filter by outcome",
             icon:
-              filter === "All"
+              outcome === undefined
                 ? "line.3.horizontal.decrease"
                 : "line.3.horizontal.decrease.circle.fill",
-            items: (Object.keys(outcomes) as Filter[]).map((title) => ({
+            items: Object.entries(outcomes).map(([title, option]) => ({
               title,
-              on: title === filter,
+              on: option === outcome,
               run: () => {
-                select(title);
+                select(option);
               },
             })),
           },

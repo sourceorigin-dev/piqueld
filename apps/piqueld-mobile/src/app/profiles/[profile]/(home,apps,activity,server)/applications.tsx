@@ -59,7 +59,7 @@ function Content({ profile }: { profile: ViewProfile }) {
                     onPress: (value) => {
                       const name = value?.trim() ?? "";
                       if (name === "") return;
-                      void send(
+                      send(
                         (client, current, key, signal) =>
                           createApplication(client, current, name, key, signal),
                         show,

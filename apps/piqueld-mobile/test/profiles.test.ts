@@ -112,7 +112,7 @@ function read(profiles: Profiles) {
   return profiles.queries.query(profiles.query(selected(profiles)));
 }
 
-void test("a deployment denial refreshes the open screen even after earlier application reads", async () => {
+await test("a deployment denial refreshes the open screen even after earlier application reads", async () => {
   const phone = new Phone();
   const profiles = phone.launch();
   const profile = phone.signIn(profiles, first);
@@ -133,7 +133,7 @@ void test("a deployment denial refreshes the open screen even after earlier appl
   assert.ok(refreshed.isFetchedAfterMount && !refreshed.isFetching);
 });
 
-void test("switching cancels a late read, isolates overlapping IDs and restores the last account", async () => {
+await test("switching cancels a late read, isolates overlapping IDs and restores the last account", async () => {
   const phone = new Phone();
   const profiles = phone.launch();
   const a = phone.signIn(profiles, first);
@@ -174,7 +174,7 @@ void test("switching cancels a late read, isolates overlapping IDs and restores 
   }
 });
 
-void test("revocation, reapproval and replacement affect only the chosen account", async () => {
+await test("revocation, reapproval and replacement affect only the chosen account", async () => {
   const phone = new Phone();
   const profiles = phone.launch();
   const b = phone.signIn(profiles, second);
@@ -212,7 +212,7 @@ void test("revocation, reapproval and replacement affect only the chosen account
   assert.deepEqual(phone.misdirected, []);
 });
 
-void test("offline removal forgets the credential and reports unconfirmed revocation", async () => {
+await test("offline removal forgets the credential and reports unconfirmed revocation", async () => {
   const phone = new Phone();
   const profiles = phone.launch();
   const profile = phone.signIn(profiles, first);
@@ -228,7 +228,7 @@ void test("offline removal forgets the credential and reports unconfirmed revoca
   assert.equal(profiles.queries.getQueryCache().getAll().length, 0);
 });
 
-void test("a failed keychain write revokes the new login and preserves the previous selection", async () => {
+await test("a failed keychain write revokes the new login and preserves the previous selection", async () => {
   const phone = new Phone();
   const profiles = phone.launch();
   phone.signIn(profiles, first);
@@ -244,7 +244,7 @@ void test("a failed keychain write revokes the new login and preserves the previ
   assert.equal((await read(restored)).applications[0]?.name, "https://two.example/ada");
 });
 
-void test("environment pins follow the account through reapproval, not another login on the same daemon", () => {
+await test("environment pins follow the account through reapproval, not another login on the same daemon", () => {
   const phone = new Phone();
   const profiles = phone.launch();
   const one = phone.signIn(profiles, first);

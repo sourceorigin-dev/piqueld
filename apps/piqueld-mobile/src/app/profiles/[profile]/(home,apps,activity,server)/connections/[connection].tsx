@@ -32,9 +32,10 @@ export type Connection = keyof typeof screens;
 
 export default function ConnectionScreen() {
   const { connection } = useLocalSearchParams<{ connection: string }>();
-  const screen = Object.hasOwn(screens, connection)
-    ? screens[connection as Connection]
-    : { title: "Connection", content: Unavailable };
+  const screen = Object.entries(screens).find(([name]) => name === connection)?.[1] ?? {
+    title: "Connection",
+    content: Unavailable,
+  };
   return (
     <>
       <Stack.Screen options={{ title: screen.title }} />

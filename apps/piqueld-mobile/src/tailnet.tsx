@@ -8,7 +8,7 @@ import { readResult, useIntegration, type Connection } from "./integration.tsx";
 import { refresh } from "./profileScreen.tsx";
 import { dateTime } from "./time.ts";
 import { toast } from "./toast.tsx";
-import { Input, Button, Row, Section } from "./ui.tsx";
+import { reportFailure, Input, Button, Row, Section } from "./ui.tsx";
 
 const states = {
   ready: { value: "Ready", tone: "ok" },
@@ -118,7 +118,13 @@ function Login({
   }
   return (
     <Section footer="Tailscale waits for someone to approve this node.">
-      <Button primary title={`Sign in the ${name} node`} onPress={() => void login(url)} />
+      <Button
+        primary
+        title={`Sign in the ${name} node`}
+        onPress={() => {
+          login(url).catch(reportFailure);
+        }}
+      />
     </Section>
   );
 }

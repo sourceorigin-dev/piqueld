@@ -1,5 +1,6 @@
 import { settle, type Client, type Schemas } from "@piqueld/client";
 
+import { isRecord } from "./json.ts";
 import { failure, PermissionDenied } from "./session.ts";
 
 type Line = Schemas["LogRecord"];
@@ -52,9 +53,9 @@ export async function followLogs(
           throw new Error("The daemon could no longer read Docker output.");
         if (name !== "log") continue;
         const data = lines.find((line) => line.startsWith("data:"))?.slice(5);
-        const line = JSON.parse(data ?? "null") as Line | null;
+        const line: unknown = JSON.parse(data ?? "null");
         if (
-          line === null ||
+          !isRecord(line) ||
           typeof line.message !== "string" ||
           typeof line.task_id !== "string" ||
           typeof line.timestamp !== "string" ||
@@ -64,7 +65,8 @@ export async function followLogs(
           (filter.stream !== undefined && filter.stream !== line.stream)
         )
           throw new Error("The dashboard returned an unexpected log line.");
-        batch.push(line);
+        const { message, task_id, timestamp, service, stream } = line;
+        batch.push({ message, task_id, timestamp, service, stream });
       }
       if (batch.length > 0) append(batch);
     }

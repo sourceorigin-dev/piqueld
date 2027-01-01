@@ -310,14 +310,16 @@ export function sampleTraffic(
     };
   }
   const totals = counts(0);
+  const counters = Object.keys(totals).filter(
+    (key): key is keyof typeof totals => key !== "mean_duration_ms" && Object.hasOwn(totals, key),
+  );
   const series = Array.from({ length: days === 1 ? 24 : days }, (_, index) => {
     const point = counts(
       Math.round(
         (340 + 188 * Math.cos(index * 0.42) + 76 * Math.sin(index * 1.72)) * (days === 1 ? 1 : 24),
       ),
     );
-    for (const key of Object.keys(totals) as (keyof typeof totals)[])
-      if (key !== "mean_duration_ms") totals[key] += point[key];
+    for (const key of counters) totals[key] += point[key];
     return { start_ms: since_ms + index * bucket_ms, counts: point };
   });
   return {

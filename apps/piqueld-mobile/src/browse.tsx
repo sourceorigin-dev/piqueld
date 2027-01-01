@@ -12,7 +12,7 @@ import {
 } from "./profileScreen.tsx";
 import { samplePreviews } from "./sample.ts";
 import { PermissionDenied, ResourceUnavailable, Unreachable } from "./session.ts";
-import { Loading, Row, Section } from "./ui.tsx";
+import { reportFailure, Loading, Row, Section } from "./ui.tsx";
 
 /** Open the same screen from an overview row or the application list. */
 export function deploymentLink(
@@ -196,7 +196,14 @@ export function useRead<T>({
   if (profile.origin === undefined)
     return { data: sample(), error: null, reading: false, retry: () => undefined };
   const { data, error, isFetching, refetch } = query;
-  return { data, error, reading: isFetching, retry: () => void refetch() };
+  return {
+    data,
+    error,
+    reading: isFetching,
+    retry: () => {
+      refetch().catch(reportFailure);
+    },
+  };
 }
 
 /** Show a reply once it has data, or why it doesn’t. Older data stays while the daemon is unreachable or updating. */

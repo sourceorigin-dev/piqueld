@@ -20,7 +20,17 @@ import { sample } from "./sample.ts";
 import type { Installation } from "./session.ts";
 import { clock } from "./time.ts";
 import { toast } from "./toast.tsx";
-import { Button, Empty, Failed, Loading, MissingProfile, Row, Screen, Section } from "./ui.tsx";
+import {
+  reportFailure,
+  Button,
+  Empty,
+  Failed,
+  Loading,
+  MissingProfile,
+  Row,
+  Screen,
+  Section,
+} from "./ui.tsx";
 
 export const profiles = new Profiles({
   getItem: SecureStore.getItem,
@@ -31,6 +41,7 @@ export const profiles = new Profiles({
   },
 });
 
+profiles.onRefreshError = reportFailure;
 profiles.onUnconfirmed = ({ origin, account }) => {
   Alert.alert(
     "Sign-out unconfirmed",
@@ -227,7 +238,7 @@ function useUpdateRun(profile: Profile) {
     else if (run !== undefined && run !== null && followed.current === run.started_at_ms) {
       followed.current = undefined;
       toast(runTitle(run), runTone(run));
-      void refresh(profile.id);
+      refresh(profile.id).catch(reportFailure);
     }
   }, [active, run, profile.id]);
   return active === undefined
@@ -262,7 +273,9 @@ function Connected({ profile, children }: { profile: Profile; children: ReactNod
                 message: error.message,
                 ...(data === undefined ? {} : { since: dataUpdatedAt }),
                 retrying: isFetching,
-                retry: () => void refresh(profile.id),
+                retry: () => {
+                  refresh(profile.id).catch(reportFailure);
+                },
               },
             }),
       }}
@@ -300,9 +313,11 @@ export function useRefreshControl() {
       onRefresh={() => {
         if (pulling) return;
         setPulling(true);
-        void refresh(login.id).finally(() => {
-          setPulling(false);
-        });
+        refresh(login.id)
+          .finally(() => {
+            setPulling(false);
+          })
+          .catch(reportFailure);
       }}
     />
   );

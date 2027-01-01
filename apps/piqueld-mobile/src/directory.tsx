@@ -144,7 +144,7 @@ export function useAccounts(profile: ViewProfile) {
       return;
     }
     const run = (cascade: boolean) => () => {
-      void send(
+      send(
         (client, _, __, signal) => manage({ ...command, cascade }, client, signal),
         () => {
           if (typeof done === "string") toast(done);
@@ -170,7 +170,7 @@ export function useAccounts(profile: ViewProfile) {
           onPress: (input) => {
             const value = input?.trim() ?? "";
             if (value !== "" && value !== name)
-              void send(
+              send(
                 (client, _, __, signal) => manage(update(value), client, signal),
                 () => {
                   toast(`Renamed to ${value}`);

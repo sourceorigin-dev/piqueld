@@ -12,6 +12,7 @@ import {
   type Kept,
   type Phone,
 } from "./alerts.ts";
+import { isRecord } from "./json.ts";
 import { liveness, readHealth } from "./health.ts";
 import {
   daemon,
@@ -55,9 +56,11 @@ interface Storage {
 
 const index = "piqueld.profiles.v1";
 
-function valid(profile: Profile): boolean {
+function valid(profile: unknown): profile is Profile {
+  if (!isRecord(profile) || typeof profile.origin !== "string") return false;
   const url = new URL(profile.origin);
   return (
+    typeof profile.id === "string" &&
     /^profile-[0-9]+$/.test(profile.id) &&
     Number.isSafeInteger(profile.generation) &&
     (profile.pins === undefined ||
@@ -65,6 +68,8 @@ function valid(profile: Profile): boolean {
     typeof profile.name === "string" &&
     url.protocol === "https:" &&
     url.origin === profile.origin &&
+    isRecord(profile.account) &&
+    typeof profile.signedIn === "boolean" &&
     typeof profile.account.id === "string" &&
     typeof profile.account.username === "string" &&
     ["undefined", "string"].includes(typeof profile.alertKey) &&
@@ -78,7 +83,7 @@ export class Profiles {
     defaultOptions: { queries: { retry: false, staleTime: 5000 } },
   });
   readonly #storage: Storage;
-  readonly #fetch: Transport;
+  readonly #fetch: Transport | undefined;
   readonly #listeners = new Set<() => void>();
   readonly #sent: Kept["sent"] = new Map();
   /** The last change to each profile's alerts, by the profile's ID. */
@@ -88,7 +93,7 @@ export class Profiles {
   #list: readonly Profile[] | undefined;
   #next = 1;
 
-  constructor(storage: Storage, fetch: Transport = globalThis.fetch) {
+  constructor(storage: Storage, fetch?: Transport) {
     this.#storage = storage;
     this.#fetch = fetch;
     this.restore();
@@ -96,8 +101,12 @@ export class Profiles {
 
   restore = (): void => {
     try {
-      const saved = JSON.parse(this.#storage.getItem(index) ?? "[]") as Profile[];
-      if (!saved.every(valid) || new Set(saved.map((p) => p.id)).size !== saved.length) {
+      const saved: unknown = JSON.parse(this.#storage.getItem(index) ?? "[]");
+      if (
+        !Array.isArray(saved) ||
+        !saved.every(valid) ||
+        new Set(saved.map((p) => p.id)).size !== saved.length
+      ) {
         this.#publish(undefined);
         return;
       }
@@ -248,8 +257,19 @@ export class Profiles {
   onUnconfirmed?: (profile: Profile) => void;
 
   #revoke(profile: Profile, token: string): void {
-    void revoke(daemon(profile.origin, this.#fetch, token)).then((confirmed) => {
-      if (!confirmed) this.onUnconfirmed?.(profile);
+    const unconfirmed = () => {
+      this.onUnconfirmed?.(profile);
+    };
+    revoke(daemon(profile.origin, this.#fetch, token)).then((confirmed) => {
+      if (!confirmed) unconfirmed();
+    }, unconfirmed);
+  }
+
+  onRefreshError?: (error: unknown) => void;
+
+  #invalidate(queryKey: readonly unknown[]) {
+    this.queries.invalidateQueries({ queryKey }).catch((error: unknown) => {
+      this.onRefreshError?.(error);
     });
   }
 
@@ -439,8 +459,7 @@ export class Profiles {
       const current = this.list()?.[0];
       if (!signal.aborted && current !== undefined && this.#resolve(profile) === current) {
         if (error instanceof SessionExpired) this.#forget(current);
-        if (error instanceof ResourceUnavailable)
-          void this.queries.invalidateQueries({ queryKey: this.query(current).queryKey });
+        if (error instanceof ResourceUnavailable) this.#invalidate(this.query(current).queryKey);
       }
       throw error;
     }
@@ -464,13 +483,16 @@ export class Profiles {
     resource: string,
     load: (session: Client, signal: AbortSignal, cursor: C | undefined) => Promise<Page<T, C>>,
   ) {
+    const initialPageParam: { cursor?: C } = {};
     return infiniteQueryOptions({
       queryKey: this.#key(profile, `pages/${resource}`),
       queryFn: ({ signal, pageParam }) =>
-        this.#load(profile, signal, (session) => load(session, signal, pageParam as C | undefined)),
-      initialPageParam: undefined as C | undefined,
+        this.#load(profile, signal, (session) => load(session, signal, pageParam.cursor)),
+      initialPageParam,
       getNextPageParam: ({ next }, _, __, read) =>
-        next !== null && next !== undefined && read.includes(next) ? undefined : next,
+        next === null || next === undefined || read.some(({ cursor }) => cursor === next)
+          ? undefined
+          : { cursor: next },
     });
   }
 
@@ -500,7 +522,7 @@ export class Profiles {
         this.#forget(profile);
       throw error;
     } finally {
-      void this.queries.invalidateQueries({ queryKey: [profile.id] });
+      this.#invalidate([profile.id]);
     }
   }
 }

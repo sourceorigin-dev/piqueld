@@ -67,13 +67,15 @@ export function Choice<V>({
   value: V;
   onChange: (value: V) => void;
 }) {
+  const entries = Object.entries(options);
   return (
     <Menu
       label={label}
-      choices={Object.keys(options)}
-      value={Object.entries(options).find(([, option]) => option === value)?.[0] ?? "Choose"}
+      choices={entries.map(([key]) => key)}
+      value={entries.find(([, option]) => option === value)?.[0] ?? "Choose"}
       onChange={(name) => {
-        onChange(options[name] as V);
+        const selected = entries.find(([key]) => key === name);
+        if (selected !== undefined) onChange(selected[1]);
       }}
     />
   );
@@ -83,25 +85,35 @@ export function Choice<V>({
  * A field that holds a whole number, or null while it’s empty. With `variables`
  * it also takes text, for a setting that can be `${{ vars.name }}`.
  */
-export function NumberInput<V extends number | string = number>({
-  variables = false,
+export function NumberInput({
+  variables,
   value,
   onChange,
   ...input
 }: {
   label: string;
   placeholder?: string;
-  value: V | null | undefined;
-  onChange: (value: V | null) => void;
-} & (string extends V ? { variables: true } : { variables?: false })) {
+} & (
+  | {
+      variables: true;
+      value: number | string | null | undefined;
+      onChange: (value: number | string | null) => void;
+    }
+  | {
+      variables?: false;
+      value: number | null | undefined;
+      onChange: (value: number | null) => void;
+    }
+)) {
   return (
     <Input
       {...input}
-      keyboardType={variables ? "numbers-and-punctuation" : "number-pad"}
+      keyboardType={variables === true ? "numbers-and-punctuation" : "number-pad"}
       value={String(value ?? "")}
       onChangeText={(typed) => {
-        const text = variables ? typed.trimStart() : typed.replace(/\D/g, "");
-        onChange(text === "" ? null : ((/^\d+$/.test(text) ? Number(text) : text) as V));
+        const text = variables === true ? typed.trimStart() : typed.replace(/\D/g, "");
+        if (variables === true && text !== "" && !/^\d+$/.test(text)) onChange(text);
+        else onChange(text === "" ? null : Number(text));
       }}
     />
   );

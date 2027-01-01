@@ -15,7 +15,7 @@ import { envelope, failure, PermissionDenied, SessionExpired } from "./session.t
 import { brand } from "./theme.ts";
 import { day } from "./time.ts";
 import { Transcript } from "./transcript.tsx";
-import { Empty, Glyph, Screen } from "./ui.tsx";
+import { reportFailure, Empty, Glyph, Screen } from "./ui.tsx";
 
 /** A line, numbered in the order it arrived. */
 type Line = Schemas["LogRecord"] & { order: number };
@@ -27,7 +27,7 @@ const windows = {
   "Last 6 hours": 21_600,
   "Last 24 hours": 86_400,
 } as const;
-type Window = keyof typeof windows;
+type Window = (typeof windows)[keyof typeof windows];
 
 /** How many lines to read at first, which is the most the daemon returns. */
 const TAIL = 1000;
@@ -46,7 +46,7 @@ export function Logs({ profile, environment }: EnvironmentProps) {
   const [choice, setChoice] = useState<Choice>({
     service,
     stream: "All output",
-    window: "Last 24 hours",
+    window: windows["Last 24 hours"],
   });
   const [paused, setPaused] = useState(false);
   const [search, setSearch] = useState("");
@@ -67,7 +67,7 @@ export function Logs({ profile, environment }: EnvironmentProps) {
         client.GET("/api/v1/environments/{id}/logs", {
           params: {
             path: { id: environment.id },
-            query: { tail: TAIL, since_seconds: windows[choice.window], ...filter },
+            query: { tail: TAIL, since_seconds: choice.window, ...filter },
           },
           signal,
         }),
@@ -137,8 +137,8 @@ export function Logs({ profile, environment }: EnvironmentProps) {
               {
                 title: "Period",
                 icon: "clock",
-                group: (Object.keys(windows) as Window[]).map((window) => ({
-                  title: window,
+                group: Object.entries(windows).map(([title, window]) => ({
+                  title,
                   on: choice.window === window,
                   run: pick({ window }),
                 })),
@@ -150,7 +150,7 @@ export function Logs({ profile, environment }: EnvironmentProps) {
                   const message = shown.current
                     .map((line) => `${line.timestamp} ${line.service} ${line.message}`)
                     .join("\n");
-                  void Share.share({ message }).catch(() => undefined);
+                  Share.share({ message }).catch(reportFailure);
                 },
               },
             ],

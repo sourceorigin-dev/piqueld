@@ -113,7 +113,7 @@ afterEach(() => {
   mock.timers.reset();
 });
 
-void test("an address keeps its port and loses its path; http and credentials are refused", () => {
+await test("an address keeps its port and loses its path; http and credentials are refused", () => {
   assert.deepEqual(SignIn.origin(" piqueld.example.ts.net:8443/dashboard/ "), {
     ok: true,
     origin,
@@ -122,7 +122,7 @@ void test("an address keeps its port and loses its path; http and credentials ar
   assert.equal(SignIn.origin("https://ada:pw@piqueld.example.ts.net").ok, false);
 });
 
-void test("a daemon whose dashboard is elsewhere, or that predates mobile sign-in, is refused", async () => {
+await test("a daemon whose dashboard is elsewhere, or that predates mobile sign-in, is refused", async () => {
   const elsewhere = new Daemon([]);
   elsewhere.publicUrl = "https://piqueld.example.ts.net";
   const moved = begin(origin, elsewhere.fetch);
@@ -142,7 +142,7 @@ void test("a daemon whose dashboard is elsewhere, or that predates mobile sign-i
   ]);
 });
 
-void test("polls at the interval, slows down when told, and verifies the session", async () => {
+await test("polls at the interval, slows down when told, and verifies the session", async () => {
   const daemon = new Daemon([
     pending,
     () => Response.json({ status: "slow_down" }),
@@ -180,7 +180,7 @@ void test("polls at the interval, slows down when told, and verifies the session
   assert.equal(redirectSystemPath({ path, initial: true }), "/");
 });
 
-void test("a denial or an expiry ends the sign-in", async () => {
+await test("a denial or an expiry ends the sign-in", async () => {
   const denied = begin(origin, new Daemon([() => Response.json({ status: "denied" })]).fetch);
   await settled();
   await elapse(5_000);
@@ -193,7 +193,7 @@ void test("a denial or an expiry ends the sign-in", async () => {
   assert.deepEqual(expired.state, { step: "ended", ended: { kind: "expired" } });
 });
 
-void test("a session collected after cancelling is signed out", async () => {
+await test("a session collected after cancelling is signed out", async () => {
   const answer = Promise.withResolvers<Response>();
   const daemon = new Daemon([() => answer.promise]);
   const signIn = begin(origin, daemon.fetch);
@@ -217,7 +217,7 @@ void test("a session collected after cancelling is signed out", async () => {
   assert.equal(daemon.paths.filter((path) => path.endsWith("/poll")).length, 1);
 });
 
-void test("the approval link must open this dashboard with the displayed code", async () => {
+await test("the approval link must open this dashboard with the displayed code", async () => {
   for (const link of [
     "https://elsewhere.example/dashboard/auth#device=WDJB-MJHT",
     `${origin}/dashboard/auth#device=AAAA-BBBB`,
@@ -232,7 +232,7 @@ void test("the approval link must open this dashboard with the displayed code", 
   }
 });
 
-void test("a network failure retries on schedule without redirects or cookies", async () => {
+await test("a network failure retries on schedule without redirects or cookies", async () => {
   const daemon = new Daemon([
     () => {
       throw new TypeError("offline");
@@ -258,7 +258,7 @@ void test("a network failure retries on schedule without redirects or cookies", 
   }
 });
 
-void test("leaving while start is in flight cancels the request as soon as its code arrives", async () => {
+await test("leaving while start is in flight cancels the request as soon as its code arrives", async () => {
   const daemon = new Daemon([]);
   const release = Promise.withResolvers<undefined>();
   const signIn = begin(origin, async (request, init) => {
@@ -277,7 +277,7 @@ void test("leaving while start is in flight cancels the request as soon as its c
   assert.deepEqual(signIn.state, { step: "ended", ended: { kind: "cancelled" } });
 });
 
-void test("expiry ends a stalled poll and discards a late session", async () => {
+await test("expiry ends a stalled poll and discards a late session", async () => {
   const answer = Promise.withResolvers<Response>();
   const daemon = new Daemon([() => answer.promise]);
   const signIn = begin(origin, daemon.fetch);
@@ -291,7 +291,7 @@ void test("expiry ends a stalled poll and discards a late session", async () => 
   assert.equal(step(signIn), "ended");
 });
 
-void test("a session for another account is signed out before reading any installation data", async () => {
+await test("a session for another account is signed out before reading any installation data", async () => {
   const daemon = new Daemon([complete]);
   daemon.account = { ...user, id: "another" };
   const signIn = begin(origin, daemon.fetch);
@@ -301,7 +301,7 @@ void test("a session for another account is signed out before reading any instal
   assert.deepEqual(daemon.paths.slice(3), ["/api/v1/auth/me", "/api/v1/auth/logout"]);
 });
 
-void test("passkey confirmation keeps the same mobile login and requires its account and action", async () => {
+await test("passkey confirmation keeps the same mobile login and requires its account and action", async () => {
   const daemon = new Daemon([
     () => Response.json({ status: "complete", user }),
     () => Response.json({ status: "complete", user: { ...user, id: "another" } }),

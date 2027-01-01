@@ -177,7 +177,7 @@ export function SavedManifest({
 const REPOSITORY = "@repository";
 
 /** The parts of the configuration beside the services, by the item that stands for each. */
-const parts = {
+const parts: Record<string, (props: PartProps) => ReactNode> = {
   "@jobs": Jobs,
   "@routes": Routes,
   "@variables": Variables,
@@ -185,7 +185,7 @@ const parts = {
   "@volumes": Volumes,
   "@exports": Exports,
   "@imports": Imports,
-} satisfies Record<string, (props: PartProps) => ReactNode>;
+};
 
 /** The saved configuration, or the service or repository that is open. */
 export function Manifest({ profile, application }: App) {
@@ -213,8 +213,7 @@ export function Manifest({ profile, application }: App) {
         if (item === NEW) return <NewService {...context} />;
         if (item !== undefined) {
           const [path = "", ...at] = item.split("/");
-          const Part = parts[path as keyof typeof parts] as
-            ((props: PartProps) => ReactNode) | undefined;
+          const Part = Object.hasOwn(parts, path) ? parts[path] : undefined;
           if (Part !== undefined)
             return <Part key={saved.generation} {...context} editable path={path} at={at} />;
           const service = saved.services.find(({ title }) => title === path);

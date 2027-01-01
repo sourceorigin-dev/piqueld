@@ -71,7 +71,7 @@ await test("a typed read escapes its path, authorizes and keeps the request ID",
   assert.equal(result.requestId, "req_1");
 });
 
-void test("a typed mutation sends its body, and a request's own header wins", async () => {
+await test("a typed mutation sends its body, and a request's own header wins", async () => {
   const daemon = new Daemon(() => json(200, { data: { ...environment, name: "staging" } }));
   const result = await settle(
     daemon.client().POST("/api/v1/environments/{id}/rename", {
@@ -87,14 +87,14 @@ void test("a typed mutation sends its body, and a request's own header wins", as
   assert.equal(result.data.data.name, "staging");
 });
 
-void test("an error response keeps its code and request ID, and a 403 is a denial", async () => {
+await test("an error response keeps its code and request ID, and a 403 is a denial", async () => {
   const error = { code: "permission_denied", message: "no", request_id: "req_2" };
   assert.deepEqual(await failure(json(403, error)), { kind: "denied", status: 403, error });
   const busy = { code: "server_busy", message: "busy", request_id: "req_3" };
   assert.deepEqual(await failure(json(503, busy)), { kind: "api", status: 503, error: busy });
 });
 
-void test("the readiness 503 is not ready, with its status, unless it lacks one", async () => {
+await test("the readiness 503 is not ready, with its status, unless it lacks one", async () => {
   const readiness = {
     ready: false,
     database: { status: "ready" },
@@ -116,7 +116,7 @@ void test("the readiness 503 is not ready, with its status, unless it lacks one"
   });
 });
 
-void test("a response that isn't the API's is invalid, with its status and request ID", async () => {
+await test("a response that isn't the API's is invalid, with its status and request ID", async () => {
   assert.deepEqual(await failure(new Response("<html>Bad gateway</html>", { status: 502 })), {
     kind: "invalid_response",
     status: 502,
@@ -134,7 +134,7 @@ void test("a response that isn't the API's is invalid, with its status and reque
   }
 });
 
-void test("a body sent with another Content-Type goes as it is", async () => {
+await test("a body sent with another Content-Type goes as it is", async () => {
   const daemon = new Daemon(() => json(200, { data: {} }));
   await settle(
     daemon.client().PUT("/api/v1/applications/{id}/secrets/{name}", {
@@ -147,7 +147,7 @@ void test("a body sent with another Content-Type goes as it is", async () => {
   assert.equal(await daemon.request.text(), "abc");
 });
 
-void test("a request aborted while its body arrives is cancelled with its reason", async () => {
+await test("a request aborted while its body arrives is cancelled with its reason", async () => {
   for (const [parseAs, status] of [
     ["json", 200],
     ["text", 200],
@@ -173,12 +173,12 @@ void test("a request aborted while its body arrives is cancelled with its reason
   }
 });
 
-void test("an aborted request is cancelled with its reason", async () => {
+await test("an aborted request is cancelled with its reason", async () => {
   const daemon = new Daemon(
     (request) =>
       new Promise((_, reject) => {
         const abort = () => {
-          reject(request.signal.reason as Error);
+          reject(new Error("Request aborted", { cause: request.signal.reason }));
         };
         if (request.signal.aborted) abort();
         else request.signal.addEventListener("abort", abort);
@@ -201,7 +201,7 @@ void test("an aborted request is cancelled with its reason", async () => {
   }
 });
 
-void test("a request that can't be sent is a transport failure", async () => {
+await test("a request that can't be sent is a transport failure", async () => {
   const cause = new TypeError("fetch failed");
   const result = await settle(
     new Daemon(() => Promise.reject(cause)).client().GET("/api/v1/system/readiness"),
@@ -228,9 +228,9 @@ await test("a path parameter no URL can carry is refused before sending", async 
 });
 
 /** Calls that must not type-check; never run. */
-export function missingPathParameters(client: ReturnType<typeof createClient>) {
+export async function missingPathParameters(client: ReturnType<typeof createClient>) {
   // @ts-expect-error -- getEnvironment's path needs its id.
-  void client.GET("/api/v1/environments/{id}");
+  await client.GET("/api/v1/environments/{id}");
   // @ts-expect-error -- the path parameters must hold id.
-  void client.GET("/api/v1/environments/{id}", { params: { path: {} } });
+  await client.GET("/api/v1/environments/{id}", { params: { path: {} } });
 }

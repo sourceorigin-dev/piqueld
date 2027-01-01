@@ -4,12 +4,12 @@ import { test } from "node:test";
 import { modify } from "../src/lifecycle.ts";
 import { changeSecret } from "../src/secrets.ts";
 import { perform } from "../src/maintenance.ts";
-import { configure, submit } from "../src/commands.ts";
+import { configure, submit, type Configuration } from "../src/commands.ts";
 import { Profiles } from "../src/profiles.ts";
 import { daemon } from "../src/session.ts";
 import { sample, sampleDeployments } from "../src/sample.ts";
 
-void test("a confirmed change rechecks the target and never retries a dropped reply", async () => {
+await test("a confirmed change rechecks the target and never retries a dropped reply", async () => {
   const [application] = sample.applications;
   assert.ok(application !== undefined);
   const [environment] = application.environments;
@@ -73,7 +73,7 @@ void test("a confirmed change rechecks the target and never retries a dropped re
   assert.equal(writes[0].headers.get("Idempotency-Key"), "request-1");
 });
 
-void test("restore sends the captured deployment ID and follows the new operation", async () => {
+await test("restore sends the captured deployment ID and follows the new operation", async () => {
   const [application] = sample.applications;
   assert.ok(application !== undefined);
   const [environment] = application.environments;
@@ -97,7 +97,7 @@ void test("restore sends the captured deployment ID and follows the new operatio
   assert.deepEqual(result, accepted);
 });
 
-void test("promotion pins the reviewed deployment or release and the destination generation", async () => {
+await test("promotion pins the reviewed deployment or release and the destination generation", async () => {
   const [application] = sample.applications;
   const environment = application?.environments[0];
   assert.ok(application !== undefined && environment?.source.type === "promoted");
@@ -143,7 +143,7 @@ void test("promotion pins the reviewed deployment or release and the destination
   });
 });
 
-void test("service edits require write access and save the reviewed revision without deploying", async () => {
+await test("configuration edits require write access and save the reviewed revision without deploying", async () => {
   const [application] = sample.applications;
   assert.ok(application !== undefined);
   const writes: Request[] = [];
@@ -154,7 +154,7 @@ void test("service edits require write access and save the reviewed revision wit
     );
   });
   const save = (
-    value: number | string,
+    edit: Configuration,
     permission: "apps:write" | "apps:deploy",
     generation = application.generation,
   ) =>
@@ -162,29 +162,36 @@ void test("service edits require write access and save the reviewed revision wit
       client,
       { applications: [{ ...application, generation }], grants: [{ permission }] },
       application,
-      typeof value === "number"
-        ? { service: "api", part: "replicas", body: { value } }
-        : { service: "api", part: "source", body: { value: { type: "image", image: value } } },
-      String(value),
+      edit,
+      `save-${String(writes.length)}`,
       new AbortController().signal,
     );
-  await assert.rejects(save(2, "apps:deploy"), /apps:write/);
-  await assert.rejects(save(2, "apps:write", 6), /changed/);
-  await save(2, "apps:write");
-  await save("api:v6", "apps:write");
-  assert.equal(writes.length, 2);
-  for (const request of writes) {
+  const replicas = { service: "api", part: "replicas", body: { value: 2 } } as const;
+  await assert.rejects(save(replicas, "apps:deploy"), /apps:write/);
+  await assert.rejects(save(replicas, "apps:write", 6), /changed/);
+  const changes = [
+    ["services/api/replicas", replicas],
+    [
+      "services/api/source",
+      { service: "api", part: "source", body: { value: { type: "image", image: "api:v6" } } },
+    ],
+    ["routes", { part: "routes", body: { value: [] } }],
+  ] satisfies [string, Configuration][];
+  for (const [path, edit] of changes) {
+    await save(edit, "apps:write");
+    const request = writes.shift();
+    assert.ok(request !== undefined);
     const url = new URL(request.url);
     assert.equal(request.method, "PUT");
+    assert.equal(url.pathname, `/api/v1/applications/${application.id}/${path}`);
     assert.equal(url.searchParams.get("deploy"), "false");
     assert.equal(url.searchParams.get("expected_generation"), "5");
-    assert.deepEqual(await request.json(), {
-      value: url.pathname.endsWith("/replicas") ? 2 : { type: "image", image: "api:v6" },
-    });
+    assert.deepEqual(await request.json(), edit.body);
   }
+  assert.equal(writes.length, 0);
 });
 
-void test("rollback cannot silently become a database restore after review", async () => {
+await test("rollback cannot silently become a database restore after review", async () => {
   const backup = { name: "pre-41", schema_version: 41, taken_by: "0.1.0", created_at_ms: 125 };
   const reviewed = {
     current: { number: "0.2.0" },
@@ -210,7 +217,7 @@ void test("rollback cannot silently become a database restore after review", asy
   assert.deepEqual(await writes[0].json(), { backup: backup.name });
 });
 
-void test("renaming recreates an environment and requires both permissions", async () => {
+await test("renaming recreates an environment and requires both permissions", async () => {
   const [app] = sample.applications;
   assert.ok(app !== undefined);
   const [env] = app.environments;
@@ -240,7 +247,7 @@ void test("renaming recreates an environment and requires both permissions", asy
   assert.deepEqual(await requests[0]?.json(), { name: "qa", expected_generation: app.generation });
 });
 
-void test("stored secrets start closed and replacement pins access without exposing the value in the URL", async () => {
+await test("stored secrets start closed and replacement pins access without exposing the value in the URL", async () => {
   const [app] = sample.applications;
   assert.ok(app !== undefined);
   const requests: Request[] = [];
@@ -276,7 +283,7 @@ void test("stored secrets start closed and replacement pins access without expos
   assert.equal(await replace.text(), value);
 });
 
-void test("environment policy edits use the name within the application and never deploy", async () => {
+await test("environment policy edits use the name within the application and never deploy", async () => {
   const [app] = sample.applications;
   assert.ok(app !== undefined);
   const [env] = app.environments;

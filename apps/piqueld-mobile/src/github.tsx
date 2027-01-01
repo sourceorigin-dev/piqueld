@@ -9,7 +9,7 @@ import { readResult, useIntegration, type Connection } from "./integration.tsx";
 import { refresh } from "./profileScreen.tsx";
 import { since } from "./time.ts";
 import { toast } from "./toast.tsx";
-import { Button, Empty, Headline, Row, Section } from "./ui.tsx";
+import { reportFailure, Button, Empty, Headline, Row, Section } from "./ui.tsx";
 
 /** The GitHub App that reads private repositories and reports pushes. */
 export function GitHub({ profile }: Connection) {
@@ -81,7 +81,9 @@ function App({ profile, data }: Connection & { data: Schemas["GithubStatus"] }) 
               title="Connect on the dashboard"
               hint="Opens the dashboard in a browser sheet"
               onPress={() => {
-                void visit(`${profile.origin ?? ""}/dashboard/settings?tab=connections`);
+                visit(`${profile.origin ?? ""}/dashboard/settings?tab=connections`).catch(
+                  reportFailure,
+                );
               }}
             />
           </Section>
@@ -112,7 +114,7 @@ function App({ profile, data }: Connection & { data: Schemas["GithubStatus"] }) 
       });
       return;
     }
-    void check.send(
+    check.send(
       (client, _, __, signal) => readResult(settle(client.GET("/api/v1/github/check", { signal }))),
       setReport,
     );
@@ -139,7 +141,7 @@ function App({ profile, data }: Connection & { data: Schemas["GithubStatus"] }) 
             icon="folder.badge.plus"
             hint="Opens GitHub"
             onPress={() => {
-              void visit(`https://github.com/apps/${slug}/installations/new`);
+              visit(`https://github.com/apps/${slug}/installations/new`).catch(reportFailure);
             }}
           />
         )}
@@ -148,7 +150,7 @@ function App({ profile, data }: Connection & { data: Schemas["GithubStatus"] }) 
           icon="safari"
           hint="Opens GitHub"
           onPress={() => {
-            void visit(settings);
+            visit(settings).catch(reportFailure);
           }}
         />
       </Section>

@@ -9,7 +9,7 @@ import { NEW, Read, Unavailable, useItem } from "./browse.tsx";
 import { HeaderItems } from "./header.tsx";
 import { readResult, useIntegration, type Connection } from "./integration.tsx";
 import { toast } from "./toast.tsx";
-import { Input, Button, Empty, Row, Section } from "./ui.tsx";
+import { reportFailure, Input, Button, Empty, Row, Section } from "./ui.tsx";
 
 type Repository = Schemas["SshRepositoryView"];
 
@@ -147,7 +147,7 @@ function Access({ item, profile }: Connection & { item: Repository }) {
         <Button
           title="Share public key"
           onPress={() => {
-            void Share.share({ message: item.public_key });
+            Share.share({ message: item.public_key }).catch(reportFailure);
           }}
         />
         {editable && !pinned && (
@@ -363,7 +363,7 @@ function Trust({
           title={importing ? "Choose deploy key…" : "Save"}
           disabled={disabled}
           onPress={() => {
-            void review();
+            review().catch(reportFailure);
           }}
         />
       </Section>

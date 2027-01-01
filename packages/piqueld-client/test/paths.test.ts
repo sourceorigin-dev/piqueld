@@ -21,11 +21,11 @@ await test("path parameters escape as the Rust client does", () => {
   }
 });
 
-void test("integer path parameters are written in decimal", () => {
+await test("integer path parameters are written in decimal", () => {
   assert.equal(operationPath("buildLogs", { id: 42 }), "/api/v1/builds/42/logs");
 });
 
-void test("a missing path parameter throws when the types are bypassed", () => {
+await test("a missing path parameter throws when the types are bypassed", () => {
   assert.throws(() => {
     // @ts-expect-error -- getEnvironment needs its id.
     operationPath("getEnvironment");

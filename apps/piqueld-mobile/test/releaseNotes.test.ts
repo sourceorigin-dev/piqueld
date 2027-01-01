@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { groups, rest } from "../src/releaseNotes.ts";
 
-void test("release notes keep commands apart from text, and leave out pull requests", () => {
+await test("release notes keep commands apart from text, and leave out pull requests", () => {
   const notes = {
     version: { number: "0.3.0" },
     changelog: ["feat: one (#1)"],

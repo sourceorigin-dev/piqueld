@@ -7,6 +7,8 @@ import {
   type Schemas,
 } from "@piqueld/client";
 
+import { isRecord } from "./json.ts";
+
 export type Transport = (request: Request, init: RequestInit) => Promise<Response>;
 
 export interface Installation {
@@ -21,7 +23,7 @@ export interface Login {
 }
 
 /** Apply the same timeout and transport policy to the API and public liveness probe. */
-export function send(fetch: Transport, request: Request): Promise<Response> {
+export function send(fetch: Transport | undefined, request: Request): Promise<Response> {
   const stream = request.headers.get("Accept") === "text/event-stream";
   const opening = new AbortController();
   const timer = stream
@@ -29,7 +31,7 @@ export function send(fetch: Transport, request: Request): Promise<Response> {
         opening.abort();
       }, 30000)
     : undefined;
-  return fetch(request, {
+  return (fetch ?? globalThis.fetch)(request, {
     redirect: "error",
     credentials: "omit",
     cache: "no-store",
@@ -43,7 +45,7 @@ export function send(fetch: Transport, request: Request): Promise<Response> {
 }
 
 /** All device approval and session requests use the same transport policy. */
-export function daemon(origin: string, fetch: Transport, token?: string): Client {
+export function daemon(origin: string, fetch: Transport | undefined, token?: string): Client {
   return createClient({
     baseUrl: origin,
     authorization: () => (token === undefined ? undefined : `Bearer ${token}`),
@@ -53,7 +55,7 @@ export function daemon(origin: string, fetch: Transport, token?: string): Client
 
 /** Reject an empty or non-object JSON reply before using the generated fields. */
 export function responseObject<T>(value: T): T | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value) ? value : undefined;
+  return isRecord(value) ? value : undefined;
 }
 
 /** Read the data object of an enveloped API reply. */
