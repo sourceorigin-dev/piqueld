@@ -174,6 +174,10 @@ The app opens on **Home**, which reads the whole installation:
 
 The other tabs are **Apps** for every application and **Server** for the daemon, its connections and its accounts.
 
+To keep an environment on **Home**, open it and choose **Pin to Home** from
+the menu at the top right. Pins stay on this iPhone. If a pinned environment goes
+away, tap **Remove unavailable pin**.
+
 Pull down on any screen to read it again. Screens also refresh by themselves while
 you look at them, faster during a deployment, and stop when you leave the
 app. The phone contacts only the selected dashboard.

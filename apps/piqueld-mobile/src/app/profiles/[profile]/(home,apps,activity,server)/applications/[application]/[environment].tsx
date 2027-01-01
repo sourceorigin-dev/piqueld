@@ -5,6 +5,7 @@ import { RecentDeployments } from "@/deploymentList.tsx";
 import { optionalText, running } from "@/deploymentStatus.ts";
 import { EnvironmentScreen, type EnvironmentProps } from "@/environment.tsx";
 import { HeaderItems, shareAction } from "@/header.tsx";
+import { changeProfile, profiles, useOpenProfile } from "@/profileScreen.tsx";
 import { openSite, Services, site, useRuntime } from "@/runtime.tsx";
 import { since } from "@/time.ts";
 import { Headline, Tiles } from "@/ui.tsx";
@@ -14,11 +15,14 @@ export default function Environment() {
 }
 
 function Content({ profile, application, environment }: EnvironmentProps) {
+  const { login } = useOpenProfile();
   const runtime = useRuntime({ profile, environment });
   const url = runtime.data === undefined ? undefined : site(runtime.data);
   const status = running(environment);
   const health = optionalText(environment.status?.runtime_health);
   const last = environment.latest_operation;
+  const preview = environment.kind?.type === "preview";
+  const pinned = login?.pins?.includes(environment.id) === true;
   return (
     <>
       <Stack.Screen options={{ title: `${application.name} / ${environment.name}` }} />
@@ -27,7 +31,28 @@ function Content({ profile, application, environment }: EnvironmentProps) {
           {
             title: "Environment actions",
             icon: "ellipsis",
-            items: [shareAction(profile, application.id, environment)],
+            items: [
+              {
+                group: [
+                  ...(login === undefined || preview
+                    ? []
+                    : [
+                        {
+                          title: pinned ? "Unpin from Home" : "Pin to Home",
+                          icon: pinned ? ("pin.slash" as const) : ("pin" as const),
+                          run: () => {
+                            changeProfile(() => {
+                              profiles.togglePin(login, environment.id);
+                            });
+                          },
+                        },
+                      ]),
+                  ...[shareAction(profile, application.id, environment)].filter(
+                    (action) => action !== null,
+                  ),
+                ],
+              },
+            ],
           },
         ]}
       />
