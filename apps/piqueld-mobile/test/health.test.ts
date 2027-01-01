@@ -27,7 +27,7 @@ function read(readiness: Response, overview: Response) {
   return readHealth(session, new AbortController().signal);
 }
 
-void test("a live listener can report a failed Swarm and still return scoped findings", async () => {
+await test("a live listener can report a failed Swarm and still return scoped findings", async () => {
   const probe: Transport = (request, init) => {
     assert.equal(request.url, `${origin}/health`);
     assert.equal(request.headers.has("Authorization"), false);
@@ -45,7 +45,7 @@ void test("a live listener can report a failed Swarm and still return scoped fin
   assert.deepEqual(result.applications.data?.problems, sample.overview.problems);
 });
 
-void test("ingress failure, denied reads and a revoked session remain separate", async () => {
+await test("ingress failure, denied reads and a revoked session remain separate", async () => {
   const denied = () =>
     Response.json(
       { code: "permission_denied", message: "Missing permission", request_id: "1" },

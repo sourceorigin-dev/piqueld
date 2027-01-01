@@ -19,7 +19,7 @@ function fakeDaemon(reply: (request: Request) => Response) {
   return daemon(origin, (request) => Promise.resolve(reply(request)));
 }
 
-void test("only deployment findings and deploy operations open a specific revision", () => {
+await test("only deployment findings and deploy operations open a specific revision", () => {
   const problem = sample.overview.problems.find((item) => item.kind === "deployment_failed");
   const [change] = sample.overview.active;
   assert.ok(problem !== undefined && change !== undefined);
@@ -31,7 +31,7 @@ void test("only deployment findings and deploy operations open a specific revisi
   assert.equal(deploymentId({ ...change, kind: "delete" }), undefined);
 });
 
-void test("a preview omitted from application summaries opens under its own application", async () => {
+await test("a preview omitted from application summaries opens under its own application", async () => {
   const selection = { application: environment.application_id, environment: "env-preview" };
   const preview = { ...environment, id: selection.environment, kind: { type: "preview" } };
   const client = fakeDaemon((request) => {
@@ -55,7 +55,7 @@ void test("a preview omitted from application summaries opens under its own appl
   assert.equal(await read(), undefined);
 });
 
-void test("the selected deployment keeps the dashboard origin and excludes snapshot values and diagnostics", async () => {
+await test("the selected deployment keeps the dashboard origin and excludes snapshot values and diagnostics", async () => {
   const calls: string[] = [];
   const client = fakeDaemon((request) => {
     const { pathname, searchParams } = new URL(request.url);
@@ -102,7 +102,7 @@ void test("the selected deployment keeps the dashboard origin and excludes snaps
   );
 });
 
-void test("a missing timeline preserves the result, but revoked access never shows a snapshot", async () => {
+await test("a missing timeline preserves the result, but revoked access never shows a snapshot", async () => {
   let status = 410;
   const client = fakeDaemon((request) => {
     if (request.url.endsWith("/timeline")) {

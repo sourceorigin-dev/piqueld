@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { followLogs } from "../src/follow.ts";
 import { daemon, PermissionDenied } from "../src/session.ts";
 
-void test("following resumes a filtered stream across split UTF-8 and stops at access loss", async () => {
+await test("following resumes a filtered stream across split UTF-8 and stops at access loss", async () => {
   const after = "2027-01-01T01:00:00.000000000Z";
   const line = {
     timestamp: "2027-01-01T01:00:01.000000000Z",

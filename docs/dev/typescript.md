@@ -28,6 +28,24 @@ manifest and compiled exports.
 Use `just ts-fmt` to format and `just ts-audit` to check dependencies.
 [Browser tests](architecture/dashboard.md#browser-tests) run separately.
 
+For a mobile request, use the client supplied by the selected profile
+through `useRead`, `usePages` or `useChange`. The app creates clients and
+applies its transport policy in `src/session.ts`. Return or await the
+promise, or handle rejection in the event handler. Prefixing a call with
+`void` still fails lint.
+
+To check a new rule, add a failing example to
+`tests/typescript/strictness.test.ts` and check the reported rule name.
+ESLint checks Hook order and dependencies, unused code and unsafe casts.
+Warnings and stale suppressions fail the check. For a necessary exception,
+name the rule and give the reason on an `eslint-disable-next-line` directive.
+
+For a new configuration edit, pair its part with the generated PUT body
+in `apps/piqueld-mobile/src/commands.ts`. In the app’s
+`test/configuration.ts`, pass the body to its own endpoint and use a
+described `@ts-expect-error` for an incompatible endpoint. If both compile,
+`tsc` reports the unused directive.
+
 ## Add a package
 
 1. Create `packages/<name>/package.json`, named `@piqueld/<name>`, with
@@ -77,10 +95,12 @@ its package, declaration files included, as the base sets `skipLibCheck` to
 
 ## Limits
 
-The mobile app sets `skipLibCheck`: the declarations Expo and React
-Navigation ship don't compile under `exactOptionalPropertyTypes`. Only
-declaration files are skipped, so the app's sources and the client's, which
-it imports as `.ts`, are checked as strictly as the rest.
+The mobile app and its tests set `skipLibCheck`. Expo’s config plugin
+declarations import `xcode` without types, and React Navigation’s optional
+properties conflict with `exactOptionalPropertyTypes`. After upgrading,
+run `pnpm --filter @piqueld/mobile exec tsc --skipLibCheck false` to check
+whether you can remove the exception. It skips only declaration files.
+The app and client sources keep the strict compiler checks.
 
 The Playwright tests keep their own `tsconfig.json`, and `just ts-check`
 type-checks them with it. Prettier and ESLint skip them.

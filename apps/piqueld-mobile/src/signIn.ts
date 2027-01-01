@@ -72,7 +72,7 @@ export class SignIn {
 
   /** The dashboard's origin, which every request of the sign-in goes to. */
   readonly origin: string;
-  readonly #fetch: Transport;
+  readonly #fetch: Transport | undefined;
   readonly #purpose: Save | Confirmation;
   readonly #client: Client;
   readonly #abort = new AbortController();
@@ -85,7 +85,7 @@ export class SignIn {
   #nextAt = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
-  private constructor(origin: string, purpose: Save | Confirmation, fetch: Transport) {
+  private constructor(origin: string, purpose: Save | Confirmation, fetch?: Transport) {
     this.origin = origin;
     this.#purpose = purpose;
     this.#fetch = fetch;
@@ -120,24 +120,27 @@ export class SignIn {
    * cancelling any sign-in already in progress. `save` stores the verified login.
    * `fetch` sends its requests, using the global `fetch` by default.
    */
-  static begin(origin: string, save: Save, fetch: Transport = globalThis.fetch): SignIn {
+  static begin(origin: string, save: Save, fetch?: Transport): SignIn {
     return SignIn.#begin(new SignIn(origin, save, fetch));
   }
 
   /** Confirm the existing login for one action. No new profile or token is saved. */
-  static confirm(request: Confirmation, fetch: Transport = globalThis.fetch): SignIn {
+  static confirm(request: Confirmation, fetch?: Transport): SignIn {
     return SignIn.#begin(new SignIn(request.profile.origin, request, fetch));
   }
 
   static #begin(signIn: SignIn): SignIn {
-    void SignIn.current?.cancel();
+    const previous = SignIn.current;
+    previous?.cancel().catch(previous.#failed);
     SignIn.current = signIn;
-    void signIn.#start().catch((error: unknown) => {
-      if (!signIn.#cancelled())
-        signIn.#fail(error instanceof Error ? error.message : "Couldn’t start approval.");
-    });
+    signIn.#start().catch(signIn.#failed);
     return signIn;
   }
+
+  #failed = (error: unknown): void => {
+    if (!this.#cancelled() && this.#state.step !== "signed_in" && this.#state.step !== "ended")
+      this.#fail(error instanceof Error ? error.message : "Couldn’t complete approval.");
+  };
 
   /** Where the sign-in stands. */
   get state(): SignInState {
@@ -174,7 +177,7 @@ export class SignIn {
       },
       Math.min(this.#nextAt, expiresAt) - now,
     );
-    if (due) void this.#poll(this.#state);
+    if (due) this.#poll(this.#state).catch(this.#failed);
   }
 
   /**

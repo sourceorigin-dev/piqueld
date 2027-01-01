@@ -4,7 +4,7 @@ import type { Schemas } from "@piqueld/client";
 
 import { askName } from "./askName.ts";
 import { Unavailable, useItem } from "./browse.tsx";
-import type { Configuration } from "./commands.ts";
+import type { ServiceSetting } from "./commands.ts";
 import {
   Choice,
   NumberInput,
@@ -164,8 +164,7 @@ function Setting({
   footer,
   from,
   to,
-  part,
-  body,
+  setting,
   valid = true,
   children,
   ...context
@@ -177,7 +176,8 @@ function Setting({
   to: string;
   valid?: boolean;
   children: ReactNode;
-} & Omit<Extract<Configuration, { service: string }>, "service">) {
+  setting: ServiceSetting;
+}) {
   const { pending, save } = useSave(context);
   return (
     <>
@@ -194,7 +194,7 @@ function Setting({
               save({
                 title: `Change ${title.toLowerCase()} of ${service.title}?`,
                 message: `${from} → ${to}`,
-                edit: { service: service.title, part, body } as Configuration,
+                edit: { service: service.title, ...setting },
               });
             }}
           />
@@ -223,8 +223,7 @@ function Replicas({ saved, ...props }: SettingProps) {
       footer="From 1 to 100 copies, or a variable such as ${{ vars.replicas }}."
       from={String(saved.replicas)}
       to={String(value ?? "")}
-      part="replicas"
-      body={{ value: value ?? 1 }}
+      setting={{ part: "replicas", body: { value: value ?? 1 } }}
       valid={value !== null && allowed(value, 100)}
     >
       <NumberInput label="Copies to run" variables value={value} onChange={edit} />
@@ -257,15 +256,17 @@ function Limits({ saved, ...props }: SettingProps) {
       footer="For each replica. 500 mCPU is half a core. Leave a field empty for no limit. A variable gives the memory in bytes."
       from={describe(cpu_millis, size)}
       to={describe(cpu, memory)}
-      part="resources"
-      body={{
-        value:
-          cpu === null && memory === null
-            ? null
-            : {
-                cpu_millis: cpu,
-                memory_bytes: typeof memory === "number" ? memory * scale : memory,
-              },
+      setting={{
+        part: "resources",
+        body: {
+          value:
+            cpu === null && memory === null
+              ? null
+              : {
+                  cpu_millis: cpu,
+                  memory_bytes: typeof memory === "number" ? memory * scale : memory,
+                },
+        },
       }}
       valid={allowed(cpu, MAX_CPU) && allowed(memory, Number.MAX_SAFE_INTEGER / scale)}
     >
@@ -313,8 +314,7 @@ function Rollout({ saved, ...props }: SettingProps) {
       }
       from={describe(before, monitor_seconds)}
       to={describe(order, seconds)}
-      part="rollout"
-      body={{ value: { order, monitor_seconds: seconds } }}
+      setting={{ part: "rollout", body: { value: { order, monitor_seconds: seconds } } }}
       valid={allowed(seconds, 3600)}
     >
       <Choice label="Order" options={options} value={order} onChange={setOrder} />

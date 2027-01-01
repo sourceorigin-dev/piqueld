@@ -69,13 +69,12 @@ export default function Settings() {
 }
 
 const filters = { All: undefined, Changed: "changed", "Set by the host": "configured" } as const;
-type Filter = keyof typeof filters;
+type Filter = (typeof filters)[keyof typeof filters];
 
 function Content({ profile }: { profile: ViewProfile }) {
   const { item, open } = useItem();
   const [query, search] = useState("");
-  const [filter, select] = useState<Filter>("All");
-  const source = filters[filter];
+  const [source, select] = useState<Filter>();
   const term = query.trim().toLowerCase();
   return (
     <>
@@ -94,14 +93,14 @@ function Content({ profile }: { profile: ViewProfile }) {
               {
                 title: "Filter settings",
                 icon:
-                  filter === "All"
+                  source === undefined
                     ? "line.3.horizontal.decrease"
                     : "line.3.horizontal.decrease.circle.fill",
-                items: (Object.keys(filters) as Filter[]).map((title) => ({
+                items: Object.entries(filters).map(([title, option]) => ({
                   title,
-                  on: title === filter,
+                  on: option === source,
                   run: () => {
-                    select(title);
+                    select(option);
                   },
                 })),
               },

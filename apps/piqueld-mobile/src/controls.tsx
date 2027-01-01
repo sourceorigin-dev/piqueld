@@ -56,7 +56,7 @@ function useDeploy({ profile, application, environment }: Props) {
               text: label,
               style: destructive ? "destructive" : "default",
               onPress: () => {
-                void send(
+                send(
                   (client, current, key, signal) =>
                     submit(client, current, { application, environment }, action, key, signal),
                   ({ operation_id }) => {

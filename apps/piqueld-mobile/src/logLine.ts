@@ -1,3 +1,5 @@
+import { isRecord } from "./json.ts";
+
 /** A line of output, split for display. */
 interface Parsed {
   /** `bad` for an error, `warn` for a warning, `muted` for a debugging line, else absent. */
@@ -90,7 +92,8 @@ function structured(values: Record<string, unknown>): Parsed | undefined {
 function values(message: string): Record<string, unknown> | undefined {
   if (message.startsWith("{"))
     try {
-      const data = JSON.parse(message) as Record<string, unknown>;
+      const data: unknown = JSON.parse(message);
+      if (!isRecord(data)) return undefined;
       const { fields } = data;
       return typeof fields === "object" ? { ...data, ...fields } : data;
     } catch {

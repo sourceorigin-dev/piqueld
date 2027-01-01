@@ -14,7 +14,7 @@ import {
 export const polling = { refetchInterval: 30_000 } as const;
 
 /** The unversioned probe is public and outside the daemon's OpenAPI document. */
-export async function liveness(origin: string, fetch: Transport, signal: AbortSignal) {
+export async function liveness(origin: string, fetch: Transport | undefined, signal: AbortSignal) {
   const response = await send(fetch, new Request(`${origin}/health`, { signal }));
   if (response.status !== 200) return false;
   const body: unknown = await response.json().catch((error: unknown) => {

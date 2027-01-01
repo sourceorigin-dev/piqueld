@@ -172,18 +172,17 @@ type ServiceParts = {
 type Parts =
   "variables" | "volumes" | "routes" | "jobs" | "exports" | "imports" | "generated-secrets";
 
+/** The part of one service and the body its PUT endpoint accepts. */
+export type ServiceSetting = {
+  [P in ServiceParts]: { part: P; body: Put<`${Application}/services/{service}/${P}`> };
+}[ServiceParts];
+
 /** One edit of the saved configuration: a part to replace, or a service to add or remove. */
 export type Configuration =
   | { add: Schemas["Service"] }
   | { remove: string }
-  | { [P in Parts]: { part: P; body: Put<`${Application}/${P}`> } }[Parts]
-  | {
-      [P in ServiceParts]: {
-        service: string;
-        part: P;
-        body: Put<`${Application}/services/{service}/${P}`>;
-      };
-    }[ServiceParts];
+  | { [P in Parts]: { part: P; body: Put<`${Application}/${P}`>; service?: never } }[Parts]
+  | ({ service: string } & ServiceSetting);
 
 /** Save one edit of an application’s configuration without deploying it. Returns its revision. */
 export async function configure(
@@ -213,16 +212,19 @@ export async function configure(
     },
     signal,
   };
-  const response = await settle(
-    "add" in edit
-      ? client.POST("/api/v1/applications/{id}/services", { ...options, body: edit.add })
-      : "remove" in edit
-        ? client.DELETE("/api/v1/applications/{id}/services/{service}", options)
-        : client.PUT(
-            `/api/v1/applications/{id}/${"service" in edit ? "services/{service}/" : ""}${edit.part}` as "/api/v1/applications/{id}/routes",
-            { ...options, body: edit.body as Schemas["RoutesValue"] },
-          ),
-  );
+  const request = () => {
+    if ("add" in edit)
+      return client.POST("/api/v1/applications/{id}/services", { ...options, body: edit.add });
+    if ("remove" in edit)
+      return client.DELETE("/api/v1/applications/{id}/services/{service}", options);
+    if (edit.service === undefined)
+      return client.PUT(`/api/v1/applications/{id}/${edit.part}`, { ...options, body: edit.body });
+    return client.PUT(`/api/v1/applications/{id}/services/{service}/${edit.part}`, {
+      ...options,
+      body: edit.body,
+    });
+  };
+  const response = await settle(request());
   if (!response.ok) throw failure(response.failure);
   const data = envelope(response.data);
   if (data?.application_id !== app.id || typeof data.generation !== "number")

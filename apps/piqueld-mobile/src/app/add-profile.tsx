@@ -16,7 +16,7 @@ import { Redeem } from "@/passkeys.tsx";
 import { profiles, useProfiles } from "@/profileScreen.tsx";
 import { RETURN_URI, SignIn, type Ended, type SignInState } from "@/signIn.ts";
 import type { Tone } from "@/theme.ts";
-import { Input, Button, Headline, Row, Screen, Section } from "@/ui.tsx";
+import { reportFailure, Input, Button, Headline, Row, Screen, Section } from "@/ui.tsx";
 
 /** What the headline says about a sign-in that ended, unless the person cancelled it. */
 function ending(ended: Ended): { title: string; detail: string; tone: Tone } | undefined {
@@ -101,7 +101,7 @@ export default function AddProfile() {
       };
       const follow = (): void => {
         const { state } = signIn;
-        if (state.step === "waiting" && !opened) void open(state.link);
+        if (state.step === "waiting" && !opened) open(state.link).catch(reportFailure);
         if (state.step !== "signed_in" && state.step !== "ended") return;
         WebBrowser.dismissAuthSession();
         if (state.step !== "signed_in") return;
@@ -119,7 +119,7 @@ export default function AddProfile() {
       return () => {
         stop();
         foreground.remove();
-        void signIn.cancel();
+        signIn.cancel().catch(reportFailure);
       };
     }, [signIn, confirm]),
   );
@@ -242,7 +242,7 @@ export default function AddProfile() {
             title="Cancel"
             destructive
             onPress={() => {
-              void signIn?.cancel();
+              signIn?.cancel().catch(reportFailure);
             }}
           />
         </Section>

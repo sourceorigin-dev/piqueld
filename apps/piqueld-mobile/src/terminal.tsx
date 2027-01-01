@@ -9,7 +9,7 @@ import { Menu } from "./filters.tsx";
 import { profiles } from "./profileScreen.tsx";
 import { Shown } from "./browse.tsx";
 import { useRuntime } from "./runtime.tsx";
-import { Button, Row, Section } from "./ui.tsx";
+import { reportFailure, Button, Row, Section } from "./ui.tsx";
 
 interface NativeTerminal {
   open(request: {
@@ -146,7 +146,7 @@ function Launch({
             busy={opening === name}
             hint="Opens a shell in this service"
             onPress={() => {
-              void launch(name, shell, true);
+              launch(name, shell, true).catch(reportFailure);
             }}
           />
         ))}
@@ -169,7 +169,7 @@ function Launch({
               command.some((arg) => arg.includes("\0"))
             }
             onPress={() => {
-              void launch(service, command, mode === "Interactive");
+              launch(service, command, mode === "Interactive").catch(reportFailure);
             }}
           />
         </Section>

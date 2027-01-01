@@ -41,6 +41,12 @@ const peopleInstallation: Partial<Record<Permission, string>> = {
   "notifications:manage": "Manage where notifications go",
 };
 
+function isPermission(key: string): key is Permission {
+  return [apps, installation, peopleApps, peopleInstallation].some((group) =>
+    Object.hasOwn(group, key),
+  );
+}
+
 const EVERY = "All applications";
 const INSTALLATION = "The installation";
 
@@ -183,7 +189,7 @@ export function GrantDraft({
     scope === INSTALLATION
       ? { ...installation, ...(agent ? {} : peopleInstallation) }
       : { ...apps, ...(agent ? {} : peopleApps) },
-  ) as [Permission, string][];
+  );
   const unrestricted = (permission: Permission) =>
     grants.some((row) => row.permission === permission && !Array.isArray(row.applications));
   /** Take `permission`, or every one, away from the application `id`. */
@@ -244,6 +250,7 @@ export function GrantDraft({
       >
         <Menu label="For" value={scope} choices={scoped} onChange={choose} />
         {choices.map(([permission, detail]) => {
+          if (!isPermission(permission)) return null;
           const inherited = application !== undefined && unrestricted(permission);
           return (
             <Toggle

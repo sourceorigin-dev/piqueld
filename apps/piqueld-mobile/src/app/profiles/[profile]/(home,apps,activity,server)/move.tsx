@@ -53,7 +53,7 @@ function Move({ profile }: { profile: ViewProfile }) {
       });
       return;
     }
-    void send(
+    send(
       (client, _, __, signal) =>
         readResult(
           settle(

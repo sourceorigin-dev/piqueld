@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Alert, Keyboard } from "react-native";
 
 import { refresh, type ViewProfile } from "./profileScreen.tsx";
-import { Input, Button, Row, Section } from "./ui.tsx";
+import { reportFailure, Input, Button, Row, Section } from "./ui.tsx";
 
 /** The dashboard and purpose of a private link, or nothing when it isn’t one. */
 export function invitation(text: string, allowLocalhost = false) {
@@ -85,7 +85,7 @@ export function Redeem({
           title="Continue in dashboard"
           disabled={pending || link === undefined}
           onPress={() => {
-            void open();
+            open().catch(reportFailure);
           }}
         />
       </Section>
@@ -127,7 +127,7 @@ export function AddPasskey({ profile }: { profile: ViewProfile }) {
       busy={opening}
       hint="Opens the dashboard in a browser sheet"
       onPress={() => {
-        void open();
+        open().catch(reportFailure);
       }}
     />
   );
