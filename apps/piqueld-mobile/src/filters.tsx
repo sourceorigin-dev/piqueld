@@ -1,3 +1,4 @@
+import { Host, Picker } from "@expo/ui";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { usePalette } from "./theme.ts";
@@ -32,15 +33,31 @@ export function Search({
   );
 }
 
-export function Filters<T extends string>({
-  choices,
-  value,
-  onChange,
-}: {
+interface Options<T extends string> {
   choices: readonly T[];
   value: T;
   onChange: (choice: T) => void;
-}) {
+}
+
+export function Menu<T extends string>({
+  choices,
+  value,
+  onChange,
+  label,
+}: Options<T> & { label: string }) {
+  const palette = usePalette();
+  return (
+    <Host matchContents seedColor={palette.accent}>
+      <Picker<T> selectedValue={value} onValueChange={onChange} accessibilityLabel={label}>
+        {choices.map((choice) => (
+          <Picker.Item key={choice} label={choice} value={choice} />
+        ))}
+      </Picker>
+    </Host>
+  );
+}
+
+export function Filters<T extends string>({ choices, value, onChange }: Options<T>) {
   const palette = usePalette();
   return (
     <View style={styles.choices}>

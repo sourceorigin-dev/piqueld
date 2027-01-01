@@ -235,3 +235,51 @@ export function sampleLogs(
       .filter((item) => stream === "All output" || stream === item.stream),
   };
 }
+
+export function sampleTraffic(
+  days: number,
+  env: Schemas["EnvironmentSummary"],
+): Schemas["TrafficReport"] {
+  const bucket_ms = days === 1 ? 3600000 : 86400000;
+  const until_ms = Math.ceil(now / bucket_ms) * bucket_ms;
+  const since_ms = until_ms - days * 86400000;
+  function counts(requests: number) {
+    return {
+      requests,
+      client_errors: Math.floor(requests / 50),
+      server_errors: Math.floor(requests / 250),
+      visitors: Math.floor(requests / 8),
+      page_views: Math.floor(requests / 4),
+      bytes_sent: requests * 2048,
+      mean_duration_ms: 38,
+    };
+  }
+  const totals = counts(0);
+  const series = Array.from({ length: days === 1 ? 24 : days }, (_, index) => {
+    const point = counts(
+      Math.round(
+        (340 + 188 * Math.cos(index * 0.42) + 76 * Math.sin(index * 1.72)) * (days === 1 ? 1 : 24),
+      ),
+    );
+    for (const key of Object.keys(totals) as (keyof typeof totals)[])
+      if (key !== "mean_duration_ms") totals[key] += point[key];
+    return { start_ms: since_ms + index * bucket_ms, counts: point };
+  });
+  return {
+    since_ms,
+    until_ms,
+    bucket_ms,
+    series,
+    counting: true,
+    totals,
+    routes: [
+      {
+        hostname: `${env.name}.${env.application_id.slice(4)}.example`,
+        service: "web",
+        counts: totals,
+      },
+    ],
+    pages: [{ value: "/", page_views: totals.page_views }],
+    referrers: [],
+  };
+}
