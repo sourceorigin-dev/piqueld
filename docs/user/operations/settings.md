@@ -12,6 +12,18 @@ describe the host itself, such as its listeners and its Docker socket. Those
 only change in the [configuration file](../reference/configuration.md), with
 a restart.
 
+## Check connections on iPhone
+
+From **Administration → Connections**, check the dashboard, MCP and webhook
+addresses. With `system:read`, inspect the tailnet, DNS provider health,
+certificate expiry and telemetry. **Check DNS providers** refreshes provider
+health and needs `system:operate`. Use **Capacity** to compare preview
+usage with installation limits. Search **Host** for a listener or directory.
+Host settings change in the configuration file and need a restart.
+
+For connection changes, open **Configure connections** and verify your
+dashboard account. Tap **Done** to return and refresh.
+
 ## Before you start
 
 - Reading the daemon settings needs `system:read` or `settings:manage`.

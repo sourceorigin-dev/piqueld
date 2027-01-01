@@ -40,6 +40,14 @@ function Content({ profile }: { profile: ViewProfile }) {
               router.push({ pathname: "/profiles/[profile]/settings", params });
             }}
           />
+          <Row
+            title="Connections"
+            icon="network"
+            detail="Addresses, DNS and host configuration"
+            onPress={() => {
+              router.push({ pathname: "/profiles/[profile]/connections", params });
+            }}
+          />
           {system ? (
             <Row
               title="Updates"
@@ -78,15 +86,7 @@ function Content({ profile }: { profile: ViewProfile }) {
           "Invite people": "/dashboard/accounts",
           "Create an agent": "/dashboard/agents/new",
           "Manage agents": "/dashboard/agents",
-          ...(system || permitted(profile, undefined, "settings:manage")
-            ? {
-                "Networking and ingress": "/dashboard/settings?tab=networking",
-                Connections: "/dashboard/settings?tab=connections",
-              }
-            : {}),
-          ...(system
-            ? { Host: "/dashboard/settings?tab=host", "System status": "/dashboard/system" }
-            : {}),
+          ...(system ? { "System status": "/dashboard/system" } : {}),
         }}
       />
     </>

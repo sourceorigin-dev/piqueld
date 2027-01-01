@@ -44,6 +44,7 @@ export default function RootLayout() {
           name="profiles/[profile]/manage"
           options={{ title: "Application settings" }}
         />
+        <Stack.Screen name="profiles/[profile]/connections" options={{ title: "Connections" }} />
         <Stack.Screen name="profiles/[profile]/volumes" options={{ title: "Volumes" }} />
         <Stack.Screen name="profiles/[profile]/secrets" options={{ title: "Secrets" }} />
         <Stack.Screen name="profiles/[profile]/settings" options={{ title: "Settings" }} />
