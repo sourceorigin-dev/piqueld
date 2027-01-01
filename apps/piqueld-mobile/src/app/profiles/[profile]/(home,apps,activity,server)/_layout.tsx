@@ -18,6 +18,7 @@ const titles = {
   events: "Events",
   daemon: "Health",
   "applications/[application]": "Application",
+  "applications/[application]/manifest": "Manifest",
   "applications/[application]/[environment]": "Environment",
   "applications/[application]/[environment]/deployments": "Deployments",
   "applications/[application]/[environment]/details": "Release, volumes and links",

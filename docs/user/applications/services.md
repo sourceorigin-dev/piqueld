@@ -14,6 +14,12 @@ database, and an nginx web server that starts once the database is ready.
   [permission](../accounts/permissions.md#grants). Editing it needs
   `apps:write` on it, and deploying it `apps:deploy`.
 
+On iPhone, open the application and tap **Manifest**. It lists the services,
+jobs, routes and volumes the next deployment uses. You need `apps:read`. An
+environment can be running something older, so
+[open the environment](../operations/history.md#inspect-a-deployment-on-iphone)
+to compare its running services.
+
 ## Set it up
 
 `notes` has two services:
