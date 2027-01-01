@@ -1,7 +1,7 @@
-import type { Schemas } from "@piqueld/client";
 import { Stack } from "expo-router";
 
 import { deploymentLink, Unavailable, useSelection } from "@/browse.tsx";
+import { type Target } from "@/commands.ts";
 import { running } from "@/deploymentStatus.ts";
 import { HeaderItems, shareAction } from "@/header.tsx";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
@@ -13,10 +13,7 @@ export default function Application() {
 }
 
 /** Where an environment’s deployments come from. */
-function source(
-  { source }: Schemas["EnvironmentSummary"],
-  application: Schemas["ApplicationSummary"],
-) {
+function source({ source }: Target["environment"], application: Target["application"]) {
   switch (source.type) {
     case "saved":
       return "Saved manifest";

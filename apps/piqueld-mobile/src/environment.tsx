@@ -1,15 +1,11 @@
-import type { Schemas } from "@piqueld/client";
 import type { ComponentType } from "react";
 
 import { Unavailable, useSelection } from "./browse.tsx";
+import type { Target } from "./commands.ts";
 import { ProfileFrame, type ViewProfile } from "./profileScreen.tsx";
 import { Loading, Screen } from "./ui.tsx";
 
-export interface EnvironmentProps {
-  profile: ViewProfile;
-  application: Schemas["ApplicationSummary"];
-  environment: Schemas["EnvironmentSummary"];
-}
+export type EnvironmentProps = Target & { profile: ViewProfile };
 
 interface Props {
   content: ComponentType<EnvironmentProps>;

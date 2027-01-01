@@ -51,6 +51,24 @@ access to the dashboard.
 If the step history has expired, you still see the result. If the deployment
 disappears, someone removed it or changed your access.
 
+### Deploy or recover on iPhone
+
+These need `apps:deploy`. Each asks you to confirm the application,
+environment and revision. Starting a rollout can interrupt traffic.
+
+- To deploy the saved configuration, open the environment and choose
+  **Deploy** from the menu at the top right. Jobs can run and migrations can
+  change your data.
+- To try a failed deployment again, open it and tap **Retry**. Jobs can run
+  again.
+- To go back, open an earlier successful deployment and tap **Restore this
+  deployment**. [Check data compatibility first](../applications/restore.md#restore-a-deployment).
+  The captured images and secret versions return. Jobs don't run, and
+  volumes and migrations stay as they are.
+
+If the phone loses the reply, refresh and check the latest deployment
+before you send anything again.
+
 ### Check what runs on iPhone
 
 Open an environment. The top says whether it's healthy. **Services** shows how
