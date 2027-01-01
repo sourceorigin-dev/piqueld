@@ -35,7 +35,8 @@ function Content({ profile }: { profile: ViewProfile }) {
       | "/profiles/[profile]/applications/[application]/previews"
       | "/profiles/[profile]/applications/[application]/releases"
       | "/profiles/[profile]/applications/[application]/manifest"
-      | "/profiles/[profile]/secrets",
+      | "/profiles/[profile]/secrets"
+      | "/profiles/[profile]/manage",
   ) => ({
     title,
     icon,
@@ -56,7 +57,11 @@ function Content({ profile }: { profile: ViewProfile }) {
         ]}
       />
       {application.environments.length === 0 ? (
-        <Empty icon="square.stack.3d.up" title="No environments yet" />
+        <Empty
+          icon="square.stack.3d.up"
+          title="No environments yet"
+          detail="Add one under Settings to deploy this application."
+        />
       ) : (
         <Section title="Environments">
           {application.environments.map((environment) => {
@@ -104,6 +109,7 @@ function Content({ profile }: { profile: ViewProfile }) {
           value={`Revision ${String(application.generation)}`}
         />
         <Row {...link("Secrets", "key", "/profiles/[profile]/secrets")} />
+        <Row {...link("Settings", "gearshape", "/profiles/[profile]/manage")} />
       </Section>
     </>
   );

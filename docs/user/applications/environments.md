@@ -11,6 +11,31 @@ If production already takes releases from staging,
 [go straight to promotion](#promote-staging-to-production). To try a change
 without replacing staging, [create a preview](previews.md).
 
+## Manage environments on iPhone
+
+Open the application and tap **Settings**. Tap **Add environment** and choose
+what it deploys: the saved manifest, a branch, or releases from another
+environment. Creating it deploys nothing.
+
+Tap an environment to change it:
+
+- **Deploys from** changes its source. An environment the manifest declares
+  changes in the manifest instead.
+- **Deploy on push** and **Receives telemetry** apply as soon as you confirm.
+- **Routes** keeps every route on the tailnet, or follows each route's own
+  visibility.
+- **Rollback** decides what happens after a failed rollout: **Automatic**
+  restores the last good deployment, and **Manual** waits for you.
+
+Deploy to apply a change to routes or rollback. A promoted environment takes them
+with the next release you promote.
+
+**Renaming an environment deletes and recreates it.** Its secrets and
+history are lost, its volumes detach and you must deploy it again.
+
+**Delete application** removes every environment and preview. Environment
+volumes detach, but preview volumes and their data are permanently removed.
+
 ## Before you start
 
 - You have an application, such as `hello` from
