@@ -1,9 +1,10 @@
 import { router } from "expo-router";
 
 import { permitted } from "@/commands.ts";
+import { checks, summary } from "@/healthStatus.ts";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
-import { checks, useHealth } from "@/readiness.tsx";
-import { Row, Section, type IconName, type RowProps } from "@/ui.tsx";
+import { useHealth } from "@/readiness.tsx";
+import { Row, Section, type IconName } from "@/ui.tsx";
 
 import type { Connection } from "./connections/[connection].tsx";
 
@@ -99,15 +100,12 @@ function Content({ profile }: { profile: ViewProfile }) {
 
 /** The way to the daemon’s checks, with the worst of them in a word. */
 function Health({ profile }: { profile: ViewProfile }) {
-  const rows = checks(useHealth(profile));
-  const worst = rows.find(({ tone }) => tone === "bad") ?? rows.find(({ tone }) => tone === "warn");
-  const summary: Pick<RowProps, "value" | "tone"> =
-    rows.length === 0 ? {} : { value: worst?.title ?? "Ready", tone: worst?.tone ?? "ok" };
+  const { server } = summary(checks(useHealth(profile)));
   return (
     <Row
       title="Health"
       icon="waveform.path.ecg"
-      {...summary}
+      {...server}
       onPress={() => {
         router.push({ pathname: "/profiles/[profile]/daemon", params: { profile: profile.id } });
       }}

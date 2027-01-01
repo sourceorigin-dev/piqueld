@@ -3,9 +3,10 @@ import { useState } from "react";
 
 import { installationCheck } from "@/installationCheck.ts";
 import { Read } from "@/browse.tsx";
+import { checks } from "@/healthStatus.ts";
 import { SystemStatus } from "@/integration.tsx";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
-import { checks, useHealth, useLiveness } from "@/readiness.tsx";
+import { useHealth, useLiveness } from "@/readiness.tsx";
 import { sampleStats, sampleChecks } from "@/sample.ts";
 import { envelope, failure } from "@/session.ts";
 import { clock } from "@/time.ts";
