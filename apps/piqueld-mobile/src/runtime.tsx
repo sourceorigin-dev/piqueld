@@ -4,7 +4,6 @@ import { Alert, Linking } from "react-native";
 import { Shown, useRead } from "./browse.tsx";
 import { running } from "./deploymentStatus.ts";
 import type { EnvironmentProps } from "./environment.tsx";
-import { sampleRuntime } from "./sample.ts";
 import { envelope, resourceFailure } from "./session.ts";
 import type { Tone } from "./theme.ts";
 import { Row, Section, size } from "./ui.tsx";
@@ -23,7 +22,7 @@ export function useRuntime({
     profile,
     resource: `runtime/${environment.id}`,
     interval: () => (running(environment).tone === "pending" ? 4000 : 20_000),
-    sample: () => sampleRuntime(environment),
+    sample: (simulation) => simulation.runtime(environment),
     load: async (client, signal) => {
       const result = await settle(
         client.GET("/api/v1/environments/{id}/detail", {

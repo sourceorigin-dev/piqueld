@@ -1,5 +1,6 @@
 import type { Schemas } from "@piqueld/client";
 import { router, Stack } from "expo-router";
+import { Alert } from "react-native";
 
 import { AlertsProblem, openAlerts } from "@/alerts.tsx";
 import { deploymentLink } from "@/browse.tsx";
@@ -15,32 +16,67 @@ import {
   profiles,
   ProfileScreen,
   renameProfile,
+  togglePin,
   useOpenProfile,
   useProfiles,
   type ViewProfile,
 } from "@/profileScreen.tsx";
+import type { Profile } from "@/profiles.ts";
 import { useHealth } from "@/readiness.tsx";
 import { sample } from "@/sample.ts";
 import { operationLabel, problemStatus } from "@/status.ts";
 import { Button, Empty, Entry, Row, Section } from "@/ui.tsx";
 
 export default function Home() {
-  const { login } = useOpenProfile();
-  useHealth(login ?? sample);
+  const { login, reset } = useOpenProfile();
   return (
     <>
       <Stack.Screen options={{ title: login?.name ?? sample.name }} />
-      <ProfileMenu />
+      {login === undefined ? (
+        <>
+          <HeaderItems
+            placement="left"
+            items={[
+              {
+                title: "Exit sample",
+                icon: "xmark",
+                run: () => {
+                  router.dismissTo("/profiles");
+                },
+              },
+            ]}
+          />
+          <HeaderItems
+            items={[
+              {
+                title: "Reset sample",
+                icon: "arrow.counterclockwise",
+                run: () => {
+                  Alert.alert(
+                    "Reset sample?",
+                    "Discard your sample changes and bring back the failed deployment.",
+                    [
+                      { text: "Cancel", style: "cancel" },
+                      { text: "Reset", style: "destructive", onPress: reset },
+                    ],
+                  );
+                },
+              },
+            ]}
+          />
+        </>
+      ) : (
+        <ProfileMenu login={login} />
+      )}
       <ProfileScreen content={Content} />
     </>
   );
 }
 
 /** Switch to another profile, or change this one. */
-function ProfileMenu() {
-  const { login } = useOpenProfile();
+function ProfileMenu({ login }: { login: Profile }) {
   const leave = useLeaveProfile();
-  const others = (useProfiles() ?? []).filter(({ id }) => id !== login?.id);
+  const others = (useProfiles() ?? []).filter(({ id }) => id !== login.id);
   return (
     <HeaderItems
       placement="left"
@@ -87,42 +123,38 @@ function ProfileMenu() {
                 },
               ],
             },
-            login === undefined
-              ? null
-              : {
-                  group: [
-                    {
-                      title: "Alerts",
-                      icon: "bell",
-                      run: () => {
-                        openAlerts(login.id);
-                      },
-                    },
-                    {
-                      title: "Rename",
-                      icon: "pencil",
-                      detail: `${login.account.username} on ${new URL(login.origin).host}`,
-                      run: () => {
-                        renameProfile(login);
-                      },
-                    },
-                    {
-                      title: "Sign out",
-                      icon: "rectangle.portrait.and.arrow.right",
-                      run: () => {
-                        endProfile(login, false);
-                      },
-                    },
-                    {
-                      title: "Remove profile",
-                      icon: "trash",
-                      destructive: true,
-                      run: () => {
-                        endProfile(login, true);
-                      },
-                    },
-                  ],
+            {
+              group: [
+                {
+                  title: "Alerts",
+                  icon: "bell",
+                  run: () => { openAlerts(login.id); },
                 },
+                {
+                  title: "Rename",
+                  icon: "pencil",
+                  detail: `${login.account.username} on ${new URL(login.origin).host}`,
+                  run: () => {
+                    renameProfile(login);
+                  },
+                },
+                {
+                  title: "Sign out",
+                  icon: "rectangle.portrait.and.arrow.right",
+                  run: () => {
+                    endProfile(login, false);
+                  },
+                },
+                {
+                  title: "Remove profile",
+                  icon: "trash",
+                  destructive: true,
+                  run: () => {
+                    endProfile(login, true);
+                  },
+                },
+              ],
+            },
           ],
         },
       ]}
@@ -168,6 +200,15 @@ function Content({ profile }: { profile: ViewProfile }) {
       )}
       <AlertsProblem />
       {overview === undefined ? null : <Findings profile={profile.id} overview={overview} />}
+      {profile.origin === undefined ? (
+        <Section title="About this sample">
+          <Row
+            title="How sign-in works"
+            icon="person.crop.circle"
+            detail="On your own installation, enter the dashboard address and approve the request in your browser with a passkey. This sample runs offline. Changes disappear when you leave."
+          />
+        </Section>
+      ) : null}
       <Pinned profile={profile} />
       <Daemon profile={profile.id} rows={rows} />
     </>
@@ -228,9 +269,8 @@ function Findings({ profile, overview }: { profile: string; overview: Schemas["O
 }
 
 function Pinned({ profile }: { profile: ViewProfile }) {
-  const { login } = useOpenProfile();
-  const pins = login?.pins ?? [];
-  if (login === undefined || pins.length === 0) return null;
+  const pins = profile.pins ?? [];
+  if (pins.length === 0) return null;
   const environments = profile.applications.flatMap((app) =>
     app.environments.map((env) => ({ app, env })),
   );
@@ -244,9 +284,7 @@ function Pinned({ profile }: { profile: ViewProfile }) {
               key={id}
               title="Remove unavailable pin"
               onPress={() => {
-                changeProfile(() => {
-                  profiles.togglePin(login, id);
-                });
+                togglePin(profile, id);
               }}
             />
           );

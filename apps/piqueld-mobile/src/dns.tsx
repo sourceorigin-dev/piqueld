@@ -91,6 +91,7 @@ function Accounts({ profile, accounts, file = [] }: Connection & Schemas["DnsPro
         if (failed === 0) toast("Every provider is healthy");
         else toast(`${plural(failed, "provider")} failed`, "bad");
       },
+      () => 0,
     );
   }
   return (

@@ -12,7 +12,6 @@ import {
 import { outcome, running } from "./deploymentStatus.ts";
 import type { EnvironmentProps } from "./environment.tsx";
 import { List, usePages } from "./list.tsx";
-import { sampleDeployments } from "./sample.ts";
 import { ResourceUnavailable } from "./session.ts";
 import { clock, day, duration, since } from "./time.ts";
 import { Empty, Row, Section, TextButton } from "./ui.tsx";
@@ -23,7 +22,7 @@ function useDeployments({ profile, environment }: EnvironmentProps) {
   return usePages<Deployment>({
     profile,
     resource: `deployments/${environment.id}`,
-    sample: () => sampleDeployments(environment),
+    sample: (simulation) => simulation.deployments(environment),
     load: async (client, signal, cursor) => {
       const { items, next_cursor } = await history(client, signal, environment.id, cursor);
       return { items, next: next_cursor };
@@ -39,7 +38,8 @@ export function useDeployment({ profile, environment }: EnvironmentProps, id: st
     resource: `deployment/${environment.id}/${id}`,
     interval: (detail) =>
       detail !== undefined && outcome(detail.operation.state).tone === "pending" ? 2000 : false,
-    sample: () => sampleDeployments(environment).find(({ operation }) => operation.id === id),
+    sample: (simulation) =>
+      simulation.deployments(environment).find(({ operation }) => operation.id === id),
     load: (client, signal) => {
       if (!validDeploymentId(id)) throw new ResourceUnavailable("This deployment doesn’t exist.");
       return inspect(client, signal, environment.id, id);

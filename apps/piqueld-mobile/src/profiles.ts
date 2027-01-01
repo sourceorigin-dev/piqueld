@@ -54,6 +54,7 @@ interface Storage {
   setItem(key: string, value: string): void;
 }
 
+const hidden: readonly Profile[] = [];
 const index = "piqueld.profiles.v1";
 
 function valid(profile: unknown): profile is Profile {
@@ -92,6 +93,7 @@ export class Profiles {
   readonly #requests = new Map<string, Promise<Alerts>>();
   #list: readonly Profile[] | undefined;
   #next = 1;
+  #sample = false;
 
   constructor(storage: Storage, fetch?: Transport) {
     this.#storage = storage;
@@ -100,6 +102,7 @@ export class Profiles {
   }
 
   restore = (): void => {
+    if (this.#sample) return;
     try {
       const saved: unknown = JSON.parse(this.#storage.getItem(index) ?? "[]");
       if (
@@ -123,7 +126,18 @@ export class Profiles {
     }
   };
 
-  list = (): readonly Profile[] | undefined => this.#list;
+  list = (): readonly Profile[] | undefined => (this.#sample ? hidden : this.#list);
+
+  /** Suspend saved profiles and cancel their reads until the sample closes. */
+  enterSample = () => {
+    this.#sample = true;
+    this.queries.clear();
+    this.#publish(this.#list);
+    return () => {
+      this.#sample = false;
+      this.#publish(this.#list);
+    };
+  };
 
   subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
@@ -160,6 +174,7 @@ export class Profiles {
   /** Select the login's exact origin and immutable account, keeping its local name. */
   add({ origin, account, token }: Login, expected?: Profile): Profile {
     const list = this.#list;
+    if (this.#sample) throw new Error("Close Sample installation before signing in.");
     const previous = list?.find((p) => p.origin === origin && p.account.id === account.id);
     const profile = {
       id: previous?.id ?? `profile-${String(this.#next++)}`,
@@ -193,7 +208,7 @@ export class Profiles {
 
   /** Resolve actions opened before a name change, but never against a newer login. */
   #resolve(profile: Profile): Profile | undefined {
-    return this.#list?.find(
+    return this.list()?.find(
       (p) =>
         p.id === profile.id &&
         p.generation === profile.generation &&
@@ -516,6 +531,7 @@ export class Profiles {
     } catch (error) {
       if (
         error instanceof SessionExpired &&
+        this.list()?.[0] !== undefined &&
         this.#resolve(profile) === this.list()?.[0] &&
         this.#token(profile) === token
       )

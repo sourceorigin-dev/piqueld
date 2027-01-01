@@ -87,7 +87,7 @@ export default function Profiles() {
         <Row
           title={sample.name}
           icon="cube.transparent"
-          detail={"Look around with example data, without signing in"}
+          detail={"Fix a failed deployment offline. No sign-in needed."}
           onPress={() => {
             open(sample.id);
           }}

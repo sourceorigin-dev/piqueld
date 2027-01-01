@@ -30,7 +30,9 @@ function Content({ profile }: { profile: ViewProfile }) {
     return <Unavailable />;
   const sample =
     profile.origin === undefined && release !== undefined
-      ? sampleReleases(application).find((item) => item.id === release)
+      ? sampleReleases(application, profile.simulation.deployments).find(
+          (item) => item.id === release,
+        )
       : undefined;
   if (profile.origin === undefined && release !== undefined && sample === undefined)
     return <Unavailable />;

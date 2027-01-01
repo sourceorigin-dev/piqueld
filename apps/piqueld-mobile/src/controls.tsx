@@ -1,17 +1,15 @@
 import { PreviewRestore, usePreviewActions } from "./previews.tsx";
 import { router } from "expo-router";
-import { Alert } from "react-native";
 
 import { useChange } from "./change.ts";
 import { deploymentLink } from "./browse.tsx";
 import type { Detail } from "./deployments.ts";
 import { permitted, submit, type Target, type Action, type Promotion } from "./commands.ts";
 import type { Action as HeaderAction } from "./header.tsx";
-import { sampleDeployments } from "./sample.ts";
 import type { ViewProfile } from "./profileScreen.tsx";
 import { dateTime } from "./time.ts";
 import { toast } from "./toast.tsx";
-import { Button, Section } from "./ui.tsx";
+import { Button, Row, Section } from "./ui.tsx";
 
 const effect = {
   Promote:
@@ -30,7 +28,7 @@ const effect = {
 type Props = Target & { profile: ViewProfile };
 
 function useDeploy({ profile, application, environment }: Props) {
-  const { pending, identity, send, sample } = useChange(profile);
+  const { pending, confirm: ask, sample } = useChange(profile);
   const editable =
     !application.delete_intent &&
     !environment.delete_intent &&
@@ -45,39 +43,63 @@ function useDeploy({ profile, application, environment }: Props) {
         ? "Deploy"
         : verb;
     const destructive = verb === "Stop" || verb === "Restore" || verb === "Promote";
-    Alert.alert(
+    const target = { application, environment };
+    ask(
       `${label} ${application.name} / ${environment.name}?`,
-      `${identity}\n${revision}\n\n${effect[verb]}`,
-      sample
-        ? [{ text: "Done" }]
-        : [
-            { text: "Cancel", style: "cancel" },
-            {
-              text: label,
-              style: destructive ? "destructive" : "default",
-              onPress: () => {
-                send(
-                  (client, current, key, signal) =>
-                    submit(client, current, { application, environment }, action, key, signal),
-                  ({ operation_id }) => {
-                    if (action === "Stop") toast(`Stopping ${environment.name}`);
-                    else if (action === "Start") toast(`Starting ${environment.name}`);
-                    else if (action === "Retry") toast("Trying again");
-                    else
-                      deploymentLink(
-                        profile.id,
-                        application.id,
-                        environment.id,
-                        operation_id,
-                      ).onPress();
-                  },
-                );
-              },
-            },
-          ],
+      `${revision}\n\n${effect[verb]}`,
+      label,
+      destructive,
+      (client, current, key, signal) => submit(client, current, target, action, key, signal),
+      ({ operation_id }) => {
+        if (action === "Stop") toast(sample ? "Stopped services" : `Stopping ${environment.name}`);
+        else if (action === "Start")
+          toast(sample ? "Started services" : `Starting ${environment.name}`);
+        else if (action === "Retry" && !sample) toast("Trying again");
+        else deploymentLink(profile.id, application.id, environment.id, operation_id).onPress();
+      },
+      (simulation) => simulation.run(target, action),
     );
   }
   return { pending, sample, editable, confirm };
+}
+
+/** The next step after reading the failed indexer’s output in the sample. */
+export function SampleRecovery(props: Props) {
+  const { profile, application, environment } = props;
+  const { confirm } = useDeploy(props);
+  if (
+    profile.origin !== undefined ||
+    environment.id !== "app-search-production" ||
+    environment.status?.state !== "failed"
+  )
+    return null;
+  if (profile.simulation.writable(application)) {
+    const revision = String(application.generation);
+    return (
+      <Section footer="The saved mount is writable. Deploy to replace the failed revision.">
+        <Button
+          primary
+          title={`Deploy revision ${revision}`}
+          onPress={() => {
+            confirm("Deploy", `Saved revision ${revision}`);
+          }}
+        />
+      </Section>
+    );
+  }
+  return (
+    <Row
+      title="Edit volume mount"
+      detail="Turn off Read-only so the indexer can write to /data."
+      icon="externaldrive"
+      onPress={() => {
+        router.push({
+          pathname: "/profiles/[profile]/applications/[application]/manifest",
+          params: { profile: profile.id, application: application.id, item: "indexer/mounts/0" },
+        });
+      }}
+    />
+  );
 }
 
 /** What someone can do with an environment or preview, for its header menu. */
@@ -131,13 +153,14 @@ export function useEnvironmentActions(props: Props): {
 /** Retry the latest deployment when it failed, or restore an earlier one that succeeded. */
 export function DeploymentControls(props: Props & { detail: Detail }) {
   const { environment, detail } = props;
-  const { pending, editable, sample, confirm } = useDeploy(props);
+  const { pending, editable, confirm } = useDeploy(props);
   if (environment.kind?.type === "preview") return <PreviewRestore {...props} />;
   if (!editable) return null;
   const { operation } = detail;
-  const latest = sample
-    ? sampleDeployments(environment)[0]?.operation
-    : environment.latest_operation;
+  const latest =
+    props.profile.origin === undefined
+      ? props.profile.simulation.deployments(environment)[0]?.operation
+      : environment.latest_operation;
   const current = latest?.id === operation.id;
   const revision = `Revision ${String(operation.generation)}, ${dateTime(operation.created_at_ms)}\n${detail.release ?? operation.id}`;
   if (detail.succeeded === true && (!detail.current_target || !current))

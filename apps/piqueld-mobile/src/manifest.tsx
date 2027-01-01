@@ -15,7 +15,6 @@ import { Jobs } from "./jobs.tsx";
 import { Exports, Imports } from "./links.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
 import { Routes } from "./routes.tsx";
-import { sampleManifest } from "./sample.ts";
 import { envelope, resourceFailure } from "./session.ts";
 import { since } from "./time.ts";
 import { Button, Row, Section, size } from "./ui.tsx";
@@ -84,11 +83,10 @@ function describe(service: Schemas["Service"] | Schemas["ValidatedService"]): Se
 /** Keep the saved topology without commands, file contents or variable values. */
 function summary(
   view: Pick<Schemas["ApplicationView"], "generation" | "drift" | "sync_check"> & {
-    application: Schemas["ApplicationTemplate"] | Schemas["NormalizedApplication"];
+    application: { spec: Saved["spec"] | Schemas["ValidatedSpec"] };
   },
 ): Omit<Saved, "spec"> {
-  const spec: Partial<Schemas["ApplicationSpec"]> | Schemas["ValidatedSpec"] =
-    view.application.spec;
+  const { spec } = view.application;
   const repo = spec.manifest;
   const check = view.sync_check;
 
@@ -152,7 +150,10 @@ export function SavedManifest({
       profile={profile}
       resource={`manifest/${application.id}/${String(application.generation)}`}
       label="saved manifest"
-      sample={() => sampleManifest(application)}
+      sample={(simulation) => {
+        const spec = simulation.manifest(application);
+        return { ...summary({ application: { spec }, generation: application.generation }), spec };
+      }}
       load={async (client, signal) => {
         const result = await settle(
           client.GET("/api/v1/applications/{id}", {
@@ -345,40 +346,12 @@ export function Captured({
       profile={profile}
       resource={"snapshot/" + environment_id + "/" + id}
       label="captured configuration"
-      sample={() => {
-        const saved = { ...sampleManifest(application), generation };
+      sample={(simulation) => {
+        const spec = simulation.manifest(application, generation);
         return {
-          saved,
+          saved: summary({ application: { spec }, generation }),
           rendered: true,
-          fields: capturedFields(
-            saved.services.map((service) => ({
-              name: service.title,
-              replicas: service.replicas ?? 1,
-              receives_telemetry: false,
-              source: { type: "image", image: service.image ?? "example" },
-              command: ["/app/" + service.title],
-              environment: { PORT: "8080" },
-              healthcheck: {
-                type: "http",
-                port: 8080,
-                path: "/health",
-                interval_seconds: 10,
-                timeout_seconds: 3,
-                retries: 3,
-                start_period_seconds: 5,
-              },
-            })),
-            saved.jobs.map((job) => ({
-              name: job.title,
-              service: "api",
-              timeout_seconds: 120,
-              command: ["/app/migrate"],
-              run: "before-rollout",
-              stop_service: false,
-            })),
-            { region: "eu-west", workers: 3 },
-            [],
-          ),
+          fields: capturedFields(spec.services ?? [], spec.jobs ?? [], spec.variables ?? {}, []),
         };
       }}
       load={async (client, signal) => {

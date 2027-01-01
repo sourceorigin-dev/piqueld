@@ -1,3 +1,4 @@
+import type { Simulation } from "./simulation.ts";
 import type { Profile } from "./profiles.ts";
 import type { Client } from "@piqueld/client";
 import { uuid } from "expo";
@@ -33,8 +34,14 @@ export function useChange(profile: Profile | ViewProfile, changed = false) {
       signal: AbortSignal,
     ) => Promise<T>,
     accepted: (result: T) => void,
+    simulate?: (simulation: Simulation) => T,
   ) => {
-    if (profile.origin === undefined || active.current !== null) return;
+    if (active.current !== null) return;
+    if (profile.origin === undefined) {
+      if (simulate === undefined) toast("Sample only. No changes were sent.", "muted");
+      else accepted(simulate(profile.simulation));
+      return;
+    }
     const controller = new AbortController();
     active.current = controller;
     if (changed) draft.report?.(undefined);
@@ -92,11 +99,12 @@ export function useChange(profile: Profile | ViewProfile, changed = false) {
     destructive: boolean,
     request: Parameters<typeof send<T>>[0],
     accepted: string | ((result: T) => void),
+    simulate?: (simulation: Simulation) => T,
   ) {
     Alert.alert(
       title,
       `${message}\n\n${identity}`,
-      sample
+      sample && simulate === undefined
         ? [{ text: "Done" }]
         : [
             { text: "Cancel", style: "cancel" },
@@ -108,7 +116,7 @@ export function useChange(profile: Profile | ViewProfile, changed = false) {
                   if (changed) draft.saved();
                   if (typeof accepted === "string") toast(accepted);
                   else accepted(result);
-                });
+                }, simulate);
               },
             },
           ],
