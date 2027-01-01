@@ -4,6 +4,18 @@ Invite people to piqueld, help them add passkeys, and remove their access when
 they leave. You do this on the dashboard's **Accounts** page or with
 `piquelctl account`.
 
+## Administer from iPhone
+
+From the installation overview, open **Administration**. In **Accounts**,
+choose a person to review grants, passkeys and sessions. Use **Agents**
+to pause or resume an agent and **Pending** to revoke an unused invitation.
+
+To invite someone or create an agent, use the **Dashboard** section in
+**Administration**. For a particular person, choose **Profile and grants**
+or **Passkeys and tokens** on their account. The dashboard opens in a browser
+sheet with its own sign-in. Check the installation address and account
+before making changes. Tap **Done** to return to the refreshed screen.
+
 ## Choose how to grant access
 
 | Who needs access? | Give them | When they're done |

@@ -1,3 +1,4 @@
+import { DashboardLinks } from "../../../dashboard.tsx";
 import { settle, type Schemas } from "@piqueld/client";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -328,6 +329,7 @@ function Content({ profile }: { profile: ViewProfile }) {
               </Section>
             );
           const { user, grants } = account;
+          const path = "/dashboard/accounts/" + encodeURIComponent(user.id);
           const keys = data.passkeys.filter((item) => item.user_id === user.id);
           return (
             <>
@@ -397,6 +399,13 @@ function Content({ profile }: { profile: ViewProfile }) {
                   ])}
                 </Section>
               )}
+              <DashboardLinks
+                profile={profile}
+                links={{
+                  "Profile and grants": path + "?tab=profile",
+                  "Passkeys and tokens": path + "?tab=access",
+                }}
+              />
               {data.credentials
                 .filter((item) => item.user_id === user.id)
                 .map((item) => credential(item, user.username))}

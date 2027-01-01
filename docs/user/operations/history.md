@@ -51,9 +51,14 @@ and none appeared, [check the branch first](../applications/deploy-on-push.md#tr
    to check for another attempt after a failure.
 5. Check the release ID. Tap **Promoted from**, **Restored from** or
    **Rolled back** to trace the deployment to an earlier one when available.
-   To inspect the manifest, tap **Open in dashboard**.
-   The link opens the same page on the profile's
-   dashboard in your browser. Check which account the browser is using.
+   Tap **Release snapshot** to inspect the manifest in the dashboard or
+   **Open in dashboard** to open the deployment timeline. Check the browser
+   account before making changes. Tap **Done** to return and refresh.
+
+In the same **Dashboard** section, an environment offers a **Terminal**.
+An application offers its service editor, routes and links, configuration
+and repository settings. For installation-wide error diagnostics, open
+**Activity** from the overview.
 
 The Git commit and runtime health appear when the daemon reports them.
 If step history has expired, you can still see the deployment result.

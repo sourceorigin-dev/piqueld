@@ -290,7 +290,11 @@ To check the browser link, use a
 disposable HTTPS daemon with a non-default port. Open a deployment, tap
 **Open in dashboard** and check the host, port and deployment ID in the
 browser. For a preview, check that the path contains `/previews/`. The
-sample installation has no dashboard link.
+sample installation has no dashboard link. The app opens the profile origin
+and dashboard path in a system browser sheet, without a mobile bearer token.
+Check that a signed-out browser asks for sign-in. Dismissing the sheet
+invalidates that profile’s queries. Check an application’s **Routes and
+links** and the **Connections** link in **Administration** as well.
 
 ## Follow service output
 

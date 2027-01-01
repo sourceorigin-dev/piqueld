@@ -1,3 +1,4 @@
+import { DashboardLinks } from "../../../dashboard.tsx";
 import { router } from "expo-router";
 import { permitted } from "../../../commands.ts";
 import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
@@ -61,6 +62,23 @@ function Content({ profile }: { profile: ViewProfile }) {
           ) : null}
         </Section>
       ) : null}
+      <DashboardLinks
+        profile={profile}
+        links={{
+          "Invite people": "/dashboard/accounts",
+          "Create an agent": "/dashboard/agents/new",
+          "Manage agents": "/dashboard/agents",
+          ...(system || permitted(profile, undefined, "settings:manage")
+            ? {
+                "Networking and ingress": "/dashboard/settings?tab=networking",
+                Connections: "/dashboard/settings?tab=connections",
+              }
+            : {}),
+          ...(system
+            ? { Host: "/dashboard/settings?tab=host", "System status": "/dashboard/system" }
+            : {}),
+        }}
+      />
     </>
   );
 }

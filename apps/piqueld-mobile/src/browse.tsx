@@ -2,8 +2,9 @@ import type { Client, Schemas } from "@piqueld/client";
 import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams, useRoute } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert, Keyboard, Linking } from "react-native";
+import { Keyboard } from "react-native";
 
+import { DashboardLinks } from "./dashboard.tsx";
 import { dashboard } from "./deployments.ts";
 import { refresh, profiles, useProfileVisible, type ViewProfile } from "./profileScreen.tsx";
 import { samplePreviews } from "./sample.ts";
@@ -122,25 +123,30 @@ export function Dashboard({
   deployment?: string | undefined;
 }) {
   if (profile.origin === undefined) return null;
-  const link = dashboard(profile.origin, application, environment, deployment);
+  const link = dashboard("", application, environment, deployment);
+  const links: Record<string, string> = { "Open in dashboard": link };
+  if (deployment !== undefined) links["Release snapshot"] = link + "?tab=snapshot";
+  else if (environment !== undefined) {
+    links.Terminal = link + "?tab=terminal";
+    links["Environment settings"] = link + "?tab=settings";
+  } else if (application !== undefined) {
+    links["Services, jobs and volumes"] = link + "?tab=services";
+    links["Routes and links"] = link + "?tab=networking";
+    links["Variables and secrets"] = link + "?tab=configuration";
+    links["Repository and settings"] = link + "?tab=settings";
+  }
   return (
-    <Section footer={profile.origin}>
-      <Button
-        title="Refresh"
-        onPress={() => {
-          void refresh(profile.id);
-        }}
-      />
-      <Button
-        title="Open in dashboard"
-        hint="Opens this page in your browser"
-        onPress={() => {
-          void Linking.openURL(link).catch(() => {
-            Alert.alert("Couldn’t open the dashboard", link);
-          });
-        }}
-      />
-    </Section>
+    <>
+      <Section>
+        <Button
+          title="Refresh"
+          onPress={() => {
+            void refresh(profile.id);
+          }}
+        />
+      </Section>
+      <DashboardLinks profile={profile} links={links} />
+    </>
   );
 }
 
