@@ -140,6 +140,15 @@ function Content({ profile, application, environment }: EnvironmentProps) {
             open("details");
           }}
         />
+        {preview ? null : (
+          <Row
+            title="Generated secrets"
+            icon="key"
+            onPress={() => {
+              router.push({ pathname: "/profiles/[profile]/secrets", params });
+            }}
+          />
+        )}
       </Section>
     </>
   );

@@ -4,6 +4,19 @@ Give your services passwords and API keys without writing them in the
 manifest, and set values in one place with variables, such as how many
 replicas a service runs.
 
+## Manage secrets on iPhone
+
+Open the application and tap **Secrets**. Tap **+** to store a password or
+key. No environment can use a new secret until you allow one: open it, turn on
+environments under **Who can use it** and tap **Save access**. **Every
+environment** includes ones you add later. Allow previews only if you trust
+the code they run.
+
+To replace a value, open the secret, enter a **New value** and tap **Replace
+value**. To rotate a generated value, open its environment, tap **Generated
+secrets**, choose it and tap **Generate a new value**. You can't read a value
+back. Deploy again for services to receive the new one.
+
 ## Before you start
 
 - You have an application, such as the one from

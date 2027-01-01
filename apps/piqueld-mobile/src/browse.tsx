@@ -78,6 +78,9 @@ export function ActivityLinks({
   );
 }
 
+/** The item that stands for one that doesn’t exist yet. No name or ID contains it. */
+export const NEW = "@new";
+
 /**
  * Which item of its list this screen is open on, or nothing for the list
  * itself. `open` shows another item, or a form for a `NEW` one, on top.
