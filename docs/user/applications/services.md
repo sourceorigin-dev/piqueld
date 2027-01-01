@@ -24,8 +24,9 @@ To create an empty application, tap **+** on the **Apps** tab and give it a
 name. This needs `apps:create`.
 
 With `apps:write`, tap **Add service** to add one that runs an image, or tap a
-service to change its image, replicas (1–100), resource limits or rollout, to
-rename it, or to remove it. A **Save** button appears once you change something.
+service to change, rename or remove it. Its replicas (1–100), resource limits
+and rollout are fields of its screen, and its other settings open from a row
+each. A **Save** button appears once you change something.
 Leave a limit empty to remove it. A service built from Git keeps its source,
 and fields that use a variable are edited on the dashboard.
 

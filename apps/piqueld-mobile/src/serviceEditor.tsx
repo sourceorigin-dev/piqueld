@@ -8,6 +8,7 @@ import type { Configuration } from "./commands.ts";
 import { useSave, type Configured, type PartProps, type ServicePartProps } from "./config.tsx";
 import { Menu } from "./filters.tsx";
 import type { Service } from "./manifest.tsx";
+import { Environment, Process } from "./process.tsx";
 import { Input, Button, Row, Section } from "./ui.tsx";
 import { Mounts } from "./volumes.tsx";
 
@@ -15,8 +16,8 @@ interface Props extends Configured {
   service: Service;
 }
 
-function listed(names: string[]) {
-  return names.length === 0 ? "None" : names.join("\n");
+function listed(names: string[], separator = "\n", none = "None") {
+  return names.length === 0 ? none : names.join(separator);
 }
 
 /** The settings of a service with a screen of their own, and what its row says of them. */
@@ -28,6 +29,17 @@ const parts: Record<
     Part: (props: ServicePartProps) => ReactNode;
   }
 > = {
+  process: {
+    title: "Command",
+    summary: ({ command = [], arguments: values = [] }) =>
+      listed([...command, ...values], " ", "The image’s own"),
+    Part: Process,
+  },
+  environment: {
+    title: "Environment variables",
+    summary: ({ environment = {} }) => listed(Object.keys(environment)),
+    Part: Environment,
+  },
   mounts: {
     title: "Volume mounts",
     summary: ({ mounts = [] }) => listed(mounts.map(({ target }) => target)),
