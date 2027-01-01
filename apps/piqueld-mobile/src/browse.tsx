@@ -2,7 +2,7 @@ import type { Client, Schemas } from "@piqueld/client";
 import { useQuery } from "@tanstack/react-query";
 import { router, useIsFocused, useLocalSearchParams, useRoute } from "expo-router";
 import type { ReactNode } from "react";
-import { Alert, Linking } from "react-native";
+import { Alert, Keyboard, Linking } from "react-native";
 
 import { dashboard } from "./deployments.ts";
 import { profiles, type ViewProfile } from "./profileScreen.tsx";
@@ -24,6 +24,7 @@ export function deploymentLink(
         ? "Shows recent deployments"
         : "Shows the deployment result and steps",
     onPress: () => {
+      Keyboard.dismiss();
       if (deployment === undefined) {
         router.push({
           pathname: "/profiles/[profile]/applications/[application]/[environment]",

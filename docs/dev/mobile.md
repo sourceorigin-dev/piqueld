@@ -21,7 +21,7 @@ Run `just mobile` from the repository root to list the mobile commands.
    ```
 
 3. On **Profiles**, tap **Sample installation**. The overview shows two
-   problems. Tap **Applications**, then change **All applications** to
+   problems. Tap **Applications**, then switch from **All** to
    **Needs attention**. Only **billing** and **search** should remain.
 4. Tap **search**, then **production** and the failed **Revision 5**.
    Check **Wait for healthy replicas** under **Steps**. Go back and open
@@ -62,11 +62,9 @@ The app has two parts. You usually change only the second.
    edits to the running app. A release build includes the code and
    assets in the app itself.
 
-For example, the applications filter is a SwiftUI picker from
-[Expo UI](https://docs.expo.dev/versions/latest/sdk/ui/). Picking **Needs
-attention** changes a value in the screen's memory. React works out
-which rows to show. React Native updates the iOS views. Nothing goes to
-a server when you filter the list.
+The search field and filters narrow the application list on the phone.
+Try **In progress** with `staging` in the search field. Tap the environment
+to go straight to its deployment history.
 
 [Expo Router](https://docs.expo.dev/router/basics/core-concepts/) maps
 files in `src/app/` to screens. The root layout defines a navigation

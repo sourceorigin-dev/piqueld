@@ -33,9 +33,11 @@ and none appeared, [check the branch first](../applications/deploy-on-push.md#tr
    [`apps:read`](../accounts/permissions.md) on the application.
 2. Tap a **Deployment failed** row under **Needs attention**. If the
    daemon identifies the deployment, the app opens its result directly.
-   To browse instead, tap **Applications**, then the application and its
-   environment. The **Needs attention** filter narrows the list to
-   applications with a failed or degraded environment.
+   To browse instead, tap **Applications**, then tap an environment directly.
+   Search by application, environment or status. Combine words, such as
+   `billing production`. **Needs attention** shows failed and degraded
+   environments. **In progress** shows pending deployments, rollouts
+   and deletions. Tap the application name to see all its environments.
 3. If you're on the environment screen, choose a row under **Recent
    deployments**. The app lists up to ten, newest first. **Current target**
    marks the version piqueld is trying to run, even if a newer build failed.

@@ -1,0 +1,91 @@
+import { Pressable, StyleSheet, Text, View } from "react-native";
+
+import { usePalette } from "./theme.ts";
+import { Field, Icon } from "./ui.tsx";
+
+export function Search({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const palette = usePalette();
+  return (
+    <View style={[styles.search, { backgroundColor: palette.surface }]}>
+      <Icon name="magnifyingglass" tone="muted" size={16} />
+      <View style={styles.input}>
+        <Field
+          label={label}
+          placeholder={label}
+          value={value}
+          onChangeText={onChange}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          clearButtonMode="always"
+        />
+      </View>
+    </View>
+  );
+}
+
+export function Filters<T extends string>({
+  choices,
+  value,
+  onChange,
+}: {
+  choices: readonly T[];
+  value: T;
+  onChange: (choice: T) => void;
+}) {
+  const palette = usePalette();
+  return (
+    <View style={styles.choices}>
+      {choices.map((choice) => {
+        const selected = choice === value;
+        return (
+          <Pressable
+            key={choice}
+            accessibilityRole="button"
+            accessibilityState={{ selected }}
+            onPress={() => {
+              onChange(choice);
+            }}
+            style={({ pressed }) => [styles.touch, pressed && styles.pressed]}
+          >
+            <Text
+              style={[
+                styles.choice,
+                {
+                  color: selected ? palette.page : palette.muted,
+                  backgroundColor: selected ? palette.ink : palette.surface,
+                },
+              ]}
+            >
+              {choice}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  search: { flexDirection: "row", alignItems: "center", paddingLeft: 10, borderRadius: 14 },
+  input: { flex: 1, marginLeft: -12 },
+  choices: { flexDirection: "row", flexWrap: "wrap", columnGap: 7 },
+  touch: { minHeight: 44, justifyContent: "center", maxWidth: "100%" },
+  choice: {
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    fontSize: 14,
+    fontWeight: "600",
+    borderRadius: 18,
+    overflow: "hidden",
+  },
+  pressed: { opacity: 0.6 },
+});
