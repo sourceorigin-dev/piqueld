@@ -10,6 +10,7 @@ import {
 export type Transport = (request: Request, init: RequestInit) => Promise<Response>;
 
 export interface Installation {
+  grants?: Schemas["Grants"];
   applications: Schemas["ApplicationSummary"][];
 }
 
@@ -95,7 +96,7 @@ export function failure(error: Failure): Error {
 }
 
 /** Verify the account that owns this session before reading its data. */
-export async function readAccount(session: Client, accountId: string, signal: AbortSignal) {
+async function identity(session: Client, accountId: string, signal: AbortSignal) {
   const me = await settle(session.GET("/api/v1/auth/me", { signal }));
   signal.throwIfAborted();
   if (!me.ok) throw failure(me.failure);
@@ -112,7 +113,11 @@ export async function readAccount(session: Client, accountId: string, signal: Ab
     throw new SessionExpired("The session doesn't match the approved account. Sign in again.");
   }
   const { id, username } = me.data.user;
-  return { id, username };
+  return { account: { id, username }, grants: Array.isArray(me.data.grants) ? me.data.grants : [] };
+}
+
+export async function readAccount(session: Client, accountId: string, signal: AbortSignal) {
+  return (await identity(session, accountId, signal)).account;
 }
 
 export interface Selection {
@@ -127,8 +132,8 @@ export async function readInstallation(
   signal: AbortSignal,
   selection?: Selection,
 ) {
-  const [account, applications] = await Promise.all([
-    readAccount(session, accountId, signal),
+  const [{ account, grants }, applications] = await Promise.all([
+    identity(session, accountId, signal),
     listApplications(session, signal),
   ]);
   signal.throwIfAborted();
@@ -140,7 +145,7 @@ export async function readInstallation(
       if (preview !== undefined) app.environments.push(preview);
     }
   }
-  return { account, applications: applications.data };
+  return { account, grants, applications: applications.data };
 }
 
 export async function readPreview(

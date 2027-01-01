@@ -21,6 +21,10 @@ export default function ProfileLayout() {
           />
           <NativeTabs.Trigger.Label>Apps</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="(server)">
+          <NativeTabs.Trigger.Icon sf="server.rack" />
+          <NativeTabs.Trigger.Label>Server</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
       </NativeTabs>
     </ProfileProvider>
   );

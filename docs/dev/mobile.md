@@ -64,7 +64,7 @@ The app has two parts. You usually change only the second.
 
 [Expo Router](https://docs.expo.dev/router/basics/core-concepts/) maps
 files in `src/app/` to screens. A profile opens native tabs:
-**Home** and **Apps**. They share the routes in
+**Home**, **Apps** and **Server**. They share the routes in
 `src/app/profiles/[profile]/(home,apps,activity,server)/`, so a screen opens in
 whichever tab you are in and each tab keeps its own stack. Each screen resolves
 the profile ID against the selected login. The application, environment and

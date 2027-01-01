@@ -136,7 +136,7 @@ function Content({ profile }: { profile: ViewProfile }) {
           title="No applications to show"
           detail="Ask an administrator for apps:read access to follow deployments here."
         />
-        <Daemon rows={rows} />
+        <Daemon profile={profile.id} rows={rows} />
       </>
     );
   return (
@@ -148,7 +148,7 @@ function Content({ profile }: { profile: ViewProfile }) {
         </Section>
       )}
       {overview === undefined ? null : <Findings profile={profile.id} overview={overview} />}
-      <Daemon rows={rows} />
+      <Daemon profile={profile.id} rows={rows} />
     </>
   );
 }
@@ -207,7 +207,7 @@ function Findings({ profile, overview }: { profile: string; overview: Schemas["O
 }
 
 /** One line while the daemon is fine, and each check that isn’t. */
-function Daemon({ rows }: { rows: RowProps[] }) {
+function Daemon({ profile, rows }: { profile: string; rows: RowProps[] }) {
   const failing = rows.filter(({ tone }) => tone === "bad" || tone === "warn");
   const status: Partial<RowProps> =
     failing.length > 0
@@ -219,7 +219,15 @@ function Daemon({ rows }: { rows: RowProps[] }) {
           : { value: rows[0].value ?? "Unavailable" };
   return (
     <Section>
-      <Row title="Daemon" icon="server.rack" {...status} />
+      <Row
+        title="Daemon"
+        icon="server.rack"
+        {...status}
+        hint="Shows dependency checks and resource use"
+        onPress={() => {
+          router.push({ pathname: "/profiles/[profile]/daemon", params: { profile } });
+        }}
+      />
       {failing.map((row) => (
         <Row key={row.title} {...row} />
       ))}

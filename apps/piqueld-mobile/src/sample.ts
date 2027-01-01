@@ -231,6 +231,35 @@ export function sampleRuntime(environment: Schemas["EnvironmentSummary"]): Snaps
   };
 }
 
+export const sampleStats: Schemas["DaemonStats"] = {
+  sampled_at_ms: now,
+  uptime_seconds: 378215,
+  cpu_percent: 3.1,
+  memory_bytes: 42249615,
+  queued_operations: 0,
+  running_operations: 1,
+  available_disk_bytes: 82218930176,
+  database_bytes: 46388566,
+  wal_bytes: 1984567,
+  build_output_bytes: 2561048576,
+  diagnostics: 18,
+  events: 2032,
+  pending_deliveries: 0,
+  failed_deliveries: 0,
+};
+
+export const sampleChecks: Schemas["SystemCheck"][] = [
+  { id: "docker", status: "pass", message: "Docker Engine is reachable." },
+  { id: "ingress", status: "pass", message: "The HTTPS listener is ready." },
+  {
+    id: "backups",
+    status: "warn",
+    message: "No recent backup found.",
+    next_step: "Check the backup schedule.",
+  },
+  { id: "dns", status: "pass", message: "Public addresses match the configured records." },
+];
+
 /** The daemon checks of the built-in installation, which all pass. */
 export const sampleHealth = {
   dependencies: {
@@ -244,3 +273,40 @@ export const sampleHealth = {
   },
   applications: { data: sample.overview },
 } satisfies Health;
+
+/** The daemon status of the built-in installation. */
+export const sampleStatus: Schemas["SystemStatus"] = {
+  api_version: "v1",
+  daemon_version: "0.9.0",
+  instance_id: "sample",
+  status: "ready",
+  dns: {
+    providers: [
+      {
+        name: "public-zone",
+        healthy: true,
+        kind: "Cloudflare",
+        message: "Zone verified",
+        zones: ["example.com"],
+      },
+    ],
+    certificates: [
+      { name: "public", hostnames: ["*.example.com"], expires_at_ms: Date.now() + 6048000000 },
+    ],
+  },
+  previews: {
+    total: 3,
+    cpu_millis: 1250,
+    memory_bytes: 2147483648,
+    applications: [{ id: "app-billing", name: "billing", previews: 3 }],
+    limits: {
+      max_per_application: 5,
+      max_replicas: 2,
+      max_total: 20,
+      default_cpu_millis: 250,
+      default_memory_bytes: 268435456,
+    },
+  },
+  images: { images: 24, reclaimed_bytes: 104857600 },
+  snapshots: { max_files: 20000, max_upload_bytes: 104857600, max_tree_bytes: 524288000 },
+};

@@ -237,6 +237,12 @@ With `piquelctl`:
   one fails.
 - `piquelctl resources` shows the daemon's resource usage and counters.
 
+On iPhone, open **Health** on the **Server** tab. The version is available to
+anyone signed in. With `system:read` you can also see the queue, CPU, memory
+and storage. Tap **Run checks** for installation checks and suggested fixes.
+The daemon can contact its public address, GitHub and the MCP endpoint
+during a check.
+
 The **Settings** page shows the daemon's settings as it runs, and
 `piquelctl settings` prints them.
 [Changing daemon settings](settings.md) explains which change at
