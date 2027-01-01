@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { perform } from "../src/maintenance.ts";
 import { manifest } from "../src/document.ts";
 import { submit, saveService } from "../src/commands.ts";
 import { Profiles } from "../src/profiles.ts";
@@ -231,4 +232,30 @@ void test("manifest review and save send the same TOML and pin both identity and
     assert.equal(await request.text(), draft.text);
   }
   assert.equal(requests[1]?.url, "https://one.example/api/v1/applications/apply?deploy=false");
+});
+
+void test("rollback cannot silently become a database restore after review", async () => {
+  const backup = { name: "pre-41", schema_version: 41, taken_by: "0.1.0", created_at_ms: 125 };
+  const reviewed = {
+    current: { number: "0.2.0" },
+    channel: "stable",
+    checks: true,
+    install: "script",
+    available: false,
+    previous: "0.1.0",
+    backups: [backup],
+  };
+  const next = { ...reviewed, rollback_restores: backup.name };
+  const writes: Request[] = [];
+  const client = daemon("https://one.example", (request) => {
+    if (request.method === "POST") writes.push(request);
+    return Promise.resolve(Response.json({ data: next }));
+  });
+  const signal = new AbortController().signal;
+  await assert.rejects(perform(client, signal, reviewed, "Roll back"), /changed/);
+  await assert.rejects(perform(client, signal, next, { ...backup, created_at_ms: 126 }), /changed/);
+  assert.equal(writes.length, 0);
+  await perform(client, signal, next, backup);
+  assert.equal(writes[0]?.url, "https://one.example/api/v1/system/updates/restore");
+  assert.deepEqual(await writes[0].json(), { backup: backup.name });
 });

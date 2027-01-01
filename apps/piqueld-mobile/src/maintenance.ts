@@ -1,0 +1,52 @@
+import { settle, type Client, type Schemas } from "@piqueld/client";
+
+import { envelope, failure } from "./session.ts";
+
+export type Status = Schemas["UpdateStatus"];
+export type Task = "Check" | "Update" | "Roll back" | Schemas["DatabaseBackup"];
+
+export async function updates(client: Client, signal: AbortSignal) {
+  const response = await settle(client.GET("/api/v1/system/updates", { signal }));
+  if (!response.ok) throw failure(response.failure);
+  const data = envelope(response.data);
+  if (typeof data?.current.number !== "string") throw new Error("Missing update status.");
+  return data;
+}
+
+export async function perform(client: Client, signal: AbortSignal, reviewed: Status, task: Task) {
+  if (task !== "Check") {
+    const fresh = await updates(client, signal);
+    if (
+      fresh.install !== "script" ||
+      fresh.current.number !== reviewed.current.number ||
+      fresh.previous !== reviewed.previous ||
+      fresh.latest?.version.number !== reviewed.latest?.version.number ||
+      fresh.rollback_restores !== reviewed.rollback_restores ||
+      fresh.channel !== reviewed.channel ||
+      fresh.run?.started_at_ms !== reviewed.run?.started_at_ms ||
+      (task === "Update" &&
+        (!fresh.available || fresh.latest?.archive_sha256 !== reviewed.latest?.archive_sha256)) ||
+      (task === "Roll back" &&
+        (typeof fresh.previous !== "string" || typeof fresh.rollback_restores === "string")) ||
+      (typeof task === "object" &&
+        fresh.backups?.some(
+          (item) => item.name === task.name && item.created_at_ms === task.created_at_ms,
+        ) !== true)
+    )
+      throw new Error("The update or backup changed. Refresh and review it again.");
+  }
+  const result = await settle(
+    task === "Check"
+      ? client.POST("/api/v1/system/updates/check", { signal })
+      : task === "Update"
+        ? client.POST("/api/v1/system/updates/apply", { signal })
+        : task === "Roll back"
+          ? client.POST("/api/v1/system/updates/rollback", { signal })
+          : client.POST("/api/v1/system/updates/restore", { signal, body: { backup: task.name } }),
+  );
+  if (!result.ok) throw failure(result.failure);
+  const data = envelope(result.data);
+  if (data === undefined)
+    throw new Error("No response from the updater. Check the running version.");
+  return data;
+}

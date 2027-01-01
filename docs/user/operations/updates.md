@@ -18,6 +18,16 @@ If you need to [go back](#go-back-to-the-previous-version), check first
 whether the update changed the database. [Restoring a database backup](#restore-a-backup)
 discards later changes.
 
+## Manage updates on iPhone
+
+From **Administration** → **Updates**, compare the running and newest
+versions and read the release notes. Checking needs `system:operate`.
+On managed installations you can also start an update or roll back.
+If the previous version needs an older database, **Restore and roll back**
+names the required backup. Tap a backup to review a restore. Restoring
+discards later database changes. After the restart, pull to refresh and
+check the running build before retrying an interrupted request.
+
 ## SELinux on script installations
 
 If you [installed the Fedora policy](../getting-started/selinux.md), the

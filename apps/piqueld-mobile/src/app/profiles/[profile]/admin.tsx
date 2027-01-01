@@ -31,13 +31,21 @@ function Content({ profile }: { profile: ViewProfile }) {
       </Section>
       {system || permitted(profile, undefined, "settings:manage") ? (
         <Section title="Installation">
-          {system || permitted(profile, undefined, "settings:manage") ? (
+          <Row
+            title="Settings"
+            icon="slider.horizontal.3"
+            detail="Resources, limits and retention"
+            onPress={() => {
+              router.push({ pathname: "/profiles/[profile]/settings", params });
+            }}
+          />
+          {system ? (
             <Row
-              title="Settings"
-              icon="slider.horizontal.3"
-              detail="Resources, limits and retention"
+              title="Updates"
+              icon="arrow.triangle.2.circlepath"
+              detail="Versions, rollback and database backups"
               onPress={() => {
-                router.push({ pathname: "/profiles/[profile]/settings", params });
+                router.push({ pathname: "/profiles/[profile]/updates", params });
               }}
             />
           ) : null}
