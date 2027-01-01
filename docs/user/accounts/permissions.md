@@ -24,9 +24,9 @@ turn permissions on or off. `admin` on all applications gives full access to the
 installation.
 
 Tap **Save access**, check the summary and confirm. It applies to existing
-sessions too. If the app asks you to confirm with your passkey, check the
-account, action and code on the dashboard before you approve. The app then
-returns to your changes. Tap **Save access** again: confirming alone changes nothing.
+sessions too. If the app asks you to confirm with your passkey, tap
+**Continue**, then check the account and action on the dashboard before you
+approve. The app then returns to your changes. Tap **Save access** again: confirming alone changes nothing.
 
 ## Grants
 

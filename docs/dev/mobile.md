@@ -343,28 +343,30 @@ ends, the screen hides the output until a fresh read succeeds.
 2. It starts a request with `"client": "mobile"`. It refuses a daemon that
    doesn't echo the client. The approval link must point to
    `/dashboard/auth#device=<code>` on that origin with the same user code.
-3. The screen shows the origin, the user code and the address the daemon
-   sees. **Open dashboard** opens the approval page in
+3. The approval page opens by itself in
    [`expo-web-browser`](https://docs.expo.dev/versions/latest/sdk/webbrowser/)'s
    `openAuthSessionAsync`, the system authentication browser. The passkey
-   prompt stays on the dashboard's origin there.
+   prompt stays on the dashboard's origin there. The browser session is
+   ephemeral, so iOS doesn't ask before it opens and the dashboard's login
+   isn't kept. Approving needs a recent passkey anyway.
 4. It polls the daemon it started with at the start response's `interval`,
    5 seconds longer after each `slow_down`, until the request expires. A
    poll that can't reach the daemon is retried. Each API request times out
-   after 30 seconds. The code can expire while a poll is in flight.
+   after 30 seconds. The request can expire while a poll is in flight.
 5. It checks that `GET /api/v1/auth/me` with the new token identifies the
    approver. If verification fails, the app asks the daemon to revoke
    the session. After sign-in, **Home** reads the applications the
    account can read and their problems.
 
-The browser closing, the app returning to the foreground and
+**Sign in again** and passkey confirmation run the same steps as soon as
+their screen opens. The browser returning, the app returning to the foreground and
 `piqueld-mobile://auth/return` all only call `SignIn.wake`. That polls as
 soon as the interval allows, and does nothing more when called again.
 Anyone can open the return address. `src/app/+native-intent.ts` discards
 its parameters and leaves the current screen in place. A cold launch opens
 **Profiles**. Only the original daemon can supply the result.
 
-Leaving the screen or tapping **Cancel** asks the daemon to cancel
+Closing the browser, leaving the screen or tapping **Cancel** asks the daemon to cancel
 the request, even if the start response arrives later. If a poll returns a
 token after cancellation or expiry, the app calls `POST /api/v1/auth/logout`
 with that token. Both cleanup requests need a working connection.
@@ -390,8 +392,8 @@ To try it, run a disposable daemon whose dashboard has an HTTPS address
 your Mac or iPhone reaches through Tailscale, such as
 `https://piqueld.<tailnet>.ts.net`. `just dev` serves plain HTTP on
 localhost, which the app refuses. Tap **Sign in** or **Add profile**,
-enter the address and tap **Continue**. Check that the code matches the
-approval page, approve it with your passkey, and **Home** opens. `test/signIn.test.ts` covers polling, `slow_down`, denial, expiry and
+enter the address and tap **Sign in**. Approve it on the dashboard with
+your passkey, and **Home** opens. `test/signIn.test.ts` covers polling, `slow_down`, denial, expiry and
 cancellation against a fake daemon, and `just ts-check` runs it.
 
 On Android, `openAuthSessionAsync` opens a Custom Tab and returns through

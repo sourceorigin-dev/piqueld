@@ -45,7 +45,7 @@ export function useChange(profile: Profile | ViewProfile) {
       if (error instanceof ConfirmationRequired) {
         Alert.alert(
           "Confirm with your passkey",
-          "Keep this draft and confirm your current login. Review and submit again when you return.",
+          "Your dashboard opens to confirm it’s you. Your draft stays here: save it again when you return.",
           [
             { text: "Cancel", style: "cancel" },
             {
