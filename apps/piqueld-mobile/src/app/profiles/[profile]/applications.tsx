@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Keyboard, View } from "react-native";
 
 import { Dashboard, deploymentLink } from "../../../browse.tsx";
+import { permitted } from "../../../commands.ts";
 import { running } from "../../../deploymentStatus.ts";
 import { Filters, Search } from "../../../filters.tsx";
 import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
@@ -46,6 +47,22 @@ function Content({ profile }: { profile: ViewProfile }) {
           }}
         />
       </View>
+      {search === "" &&
+      filter === "All" &&
+      (profile.origin === undefined || permitted(profile, undefined, "apps:create")) ? (
+        <Section>
+          <Row
+            title="New application"
+            icon="plus.circle"
+            onPress={() => {
+              router.push({
+                pathname: "/profiles/[profile]/editor",
+                params: { profile: profile.id },
+              });
+            }}
+          />
+        </Section>
+      ) : null}
       {shown.length === 0 ? (
         <Section>
           <Row title={profile.applications.length === 0 ? "No applications yet" : "No matches"} />

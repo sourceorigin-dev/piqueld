@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { manifest } from "../src/document.ts";
 import { submit, saveService } from "../src/commands.ts";
 import { Profiles } from "../src/profiles.ts";
 import { daemon } from "../src/session.ts";
@@ -178,4 +179,56 @@ void test("service edits require write access and save the reviewed revision wit
       value: url.pathname.endsWith("/replicas") ? 2 : "api:v6",
     });
   }
+});
+
+void test("manifest review and save send the same TOML and pin both identity and revision", async () => {
+  const [base] = sample.applications;
+  assert.ok(base !== undefined);
+  const requests: Request[] = [];
+  const client = daemon("https://one.example", (request) => {
+    requests.push(request);
+    return Promise.resolve(
+      Response.json({
+        data: {
+          application_id: base.id,
+          generation: base.generation,
+          changes: [],
+          plan: { diagnostics: [] },
+        },
+      }),
+    );
+  });
+  const draft = { base, text: 'name = "hello"\n' };
+  const signal = new AbortController().signal;
+  const current = { applications: [base], grants: [{ permission: "apps:write" as const }] };
+  await manifest(client, current, draft, signal);
+  await manifest(client, current, draft, signal, "key");
+  await assert.rejects(
+    manifest(
+      client,
+      { ...current, applications: [{ ...base, generation: base.generation + 1 }] },
+      draft,
+      signal,
+      "key",
+    ),
+    /changed/,
+  );
+  await assert.rejects(
+    manifest(
+      client,
+      { ...current, grants: [{ permission: "admin", applications: ["another"] }] },
+      draft,
+      signal,
+      "key",
+    ),
+    /permission/,
+  );
+  assert.equal(requests.length, 2);
+  for (const request of requests) {
+    assert.equal(request.headers.get("Content-Type"), "application/toml");
+    assert.equal(request.headers.get("X-Expected-Generation"), String(base.generation));
+    assert.equal(request.headers.get("X-Expected-Application-Id"), base.id);
+    assert.equal(await request.text(), draft.text);
+  }
+  assert.equal(requests[1]?.url, "https://one.example/api/v1/applications/apply?deploy=false");
 });

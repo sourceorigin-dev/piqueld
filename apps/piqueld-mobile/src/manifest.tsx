@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { settle, type Schemas } from "@piqueld/client";
 
 import { ActionSheetIOS, Alert } from "react-native";
@@ -160,6 +161,19 @@ export function Manifest({
               detail={saved.source}
               icon="doc.text"
             />
+            {!application.delete_intent &&
+            (profile.origin === undefined || permitted(profile, application.id, "apps:write")) ? (
+              <Row
+                title="Edit TOML"
+                icon="square.and.pencil"
+                onPress={() => {
+                  router.push({
+                    pathname: "/profiles/[profile]/editor",
+                    params: { profile: profile.id, application: application.id },
+                  });
+                }}
+              />
+            ) : null}
             {saved.sync === undefined ? null : <Row title="Repository sync" detail={saved.sync} />}
           </Section>
           <Items title="Environment differences" rows={saved.drift} />

@@ -18,17 +18,16 @@ export type Action = Promotion | "Start" | "Stop" | "Deploy" | "Retry" | { resto
 
 export function permitted(
   { grants }: Installation,
-  application: string,
-  permission: "apps:deploy" | "apps:write",
+  application: string | undefined,
+  permission: Schemas["Permission"],
 ) {
   return (
     grants?.some(
       (grant) =>
-        grant.permission === "admin" ||
-        (grant.permission === permission &&
-          (grant.applications === null ||
-            grant.applications === undefined ||
-            grant.applications.includes(application))),
+        (grant.permission === "admin" || grant.permission === permission) &&
+        (grant.applications === null ||
+          grant.applications === undefined ||
+          (application !== undefined && grant.applications.includes(application))),
     ) === true
   );
 }
