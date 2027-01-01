@@ -170,6 +170,9 @@ string_enum! {
         /// 409: the environment builds its own source, so it can't receive a
         /// promotion.
         EnvironmentNotPromoted => "environment_not_promoted",
+        /// 500: a request to reconcile or start an environment didn't finish in
+        /// the daemon.
+        EnvironmentReconcileFailed => "environment_reconcile_failed",
         /// 409: other environments promote from this one;
         /// `details.environments` lists them.
         PromotionSourceInUse => "promotion_source_in_use",

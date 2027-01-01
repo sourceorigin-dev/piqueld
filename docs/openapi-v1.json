@@ -849,6 +849,7 @@
           "environment_confirmation_required",
           "environment_promoted",
           "environment_not_promoted",
+          "environment_reconcile_failed",
           "promotion_source_in_use",
           "promotion_source_not_ready",
           "promotion_source_changed",

@@ -426,11 +426,7 @@ pub(super) async fn reconcile(
     ApiQuery(query): ApiQuery<GenerationQuery>,
 ) -> Result<Response, ApiError> {
     mutator
-        .accept(
-            Mutation::Reconcile { id },
-            query.expected_generation,
-            query.force,
-        )
+        .reconcile(id, query.expected_generation, query.force)
         .await
 }
 

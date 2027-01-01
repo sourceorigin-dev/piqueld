@@ -3,7 +3,9 @@
 //! headers each fail with a stable 4xx `ApiError` rather than Axum's plain
 //! text rejections. A [`Mutator`] extracts the caller of a handler that
 //! submits a change, and submits it.
-use super::{ApiError, ApiState, JSON, TOML, accepted, access::Audited, ok};
+use super::{
+    ApiError, ApiState, JSON, TOML, accepted, access::Audited, detached::DetachedChange, ok,
+};
 use crate::api::{Mutation, MutationResponse, Restore};
 use crate::auth::Identity;
 use axum::{
@@ -136,6 +138,23 @@ impl Mutator {
             MutationResponse::Deleted(deleted) => reply(started, deleted),
             MutationResponse::Synced(_) => return Err(piqueld_store::StoreError::Corrupt.into()),
         })
+    }
+
+    /// Reconciles the environment `id`, starting it if it is stopped, even when
+    /// the client disconnects (see [`DetachedChange::run`]). Answers as
+    /// [`Self::accept`] does.
+    pub(super) async fn reconcile(
+        self,
+        id: EnvironmentId,
+        expected: Option<u64>,
+        force: bool,
+    ) -> Result<Response, ApiError> {
+        let state = self.state.clone();
+        let change = |_| async move {
+            self.accept(Mutation::Reconcile { id }, expected, force)
+                .await
+        };
+        DetachedChange::Environment.run(state, change).await
     }
 
     /// Submits `restore`, answering 202 with the restore's operation.

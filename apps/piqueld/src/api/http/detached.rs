@@ -1,7 +1,6 @@
 //! Changes that finish even when the client that asked for them disconnects,
 //! and the error for one that stopped before it finished.
 use super::{ApiError, ApiState};
-use crate::api::ApplicationError;
 use axum::http::StatusCode;
 use piqueld_core::api::ApiErrorCode;
 
@@ -17,6 +16,8 @@ pub(super) enum DetachedChange {
     BuildMachine,
     /// A DNS provider account.
     DnsProvider,
+    /// An environment, which the change reconciles or starts.
+    Environment,
     /// The GitHub App's push delivery.
     Github,
     /// A stored or generated secret, which the change deletes.
@@ -42,14 +43,15 @@ impl DetachedChange {
     /// # Errors
     /// The change's error, a 500 when it panicked, or a 503 without starting it
     /// when piqueld is shutting down.
-    pub(super) async fn run<T, F>(
+    pub(super) async fn run<T, E, F>(
         self,
         state: ApiState,
         change: impl FnOnce(ApiState) -> F,
     ) -> Result<T, ApiError>
     where
         T: Send + 'static,
-        F: Future<Output = Result<T, ApplicationError>> + Send + 'static,
+        F: Future<Output = Result<T, E>> + Send + 'static,
+        ApiError: From<E>,
     {
         let running = state.begin_change()?;
         let change = Box::pin(change(state));
@@ -68,6 +70,10 @@ impl DetachedChange {
             Self::Addresses => ("address change", Code::AddressesChangeFailed),
             Self::BuildMachine => ("build machine change", Code::BuildMachineChangeFailed),
             Self::DnsProvider => ("DNS provider change", Code::DnsProviderChangeFailed),
+            Self::Environment => (
+                "environment reconciliation",
+                Code::EnvironmentReconcileFailed,
+            ),
             Self::Github => ("GitHub App change", Code::GithubChangeFailed),
             Self::Secret => ("secret deletion", Code::SecretDeletionFailed),
             Self::SecretKey => ("secret key recovery", Code::SecretKeyRecoveryFailed),
