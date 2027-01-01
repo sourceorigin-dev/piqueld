@@ -1,4 +1,4 @@
-import { settle, type Client, type Schemas } from "@piqueld/client";
+import { settle, type Client, type paths, type Schemas } from "@piqueld/client";
 
 import { validDeploymentId } from "./deployments.ts";
 import { envelope, failure, type Installation } from "./session.ts";
@@ -154,18 +154,43 @@ export async function createApplication(
   return saved.application_id;
 }
 
-export type ServiceEdit =
-  | number
-  | string
-  | { limits: Schemas["ResourcesValue"]["value"] }
-  | { rollout: Schemas["Rollout"] };
+type Put<P> = P extends keyof paths
+  ? paths[P] extends { put: { requestBody: { content: { "application/json": infer Body } } } }
+    ? Body
+    : never
+  : never;
+type Application = "/api/v1/applications/{id}";
+type ServiceParts = {
+  [P in keyof paths]: P extends `${Application}/services/{service}/${infer Part}`
+    ? Part extends `${string}/${string}`
+      ? never
+      : Put<P> extends never
+        ? never
+        : Part
+    : never;
+}[keyof paths];
+type Parts =
+  "variables" | "volumes" | "routes" | "jobs" | "exports" | "imports" | "generated-secrets";
 
-export async function saveService(
+/** One edit of the saved configuration: a part to replace, or a service to add or remove. */
+export type Configuration =
+  | { add: Schemas["Service"] }
+  | { remove: string }
+  | { [P in Parts]: { part: P; body: Put<`${Application}/${P}`> } }[Parts]
+  | {
+      [P in ServiceParts | "source/image"]: {
+        service: string;
+        part: P;
+        body: Put<`${Application}/services/{service}/${P}`>;
+      };
+    }[ServiceParts | "source/image"];
+
+/** Save one edit of an application’s configuration without deploying it. Returns its revision. */
+export async function configure(
   client: Client,
   current: Installation,
   application: Target["application"],
-  service: string,
-  value: ServiceEdit,
+  edit: Configuration,
   key: string,
   signal: AbortSignal,
 ) {
@@ -179,35 +204,24 @@ export async function saveService(
     app.generation !== application.generation
   )
     throw new Error("The application changed. Refresh the manifest and check the new revision.");
-  const params = {
-    path: { id: app.id, service },
-    query: { expected_generation: app.generation, deploy: false },
-    header: { "Idempotency-Key": key },
+  const service = "remove" in edit ? edit.remove : "service" in edit ? edit.service : "";
+  const options = {
+    params: {
+      path: { id: app.id, service },
+      query: { expected_generation: app.generation, deploy: false },
+      header: { "Idempotency-Key": key },
+    },
+    signal,
   };
   const response = await settle(
-    typeof value === "object"
-      ? "limits" in value
-        ? client.PUT("/api/v1/applications/{id}/services/{service}/resources", {
-            params,
-            body: { value: value.limits },
-            signal,
-          })
-        : client.PUT("/api/v1/applications/{id}/services/{service}/rollout", {
-            params,
-            body: { value: value.rollout },
-            signal,
-          })
-      : typeof value === "number"
-        ? client.PUT("/api/v1/applications/{id}/services/{service}/replicas", {
-            params,
-            body: { value },
-            signal,
-          })
-        : client.PUT("/api/v1/applications/{id}/services/{service}/source/image", {
-            params,
-            body: { value },
-            signal,
-          }),
+    "add" in edit
+      ? client.POST("/api/v1/applications/{id}/services", { ...options, body: edit.add })
+      : "remove" in edit
+        ? client.DELETE("/api/v1/applications/{id}/services/{service}", options)
+        : client.PUT(
+            `/api/v1/applications/{id}/${"service" in edit ? "services/{service}/" : ""}${edit.part}` as "/api/v1/applications/{id}/routes",
+            { ...options, body: edit.body as Schemas["RoutesValue"] },
+          ),
   );
   if (!response.ok) throw failure(response.failure);
   const data = envelope(response.data);

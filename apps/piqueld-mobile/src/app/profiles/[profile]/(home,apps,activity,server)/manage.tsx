@@ -1,7 +1,8 @@
 import { router, Stack } from "expo-router";
 import { useState } from "react";
-import { Alert, Keyboard } from "react-native";
+import { Keyboard } from "react-native";
 
+import { askName } from "@/askName.ts";
 import { NEW, Unavailable, useItem, useSelection } from "@/browse.tsx";
 import { useChange } from "@/change.ts";
 import { permitted, type Target } from "@/commands.ts";
@@ -71,26 +72,6 @@ function useEdits(profile: ViewProfile, application: Application) {
       );
     },
   };
-}
-
-/** Ask for a name to replace `before`, and hand on one that differs. */
-function askName(before: string, accepted: (name: string) => void) {
-  Alert.prompt(
-    "New name",
-    undefined,
-    [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Continue",
-        onPress: (value) => {
-          const name = value?.trim() ?? "";
-          if (name !== "" && name !== before) accepted(name);
-        },
-      },
-    ],
-    "plain-text",
-    before,
-  );
 }
 
 function Overview({ profile, application, environments }: Props) {

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { modify } from "../src/lifecycle.ts";
 import { changeSecret } from "../src/secrets.ts";
 import { perform } from "../src/maintenance.ts";
-import { submit, saveService } from "../src/commands.ts";
+import { configure, submit } from "../src/commands.ts";
 import { Profiles } from "../src/profiles.ts";
 import { daemon } from "../src/session.ts";
 import { sample, sampleDeployments } from "../src/sample.ts";
@@ -158,12 +158,13 @@ void test("service edits require write access and save the reviewed revision wit
     permission: "apps:write" | "apps:deploy",
     generation = application.generation,
   ) =>
-    saveService(
+    configure(
       client,
       { applications: [{ ...application, generation }], grants: [{ permission }] },
       application,
-      "api",
-      value,
+      typeof value === "number"
+        ? { service: "api", part: "replicas", body: { value } }
+        : { service: "api", part: "source/image", body: { value } },
       String(value),
       new AbortController().signal,
     );
