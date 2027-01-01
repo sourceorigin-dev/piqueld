@@ -84,6 +84,8 @@ interface Resource<T> {
   /** How long until the next read of this result, in milliseconds. */
   interval?: (data: T) => number | false;
   load: (client: Client, signal: AbortSignal) => Promise<T>;
+  /** How long a result counts as current, in milliseconds. A few seconds by default. */
+  staleTime?: number;
   /** What the sample installation shows, which never sends a request. */
   sample: () => T;
 }
@@ -97,9 +99,17 @@ interface Reply<T> {
 }
 
 /** Read one resource while this screen is in front, keeping the last result meanwhile. */
-export function useRead<T>({ profile, resource, interval, load, sample }: Resource<T>): Reply<T> {
+export function useRead<T>({
+  profile,
+  resource,
+  interval,
+  load,
+  sample,
+  staleTime,
+}: Resource<T>): Reply<T> {
   const query = useLive<T>(profile, (login) => ({
     ...profiles.read(login, resource, load),
+    ...(staleTime === undefined ? {} : { staleTime }),
     refetchInterval: ({ state }) =>
       state.data !== undefined && interval !== undefined ? interval(state.data) : false,
     retryOnMount: ({ state }) => !withdrawn(state.error),

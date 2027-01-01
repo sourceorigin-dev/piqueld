@@ -95,10 +95,12 @@ export function openSite(url: string) {
 export function Services({
   snapshot: { diagnostics, observed, urls },
   live,
+  openLogs,
 }: {
   snapshot: Snapshot;
   /** Whether the routes lead somewhere, which the sample’s don’t. */
   live: boolean;
+  openLogs: (service: string) => void;
 }) {
   return (
     <>
@@ -114,6 +116,10 @@ export function Services({
         {observed.services.map((service) => (
           <Row
             key={service.name}
+            hint="Opens this service’s logs"
+            onPress={() => {
+              openLogs(service.name);
+            }}
             title={service.name}
             value={`${String(service.healthy_replicas)} of ${String(service.desired_replicas)}`}
             tone={convergence[service.convergence]}

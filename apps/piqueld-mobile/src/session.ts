@@ -22,11 +22,23 @@ export interface Login {
 
 /** Apply the same timeout and transport policy to the API and public liveness probe. */
 export function send(fetch: Transport, request: Request): Promise<Response> {
+  const stream = request.headers.get("Accept") === "text/event-stream";
+  const opening = new AbortController();
+  const timer = stream
+    ? setTimeout(() => {
+        opening.abort();
+      }, 30000)
+    : undefined;
   return fetch(request, {
     redirect: "error",
     credentials: "omit",
     cache: "no-store",
-    signal: AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]),
+    signal: AbortSignal.any([
+      request.signal,
+      stream ? opening.signal : AbortSignal.timeout(30_000),
+    ]),
+  }).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
   });
 }
 

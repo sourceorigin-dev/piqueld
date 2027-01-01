@@ -292,6 +292,18 @@ contains no mobile session token. Open the link in a signed-out browser
 and check that the dashboard asks for sign-in. The sample installation
 has no share action.
 
+## Follow service output
+
+On a disposable daemon, open an environment and tap **Logs**. Produce output
+for longer than 30 seconds. Scroll up and check that the lines stay still while
+new ones arrive. Pause, then follow again and check that the newer lines
+appear. Go back and check that the daemon closes the stream.
+
+`src/follow.ts` reads the daemon's server-sent events. The 30-second
+request timeout applies until the stream opens. The request keeps the
+query's cancellation signal for the life of the connection. When access
+ends, the screen hides the output until a fresh read succeeds.
+
 ## Sign in to a daemon
 
 **Add profile** signs the app in through the daemon's

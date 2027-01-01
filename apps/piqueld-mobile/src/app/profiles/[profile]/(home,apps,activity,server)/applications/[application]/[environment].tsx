@@ -16,7 +16,7 @@ export default function Environment() {
 }
 
 /** The screens about one part of an environment. */
-type Part = "details";
+type Part = "logs" | "details";
 
 function Content({ profile, application, environment }: EnvironmentProps) {
   const { login } = useOpenProfile();
@@ -86,6 +86,13 @@ function Content({ profile, application, environment }: EnvironmentProps) {
       <Tiles
         tiles={[
           {
+            title: "Logs",
+            icon: "text.alignleft",
+            onPress: () => {
+              open("logs");
+            },
+          },
+          {
             title: "Open site",
             icon: "safari",
             hint: url ?? "No address is ready",
@@ -99,7 +106,15 @@ function Content({ profile, application, environment }: EnvironmentProps) {
         ]}
       />
       <Shown reply={runtime} label="services">
-        {(snapshot) => <Services snapshot={snapshot} live={profile.origin !== undefined} />}
+        {(snapshot) => (
+          <Services
+            snapshot={snapshot}
+            live={profile.origin !== undefined}
+            openLogs={(service) => {
+              open("logs", service);
+            }}
+          />
+        )}
       </Shown>
       <RecentDeployments profile={profile} application={application} environment={environment} />
       <Section>

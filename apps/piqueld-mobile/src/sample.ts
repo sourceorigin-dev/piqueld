@@ -240,6 +240,55 @@ export function sampleRuntime(environment: Schemas["EnvironmentSummary"]): Snaps
   };
 }
 
+export function sampleLogs(
+  environment: Schemas["EnvironmentSummary"],
+  stream: string,
+  selected?: string,
+): Schemas["ApplicationLogs"] {
+  const service = sampleRuntime(environment).observed.services[0]?.name ?? "web";
+  const failed = environment.status?.state === "failed";
+  const lines = failed
+    ? [
+        ["stdout", "Starting indexer…"],
+        ["stderr", "Unable to open the search index"],
+        ["stderr", "Index directory is read-only. Exiting with status 1."],
+      ]
+    : [
+        ["stdout", "Listening on 0.0.0.0:8080"],
+        ["stdout", "GET /health 200  3ms"],
+        [
+          "stdout",
+          "GET /v1/products 200  28ms",
+          environment.status?.state === "degraded" ? "web" : service,
+        ],
+        ...(environment.status?.state === "degraded"
+          ? [
+              ["stderr", "Database connection timed out after 5s"],
+              ["stderr", "GET /health 503  5042ms"],
+            ]
+          : []),
+        ["stdout", "GET /health 200  4ms"],
+      ];
+  return {
+    truncated: false,
+    items: lines
+      .map(([source = "", message = "", name = service], index) => ({
+        service: name,
+        stream: source,
+        message,
+        task_id: index === 3 || index === 4 ? "55e09f34" : "92d3c720",
+        timestamp: new Date(
+          (failed ? minutes(8) : now) - (lines.length - index) * 8000,
+        ).toISOString(),
+      }))
+      .filter(
+        (item) =>
+          (stream === "All output" || stream === item.stream) &&
+          (selected === undefined || item.service === selected),
+      ),
+  };
+}
+
 export const sampleStats: Schemas["DaemonStats"] = {
   sampled_at_ms: now,
   uptime_seconds: 378215,
