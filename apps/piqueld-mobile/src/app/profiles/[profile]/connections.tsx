@@ -1,3 +1,4 @@
+import { Tailnet } from "../../../tailnet.tsx";
 import { Certificates } from "../../../acme.tsx";
 import { Providers } from "../../../dns.tsx";
 import { Collector } from "../../../collector.tsx";
@@ -22,14 +23,6 @@ const example: Schemas["SystemStatus"] = {
   daemon_version: "0.9.0",
   instance_id: "sample",
   status: "ready",
-  tailscale: {
-    enabled: true,
-    healthy: true,
-    public_url_matches: true,
-    state: "Connected",
-    message: "Private dashboard available",
-    dns_name: "console.example.ts.net",
-  },
   dns: {
     providers: [
       { healthy: true, kind: "Cloudflare", message: "Zone verified", zones: ["example.com"] },
@@ -90,6 +83,7 @@ function Content({ profile }: { profile: ViewProfile }) {
       {tab === "Network" ? (
         <>
           <Addresses profile={profile} />
+          <Tailnet profile={profile} />
           <Collector profile={profile} />
         </>
       ) : null}
@@ -159,7 +153,7 @@ function Content({ profile }: { profile: ViewProfile }) {
             return result.data.data;
           }}
         >
-          {({ dns, tailscale, previews, images, snapshots, telemetry }) =>
+          {({ dns, previews, images, snapshots, telemetry }) =>
             tab === "DNS" ? (
               dns !== undefined ? (
                 <Section title="DNS and certificates">
@@ -193,16 +187,6 @@ function Content({ profile }: { profile: ViewProfile }) {
               ) : null
             ) : tab === "Network" ? (
               <>
-                {tailscale !== undefined ? (
-                  <Section title="Tailnet">
-                    <Row
-                      title={tailscale.dns_name ?? "Tailscale"}
-                      value={tailscale.state}
-                      detail={tailscale.message}
-                      tone={!tailscale.enabled ? "muted" : tailscale.healthy ? "ok" : "bad"}
-                    />
-                  </Section>
-                ) : null}
                 {telemetry !== undefined && telemetry.destinations.length > 0 ? (
                   <Section title="Telemetry">
                     {telemetry.destinations.map((row, index) => (

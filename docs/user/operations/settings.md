@@ -32,6 +32,13 @@ Tap **Preview DNS records** to review each record before **Save addresses**.
 Clearing or resetting the addresses leaves current records in place and
 stops keeping them up to date. Host configuration takes precedence.
 
+Under **Tailscale**, expand **Capabilities** to check private routes and
+token bindings. With `settings:manage`, expand **OAuth client** to save
+a client and optional node tag, then enter a dashboard node name and tap
+**Connect dashboard node**. If prompted, sign in with Tailscale. Connecting
+leaves the dashboard address unchanged. Switch away from the node’s
+address before disconnecting it.
+
 For other connection changes, open **Configure connections** and verify your
 dashboard account. Tap **Done** to return and refresh.
 
