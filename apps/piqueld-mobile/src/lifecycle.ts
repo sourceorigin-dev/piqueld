@@ -6,6 +6,7 @@ import { failure, type Installation } from "./session.ts";
 type Environment = Target["environment"];
 export type Edit =
   | { kind: "create"; input: Schemas["CreateEnvironmentRequest"] }
+  | { kind: "repository"; value: Schemas["RepositoryManifest"] | null; wasSyncing: boolean }
   | { kind: "name"; value: string }
   | { kind: "remove" }
   | ({ env: Environment } & (
@@ -27,6 +28,7 @@ function permission(edit: Edit) {
       return "telemetry:grant";
     case "rename":
     case "name":
+    case "repository":
     case "visibility":
     case "rollback":
     case "sync":
@@ -58,6 +60,14 @@ export async function modify(
     throw new Error("The application changed. Refresh and review it again.");
   if (edit.kind === "rename" && !permitted(current, app.id, "apps:delete"))
     throw new Error("Renaming recreates this environment and needs apps:delete.");
+  if (
+    edit.kind === "repository" &&
+    !edit.wasSyncing &&
+    edit.value !== null &&
+    edit.value.sync.mode !== "off" &&
+    !permitted(current, app.id, "apps:deploy")
+  )
+    throw new Error("Turning on deploy on push needs apps:deploy.");
   if ("env" in edit) {
     const env = fresh.environments.find((row) => row.id === edit.env.id);
     if (
@@ -76,6 +86,7 @@ export async function modify(
     header: { "Idempotency-Key": key },
   };
   const revision = { ...params, query: { expected_generation } };
+  const configuration = { ...params, query: { expected_generation, deploy: false } };
   const request = () => {
     switch (edit.kind) {
       case "create":
@@ -84,10 +95,16 @@ export async function modify(
           params,
           body: { ...edit.input, expected_generation },
         });
+      case "repository":
+        return client.PUT("/api/v1/applications/{id}/repository", {
+          signal,
+          params: configuration,
+          body: { value: edit.value },
+        });
       case "name":
         return client.PUT("/api/v1/applications/{id}/name", {
           signal,
-          params: { ...revision, query: { expected_generation, deploy: false } },
+          params: configuration,
           body: { value: edit.value },
         });
       case "remove": {
@@ -110,9 +127,8 @@ export async function modify(
         const options = {
           signal,
           params: {
-            ...revision,
+            ...configuration,
             path: { id: app.id, environment: edit.env.name },
-            query: { expected_generation, deploy: false },
           },
         };
         return edit.kind === "visibility"
@@ -162,7 +178,7 @@ export async function modify(
   const result = await settle<Awaited<ReturnType<typeof request>>>(request());
   if (!result.ok) throw failure(result.failure);
   const data = result.data.data;
-  if (edit.kind === "visibility" || edit.kind === "rollback") {
+  if (edit.kind === "repository" || edit.kind === "visibility" || edit.kind === "rollback") {
     if (
       !("generation" in data) ||
       !("application_id" in data) ||

@@ -98,6 +98,17 @@ manifest. To connect an application you already run, skip creating it.
 
 3. Select **Deploy to production**, at the top of the page.
 
+### On iPhone
+
+Open the application’s **Manifest** and select **Connect repository**.
+Enter the Git URL, branch and manifest path. Leave **Commit** empty to
+follow the branch, or pin a full commit hash. Keep **Deploy on push** off
+for the first deployment. Tap **Review changes**, check the repository and
+save. Open the environment to deploy it.
+
+To change the URL or path later, open **Manifest repository**. **Disconnect
+repository** keeps the saved configuration and stops loading it from Git.
+
 ### With piquelctl
 
 ```console
@@ -258,6 +269,17 @@ and select **Stop deploying on push**. If the manifest controls the source,
 [change it there](environments.md#declare-environments-in-the-manifest).
 Setting **Deploy on push** to **Off** on the application stops automatic
 deployments for all its environments and previews.
+
+### On iPhone
+
+1. Open **Manifest** → **Manifest repository**. Under **Deploy on push**,
+   select **Poll** and enter the interval in seconds, or select **GitHub App
+   webhook** after [setting up push delivery](github.md#turn-push-delivery-on-or-off).
+2. Tap **Review changes** and save. Previews and opted-in environments can
+   start deploying immediately. Select **Off** and save to stop them.
+3. To opt in a branch, open **Environments** → **Application settings**,
+   select the environment and tap **Enable sync**. **Disable sync** opts it
+   back out.
 
 ### With piquelctl
 

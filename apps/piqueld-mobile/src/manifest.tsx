@@ -3,6 +3,7 @@ import { snapshot, type Detail } from "./deployments.ts";
 import { router } from "expo-router";
 import { settle, type Schemas } from "@piqueld/client";
 
+import { GitSource } from "./gitSource.tsx";
 import { ServiceEditor } from "./serviceEditor.tsx";
 
 import { permitted } from "./commands.ts";
@@ -28,7 +29,8 @@ export interface Service extends Item {
 export interface Saved {
   generation: number;
   source: string;
-  sync?: string;
+  repository?: Schemas["RepositoryManifest"];
+  checked?: string;
   services: Service[];
   jobs: Item[];
   volumes: string[];
@@ -82,7 +84,7 @@ function summary(
     view.application.spec;
   const repo = spec.manifest;
   const check = view.sync_check;
-  const sync = repo?.sync;
+
   return {
     generation: view.generation,
     policies: Object.fromEntries(
@@ -94,21 +96,11 @@ function summary(
       repo === null || repo === undefined
         ? "Saved on daemon"
         : `${repo.repository.branch} • ${repo.path}${typeof repo.repository.commit !== "string" ? "" : `\nPinned to ${repo.repository.commit}`}`,
-    ...(sync === undefined
+    ...(repo === null || repo === undefined ? {} : { repository: repo }),
+    ...(check === null || check === undefined
       ? {}
       : {
-          sync: [
-            sync.mode === "poll"
-              ? `Poll every ${String(sync.interval_seconds)}s`
-              : sync.mode === "webhook"
-                ? "Deploy on push"
-                : "Sync off",
-            check === undefined || check === null
-              ? null
-              : `${typeof check.error !== "string" ? "Checked" : "Check failed"} ${new Date(check.checked_at_ms).toLocaleString()}`,
-          ]
-            .filter(Boolean)
-            .join("\n"),
+          checked: `${typeof check.error !== "string" ? "Checked" : "Check failed"} ${new Date(check.checked_at_ms).toLocaleString()}`,
         }),
     services: (spec.services ?? []).map(describe),
     jobs: (spec.jobs ?? []).map((job) => ({
@@ -200,7 +192,12 @@ export function Manifest({ profile, application }: App) {
                 }}
               />
             ) : null}
-            {saved.sync === undefined ? null : <Row title="Repository sync" detail={saved.sync} />}
+            <GitSource
+              key={saved.generation}
+              profile={profile}
+              application={application}
+              saved={saved}
+            />
           </Section>
           <Items title="Environment differences" rows={saved.drift} />
           <Services profile={profile} application={application} saved={saved} />

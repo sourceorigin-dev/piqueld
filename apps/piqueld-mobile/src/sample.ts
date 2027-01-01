@@ -560,8 +560,19 @@ export function sampleManifest(application: Schemas["ApplicationSummary"]): Save
   const service = application.name === "search" ? "indexer" : "web";
   return {
     generation: application.generation,
-    source: "main • piqueld.toml",
-    sync: "Deploy on push",
+    ...(application.name === "internal-tools"
+      ? { source: "Saved on daemon" }
+      : {
+          source: "main • piqueld.toml",
+          repository: {
+            repository: {
+              url: "https://github.com/example/" + application.name + ".git",
+              branch: "main",
+            },
+            path: "piqueld.toml",
+            sync: { mode: "webhook" },
+          },
+        }),
     services: [
       ...(billing
         ? [
