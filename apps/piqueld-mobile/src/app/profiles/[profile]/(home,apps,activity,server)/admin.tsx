@@ -73,6 +73,7 @@ function Content({ profile }: { profile: ViewProfile }) {
             {link("DNS providers", "point.3.connected.trianglepath.dotted", "dns")}
             {link("Certificates", "lock.shield", "certificates")}
           </Section>
+          <Section title="Code and builds">{link("Build machine", "hammer", "builder")}</Section>
           <Section title="Configuration">
             <Row
               title="Daemon settings"
