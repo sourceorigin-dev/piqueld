@@ -20,13 +20,14 @@ Run `just mobile` from the repository root to list the mobile commands.
    just mobile dev
    ```
 
-3. Tap **Sample installation**. **Home** shows two problems. Open the **Apps** tab and filter by **Needs attention**. Only
+3. Tap **Sample installation**. **Home** shows two applications that need
+   attention. Open the **Apps** tab and filter by **Needs attention**. Only
    **billing** and **search** should remain.
 4. Tap **search**, then **production** and the failed **Revision 5**.
    Check **Wait for healthy replicas** under **Steps**. Go back and open
    **Revision 4**. Its result should be **Succeeded**.
-5. Save a change to the text in `src/status.ts`, such as
-   **Degraded**. The screen changes without a restart.
+5. Save a change to the text in `apps/piqueld-mobile/src/fleet.tsx`. The
+   card on **Home** changes without a restart.
 
 Once the debug app is installed, you can restart just the development
 server and open **piqueld** yourself. Run all recipes from the repository root.

@@ -30,6 +30,20 @@ interface Palette {
   tone: Record<Tone, string>;
 }
 
+/** The logo's colours, for the one card on each screen that leads it. They don't follow the appearance. */
+export const brand = {
+  ground: "#282035",
+  ink: "#f3eefc",
+  muted: "#b3a6c9",
+  tone: {
+    ok: "#7fdcbb",
+    warn: "#ffc46b",
+    bad: "#ff8b8f",
+    pending: "#8fc1ff",
+    muted: "#6d5f86",
+  } satisfies Record<Tone, string>,
+};
+
 /** The font of logs, commits, images and commands. */
 export const mono = "ui-monospace";
 

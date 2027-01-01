@@ -162,7 +162,9 @@ The app's login shows as a **Cli** login named `piqueld-mobile` under
 
 The app opens on **Home**, which reads the whole installation:
 
-1. Read the line at the top. It says whether anything needs attention.
+1. Read the card at the top. It says how many applications need attention and
+   how many replicas are healthy. Each row is an application and each mark one
+   of its environments. Tap a row to open the application.
 2. Read **Needs attention** for each problem, its reason and when piqueld saw
    it. Tap one to [inspect the failed deployment](../operations/history.md#inspect-a-deployment-on-iphone)
    or its environment.
