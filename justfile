@@ -210,6 +210,10 @@ setup-typescript:
 
 ts-check: setup-typescript
     @pnpm check
+    @just client-pack
+
+client-pack:
+    @node packages/piqueld-client/release/pack.ts
 
 ts-fmt: setup-typescript
     @pnpm fmt

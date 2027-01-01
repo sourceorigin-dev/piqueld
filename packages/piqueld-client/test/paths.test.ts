@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { operationPath } from "../src/index.ts";
+import { operationPath } from "@piqueld/client";
 import vectors from "./path-escaping.json" with { type: "json" };
 
 await test("path parameters escape as the Rust client does", () => {

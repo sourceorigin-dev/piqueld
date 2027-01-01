@@ -10,9 +10,9 @@ after deployment.
 
 ## Versions
 
-Every crate shares the workspace version, `version` under
-`[workspace.package]` in the root `Cargo.toml`, and they are released
-together. A daemon and a client of the same version speak the same API.
+Every crate and the TypeScript client share the workspace version,
+`version` under `[workspace.package]` in the root `Cargo.toml`. A daemon
+and a client of the same version speak the same API.
 
 Versions follow [semantic versioning](https://semver.org). Before 1.0:
 
@@ -46,6 +46,75 @@ store's embedded migrations and the Docker crate's probe build. The
 daemon ships a [prebuilt dashboard](architecture/dashboard.md#production-assets)
 because its UI crate isn't published. See `tools/xtask/src/publish.rs`
 for how the bundle gets into the package.
+
+## TypeScript client
+
+From the checkout root, check the generated API and dry-run the release.
+
+```console
+just setup-typescript
+just openapi-check
+just client-pack
+```
+
+`just client-pack` builds the [client](https://github.com/sourceorigin-dev/piqueld/tree/main/packages/piqueld-client)
+as JavaScript and declarations, checks the contents of `target/npm/client.tgz`
+and installs it outside the workspace. It checks the types and runs the
+request and path tests there, then runs `npm publish --dry-run` offline.
+The install needs read access to npm. Pull requests run this through
+`just ts-check` in the TypeScript job.
+
+The stable tag workflow builds the same tarball from the tagged commit.
+After the GitHub release reaches the stable channel, the **Publish TypeScript
+client** job publishes it if the repository variable `NPM_PUBLISH` is
+`true`. A separate job installs the exact version from npm, checks its
+integrity against the tarball and repeats the consumer tests. Nightlies
+never publish an npm package.
+
+### First publication
+
+Keep `NPM_PUBLISH` unset until you complete these steps.
+
+1. Have the project owner confirm control of the npm scope `@piqueld` and
+   the publishing account's write access. Check `npm whoami` and membership
+   in the scope on npm. Check `npm view @piqueld/client`. A 404 says
+   nothing about who controls the scope. If the package exists, check
+   `npm owner ls @piqueld/client` with the owner. Resolve any discrepancy
+   before continuing.
+2. Confirm [PQD-379](https://linear.app/sourceorigin/issue/PQD-379) is fixed
+   in the stable tag. Verify the packed client escapes backslashes and
+   rejects empty, `.` and `..` path parameters before sending a request.
+3. Once the stable channel points to the tag, download that run's
+   **npm-client** artifact from **Pack TypeScript client**. Extract
+   `client.tgz` into `target/npm/` in a clean checkout of the tag. Check
+   the digest and contents there.
+
+   ```console
+   openssl dgst -sha512 -binary target/npm/client.tgz | openssl base64 -A
+   npm publish --dry-run --access public target/npm/client.tgz
+   ```
+
+   The digest must match the part after `sha512-` in the job log.
+
+4. Get the project owner's explicit approval for that name, version and
+   digest. **Publication is public and the version cannot be replaced.**
+   For a new package only, an authorized maintainer publishes the reviewed
+   tarball with two-factor authentication.
+
+   ```console
+   npm publish --access public --ignore-scripts target/npm/client.tgz
+   ```
+
+5. Run `node packages/piqueld-client/release/verify.ts` from that checkout.
+   Check the package owners again.
+6. Protect the GitHub environment `npm` for stable release tags. In the npm
+   package settings, add a [trusted publisher](https://docs.npmjs.com/trusted-publishers/)
+   for GitHub Actions, owner `sourceorigin-dev`, repository `piqueld`,
+   workflow `release.yml`, environment `npm`. Allow `npm publish`. The job
+   uses a GitHub-hosted runner, Node.js 24 and npm 11.5.1 or later with
+   OIDC. It needs no npm token.
+7. Set the GitHub repository variable `NPM_PUBLISH` to `true` for subsequent
+   stable releases.
 
 ## Release binaries
 
@@ -266,6 +335,11 @@ piquelctl --version
 
 ## Troubleshooting
 
+- **The npm job fails after the GitHub release.** Re-run the failed jobs
+  on the original tag. The job checks the exact version's `dist.integrity`
+  against the tarball's SHA-512 digest. It skips an identical upload and
+  fails on a mismatch. Investigate the artifact and package ownership
+  before releasing a corrected version. Never replace an existing version.
 - **Publishing fails partway.** The crates published before the failure stay
   published, and crates.io refuses to publish a version twice, so
   `just release` can't run again. Fix the cause, publish the remaining crates

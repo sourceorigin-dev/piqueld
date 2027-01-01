@@ -1,29 +1,41 @@
 # @piqueld/client
 
-The piqueld HTTP API client for TypeScript apps, such as the mobile app. It is
-a private package of the [TypeScript workspace](../../docs/dev/typescript.md):
-its packages import its TypeScript sources directly, with no build step. It
-runs wherever `fetch` does, and depends only on `openapi-fetch`.
+Use the piqueld HTTP API from an ES module with Fetch support, such as a
+Node.js 24 application. The Apache-2.0 package includes JavaScript and
+TypeScript declarations. Its only runtime dependency is `openapi-fetch`.
+
+Install the stable version matching your daemon, replacing `<version>` with
+its version without the leading `v`.
+
+```console
+npm install --save-exact @piqueld/client@<version>
+```
+
+The client follows [piqueld's version policy](https://github.com/sourceorigin-dev/piqueld/blob/main/docs/dev/releasing.md#versions).
+Before 1.0, minor versions can break compatibility. There are no nightly
+npm packages. Import all public values and types from `@piqueld/client`.
 
 ## Make requests
 
+Supply a daemon URL, a bearer token and an environment ID. The caller can
+cancel the request with an `AbortSignal`.
+
 ```ts
-import { createClient, settle } from "@piqueld/client";
+import { createClient, settle, type Schemas } from "@piqueld/client";
 
-const client = createClient({
-  baseUrl: "https://piqueld.example.ts.net",
-  authorization: () => `Bearer ${token}`,
-});
-
-const result = await settle(
-  client.GET("/api/v1/environments/{id}", { params: { path: { id } }, signal }),
-);
-if (result.ok) {
-  console.log(result.data.data.name, result.requestId);
-} else {
-  switch (result.failure.kind) {
-    // ...
-  }
+export async function environmentName(
+  baseUrl: string,
+  token: string,
+  id: string,
+  signal: AbortSignal,
+): Promise<string> {
+  const client = createClient({ baseUrl, authorization: () => `Bearer ${token}` });
+  const result = await settle(
+    client.GET("/api/v1/environments/{id}", { params: { path: { id } }, signal }),
+  );
+  if (!result.ok) throw new Error(result.failure.kind);
+  const environment: Schemas["EnvironmentView"] = result.data.data;
+  return environment.name;
 }
 ```
 
@@ -52,7 +64,7 @@ if (result.ok) {
   | `transport`        | The request couldn't be sent, or its response read.                        |
 
 The client neither retries nor polls: TanStack Query, or the caller, does.
-[ADR 0004](../../docs/dev/architecture/adr/0004-plain-typescript-client.md)
+[ADR 0004](https://github.com/sourceorigin-dev/piqueld/blob/main/docs/dev/architecture/adr/0004-plain-typescript-client.md)
 says why it uses neither Effect nor any other runtime.
 
 ## Paths and types
