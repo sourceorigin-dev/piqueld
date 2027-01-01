@@ -26,6 +26,19 @@ After setup, [check the records](#check-that-it-works). Before you
 - For public routes on ports 80 and 443, your server's public IP addresses.
 - Run `piquelctl` on the host, or on any machine where it is signed in.
 
+## Manage providers on iPhone
+
+On the **Server** tab, open **DNS providers** and tap **+**. Enter a name,
+choose Cloudflare or OVH and enter the credentials. For OVH, choose the
+account's region. Leave **Manage DNS records** off to use the provider for
+certificates only, or turn it on to let piqueld change route records. **Check
+and save** checks zone access first.
+
+Tap a provider to replace its credentials or change record management.
+Deleting one leaves its records in place and may interrupt renewals. A
+provider in the configuration file with the same name takes precedence.
+Changes need `settings:manage`.
+
 ## Set it up
 
 1. Let the provider manage records. In the dashboard, open **Settings**
