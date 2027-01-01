@@ -78,6 +78,16 @@ function Detail({
           <Row title="Expires" value={dateTime(item.expires_at * 1000)} />
         ) : null}
         <Row title="ID" code detail={item.id} />
+        <Row
+          title="Requests it made"
+          icon="list.bullet.rectangle"
+          onPress={() => {
+            router.push({
+              pathname: "/profiles/[profile]/audit",
+              params: { profile: profile.id, credential: item.id },
+            });
+          }}
+        />
       </Section>
       <Section>
         {agent && (

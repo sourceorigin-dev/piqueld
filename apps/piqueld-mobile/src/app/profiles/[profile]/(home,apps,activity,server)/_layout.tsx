@@ -16,6 +16,7 @@ const titles = {
   "accounts/[person]": "Account",
   "accounts/credential": "Credential",
   analytics: "Deployment analytics",
+  audit: "Audit trail",
   build: "Output",
   builds: "Builds and jobs",
   diagnostic: "Diagnostic",

@@ -28,6 +28,13 @@ function Content({ profile }: { profile: ViewProfile }) {
             router.push({ pathname: "/profiles/[profile]/accounts", params });
           }}
         />
+        <Row
+          title="Audit trail"
+          icon="list.bullet.rectangle"
+          onPress={() => {
+            router.push({ pathname: "/profiles/[profile]/audit", params });
+          }}
+        />
       </Section>
     </>
   );
