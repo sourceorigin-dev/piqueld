@@ -1,7 +1,7 @@
 //! An in-memory Docker engine for tests and the browser fixture, built with
 //! the `fake` feature. It runs every service as declared, healthy and
-//! converged, unless a test arms one of its failure knobs. Commands run in a
-//! service print nothing and exit with 0.
+//! converged, unless a test arms one of its failure knobs. By default commands
+//! print nothing and exit with 0.
 
 use super::{
     BollardDocker, DockerApi, DockerError, ImageBuild, ImageSource, JobOutput, JobRuns, JobStatus,
@@ -9,6 +9,7 @@ use super::{
 };
 use async_trait::async_trait;
 use futures_util::StreamExt as _;
+use piqueld_core::exec::{ExecInput, ExecOutput};
 use piqueld_core::resource::{
     APPLICATION_LABEL, Convergence, DesiredService, INSTANCE_LABEL, MANAGED_LABEL, ManagedVolume,
     ObservedApplication, ObservedNetwork, ObservedService, ObservedTask, ObservedVolume, Ownership,
@@ -35,6 +36,8 @@ const LOG_INTERVAL: Duration = Duration::from_secs(1);
 /// The engine's state, shared by its clones. Each knob is off by default.
 #[derive(Clone, Default)]
 pub struct FakeDocker {
+    /// Run the browser fixture's scripted terminal for commands.
+    pub echo_exec: bool,
     /// Every service, network, and volume the engine runs.
     pub observed: Arc<Mutex<ObservedApplication>>,
     /// Where each watcher of container starts hears of one.
@@ -372,6 +375,35 @@ impl ImageSource for RegistryView {
 }
 
 impl FakeDocker {
+    /// Echoes input, reports resizes, and exits with code 3 at Ctrl-D.
+    /// # Errors
+    /// Returns an error when the transport stops or disconnects.
+    pub async fn scripted_exec(mut io: super::ExecIo) -> Result<i64, DockerError> {
+        let send = async |data| {
+            io.output
+                .send(ExecOutput::Stdout(data))
+                .await
+                .map_err(|_| DockerError::Request("client disconnected"))
+        };
+        send(b"fixture ready\r\n".to_vec()).await?;
+        loop {
+            let input = tokio::select! {
+                () = io.stop.cancelled() => None,
+                input = io.input.recv() => input,
+            };
+            let data = match input {
+                Some(ExecInput::Stdin(data)) if data.contains(&4) => return Ok(3),
+                Some(ExecInput::Stdin(data)) => data,
+                Some(ExecInput::Resize(size)) => {
+                    format!("\r\nresized to {}x{}\r\n", size.width, size.height).into_bytes()
+                }
+                Some(ExecInput::CloseStdin) => continue,
+                None => return Err(DockerError::Request("client disconnected")),
+            };
+            send(data).await?;
+        }
+    }
+
     /// Arms the registry to re-point the tag after each remaining pull.
     pub async fn arm_tag_flips(&self, flips: usize) {
         self.registry.lock().await.flips_remaining = flips;
@@ -837,8 +869,10 @@ impl DockerApi for FakeDocker {
             }))
     }
 
-    /// Runs nothing: every command prints nothing and exits with 0.
-    async fn run_exec(&self, _exec: &super::Exec, _io: super::ExecIo) -> Result<i64, DockerError> {
+    async fn run_exec(&self, _exec: &super::Exec, io: super::ExecIo) -> Result<i64, DockerError> {
+        if self.echo_exec {
+            return Self::scripted_exec(io).await;
+        }
         Ok(0)
     }
 

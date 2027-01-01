@@ -8,6 +8,49 @@ export interface Filter {
   stream?: Schemas["LogStream"];
 }
 
+export type OutputLine = Line & { order: number };
+
+/** Keep the newest 3,000 lines and the furthest timestamp seen across tasks. */
+export class LogHistory {
+  lines: readonly OutputLine[] = [];
+  after: string | undefined;
+
+  constructor(initial: Line[]) {
+    this.append(initial);
+  }
+
+  append(batch: Line[]) {
+    for (const { timestamp } of batch)
+      if (this.after === undefined || timestamp > this.after) this.after = timestamp;
+    const next = (this.lines.at(-1)?.order ?? -1) + 1;
+    this.lines = this.lines
+      .concat(batch.map((line, i) => ({ ...line, order: next + i })))
+      .slice(-3000);
+  }
+
+  async follow(
+    client: Client,
+    signal: AbortSignal,
+    id: string,
+    filter: Filter,
+    show: (lines: readonly OutputLine[]) => void,
+  ) {
+    try {
+      await followLogs(client, signal, id, filter, this.after, (batch) => {
+        this.append(batch);
+        show(this.lines);
+      });
+    } catch (error) {
+      if (error instanceof PermissionDenied) {
+        this.lines = [];
+        this.after = undefined;
+        show(this.lines);
+      }
+      throw error;
+    }
+  }
+}
+
 /** Read the daemon's single-line JSON events, preserving partial UTF-8 characters and frames. */
 export async function followLogs(
   client: Client,
