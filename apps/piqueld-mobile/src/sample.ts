@@ -2,6 +2,7 @@
 import type { Schemas } from "@piqueld/client";
 
 import type { Detail } from "./deployments.ts";
+import type { Snapshot } from "./runtime.tsx";
 import type { Installation } from "./session.ts";
 
 const indexerFailure = "The indexer service exited with status 1 before passing its health check.";
@@ -145,4 +146,41 @@ export function sampleDeployments(environment: Schemas["EnvironmentSummary"]): D
     deployment(5, active ? 1 : 8, failed ? "failed" : active ? "running" : "succeeded"),
     deployment(4, 82, "succeeded"),
   ];
+}
+
+export function sampleRuntime(environment: Schemas["EnvironmentSummary"]): Snapshot {
+  const degraded = environment.status?.state === "degraded";
+  const service =
+    environment.application_id === "app-search" ? "indexer" : degraded ? "api" : "web";
+  return {
+    diagnostics: degraded
+      ? [{ code: "health_check_failed", message: "The api service did not answer on port 8080." }]
+      : [],
+    release: "release-42",
+    observed: {
+      network_count: 1,
+      volume_count: 0,
+      services: [
+        {
+          name: service,
+          image: `registry.example/${service}:2026.12`,
+          convergence: degraded ? "degraded" : "converged",
+          desired_replicas: 3,
+          healthy_replicas: degraded ? 2 : 3,
+          observed_replicas: 3,
+          diagnostics: [],
+        },
+      ],
+    },
+    urls: [
+      {
+        url: `https://${environment.name}.${environment.application_id.slice(4)}.example`,
+        service,
+        port: 8080,
+        visibility: "public",
+        state: "ready",
+        pending: [],
+      },
+    ],
+  };
 }

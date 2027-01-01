@@ -1,11 +1,11 @@
 import type { Client, Schemas } from "@piqueld/client";
 import { useQuery } from "@tanstack/react-query";
-import { router, useIsFocused, useLocalSearchParams, useRoute } from "expo-router";
+import { router, useLocalSearchParams, useRoute } from "expo-router";
 import type { ReactNode } from "react";
 import { Alert, Keyboard, Linking } from "react-native";
 
 import { dashboard } from "./deployments.ts";
-import { profiles, type ViewProfile } from "./profileScreen.tsx";
+import { profiles, useProfileVisible, type ViewProfile } from "./profileScreen.tsx";
 import type { Profile } from "./profiles.ts";
 import { ResourceUnavailable } from "./session.ts";
 import { Button, Row, Section } from "./ui.tsx";
@@ -104,8 +104,8 @@ export function Dashboard({
 }
 
 interface ReadProps<T> {
-  environment: Schemas["EnvironmentSummary"];
-  deployment?: string;
+  resource: string;
+  label: string;
   load: (client: Client, signal: AbortSignal) => Promise<T>;
   children: (value: T) => ReactNode;
 }
@@ -130,18 +130,18 @@ function retryOnMount({ state }: { state: { error: Error | null } }) {
 
 function Remote<T>({
   profile,
-  environment,
-  deployment,
+  resource,
+  label,
   load,
   children,
 }: ReadProps<T> & { profile: Profile }) {
-  const focused = useIsFocused();
+  const visible = useProfileVisible();
   const route = useRoute();
-  const resource = `deployments/${environment.id}/${deployment ?? ""}/${route.key}`;
+
   const query = useQuery(
     {
-      ...profiles.read(profile, resource, load),
-      enabled: focused,
+      ...profiles.read(profile, `${resource}/${route.key}`, load),
+      subscribed: visible,
       staleTime: 0,
       retryOnMount,
       refetchOnMount: retryOnMount,
@@ -162,18 +162,8 @@ function Remote<T>({
   if (!query.isSuccess || query.isFetching)
     return (
       <Section>
-        <Row title="Reading deployments" busy />
+        <Row title={`Reading ${label}`} busy />
       </Section>
     );
-  return (
-    <>
-      {children(query.data.result)}
-      <Dashboard
-        profile={profile}
-        application={environment.application_id}
-        environment={environment}
-        deployment={deployment}
-      />
-    </>
-  );
+  return children(query.data.result);
 }

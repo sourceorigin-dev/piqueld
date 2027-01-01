@@ -53,6 +53,18 @@ If step history has expired, you can still see the deployment result.
 If the item disappears, go back and check the list. Someone may have
 removed it or changed your access.
 
+### Check the runtime on iPhone
+
+Open an environment and tap **Runtime**. Compare **Observed services**
+with the release you expected. A failed build can leave an earlier image
+running. Each service lists its healthy and desired replicas, the number
+observed and any diagnostics.
+
+Check **Routes** for the public or private destination and any pending
+checks. Tap a concrete HTTPS address to open it. Scroll down to check
+the configuration source, current release, volumes and private links.
+Tap **Deployments** to return to history.
+
 ## Check the recovery
 
 Open the environment's **Overview**. Under **Runtime status**, **Release**

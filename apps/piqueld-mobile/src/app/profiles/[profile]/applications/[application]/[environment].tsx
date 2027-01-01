@@ -1,54 +1,76 @@
-import { deploymentLink, Read, Unavailable, useSelection } from "../../../../../browse.tsx";
+import { Stack } from "expo-router";
+import { useState } from "react";
+import { Filters } from "../../../../../filters.tsx";
+import { Runtime } from "../../../../../runtime.tsx";
+import {
+  Dashboard,
+  deploymentLink,
+  Read,
+  Unavailable,
+  useSelection,
+} from "../../../../../browse.tsx";
 import { recent } from "../../../../../deployments.ts";
 import { optionalText, outcome, running } from "../../../../../deploymentStatus.ts";
 import { ProfileScreen, type ViewProfile } from "../../../../../profileScreen.tsx";
 import { sampleDeployments } from "../../../../../sample.ts";
-import { Row, Section } from "../../../../../ui.tsx";
+import { Headline, Row, Section } from "../../../../../ui.tsx";
+
+const tabs = ["Deployments", "Runtime"] as const;
 
 export default function Environment() {
   return <ProfileScreen content={Content} />;
 }
 
 function Content({ profile }: { profile: ViewProfile }) {
+  const [tab, setTab] = useState<(typeof tabs)[number]>("Deployments");
   const { application, environment } = useSelection(profile);
   if (application === undefined || environment === undefined) return <Unavailable />;
   const status = running(environment);
   const health = optionalText(environment.status?.runtime_health);
   return (
     <>
-      <Section title={application.name}>
-        <Row title={environment.name} value={status.label} tone={status.tone} />
-        {health !== null ? <Row title="Runtime health" detail={health} /> : null}
-      </Section>
-      <Read
-        profile={profile}
-        environment={environment}
-        load={(client, signal) => recent(client, signal, environment.id)}
-        sample={() => sampleDeployments(environment)}
-      >
-        {(deployments) => (
-          <Section title="Recent deployments">
-            {deployments.length === 0 ? <Row title="No deployments yet" /> : null}
-            {deployments.map(({ operation, git_sha, current_target }) => {
-              const result = outcome(operation.state);
-              const revision = typeof git_sha === "string" ? ` · ${git_sha.slice(0, 8)}` : "";
-              return (
-                <Row
-                  key={operation.id}
-                  title={`Revision ${String(operation.generation)}${revision}`}
-                  detail={
-                    new Date(operation.created_at_ms).toLocaleString() +
-                    (current_target ? "\nCurrent target" : "")
-                  }
-                  value={result.label}
-                  tone={result.tone}
-                  {...deploymentLink(profile.id, application.id, environment.id, operation.id)}
-                />
-              );
-            })}
-          </Section>
-        )}
-      </Read>
+      <Stack.Screen options={{ title: application.name }} />
+      <Headline
+        title={environment.name}
+        tone={status.tone}
+        detail={[status.label, health].filter(Boolean).join(" • ")}
+      />
+      <Filters choices={tabs} value={tab} onChange={setTab} />
+      {tab === "Runtime" ? (
+        <Runtime profile={profile} environment={environment} />
+      ) : (
+        <Read
+          profile={profile}
+          label="deployments"
+          resource={`deployments/${environment.id}`}
+          load={(client, signal) => recent(client, signal, environment.id)}
+          sample={() => sampleDeployments(environment)}
+        >
+          {(deployments) => (
+            <Section title="Recent deployments">
+              {deployments.length === 0 ? <Row title="No deployments yet" /> : null}
+              {deployments.map(({ operation, git_sha, current_target }) => {
+                const result = outcome(operation.state);
+                const revision = typeof git_sha === "string" ? ` · ${git_sha.slice(0, 8)}` : "";
+                return (
+                  <Row
+                    key={operation.id}
+                    title={`Revision ${String(operation.generation)}${revision}`}
+                    detail={
+                      new Date(operation.created_at_ms).toLocaleString() +
+                      (current_target ? "\nCurrent target" : "")
+                    }
+                    value={result.label}
+                    tone={result.tone}
+                    {...deploymentLink(profile.id, application.id, environment.id, operation.id)}
+                  />
+                );
+              })}
+            </Section>
+          )}
+        </Read>
+      )}
+      <Dashboard profile={profile} application={application.id} environment={environment} />
     </>
   );
 }
