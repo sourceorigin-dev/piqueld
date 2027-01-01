@@ -20,6 +20,8 @@ const titles = {
   daemon: "Health",
   "applications/[application]": "Application",
   "applications/[application]/previews": "Previews",
+  "applications/[application]/releases": "Releases",
+  "applications/[application]/release": "Release",
   "applications/[application]/manifest": "Manifest",
   "applications/[application]/[environment]": "Environment",
   "applications/[application]/[environment]/deployments": "Deployments",

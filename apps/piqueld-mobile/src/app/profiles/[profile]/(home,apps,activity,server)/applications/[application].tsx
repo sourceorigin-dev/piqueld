@@ -33,6 +33,7 @@ function Content({ profile }: { profile: ViewProfile }) {
     icon: IconName,
     pathname:
       | "/profiles/[profile]/applications/[application]/previews"
+      | "/profiles/[profile]/applications/[application]/releases"
       | "/profiles/[profile]/applications/[application]/manifest",
   ) => ({
     title,
@@ -82,6 +83,13 @@ function Content({ profile }: { profile: ViewProfile }) {
             "Previews",
             "arrow.triangle.branch",
             "/profiles/[profile]/applications/[application]/previews",
+          )}
+        />
+        <Row
+          {...link(
+            "Releases",
+            "shippingbox",
+            "/profiles/[profile]/applications/[application]/releases",
           )}
         />
       </Section>
