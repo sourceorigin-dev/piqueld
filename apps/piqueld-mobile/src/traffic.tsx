@@ -3,21 +3,23 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Read } from "./browse.tsx";
-import { Menu, periods, daysIn } from "./filters.tsx";
+import { periods, daysIn } from "./filters.tsx";
+import { HeaderItems } from "./header.tsx";
 import type { EnvironmentProps } from "./environment.tsx";
 import { sampleTraffic } from "./sample.ts";
 import { envelope, failure } from "./session.ts";
 import { usePalette } from "./theme.ts";
 import { Row, Section, size } from "./ui.tsx";
 
-const metrics = ["Requests", "Page views", "Visitors", "5xx"] as const;
+const metrics = ["Requests", "Page views", "Visitors", "Server errors"] as const;
 const fields = {
   Requests: "requests",
   "Page views": "page_views",
   Visitors: "visitors",
-  "5xx": "server_errors",
+  "Server errors": "server_errors",
 } as const;
 type Metric = (typeof metrics)[number];
+
 type Report = Schemas["TrafficReport"];
 
 export function Traffic({ profile, environment }: EnvironmentProps) {
@@ -26,16 +28,21 @@ export function Traffic({ profile, environment }: EnvironmentProps) {
   const days = daysIn[period];
   return (
     <>
-      <View style={[styles.axis, { alignItems: "center" }]}>
-        <Menu
-          compact
-          choices={metrics}
-          label="Traffic metric"
-          value={metric}
-          onChange={setMetric}
-        />
-        <Menu compact choices={periods} label="Period" value={period} onChange={setPeriod} />
-      </View>
+      <HeaderItems
+        items={[
+          {
+            title: "Period",
+            icon: "calendar",
+            items: periods.map((title) => ({
+              title,
+              on: title === period,
+              run: () => {
+                setPeriod(title);
+              },
+            })),
+          },
+        ]}
+      />
       <Read<Report>
         profile={profile}
         resource={`traffic/${environment.id}/${period}`}
@@ -65,13 +72,27 @@ export function Traffic({ profile, environment }: EnvironmentProps) {
           return data;
         }}
       >
-        {(report) => <ReportView key={period} metric={metric} report={report} />}
+        {(report) => (
+          <ReportView
+            key={period}
+            period={period}
+            metric={metric}
+            onMetric={setMetric}
+            report={report}
+          />
+        )}
       </Read>
     </>
   );
 }
 
-function Chart({ report, metric }: { report: Report; metric: Metric }) {
+interface Shown {
+  report: Report;
+  metric: Metric;
+  period: string;
+}
+
+function Chart({ report, metric, period }: Shown) {
   const palette = usePalette();
 
   const [stamp, setStamp] = useState<number>();
@@ -80,7 +101,7 @@ function Chart({ report, metric }: { report: Report; metric: Metric }) {
   const selected = series[index];
   const field = fields[metric];
   const peak = Math.max(1, ...series.map((p) => p.counts[field]));
-  const color = metric === "5xx" ? palette.tone.bad : palette.accent;
+  const color = metric === "Server errors" ? palette.tone.bad : palette.accent;
   const format = (ms: number) =>
     new Date(ms).toLocaleString([], {
       month: "short",
@@ -88,7 +109,10 @@ function Chart({ report, metric }: { report: Report; metric: Metric }) {
       timeZone: "UTC",
       ...(report.bucket_ms < 86400000 ? { hour: "numeric" } : {}),
     });
-  const label = selected === undefined ? "Period total" : format(selected.start_ms) + " UTC";
+  const label =
+    selected === undefined
+      ? `${metric} in the last ${period}`
+      : `${metric}, ${format(selected.start_ms)} UTC`;
   const count = (selected?.counts ?? totals)[field].toLocaleString();
   const move = (next: number) => {
     setStamp(series[next]?.start_ms);
@@ -97,7 +121,7 @@ function Chart({ report, metric }: { report: Report; metric: Metric }) {
     <View style={styles.chart}>
       <View style={styles.axis}>
         <Text style={[styles.count, { color: palette.ink }]}>{count}</Text>
-        <Text style={{ color: palette.muted }}>{label}</Text>
+        <Text style={[styles.label, { color: palette.muted }]}>{label}</Text>
       </View>
 
       <View
@@ -151,24 +175,33 @@ function Chart({ report, metric }: { report: Report; metric: Metric }) {
   );
 }
 
-function ReportView({ report, metric }: { report: Report; metric: Metric }) {
+function ReportView({ onMetric, ...view }: Shown & { onMetric: (metric: Metric) => void }) {
+  const { report, metric } = view;
   const { totals, routes } = report;
   return (
     <>
       {report.counting ? null : (
-        <Row title="Counting is off" detail="These are previously recorded requests." />
+        <Section>
+          <Row title="Counting is off" detail="These are requests from before it was turned off." />
+        </Section>
       )}
-      <Chart report={report} metric={metric} />
-      <Section title="Period totals">
-        <Row title="Requests" value={totals.requests.toLocaleString()} />
-        <Row title="Page views" value={totals.page_views.toLocaleString()} />
-        <Row title="Visitors" value={totals.visitors.toLocaleString()} />
+      <Section footer="Choose a total to chart it, or a bar to see one period.">
+        <Chart {...view} />
+        {metrics.map((name) => (
+          <Row
+            key={name}
+            title={name}
+            selected={name === metric}
+            value={totals[fields[name]].toLocaleString()}
+            {...(name === "Server errors" && totals.server_errors > 0
+              ? { tone: "bad" as const }
+              : {})}
+            onPress={() => {
+              onMetric(name);
+            }}
+          />
+        ))}
         <Row title="Client errors" value={totals.client_errors.toLocaleString()} />
-        <Row
-          title="Server errors"
-          value={totals.server_errors.toLocaleString()}
-          tone={totals.server_errors > 0 ? "bad" : "muted"}
-        />
         {typeof totals.mean_duration_ms === "number" ? (
           <Row title="Mean response" value={`${totals.mean_duration_ms.toFixed(1)} ms`} />
         ) : null}
@@ -180,7 +213,7 @@ function ReportView({ report, metric }: { report: Report; metric: Metric }) {
             <Row
               key={hostname + service}
               title={hostname}
-              detail={`${service} • ${counts.server_errors.toLocaleString()} server errors`}
+              detail={`${service}, ${counts.server_errors.toLocaleString()} server errors`}
               value={`${counts.requests.toLocaleString()} requests`}
             />
           ))}
@@ -204,8 +237,9 @@ function ReportView({ report, metric }: { report: Report; metric: Metric }) {
 }
 
 const styles = StyleSheet.create({
-  chart: { gap: 10, paddingHorizontal: 3 },
+  chart: { gap: 10, padding: 16 },
   count: { fontSize: 32, fontWeight: "700", fontVariant: ["tabular-nums"], letterSpacing: -1 },
+  label: { fontSize: 14, flexShrink: 1 },
   axis: {
     flexDirection: "row",
     alignItems: "baseline",

@@ -1,227 +1,319 @@
 import { settle, type Schemas } from "@piqueld/client";
 import { useQuery } from "@tanstack/react-query";
-import { useLocalSearchParams } from "expo-router";
-import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Stack, useLocalSearchParams } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import { Share, StyleSheet, Text, View } from "react-native";
 
-import { followLogs, type Filter } from "./follow.ts";
-import { profiles, useProfileVisible, refresh } from "./profileScreen.tsx";
-import type { Profile } from "./profiles.ts";
-import { Read } from "./browse.tsx";
-import { Search, Menu } from "./filters.tsx";
+import { Shown, useRead } from "./browse.tsx";
 import type { EnvironmentProps } from "./environment.tsx";
+import { followLogs, type Filter } from "./follow.ts";
+import { HeaderItems } from "./header.tsx";
+import { profiles, useProfileVisible, type ViewProfile } from "./profileScreen.tsx";
+import { useRuntime } from "./runtime.tsx";
 import { sampleLogs } from "./sample.ts";
-import { envelope, failure } from "./session.ts";
-import { usePalette } from "./theme.ts";
-import { Button, Row, Section } from "./ui.tsx";
+import { envelope, failure, PermissionDenied, SessionExpired } from "./session.ts";
+import { brand } from "./theme.ts";
+import { Transcript } from "./transcript.tsx";
+import { Empty, Glyph, Screen } from "./ui.tsx";
+
+/** A line, numbered in the order it arrived. */
+type Line = Schemas["LogRecord"] & { order: number };
 
 const streams = ["All output", "stdout", "stderr"] as const;
+const windows = {
+  "Last 15 minutes": 900,
+  "Last hour": 3600,
+  "Last 6 hours": 21_600,
+  "Last 24 hours": 86_400,
+} as const;
+type Window = keyof typeof windows;
 
-const windows = ["15 minutes", "1 hour", "6 hours", "24 hours"] as const;
-const seconds = { "15 minutes": 900, "1 hour": 3600, "6 hours": 21600, "24 hours": 86400 };
-const limits = ["50 lines", "100 lines", "200 lines"] as const;
+/** How many lines to read at first, which is the most the daemon returns. */
+const TAIL = 1000;
+/** How many lines to keep while following, so memory use stays bounded. */
+const KEPT = 3000;
 
+interface Choice {
+  service: string | undefined;
+  stream: (typeof streams)[number];
+  window: Window;
+}
+
+/** An environment’s output, newest at the bottom, following it live until paused. */
 export function Logs({ profile, environment }: EnvironmentProps) {
-  const [service, onSelect] = useState(useLocalSearchParams<{ service?: string }>().service);
-  const [period, setPeriod] = useState<(typeof windows)[number]>("1 hour");
-  const [limit, setLimit] = useState<(typeof limits)[number]>("100 lines");
-  const [stream, setStream] = useState<(typeof streams)[number]>("All output");
+  const { service } = useLocalSearchParams<{ service?: string }>();
+  const [choice, setChoice] = useState<Choice>({
+    service,
+    stream: "All output",
+    window: "Last 24 hours",
+  });
+  const [paused, setPaused] = useState(false);
   const [search, setSearch] = useState("");
+  const shown = useRef<readonly Line[]>([]);
+  const services = useRuntime({ profile, environment }).data?.observed.services ?? [];
   const filter: Filter = {
-    ...(service === undefined ? {} : { service }),
-    ...(stream === "All output" ? {} : { stream }),
+    ...(choice.service === undefined ? {} : { service: choice.service }),
+    ...(choice.stream === "All output" ? {} : { stream: choice.stream }),
   };
-  const resource = `logs/${environment.id}/${service ?? ""}/${stream}/${period}/${limit}`;
-  const tail = parseInt(limit, 10);
+  const resource = `logs/${environment.id}/${JSON.stringify(choice)}`;
+  const reply = useRead<Schemas["LogRecord"][]>({
+    staleTime: Infinity,
+    profile,
+    resource,
+    sample: () => sampleLogs(environment, choice.stream, choice.service).items,
+    load: async (client, signal) => {
+      const result = await settle(
+        client.GET("/api/v1/environments/{id}/logs", {
+          params: {
+            path: { id: environment.id },
+            query: { tail: TAIL, since_seconds: windows[choice.window], ...filter },
+          },
+          signal,
+        }),
+      );
+      if (!result.ok) throw failure(result.failure);
+      const items = envelope(result.data)?.items;
+      if (
+        !Array.isArray(items) ||
+        items.some((item) => choice.service !== undefined && item.service !== choice.service)
+      )
+        throw new Error("The dashboard returned invalid log output.");
+      return items;
+    },
+  });
+  const pick = (next: Partial<Choice>) => () => {
+    setChoice({ ...choice, ...next });
+  };
   return (
     <>
-      {service === undefined ? null : (
-        <Section>
-          <Row
-            title={service}
-            icon="terminal"
-            value="All services"
-            hint="Clears the service filter"
-            onPress={() => {
-              onSelect(undefined);
-            }}
-          />
-        </Section>
-      )}
-      <View style={styles.tools}>
-        <Search label="Service, task or message" value={search} onChange={setSearch} />
-        <Menu label="Stream" choices={streams} value={stream} onChange={setStream} />
-        <View style={styles.menus}>
-          <Menu compact label="Time range" choices={windows} value={period} onChange={setPeriod} />
-          <Menu compact label="Maximum lines" choices={limits} value={limit} onChange={setLimit} />
-        </View>
-      </View>
-      <Read<Schemas["ApplicationLogs"]>
-        profile={profile}
-        label="service logs"
-        resource={resource}
-        sample={() => sampleLogs(environment, stream, service)}
-        load={async (client, signal) => {
-          const result = await settle(
-            client.GET("/api/v1/environments/{id}/logs", {
-              params: {
-                path: { id: environment.id },
-                query: {
-                  tail,
-                  since_seconds: seconds[period],
-                  ...filter,
+      <Stack.Screen options={{ title: choice.service ?? "Logs" }} />
+      <Stack.SearchBar
+        placeholder="Find in output"
+        placement="integratedButton"
+        autoCapitalize="none"
+        onChangeText={({ nativeEvent }) => {
+          setSearch(nativeEvent.text);
+        }}
+      />
+      <HeaderItems
+        items={[
+          {
+            title: paused ? "Follow live" : "Pause",
+            icon: paused ? "play" : "pause",
+            run: () => {
+              setPaused(!paused);
+            },
+          },
+          {
+            title: "Output options",
+            icon: "line.3.horizontal.decrease",
+            items: [
+              {
+                title: "Service",
+                icon: "square.stack.3d.up",
+                group: [
+                  {
+                    title: "All services",
+                    on: choice.service === undefined,
+                    run: pick({ service: undefined }),
+                  },
+                  ...services.map(({ name }) => ({
+                    title: name,
+                    on: choice.service === name,
+                    run: pick({ service: name }),
+                  })),
+                ],
+              },
+              {
+                title: "Stream",
+                icon: "text.alignleft",
+                group: streams.map((stream) => ({
+                  title: stream,
+                  on: choice.stream === stream,
+                  run: pick({ stream }),
+                })),
+              },
+              {
+                title: "Period",
+                icon: "clock",
+                group: (Object.keys(windows) as Window[]).map((window) => ({
+                  title: window,
+                  on: choice.window === window,
+                  run: pick({ window }),
+                })),
+              },
+              {
+                title: "Share output",
+                icon: "square.and.arrow.up",
+                run: () => {
+                  const message = shown.current
+                    .map((line) => `${line.timestamp} ${line.service} ${line.message}`)
+                    .join("\n");
+                  void Share.share({ message }).catch(() => undefined);
                 },
               },
-              signal,
-            }),
-          );
-          if (!result.ok) throw failure(result.failure);
-          const data = envelope(result.data);
-          if (
-            !Array.isArray(data?.items) ||
-            data.items.some((item) => service !== undefined && item.service !== service)
-          )
-            throw new Error("The dashboard returned invalid log output.");
-          return data;
-        }}
-      >
-        {(data) =>
-          profile.origin === undefined ? (
-            <Output data={data} search={search} />
-          ) : (
-            <Feed
-              key={resource}
-              profile={profile}
-              initial={data}
-              resource={resource}
-              id={environment.id}
-              filter={filter}
-              tail={tail}
-              search={search}
-            />
-          )
-        }
-      </Read>
+            ],
+          },
+        ]}
+      />
+      {reply.data === undefined ? (
+        <Screen>
+          <Shown reply={reply} label="output">
+            {() => null}
+          </Shown>
+        </Screen>
+      ) : (
+        <Feed
+          key={resource}
+          profile={profile}
+          environment={environment.id}
+          initial={reply.data}
+          filter={filter}
+          resource={resource}
+          paused={paused}
+          search={search}
+          onShow={(lines) => {
+            shown.current = lines;
+          }}
+        />
+      )}
     </>
   );
 }
 
-function Feed({
+/** Follow an environment’s output from the last line of `initial`, reconnecting after a dropped stream. */
+function useFollow({
   profile,
+  environment,
   initial,
-  resource,
-  id,
   filter,
-  tail,
-  search,
+  resource,
+  paused,
 }: {
-  profile: Profile;
-  initial: Schemas["ApplicationLogs"];
-  resource: string;
-  id: string;
+  profile: ViewProfile;
+  environment: string;
+  initial: Schemas["LogRecord"][];
   filter: Filter;
-  tail: number;
-  search: string;
+  resource: string;
+  paused: boolean;
 }) {
   const visible = useProfileVisible();
-  const [following, setFollowing] = useState(false);
-  const [data, setData] = useState(initial);
-  const active = visible && following;
-  const stream = useQuery(
+  const [lines, setLines] = useState<readonly Line[]>(() =>
+    initial.map((line, order) => ({ ...line, order })),
+  );
+  const last = useRef(
+    initial.reduce<string | undefined>(
+      (latest, { timestamp }) => (latest === undefined || timestamp > latest ? timestamp : latest),
+      undefined,
+    ),
+  );
+  const active = visible && !paused && profile.origin !== undefined;
+  const { failureReason, error } = useQuery(
     {
-      ...profiles.read(profile, `follow/${resource}`, (client, signal) => {
-        const after = data.items.reduce<string | undefined>(
-          (latest, item) =>
-            latest === undefined || item.timestamp > latest ? item.timestamp : latest,
-          undefined,
-        );
-        return followLogs(client, signal, id, filter, after, (lines) => {
-          setData((previous) => {
-            const items = previous.items.concat(lines);
-            return {
-              items: items.slice(-tail),
-              truncated: previous.truncated || items.length > tail,
-            };
-          });
-        });
-      }),
+      queryKey: [profile.id, "idle"],
+      queryFn: () => null,
+      ...(profile.origin === undefined
+        ? {}
+        : profiles.read(profile, `follow/${resource}`, async (client, signal) => {
+            await followLogs(client, signal, environment, filter, last.current, (added) => {
+              for (const { timestamp } of added)
+                if (last.current === undefined || timestamp > last.current)
+                  last.current = timestamp;
+              setLines((previous) => {
+                const next = (previous.at(-1)?.order ?? -1) + 1;
+                return previous
+                  .concat(added.map((line, i) => ({ ...line, order: next + i })))
+                  .slice(-KEPT);
+              });
+            });
+            return null;
+          })),
       subscribed: active,
       enabled: active,
       gcTime: 0,
+      staleTime: 0,
+      retry: (_, reason) =>
+        !(reason instanceof PermissionDenied || reason instanceof SessionExpired),
+      retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 15_000),
     },
     profiles.queries,
   );
-  if (stream.isError)
-    return (
-      <Section footer={stream.error.message}>
-        <Button
-          title="Reload recent logs"
-          onPress={() => {
-            void refresh(profile.id);
-          }}
-        />
-      </Section>
-    );
-  return (
-    <>
-      <Section>
-        <Button
-          title={following ? "Pause updates" : "Follow live"}
-          onPress={() => {
-            setFollowing(!following);
-          }}
-        />
-      </Section>
-      <Output data={data} search={search} />
-    </>
-  );
+  return { lines, active, problem: error ?? failureReason };
 }
 
-function Output({ data, search }: { data: Schemas["ApplicationLogs"]; search: string }) {
-  const palette = usePalette();
+function time(timestamp: string) {
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? timestamp : date.toLocaleTimeString([], { hour12: false });
+}
+
+function Feed({
+  search,
+  onShow,
+  ...source
+}: Parameters<typeof useFollow>[0] & {
+  search: string;
+  onShow: (lines: readonly Line[]) => void;
+}) {
+  const { lines, active, problem } = useFollow(source);
   const term = search.trim().toLowerCase();
-  const lines = data.items
-    .filter((line) =>
-      [line.message, line.service, line.task_id].some((value) =>
-        value.toLowerCase().includes(term),
-      ),
-    )
-    .reverse();
+  const matching =
+    term === ""
+      ? lines
+      : lines.filter(({ message, service }) =>
+          `${service} ${message}`.toLowerCase().includes(term),
+        );
+  useEffect(() => {
+    onShow(matching);
+  });
+  const single = source.filter.service !== undefined;
   return (
-    <View style={styles.lines}>
-      <Text
-        style={{ color: palette.muted }}
-      >{`${String(lines.length)} of ${String(data.items.length)} lines, newest first${data.truncated ? ". Older output omitted." : ""}`}</Text>
-      {lines.length === 0 ? (
-        <Row title={data.items.length === 0 ? "No output in this period" : "No matching lines"} />
-      ) : null}
-      {lines.map(({ timestamp, task_id, service, stream, message }, i) => {
-        const date = new Date(timestamp);
-        const time = Number.isNaN(date.getTime()) ? timestamp : date.toLocaleTimeString();
-        return (
-          <View key={i} style={styles.line}>
-            <Text style={[styles.metadata, { color: palette.muted }]}>
-              {time}{" "}
-              <Text style={{ color: stream === "stderr" ? palette.tone.bad : palette.accent }}>
-                {service} / {stream}
-              </Text>{" "}
-              {task_id.slice(0, 8)}
-            </Text>
-            <Text selectable style={[styles.output, { color: palette.ink }]}>
-              {message}
+    <Transcript
+      lines={matching.map(({ order, message, timestamp, stream, service, task_id }, i) => {
+        const before = matching[i - 1];
+        const same = before?.service === service && before.task_id === task_id;
+        return {
+          key: String(order),
+          text: message,
+          time: time(timestamp),
+          failed: stream === "stderr",
+          ...(single || same ? {} : { from: { name: service, id: task_id.slice(0, 8) } }),
+        };
+      })}
+      empty={
+        <Empty
+          icon="text.alignleft"
+          title={lines.length === 0 ? "No output yet" : "No matching lines"}
+          detail={
+            lines.length === 0
+              ? "New lines appear here as the services write them."
+              : `None of the ${lines.length.toLocaleString()} lines contain “${search.trim()}”.`
+          }
+        />
+      }
+      notice={
+        problem === null ? null : (
+          <View style={styles.notice}>
+            <Glyph tone="warn" color={brand.tone.warn} />
+            <Text style={styles.noticeText}>
+              {active ? `${problem.message} Reconnecting.` : problem.message}
             </Text>
           </View>
-        );
-      })}
-    </View>
+        )
+      }
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  tools: { gap: 8 },
-  menus: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" },
-  lines: { gap: 16, paddingHorizontal: 4 },
-  line: { gap: 4 },
-  metadata: { fontSize: 13, fontVariant: ["tabular-nums"], fontWeight: "500" },
-  output: { fontFamily: "Menlo", fontSize: 13, lineHeight: 19 },
+  notice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    borderRadius: 20,
+    borderCurve: "continuous",
+    backgroundColor: brand.ground,
+  },
+  noticeText: { color: brand.ink, fontSize: 14, flexShrink: 1 },
 });

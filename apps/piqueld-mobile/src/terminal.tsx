@@ -48,10 +48,7 @@ export function Terminal(props: Props) {
           .map((item) => item.name);
         return services[0] === undefined ? (
           <Section>
-            <Row
-              title="No running services"
-              detail="Check Runtime or refresh when a replica is ready."
-            />
+            <Row title="Nothing is running" detail="Pull to refresh once a replica has started." />
           </Section>
         ) : (
           <Launch {...props} key={environment.id} services={services} first={services[0]} />
@@ -62,6 +59,7 @@ export function Terminal(props: Props) {
 }
 
 const modes = ["Interactive", "Output only"] as const;
+const shell = ["/bin/sh"];
 
 function Launch({
   profile,
@@ -73,8 +71,8 @@ function Launch({
   const [selected, select] = useState(first);
   const service = services.includes(selected) ? selected : first;
   const [mode, setMode] = useState<(typeof modes)[number]>("Interactive");
-  const [command, setCommand] = useState(["/bin/sh"]);
-  const [pending, setPending] = useState(false);
+  const [command, setCommand] = useState(shell);
+  const [opening, setOpening] = useState<string>();
   const active = useRef<AbortController | null>(null);
   useEffect(
     () => () => {
@@ -82,16 +80,15 @@ function Launch({
     },
     [],
   );
-  const target = application.name + " / " + environment.name;
+  const target = `${application.name} / ${environment.name}`;
   const sample = profile.origin === undefined;
-  const interactive = mode === "Interactive";
 
-  async function launch() {
+  async function launch(service: string, command: string[], interactive: boolean) {
     if (active.current !== null) return;
     Keyboard.dismiss();
     const controller = new AbortController();
     active.current = controller;
-    setPending(true);
+    setOpening(service);
     try {
       const terminal = requireNativeModule<NativeTerminal>("PiqueldTerminal");
       const options = { target, service, environment: environment.id, command, interactive };
@@ -126,33 +123,44 @@ function Launch({
         );
     } finally {
       active.current = null;
-      setPending(false);
+      setOpening(undefined);
     }
   }
 
   return (
     <>
       <Section
+        title="Open a shell"
         footer={
           sample
             ? "Offline sample. No commands leave this device."
-            : "One running replica opens with its own secrets, mounts and network access."
+            : "Opens in one running replica, with its secrets, mounts and network access. Leaving the app closes every terminal, though a command may keep running in its container."
         }
       >
-        {services.length === 1 ? (
-          <Row title="Service" value={service} />
-        ) : (
-          <Menu choices={services} label="Service" value={service} onChange={select} />
-        )}
+        {services.map((name) => (
+          <Row
+            key={name}
+            title={name}
+            icon="apple.terminal"
+            busy={opening === name}
+            hint="Opens a shell in this service"
+            onPress={() => {
+              void launch(name, shell, true);
+            }}
+          />
+        ))}
       </Section>
-      <Menu label="Mode" choices={modes} value={mode} onChange={setMode} />
-      {!sample && (
+      {sample ? null : (
         <Section
-          title="Program and arguments"
-          footer="One argument per field. Spaces are literal. Use a shell explicitly for pipes or redirection."
+          title="Run a command"
+          footer="One argument per field. Spaces are literal. Start a shell yourself for pipes or redirection."
         >
+          {services.length === 1 ? null : (
+            <Menu choices={services} label="Service" value={service} onChange={select} />
+          )}
+          <Menu label="Mode" choices={modes} value={mode} onChange={setMode} />
           {command.map((value, i) => {
-            const label = i === 0 ? "Program" : "Argument " + String(i);
+            const label = i === 0 ? "Program" : `Argument ${String(i)}`;
             return (
               <Field
                 key={i}
@@ -181,48 +189,19 @@ function Launch({
               }}
             />
           )}
+          <Button
+            title={`Run in ${service}`}
+            disabled={
+              opening !== undefined ||
+              (command[0]?.trim() ?? "") === "" ||
+              command.some((arg) => arg.includes("\0"))
+            }
+            onPress={() => {
+              void launch(service, command, mode === "Interactive");
+            }}
+          />
         </Section>
       )}
-      <Section footer="Leaving the app closes all terminals. A command may continue in its container.">
-        <Button
-          primary
-          title={
-            pending
-              ? "Opening…"
-              : sample
-                ? "Try sample terminal"
-                : interactive
-                  ? "Open terminal"
-                  : "Run command"
-          }
-          disabled={
-            pending ||
-            (command[0]?.trim() ?? "") === "" ||
-            command.some((arg) => arg.includes("\0"))
-          }
-          onPress={() => {
-            if (profile.origin === undefined) void launch();
-            else
-              Alert.alert(
-                "Run in " + service + "?",
-                [
-                  target,
-                  profile.account.username + " on " + profile.origin,
-                  JSON.stringify(command),
-                ].join("\n\n"),
-                [
-                  { text: "Cancel", style: "cancel" },
-                  {
-                    text: "Run",
-                    onPress: () => {
-                      void launch();
-                    },
-                  },
-                ],
-              );
-          }}
-        />
-      </Section>
     </>
   );
 }

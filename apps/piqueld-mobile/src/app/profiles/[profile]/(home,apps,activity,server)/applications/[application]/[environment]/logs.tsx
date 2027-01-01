@@ -2,5 +2,5 @@ import { EnvironmentScreen } from "@/environment.tsx";
 import { Logs } from "@/logs.tsx";
 
 export default function Screen() {
-  return <EnvironmentScreen content={Logs} />;
+  return <EnvironmentScreen bare content={Logs} />;
 }

@@ -109,9 +109,9 @@ export function Menu<T extends string>({
 }
 
 const styles = StyleSheet.create({
+  menu: { borderRadius: 24, borderCurve: "continuous", overflow: "hidden" },
   search: { flexDirection: "row", alignItems: "center", paddingLeft: 10, borderRadius: 14 },
   input: { flex: 1, marginLeft: -12 },
-  menu: { borderRadius: 14, overflow: "hidden" },
 });
 
 export const periods = ["24 hours", "7 days", "30 days"] as const;
