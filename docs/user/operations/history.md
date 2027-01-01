@@ -51,6 +51,13 @@ access to the dashboard.
 If the step history has expired, you still see the result. If the deployment
 disappears, someone removed it or changed your access.
 
+### Check what runs on iPhone
+
+Open an environment. The top says whether it's healthy. **Services** shows how
+many replicas of each are healthy, and its image. A failed build can leave an
+earlier image running. **Addresses** lists each route and what it still
+waits for. Tap one, or **Open site**, to open it.
+
 ## Check the recovery
 
 Open the environment's **Overview**. Under **Runtime status**, **Release**

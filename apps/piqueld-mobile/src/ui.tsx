@@ -421,6 +421,47 @@ export function Empty({
   );
 }
 
+/** One of a few things to do, drawn large, in a row of `Tiles`. */
+interface Tile {
+  title: string;
+  icon: IconName;
+  hint?: string;
+  /** What a tap does. The tile is dimmed without one. */
+  onPress?: (() => void) | undefined;
+}
+
+/** What someone most often does on a screen, as large targets. */
+export function Tiles({ tiles }: { tiles: readonly Tile[] }) {
+  const palette = usePalette();
+  const stacked = useWindowDimensions().fontScale >= STACKED_FONT_SCALE;
+  return (
+    <View style={styles.tiles}>
+      {tiles.map(({ title, icon, hint, onPress }) => (
+        <Pressable
+          key={title}
+          accessibilityRole="button"
+          accessibilityLabel={title}
+          accessibilityState={{ disabled: onPress === undefined }}
+          {...(hint === undefined ? {} : { accessibilityHint: hint })}
+          disabled={onPress === undefined}
+          onPress={onPress}
+          style={({ pressed }) => [
+            styles.tile,
+            stacked && styles.tileStacked,
+            { backgroundColor: palette.surface },
+            (pressed || onPress === undefined) && styles.disabled,
+          ]}
+        >
+          <Icon name={icon} size={21} />
+          <Text numberOfLines={1} style={[styles.tileText, { color: palette.ink }]}>
+            {title}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 /** A row to type text in, named `label` for screen readers. */
 function Field({ label, style, ...input }: { label: string } & TextInputProps) {
   const palette = usePalette();
@@ -604,6 +645,19 @@ const styles = StyleSheet.create({
   inputGroup: { paddingHorizontal: 16, paddingTop: 10 },
   label: { fontSize: 13, fontWeight: "500" },
   inputField: { paddingHorizontal: 0, minHeight: 40, paddingTop: 4, paddingBottom: 10 },
+  tiles: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  tile: {
+    flexGrow: 1,
+    flexBasis: 74,
+    alignItems: "center",
+    gap: 6,
+    paddingTop: 14,
+    paddingBottom: 12,
+    borderRadius: 20,
+    borderCurve: "continuous",
+  },
+  tileStacked: { flexBasis: "40%" },
+  tileText: { fontSize: 13, fontWeight: "500" },
   empty: { alignItems: "center", gap: 8, paddingVertical: 56, paddingHorizontal: 28 },
   emptyTitle: { fontSize: 20, fontWeight: "700", textAlign: "center", marginTop: 6 },
   emptyDetail: { fontSize: 15, lineHeight: 21, textAlign: "center" },
