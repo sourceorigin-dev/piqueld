@@ -174,14 +174,16 @@ export function GrantDraft({
   grants: List;
   update: (grants: List) => void;
 }) {
-  const [scope, choose] = useState(EVERY);
+  const scoped = [EVERY, INSTALLATION, ...profile.applications.map(({ name }) => name)];
+  const [scope, choose] = useState(
+    () => scopes(profile, grants).find(({ name }) => scoped.includes(name))?.name ?? EVERY,
+  );
   const application = profile.applications.find(({ name }) => name === scope);
   const choices = Object.entries(
     scope === INSTALLATION
       ? { ...installation, ...(agent ? {} : peopleInstallation) }
       : { ...apps, ...(agent ? {} : peopleApps) },
   ) as [Permission, string][];
-  const scoped = [EVERY, INSTALLATION, ...profile.applications.map(({ name }) => name)];
   const unrestricted = (permission: Permission) =>
     grants.some((row) => row.permission === permission && !Array.isArray(row.applications));
   /** Take `permission`, or every one, away from the application `id`. */

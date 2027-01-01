@@ -177,7 +177,7 @@ export function NewPreview({
   return (
     <>
       <Section footer="Use a branch that is pushed. A slot gives the same branch another, separate preview.">
-        <Input label="Branch" autoFocus value={branch} onChangeText={setBranch} />
+        <Input label="Branch" value={branch} onChangeText={setBranch} />
         <Input label="Slot (optional)" value={slot} onChangeText={setSlot} />
       </Section>
       <Section>

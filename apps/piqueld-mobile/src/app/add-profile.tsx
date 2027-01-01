@@ -264,7 +264,6 @@ export default function AddProfile() {
             onSubmitEditing={start}
             placeholder="https://piqueld.example:8443"
             clearButtonMode="while-editing"
-            autoFocus={ended === undefined}
             keyboardType="url"
             textContentType="URL"
             returnKeyType="go"

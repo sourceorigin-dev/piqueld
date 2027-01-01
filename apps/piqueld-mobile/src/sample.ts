@@ -564,7 +564,7 @@ export function sampleManifest(application: Schemas["ApplicationSummary"]): Save
     ...(application.name === "internal-tools"
       ? { source: "Saved on daemon" }
       : {
-          source: "main • piqueld.toml",
+          source: "piqueld.toml on main",
           repository: {
             repository: {
               url: "https://github.com/example/" + application.name + ".git",
@@ -583,7 +583,7 @@ export function sampleManifest(application: Schemas["ApplicationSummary"]): Save
               replicas: 3,
               limits: { cpu_millis: 500, memory_bytes: 268435456 },
               image: "registry.example/api:2026.12",
-              detail: "registry.example/api:2026.12\nHTTP check on port 8080\n500 mCPU • 256 MiB",
+              detail: "registry.example/api:2026.12\nHTTP check on port 8080\n500 mCPU, 256 MiB",
             },
           ]
         : []),
