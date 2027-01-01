@@ -5,7 +5,7 @@ import { Alert } from "react-native";
 
 import { Read } from "./browse.tsx";
 import { useChange } from "./change.ts";
-import { DashboardLinks } from "./dashboard.tsx";
+import { GitHubSetup } from "./githubSetup.tsx";
 import { Editor, readResult, useIntegration, type Connection } from "./integration.tsx";
 import { refresh } from "./profileScreen.tsx";
 import { Button, Row, Section } from "./ui.tsx";
@@ -50,18 +50,12 @@ function App({ profile, data }: Connection & { data: Schemas["GithubStatus"] }) 
   const [report, setReport] = useState<Schemas["GithubCheck"]>();
   const { app, webhook_url: url, last_delivery_ms: last } = data;
   if (app === undefined || app === null)
-    return (
-      <>
-        <Section title="GitHub App">
-          <Row title="No connected app" />
-        </Section>
-        {editable && (
-          <DashboardLinks
-            profile={profile}
-            links={{ "Connect GitHub App": "/dashboard/settings?tab=connections&github=connect" }}
-          />
-        )}
-      </>
+    return editable ? (
+      <GitHubSetup profile={profile} webhook={url ?? null} />
+    ) : (
+      <Section title="GitHub App">
+        <Row title="No connected app" />
+      </Section>
     );
   const pinned = data.source === "configured";
   const busy = pending || check.pending;

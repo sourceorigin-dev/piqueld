@@ -33,8 +33,13 @@ Use **Choose repositories** to install the app on more repositories.
 **Disconnect GitHub App** removes the saved connection and leaves the
 app on GitHub. A connection in the configuration file stays active.
 
-If no app is connected, **Connect GitHub App** opens the dashboard to
-start GitHub's setup. Check both accounts before granting access.
+If no app is connected, choose **Personal** or **Organization** under
+**Connect GitHub App**. For an organization, enter its GitHub name.
+Choose repository access alone or include push delivery. Check the
+webhook address if you enable delivery. Tap **Continue to GitHub** and
+confirm the owner and permissions on GitHub. Keep the app open while
+GitHub returns to the phone. Once connected, tap **Choose repositories**
+to install the app.
 
 ## Before you start
 

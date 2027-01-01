@@ -1,12 +1,64 @@
 import ExpoModulesCore
+import SafariServices
 import UIKit
 import UniformTypeIdentifiers
 
 public final class PiqueldSourcesModule: Module {
+    private var github: GitHubReturn?
+    private weak var browser: SFSafariViewController?
+    private let dismissal = GitHubDismissal()
     private var picker: DeployKeyPicker?
 
     public func definition() -> ModuleDefinition {
         Name("PiqueldSources")
+        AsyncFunction("prepareGitHub") { [self] (promise: Promise) throws in
+            guard self.github == nil else {
+                promise.reject("BUSY", "A GitHub connection is already in progress.")
+                return
+            }
+            let flow = try GitHubReturn()
+            self.github = flow
+            flow.start { [weak self] result in
+                switch result {
+                case .success(let port): promise.resolve(port)
+                case .failure(let error):
+                    self?.github = nil
+                    promise.reject("UNAVAILABLE", error.localizedDescription)
+                }
+            }
+        }.runOnQueue(.main)
+        AsyncFunction("openGitHub") { [self] (action: String, manifest: String, webhook: String?, promise: Promise) throws in
+            guard let presenter = self.appContext?.utilities?.currentViewController(),
+                  presenter.presentedViewController == nil, UIApplication.shared.applicationState == .active,
+                  let flow = self.github else {
+                promise.reject("UNAVAILABLE", "Return to Sources and try again.")
+                return
+            }
+            let url = try flow.prepare(action: action, manifest: manifest, webhook: webhook) { [weak self] result in
+                let complete: () -> Void = {
+                    switch result {
+                    case .success(let response): promise.resolve(response)
+                    case .failure(let error) where (error as? URLError)?.code == .cancelled: promise.resolve(nil)
+                    case .failure(let error): promise.reject("GITHUB", error.localizedDescription)
+                    }
+                }
+                if let browser = self?.browser, !browser.isBeingDismissed {
+                    browser.dismiss(animated: true, completion: complete)
+                } else {
+                    complete()
+                }
+                self?.browser = nil
+            }
+            let browser = SFSafariViewController(url: url)
+            self.dismissal.cancel = { [weak flow] in flow?.stop() }
+            browser.delegate = self.dismissal
+            self.browser = browser
+            presenter.present(browser, animated: true)
+        }.runOnQueue(.main)
+        AsyncFunction("closeGitHub") {
+            self.github?.stop()
+            self.github = nil
+        }.runOnQueue(.main)
         AsyncFunction("chooseDeployKey") { [self] (promise: Promise) in
             guard let presenter = self.appContext?.utilities?.currentViewController(),
                   presenter.presentedViewController == nil, self.picker == nil,
@@ -58,5 +110,13 @@ private final class DeployKeyPicker: NSObject, UIDocumentPickerDelegate {
             }
             DispatchQueue.main.async { self.finish(result) }
         }
+    }
+}
+
+private final class GitHubDismissal: NSObject, SFSafariViewControllerDelegate {
+    var cancel: (() -> Void)?
+
+    func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
+        cancel?()
     }
 }
