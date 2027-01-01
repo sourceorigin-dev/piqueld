@@ -2,8 +2,10 @@ import type { Schemas } from "@piqueld/client";
 import { router, Stack } from "expo-router";
 import { useState } from "react";
 
+import { permitted } from "@/commands.ts";
 import { Directory, identify, isOwn, useAccounts } from "@/directory.tsx";
 import { describe, summary } from "@/grants.tsx";
+import { HeaderItems } from "@/header.tsx";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
 import { dateTime, since } from "@/time.ts";
 import { Empty, Row, Section } from "@/ui.tsx";
@@ -14,6 +16,13 @@ export default function Accounts() {
 
 function Content({ profile }: { profile: ViewProfile }) {
   const [query, search] = useState("");
+  const manage = profile.origin === undefined || permitted(profile, undefined, "accounts:manage");
+  const create = (kind: "invitation" | "agent" | "token") => () => {
+    router.push({
+      pathname: "/profiles/[profile]/accounts/create",
+      params: { profile: profile.id, kind },
+    });
+  };
   return (
     <>
       <Stack.SearchBar
@@ -23,6 +32,36 @@ function Content({ profile }: { profile: ViewProfile }) {
         onChangeText={({ nativeEvent }) => {
           search(nativeEvent.text);
         }}
+      />
+      <HeaderItems
+        items={[
+          {
+            title: "Give access",
+            icon: "plus",
+            items: [
+              manage
+                ? {
+                    title: "Invite someone",
+                    icon: "person.badge.plus",
+                    detail: "A link that works once",
+                    run: create("invitation"),
+                  }
+                : null,
+              {
+                title: "New agent",
+                icon: "cpu",
+                detail: "Limited access through your account",
+                run: create("agent"),
+              },
+              {
+                title: "New API token",
+                icon: "key",
+                detail: "For scripts and automation",
+                run: create("token"),
+              },
+            ],
+          },
+        ]}
       />
       <Directory profile={profile}>
         {(directory) => (

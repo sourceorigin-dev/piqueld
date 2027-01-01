@@ -163,7 +163,7 @@ export function Grants({ profile, recipient }: { profile: ViewProfile; recipient
 }
 
 /** Choose permissions, one scope at a time, for an account or a more limited agent. */
-function GrantDraft({
+export function GrantDraft({
   profile,
   agent,
   grants,

@@ -4,6 +4,30 @@ Invite people to piqueld, help them add passkeys, and remove their access when
 they leave. You do this on the dashboard's **Accounts** page or with
 `piquelctl account`.
 
+## Administer from iPhone
+
+On the **Server** tab, open **People and agents**. Tap **+** to give
+someone or something access:
+
+- **Invite someone** makes a link that creates an account. It needs
+  `accounts:manage`.
+- **New agent** makes a credential with part of your own access. It has to
+  expire.
+- **New API token** makes a token for a script. Leave **Days until it
+  expires** empty for a token that never expires, if the installation allows it.
+
+Turn on the access to give, then tap the button at the end of the form. An agent
+or a token can also be limited to one tailnet user or tag. If the app asks
+you to confirm with your passkey, it keeps the form for you to send again.
+
+The link or token appears once, under **Keep this secret**. Tap **Copy or
+share…** and store it privately before you tap **Done**. A link works once
+within 24 hours. If you lose it, tap it under **Waiting to be used** to revoke it,
+then create another.
+
+To let someone with an account add another passkey, open the person and tap
+**Create a link for a new passkey**. Their access stays the same.
+
 ## Choose how to grant access
 
 | Who needs access? | Give them | When they're done |

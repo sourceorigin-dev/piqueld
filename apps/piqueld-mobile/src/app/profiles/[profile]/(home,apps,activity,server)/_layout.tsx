@@ -41,6 +41,7 @@ const titles = {
 
 /** Forms, which cover the tab until they are sent or dismissed. */
 const sheets = {
+  "accounts/create": "Give access",
   "accounts/grants": "Change access",
   "applications/[application]/new-preview": "New preview",
 };
