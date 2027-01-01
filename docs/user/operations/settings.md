@@ -14,33 +14,24 @@ a restart.
 
 ## Check connections on iPhone
 
-From **Administration → Connections**, use the **Section** menu to
-switch views. **Network** shows the dashboard, MCP and webhook addresses.
-Choose **DNS** for provider accounts and certificates. With `system:read`, inspect the tailnet, DNS provider health,
-certificate expiry and telemetry. **Check DNS providers** refreshes provider
-health and needs `system:operate`. Use **Capacity** to compare preview
-usage with installation limits. Search **Host** for a listener or directory.
-Host settings change in the configuration file and need a restart.
+The **Server** tab has one screen per connection. Reading them needs
+`system:read` and changing them `settings:manage`. Settings from the
+configuration file take precedence, and the app says where they apply.
 
-With `settings:manage`, tap **MCP** or **GitHub pushes** under **Network**
-to change or remove a public hostname. **Check hostname** previews a
-webhook change. Saving a different hostname restarts the daemon. Update
-the GitHub App on GitHub too when prompted.
-
-Tap **Public DNS** and enter IP addresses separated by spaces or newlines.
-Tap **Preview DNS records** to review each record before **Save addresses**.
-Clearing or resetting the addresses leaves current records in place and
-stops keeping them up to date. Host configuration takes precedence.
-
-Under **Tailscale**, expand **Capabilities** to check private routes and
-token bindings. With `settings:manage`, expand **OAuth client** to save
-a client and optional node tag, then enter a dashboard node name and tap
-**Connect dashboard node**. If prompted, sign in with Tailscale. Connecting
-leaves the dashboard address unchanged. Switch away from the node’s
-address before disconnecting it.
-
-For other connection changes, open **Configure connections** and verify your
-dashboard account. Tap **Done** to return and refresh.
+- **Addresses** has the sign-in address, the public hostnames for agents and
+  for pushes from GitHub, and the public IP addresses. Saving a different
+  hostname restarts the daemon. **Preview DNS records** shows each record
+  before you save the IP addresses. Clearing them leaves current records in
+  place and stops keeping them up to date.
+- **Tailscale** shows what works, such as private routes. You can connect a
+  dashboard node and an OAuth client here. Connecting a node leaves the
+  dashboard's address unchanged. Move the dashboard away from the node's
+  address before you disconnect it.
+- **DNS providers** and **Certificates** show the last result of each.
+  **Check providers** asks again, with `system:operate`.
+- **Capacity** compares previews with the installation's limits.
+- **Host configuration** lists what the configuration file sets. Change it on
+  the host and restart.
 
 ## Before you start
 
@@ -55,12 +46,11 @@ dashboard account. Tap **Done** to return and refresh.
 
 ## Change settings on iPhone
 
-From the overview, tap **Administration** → **Settings**. Search by
-label, section or key. **Changed** lists overrides and **Configured**
-lists settings pinned by the host. Tap a row to compare its value with
-the default. Choose a value or **Reset to default**, check the installation
-and any interruption or pruning warning, then confirm. Resetting a
-retention period cannot recover records already removed.
+On the **Server** tab, open **Daemon settings**. Search by name, or filter
+by **Changed** or **Set by the host**. Tap a setting to see its value and
+default, then change it or tap **Reset to default**. The confirmation says when
+a change deletes records or waits for a restart. Resetting a retention
+period can't recover records already removed.
 
 ## See the settings
 

@@ -22,24 +22,22 @@ You can turn push delivery on or off later, on the same app: see
 
 ## Manage GitHub from iPhone
 
-Open **Administration → Connections → Sources**. **Check installations**
-lists the accounts, their repository access, the delivery URL on GitHub
-and the latest attempt. Compare it with the address under **Push delivery**.
+On the **Server** tab, open **GitHub App**.
 
-With `settings:manage`, expand **Push delivery** to enable, update or
-disable the webhook. Enabling or updating it sets a new secret. Open
-**GitHub App settings** to finish activation or stop delivery on GitHub.
-Use **Choose repositories** to install the app on more repositories.
-**Disconnect GitHub App** removes the saved connection and leaves the
-app on GitHub. A connection in the configuration file stays active.
+If no app is connected, choose a personal account or an organization, and
+whether to deploy on push. Deploying on push needs a hostname for pushes
+under **Addresses**. Tap **Continue to GitHub** and confirm the owner
+and permissions there. Keep the app open while GitHub returns to the phone,
+then tap **Choose repositories** to install it.
 
-If no app is connected, choose **Personal** or **Organization** under
-**Connect GitHub App**. For an organization, enter its GitHub name.
-Choose repository access alone or include push delivery. Check the
-webhook address if you enable delivery. Tap **Continue to GitHub** and
-confirm the owner and permissions on GitHub. Keep the app open while
-GitHub returns to the phone. Once connected, tap **Choose repositories**
-to install the app.
+Once an app is connected:
+
+- **Check with GitHub** lists the accounts it's installed on, their
+  repositories, the webhook address and the last delivery.
+- **Pushes** shows whether deliveries arrive. Turning them on or replacing the
+  webhook sets a new secret, and the app says if a step is left on GitHub.
+- **Disconnect** removes the saved connection and leaves the app on GitHub.
+  A connection in the configuration file stays active.
 
 ## Before you start
 

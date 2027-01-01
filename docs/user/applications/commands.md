@@ -41,13 +41,13 @@ command, or leaving the page closes it.
 
 ### On iPhone
 
-1. Open an environment and tap **Terminal**. Choose a running service.
-2. Keep **Interactive** and `/bin/sh` for a shell. To open the database
-   console, enter `psql` as the program and use **Add argument** twice to
-   enter `-U` and `notes` separately. Spaces within an argument are literal.
-   For a command that needs no input, choose **Output only**.
-3. Tap **Open terminal** or **Run command**. Check the service, environment,
-   account and arguments before tapping **Run**.
+1. Open an environment and tap **Terminal**.
+2. For a shell, tap a service under **Open a shell**.
+3. For another command, use **Run a command**. Choose the service and the
+   mode, and enter the program. To open the database console, enter `psql` as
+   the program and use **Add argument** twice to enter `-U` and `notes`
+   separately. Spaces within an argument are literal. **Output only** suits
+   a command that needs no input. Tap **Run in** and check the command.
 
 Hold an arrow key to repeat it. Tap **ctrl**, then **c** to interrupt.
 Swipe along the key row to find **tab** and punctuation. Long-press output

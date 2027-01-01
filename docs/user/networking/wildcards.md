@@ -172,11 +172,11 @@ You need `settings:manage`. In the dashboard:
    directory, and the **Email**, or leave **Email** empty for none.
 4. Select **Save**.
 
-On iPhone, open **Administration → Connections → DNS**. Expand **DNS-01
-certificates** to see the directory and contact email. Clear the directory
-for Let's Encrypt or the email for no contact, then tap **Save account**.
-**Reset saved account** clears saved settings, including those overridden
-by the host. The configuration file still takes precedence.
+On iPhone, open **Certificates** on the **Server** tab. Under **Certificate
+authority**, leave the directory empty for Let's Encrypt or the email empty
+for no contact, then tap **Save account**. **Reset saved account** clears the
+saved fields, including those the host overrides. The configuration file
+still takes precedence.
 
 ![The certificate authority dialog, with the Let's Encrypt directory and an email](../../images/networking/certificate-authority.png)
 

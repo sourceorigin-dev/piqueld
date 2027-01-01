@@ -6,27 +6,27 @@ they leave. You do this on the dashboard's **Accounts** page or with
 
 ## Administer from iPhone
 
-From the installation overview, open **Administration**. In **Accounts**,
-choose a person to review grants, passkeys and sessions. Use **Agents**
-to pause or resume an agent and **Pending** to revoke an unused invitation.
+On the **Server** tab, open **People and agents**. Tap **+** to give
+someone or something access:
 
-With `accounts:manage`, tap **Invite someone**, add the grants the new
-account needs and review them. For an existing account, select the person
-and tap **Create enrollment link** under **Passkeys**. An enrollment link
-lets its holder add a passkey to that account, keeping its current access.
+- **Invite someone** makes a link that creates an account. It needs
+  `accounts:manage`.
+- **New agent** makes a credential with part of your own access. It has to
+  expire.
+- **New API token** makes a token for a script. Leave **Days until it
+  expires** empty for a token that never expires, if the installation allows it.
 
-If asked, confirm with your passkey and submit the draft again. Reveal the
-link, touch and hold to copy it, then tap **Done**. Share it privately.
-It works once within 24 hours. If you lose the link, revoke it under
-**Pending** before creating another one.
+Turn on the access to give, then tap the button at the end of the form. An agent
+or a token can also be limited to one tailnet user or tag. If the app asks
+you to confirm with your passkey, it keeps the form for you to send again.
 
-To issue credentials under your own access, choose **Create an agent**
-under **Agents** or tap your name and choose **Create API token**. Set a
-name and lifetime, add grants and optionally enter a tailnet user or tag.
-Agents must expire. Leaving the lifetime blank for an API token requests
-no expiry, subject to the installation’s limits. Review the scope and
-lifetime before creating it. Reveal the token and store it privately
-before tapping **Done**. You can’t display it again.
+The link or token appears once, under **Keep this secret**. Tap **Copy or
+share…** and store it privately before you tap **Done**. A link works once
+within 24 hours. If you lose it, tap it under **Waiting to be used** to revoke it,
+then create another.
+
+To let someone with an account add another passkey, open the person and tap
+**Create a link for a new passkey**. Their access stays the same.
 
 ## Choose how to grant access
 
@@ -54,14 +54,18 @@ access](recovery.md#someone-lost-their-passkey) so they keep their grants.
 
 ## Manage access on iPhone
 
-From **Administration** → **Accounts**, tap a person to see their grants,
-edit their profile, rename or remove a passkey, revoke sessions or delete
-the account. Expand a
-session or agent and tap **View requests** to check its audit trail before
-revoking it. Choose whether to revoke [what it issued](#what-revoking-also-revokes)
-too. This can remove access in other accounts. **Agents** lets you pause and resume access. Under **Pending**,
-revoke an unused invitation or enrollment link. Check the account and
-installation in the confirmation. Revoking your own login signs you out.
+On the **Server** tab, open **People and agents** and tap a person. You see
+their access, their passkeys, and their sessions, tokens and agents.
+
+- Tap a passkey to rename or remove it.
+- Tap a session, token or agent to see what it can do. **Requests it made**
+  opens its audit trail. You can pause an agent, and revoke any of them.
+- Open the menu at the top right to change the name or username, sign the person
+  out everywhere, or delete the account.
+
+Revoking also offers to revoke [what it issued](#what-revoking-also-revokes),
+which can remove access from other accounts. Revoking your own login signs
+you out.
 
 ## The Accounts page
 
@@ -168,15 +172,15 @@ or through an enrollment link.
 
 ### On iPhone
 
-From **Administration**, open **Accounts** and choose your own account.
-Tap **Add passkey**. In the browser, check the address and account, then
-[add the passkey](#to-your-own-account). Tap **Done** to return to the app
-and refresh your passkeys.
+To add a passkey to your own account, open **People and agents** on the
+**Server** tab and tap your name. Tap **Add a passkey**. In the browser, check
+the address and account, then [add the passkey](#to-your-own-account). Tap
+**Done** to return to the app.
 
-If someone sent you a private link, open **Add profile** and tap **Use an
-invitation or enrollment link**. Paste the complete link, check the address
-and tap **Continue in dashboard**. Finish registration there. Tap **Done**
-and sign in to the app at the address already filled in.
+If someone sent you a private link, tap **Add profile**, then **I have an
+invitation or passkey link**. Paste the whole link, check the address and
+tap **Continue in dashboard**. Finish there, tap **Done**, and sign in to the
+app at the address already filled in.
 
 ### To your own account
 

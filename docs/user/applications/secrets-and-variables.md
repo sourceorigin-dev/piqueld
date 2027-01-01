@@ -6,16 +6,16 @@ replicas a service runs.
 
 ## Manage secrets on iPhone
 
-Open an application and tap **Stored secrets**. Tap **Add stored secret**
-for a single line of text. A new secret created here starts with no mount
-access. Select the secret, choose the environments allowed to use it and
-tap **Review access**. **All environments** includes future environments.
-Allow previews only if you trust the code they run.
+Open the application and tap **Secrets**. Tap **+** to store a password or
+key. No environment can use a new secret until you allow one: open it, turn on
+environments under **Who can use it** and tap **Save access**. **Every
+environment** includes ones you add later. Allow previews only if you trust
+the code they run.
 
-To rotate a generated value, open its environment, tap **Generated secrets**,
-select the name and tap **Regenerate**. You can check the version and
-modification time, but you can't read the value back. Deploy again for
-services to receive the new value.
+To replace a value, open the secret, enter a **New value** and tap **Replace
+value**. To rotate a generated value, open its environment, tap **Generated
+secrets**, choose it and tap **Generate a new value**. You can't read a value
+back. Deploy again for services to receive the new one.
 
 ## Before you start
 

@@ -11,13 +11,15 @@ To keep service settings alongside the code and deploy changes automatically,
 
 ## Check the build setup on iPhone
 
-From **Administration → Connections → Sources**, check the connected
-GitHub App, its last delivery and which SSH repositories have host trust
-configured. **Check installations** asks GitHub where the app is installed.
-This needs `system:read` or `settings:manage`. For a remote builder, check
-the registry and last result. **Check build machine** runs a new check
-with `system:operate`. With `settings:manage`, use **Change build machine**
-or **Connect build machine** to [choose the builder and registry](build-machine.md#point-the-host-at-them).
+The **Server** tab lists **GitHub App**, **SSH repositories** and **Build
+machine**. You need `system:read` or `settings:manage`.
+
+- **Check with GitHub** asks where the app is installed and how its last
+  delivery went.
+- A repository that says **Needs host keys** can't be read until you add them.
+- **Check again** tests the build machine and its registry, with
+  `system:operate`. With `settings:manage` you can also
+  [choose the builder and registry](build-machine.md#point-the-host-at-them).
 
 ## Before you start
 
@@ -266,25 +268,20 @@ key does not restrict which applications can use it.
 
 #### On iPhone
 
-From **Administration → Connections → Sources**, expand **Add repository**.
-Enter the SSH URL. For a new host, paste verified public server keys,
+On the **Server** tab, open **SSH repositories** and tap **+**. Enter the
+SSH address. For the first repository on a host, enter its public server keys,
 one per line, each with its type and base64 data. Check them against the
-host owner's published keys. Leave **Verified host keys** empty to reuse
-existing trust. **Save repository** keeps an existing deploy key or asks
-piqueld to generate one.
+host owner's published keys. Leave them empty to reuse saved trust. Choose
+whether piqueld generates a deploy key or you import one from Files, then save.
 
-Open the repository, select and copy its public deploy key, and grant it
-read access on the Git host. Tap **Check read access**. **Update server
-keys** changes trust for all repositories on the host and port. **Remove
-saved key** forgets the deploy key for this repository. Remove it on the
-Git host too.
+Open the repository and tap **Share public key**. Give that key read
+access on the Git host, then tap **Check read access**.
 
-To import an existing deploy key, set **Deploy key** to **Import from Files**
-when adding a repository, or select **Replace deploy key** on a saved one.
-Tap **Choose deploy key** and select a dedicated OpenSSH private key without
-a passphrase. Check the daemon and repository before you tap **Import**.
-The key replaces any saved key for that repository. Check read access
-before retiring the old key on the Git host.
+- **Replace server keys** changes trust for every repository on the host and
+  port.
+- **Replace with a key from Files** sends a dedicated OpenSSH private key
+  without a passphrase. Check read access before you retire the old key.
+- **Remove saved key** forgets the deploy key. Remove it on the Git host too.
 
 #### In the dashboard
 

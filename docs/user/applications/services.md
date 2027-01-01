@@ -14,41 +14,32 @@ database, and an nginx web server that starts once the database is ready.
   [permission](../accounts/permissions.md#grants). Editing it needs
   `apps:write` on it, and deploying it `apps:deploy`.
 
-On iPhone, open **Applications**, tap the application name, then
-**Manifest**. Check the saved revision, source, service images and replica
-counts, health checks, dependencies, jobs, routes and volumes. You need
-`apps:read`. A saved change may still be waiting for deployment.
-[Open **Runtime**](../operations/history.md#inspect-a-deployment-on-iphone)
-in an environment to compare its running services.
+On iPhone, open the application and tap **Manifest**. It lists the services,
+jobs, routes and volumes the next deployment uses. You need `apps:read`. An
+environment can be running something older, so
+[open the environment](../operations/history.md#inspect-a-deployment-on-iphone)
+to compare its running services.
 
-For the complete manifest, tap **Edit TOML** with `apps:write`. To start
-from an example instead, tap **New application** in **Applications**
-with `apps:create`. Edit the TOML, tap **Check manifest**, review the
-fields, environments and diagnostics, then **Save without deploying**.
-For one environment the comparison uses its last deployment. With several,
-choose the saved manifest or an environment before checking. This changes
-the comparison only. The save still updates the shared manifest.
+With `apps:write`, tap a service to change its image, replicas (1–100),
+resource limits or rollout. A **Save** button appears once you change something.
+Leave a limit empty to remove it. A service built from Git keeps its source,
+and fields that use a template change in the TOML. Saving deploys nothing, and a
+later Git update can replace the edit. To apply it, open an environment and
+choose **Deploy** from the menu at the top right, with `apps:deploy`.
 
-Removing a block offers **Save and keep environments**. They keep running
-outside the manifest. With `apps:delete` you can instead select **Save and
-delete removed environments**. Check the names carefully. This deletes
-their services, secrets and deployment history and detaches their volumes.
+Tap **Edit TOML** for the complete manifest. To start from an example,
+tap **+** on the **Apps** tab, with `apps:create`. Tap **Review changes** to
+check the fields, environments and problems, and choose under **Compare with**
+what to compare against. Then tap **Save**.
 
-Sync and environment settings can take effect when saved. Leave secret
-values out of the file. Leaving the editor discards the draft. If another
-person saves first, copy your changes and reopen the editor.
+Removing an environment's block offers **Save and keep environments**, which
+keeps it running outside the manifest. With `apps:delete` you can instead
+choose **Save and delete removed environments**. This deletes their services,
+secrets and deployment history and detaches their volumes.
 
-With `apps:write`, tap a service under **Manifest**. In **Edit**, choose
-replicas (1–100), an image, **Resource limits** or **Rollout**. Git builds
-keep their source. Use **Edit TOML** for templated fields. Clear a limit
-to remove it. Choose **Default** for the derived rollout order or clear
-the monitor window to restore 30 seconds. Enter memory in MiB unless
-the saved value needs exact bytes. Check the unit beside the field.
-
-Tap **Review change**, check the old and new values, then **Save**. This changes the shared manifest. A later Git
-update can replace the edit. To apply it, open the target environment and
-tap **Environment actions** → **Deploy saved revision** with `apps:deploy`. To undo the edit, save
-the previous value and redeploy wherever needed.
+Changes to syncing and environments can take effect when you save. Keep secret
+values out of the file. If another person saves first, copy your changes and
+open the editor again.
 
 ## Set it up
 

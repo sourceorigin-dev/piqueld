@@ -28,127 +28,91 @@ and none appeared, [check the branch first](../applications/deploy-on-push.md#tr
 
 ## Investigate a failure on iPhone
 
-From **Activity → Events**, choose **Failures** and tap a diagnostic.
-Read **What to do** and its causes, then open the environment's service
-logs. For a deployment failure, scroll down for the events of the same
-operation. Tap another failure to compare diagnostics. The request ID,
-when available, helps correlate an error with a request.
+On the **Activity** tab, filter by **Failures** and tap an event. Read **What
+to do** and its causes, then open the deployment or environment.
+**Events around it** shows what else happened in the same operation. The
+request ID, when there is one, matches the error to a request.
 
-From a deployment, open **Deployment events** for the full operation
-or tap an earlier attempt under **Previous attempts** to see its events.
-Event history requires `events:read` on the application.
+From a deployment, tap **Events** for the whole operation, or an attempt
+under **Earlier attempts** for its own events. Reading events requires
+`events:read` on the application.
 
 ## Inspect a deployment on iPhone
 
-1. [Sign in to the iPhone app](../accounts/cli-and-tokens.md#approve-the-mobile-app)
-   and check the account and dashboard address. You need
-   [`apps:read`](../accounts/permissions.md) on the application.
-2. Tap a **Deployment failed** row under **Needs attention**. If the
-   daemon identifies the deployment, the app opens its result directly.
-   To browse instead, tap **Applications**, then tap an environment directly.
-   Search by application, environment or status. Combine words, such as
-   `billing production`. **Needs attention** shows failed and degraded
-   environments. **In progress** shows pending deployments, rollouts
-   and deletions. Tap the application name to see all its environments.
-3. If you're on the environment screen, choose a row under **Recent
-   deployments**. The app lists ten per page, newest first. Use
-   **Older deployments** and **Newer deployments** to move between pages.
-   **Current target**
-   marks the version piqueld is trying to run, even if a newer build failed.
-4. Read the result and check the configuration revision and attempt.
-   For a failure, compare the summary with the failed row under **Steps**.
-   Each completed step shows its duration when recorded. For a retry,
-   check **Previous attempts** for earlier failures. Queued and running
-   deployments refresh every five seconds while visible. Tap **Refresh**
-   to check for another attempt after a failure.
-5. Check the release ID. Tap **Promoted from**, **Restored from** or
-   **Rolled back** to trace the deployment to an earlier one when available.
-   Expand **Captured configuration** for services, probes, jobs, routes
-   and volumes from this deployment. Until the repository manifest arrives,
-   the app shows the captured template. Under **Release snapshot**, tap
-   **Variables** for the values used by the deployment. Open a service or
-   job for its command and mounts. Tap **Environment** to reveal the
-   environment values. Check that nobody else can see your screen first.
-   Secret files show names and paths only.
+You need [`apps:read`](../accounts/permissions.md) on the application.
 
-Tap **Share link** on an application, environment or deployment to copy
-its URL or send it with the iOS share sheet. Recipients open the dashboard
-in a browser with their own access. Check the hostname before sharing it.
+1. [Sign in to the iPhone app](../accounts/cli-and-tokens.md#approve-the-mobile-app).
+   On **Home**, tap a problem under **Needs attention** to open the
+   deployment that failed.
+2. To browse instead, open the **Apps** tab and choose an application, then
+   an environment. Search by application, environment or status, and combine
+   words, such as `billing production`.
+3. Tap a row under **Deployments**. **Current** marks the version piqueld is
+   trying to run, even if a newer build failed. **Show all** lists the rest.
+4. Read the result at the top. For a failure, **What went wrong** gives the
+   reason and **Steps** shows where it stopped and how long each step took.
+   **Earlier attempts** lists the ones before a retry.
+5. Check **Source** for the commit and release, and for the deployment it
+   was promoted, restored or rolled back from.
+6. Tap **Configuration** for the services, probes, jobs, routes and volumes
+   this deployment ran with. Everything else it ran with, such as commands and
+   variables, is at the end. It can hold private information.
 
-Open **Terminal** on the environment to [run a command](../applications/commands.md#on-iphone).
-An application offers its service editor, routes and links, configuration
-and repository settings. For installation-wide error diagnostics, open
-**Activity** from the overview.
+A deployment in progress refreshes by itself. To send a link to it, choose
+**Share link** from the menu at the top right. People who open it need their own
+access to the dashboard.
 
-The Git commit and runtime health appear when the daemon reports them.
-If step history has expired, you can still see the deployment result.
-If the item disappears, go back and check the list. Someone may have
-removed it or changed your access.
+If the step history has expired, you still see the result. If the deployment
+disappears, someone removed it or changed your access.
 
 ### Deploy or recover on iPhone
 
-Open **Deployments** → **Environment actions**. Tap **View saved manifest**
-to check the application revision, or choose a deployment action with
-`apps:deploy` access. When the manifest is the only option, it appears
-directly above the history.
-For [previews](../applications/previews.md), use the preview's own actions. Review the profile, application, environment
-and revision before you confirm. Starting a rollout can interrupt traffic.
+These need `apps:deploy`. Each asks you to confirm the application,
+environment and revision. Starting a rollout can interrupt traffic.
 
-- **Deploy saved revision** deploys the current saved configuration. For
-  a tracked branch, check whether you are deploying its latest commit
-  or a pinned one. Jobs can run and migrations can change your data.
+- To deploy the saved configuration, open the environment and choose
+  **Deploy** from the menu at the top right. Jobs can run and migrations can
+  change your data.
 - For a [promoted environment](../reference/manifest.md#promoted-environments),
-  open **Review promotion** on the destination. Check the source deployment, image
-  availability, changed fields, new volumes and warnings. Tap **Promote from**
-  and confirm. If the source deployment changed, review a fresh plan.
-  The destination uses its own secrets. Jobs and migrations can run.
-- Open the latest failed deployment and tap **Retry latest deployment**
-  to reconcile the environment. The daemon retries its latest operation.
-  Jobs can run again.
-- Open an earlier successful deployment and tap **Restore this deployment**.
-  [Check data compatibility first](../applications/restore.md#restore-a-deployment).
+  choose **Review promotion** from the same menu. Check the problems, changed
+  settings, new volumes and images, then tap **Promote from**. The
+  destination uses its own secrets.
+- To try a failed deployment again, open it and tap **Retry**. Jobs can run
+  again.
+- To go back, open an earlier successful deployment and tap **Restore this
+  deployment**. [Check data compatibility first](../applications/restore.md#restore-a-deployment).
   The captured images and secret versions return. Jobs don't run, and
   volumes and migrations stay as they are.
 
-Check the resulting deployment and its runtime. If the phone loses the
-reply, refresh the environment and check the latest attempt before
-sending anything again.
+For [previews](../applications/previews.md), the menu has the preview's own
+actions. If the phone loses the reply, refresh and check the latest deployment
+before you send anything again.
 
-### Check the runtime on iPhone
+### Check what runs on iPhone
 
-Open an environment and tap **Runtime**. Compare **Observed services**
-with the release you expected. A failed build can leave an earlier image
-running. Each service lists its healthy and desired replicas, the number
-observed and any diagnostics.
+Open an environment. The top says whether it's healthy. **Services** shows how
+many replicas of each are healthy, and its image. A failed build can leave an
+earlier image running. **Addresses** lists each route and what it still
+waits for. Tap one, or **Open site**, to open it. **Release, volumes and
+links** has the rest.
 
-Check **Routes** for the public or private destination and any pending
-checks. Tap a concrete HTTPS address to open it. Scroll down to check
-the configuration source, current release, volumes and private links.
-Tap **Deployments** to return to history.
+**Terminal** [runs a command](../applications/commands.md#on-iphone).
 
 ### Read service logs on iPhone
 
-From a failed deployment, tap **Service logs** for the environment's
-recent output, or **Builds and jobs** for captured output. Compare the
-time and commit with the failure. Newer runs may have taken its place.
-From any deployment, tap **Inspect environment**, then **Logs**.
-Reading output needs `logs:read` on the application or permission to
-deploy this preview. Output can contain sensitive data.
+Open an environment and tap **Logs**, or tap a service for its logs alone. The
+newest lines are at the bottom and new ones appear as the services write them.
+Scroll up to read back, and tap the arrow to return. Reading output needs
+`logs:read` on the application or permission to deploy this preview. Output
+can contain sensitive data.
 
-For one service, tap it under **Runtime** → **Observed services**. The
-daemon filters by service before limiting the output. Tap **All services**
-to clear that filter. The time and line menus cover the past 15 minutes
-to 24 hours and up to 200 lines, newest first. The default is 100 lines
-from the past hour. Choose
-**stderr** or **stdout** to request that stream alone. Search the loaded
-lines by service name, task ID or message. Press and hold to copy text.
+The pause button holds the output still. The menu beside it chooses the
+service, the stream and a period from 15 minutes to 24 hours, and shares what you
+see. Search narrows the lines already loaded. Long-press a line to copy from it.
 
-Tap **Follow live** to stream new lines from the daemon. The most recent
-lines stay on screen up to the selected limit. **Pause updates** holds
-them still. Following resumes after the newest timestamp you have, so
-late output from another container can be missed. Leaving the screen
-closes the stream. If the connection ends, tap **Reload recent logs**
-to check access and fetch a fresh window.
+If the connection ends, the app says so and reconnects from the last line it
+has. Late output from another container can be missed. Leaving the screen
+closes the stream.
 
 ## Check the recovery
 
@@ -181,12 +145,10 @@ are never part of them.
 
 - In the dashboard, the **Events** page lists every event you can read, and
   each environment's **Events** tab lists that environment's.
-- On iPhone, tap **Activity** on the overview or an environment.
-  Choose **Failures** for diagnostics or **Daemon** on the overview for
-  instance events. The app lists 30 events at a time, newest first. Search
-  the current page by name, operation ID or message. Tap a row for the
-  full time and any recorded causes and next action. Application events
-  need `events:read` and daemon events need `system:read`.
+- On iPhone, open the **Activity** tab, or tap **Events** in an environment.
+  Filter by **Failures**, or by **Daemon** for the instance itself. Older
+  events load as you scroll. Tap one for its full time, causes and what to do.
+  Application events need `events:read` and daemon events need `system:read`.
 - With `piquelctl`, `piquelctl event` lists every event you can read. Narrow
   it to an application with `--app`, and to one of its environments with
   `--env`:
@@ -303,15 +265,12 @@ what to do next.
 
 ### On iPhone
 
-From the overview or an environment, open **Activity** and tap
-**Builds and jobs**. The list needs `apps:read`. Tap a run to read its
-output with `logs:read`. Tap again to hide it. Output can include
-sensitive data. Press and hold to select text.
+On the **Activity** tab, tap the hammer at the top right. In an environment,
+tap **Builds and jobs** for its own. The list needs `apps:read`. Tap a run to read
+its output, with `logs:read`. Scroll up for earlier output. Output can
+include sensitive data. Long-press to select text.
 
-Use **Older builds** and **Newer builds** to page through runs.
-**Older output** loads earlier text from the same run. **Output expired**
-means retention removed it. **Output truncated** means the daemon
-reached its capture limit.
+**Output expired** means retention removed it.
 
 ## Watch the daemon itself
 
@@ -347,12 +306,11 @@ With `piquelctl`:
   one fails.
 - `piquelctl resources` shows the daemon's resource usage and counters.
 
-On iPhone, scroll down to **Instance** on the overview and tap **Daemon**.
-The version is available to anyone signed in. With `system:read` you can
-also see the queue, CPU, memory and storage, refreshed every 30 seconds
-while visible. Tap **Run checks** for installation checks and suggested
-fixes. The daemon can contact its public address, GitHub and the MCP
-endpoint during a check.
+On iPhone, open **Health** on the **Server** tab. The version is available to
+anyone signed in. With `system:read` you can also see the queue, CPU, memory
+and storage. Tap **Run checks** for installation checks and suggested fixes.
+The daemon can contact its public address, GitHub and the MCP endpoint
+during a check.
 
 The **Settings** page shows the daemon's settings as it runs, and
 `piquelctl settings` prints them.
@@ -377,11 +335,11 @@ piquelctl analytics --since 7d
 `--app` limits it to one application's environment. Name the environment
 with `--env` when the application has several.
 
-On iPhone, tap **Activity**, then **Analytics**. Choose a period to
-compare deployment outcomes, mean step times, retries and failure codes.
-The overview covers applications where you have `events:read`. Open
-**Activity** from an environment to limit the report to that environment.
-**Partial history** means the daemon lacks records for part of the period.
+On iPhone, tap the chart at the top right of the **Activity** tab. Choose a
+period to compare deployment outcomes, mean step times, retries and failure
+codes. It covers applications where you have `events:read`. In an environment,
+tap **Deployment analytics** for that environment alone. **Partial history**
+means the daemon lacks records for part of the period.
 
 ## How long history is kept
 

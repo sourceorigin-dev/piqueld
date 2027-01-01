@@ -13,27 +13,28 @@ without replacing staging, [create a preview](previews.md).
 
 ## Manage environments on iPhone
 
-From **Applications**, open the application and tap **Application settings**.
-Tap **Add environment** to follow the default manifest, choose a branch
-and optional commit, or take promotions from another environment. Saving
-doesn't deploy it. Tap an existing environment to rename it, change its
-source, manage sync and telemetry access or delete it. Return a promoted
-environment to **Default** before selecting a branch. Change declared
-sources in the manifest.
+Open the application and tap **Settings**. Tap **Add environment** and choose
+what it deploys: the saved manifest, a branch, or releases from another
+environment. Creating it deploys nothing.
 
-Under **Deployment settings**, choose **Private** to restrict all routes
-to the tailnet or **Per route** to use each route’s visibility. Choose
-**Automatic** rollback to restore the previous successful deployment on a
-failed rollout, **Manual** to wait for an operator or **Default** to follow
-the environment type. Save each change separately. Deploy to apply it.
-For promoted environments, promote a new release containing the change.
+Tap an environment to change it:
+
+- **Deploys from** changes its source. An environment the manifest declares
+  changes in the manifest instead.
+- **Deploy on push** and **Receives telemetry** apply as soon as you confirm.
+- **Routes** keeps every route on the tailnet, or follows each route's own
+  visibility.
+- **Rollback** decides what happens after a failed rollout: **Automatic**
+  restores the last good deployment, and **Manual** waits for you.
+
+Deploy to apply a change to routes or rollback. A promoted environment takes them
+with the next release you promote.
 
 **Renaming an environment deletes and recreates it.** Its secrets and
 history are lost, its volumes detach and you must deploy it again.
 
-Check all names before deleting the application. This removes its
-environments and previews. Environment volumes detach, but preview
-volumes and their data are permanently removed.
+**Delete application** removes every environment and preview. Environment
+volumes detach, but preview volumes and their data are permanently removed.
 
 ## Before you start
 
@@ -505,12 +506,10 @@ rel-01a16d95e1627d5191c37f6cf0e8a041  commit 16139dfe6e37dc5f6a12c04c24629136d4c
   Deployed to: production as operation-01a16d964c787761b0128e7898e78122, promoted from staging's deployment operation-01a16d95dac676919a2e9efe0dc3299b
 ```
 
-On iPhone, tap the application name in **Applications**, then **Releases**.
-Tap a release to check its service images, commits and destinations.
-**Pull by digest** means piqueld needs to fetch an image again. **Unknown**
-means the daemon couldn't check availability. Tap a promotion or restore
-to open that deployment if the environment still exists. Use **Older releases**
-to go back another page.
+On iPhone, open the application and tap **Releases**. Tap a release to check
+its images, commit and deployments. **Pull by digest** means piqueld needs to
+fetch an image again. **Unknown** means the daemon couldn't check. Tap a
+deployment to open it, or an environment under **Promote** to review a promotion.
 
 For a promoted environment, tap **Review for** and its name on the
 expanded release. Check the release ID, image availability, changes and
@@ -705,14 +704,10 @@ piquelctl env start hello staging
 run again. For an application with a single environment, `piquelctl app stop
 hello` and `piquelctl app start hello` do the same.
 
-On iPhone, open a deployed environment with `apps:deploy` access.
-Tap **Environment actions**, then **Stop environment** or **Start
-environment**. Check the profile,
-account, application, environment and saved revision before confirming.
-A stop interrupts traffic. Starting can run jobs again. After acceptance,
-check **Runtime** to see how many replicas are healthy. If confirmation
-is lost, refresh the environment before deciding whether to try again.
-The sample installation shows the confirmation without sending a change.
+On iPhone, open the environment and choose **Stop** or **Start** from the
+menu at the top right. This needs `apps:deploy`. Stopping interrupts traffic.
+Starting can run jobs again. The environment shows how many replicas are healthy
+while it changes. If the phone loses the reply, refresh before you try again.
 
 A stopped environment stays stopped until you start it, deploy it, promote
 into it, reconcile it, as `piquelctl env reconcile` does, or

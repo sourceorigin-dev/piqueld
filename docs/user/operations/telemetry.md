@@ -28,16 +28,14 @@ configuration on the host, which then takes the place of the saved one.
 
 ## Set the collector from iPhone
 
-From **Administration → Connections → Network**, expand **Telemetry
-collector**. Enter the OTLP gRPC address. To add or replace headers,
-choose **Replace** and enter one `name: value` pair per field. Use **Add
-header** for another. You can only **Keep** saved headers at the same
-endpoint.
+On the **Server** tab, open **Telemetry**. Under **Your collector**, enter the
+OTLP gRPC address and add a header for each credential, written as
+`name: value`. You can keep saved headers only at the same endpoint.
 
-Check the destination before tapping **Test and save**. The test sends
-one log record. If it succeeds, export starts immediately. **Send test**
-checks the active collector. **Remove saved collector** stops export to
-the saved endpoint. A collector set in the configuration file stays active.
+**Test and save** sends one log record, and export starts if it arrives.
+**Send a test record** checks the active collector. **Remove saved
+collector** stops export to the saved endpoint. A collector set in the
+configuration file stays active.
 
 ## Set the collector from the dashboard
 

@@ -20,13 +20,15 @@ discards later changes.
 
 ## Manage updates on iPhone
 
-From **Administration** → **Updates**, compare the running and newest
-versions and read the release notes. Checking needs `system:operate`.
-On managed installations you can also start an update or roll back.
-If the previous version needs an older database, **Restore and roll back**
-names the required backup. Tap a backup to review a restore. Restoring
-discards later database changes. After the restart, pull to refresh and
-check the running build before retrying an interrupted request.
+On the **Server** tab, open **Updates**. It compares the running and newest
+versions and shows the release notes. The button at the top right checks
+again, with `system:operate`. On managed installations you can also update or
+roll back.
+
+If the older build can't read today's database, rolling back restores its
+backup. Tap a backup under **Database backups** to restore it directly.
+Restoring loses later changes. After the restart, pull to refresh and check the
+running version.
 
 ## SELinux on script installations
 

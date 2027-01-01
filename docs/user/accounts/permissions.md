@@ -15,18 +15,18 @@ them on the **Accounts** page or with `piquelctl account access`.
 
 ## Edit grants on iPhone
 
-From **Administration → Accounts**, choose a person and tap **Edit grants**.
-For an agent, select it under **Agents** and tap **Edit agent grants**.
-Tap a grant to remove it from the draft. To add one, choose the scope
-and permission, then tap **Add to draft**. **All applications** includes
-future applications. Giving `admin` this scope grants full installation
-access.
+On the **Server** tab, open **People and agents** and choose a person or an
+agent. Tap **Change access**.
 
-Tap **Review changes** and compare the current and proposed grants.
-If the app asks you to confirm your login, tap **Continue**. Check the
-account, action and code on the dashboard before approving with your
-passkey. The app returns to your draft. Review and submit it again.
-Confirming alone leaves the grants unchanged.
+Under **Access**, choose where the permissions apply: one application, **All
+applications**, which includes later ones, or **The installation**. Then
+turn permissions on or off. `admin` on all applications gives full access to the
+installation.
+
+Tap **Save access**, check the summary and confirm. It applies to existing
+sessions too. If the app asks you to confirm with your passkey, check the
+account, action and code on the dashboard before you approve. The app then
+returns to your changes. Tap **Save access** again: confirming alone changes nothing.
 
 ## Grants
 

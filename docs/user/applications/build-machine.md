@@ -229,10 +229,9 @@ its certificate is for. `repository` is a repository on the registry, such as
 In the dashboard, open **Settings**, then **Connections**, and select
 **Connect** on the **Build machine** card.
 
-On iPhone, open **Administration → Connections → Sources**. Choose
-**Connect build machine** or **Change build machine**. Enter the BuildKit
+On iPhone, open **Build machine** on the **Server** tab. Enter the BuildKit
 address and registry repository, then tap **Check and connect**. To return
-to local builds, choose **Disconnect saved machine**. A machine set in the
+to local builds, tap **Disconnect saved machine**. A machine set in the
 configuration file stays active even if you disconnect a saved machine.
 
 Or run on your machine:

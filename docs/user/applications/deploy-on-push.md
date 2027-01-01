@@ -100,14 +100,15 @@ manifest. To connect an application you already run, skip creating it.
 
 ### On iPhone
 
-Open the application’s **Manifest** and select **Connect repository**.
-Enter the Git URL, branch and manifest path. Leave **Commit** empty to
-follow the branch, or pin a full commit hash. Keep **Deploy on push** off
-for the first deployment. Tap **Review changes**, check the repository and
-save. Open the environment to deploy it.
+Open the application's **Manifest** and tap **Connect a Git repository**.
+Enter the URL, branch and manifest file. Leave **Commit** empty to follow the
+branch, or pin a full commit hash. Leave **Deploy on push** off for the
+first deployment. Tap **Connect repository** and confirm, then open the
+environment to deploy it.
 
-To change the URL or path later, open **Manifest repository**. **Disconnect
-repository** keeps the saved configuration and stops loading it from Git.
+To change the URL or file later, tap the repository in **Manifest**.
+**Disconnect repository** keeps the saved configuration and stops loading it
+from Git.
 
 ### With piquelctl
 
@@ -272,14 +273,15 @@ deployments for all its environments and previews.
 
 ### On iPhone
 
-1. Open **Manifest** → **Manifest repository**. Under **Deploy on push**,
-   select **Poll** and enter the interval in seconds, or select **GitHub App
-   webhook** after [setting up push delivery](github.md#turn-push-delivery-on-or-off).
-2. Tap **Review changes** and save. Previews and opted-in environments can
-   start deploying immediately. Select **Off** and save to stop them.
-3. To opt in a branch, open **Environments** → **Application settings**,
-   select the environment and tap **Enable sync**. **Disable sync** opts it
-   back out.
+1. Open the application's **Manifest** and tap the repository. Turn on **Deploy
+   on push**.
+2. Under **Follow changes**, choose **By checking** and the seconds between
+   checks, or **On GitHub push** after
+   [setting up push delivery](github.md#turn-push-delivery-on-or-off).
+3. Tap **Save repository**. Previews and environments that follow their branch
+   can start deploying immediately.
+4. To make an environment follow its branch, open the application's **Settings**,
+   tap the environment and turn on **Deploy on push**.
 
 ### With piquelctl
 

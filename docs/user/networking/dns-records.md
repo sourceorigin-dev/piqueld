@@ -28,16 +28,16 @@ After setup, [check the records](#check-that-it-works). Before you
 
 ## Manage providers on iPhone
 
-From **Administration → Connections → DNS**, choose **Add provider**.
-Enter a unique name, choose Cloudflare or OVH and supply the credentials.
-For OVH, choose the account region. Leave **Manual records** selected
-to use DNS for certificates only, or choose **Manage records** to let
-piqueld change route records. **Verify and save** checks zone access first.
+On the **Server** tab, open **DNS providers** and tap **+**. Enter a name,
+choose Cloudflare or OVH and enter the credentials. For OVH, choose the
+account's region. Leave **Manage DNS records** off to use the provider for
+certificates only, or turn it on to let piqueld change route records. **Check
+and save** checks zone access first.
 
-Tap a saved account to replace credentials or change record management.
-Deleting a saved account leaves its records in place and may interrupt
-renewals. Configured accounts take precedence. Deleting an overridden
-account leaves the configured one active. Changes need `settings:manage`.
+Tap a provider to replace its credentials or change record management.
+Deleting one leaves its records in place and may interrupt renewals. A
+provider in the configuration file with the same name takes precedence.
+Changes need `settings:manage`.
 
 ## Set it up
 

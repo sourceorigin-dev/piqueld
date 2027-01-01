@@ -75,13 +75,13 @@ routes. Add `--json` for the full report.
 
 ### On iPhone
 
-Open an environment and tap **Traffic**. Pick a period, then choose
-**Requests**, **Page views**, **Visitors** or **5xx**. Tap a column for
-that hour or day's counts in UTC. With VoiceOver, swipe up or down on
-the chart. Tap the selected column again to return to the period total.
-**Period totals**, **Routes**, **Top pages** and **Referring sites**
-always cover the full period. The phone refreshes the report every
-minute while visible.
+Open an environment and tap **Traffic**. Choose a period from the calendar at
+the top right. Tap a total, such as **Visitors** or **Server errors**, to chart
+it. Tap a bar for that hour or day's count in UTC, and again to return to
+the period. With VoiceOver, swipe up or down on the chart.
+
+**Routes**, **Top pages** and **Referring sites** always cover the full
+period. The report refreshes every minute while you look at it.
 
 ### Check a new route
 
