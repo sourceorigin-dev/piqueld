@@ -14,6 +14,13 @@ database, and an nginx web server that starts once the database is ready.
   [permission](../accounts/permissions.md#grants). Editing it needs
   `apps:write` on it, and deploying it `apps:deploy`.
 
+On iPhone, open **Applications**, tap the application name, then
+**Manifest**. Check the saved revision, source, service images and replica
+counts, health checks, dependencies, jobs, routes and volumes. You need
+`apps:read`. A saved change may still be waiting for deployment.
+[Open **Runtime**](../operations/history.md#inspect-a-deployment-on-iphone)
+in an environment to compare its running services.
+
 ## Set it up
 
 `notes` has two services:

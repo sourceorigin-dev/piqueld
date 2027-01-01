@@ -2,6 +2,7 @@
 import type { Schemas } from "@piqueld/client";
 
 import type { Detail } from "./deployments.ts";
+import type { Saved } from "./manifest.tsx";
 import type { Snapshot } from "./runtime.tsx";
 import type { Installation } from "./session.ts";
 
@@ -529,3 +530,35 @@ export const sampleChecks: Schemas["SystemCheck"][] = [
   },
   { id: "dns", status: "pass", message: "Public addresses match the configured records." },
 ];
+
+export function sampleManifest(application: Schemas["ApplicationSummary"]): Saved {
+  const billing = application.name === "billing";
+  const service = application.name === "search" ? "indexer" : "web";
+  return {
+    generation: application.generation,
+    source: "main • piqueld.toml",
+    sync: "Deploy on push",
+    services: [
+      ...(billing
+        ? [
+            {
+              title: "api",
+              value: "3 replicas",
+              detail: "registry.example/api:2026.12\nHTTP check on port 8080",
+            },
+          ]
+        : []),
+      {
+        title: service,
+        value: "1 replica",
+        detail: `registry.example/${service}:2026.12\nHTTP check on port 8080${billing ? "\nDepends on api" : ""}`,
+      },
+    ],
+    jobs: billing ? [{ title: "migrate", value: "120s timeout", detail: "api" }] : [],
+    routes: [
+      { title: `${application.name}.example`, detail: `${service} • port 8080`, value: "public" },
+    ],
+    volumes: [],
+    drift: [],
+  };
+}
