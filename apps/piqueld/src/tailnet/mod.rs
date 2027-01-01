@@ -16,7 +16,7 @@ mod proxy;
 mod whois;
 
 pub use control::{Supervisor, TailnetControl};
-pub use enrollment::Enrollment;
+pub use enrollment::{Enrollment, EnrollmentSlot};
 pub use error::{CommandError, TailnetError};
 pub use node::{Node, NodeListener};
 pub use programs::{MissingProgram, ProgramPath};

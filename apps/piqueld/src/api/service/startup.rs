@@ -96,7 +96,9 @@ impl ApplicationService {
             .map_err(StartupError::BindWebhooks)?;
         let traffic = ingress.bind_traffic().await?;
         Box::pin(service.apply_build_machine(None)).await?;
-        service.apply_telemetry_export().await;
+        service
+            .apply_telemetry_export(super::integration::Unreadable::Discard)
+            .await;
         service.restore_dns_providers().await;
         service.record_start(config).await?;
         if let Err(error) = service

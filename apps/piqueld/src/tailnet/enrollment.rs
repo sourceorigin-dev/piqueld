@@ -2,6 +2,7 @@
 //! Tailscale Services OAuth client mints a single-use, preauthorized auth key
 //! carrying its tag, as it does for the apps node.
 
+use parking_lot::Mutex;
 use piqueld_config::{
     TailscaleApiConfig,
     directories::PrivateFile,
@@ -10,6 +11,7 @@ use piqueld_config::{
 use piqueld_core::{api::TailnetTag, tailnet::BackendState, wait};
 use std::{
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 
@@ -24,6 +26,10 @@ const KEY_FILE: &str = "enrollment-key";
 
 /// What the auth key's description in the Tailscale admin console says.
 const KEY_DESCRIPTION: &str = "piqueld dashboard node";
+
+/// The enrollment a dedicated node without a login logs in through, or `None`
+/// for an interactive login. A node still starting sees changes.
+pub type EnrollmentSlot = Arc<Mutex<Option<Arc<Enrollment>>>>;
 
 /// An OAuth client with a tag, which can enroll the dashboard node.
 pub struct Enrollment {
@@ -56,19 +62,25 @@ impl Enrollment {
         Self { api, tag }
     }
 
-    /// Mints a key into a private file in the node's state directory `dir`
-    /// and returns its path, once the node's `tailscaled`, read through
-    /// `api`, says it needs a login: one with a login needs no key. A
-    /// refused key is logged and leaves the node to an interactive login.
-    /// Returns `None` without a file once `cancelled` completes before the
-    /// key is minted. Remove the file with [`Self::forget`].
+    /// Mints a key with the enrollment in `slot` into a private file in the
+    /// node's state directory `dir` and returns its path, once the node's
+    /// `tailscaled`, read through `api`, says it needs a login. Remove the
+    /// file with [`Self::forget`].
+    ///
+    /// Returns `None` without a file when `slot` is empty at the call or once
+    /// the node needs a login, when the node has a login or doesn't say in
+    /// time, when `cancelled` completes before the key is minted, or when
+    /// minting or writing the key fails, which is logged.
     pub(super) async fn key_file(
-        &self,
+        slot: &EnrollmentSlot,
         api: &LocalApi,
         dir: &Path,
         cancelled: impl Future<Output = ()>,
     ) -> Option<PathBuf> {
         let mint = async {
+            if slot.lock().is_none() {
+                return None;
+            }
             let settled = wait::poll_until(SETTLE_TIMEOUT, SETTLE_POLL, || async {
                 let state = api.status().await.ok()?.backend_state;
                 (state != BackendState::NoState).then_some(state)
@@ -77,8 +89,9 @@ impl Enrollment {
             if settled != Some(BackendState::NeedsLogin) {
                 return None;
             }
-            match self.api.create_auth_key(&self.tag, KEY_DESCRIPTION).await {
-                Ok(key) => Some(key),
+            let Self { api, tag } = &*slot.lock().clone()?;
+            match api.create_auth_key(tag, KEY_DESCRIPTION).await {
+                Ok(key) => Some((key, tag.clone())),
                 Err(error) => {
                     log_error!(
                         WARN,
@@ -89,7 +102,7 @@ impl Enrollment {
                 }
             }
         };
-        let key = tokio::select! {
+        let (key, tag) = tokio::select! {
             () = cancelled => None,
             key = mint => key,
         }?;
@@ -103,7 +116,7 @@ impl Enrollment {
             Self::forget(dir).await;
             return None;
         }
-        tracing::info!(tag = %self.tag, "logging the dashboard node in with a minted auth key");
+        tracing::info!(%tag, "logging the dashboard node in with a minted auth key");
         Some(path)
     }
 

@@ -128,9 +128,23 @@ impl ApplicationService {
         })
     }
 
-    /// Restores the selected connector before starting the gateway or after key
-    /// recovery, unless `config` sets another. A connector `config` turns off
-    /// stays selected without running, which keeps the host's ports closed.
+    /// Stops the running connector after a key recovery discarded its stored
+    /// credentials, unless the configuration file sets it. It stays selected,
+    /// which keeps the host's ports closed.
+    pub(super) async fn stop_discarded_tunnel(&self, ingress: &Ingress) {
+        if self.tunnel_config().credentials().is_some() {
+            return;
+        }
+        let running = ingress.tunnel();
+        if let Some(discarded) = running.as_ref().and_then(|running| running.credentials()) {
+            let stopped = Selected::stopped(discarded.id, NotRunning::CredentialsLost);
+            ingress.select_tunnel(Some(stopped)).await;
+        }
+    }
+
+    /// Restores the selected connector before starting the gateway, unless
+    /// `config` sets another. A connector `config` turns off stays selected
+    /// without running, which keeps the host's ports closed.
     pub(super) async fn restore_tunnel(
         ingress: &Ingress,
         store: &Store,

@@ -1,6 +1,6 @@
 //! The collector the daemon exports its own telemetry to: the
 //! `[telemetry]` endpoint, or one saved through the API.
-use super::super::{ApplicationError, ApplicationService, Author};
+use super::super::{ApplicationError, ApplicationService, Author, integration::Unreadable};
 use crate::telemetry::Telemetry;
 use piqueld_config::{Credential, Headers, OtlpEndpoint};
 use piqueld_core::api::{TelemetryExport, TelemetryExportRequest};
@@ -83,7 +83,7 @@ impl ApplicationService {
         self.store
             .put_telemetry_export(author, &request, saved.as_ref())
             .await?;
-        self.apply_telemetry_export().await;
+        self.apply_telemetry_export(Unreadable::Keep).await;
         Ok(self.tested_collector(&endpoint, headers.is_some(), true))
     }
 
@@ -113,7 +113,7 @@ impl ApplicationService {
         author: impl Into<Author<'_>>,
     ) -> Result<TelemetryExport, ApplicationError> {
         self.store.delete_telemetry_export(author).await?;
-        self.apply_telemetry_export().await;
+        self.apply_telemetry_export(Unreadable::Discard).await;
         self.telemetry_export().await
     }
 
@@ -139,12 +139,14 @@ impl ApplicationService {
         Ok(self.tested_collector(&endpoint, headers.is_some(), stored))
     }
 
-    /// Unless the file pins the collector, holds the integration lock
-    /// while reading and applying the saved collector. Logs failures.
-    pub(crate) async fn apply_telemetry_export(&self) {
+    /// Applies the saved collector, unless the file pins one, holding the
+    /// integration lock from the read until it is in use. When the store can't
+    /// read it, applies what `unreadable` says; when its endpoint doesn't
+    /// parse, keeps the collector in use. Logs failures.
+    pub(crate) async fn apply_telemetry_export(&self, unreadable: Unreadable) {
         let read = self.store.telemetry_export_credentials();
         (self.telemetry_export)
-            .apply(read, async |stored| {
+            .apply(read, unreadable, async |stored| {
                 let collector = match stored.map(Self::collector).transpose() {
                     Ok(collector) => collector,
                     Err(error) => {

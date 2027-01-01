@@ -7,6 +7,15 @@ use piqueld_store::StoreError;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
+/// What the running daemon uses when a stored integration can't be read.
+#[derive(Clone, Copy)]
+pub(crate) enum Unreadable {
+    /// What it already uses.
+    Keep,
+    /// Nothing stored.
+    Discard,
+}
+
 /// A stored integration the configuration file can pin. `P` is what the
 /// service keeps of the file's section that pins it. Build it with
 /// [`Self::new`], pin it with [`Self::pinned_by`] at startup, refuse changes
@@ -75,20 +84,29 @@ impl<P> Integration<P> {
     /// changes from the read until `apply` finishes, so concurrent changes
     /// apply in the order they were stored. Does nothing while the
     /// configuration file pins it. When `read` fails, such as after the
-    /// master key is lost, it logs the failure and skips `apply`.
-    pub(crate) async fn apply<T>(
+    /// master key is lost, it logs the failure, and `unreadable` says whether
+    /// it skips `apply` or hands it nothing stored.
+    pub(crate) async fn apply<T: Default>(
         &self,
         read: impl Future<Output = Result<T, StoreError>>,
+        unreadable: Unreadable,
         apply: impl AsyncFnOnce(T),
     ) {
-        if let Err(error) = self.try_apply(read, apply).await {
-            log_error!(
-                ERROR,
-                error,
-                integration = self.name,
-                "could not read a stored integration"
-            );
-        }
+        let read = async {
+            read.await.or_else(|error| {
+                log_error!(
+                    ERROR,
+                    error,
+                    integration = self.name,
+                    "could not read a stored integration"
+                );
+                match unreadable {
+                    Unreadable::Keep => Err(error),
+                    Unreadable::Discard => Ok(T::default()),
+                }
+            })
+        };
+        drop(self.try_apply(read, apply).await);
     }
 
     /// Like [`Self::apply`], with the caller handling read failures.

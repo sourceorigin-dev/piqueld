@@ -181,6 +181,94 @@ async fn a_recovery_that_cannot_move_the_key_drops_stored_accounts() {
     assert_eq!(ingress.dns_status().await.providers, []);
 }
 
+#[tokio::test]
+async fn a_recovery_drops_what_it_discarded_when_the_store_is_unreadable() {
+    use crate::telemetry::{Sockets, Telemetry};
+    use piqueld_core::api::{TailnetServicesRequest, TelemetryExportRequest};
+    use piqueld_store::tunnel::TunnelWrite;
+    use sqlx::Connection as _;
+    let directory = tempfile::tempdir().expect("the temp dir is created");
+    let (service, ingress) = service(directory.path(), true).await;
+    let telemetry = Telemetry::new(
+        &piqueld_config::TelemetryConfig::default(),
+        Sockets::new(directory.path()),
+    );
+    let mut config = piqueld_config::DaemonConfig::default();
+    config.dns.providers.push(DnsProviderConfig {
+        provider: DnsCredentials::Cloudflare {
+            api_token: "file".into(),
+        }
+        .into(),
+        manage_records: true,
+        name: None,
+    });
+    let service = service
+        .with_telemetry(telemetry.expect("telemetry starts"))
+        .with_configuration(&config);
+    let name = DnsProviderName::parse("main").expect("the name parses");
+    let account = DnsProviderRequest {
+        credentials: Some(DnsCredentials::Cloudflare {
+            api_token: "stored".into(),
+        }),
+        manage_records: None,
+    };
+    let collector = TelemetryExportRequest {
+        endpoint: format!("unix://{}", directory.path().join("otlp").display()),
+        headers: Some("authorization: Bearer token".into()),
+    };
+    let client = TailnetServicesRequest {
+        oauth_client_id: "client".into(),
+        oauth_client_secret: Some("secret".into()),
+        tag: None,
+    };
+    let id = uuid::Uuid::now_v7();
+    let tunnel = TunnelWrite::Save {
+        id,
+        owner: None,
+        credentials: "{}",
+    };
+    let store = &service.store;
+    (store.put_dns_provider(Daemon, &name, account).await).expect("the account is stored");
+    (store.put_telemetry_export(Daemon, &collector, None).await).expect("the collector is stored");
+    (store.put_tailnet_services_api(Daemon, client).await).expect("the client is stored");
+    (store.write_tunnel(Daemon.into(), tunnel).await).expect("the tunnel is stored");
+    let running = piqueld_config::TunnelCredentials {
+        id,
+        file: "{}".to_owned().into(),
+    };
+    ingress.select_tunnel(Some(running.into())).await;
+    service.restore_dns_providers().await;
+    service.apply_telemetry_export(Unreadable::Discard).await;
+    service.apply_tailnet_services().await;
+    let in_use = async || {
+        (
+            (ingress.dns_status().await.providers.into_iter())
+                .map(|provider| provider.name)
+                .collect::<Vec<_>>(),
+            service.telemetry().destinations().len(),
+            ingress.tailnet_services_status().is_some(),
+            ingress
+                .tunnel()
+                .map(|tunnel| tunnel.credentials().is_some()),
+        )
+    };
+    assert_eq!(
+        in_use().await,
+        (vec![None, Some(name)], 1, true, Some(true))
+    );
+
+    let url = format!("sqlite://{}", directory.path().join("db").display());
+    let mut db = (sqlx::SqliteConnection::connect(&url).await).expect("the database opens");
+    let damage = "CREATE TRIGGER a AFTER DELETE ON dns_providers BEGIN INSERT INTO dns_providers VALUES('a','a','cloudflare',NULL,0,x'',x'',0,0); END;
+        CREATE TRIGGER b AFTER DELETE ON telemetry_export BEGIN INSERT INTO telemetry_export VALUES(1,'a',x'',x'',0,0); END;
+        CREATE TRIGGER c AFTER DELETE ON tailnet_services_api BEGIN INSERT INTO tailnet_services_api VALUES(1,'a',NULL,x'',x'',0,0); END;
+        CREATE TRIGGER d AFTER UPDATE ON cloudflare_tunnel BEGIN UPDATE cloudflare_tunnel SET tunnel_id='a'; END;";
+    (sqlx::raw_sql(damage).execute(&mut db).await).expect("the triggers are created");
+    std::fs::write(directory.path().join("secrets.key"), [42; 32]).expect("the key is lost");
+    (service.recover_secret_key(Daemon).await).expect("the key is recovered");
+    assert_eq!(in_use().await, (vec![None], 0, false, Some(false)));
+}
+
 /// Forgetting the stored connector beneath a file pin leaves the pinned one
 /// selected, and is the only change allowed.
 #[tokio::test]

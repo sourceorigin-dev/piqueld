@@ -2,7 +2,7 @@
 //! the daemon runs: the API stores the node name, and the
 //! [`Supervisor`] starts, renames or stops the node to match.
 
-use super::{Enrollment, Node, NodeListener, ProgramPath, TailnetError, Whois};
+use super::{Enrollment, EnrollmentSlot, Node, NodeListener, ProgramPath, TailnetError, Whois};
 use parking_lot::Mutex;
 use piqueld_config::DaemonConfig;
 use piqueld_core::api::{SettingSource, TailnetNodeRequest, TailnetStatus, TailscaleProgram};
@@ -57,10 +57,6 @@ struct Connection {
     /// How a new dedicated node logs in without an interactive login.
     enrollment: EnrollmentSlot,
 }
-
-/// The enrollment a dedicated node starting next uses, shared by the API and
-/// the supervisor.
-type EnrollmentSlot = Arc<Mutex<Option<Arc<Enrollment>>>>;
 
 /// Publishes node status only while the publisher's generation is still
 /// current, so a stopping node can't overwrite a newer connection or
@@ -325,9 +321,8 @@ impl Supervisor {
         self.run_with(cancellation, |request, status, run| {
             let config = &config;
             let serve = &serve;
-            let enrollment = enrollment.lock().clone();
+            let enrollment = &enrollment;
             async move {
-                let enrollment = enrollment.as_deref();
                 let Some(node) = Node::connect(config, &request, enrollment, status, &run).await?
                 else {
                     return Ok(());

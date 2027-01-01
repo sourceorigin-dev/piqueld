@@ -59,7 +59,7 @@ async fn a_saved_collector_is_exported_to_until_removed() {
     );
     save(Some("authorization: Bearer token")).await;
 
-    service.apply_telemetry_export().await;
+    service.apply_telemetry_export(Unreadable::Discard).await;
     let collector = |service: &ApplicationService| {
         service
             .telemetry()
@@ -112,7 +112,7 @@ async fn a_saved_collector_is_exported_to_until_removed() {
         )
         .expect("restart telemetry"),
     );
-    service.apply_telemetry_export().await;
+    service.apply_telemetry_export(Unreadable::Discard).await;
     assert!(
         service
             .telemetry_export()

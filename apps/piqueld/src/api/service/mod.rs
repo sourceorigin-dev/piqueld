@@ -665,8 +665,8 @@ impl ApplicationService {
     /// # Errors
     /// Returns an error if the current key still works or is not lost, or
     /// storage errors. Once the values are discarded, every step still runs:
-    /// it returns the error from moving the lost key aside or, without one,
-    /// from restoring the tunnel, and logs the others.
+    /// it returns the error from moving the lost key aside, and logs the
+    /// others.
     pub async fn recover_secret_key(
         &self,
         author: impl Into<Author<'_>>,
@@ -677,21 +677,18 @@ impl ApplicationService {
             key_retired,
         } = self.store.recover_secret_key(author).await?;
         if report.deleted_telemetry_collectors > 0 {
-            self.apply_telemetry_export().await;
+            self.apply_telemetry_export(integration::Unreadable::Discard)
+                .await;
         }
-        let tunnel_restored = match &self.ingress {
-            Some(ingress) if report.disconnected_tunnel => {
-                Self::restore_tunnel(ingress, &self.store, self.tunnel_config()).await
-            }
-            _ => Ok(()),
-        };
+        if let Some(ingress) = &self.ingress
+            && report.disconnected_tunnel
+        {
+            self.stop_discarded_tunnel(ingress).await;
+        }
         self.restore_dns_providers().await;
         self.apply_tailnet_services().await;
         self.apply_tailnet_node().await;
-        if let (Err(_), Err(error)) = (&key_retired, &tunnel_restored) {
-            log_error!(ERROR, *error, "could not restore the Cloudflare Tunnel");
-        }
-        key_retired.and(tunnel_restored)?;
+        key_retired?;
         Ok(report)
     }
 

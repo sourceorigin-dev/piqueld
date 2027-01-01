@@ -1,7 +1,8 @@
 //! DNS provider accounts stored in the database: listing and changing them,
 //! checking their credentials first, and handing them to the running
 //! ingress.
-use super::{ApplicationError, ApplicationService, Author};
+use super::{ApplicationError, ApplicationService, Author, integration::Unreadable};
+use crate::ingress::Ingress;
 use piqueld_config::dns::{Checked, provider::DnsProviderConfig};
 use piqueld_core::api::{
     DnsCredentials, DnsProviderAccount, DnsProviderName, DnsProviderRequest, DnsProviders,
@@ -173,11 +174,19 @@ impl ApplicationService {
         Ok(())
     }
 
-    /// Loads DNS providers at startup or after key recovery, logging read failures.
+    /// Applies file providers followed by stored accounts at startup or after
+    /// key recovery, or the file's alone, logging why, when the accounts can't
+    /// be read.
     pub(crate) async fn restore_dns_providers(&self) {
-        if let Err(error) = self.apply_dns_providers(None).await {
-            log_error!(ERROR, error, "could not restore DNS providers");
-        }
+        let Some(ingress) = &self.ingress else {
+            return;
+        };
+        let read = self.active_dns_accounts();
+        (self.dns)
+            .apply(read, Unreadable::Discard, async |stored| {
+                self.use_dns_accounts(ingress, stored, None).await;
+            })
+            .await;
     }
 
     /// Applies file providers followed by the stored accounts they don't pin,
@@ -189,11 +198,22 @@ impl ApplicationService {
         let read = self.active_dns_accounts();
         (self.dns)
             .try_apply(read, async |stored| {
-                let mut providers = self.file_dns_providers().to_vec();
-                providers.extend(stored);
-                ingress.replace_dns(providers, checked).await;
+                self.use_dns_accounts(ingress, stored, checked).await;
             })
             .await
             .map_err(ApplicationError::DnsProviderApply)
+    }
+
+    /// Hands `ingress` the file's providers followed by the `stored` accounts,
+    /// reusing the zones in `checked`.
+    async fn use_dns_accounts(
+        &self,
+        ingress: &Ingress,
+        stored: Vec<DnsProviderConfig>,
+        checked: Option<Checked>,
+    ) {
+        let mut providers = self.file_dns_providers().to_vec();
+        providers.extend(stored);
+        ingress.replace_dns(providers, checked).await;
     }
 }
