@@ -6,18 +6,10 @@ import { Alert } from "react-native";
 import { Read } from "./browse.tsx";
 import { readResult, useIntegration, type Connection } from "./integration.tsx";
 import { refresh } from "./profileScreen.tsx";
+import { checkStatus } from "./status.ts";
 import { dateTime } from "./time.ts";
 import { toast } from "./toast.tsx";
 import { Input, Button, Row, Section } from "./ui.tsx";
-
-const states = {
-  ready: { value: "Ready", tone: "ok" },
-  pending: { value: "Pending", tone: "pending" },
-  degraded: { value: "Degraded", tone: "warn" },
-  blocked: { value: "Blocked", tone: "bad" },
-  unconfigured: { value: "Not set up", tone: "muted" },
-  disabled: { value: "Off", tone: "muted" },
-} as const;
 
 const names = {
   dashboard_node: "Dashboard node",
@@ -73,7 +65,7 @@ export function Tailnet({ profile }: Connection) {
                 <Row
                   key={id}
                   title={names[id]}
-                  {...states[state]}
+                  {...checkStatus[state]}
                   detail={[message, next_step].filter(Boolean).join("\n")}
                 />
               ))}

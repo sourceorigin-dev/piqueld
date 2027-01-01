@@ -10,6 +10,15 @@ export interface Status {
   tone: Tone;
 }
 
+export const checkStatus = {
+  ready: { value: "Ready", tone: "ok" },
+  pending: { value: "Pending", tone: "pending" },
+  degraded: { value: "Degraded", tone: "warn" },
+  blocked: { value: "Blocked", tone: "bad" },
+  unconfigured: { value: "Not set up", tone: "muted" },
+  disabled: { value: "Off", tone: "muted" },
+} as const;
+
 /** How each environment state reads. */
 export const environmentStatus: Record<Schemas["ApplicationState"], Status> = {
   not_deployed: { label: "Not deployed", tone: "muted" },

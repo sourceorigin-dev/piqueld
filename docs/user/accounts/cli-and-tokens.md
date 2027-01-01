@@ -169,8 +169,17 @@ The app opens on **Home**, which reads the whole installation:
    it. Tap one to [inspect the failed deployment](../operations/history.md#inspect-a-deployment-on-iphone)
    or its environment.
 3. Tap a deployment under **In progress** to follow its steps.
-4. Check **Ready to deploy**, which means the database, Docker and Swarm all
-   answer. Tap it for the checks behind it.
+4. Check **Daemon**. **Ready to deploy** means the database, Docker and Swarm
+   answer and no ingress check is pending or failing. Tap **Daemon** to see
+   each check. With `system:read`, you can also open **Health** on the
+   **Server** tab.
+
+**Pending** appears while the gateway or private node starts, piqueld applies
+a tunnel change, or the node waits for approval. If a check fails or ingress
+is **Degraded** or **Blocked**, **Home** shows **Needs attention** and lists
+the problem alongside any pending checks. **Health** names the affected
+component. Older daemons report only **Healthy** or **Unhealthy** for enabled
+ingress.
 
 The other tabs are **Apps** for every application, **Activity** for what
 happened, and **Server** for the daemon, its connections and its accounts.
