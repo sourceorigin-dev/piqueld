@@ -9,7 +9,8 @@ export interface Target {
 }
 
 export interface Promotion {
-  promote: string;
+  promote: "release" | { deployment: string };
+  release: string;
   source: string;
 }
 
@@ -65,12 +66,18 @@ export async function submit(
       if (
         target.source.type !== "promoted" ||
         target.source.environment !== action.source ||
-        !validDeploymentId(action.promote)
+        !validDeploymentId(action.release) ||
+        (action.promote !== "release" && !validDeploymentId(action.promote.deployment))
       )
         throw new Error("The promotion source changed. Check the plan again.");
       return client.POST("/api/v1/environments/{id}/promote", {
         params: { path, header },
-        body: { deployment: action.promote, expected_generation: app.generation },
+        body: {
+          ...(action.promote === "release"
+            ? { release: action.release }
+            : { deployment: action.promote.deployment }),
+          expected_generation: app.generation,
+        },
         signal,
       });
     }
@@ -105,7 +112,13 @@ export async function submit(
   )
     throw failure(response.failure);
   const result = response.ok ? envelope(response.data) : undefined;
-  if (result?.environment_id !== target.id || !validDeploymentId(result.operation_id)) {
+  if (
+    result?.environment_id !== target.id ||
+    !validDeploymentId(result.operation_id) ||
+    (typeof action === "object" &&
+      "promote" in action &&
+      (!("release_id" in result) || result.release_id !== action.release))
+  ) {
     throw new Error(
       "No confirmation from the daemon. The change may have started. Check the environment before trying again.",
     );

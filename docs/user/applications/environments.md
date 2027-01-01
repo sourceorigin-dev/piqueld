@@ -488,7 +488,12 @@ means the daemon couldn't check availability. Tap a promotion or restore
 to open that deployment if the environment still exists. Use **Older releases**
 to go back another page.
 
-To go back to an earlier one, expand the release on the **Releases** tab, and
+For a promoted environment, tap **Review for** and its name on the
+expanded release. Check the release ID, image availability, changes and
+new volumes. With `apps:deploy`, tap **Deploy release** and confirm. This
+uses the destination's settings and secrets and can run jobs again.
+
+On the dashboard, expand the release on the **Releases** tab, and
 select **Deploy to production**. Review the plan, then select **Deploy
 release**. With `piquelctl`, deploy it to the promoted
 environment by ID:

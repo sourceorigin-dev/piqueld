@@ -30,7 +30,7 @@ export function Controls({
   detail,
   promotion,
 }: Target & {
-  promotion?: Promotion & { release: string; name: string };
+  promotion?: Promotion & { name: string };
   profile: ViewProfile;
   detail?: Detail;
 }) {
@@ -64,9 +64,13 @@ export function Controls({
   function confirm(action: Action, revision: string) {
     const verb =
       typeof action === "object" ? ("promote" in action ? "Promote" : "Restore") : action;
+    const label =
+      typeof action === "object" && "promote" in action && action.promote === "release"
+        ? "Deploy"
+        : verb;
     const destructive = verb === "Stop" || verb === "Restore" || verb === "Promote";
     Alert.alert(
-      `${verb} ${application.name} / ${environment.name}?`,
+      `${label} ${application.name} / ${environment.name}?`,
       `${identity}
 ${revision}
 
@@ -76,7 +80,7 @@ ${effect[verb]}`,
         : [
             { text: "Cancel", style: "cancel" },
             {
-              text: verb,
+              text: label,
               style: destructive ? "destructive" : "default",
               onPress: () => {
                 void send(action);
@@ -102,8 +106,10 @@ ${effect[verb]}`,
       <Section>
         {button(
           promotion,
-          `Promote from ${promotion.name}`,
-          `Source ${promotion.name} • ${promotion.promote}\nRelease ${promotion.release}`,
+          promotion.promote === "release" ? "Deploy release" : `Promote from ${promotion.name}`,
+          promotion.promote === "release"
+            ? `Release ID • ${promotion.release}`
+            : `Source ${promotion.name} • ${promotion.promote.deployment}\nRelease ID • ${promotion.release}`,
         )}
       </Section>
     );
@@ -143,10 +149,7 @@ ${detail.release ?? operation.id}`;
     actions.push({
       title: "Review promotion",
       run: () => {
-        router.push({
-          pathname: "/profiles/[profile]/promotion",
-          params: { profile: profile.id, application: application.id, environment: environment.id },
-        });
+        reviewPromotion(profile.id, environment);
       },
     });
   } else if (editable) {
@@ -202,4 +205,20 @@ ${source.branch} • ${source.commit ?? "latest commit"}`
       />
     </Section>
   );
+}
+
+export function reviewPromotion(
+  profile: string,
+  environment: Target["environment"],
+  release?: string,
+) {
+  router.push({
+    pathname: "/profiles/[profile]/promotion",
+    params: {
+      profile,
+      application: environment.application_id,
+      environment: environment.id,
+      ...(release === undefined ? {} : { release }),
+    },
+  });
 }

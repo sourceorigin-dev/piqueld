@@ -2,6 +2,7 @@ import { settle, type Schemas } from "@piqueld/client";
 import { useState } from "react";
 
 import { Read, deploymentLink } from "./browse.tsx";
+import { reviewPromotion } from "./controls.tsx";
 import { validDeploymentId } from "./deployments.ts";
 import { usePages } from "./history.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
@@ -57,6 +58,9 @@ export function Releases({
   const pages = usePages<string>("releases", profile);
   const [selected, select] = useState<string>();
   const cursor = pages.cursor;
+  const targets = application.environments.filter(
+    (env) => env.source.type === "promoted" && !env.delete_intent && env.kind?.type !== "preview",
+  );
   return (
     <Read<{ items: Release[]; next?: string | null }>
       profile={profile}
@@ -134,6 +138,19 @@ export function Releases({
                         />
                       );
                     })
+                  : null}
+                {open
+                  ? targets.map((env) => (
+                      <Row
+                        key={env.id}
+                        title={`Review for ${env.name}`}
+                        icon="arrow.up.circle"
+                        hint="Checks this release against the destination without deploying it"
+                        onPress={() => {
+                          reviewPromotion(profile.id, env, id);
+                        }}
+                      />
+                    ))
                   : null}
               </Section>
             );

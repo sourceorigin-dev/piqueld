@@ -1,16 +1,18 @@
 import { settle, type Client } from "@piqueld/client";
 
+import { useLocalSearchParams } from "expo-router";
 import { Read, Unavailable, useSelection } from "../../../browse.tsx";
 import type { Target } from "../../../commands.ts";
 import { Controls } from "../../../controls.tsx";
 import { validDeploymentId } from "../../../deployments.ts";
 import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
 import { availability } from "../../../releases.tsx";
+import { sampleReleases } from "../../../sample.ts";
 import { envelope, failure } from "../../../session.ts";
 import { Row, Section } from "../../../ui.tsx";
 
 interface Review {
-  deployment: string;
+  deployment: string | null;
   release: string;
   images: keyof typeof availability;
   fields: string[];
@@ -23,12 +25,13 @@ async function plan(
   client: Client,
   signal: AbortSignal,
   { application, environment }: Target,
+  release: string | undefined,
 ): Promise<Review> {
   const result = await settle(
     client.POST("/api/v1/environments/{id}/promote/plan", {
       signal,
       params: { path: { id: environment.id } },
-      body: {},
+      body: release === undefined ? {} : { release },
     }),
   );
   if (!result.ok) throw failure(result.failure);
@@ -37,18 +40,21 @@ async function plan(
   if (
     data?.application_id !== application.id ||
     data.generation !== application.generation ||
-    candidate?.origin.type !== "promotion" ||
+    candidate?.release.application_id !== application.id ||
+    !validDeploymentId(candidate.release.id) ||
     environment.source.type !== "promoted" ||
-    candidate.origin.environment !== environment.source.environment ||
-    candidate.release.application_id !== application.id ||
-    !validDeploymentId(candidate.origin.deployment)
+    (release === undefined
+      ? candidate.origin.type !== "promotion" ||
+        candidate.origin.environment !== environment.source.environment ||
+        !validDeploymentId(candidate.origin.deployment)
+      : candidate.origin.type !== "release" || candidate.release.id !== release)
   )
     throw new Error(
       "The source or application changed. Refresh the environment to review the latest plan.",
     );
   const images = candidate.release.availability?.state ?? "unknown";
   return {
-    deployment: candidate.origin.deployment,
+    deployment: candidate.origin.type === "promotion" ? candidate.origin.deployment : null,
     release: candidate.release.id,
     images,
     fields: data.changes.map((change) => change.field),
@@ -70,6 +76,7 @@ export default function Promotion() {
 }
 
 function Content({ profile }: { profile: ViewProfile }) {
+  const { release } = useLocalSearchParams<{ release?: string }>();
   const { application, environment } = useSelection(profile);
   if (application === undefined || environment === undefined) return <Unavailable />;
   const target = { application, environment };
@@ -78,18 +85,29 @@ function Content({ profile }: { profile: ViewProfile }) {
     source.type === "promoted"
       ? application.environments.find((env) => env.id === source.environment)
       : undefined;
-  if (from === undefined || from.delete_intent) return <Unavailable />;
+  if (
+    from === undefined ||
+    from.delete_intent ||
+    (release !== undefined && !validDeploymentId(release))
+  )
+    return <Unavailable />;
+  const sample =
+    profile.origin === undefined && release !== undefined
+      ? sampleReleases(application).find((item) => item.id === release)
+      : undefined;
+  if (profile.origin === undefined && release !== undefined && sample === undefined)
+    return <Unavailable />;
   return (
     <Read<Review>
       profile={profile}
       label="promotion plan"
-      resource={`promotion/${environment.id}/${String(application.generation)}`}
+      resource={`promotion/${environment.id}/${String(application.generation)}/${release ?? ""}`}
       sensitive
-      load={(client, signal) => plan(client, signal, target)}
+      load={(client, signal) => plan(client, signal, target, release)}
       sample={() => ({
-        deployment: "op-billing-staging-5",
-        release: "release-5",
-        images: "present",
+        deployment: release === undefined ? "op-billing-staging-5" : null,
+        release: release ?? "release-5",
+        images: sample?.state ?? "present",
         fields: ["services.api.image", "services.api.replicas"],
         volumes: ["cache"],
         warnings: [],
@@ -98,8 +116,12 @@ function Content({ profile }: { profile: ViewProfile }) {
     >
       {(review) => (
         <>
-          <Section title={`${application.name} • ${from.name} → ${environment.name}`}>
-            <Row title="Source deployment" detail={review.deployment} />
+          <Section
+            title={`${application.name} • ${review.deployment === null ? "Release" : from.name} → ${environment.name}`}
+          >
+            {review.deployment === null ? null : (
+              <Row title="Source deployment" detail={review.deployment} />
+            )}
             <Row title="Release" detail={review.release} />
             <Row
               title="Images"
@@ -130,7 +152,7 @@ function Content({ profile }: { profile: ViewProfile }) {
               profile={profile}
               {...target}
               promotion={{
-                promote: review.deployment,
+                promote: review.deployment === null ? "release" : { deployment: review.deployment },
                 source: from.id,
                 name: from.name,
                 release: review.release,
