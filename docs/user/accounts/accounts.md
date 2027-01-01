@@ -58,8 +58,8 @@ On the **Server** tab, open **People and agents** and tap a person. You see
 their access, their passkeys, and their sessions, tokens and agents.
 
 - Tap a passkey to rename or remove it.
-- Tap a session, token or agent to see what it can do. You can
-  pause an agent, and revoke any of them.
+- Tap a session, token or agent to see what it can do. **Requests it made**
+  opens its audit trail. You can pause an agent, and revoke any of them.
 - Open the menu at the top right to change the name or username, sign the person
   out everywhere, or delete the account.
 
