@@ -42,6 +42,15 @@ once both have deployed it.
    and enter the **Application** and the **Service**. Leave **Environment**
    empty. Select **Add import** in the dialog, then **Deploy to production**.
 
+### On iPhone
+
+1. Open `auth`, tap **Manifest**, then **Add export** under **Shared with
+   applications**. Choose `api`, enter `notes`, and tap **Add export**.
+2. Open `notes`, tap **Manifest**, then **Add import** under **From other
+   applications**. Enter the application `auth` and the service `api`, and tap
+   **Add import**.
+3. Deploy an environment of each.
+
 ### With piquelctl
 
 Create `auth` with its `api` service, as in
