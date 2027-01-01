@@ -71,6 +71,7 @@ function Content({ profile }: { profile: ViewProfile }) {
           <Section title="Network">
             {link("Addresses", "globe", "addresses")}
             {link("DNS providers", "point.3.connected.trianglepath.dotted", "dns")}
+            {link("Certificates", "lock.shield", "certificates")}
           </Section>
           <Section title="Configuration">
             <Row
