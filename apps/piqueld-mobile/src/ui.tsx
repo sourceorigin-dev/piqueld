@@ -177,7 +177,7 @@ export function Section({
 export type IconName = NonNullable<ImageProps["systemName"]>;
 
 /** An SF Symbol, hidden from screen readers. In a long list, use `Glyph`, which costs less to draw. */
-function Icon({
+export function Icon({
   name,
   tone,
   color,

@@ -77,6 +77,22 @@ earlier image running. **Addresses** lists each route and what it still
 waits for. Tap one, or **Open site**, to open it. **Release, volumes and
 links** has the rest.
 
+### Read service logs on iPhone
+
+Open an environment and tap **Logs**, or tap a service for its logs alone. The
+newest lines are at the bottom and new ones appear as the services write them.
+Scroll up to read back, and tap the arrow to return. Reading output needs
+`logs:read` on the application or permission to deploy this preview. Output
+can contain sensitive data.
+
+The pause button holds the output still. The menu beside it chooses the
+service, the stream and a period from 15 minutes to 24 hours, and shares what you
+see. Search narrows the lines already loaded. Long-press a line to copy from it.
+
+If the connection ends, the app says so and reconnects from the last line it
+has. Late output from another container can be missed. Leaving the screen
+closes the stream.
+
 ## Check the recovery
 
 Open the environment's **Overview**. Under **Runtime status**, **Release**

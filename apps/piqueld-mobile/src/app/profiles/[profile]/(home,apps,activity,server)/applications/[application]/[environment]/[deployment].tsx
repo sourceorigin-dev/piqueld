@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 
 import { deploymentLink, Shown, Unavailable } from "@/browse.tsx";
 import { DeploymentControls } from "@/controls.tsx";
@@ -9,7 +9,7 @@ import { EnvironmentScreen, type EnvironmentProps } from "@/environment.tsx";
 import { HeaderItems, shareAction } from "@/header.tsx";
 import { Attempts, Timeline } from "@/timeline.tsx";
 import { dateTime, duration, since } from "@/time.ts";
-import { Headline, Row, Section } from "@/ui.tsx";
+import { Headline, Row, Section, Tiles } from "@/ui.tsx";
 
 export default function Deployment() {
   return <EnvironmentScreen content={Content} />;
@@ -28,6 +28,11 @@ function Content(props: EnvironmentProps) {
   const { profile, application, environment } = props;
   const { deployment: id } = useLocalSearchParams<{ deployment: string }>();
   const reply = useDeployment(props, id);
+  const params = {
+    profile: profile.id,
+    application: application.id,
+    environment: environment.id,
+  };
   return (
     <>
       <Stack.Screen options={{ title: `${application.name} / ${environment.name}` }} />
@@ -64,6 +69,23 @@ function Content(props: EnvironmentProps) {
                 <Section title="What went wrong">
                   <Row {...failureDetail(operation)} />
                 </Section>
+              ) : null}
+              {failed ? (
+                <Tiles
+                  tiles={[
+                    {
+                      title: "Service logs",
+                      icon: "text.alignleft",
+                      onPress: () => {
+                        router.push({
+                          pathname:
+                            "/profiles/[profile]/applications/[application]/[environment]/logs",
+                          params,
+                        });
+                      },
+                    },
+                  ]}
+                />
               ) : null}
               <DeploymentControls {...props} detail={detail} />
               <Timeline steps={detail.steps} />

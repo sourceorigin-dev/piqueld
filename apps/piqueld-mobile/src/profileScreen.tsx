@@ -44,6 +44,19 @@ focusManager.setEventListener((setFocused) => {
   };
 });
 
+function subscribe(listener: () => void) {
+  const subscription = AppState.addEventListener("change", listener);
+  return () => {
+    subscription.remove();
+  };
+}
+
+/** Whether this screen is in front in the foreground, for connections that must end when it isn't. */
+export function useProfileVisible() {
+  const active = useSyncExternalStore(subscribe, () => AppState.currentState === "active");
+  return useIsFocused() && active;
+}
+
 export function useProfiles() {
   return useSyncExternalStore(profiles.subscribe, profiles.list);
 }
