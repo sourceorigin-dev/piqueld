@@ -105,6 +105,8 @@ export function Dashboard({
 
 interface ReadProps<T> {
   resource: string;
+  interval?: (data: T) => number | false;
+  sensitive?: boolean;
   label: string;
   load: (client: Client, signal: AbortSignal) => Promise<T>;
   children: (value: T) => ReactNode;
@@ -131,6 +133,8 @@ function retryOnMount({ state }: { state: { error: Error | null } }) {
 function Remote<T>({
   profile,
   resource,
+  interval,
+  sensitive,
   label,
   load,
   children,
@@ -142,6 +146,11 @@ function Remote<T>({
     {
       ...profiles.read(profile, `${resource}/${route.key}`, load),
       subscribed: visible,
+      ...(sensitive === true ? { gcTime: 0 } : {}),
+      refetchInterval: ({ state }) =>
+        state.status === "success" && state.data !== undefined && interval !== undefined
+          ? interval(state.data.result)
+          : false,
       staleTime: 0,
       retryOnMount,
       refetchOnMount: retryOnMount,
@@ -159,7 +168,7 @@ function Remote<T>({
         />
       </Section>
     );
-  if (!query.isSuccess || query.isFetching)
+  if (!query.isSuccess || !visible)
     return (
       <Section>
         <Row title={`Reading ${label}`} busy />

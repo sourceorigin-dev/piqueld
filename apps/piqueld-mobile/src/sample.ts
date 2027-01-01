@@ -184,3 +184,34 @@ export function sampleRuntime(environment: Schemas["EnvironmentSummary"]): Snaps
     ],
   };
 }
+
+export function sampleLogs(
+  environment: Schemas["EnvironmentSummary"],
+  stream: string,
+): Schemas["ApplicationLogs"] {
+  const service = sampleRuntime(environment).observed.services[0]?.name ?? "web";
+  const lines = [
+    ["stdout", "Listening on 0.0.0.0:8080"],
+    ["stdout", "GET /health 200  3ms"],
+    ["stdout", "GET /v1/products 200  28ms"],
+    ...(environment.status?.state === "degraded"
+      ? [
+          ["stderr", "Database connection timed out after 5s"],
+          ["stderr", "GET /health 503  5042ms"],
+        ]
+      : []),
+    ["stdout", "GET /health 200  4ms"],
+  ];
+  return {
+    truncated: false,
+    items: lines
+      .map(([source = "", message = ""], index) => ({
+        service,
+        stream: source,
+        message,
+        task_id: index === 3 || index === 4 ? "55e09f34" : "92d3c720",
+        timestamp: new Date(now - (lines.length - index) * 8000).toISOString(),
+      }))
+      .filter((item) => stream === "All output" || stream === item.stream),
+  };
+}

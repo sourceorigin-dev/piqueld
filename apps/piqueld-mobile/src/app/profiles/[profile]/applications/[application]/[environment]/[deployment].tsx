@@ -1,4 +1,10 @@
-import { Dashboard, Read, Unavailable, useSelection } from "../../../../../../browse.tsx";
+import {
+  deploymentLink,
+  Dashboard,
+  Read,
+  Unavailable,
+  useSelection,
+} from "../../../../../../browse.tsx";
 import { inspect, validDeploymentId, type Detail } from "../../../../../../deployments.ts";
 import { failureSummary, outcome, stepName } from "../../../../../../deploymentStatus.ts";
 import { ProfileScreen, type ViewProfile } from "../../../../../../profileScreen.tsx";
@@ -48,6 +54,14 @@ function Content({ profile }: { profile: ViewProfile }) {
                     : {})}
                 />
                 {typeof git_sha === "string" ? <Row title="Git commit" detail={git_sha} /> : null}
+              </Section>
+              <Section>
+                <Row
+                  title="Inspect environment"
+                  icon="waveform.path.ecg"
+                  detail="Runtime, logs and deployment history"
+                  {...deploymentLink(profile.id, application.id, environment.id)}
+                />
               </Section>
               <Section title="Steps">
                 {steps === undefined ? (

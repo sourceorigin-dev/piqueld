@@ -44,7 +44,7 @@ and none appeared, [check the branch first](../applications/deploy-on-push.md#tr
 4. Read the result and check the configuration revision and attempt.
    For a failure, compare the summary with the failed row under **Steps**.
    Tap **Refresh** to check for another attempt.
-5. For older deployments, logs or recovery, tap **Open in dashboard**.
+5. For older deployments or recovery, tap **Open in dashboard**.
    The app is read-only. The link opens the same page on the profile's
    dashboard in your browser. Check which account the browser is using.
 
@@ -64,6 +64,21 @@ Check **Routes** for the public or private destination and any pending
 checks. Tap a concrete HTTPS address to open it. Scroll down to check
 the configuration source, current release, volumes and private links.
 Tap **Deployments** to return to history.
+
+### Read service logs on iPhone
+
+From a deployment, tap **Inspect environment**, then **Logs**.
+Reading output needs `logs:read` on the application or permission to
+deploy this preview. Output can contain sensitive data.
+
+The phone shows up to 100 lines from the past hour, newest first. Choose
+**stderr** or **stdout** to request that stream alone. Search the loaded
+lines by service name, task ID or message. Press and hold to copy text.
+
+On a live profile, tap **Update every 5 seconds** for a fresh window
+while the screen is visible. Busy services can produce more than 100
+lines between checks. Tap **Pause updates** to study a line. If a check
+fails, tap **Try again** to reconnect.
 
 ## Check the recovery
 

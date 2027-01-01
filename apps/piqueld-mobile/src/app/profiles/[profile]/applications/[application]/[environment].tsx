@@ -1,5 +1,6 @@
 import { Stack } from "expo-router";
 import { useState } from "react";
+import { Logs } from "../../../../../logs.tsx";
 import { Filters } from "../../../../../filters.tsx";
 import { Runtime } from "../../../../../runtime.tsx";
 import {
@@ -15,7 +16,7 @@ import { ProfileScreen, type ViewProfile } from "../../../../../profileScreen.ts
 import { sampleDeployments } from "../../../../../sample.ts";
 import { Headline, Row, Section } from "../../../../../ui.tsx";
 
-const tabs = ["Deployments", "Runtime"] as const;
+const tabs = ["Deployments", "Runtime", "Logs"] as const;
 
 export default function Environment() {
   return <ProfileScreen content={Content} />;
@@ -36,7 +37,9 @@ function Content({ profile }: { profile: ViewProfile }) {
         detail={[status.label, health].filter(Boolean).join(" • ")}
       />
       <Filters choices={tabs} value={tab} onChange={setTab} />
-      {tab === "Runtime" ? (
+      {tab === "Logs" ? (
+        <Logs profile={profile} environment={environment} />
+      ) : tab === "Runtime" ? (
         <Runtime profile={profile} environment={environment} />
       ) : (
         <Read
