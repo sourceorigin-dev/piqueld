@@ -1,15 +1,17 @@
+import { router, Stack } from "expo-router";
 import { useState } from "react";
-import { Alert, Keyboard } from "react-native";
+import { Keyboard } from "react-native";
 import type { Schemas } from "@piqueld/client";
 
 import { useChange } from "./change.ts";
 import { permitted, type Target } from "./commands.ts";
 import { Menu } from "./filters.tsx";
-import { Editor, Input } from "./integration.tsx";
+import { Input } from "./integration.tsx";
 import { modify } from "./lifecycle.ts";
 import type { Saved } from "./manifest.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
-import { Button, Row } from "./ui.tsx";
+import { toast } from "./toast.tsx";
+import { Button, Section } from "./ui.tsx";
 
 interface Props {
   profile: ViewProfile;
@@ -17,46 +19,20 @@ interface Props {
   saved: Saved;
 }
 type Connection = Schemas["RepositoryManifest"];
-const modes = { off: "Off", poll: "Poll", webhook: "GitHub App webhook" } as const;
+const modes = { off: "No", poll: "By checking", webhook: "On GitHub push" } as const;
 
-function describe({ repository, path, sync }: Connection, review = false) {
+function describe({ repository, path }: Connection) {
   return [
     repository.url,
-    review && repository.branch + " • " + path,
-    review && repository.commit,
-    sync.mode === "poll"
-      ? "Poll every " + String(sync.interval_seconds) + "s"
-      : sync.mode === "off"
-        ? "Automatic deployments off"
-        : modes.webhook,
+    `${path} on ${repository.branch}`,
+    typeof repository.commit === "string" ? `Pinned to ${repository.commit}` : null,
   ]
     .filter(Boolean)
     .join("\n");
 }
 
-export function GitSource(props: Props) {
-  const { profile, application, saved } = props;
-  const connection = saved.repository;
-  const write =
-    !application.delete_intent &&
-    application.generation === saved.generation &&
-    (profile.origin === undefined || permitted(profile, application.id, "apps:write"));
-  if (!write && connection === undefined) return null;
-  return (
-    <Editor
-      title={connection === undefined ? "Connect repository" : "Manifest repository"}
-      detail={
-        connection === undefined
-          ? "Load a manifest from Git on deploy."
-          : [describe(connection), saved.checked].filter(Boolean).join("\n")
-      }
-    >
-      {write && <Draft {...props} />}
-    </Editor>
-  );
-}
-
-function Draft({ profile, application, saved }: Props) {
+/** The form for the repository an application’s manifest comes from. */
+export function GitSource({ profile, application, saved }: Props) {
   const { pending, confirm, sample } = useChange(profile);
   const old = saved.repository;
   const repo = old?.repository;
@@ -102,8 +78,7 @@ function Draft({ profile, application, saved }: Props) {
     confirm(
       (next === null ? "Disconnect Git from " : "Save repository for ") + application.name + "?",
       [
-        "Revision " + String(saved.generation),
-        next === null ? old?.repository.url : describe(next, true),
+        next === null ? old?.repository.url : describe(next),
         next === null
           ? "Keep the saved configuration and stop loading from Git. Automatic deployments will stop."
           : next.sync.mode === "off"
@@ -122,75 +97,100 @@ function Draft({ profile, application, saved }: Props) {
           signal,
         ),
       () => {
-        Alert.alert(next === null ? "Repository disconnected" : "Repository saved");
+        router.back();
+        toast(next === null ? "Repository disconnected" : "Repository saved");
       },
     );
   }
+  const problem = inline
+    ? "Remove the credentials from the URL. Set up access on the Server tab."
+    : invalidInterval
+      ? "Poll every 60 to 86,400 seconds."
+      : denied
+        ? "Turning on automatic deployment requires apps:deploy."
+        : undefined;
   return (
     <>
-      <Input
-        label="Repository URL"
-        placeholder="https://github.com/example/app.git"
-        value={url}
-        onChangeText={setURL}
-      />
-      {inline && (
-        <Row title="Remove credentials from the URL" detail="Set up access on the Server tab." />
-      )}
-      {repo === undefined && (
-        <>
-          <Input label="Branch" value={branch} onChangeText={setBranch} />
+      <Stack.Screen options={{ title: "Repository" }} />
+      <Section
+        footer={
+          inline && problem !== undefined
+            ? problem
+            : "piqueld loads the manifest from this file on each deployment."
+        }
+      >
+        <Input
+          label="Repository URL"
+          placeholder="https://github.com/example/app.git"
+          keyboardType="url"
+          value={url}
+          onChangeText={setURL}
+        />
+        {repo === undefined && <Input label="Branch" value={branch} onChangeText={setBranch} />}
+        {repo === undefined && (
           <Input
             label="Commit (optional)"
-            placeholder="Full commit hash"
+            placeholder="Newest on the branch"
             value={commit}
             onChangeText={setCommit}
           />
-        </>
-      )}
-      <Input label="Manifest path" value={path} onChangeText={setPath} />
-      <Menu label="Deploy on push" choices={Object.values(modes)} value={mode} onChange={select} />
-      {polling && (
-        <Input
-          label="Poll interval (seconds)"
-          keyboardType="number-pad"
-          value={seconds}
-          onChangeText={setSeconds}
-        />
-      )}
-      {invalidInterval && <Row title="Enter 60 to 86,400 whole seconds" />}
-      {mode === modes.webhook && (
-        <Row
-          title="GitHub App"
-          detail="Use a GitHub HTTPS URL and turn on pushes for the GitHub App on the Server tab."
-        />
-      )}
-      {denied && <Row title="Turning on automatic deployment requires apps:deploy." />}
-      <Button
-        title="Review changes"
-        disabled={
-          pending ||
-          denied ||
-          unchanged ||
-          inline ||
-          invalidInterval ||
-          value.repository.url === "" ||
-          value.repository.branch === "" ||
-          value.path === ""
+        )}
+        <Input label="Manifest file" value={path} onChangeText={setPath} />
+      </Section>
+      <Section
+        footer={
+          (inline ? undefined : problem) ??
+          (mode === modes.webhook
+            ? "Needs a GitHub HTTPS URL, and a GitHub App with pushes turned on."
+            : polling
+              ? "piqueld looks for new commits this often."
+              : "Deployments start only when someone asks.")
         }
-        onPress={() => {
-          review(value);
-        }}
-      />
-      {old !== undefined && (
-        <Button
-          title="Disconnect repository"
-          destructive
-          disabled={pending}
-          onPress={() => {
-            review(null);
-          }}
+      >
+        <Menu
+          label="Follow changes"
+          choices={Object.values(modes)}
+          value={mode}
+          onChange={select}
         />
+        {polling && (
+          <Input
+            label="Seconds between checks"
+            keyboardType="number-pad"
+            value={seconds}
+            onChangeText={setSeconds}
+          />
+        )}
+      </Section>
+      {unchanged ? null : (
+        <Section>
+          <Button
+            primary
+            title={old === undefined ? "Connect repository" : "Save repository"}
+            disabled={
+              pending ||
+              problem !== undefined ||
+              value.repository.url === "" ||
+              value.repository.branch === "" ||
+              value.path === ""
+            }
+            onPress={() => {
+              review(value);
+            }}
+          />
+        </Section>
+      )}
+      {old !== undefined && (
+        <Section>
+          <Button
+            title="Disconnect repository"
+            destructive
+            disabled={pending}
+            onPress={() => {
+              review(null);
+            }}
+          />
+        </Section>
       )}
     </>
   );

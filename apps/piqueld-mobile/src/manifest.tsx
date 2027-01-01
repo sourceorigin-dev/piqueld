@@ -8,10 +8,12 @@ import { GitSource } from "./gitSource.tsx";
 import { ServiceEditor } from "./serviceEditor.tsx";
 
 import { permitted } from "./commands.ts";
-import { Read } from "./browse.tsx";
+import { Read, Unavailable, useItem } from "./browse.tsx";
+import { HeaderItems } from "./header.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
 import { sampleManifest } from "./sample.ts";
 import { envelope, resourceFailure } from "./session.ts";
+import { since } from "./time.ts";
 import { Row, Section, size } from "./ui.tsx";
 
 interface Item {
@@ -96,18 +98,18 @@ function summary(
     source:
       repo === null || repo === undefined
         ? "Saved on daemon"
-        : `${repo.repository.branch} • ${repo.path}${typeof repo.repository.commit !== "string" ? "" : `\nPinned to ${repo.repository.commit}`}`,
+        : `${repo.path} on ${repo.repository.branch}${typeof repo.repository.commit !== "string" ? "" : `\nPinned to ${repo.repository.commit}`}`,
     ...(repo === null || repo === undefined ? {} : { repository: repo }),
     ...(check === null || check === undefined
       ? {}
       : {
-          checked: `${typeof check.error !== "string" ? "Checked" : "Check failed"} ${new Date(check.checked_at_ms).toLocaleString()}`,
+          checked: `${typeof check.error !== "string" ? "Checked" : "Check failed"} ${since(check.checked_at_ms)}`,
         }),
     services: (spec.services ?? []).map(describe),
     jobs: (spec.jobs ?? []).map((job) => ({
       title: job.name,
       value: `${String(job.timeout_seconds)}s timeout`,
-      detail: `${job.service}${job.stop_service === true ? " • stops service first" : ""}`,
+      detail: `${job.service}${job.stop_service === true ? ", which stops first" : ""}`,
     })),
     volumes: (spec.volumes ?? []).map((volume) => volume.name),
     routes: (spec.routes ?? []).map((route) => ({
@@ -115,7 +117,7 @@ function summary(
       detail:
         !("service" in route) || typeof route.service !== "string"
           ? "Redirect"
-          : `${route.service} • port ${String(route.port)}`,
+          : `${route.service}, port ${String(route.port)}`,
       ...(route.visibility === undefined ? {} : { value: route.visibility }),
     })),
     drift: (view.drift ?? []).map((item) => ({
@@ -168,42 +170,103 @@ export function SavedManifest({
   );
 }
 
+/** The item of this screen that is the repository. No service has this name. */
+const REPOSITORY = "@repository";
+
+/** The saved configuration, or the service or repository that is open. */
 export function Manifest({ profile, application }: App) {
+  const { item, open } = useItem();
   return (
     <SavedManifest profile={profile} application={application}>
-      {(saved) => (
-        <>
-          <Section footer="Saved configuration. Check Runtime to see what is running.">
-            <Row
-              title={`Revision ${String(saved.generation)}`}
-              detail={saved.source}
-              icon="doc.text"
-            />
-            {!application.delete_intent &&
-            (profile.origin === undefined || permitted(profile, application.id, "apps:write")) ? (
-              <Row
-                title="Edit TOML"
-                icon="square.and.pencil"
-                onPress={() => {
-                  router.push({
-                    pathname: "/profiles/[profile]/editor",
-                    params: { profile: profile.id, application: application.id },
-                  });
-                }}
-              />
-            ) : null}
+      {(saved) => {
+        const editable =
+          !application.delete_intent &&
+          application.generation === saved.generation &&
+          (profile.origin === undefined || permitted(profile, application.id, "apps:write"));
+        if (item === REPOSITORY)
+          return editable ? (
             <GitSource
               key={saved.generation}
               profile={profile}
               application={application}
               saved={saved}
             />
-          </Section>
-          <Items title="Environment differences" rows={saved.drift} />
-          <Services profile={profile} application={application} saved={saved} />
-          <Resources saved={saved} />
-        </>
-      )}
+          ) : (
+            <Unavailable />
+          );
+        if (item !== undefined) {
+          const service = saved.services.find(({ title }) => title === item);
+          return service === undefined || !editable ? (
+            <Unavailable />
+          ) : (
+            <ServiceEditor
+              key={saved.generation}
+              profile={profile}
+              application={application}
+              service={service}
+            />
+          );
+        }
+        const { repository } = saved;
+        return (
+          <>
+            <HeaderItems
+              items={[
+                editable
+                  ? {
+                      title: "Edit TOML",
+                      icon: "square.and.pencil",
+                      run: () => {
+                        router.push({
+                          pathname: "/profiles/[profile]/editor",
+                          params: { profile: profile.id, application: application.id },
+                        });
+                      },
+                    }
+                  : null,
+              ]}
+            />
+            <Section footer="What the next deployment uses. An environment can be running something older.">
+              <Row title={`Revision ${String(saved.generation)}`} icon="doc.text" />
+              {repository !== undefined || editable ? (
+                <Row
+                  title={repository?.repository.url ?? "Connect a Git repository"}
+                  icon="arrow.triangle.branch"
+                  {...(repository === undefined
+                    ? { detail: "Deploy the manifest in a repository" }
+                    : { detail: [saved.source, saved.checked].filter(Boolean).join("\n") })}
+                  {...(editable
+                    ? {
+                        onPress: () => {
+                          open(REPOSITORY);
+                        },
+                      }
+                    : {})}
+                />
+              ) : null}
+            </Section>
+            <Items title="Environments that differ" rows={saved.drift} />
+            <Section title="Services">
+              {saved.services.map(({ title, detail, value = "" }) => (
+                <Row
+                  key={title}
+                  title={title}
+                  detail={detail}
+                  value={value}
+                  {...(editable
+                    ? {
+                        onPress: () => {
+                          open(title);
+                        },
+                      }
+                    : {})}
+                />
+              ))}
+            </Section>
+            <Resources saved={saved} />
+          </>
+        );
+      }}
     </SavedManifest>
   );
 }
@@ -215,42 +278,6 @@ function Items({ title, rows }: { title: string; rows: Item[] }) {
       {rows.map((row, i) => (
         <Row key={i} {...row} />
       ))}
-    </Section>
-  );
-}
-
-function Services({
-  profile,
-  application,
-  saved,
-}: {
-  profile: ViewProfile;
-  application: Schemas["ApplicationSummary"];
-  saved: Saved;
-}) {
-  const editable =
-    !application.delete_intent &&
-    application.generation === saved.generation &&
-    (profile.origin === undefined || permitted(profile, application.id, "apps:write"));
-  return (
-    <Section title="Services">
-      {saved.services.map((service) =>
-        editable ? (
-          <ServiceEditor
-            key={JSON.stringify([service.title, saved.generation])}
-            service={service}
-            profile={profile}
-            application={application}
-          />
-        ) : (
-          <Row
-            key={service.title}
-            title={service.title}
-            detail={service.detail}
-            value={service.value ?? ""}
-          />
-        ),
-      )}
     </Section>
   );
 }

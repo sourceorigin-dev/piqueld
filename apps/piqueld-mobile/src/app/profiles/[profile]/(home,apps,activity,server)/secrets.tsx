@@ -1,15 +1,18 @@
 import { settle, type Schemas } from "@piqueld/client";
-import { useLocalSearchParams } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Alert } from "react-native";
 
-import { Read, useSelection, Unavailable } from "@/browse.tsx";
+import { NEW, Read, Unavailable, useItem, useSelection } from "@/browse.tsx";
 import { useChange } from "@/change.ts";
 import { permitted } from "@/commands.ts";
+import { HeaderItems } from "@/header.tsx";
+import { Input } from "@/integration.tsx";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
 import { changeSecret, type SecretChange } from "@/secrets.ts";
 import { resourceFailure } from "@/session.ts";
-import { Row, Section, Button } from "@/ui.tsx";
+import { dateTime } from "@/time.ts";
+import { toast } from "@/toast.tsx";
+import { Button, Empty, Row, Section, Toggle } from "@/ui.tsx";
 
 type Stored = Schemas["StoredSecret"];
 type Access = Stored["access"];
@@ -20,9 +23,9 @@ export default function Secrets() {
 }
 function Content({ profile }: { profile: ViewProfile }) {
   const params = useLocalSearchParams<{ environment?: string }>();
+  const { item: selected, open } = useItem();
   const { application, environment } = useSelection(profile);
   const { sample, pending, confirm } = useChange(profile);
-  const [selected, select] = useState<string>();
   if (
     application === undefined ||
     (params.environment !== undefined && environment === undefined) ||
@@ -32,68 +35,28 @@ function Content({ profile }: { profile: ViewProfile }) {
   const app = application;
   const generated = environment !== undefined;
   const write = sample || permitted(profile, app.id, "secrets:write");
-  const location = [app.name, environment?.name].filter(Boolean).join(" / ");
   const list = app.environments.filter((env) => env.kind?.type !== "preview" && !env.delete_intent);
   const describe = ({ environments, previews }: Access) =>
-    [
+    `${
       environments === "all"
-        ? "All environments"
+        ? "Every environment"
         : environments.only.length === 0
-          ? "No environments"
-          : environments.only.map((id) => list.find((row) => row.id === id)?.name ?? id).join(", "),
-      previews === true ? "Includes previews" : "No previews",
-    ].join(" • ");
-  function change(edit: SecretChange, message: string) {
-    const name = edit.kind === "value" ? edit.name : edit.secret.name;
-    const title =
-      edit.kind === "delete"
-        ? "Delete"
-        : edit.kind === "regenerate"
-          ? "Regenerate"
-          : edit.kind === "access"
-            ? "Change access"
-            : edit.existing === undefined
-              ? "Create"
-              : "Replace";
+          ? "No environment"
+          : environments.only.map((id) => list.find((row) => row.id === id)?.name ?? id).join(", ")
+    }${previews === true ? " and previews" : ""}`;
+  /** Confirm and send a change. Leaves the secret’s screen when it no longer belongs there. */
+  function change(edit: SecretChange, title: string, message: string, verb: string) {
+    const leaves = edit.kind === "delete" || (edit.kind === "value" && edit.existing === undefined);
     confirm(
-      `${title} • ${name}?`,
-      `${location}\n${message}\nRunning services keep their current version until redeployed.`,
       title,
+      `${message} Running services keep what they have until the next deployment.`,
+      verb,
       edit.kind === "delete" || edit.kind === "regenerate",
       (client, current, _, signal) => changeSecret(client, current, app, edit, signal),
       () => {
-        select(undefined);
-        Alert.alert("Secret updated", name);
+        if (leaves) router.back();
+        toast(edit.kind === "delete" ? "Secret deleted" : "Secret saved. Deploy to apply it.");
       },
-    );
-  }
-  function input(name: string, existing?: Stored) {
-    if (sample) {
-      Alert.alert("Sample only", "Connect a profile to enter a secret value.");
-      return;
-    }
-    Alert.prompt(
-      name,
-      "Enter a single line of text. You won’t be able to read it back.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Review",
-          onPress: (value) => {
-            if (value === undefined || value === "") {
-              Alert.alert("Enter a nonempty value");
-              return;
-            }
-            change(
-              { kind: "value", name, value, ...(existing === undefined ? {} : { existing }) },
-              existing === undefined
-                ? "No environment or preview can use it until you grant access."
-                : describe(existing.access),
-            );
-          },
-        },
-      ],
-      "secure-text",
     );
   }
   return (
@@ -133,117 +96,155 @@ function Content({ profile }: { profile: ViewProfile }) {
       }}
     >
       {(items) => {
-        const item = items.find((row) => row.name === selected);
-        return (
-          <>
-            <Section
-              title={location}
-              footer="Values are write-only. Changes take effect on the next deployment."
-            >
-              {items.length === 0 ? (
-                <Row title={generated ? "No generated secrets" : "No stored secrets"} />
-              ) : null}
-              {items.map((row) => (
-                <Row
-                  key={row.name}
-                  title={row.name}
-                  value={`v${String(row.generation)}`}
-                  detail={
-                    row.deleting === true
-                      ? "Deleting"
-                      : row.unavailable === true
-                        ? "Value unavailable"
-                        : "access" in row
-                          ? describe(row.access)
-                          : "Generated"
-                  }
-                  expanded={selected === row.name}
-                  onPress={() => {
-                    select(selected === row.name ? undefined : row.name);
-                  }}
-                />
-              ))}
-              {write && !generated ? (
-                <Button
-                  disabled={pending}
-                  title="Add stored secret"
-                  onPress={() => {
-                    Alert.prompt("New secret", "Choose a name.", [
-                      { text: "Cancel", style: "cancel" },
-                      {
-                        text: "Continue",
-                        onPress: (value) => {
-                          const name = value?.trim() ?? "";
-                          if (name === "" || items.some((row) => row.name === name)) {
-                            Alert.alert("Choose a new name");
-                            return;
-                          }
-                          input(name);
-                        },
-                      },
-                    ]);
-                  }}
-                />
-              ) : null}
-            </Section>
-            {item === undefined ? null : (
-              <>
-                <Section title={item.name}>
-                  <Row title="Updated" detail={new Date(item.updated_at_ms).toLocaleString()} />
-                  {write && item.deleting !== true ? (
-                    "access" in item ? (
-                      <Button
-                        disabled={pending}
-                        title="Replace value"
-                        onPress={() => {
-                          input(item.name, item);
-                        }}
-                      />
-                    ) : environment !== undefined ? (
-                      <Button
-                        disabled={pending}
-                        title="Regenerate"
-                        onPress={() => {
-                          change(
-                            { kind: "regenerate", secret: item, environment: environment.id },
-                            "Generate a new value. Update any external systems that depend on the old one.",
-                          );
-                        }}
-                      />
-                    ) : null
-                  ) : null}
-                </Section>
-                {write && "access" in item && item.deleting !== true ? (
+        if (selected === NEW)
+          return write && !generated ? (
+            <Value
+              taken={items.map(({ name }) => name)}
+              pending={pending}
+              save={(name, value) => {
+                change(
+                  { kind: "value", name, value },
+                  `Create ${name}?`,
+                  "No environment can use it until you allow one.",
+                  "Create",
+                );
+              }}
+            />
+          ) : (
+            <Unavailable />
+          );
+        if (selected !== undefined) {
+          const item = items.find((row) => row.name === selected);
+          if (item === undefined) return <Unavailable />;
+          const editable = write && item.deleting !== true;
+          return (
+            <>
+              <Stack.Screen options={{ title: item.name }} />
+              <Section>
+                <Row title="Version" value={String(item.generation)} />
+                <Row title="Updated" value={dateTime(item.updated_at_ms)} />
+                {item.unavailable === true ? (
+                  <Row
+                    title="Value unavailable"
+                    value="Lost"
+                    tone="bad"
+                    detail="piqueld can’t decrypt it. Replace the value."
+                  />
+                ) : null}
+              </Section>
+              {editable && "access" in item ? (
+                <>
                   <AccessEditor
-                    key={JSON.stringify([item.name, item.access])}
+                    key={JSON.stringify(item.access)}
                     access={item.access}
                     list={list}
                     pending={pending}
                     save={(access) => {
-                      change({ kind: "access", secret: item, access }, describe(access));
+                      change(
+                        { kind: "access", secret: item, access },
+                        `Change who can use ${item.name}?`,
+                        `${describe(access)} can use it.`,
+                        "Save",
+                      );
                     }}
                   />
-                ) : null}
-                {write ? (
-                  <Section>
+                  <Value
+                    key={item.generation}
+                    name={item.name}
+                    pending={pending}
+                    save={(name, value) => {
+                      change(
+                        { kind: "value", name, value, existing: item },
+                        `Replace ${name}?`,
+                        "The old value can’t be recovered.",
+                        "Replace",
+                      );
+                    }}
+                  />
+                </>
+              ) : null}
+              {write ? (
+                <Section>
+                  {editable && !("access" in item) && environment !== undefined ? (
                     <Button
-                      title="Delete secret"
-                      destructive
                       disabled={pending}
+                      title="Generate a new value"
                       onPress={() => {
                         change(
-                          {
-                            kind: "delete",
-                            secret: item,
-                            ...(environment === undefined ? {} : { environment: environment.id }),
-                          },
-                          "This removes the secret permanently. Remove references before deleting.",
+                          { kind: "regenerate", secret: item, environment: environment.id },
+                          `Regenerate ${item.name}?`,
+                          "Update anything outside piqueld that uses the old value.",
+                          "Regenerate",
                         );
                       }}
                     />
-                  </Section>
-                ) : null}
-              </>
+                  ) : null}
+                  <Button
+                    title="Delete secret"
+                    destructive
+                    disabled={pending}
+                    onPress={() => {
+                      change(
+                        {
+                          kind: "delete",
+                          secret: item,
+                          ...(environment === undefined ? {} : { environment: environment.id }),
+                        },
+                        `Delete ${item.name}?`,
+                        "Remove it from the manifest first. This can’t be undone.",
+                        "Delete",
+                      );
+                    }}
+                  />
+                </Section>
+              ) : null}
+            </>
+          );
+        }
+        return (
+          <>
+            <HeaderItems
+              items={[
+                write && !generated
+                  ? {
+                      title: "Add secret",
+                      icon: "plus",
+                      run: () => {
+                        open(NEW);
+                      },
+                    }
+                  : null,
+              ]}
+            />
+            {items.length === 0 ? (
+              <Empty
+                icon="key"
+                title={generated ? "No generated secrets" : "No secrets"}
+                detail={
+                  generated
+                    ? "Secrets the manifest asks piqueld to generate appear here after a deployment."
+                    : "Store a password or key here, then name it in the manifest."
+                }
+              />
+            ) : (
+              <Section footer="Nobody can read a value back, piqueld only replaces it.">
+                {items.map((row) => (
+                  <Row
+                    key={row.name}
+                    title={row.name}
+                    icon="key"
+                    {...(row.deleting === true
+                      ? { value: "Deleting", tone: "pending" as const }
+                      : row.unavailable === true
+                        ? { value: "Unavailable", tone: "bad" as const }
+                        : {})}
+                    detail={"access" in row ? describe(row.access) : "Generated"}
+                    onPress={() => {
+                      open(row.name);
+                    }}
+                  />
+                ))}
+              </Section>
             )}
           </>
         );
@@ -251,6 +252,63 @@ function Content({ profile }: { profile: ViewProfile }) {
     </Read>
   );
 }
+
+/** The form for a new secret, or for a new value of the secret `name`. */
+function Value({
+  name,
+  taken = [],
+  pending,
+  save,
+}: {
+  name?: string;
+  taken?: string[];
+  pending: boolean;
+  save: (name: string, value: string) => void;
+}) {
+  const [draft, setName] = useState("");
+  const [value, setValue] = useState("");
+  const used = name ?? draft.trim();
+  const duplicate = taken.includes(used);
+  return (
+    <>
+      {name === undefined ? <Stack.Screen options={{ title: "New secret" }} /> : null}
+      <Section
+        footer={
+          duplicate
+            ? "Another secret has this name."
+            : "Encrypted on the server. You won’t be able to read it back."
+        }
+      >
+        {name === undefined ? (
+          <Input label="Name" placeholder="db-password" value={draft} onChangeText={setName} />
+        ) : null}
+        <Input
+          label={name === undefined ? "Value" : "New value"}
+          placeholder={name === undefined ? "Value" : "Keep the current value"}
+          secureTextEntry
+          textContentType="none"
+          editable={!pending}
+          value={value}
+          onChangeText={setValue}
+        />
+      </Section>
+      {name !== undefined && value === "" ? null : (
+        <Section>
+          <Button
+            primary
+            title={name === undefined ? "Create secret" : "Replace value"}
+            disabled={pending || duplicate || used === "" || value === ""}
+            onPress={() => {
+              save(used, value);
+            }}
+          />
+        </Section>
+      )}
+    </>
+  );
+}
+
+/** Which environments may mount a secret. */
 function AccessEditor({
   access,
   list,
@@ -266,44 +324,52 @@ function AccessEditor({
   const [previews, allow] = useState(access.previews === true);
   const all = environments === "all";
   const ids = all ? list.map((env) => env.id) : environments.only;
-  function choice(title: string, enabled: boolean, onPress: () => void) {
-    return (
-      <Row
-        key={title}
-        title={title}
-        icon={enabled ? "checkmark.circle.fill" : "circle"}
-        value={enabled ? "Allowed" : "Off"}
-        onPress={onPress}
-      />
-    );
-  }
   return (
-    <Section
-      title="Mount access"
-      footer="All environments includes future ones. Previews run code from other branches."
-    >
-      {choice("All environments", all, () => {
-        set(all ? { only: [] } : "all");
-      })}
-      {list.map(({ id, name }) =>
-        choice(name, ids.includes(id), () => {
-          set({ only: ids.includes(id) ? ids.filter((row) => row !== id) : [...ids, id] });
-        }),
-      )}
-      {choice("Previews", previews, () => {
-        allow(!previews);
-      })}
-      <Button
-        title="Review access"
-        disabled={
-          pending ||
-          (previews === (access.previews === true) &&
-            JSON.stringify(environments) === JSON.stringify(access.environments))
+    <>
+      <Section
+        title="Who can use it"
+        footer={
+          previews
+            ? "Previews run code from other branches, which can read this secret."
+            : all
+              ? "Includes environments you add later."
+              : "Deploying an environment that isn’t allowed fails."
         }
-        onPress={() => {
-          save({ environments, previews });
-        }}
-      />
-    </Section>
+      >
+        <Toggle
+          title="Every environment"
+          value={all}
+          onChange={(on) => {
+            set(on ? "all" : { only: [] });
+          }}
+        />
+        {all
+          ? null
+          : list.map(({ id, name }) => (
+              <Toggle
+                key={id}
+                title={name}
+                value={ids.includes(id)}
+                onChange={(on) => {
+                  set({ only: on ? [...ids, id] : ids.filter((row) => row !== id) });
+                }}
+              />
+            ))}
+        <Toggle title="Previews" value={previews} onChange={allow} />
+      </Section>
+      {previews === (access.previews === true) &&
+      JSON.stringify(environments) === JSON.stringify(access.environments) ? null : (
+        <Section>
+          <Button
+            primary
+            title="Save access"
+            disabled={pending}
+            onPress={() => {
+              save({ environments, previews });
+            }}
+          />
+        </Section>
+      )}
+    </>
   );
 }

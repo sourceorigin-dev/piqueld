@@ -9,7 +9,7 @@ import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
 import { availability } from "@/releases.tsx";
 import { sampleReleases } from "@/sample.ts";
 import { envelope, failure } from "@/session.ts";
-import { Row, Section } from "@/ui.tsx";
+import { Headline, Row, Section } from "@/ui.tsx";
 
 interface Review {
   deployment: string | null;
@@ -60,7 +60,9 @@ async function plan(
     fields: data.changes.map((change) => change.field),
     volumes: candidate.new_volumes,
     warnings: [
-      ...candidate.secrets.map((item) => `${item.secret} • ${item.problem.replaceAll("_", " ")}`),
+      ...candidate.secrets.map(
+        (item) => `The secret ${item.secret} is ${item.problem.replaceAll("_", " ")}`,
+      ),
       ...data.plan.diagnostics.map((item) => item.message),
     ],
     blocked:
@@ -115,38 +117,43 @@ function Content({ profile }: { profile: ViewProfile }) {
     >
       {(review) => (
         <>
-          <Section
-            title={`${application.name} • ${review.deployment === null ? "Release" : from.name} → ${environment.name}`}
-          >
-            {review.deployment === null ? null : (
-              <Row title="Source deployment" detail={review.deployment} />
-            )}
-            <Row title="Release" detail={review.release} />
+          <Headline
+            title={`${review.deployment === null ? "An earlier release" : from.name} to ${environment.name}`}
+            tone={review.blocked ? "bad" : review.warnings.length > 0 ? "warn" : "pending"}
+            detail={
+              review.blocked
+                ? "Something below has to be fixed before this can be promoted."
+                : "Runs the same images, without building again."
+            }
+          />
+          {review.warnings.length === 0 ? null : (
+            <Section title="Problems">
+              {review.warnings.map((warning, index) => (
+                <Row key={index} title={warning} />
+              ))}
+            </Section>
+          )}
+          <Section title="Changes">
+            {review.fields.length === 0 ? <Row title="No configuration changes" /> : null}
+            {review.fields.map((field) => (
+              <Row key={field} title={field} />
+            ))}
+            {review.volumes.length > 0 ? (
+              <Row title="New empty volumes" detail={review.volumes.join(", ")} />
+            ) : null}
+          </Section>
+          <Section title="Release">
             <Row
               title="Images"
               value={availability[review.images]}
               tone={review.images === "present" ? "ok" : "warn"}
             />
+            <Row title="Release" code detail={review.release} />
+            {review.deployment === null ? null : (
+              <Row title="Deployment" code detail={review.deployment} />
+            )}
           </Section>
-          <Section title="Changed fields">
-            <Row
-              title={review.fields.length > 0 ? review.fields.join("\n") : "No manifest changes"}
-            />
-            {review.volumes.length > 0 ? (
-              <Row title="New empty volumes" detail={review.volumes.join(", ")} />
-            ) : null}
-          </Section>
-          {review.warnings.length === 0 ? null : (
-            <Section title="Warnings">
-              <Row title={review.warnings.join("\n")} />
-            </Section>
-          )}
-          {review.blocked ? (
-            <Row
-              title="Promotion blocked"
-              detail="Check the images, secrets and warnings before continuing."
-            />
-          ) : (
+          {review.blocked ? null : (
             <PromotionControls
               profile={profile}
               {...target}
