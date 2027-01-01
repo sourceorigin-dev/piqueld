@@ -137,6 +137,13 @@
               cargoExtraArgs = "--locked --package piqueld --package piquelctl --features embedded-ui";
             }
           );
+          relayDeps = buildDepsOnly (
+            commonArgs
+            // {
+              pname = "piqueld-relay";
+              cargoExtraArgs = "--locked --package piqueld-relay";
+            }
+          );
           # The workspace with only `members` real and every other member
           # replaced by crane's dummy, which depends on manifests alone. A
           # package built from it rebuilds only when those members change.
@@ -240,7 +247,9 @@
                   ''}
                 '';
                 postInstall =
-                  lib.concatMapStrings (binary: "installManPage ${manPages.${binary}}\n") binaries
+                  lib.concatMapStrings (
+                    binary: lib.optionalString (manPages ? ${binary}) "installManPage ${manPages.${binary}}\n"
+                  ) binaries
                   + lib.optionalString withDaemon ''
                     wrapProgram "$out/bin/piqueld" --prefix PATH : ${
                       lib.makeBinPath [
@@ -291,6 +300,12 @@
             ];
             withUi = true;
             cargoArtifacts = daemonDeps;
+          };
+          relay = mkPackage {
+            name = "piqueld-relay";
+            binaries = [ "piqueld-relay" ];
+            withUi = false;
+            cargoArtifacts = relayDeps;
           };
         }
       );

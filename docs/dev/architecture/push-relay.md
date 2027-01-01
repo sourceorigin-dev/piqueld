@@ -101,8 +101,9 @@ cargo run --locked --package piqueld-relay -- --database /tmp/relay.db
 ```
 
 It serves HTTP on `127.0.0.1:8470` for a reverse proxy that terminates
-HTTPS. Point a development instance at it with
-`[push] relay_url = "http://127.0.0.1:8470"` and turn `push.enabled` on.
+HTTPS. `nix build .#relay` packages it for a server. Point a development
+instance at it with `[push] relay_url = "http://127.0.0.1:8470"` and turn
+`push.enabled` on.
 
 To deliver to iPhones, it needs the push key of the Apple developer team that
 signs the app, from **Certificates, Identifiers & Profiles**, then **Keys**:
