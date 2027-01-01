@@ -9,6 +9,7 @@ import { NewService, ServiceEditor } from "./serviceEditor.tsx";
 import { permitted } from "./commands.ts";
 import { NEW, Read, Unavailable, useItem } from "./browse.tsx";
 import type { Configured, PartProps } from "./config.tsx";
+import { Jobs } from "./jobs.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
 import { Routes } from "./routes.tsx";
 import { sampleManifest } from "./sample.ts";
@@ -178,10 +179,12 @@ export function SavedManifest({
 const REPOSITORY = "@repository";
 
 /** The parts of the configuration beside the services, by the item that stands for each. */
-const parts = { "@routes": Routes, "@variables": Variables, "@volumes": Volumes } satisfies Record<
-  string,
-  (props: PartProps) => ReactNode
->;
+const parts = {
+  "@jobs": Jobs,
+  "@routes": Routes,
+  "@variables": Variables,
+  "@volumes": Volumes,
+} satisfies Record<string, (props: PartProps) => ReactNode>;
 
 /** The saved configuration, or the service or repository that is open. */
 export function Manifest({ profile, application }: App) {
@@ -275,7 +278,6 @@ export function Manifest({ profile, application }: App) {
                 />
               ) : null}
             </Section>
-            <Items title="Before rollout" rows={saved.jobs} />
             {Object.entries(parts).map(([path, Part]) => (
               <Part key={path} {...context} editable={editable} path={path} at={[]} />
             ))}

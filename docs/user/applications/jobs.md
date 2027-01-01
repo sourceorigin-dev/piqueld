@@ -112,6 +112,10 @@ new version only ever runs on a migrated database.
 
      ![The Jobs card on the Services tab of reader: one job, migrate, on web, up to 300 seconds, running miniflux -migrate](../../images/applications/jobs-tab.png)
 
+   - **On iPhone,** open the application, tap **Manifest**, then **Add job**.
+     Enter its name, choose its service, and enter the program and each of its
+     arguments in a field of its own.
+
    - **With `piquelctl`,** give the job's name, its service, and its command
      after `--`:
 
@@ -175,6 +179,8 @@ path the service mounts something at, fails validation.
 - **In the dashboard,** select **Edit** on the job. The **Environment** and
   **Secrets** sections of its dialog list them: select **Add variable** or
   **Add secret file**, then **Save job**.
+- **On iPhone,** tap the job in **Manifest**. Once it's saved, its screen has
+  **Add variable** and **Add secret file**.
 - **With `piquelctl`,** add `--env KEY=VALUE` and `--secret NAME=TARGET` to
   `job set`, once for each:
 
@@ -232,7 +238,8 @@ Jobs run one after the other, in their order, and the services roll out once
 every job has succeeded. To change the order, move a job to another position.
 With a second job, such as a `seed` job that `reader` doesn't have, run `seed`
 first: select **Move up** next to it on the **Jobs** card, on the
-application's **Services** tab, or run:
+application's **Services** tab, tap **Run before migrate** on its screen on
+iPhone, or run:
 
 ```console
 piquelctl app job move reader seed 1 --deploy
@@ -346,7 +353,8 @@ cause, and deploy again.
 
 ## Remove a job
 
-In the dashboard, select **Remove** on the job's row of the **Jobs** card.
+In the dashboard, select **Remove** on the job's row of the **Jobs** card. On
+iPhone, tap **Remove job** on its screen.
 With `piquelctl`:
 
 ```console
