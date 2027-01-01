@@ -29,7 +29,11 @@ env:
   RUST_BACKTRACE: short
 
 jobs:
+  ios:
+    uses: ./.github/workflows/ios.yml
+
   release:
+    needs: ios
     name: release
     runs-on: ubuntu-latest
     timeout-minutes: 60

@@ -98,16 +98,25 @@ playwright:
   # The screenshot specs follow the guides.
   - docs/user/**
   - docs/images/**
-# The TypeScript workspace: its configuration, lockfile and packages.
-typescript:
-  - *workspace
+# The standalone iOS app, including its local modules and API contract.
+mobile: &mobile
+  - .github/workflows/**
+  - .github/actions/**
+  - .github/filters.yml
+  - justfile
   - package.json
   - pnpm-lock.yaml
   - pnpm-workspace.yaml
   - tsconfig*.json
+  - packages/piqueld-client/**
+  - docs/openapi-v1.json
+  - apps/piqueld-mobile/**
+# The TypeScript workspace: its configuration, lockfile and packages.
+typescript:
+  - *workspace
+  - *mobile
   - eslint.config.js
   - .prettierignore
   - packages/**
-  - apps/piqueld-mobile/**
   - tests/playwright/**
   - tests/typescript/**

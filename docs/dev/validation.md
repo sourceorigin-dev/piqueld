@@ -10,7 +10,7 @@ checkout root, then [check the whole change](#checking-a-change).
 | Rust types or dependencies | `just lint --package <crate>` |
 | Dashboard | `just ui-check` and try the [worktree build](development.md#browser) |
 | Wire contract | `just generate`, inspect the diff, then `just openapi-check` and `just ts-check` |
-| Mobile app | `just ts-check`, [`just mobile test-daemon`](mobile.md#test-the-client-against-disposable-daemons) and [run the app on a Mac](mobile.md#run-the-app-while-you-change-it) |
+| Mobile app | `just ts-check`, [`just mobile test-daemon`](mobile.md#test-the-client-against-disposable-daemons), `just mobile bundle` and [test a standalone Release](mobile.md#test-a-standalone-release) |
 | Engine behavior | Choose a [Docker suite](#docker-test-suites) |
 | Flake or NixOS modules | `just nix-check`, then the affected [release check](#release-checks) |
 
@@ -40,6 +40,15 @@ A draft can pass before Docker,
 Playwright or macOS runs. Marking it ready starts the applicable slow
 checks. The merge queue tests the combined change against the latest
 base and leaves macOS out of that run.
+
+For the iOS app, client, generated contract and workflow inputs in
+`mobile`, Linux checks the bundle and a ready PR runs `SampleTests` on
+macOS. The required `ci` check rejects a missing simulator run when
+selected. A manual CI run, the nightly release checks and stable tags
+run [all iOS suites](mobile.md#test-a-standalone-release). The release
+workflows wait for them before publishing. Each run uses one macOS job
+with 30 minutes for the build and tests and five more for setup and
+diagnostics.
 
 ### CI workflow details
 

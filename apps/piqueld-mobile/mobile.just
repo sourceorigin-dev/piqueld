@@ -63,3 +63,7 @@ test-daemon: _setup build-fixture
     cargo build --locked --manifest-path "$source_dir/Cargo.toml" --target-dir "${CARGO_TARGET_DIR:-target}/mobile-0.3.0" \
         --package piqueld --example mobile_legacy
     node --test --test-timeout=90000 'apps/piqueld-mobile/test/*.integration.ts'
+
+[doc("Test the standalone Release on a disposable iPhone simulator, optionally by XCTest class.")]
+test-ios suite="": _setup
+    @node test/ios/run.ts {{quote(suite)}}
