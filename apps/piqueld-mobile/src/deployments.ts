@@ -5,7 +5,15 @@ import { envelope, resourceFailure, responseObject } from "./session.ts";
 
 type Environment = Schemas["EnvironmentSummary"];
 type Operation = Schemas["Operation"];
-type Deployment = Pick<Schemas["DeploymentSummary"], "operation" | "git_sha" | "current_target">;
+type Deployment = Pick<
+  Schemas["DeploymentSummary"],
+  "operation" | "git_sha" | "current_target" | "origin" | "release"
+>;
+export interface DeploymentPage {
+  items: Deployment[];
+  next_cursor?: string | null;
+}
+export const deploymentLimit = 10;
 export type Step = Pick<
   Schemas["Step"],
   | "phase"
@@ -19,7 +27,6 @@ export type Step = Pick<
 >;
 export type Detail = Deployment & {
   succeeded?: boolean;
-  release?: string | null;
   steps: Step[] | undefined;
 };
 
@@ -65,33 +72,46 @@ function revision(item: Schemas["DeploymentSummary"] | Schemas["DeploymentView"]
   const sha = "variables" in item ? responseObject(item.variables)?.["git.sha"] : item.git_sha;
   return {
     current_target: item.current_target,
+    origin: item.origin ?? { type: "build" as const },
     succeeded: typeof item.succeeded_at_ms === "number",
     release: optionalText(item.release),
     git_sha: optionalText(sha),
   };
 }
 
-/** Read the ten newest deployments without loading their manifests. */
-export async function recent(
+/** Read a page of deployments without loading their manifests. */
+export async function history(
   client: Client,
   signal: AbortSignal,
   environment: string,
-): Promise<Deployment[]> {
+  cursor?: string,
+): Promise<DeploymentPage> {
   const page = await settle(
     client.GET("/api/v1/environments/{id}/deployments", {
-      params: { path: { id: environment }, query: { view: "summary", limit: 10 } },
+      params: {
+        path: { id: environment },
+        query: {
+          view: "summary",
+          limit: deploymentLimit,
+          ...(cursor === undefined ? {} : { cursor }),
+        },
+      },
       signal,
     }),
   );
   if (!page.ok) throw resourceFailure(page.failure);
-  const items = envelope(page.data)?.items;
+  const data = envelope(page.data);
+  const items = data?.items;
   if (!Array.isArray(items)) throw new Error("The dashboard returned an invalid deployment list.");
-  return items.map((item) => {
-    if (responseObject(item) === undefined)
-      throw new Error("The dashboard returned an invalid deployment.");
-    checkOperation(item.operation, environment);
-    return { operation: item.operation, ...revision(item) };
-  });
+  return {
+    next_cursor: data?.next_cursor ?? null,
+    items: items.map((item) => {
+      if (responseObject(item) === undefined)
+        throw new Error("The dashboard returned an invalid deployment.");
+      checkOperation(item.operation, environment);
+      return { operation: item.operation, ...revision(item) };
+    }),
+  };
 }
 
 /** Read the exact deployment and keep only its revision, result and steps. */

@@ -126,6 +126,14 @@ export function sampleDeployments(environment: Schemas["EnvironmentSummary"]): D
     const resource = failed ? "indexer" : "web";
     return {
       succeeded: state === "succeeded",
+      origin:
+        environment.source.type === "promoted"
+          ? {
+              type: "promotion",
+              environment: environment.source.environment,
+              deployment: `op-billing-staging-${String(generation)}`,
+            }
+          : { type: "build" },
       release: `release-${String(generation)}`,
       current_target: generation === (active ? 4 : 5),
       git_sha: generation === 5 ? "c193a72e4a95c8968358b456f2178cfd28a93a77" : null,
@@ -168,6 +176,13 @@ export function sampleDeployments(environment: Schemas["EnvironmentSummary"]): D
   return [
     deployment(5, active ? 1 : 8, failed ? "failed" : active ? "running" : "succeeded"),
     deployment(4, 82, "succeeded"),
+    ...(environment.application_id === "app-docs"
+      ? Array.from({ length: 10 }, (_, i) => {
+          const item = deployment(3, 240 * (i + 1), "succeeded");
+          item.operation.id += `-${String(i + 1)}`;
+          return item;
+        })
+      : []),
   ];
 }
 

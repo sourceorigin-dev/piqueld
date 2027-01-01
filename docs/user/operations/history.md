@@ -39,7 +39,9 @@ and none appeared, [check the branch first](../applications/deploy-on-push.md#tr
    environments. **In progress** shows pending deployments, rollouts
    and deletions. Tap the application name to see all its environments.
 3. If you're on the environment screen, choose a row under **Recent
-   deployments**. The app lists up to ten, newest first. **Current target**
+   deployments**. The app lists ten per page, newest first. Use
+   **Older deployments** and **Newer deployments** to move between pages.
+   **Current target**
    marks the version piqueld is trying to run, even if a newer build failed.
 4. Read the result and check the configuration revision and attempt.
    For a failure, compare the summary with the failed row under **Steps**.
@@ -47,7 +49,9 @@ and none appeared, [check the branch first](../applications/deploy-on-push.md#tr
    check **Previous attempts** for earlier failures. Queued and running
    deployments refresh every five seconds while visible. Tap **Refresh**
    to check for another attempt after a failure.
-5. For older deployments, tap **Open in dashboard**.
+5. Check the release ID. Tap **Promoted from**, **Restored from** or
+   **Rolled back** to trace the deployment to an earlier one when available.
+   To inspect the manifest, tap **Open in dashboard**.
    The link opens the same page on the profile's
    dashboard in your browser. Check which account the browser is using.
 

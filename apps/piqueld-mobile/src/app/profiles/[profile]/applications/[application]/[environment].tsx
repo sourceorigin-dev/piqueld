@@ -13,7 +13,8 @@ import {
   Unavailable,
   useSelection,
 } from "../../../../../browse.tsx";
-import { recent } from "../../../../../deployments.ts";
+import { usePages } from "../../../../../history.tsx";
+import { history, deploymentLimit, type DeploymentPage } from "../../../../../deployments.ts";
 import { optionalText, outcome, running } from "../../../../../deploymentStatus.ts";
 import { ProfileScreen, type ViewProfile } from "../../../../../profileScreen.tsx";
 import { sampleDeployments } from "../../../../../sample.ts";
@@ -27,6 +28,7 @@ export default function Environment() {
 
 function Content({ profile }: { profile: ViewProfile }) {
   const [tab, setTab] = useState<(typeof tabs)[number]>("Deployments");
+  const pages = usePages<string>("deployments", profile);
   const { application, environment } = useSelection(profile);
   if (application === undefined || environment === undefined) return <Unavailable />;
   const status = running(environment);
@@ -47,36 +49,57 @@ function Content({ profile }: { profile: ViewProfile }) {
       ) : tab === "Runtime" ? (
         <Runtime profile={profile} environment={environment} />
       ) : (
-        <Read
-          profile={profile}
-          label="deployments"
-          resource={`deployments/${environment.id}`}
-          load={(client, signal) => recent(client, signal, environment.id)}
-          sample={() => sampleDeployments(environment)}
-        >
-          {(deployments) => (
-            <Section title="Recent deployments">
-              {deployments.length === 0 ? <Row title="No deployments yet" /> : null}
-              {deployments.map(({ operation, git_sha, current_target }) => {
-                const result = outcome(operation.state);
-                const revision = typeof git_sha === "string" ? ` · ${git_sha.slice(0, 8)}` : "";
-                return (
-                  <Row
-                    key={operation.id}
-                    title={`Revision ${String(operation.generation)}${revision}`}
-                    detail={
-                      new Date(operation.created_at_ms).toLocaleString() +
-                      (current_target ? "\nCurrent target" : "")
-                    }
-                    value={result.label}
-                    tone={result.tone}
-                    {...deploymentLink(profile.id, application.id, environment.id, operation.id)}
-                  />
-                );
-              })}
-            </Section>
-          )}
-        </Read>
+        <>
+          {pages.newer}
+          <Read<DeploymentPage>
+            profile={profile}
+            label="deployments"
+            resource={`deployments/${environment.id}/${pages.cursor ?? ""}`}
+            load={(client, signal) => history(client, signal, environment.id, pages.cursor)}
+            sample={() => {
+              const all = sampleDeployments(environment);
+              const start = Number(pages.cursor ?? 0);
+              const end = start + deploymentLimit;
+              return {
+                items: all.slice(start, end),
+                next_cursor: end < all.length ? String(end) : null,
+              };
+            }}
+          >
+            {({ items: deployments, next_cursor }) => (
+              <>
+                <Section
+                  title={pages.cursor === undefined ? "Recent deployments" : "Earlier deployments"}
+                >
+                  {deployments.length === 0 ? <Row title="No deployments yet" /> : null}
+                  {deployments.map(({ operation, git_sha, current_target }) => {
+                    const result = outcome(operation.state);
+                    const revision = typeof git_sha === "string" ? ` · ${git_sha.slice(0, 8)}` : "";
+                    return (
+                      <Row
+                        key={operation.id}
+                        title={`Revision ${String(operation.generation)}${revision}`}
+                        detail={
+                          new Date(operation.created_at_ms).toLocaleString() +
+                          (current_target ? "\nCurrent target" : "")
+                        }
+                        value={result.label}
+                        tone={result.tone}
+                        {...deploymentLink(
+                          profile.id,
+                          application.id,
+                          environment.id,
+                          operation.id,
+                        )}
+                      />
+                    );
+                  })}
+                </Section>
+                {pages.older(next_cursor)}
+              </>
+            )}
+          </Read>
+        </>
       )}
       <Section>
         {environment.source.type === "promoted" && tab === "Deployments" ? (

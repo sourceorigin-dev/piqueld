@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { dashboard, deploymentId, inspect, recent } from "../src/deployments.ts";
+import { dashboard, deploymentId, inspect, history as readHistory } from "../src/deployments.ts";
 import { failureSummary } from "../src/deploymentStatus.ts";
 import { sample, sampleDeployments } from "../src/sample.ts";
 import { daemon, readInstallation, ResourceUnavailable } from "../src/session.ts";
@@ -80,7 +80,7 @@ void test("the selected deployment keeps the dashboard origin and excludes snaps
       },
     });
   });
-  const selected = (await recent(client, signal, environment.id))[1];
+  const selected = (await readHistory(client, signal, environment.id)).items[1];
   assert.ok(selected !== undefined);
   const detail = await inspect(client, signal, environment.id, selected.operation.id);
   assert.equal(detail.git_sha, failed.git_sha);

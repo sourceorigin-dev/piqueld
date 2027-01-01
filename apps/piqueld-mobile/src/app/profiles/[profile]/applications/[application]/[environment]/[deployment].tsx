@@ -41,6 +41,11 @@ function Content({ profile }: { profile: ViewProfile }) {
           if (detail === undefined) return <Unavailable />;
           const { operation, git_sha } = detail;
           const result = outcome(operation.state);
+          const origin = detail.origin;
+          const source =
+            origin?.type === "promotion"
+              ? application.environments.find((env) => env.id === origin.environment)
+              : environment;
           return (
             <>
               <Headline
@@ -61,6 +66,41 @@ function Content({ profile }: { profile: ViewProfile }) {
                     : {})}
                 />
                 {typeof git_sha === "string" ? <Row title="Git commit" detail={git_sha} /> : null}
+                {typeof detail.release === "string" ? (
+                  <Row title="Release" detail={detail.release} />
+                ) : null}
+                {origin?.type === "promotion" || origin?.type === "restore" ? (
+                  <Row
+                    title={
+                      origin.type === "promotion"
+                        ? `Promoted from ${source?.name ?? origin.environment}`
+                        : "Restored from"
+                    }
+                    detail={origin.deployment}
+                    {...(source !== undefined &&
+                    validDeploymentId(origin.deployment) &&
+                    origin.deployment !== operation.id
+                      ? deploymentLink(profile.id, application.id, source.id, origin.deployment)
+                      : {})}
+                  />
+                ) : null}
+                {origin?.type === "restore" &&
+                typeof origin.rolled_back === "string" &&
+                validDeploymentId(origin.rolled_back) ? (
+                  <Row
+                    title="Rolled back"
+                    detail={origin.rolled_back}
+                    {...deploymentLink(
+                      profile.id,
+                      application.id,
+                      environment.id,
+                      origin.rolled_back,
+                    )}
+                  />
+                ) : null}
+                {origin?.type === "local" ? (
+                  <Row title="Local snapshot" detail={origin.commit} />
+                ) : null}
               </Section>
               <Controls
                 profile={profile}
