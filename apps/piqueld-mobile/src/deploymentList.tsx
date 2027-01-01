@@ -39,7 +39,7 @@ export function revisionName({ operation, git_sha }: Pick<Deployment, "operation
 }
 
 function DeploymentRow({ deployment, ...target }: EnvironmentProps & { deployment: Deployment }) {
-  const { operation, current_target } = deployment;
+  const { operation, current_target, origin } = deployment;
   const status = outcome(operation.state);
   const took = operation.updated_at_ms - operation.created_at_ms;
   const finished = status.tone !== "pending" && took > 0;
@@ -51,6 +51,13 @@ function DeploymentRow({ deployment, ...target }: EnvironmentProps & { deploymen
       detail={[
         `Started ${since(operation.created_at_ms)}`,
         finished ? `took ${duration(took)}` : null,
+        origin?.type === "restore"
+          ? "restored"
+          : origin?.type === "promotion"
+            ? "promoted"
+            : origin?.type === "local"
+              ? "from local changes"
+              : null,
       ]
         .filter(Boolean)
         .join(", ")}

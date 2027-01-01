@@ -54,6 +54,15 @@ export function stepName(phase: Schemas["Phase"]): string {
   return label ?? phase.charAt(0).toUpperCase() + phase.slice(1).replaceAll("_", " ");
 }
 
+/** The step a deployment failed in, and everything the daemon said about it. */
+export function failureDetail({ phase, error_message, error_code }: Schemas["Operation"]) {
+  return {
+    title: typeof phase === "string" ? stepName(phase) : "Deployment",
+    detail: optionalText(error_message) ?? optionalText(error_code) ?? "No details were recorded.",
+  };
+}
+
+/** The same in a line, for a list. */
 export function failureSummary(operation: Schemas["Operation"]): string {
   const { phase, error_message, error_code } = operation;
   const firstLine = optionalText(error_message)?.split(/[\r\n]/, 1)[0];
