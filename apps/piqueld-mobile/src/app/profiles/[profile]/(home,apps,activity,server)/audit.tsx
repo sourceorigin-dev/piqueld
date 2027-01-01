@@ -1,14 +1,18 @@
 import { settle, type Schemas } from "@piqueld/client";
-import { useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
+import { Alert } from "react-native";
 
-import { Read } from "@/browse.tsx";
+import { useChange } from "@/change.ts";
 import { permitted } from "@/commands.ts";
-import { Menu, Search } from "@/filters.tsx";
-import { usePages } from "@/history.tsx";
+import { subject } from "@/events.tsx";
+import { HeaderItems } from "@/header.tsx";
+import { List, usePages } from "@/list.tsx";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
-import { failure, envelope } from "@/session.ts";
-import { Button, Row, Section } from "@/ui.tsx";
+import { envelope, failure } from "@/session.ts";
+import { clock, day } from "@/time.ts";
+import { toast } from "@/toast.tsx";
+import { Empty, Row, Section } from "@/ui.tsx";
 
 type Event = Schemas["AuditEvent"];
 const examples: Event[] = [
@@ -52,161 +56,163 @@ const outcomes = {
   Denied: "denied",
   Failed: "failed",
 } as const;
+type Filter = keyof typeof outcomes;
+
 export default function Audit() {
-  return <ProfileScreen content={Content} />;
+  return <ProfileScreen bare content={Content} />;
 }
+
 function Content({ profile }: { profile: ViewProfile }) {
   const { credential } = useLocalSearchParams<{ credential?: string }>();
-  const [filter, select] = useState<keyof typeof outcomes>("All");
+  const [filter, select] = useState<Filter>("All");
   const [query, search] = useState("");
-  const [expanded, expand] = useState<number>();
-  const [verify, setVerify] = useState(false);
-  const pages = usePages<string>("requests", profile);
+  const { pending, send, sample } = useChange(profile);
   const outcome = outcomes[filter];
-  const { cursor } = pages;
+  const term = query.trim().toLowerCase();
+  const pages = usePages<Event>({
+    profile,
+    resource: JSON.stringify(["audit", credential, filter]),
+    sample: () =>
+      examples.filter(
+        (event) =>
+          (outcome === undefined || event.outcome === outcome) &&
+          (credential === undefined || event.credential_id === credential),
+      ),
+    load: async (client, signal, cursor) => {
+      const result = await settle(
+        client.GET("/api/v1/audit", {
+          signal,
+          params: {
+            query: {
+              limit: 50,
+              ...(credential === undefined ? {} : { credential_id: credential }),
+              ...(outcome === undefined ? {} : { outcome }),
+              ...(cursor === undefined ? {} : { cursor }),
+            },
+          },
+        }),
+      );
+      if (!result.ok) throw failure(result.failure);
+      const page = envelope(result.data);
+      if (!Array.isArray(page?.items)) throw new Error("Missing audit entries.");
+      return { items: page.items, next: page.next_cursor };
+    },
+  });
+  /** Ask the daemon to check that no recorded request was changed or removed. */
+  const verify = () => {
+    const report = ({ checked, broken_at }: Schemas["AuditVerification"]) => {
+      const count = `${checked.toLocaleString()} requests`;
+      if (typeof broken_at === "number")
+        Alert.alert(
+          "The audit trail was changed",
+          `The record breaks at request #${String(broken_at)}, after checking ${count}.`,
+        );
+      else toast(`${count} checked, none changed`);
+    };
+    if (sample) report({ checked: 49 });
+    else
+      void send(async (client, _, __, signal) => {
+        const result = await settle(client.GET("/api/v1/audit/verify", { signal }));
+        if (!result.ok) throw failure(result.failure);
+        const data = envelope(result.data);
+        if (typeof data?.checked !== "number") throw new Error("No verification result.");
+        return data;
+      }, report);
+  };
   return (
     <>
-      {credential === undefined ? null : <Row title="Credential" detail={credential} />}
-      <Search label="Search this page" value={query} onChange={search} />
-      <Menu
-        label="Outcome"
-        choices={["All", "Allowed", "Denied", "Failed"] as const}
-        value={filter}
-        onChange={(choice) => {
-          pages.reset();
-          select(choice);
+      <Stack.SearchBar
+        placeholder="Find a request"
+        placement="integratedButton"
+        autoCapitalize="none"
+        onChangeText={({ nativeEvent }) => {
+          search(nativeEvent.text);
         }}
       />
-      {pages.newer}
-      <Read<{ items: Event[]; next_cursor?: string | null }>
-        profile={profile}
-        resource={JSON.stringify(["audit", credential, filter, cursor])}
-        label="audit trail"
-        sample={() => ({
-          items: examples.filter(
-            (event) =>
-              (outcome === undefined || event.outcome === outcome) &&
-              (credential === undefined || event.credential_id === credential),
-          ),
-        })}
-        load={async (client, signal) => {
-          const result = await settle(
-            client.GET("/api/v1/audit", {
-              signal,
-              params: {
-                query: {
-                  limit: 25,
-                  ...(credential === undefined ? {} : { credential_id: credential }),
-                  ...(outcome === undefined ? {} : { outcome }),
-                  ...(cursor === undefined ? {} : { cursor }),
-                },
+      <HeaderItems
+        items={[
+          sample || permitted(profile, undefined, "audit:read")
+            ? {
+                title: "Verify the trail",
+                icon: "checkmark.shield",
+                disabled: pending,
+                run: verify,
+              }
+            : null,
+          {
+            title: "Filter by outcome",
+            icon:
+              filter === "All"
+                ? "line.3.horizontal.decrease"
+                : "line.3.horizontal.decrease.circle.fill",
+            items: (Object.keys(outcomes) as Filter[]).map((title) => ({
+              title,
+              on: title === filter,
+              run: () => {
+                select(title);
               },
-            }),
-          );
-          if (!result.ok) throw failure(result.failure);
-          const page = envelope(result.data);
-          if (!Array.isArray(page?.items)) throw new Error("Missing audit entries.");
-          return page;
-        }}
-      >
-        {(page) => {
-          const shown = page.items.filter((item) =>
-            JSON.stringify(item).toLowerCase().includes(query.trim().toLowerCase()),
-          );
-          return (
-            <>
-              <Section plain>
-                {shown.length === 0 ? <Row title="No matching requests" /> : null}
-                {shown.map((event) => {
-                  const app = profile.applications.find((row) => row.id === event.application_id);
-                  const env = app?.environments.find((row) => row.id === event.environment_id);
-                  const open = expanded === event.id;
-                  const who =
-                    event.username ??
-                    event.user_id ??
-                    (event.operator !== undefined && event.operator !== null
-                      ? "Host operator"
-                      : "Unknown");
-                  return (
-                    <Row
-                      key={event.id}
-                      title={event.action}
-                      value={event.outcome}
-                      tone={
-                        event.outcome === "allowed"
-                          ? "ok"
-                          : event.outcome === "failed"
-                            ? "warn"
-                            : "bad"
-                      }
-                      expanded={open}
-                      onPress={() => {
-                        expand(open ? undefined : event.id);
-                      }}
-                      detail={[
-                        [who, event.credential_kind].filter(Boolean).join(" • "),
-                        new Date(event.created_at_ms).toLocaleString(),
-                        ...(open
-                          ? [
-                              `HTTP ${String(event.status)} • #${String(event.id)}`,
-                              app?.name ?? event.application_id,
-                              env?.name ?? event.environment_id,
-                              event.permission,
-                              event.tool,
-                              event.peer,
-                              event.credential_id,
-                              event.request_id,
-                            ]
-                          : []),
-                      ]
-                        .filter(Boolean)
-                        .join("\n")}
-                    />
-                  );
-                })}
-              </Section>
-              {pages.older(page.next_cursor)}
-            </>
-          );
-        }}
-      </Read>
-      {profile.origin === undefined || permitted(profile, undefined, "audit:read") ? (
-        <Section>
-          <Button
-            title={verify ? "Hide verification" : "Verify audit trail"}
-            onPress={() => {
-              setVerify(!verify);
-            }}
-          />
-          {verify ? (
-            <Read<Schemas["AuditVerification"]>
-              profile={profile}
-              resource="audit/verify"
-              label="verification"
-              sample={() => ({ checked: 49 })}
-              load={async (client, signal) => {
-                const result = await settle(client.GET("/api/v1/audit/verify", { signal }));
-                if (!result.ok) throw failure(result.failure);
-                const data = envelope(result.data);
-                if (typeof data?.checked !== "number") throw new Error("No verification result.");
-                return data;
-              }}
-            >
-              {(result) => (
-                <Row
-                  title={`${String(result.checked)} requests checked`}
-                  tone={typeof result.broken_at === "number" ? "bad" : "ok"}
-                  value={
-                    typeof result.broken_at === "number"
-                      ? `Broken at #${String(result.broken_at)}`
-                      : "Intact"
-                  }
-                />
-              )}
-            </Read>
-          ) : null}
-        </Section>
-      ) : null}
+            })),
+          },
+        ]}
+      />
+      <List
+        pages={pages}
+        label="requests"
+        rowKey={({ id }) => String(id)}
+        group={({ created_at_ms }) => day(created_at_ms)}
+        matches={
+          term === "" ? undefined : (event) => JSON.stringify(event).toLowerCase().includes(term)
+        }
+        empty={<Empty icon="list.bullet.rectangle" title="No matching requests" />}
+        header={
+          credential === undefined ? undefined : (
+            <Section>
+              <Row title="Made with" code detail={credential} />
+            </Section>
+          )
+        }
+        row={(event) => <Request profile={profile} event={event} />}
+      />
     </>
+  );
+}
+
+/** One request, which opens in place to everything recorded about it. */
+function Request({ profile, event }: { profile: ViewProfile; event: Event }) {
+  const [open, toggle] = useState(false);
+  const who =
+    event.username ??
+    event.user_id ??
+    (event.operator !== undefined && event.operator !== null ? "Host operator" : "Unknown");
+  const target =
+    typeof event.application_id === "string"
+      ? subject(profile, event.application_id, event.environment_id)
+      : null;
+  return (
+    <Row
+      title={event.action}
+      value={event.outcome.charAt(0).toUpperCase() + event.outcome.slice(1)}
+      tone={event.outcome === "allowed" ? "ok" : event.outcome === "failed" ? "warn" : "bad"}
+      expanded={open}
+      onPress={() => {
+        toggle(!open);
+      }}
+      detail={[
+        [who, event.credential_kind, clock(event.created_at_ms)].filter(Boolean).join(", "),
+        target,
+        ...(open
+          ? [
+              `Status ${String(event.status)}, request #${String(event.id)}`,
+              event.permission,
+              event.tool,
+              event.peer,
+              event.credential_id,
+              event.request_id,
+            ]
+          : []),
+      ]
+        .filter(Boolean)
+        .join("\n")}
+    />
   );
 }

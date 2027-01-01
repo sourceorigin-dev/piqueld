@@ -1,178 +1,208 @@
-import { router } from "expo-router";
 import { settle, type Schemas } from "@piqueld/client";
+import { router, Stack } from "expo-router";
 import { useState } from "react";
-import { Alert } from "react-native";
 
-import { Read } from "./browse.tsx";
-import { Menu, Search } from "./filters.tsx";
-import { usePages, type Scope } from "./history.tsx";
+import { deploymentLink } from "./browse.tsx";
+import { validDeploymentId } from "./deployments.ts";
+import { HeaderItems, type HeaderItem } from "./header.tsx";
+import { List, usePages } from "./list.tsx";
+import type { ViewProfile } from "./profileScreen.tsx";
 import { sampleEvents } from "./sample.ts";
 import { envelope, failure } from "./session.ts";
-import { Entry, Row, Section } from "./ui.tsx";
+import { day } from "./time.ts";
+import { Empty, Entry } from "./ui.tsx";
 
-const choices = ["All events", "Failures", "Daemon"] as const;
-type Filter = (typeof choices)[number];
+/** Which events to show: those of the whole installation, unless narrowed. */
+export interface Scope {
+  profile: ViewProfile;
+  environment?: Schemas["EnvironmentSummary"] | undefined;
+  /** One deployment, or one attempt of it. */
+  operation?: string | undefined;
+  attempt?: number | undefined;
+}
+
+const filters = ["Everything", "Failures", "Daemon"] as const;
+
+/** An application and environment by name, as far as this account can see them. */
+export function subject(
+  profile: ViewProfile,
+  application: string | null | undefined,
+  environment: string | null | undefined,
+) {
+  const app = profile.applications.find(
+    (item) => item.id === application || item.environments.some((env) => env.id === environment),
+  );
+  const env = app?.environments.find((item) => item.id === environment);
+  const names = [app?.name ?? application, env?.name ?? environment].filter(Boolean);
+  return names.length === 0 ? "Application" : names.join(" / ");
+}
+
+/** What happened, newest first, a screen of its own. */
 export function Events({
   profile,
   environment,
   operation,
   attempt,
-  current,
-}: Scope & { operation?: string; attempt?: number | undefined; current?: string }) {
-  const [filter, setFilter] = useState<Filter>("All events");
+  actions = [],
+}: Scope & {
+  /** More header buttons. */
+  actions?: readonly HeaderItem[];
+}) {
+  const [filter, setFilter] = useState<(typeof filters)[number]>("Everything");
   const [search, setSearch] = useState("");
-  const pages = usePages<string>("events", profile);
-  const { cursor } = pages;
   const errors_only = filter === "Failures";
   const daemon = filter === "Daemon";
-  function matches(event: Schemas["Event"]) {
-    return (
-      (environment === undefined || event.environment_id === environment.id) &&
-      (operation === undefined || event.operation_id === operation) &&
-      (attempt === undefined || event.attempt === attempt)
-    );
-  }
+  const within = (event: Schemas["Event"]) =>
+    (environment === undefined || event.environment_id === environment.id) &&
+    (operation === undefined || event.operation_id === operation) &&
+    (attempt === undefined || event.attempt === attempt);
+  const pages = usePages<Schemas["Event"]>({
+    profile,
+    resource: `events/${environment?.id ?? ""}/${operation ?? ""}/${String(attempt ?? "")}/${filter}`,
+    interval: 10_000,
+    sample: () =>
+      sampleEvents.filter(
+        (event) =>
+          within(event) && (!errors_only || failed(event)) && (!daemon || event.scope === "daemon"),
+      ),
+    load: async (client, signal, cursor) => {
+      const result = await settle(
+        client.GET("/api/v1/events", {
+          signal,
+          params: {
+            query: {
+              descending: true,
+              limit: 50,
+              errors_only,
+              ...(operation === undefined ? {} : { operation_id: operation }),
+              ...(attempt === undefined ? {} : { attempt }),
+              ...(daemon ? { scope: "daemon" as const } : {}),
+              ...(environment === undefined ? {} : { environment_id: environment.id }),
+              ...(cursor === undefined ? {} : { cursor }),
+            },
+          },
+        }),
+      );
+      if (!result.ok) throw failure(result.failure);
+      const data = envelope(result.data);
+      if (!Array.isArray(data?.items) || data.items.some((item) => !within(item)))
+        throw new Error("The dashboard returned unexpected events.");
+      return { items: data.items, next: data.next_cursor };
+    },
+  });
+  const term = search.trim().toLowerCase();
+  const choices =
+    environment === undefined && operation === undefined ? filters : filters.slice(0, 2);
   return (
     <>
-      {operation === undefined ? (
-        <Menu
-          label="Show events"
-          choices={environment === undefined ? choices : choices.slice(0, 2)}
-          value={filter}
-          onChange={(choice) => {
-            setFilter(choice);
-            pages.reset();
-          }}
-        />
-      ) : (
-        <Section>
-          <Row
-            title={
-              attempt === undefined ? "Operation events" : `Events for attempt ${String(attempt)}`
-            }
-            detail={operation}
-          />
-        </Section>
-      )}
-      <Search label="Search this page of events" value={search} onChange={setSearch} />
-      {pages.newer}
-      <Read<Schemas["Envelope_Page_Event"]["data"]>
-        profile={profile}
-        label="events"
-        resource={`events/${environment?.id ?? ""}/${operation ?? ""}/${String(attempt ?? "")}/${filter}/${cursor ?? ""}`}
-        sample={() => ({
-          items: sampleEvents.filter(
-            (event) =>
-              matches(event) &&
-              (!errors_only ||
-                typeof event.error_code === "string" ||
-                typeof event.diagnostic?.id === "string") &&
-              (!daemon || event.scope === "daemon"),
-          ),
-        })}
-        load={async (client, signal) => {
-          const result = await settle(
-            client.GET("/api/v1/events", {
-              signal,
-              params: {
-                query: {
-                  descending: true,
-                  limit: 30,
-                  errors_only,
-                  ...(operation === undefined ? {} : { operation_id: operation }),
-                  ...(attempt === undefined ? {} : { attempt }),
-                  ...(daemon ? { scope: "daemon" as const } : {}),
-                  ...(environment === undefined ? {} : { environment_id: environment.id }),
-                  ...(cursor === undefined ? {} : { cursor }),
-                },
+      <Stack.SearchBar
+        placeholder="Find an event"
+        placement="integratedButton"
+        autoCapitalize="none"
+        onChangeText={({ nativeEvent }) => {
+          setSearch(nativeEvent.text);
+        }}
+      />
+      <HeaderItems
+        items={[
+          ...actions,
+          {
+            title: "Filter events",
+            icon:
+              filter === "Everything"
+                ? "line.3.horizontal.decrease"
+                : "line.3.horizontal.decrease.circle.fill",
+            items: choices.map((title) => ({
+              title,
+              on: title === filter,
+              run: () => {
+                setFilter(title);
               },
-            }),
-          );
-          if (!result.ok) throw failure(result.failure);
-          const data = envelope(result.data);
-          if (!Array.isArray(data?.items) || data.items.some((item) => !matches(item)))
-            throw new Error("The dashboard returned unexpected events.");
-          return data;
-        }}
-      >
-        {({ items, next_cursor }) => {
-          const rows = items.flatMap((event) => {
-            const app = profile.applications.find((app) => app.id === event.application_id);
-            const env = app?.environments.find((env) => env.id === event.environment_id);
-            const subject =
-              event.scope === "daemon"
-                ? "Daemon"
-                : [
-                    app?.name ?? event.application_id ?? "Application",
-                    env?.name ?? event.environment_id,
-                  ]
-                    .filter(Boolean)
-                    .join(" / ");
-            const title =
-              event.kind.charAt(0).toUpperCase() + event.kind.slice(1).replaceAll("_", " ");
-            const diagnostic = event.diagnostic;
-            const detail = [diagnostic?.summary ?? event.message, event.resource]
-              .filter(Boolean)
-              .join("\n");
-            const more = [
-              diagnostic?.code ?? event.error_code,
-              ...(diagnostic?.causes ?? []),
-              diagnostic?.next_action,
-              event.operation_id,
-              typeof event.attempt === "number" ? `Attempt ${String(event.attempt)}` : null,
-              new Date(event.created_at_ms).toLocaleString(),
-            ]
-              .filter(Boolean)
-              .join("\n");
-            if (
-              ![subject, title, event.kind, detail, more]
-                .join(" ")
-                .toLowerCase()
-                .includes(search.trim().toLowerCase())
-            )
-              return [];
-            return [
-              <Entry
-                key={event.id}
-                subject={subject}
-                title={title}
-                time={event.created_at_ms}
-                tone={
-                  typeof event.error_code === "string" ||
-                  (diagnostic !== null && diagnostic !== undefined)
-                    ? "bad"
-                    : "muted"
-                }
-                {...(detail === "" ? {} : { detail })}
-                hint="Shows event details"
-                onPress={() => {
-                  if (typeof diagnostic?.id === "string" && diagnostic.id !== current) {
-                    router.push({
-                      pathname: "/profiles/[profile]/activity",
-                      params: { profile: profile.id, diagnostic: diagnostic.id },
-                    });
-                    return;
-                  }
-                  Alert.alert(title, [subject, detail, more].filter(Boolean).join("\n\n"));
-                }}
-              />,
-            ];
-          });
-          return (
-            <>
-              <Section plain>
-                {rows.length === 0 ? (
-                  <Row title={items.length === 0 ? "No events found" : "No matches on this page"} />
-                ) : (
-                  rows
-                )}
-              </Section>
-              {pages.older(next_cursor)}
-            </>
-          );
-        }}
-      </Read>
-      {pages.reload}
+            })),
+          },
+        ]}
+      />
+      <List
+        pages={pages}
+        label="events"
+        rowKey={({ id }) => String(id)}
+        group={({ created_at_ms }) => day(created_at_ms)}
+        matches={
+          term === ""
+            ? undefined
+            : (event) => JSON.stringify(describe(profile, event)).toLowerCase().includes(term)
+        }
+        empty={
+          <Empty
+            icon="clock.arrow.circlepath"
+            title={
+              term === "" && filter === "Everything" ? "Nothing has happened yet" : "No matches"
+            }
+          />
+        }
+        row={(event) => <EventRow profile={profile} event={event} within={operation} />}
+      />
     </>
+  );
+}
+
+function failed(event: Schemas["Event"]) {
+  return typeof event.error_code === "string" || typeof event.diagnostic?.id === "string";
+}
+
+function describe(profile: ViewProfile, event: Schemas["Event"]) {
+  const { scope, kind, diagnostic, message, resource, error_code, application_id, environment_id } =
+    event;
+  return {
+    subject: scope === "daemon" ? "Daemon" : subject(profile, application_id, environment_id),
+    title: kind.charAt(0).toUpperCase() + kind.slice(1).replaceAll("_", " "),
+    detail: [
+      diagnostic?.summary ?? message,
+      resource,
+      diagnostic === undefined || diagnostic === null ? error_code : null,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  };
+}
+
+/** One event. It opens its diagnostic, or the deployment it is part of. */
+function EventRow({
+  profile,
+  event,
+  within,
+}: {
+  profile: ViewProfile;
+  event: Schemas["Event"];
+  /** The deployment the list is already about, which a row doesn’t open again. */
+  within: string | undefined;
+}) {
+  const { detail, ...names } = describe(profile, event);
+  const { application_id, environment_id, operation_id, diagnostic } = event;
+  const open =
+    typeof diagnostic?.id === "string"
+      ? {
+          hint: "Shows the causes and what to do",
+          onPress: () => {
+            router.push({
+              pathname: "/profiles/[profile]/diagnostic",
+              params: { profile: profile.id, id: diagnostic.id },
+            });
+          },
+        }
+      : typeof application_id === "string" &&
+          typeof environment_id === "string" &&
+          validDeploymentId(operation_id) &&
+          operation_id !== within
+        ? deploymentLink(profile.id, application_id, environment_id, operation_id)
+        : {};
+  return (
+    <Entry
+      {...names}
+      time={event.created_at_ms}
+      tone={failed(event) ? "bad" : "muted"}
+      {...(detail === "" ? {} : { detail })}
+      {...open}
+    />
   );
 }

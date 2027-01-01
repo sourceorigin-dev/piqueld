@@ -89,8 +89,8 @@ function Content(props: EnvironmentProps) {
                       icon: "hammer",
                       onPress: () => {
                         router.push({
-                          pathname: "/profiles/[profile]/activity",
-                          params: { ...params, view: "builds" },
+                          pathname: "/profiles/[profile]/builds",
+                          params,
                         });
                       },
                     },
@@ -120,7 +120,7 @@ function Content(props: EnvironmentProps) {
                   hint="Shows all attempts and diagnostics"
                   onPress={() => {
                     router.push({
-                      pathname: "/profiles/[profile]/activity",
+                      pathname: "/profiles/[profile]/events",
                       params: { profile: profile.id, operation: operation.id },
                     });
                   }}

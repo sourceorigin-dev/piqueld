@@ -4,22 +4,38 @@ import { View, Text, StyleSheet } from "react-native";
 
 import { Read } from "./browse.tsx";
 import { stepName } from "./deploymentStatus.ts";
-import { daysIn, Menu, periods } from "./filters.tsx";
-import type { Scope } from "./history.tsx";
+import type { Scope } from "./events.tsx";
+import { daysIn, periods } from "./filters.tsx";
+import { HeaderItems } from "./header.tsx";
 import { sampleAnalytics } from "./sample.ts";
 import { envelope, failure } from "./session.ts";
 import { usePalette } from "./theme.ts";
-import { Row, Section } from "./ui.tsx";
+import { duration } from "./time.ts";
+import { Empty, Row, Section } from "./ui.tsx";
 
 const choices = [...periods, "365 days"] as const;
 type Report = Schemas["DeploymentAnalytics"];
 
-export function Analytics({ profile, environment }: Scope) {
+export function Analytics({ profile, environment }: Pick<Scope, "profile" | "environment">) {
   const [period, setPeriod] = useState<(typeof choices)[number]>("30 days");
   const days = daysIn[period];
   return (
     <>
-      <Menu label="Deployment period" choices={choices} value={period} onChange={setPeriod} />
+      <HeaderItems
+        items={[
+          {
+            title: "Period",
+            icon: "calendar",
+            items: choices.map((title) => ({
+              title,
+              on: title === period,
+              run: () => {
+                setPeriod(title);
+              },
+            })),
+          },
+        ]}
+      />
       <Read<Report>
         profile={profile}
         resource={`analytics/${environment?.id ?? ""}/${period}`}
@@ -47,17 +63,13 @@ export function Analytics({ profile, environment }: Scope) {
           return data;
         }}
       >
-        {(report) => <Summary report={report} />}
+        {(report) => <Summary report={report} period={period} />}
       </Read>
     </>
   );
 }
 
-function seconds(ms: number) {
-  return `${(ms / 1000).toFixed(1)}s`;
-}
-
-function Summary({ report }: { report: Report }) {
+function Summary({ report, period }: { report: Report; period: string }) {
   const palette = usePalette();
   const phases = report.actions.slice().sort((a, b) => b.mean_ms - a.mean_ms);
   const max = Math.max(phases[0]?.mean_ms ?? 0, 1);
@@ -65,42 +77,48 @@ function Summary({ report }: { report: Report }) {
   return (
     <>
       {report.incomplete ? (
-        <Row
-          title="Partial history"
-          detail={`Detailed records start ${new Date(Math.max(report.history_started_at_ms, report.pruned_through_ms ?? 0)).toLocaleDateString()}.`}
-        />
+        <Section>
+          <Row
+            title="Partial history"
+            detail={`Detailed records start ${new Date(Math.max(report.history_started_at_ms, report.pruned_through_ms ?? 0)).toLocaleDateString()}.`}
+          />
+        </Section>
       ) : null}
       {report.deployments === 0 ? (
-        <Row title="No completed deployments in this period" />
+        <Empty icon="chart.bar" title={`No deployments in the last ${period}`} />
       ) : (
-        <View style={styles.summary} accessible>
-          <Text style={[styles.total, { color: palette.ink }]}>
-            {report.deployments.toLocaleString()}{" "}
-            {report.deployments === 1 ? "deployment" : "deployments"}
-          </Text>
-          <View style={styles.track}>
-            <View style={{ flex: report.succeeded, backgroundColor: palette.tone.ok }} />
-            <View style={{ flex: report.failed, backgroundColor: palette.tone.bad }} />
-            <View style={{ flex: other, backgroundColor: palette.line }} />
-          </View>
-          <View style={styles.labels}>
-            <Text style={{ color: palette.tone.ok }}>
-              {report.succeeded.toLocaleString()} succeeded
+        <Section>
+          <View style={styles.summary} accessible>
+            <Text style={[styles.total, { color: palette.ink }]}>
+              {report.deployments.toLocaleString()}{" "}
+              {report.deployments === 1 ? "deployment" : "deployments"} in {period}
             </Text>
-            <Text style={{ color: palette.tone.bad }}>{report.failed.toLocaleString()} failed</Text>
-            {other > 0 ? (
-              <Text style={{ color: palette.muted }}>{other.toLocaleString()} other</Text>
-            ) : null}
+            <View style={styles.track}>
+              <View style={{ flex: report.succeeded, backgroundColor: palette.tone.ok }} />
+              <View style={{ flex: report.failed, backgroundColor: palette.tone.bad }} />
+              <View style={{ flex: other, backgroundColor: palette.line }} />
+            </View>
+            <View style={styles.labels}>
+              <Text style={{ color: palette.tone.ok }}>
+                {report.succeeded.toLocaleString()} succeeded
+              </Text>
+              <Text style={{ color: palette.tone.bad }}>
+                {report.failed.toLocaleString()} failed
+              </Text>
+              {other > 0 ? (
+                <Text style={{ color: palette.muted }}>{other.toLocaleString()} other</Text>
+              ) : null}
+            </View>
           </View>
-        </View>
+        </Section>
       )}
       {phases.length === 0 ? null : (
-        <Section title="Mean step time" plain>
+        <Section title="Mean time per step">
           {phases.map((item) => (
             <View key={item.phase} style={styles.phase} accessible>
               <View style={styles.labels}>
                 <Text style={[styles.name, { color: palette.ink }]}>{stepName(item.phase)}</Text>
-                <Text style={{ color: palette.muted }}>{seconds(item.mean_ms)}</Text>
+                <Text style={{ color: palette.muted }}>{duration(item.mean_ms)}</Text>
               </View>
               <View style={styles.bar}>
                 <View
@@ -114,7 +132,7 @@ function Summary({ report }: { report: Report }) {
       )}
       <Section title="Attempts">
         {typeof report.mean_duration_ms === "number" ? (
-          <Row title="Mean duration" value={seconds(report.mean_duration_ms)} />
+          <Row title="Mean duration" value={duration(report.mean_duration_ms)} />
         ) : null}
         <Row title="Failed attempts" value={report.failed_attempts.toLocaleString()} />
         <Row title="Deployment retries" value={report.retry_attempts.toLocaleString()} />
@@ -132,8 +150,8 @@ function Summary({ report }: { report: Report }) {
 }
 
 const styles = StyleSheet.create({
-  summary: { gap: 10, paddingHorizontal: 4 },
-  total: { fontWeight: "700", fontSize: 24, letterSpacing: -0.6 },
+  summary: { gap: 12, padding: 16 },
+  total: { fontWeight: "700", fontSize: 22, letterSpacing: -0.6 },
   track: { flexDirection: "row", height: 12, borderRadius: 6, overflow: "hidden" },
   labels: {
     flexDirection: "row",
@@ -143,6 +161,6 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
   },
   name: { fontSize: 16, fontWeight: "500", flexShrink: 1 },
-  phase: { gap: 8, paddingHorizontal: 4, paddingVertical: 10 },
+  phase: { gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
   bar: { height: 5, flexDirection: "row" },
 });

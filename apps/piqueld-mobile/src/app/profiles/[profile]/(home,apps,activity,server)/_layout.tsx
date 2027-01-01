@@ -12,7 +12,12 @@ export const unstable_settings = {
 
 const titles = {
   accounts: "People and agents",
+  analytics: "Deployment analytics",
   audit: "Audit trail",
+  build: "Output",
+  builds: "Builds and jobs",
+  diagnostic: "Diagnostic",
+  events: "Events",
   move: "Move dashboard",
   updates: "Updates",
   manage: "Application settings",

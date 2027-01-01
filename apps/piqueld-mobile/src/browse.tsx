@@ -38,37 +38,43 @@ export function deploymentLink(
   };
 }
 
-export function ActivityLink({
+/** Rows to what happened in one environment: its events, builds and analytics. */
+export function ActivityLinks({
   id,
   environment,
-  builds = false,
 }: {
   id: string;
-  builds?: boolean;
-  environment?: Schemas["EnvironmentSummary"];
+  environment: Schemas["EnvironmentSummary"];
 }) {
+  const params = {
+    profile: id,
+    application: environment.application_id,
+    environment: environment.id,
+  };
   return (
-    <Row
-      title={builds ? "Builds and jobs" : "Activity"}
-      icon={builds ? "hammer" : "clock.arrow.circlepath"}
-      hint={
-        builds
-          ? "Shows recent builds and job output for this environment"
-          : "Shows events, builds, jobs and analytics"
-      }
-      onPress={() => {
-        router.push({
-          pathname: "/profiles/[profile]/activity",
-          params: {
-            profile: id,
-            ...(builds ? { view: "builds" } : {}),
-            ...(environment === undefined
-              ? {}
-              : { application: environment.application_id, environment: environment.id }),
-          },
-        });
-      }}
-    />
+    <>
+      <Row
+        title="Events"
+        icon="clock.arrow.circlepath"
+        onPress={() => {
+          router.push({ pathname: "/profiles/[profile]/events", params });
+        }}
+      />
+      <Row
+        title="Builds and jobs"
+        icon="hammer"
+        onPress={() => {
+          router.push({ pathname: "/profiles/[profile]/builds", params });
+        }}
+      />
+      <Row
+        title="Deployment analytics"
+        icon="chart.bar"
+        onPress={() => {
+          router.push({ pathname: "/profiles/[profile]/analytics", params });
+        }}
+      />
+    </>
   );
 }
 

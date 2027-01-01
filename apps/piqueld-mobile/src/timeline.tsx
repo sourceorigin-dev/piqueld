@@ -114,7 +114,7 @@ export function Attempts({
                   hint="Shows events for this attempt"
                   onPress={() => {
                     router.push({
-                      pathname: "/profiles/[profile]/activity",
+                      pathname: "/profiles/[profile]/events",
                       params: {
                         profile: profile.id,
                         operation: operation.id,

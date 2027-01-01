@@ -1,6 +1,6 @@
 import { router, Stack } from "expo-router";
 
-import { ActivityLink, Shown } from "@/browse.tsx";
+import { ActivityLinks, Shown } from "@/browse.tsx";
 import { useEnvironmentActions } from "@/controls.tsx";
 import { RecentDeployments } from "@/deploymentList.tsx";
 import { optionalText, running } from "@/deploymentStatus.ts";
@@ -132,7 +132,7 @@ function Content({ profile, application, environment }: EnvironmentProps) {
       </Shown>
       <RecentDeployments profile={profile} application={application} environment={environment} />
       <Section>
-        <ActivityLink id={profile.id} environment={environment} />
+        <ActivityLinks id={profile.id} environment={environment} />
         <Row
           title="Release, volumes and links"
           icon="externaldrive"

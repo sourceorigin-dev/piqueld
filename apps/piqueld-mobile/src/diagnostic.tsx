@@ -1,18 +1,17 @@
 import { settle, type Schemas } from "@piqueld/client";
-import { Stack } from "expo-router";
+import { router } from "expo-router";
 
 import { Read, Unavailable, deploymentLink, LogLink } from "./browse.tsx";
 import { validDeploymentId } from "./deployments.ts";
-import { Events } from "./events.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
 import { sampleEvents } from "./sample.ts";
 import { failure } from "./session.ts";
+import { dateTime } from "./time.ts";
 import { Headline, Row, Section } from "./ui.tsx";
 
 export function Diagnostic({ profile, id }: { profile: ViewProfile; id: string }) {
   return (
     <>
-      <Stack.Screen options={{ title: "Diagnostic" }} />
       <Read<Schemas["Event"] | undefined>
         profile={profile}
         resource={"diagnostic/" + id}
@@ -39,10 +38,14 @@ export function Diagnostic({ profile, id }: { profile: ViewProfile; id: string }
           return (
             <>
               <Headline title={diagnostic.summary} tone="bad" detail={diagnostic.code} />
-              <Section title={diagnostic.retryable ? "Retryable" : "Needs attention"}>
+              <Section {...(diagnostic.retryable ? { footer: "Trying again may be enough." } : {})}>
                 <Row title="What to do" detail={diagnostic.next_action} />
                 {diagnostic.causes.map((cause, index) => (
-                  <Row key={index} title={`Cause ${String(index + 1)}`} detail={cause} />
+                  <Row
+                    key={index}
+                    title={diagnostic.causes.length === 1 ? "Cause" : `Cause ${String(index + 1)}`}
+                    detail={cause}
+                  />
                 ))}
               </Section>
               {app !== undefined && env !== undefined ? (
@@ -66,23 +69,34 @@ export function Diagnostic({ profile, id }: { profile: ViewProfile; id: string }
                 </Section>
               ) : null}
               <Section title="Context">
-                <Row title="Recorded" detail={new Date(event.created_at_ms).toLocaleString()} />
-                <Row title="Diagnostic ID" detail={id} />
+                <Row title="Recorded" value={dateTime(event.created_at_ms)} />
+                <Row title="Diagnostic" code detail={id} />
                 {typeof event.attempt === "number" ? (
                   <Row title="Attempt" value={String(event.attempt)} />
                 ) : null}
                 {typeof event.action_id === "string" ? (
-                  <Row title="Action" detail={event.action_id} />
+                  <Row title="Action" code detail={event.action_id} />
                 ) : null}
                 {typeof event.request_id === "string" ? (
-                  <Row title="Request ID" detail={event.request_id} />
+                  <Row title="Request" code detail={event.request_id} />
                 ) : null}
                 {typeof operation === "string" ? (
-                  <Row title="Operation" detail={operation} />
+                  <Row title="Operation" code detail={operation} />
                 ) : null}
               </Section>
               {typeof operation === "string" ? (
-                <Events profile={profile} environment={env} operation={operation} current={id} />
+                <Section>
+                  <Row
+                    title="Events around it"
+                    icon="list.bullet.rectangle"
+                    onPress={() => {
+                      router.push({
+                        pathname: "/profiles/[profile]/events",
+                        params: { profile: profile.id, operation },
+                      });
+                    }}
+                  />
+                </Section>
               ) : null}
             </>
           );
