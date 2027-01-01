@@ -1,3 +1,4 @@
+import { Collector } from "../../../collector.tsx";
 import { Addresses } from "../../../addresses.tsx";
 import { Sources } from "../../../sources.tsx";
 import { settle, type Schemas } from "@piqueld/client";
@@ -84,7 +85,12 @@ function Content({ profile }: { profile: ViewProfile }) {
   return (
     <>
       <Filters choices={system ? tabs : tabs.slice(0, 2)} value={tab} onChange={set} />
-      {tab === "Network" ? <Addresses profile={profile} /> : null}
+      {tab === "Network" ? (
+        <>
+          <Addresses profile={profile} />
+          <Collector profile={profile} />
+        </>
+      ) : null}
       {tab === "Sources" ? (
         <Sources profile={profile} />
       ) : tab === "Host" && system ? (
