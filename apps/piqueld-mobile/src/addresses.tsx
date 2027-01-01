@@ -1,5 +1,5 @@
 import { settle, type Schemas } from "@piqueld/client";
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useState } from "react";
 import { Alert } from "react-native";
 
@@ -11,6 +11,7 @@ import { Input, Button, Row, Section } from "./ui.tsx";
 /** Where the installation answers, and the addresses its DNS records point at. */
 export function Addresses({ profile }: Connection) {
   const { item, open } = useItem();
+  const { editable } = useIntegration(profile);
   const records = (
     <Read<Schemas["PublicDns"]>
       profile={profile}
@@ -86,7 +87,22 @@ export function Addresses({ profile }: Connection) {
                   tone="pending"
                   detail={`An administrator must sign in at ${data.dashboard_move.to} with a new passkey.`}
                 />
-              ) : null}
+              ) : (
+                editable &&
+                data.public_url_source !== "configured" && (
+                  <Row
+                    title="Move dashboard"
+                    icon="arrow.right.arrow.left"
+                    hint="Checks a new address before anything changes"
+                    onPress={() => {
+                      router.push({
+                        pathname: "/profiles/[profile]/move",
+                        params: { profile: profile.id },
+                      });
+                    }}
+                  />
+                )
+              )}
             </Section>
             <Hostname profile={profile} data={data} mcp key={`mcp ${data.mcp_hostname ?? ""}`} />
             <Hostname
