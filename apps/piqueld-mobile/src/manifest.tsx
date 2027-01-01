@@ -3,6 +3,7 @@ import { snapshot, type Detail } from "./deployments.ts";
 import { settle, type Schemas } from "@piqueld/client";
 
 import { capturedFields, CapturedFields } from "./captured.tsx";
+import { GeneratedSecrets } from "./generated.tsx";
 import { GitSource } from "./gitSource.tsx";
 import { NewService, ServiceEditor } from "./serviceEditor.tsx";
 
@@ -184,6 +185,7 @@ const parts = {
   "@jobs": Jobs,
   "@routes": Routes,
   "@variables": Variables,
+  "@secrets": GeneratedSecrets,
   "@volumes": Volumes,
   "@exports": Exports,
   "@imports": Imports,

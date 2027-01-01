@@ -60,6 +60,8 @@ To declare another one, such as `session-key`:
 - **In the dashboard,** open the application's **Configuration** tab. On the
   **Generated secrets** card, select **Add generated secret**, fill in
   **Secret name**, choose what it **Generates**, and select **Save changes**.
+- **On iPhone,** open the application, tap **Manifest**, then **Add generated
+  secret**.
 - **With `piquelctl`:**
 
   ```console
