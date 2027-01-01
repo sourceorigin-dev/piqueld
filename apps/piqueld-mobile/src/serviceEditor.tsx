@@ -11,6 +11,7 @@ import { Menu } from "./filters.tsx";
 import type { Service } from "./manifest.tsx";
 import { Environment, Process } from "./process.tsx";
 import { Input, Button, Row, Section } from "./ui.tsx";
+import { SourceForm } from "./source.tsx";
 import { Mounts } from "./volumes.tsx";
 
 interface Props extends Configured {
@@ -30,6 +31,16 @@ const parts: Record<
     Part: (props: ServicePartProps) => ReactNode;
   }
 > = {
+  source: {
+    title: "Source",
+    summary: ({ source }) =>
+      source.type === "image"
+        ? source.image
+        : source.repository === "self"
+          ? "Built from the manifest’s repository"
+          : `Built from ${source.repository.url}`,
+    Part: SourceForm,
+  },
   process: {
     title: "Command",
     summary: ({ command = [], arguments: values = [] }) =>
@@ -84,13 +95,6 @@ export function ServiceEditor({ path, at, editable, ...props }: Props & PartProp
   return (
     <>
       <Stack.Screen options={{ title: service.title }} />
-      {service.image === undefined ? (
-        <Section title="Runs">
-          <Row title={service.detail} />
-        </Section>
-      ) : (
-        <Image {...props} image={service.image} />
-      )}
       <Section>
         {Object.entries(parts).map(([key, { title, summary }]) => (
           <Row
@@ -160,24 +164,6 @@ function Setting({
 
 function positive(value: string, max = Number.MAX_SAFE_INTEGER) {
   return value === "" || (/^[0-9]+$/.test(value) && Number(value) > 0 && Number(value) <= max);
-}
-
-function Image({ image, ...props }: Props & { image: string }) {
-  const [text, edit] = useState(image);
-  const value = text.trim();
-  return (
-    <Setting
-      {...props}
-      title="Image"
-      from={image}
-      to={value}
-      part="source/image"
-      body={{ value }}
-      valid={value !== "" && !value.includes("${{")}
-    >
-      <Input label="Container image" keyboardType="url" value={text} onChangeText={edit} />
-    </Setting>
-  );
 }
 
 function Replicas({ replicas, ...props }: Props & { replicas: number }) {

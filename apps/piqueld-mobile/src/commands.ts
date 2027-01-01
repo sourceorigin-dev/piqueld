@@ -178,12 +178,12 @@ export type Configuration =
   | { remove: string }
   | { [P in Parts]: { part: P; body: Put<`${Application}/${P}`> } }[Parts]
   | {
-      [P in ServiceParts | "source/image"]: {
+      [P in ServiceParts]: {
         service: string;
         part: P;
         body: Put<`${Application}/services/{service}/${P}`>;
       };
-    }[ServiceParts | "source/image"];
+    }[ServiceParts];
 
 /** Save one edit of an application’s configuration without deploying it. Returns its revision. */
 export async function configure(
