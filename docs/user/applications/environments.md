@@ -484,7 +484,12 @@ rel-01a16d95e1627d5191c37f6cf0e8a041  commit 16139dfe6e37dc5f6a12c04c24629136d4c
 On iPhone, open the application and tap **Releases**. Tap a release to check
 its images, commit and deployments. **Pull by digest** means piqueld needs to
 fetch an image again. **Unknown** means the daemon couldn't check. Tap a
-deployment to open it.
+deployment to open it, or an environment under **Promote** to review a promotion.
+
+For a promoted environment, tap **Review for** and its name on the
+expanded release. Check the release ID, image availability, changes and
+new volumes. With `apps:deploy`, tap **Deploy release** and confirm. This
+uses the destination's settings and secrets and can run jobs again.
 
 On the dashboard, expand the release on the **Releases** tab, and
 select **Deploy to production**. Review the plan, then select **Deploy

@@ -93,3 +93,49 @@ void test("restore sends the captured deployment ID and follows the new operatio
   assert.deepEqual(body, { deployment: "op-old" });
   assert.deepEqual(result, accepted);
 });
+
+void test("promotion pins the reviewed deployment or release and the destination generation", async () => {
+  const [application] = sample.applications;
+  const environment = application?.environments[0];
+  assert.ok(application !== undefined && environment?.source.type === "promoted");
+  const source = environment.source.environment;
+  const requests: Request[] = [];
+  const client = daemon("https://one.example", (request) => {
+    requests.push(request);
+    return Promise.resolve(
+      Response.json({
+        data: { environment_id: environment.id, operation_id: "op-new", release_id: "rel-tested" },
+      }),
+    );
+  });
+  const promote = (id: string, byRelease = false, release = "rel-tested") =>
+    submit(
+      client,
+      { applications: [application], grants: [{ permission: "apps:deploy" }] },
+      { application, environment },
+      {
+        promote: byRelease ? "release" : { deployment: "op-reviewed" },
+        release,
+        source: id,
+      },
+      "request-3",
+      new AbortController().signal,
+    );
+  await assert.rejects(promote("other"), /source changed/);
+  await promote(source);
+  assert.equal(requests.length, 1);
+  assert.equal(
+    requests[0]?.url,
+    `https://one.example/api/v1/environments/${environment.id}/promote`,
+  );
+  assert.deepEqual(await requests[0].json(), {
+    deployment: "op-reviewed",
+    expected_generation: application.generation,
+  });
+  await assert.rejects(promote(source, true, "rel-other"), /No confirmation/);
+  await promote(source, true);
+  assert.deepEqual(await requests[2]?.json(), {
+    release: "rel-tested",
+    expected_generation: application.generation,
+  });
+});

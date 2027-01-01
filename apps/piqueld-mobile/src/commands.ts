@@ -8,7 +8,13 @@ export interface Target {
   environment: Schemas["EnvironmentSummary"];
 }
 
-export type Action = "Start" | "Stop" | "Deploy" | "Retry" | { restore: string };
+export interface Promotion {
+  promote: "release" | { deployment: string };
+  release: string;
+  source: string;
+}
+
+export type Action = Promotion | "Start" | "Stop" | "Deploy" | "Retry" | { restore: string };
 
 export function permitted(
   { grants }: Installation,
@@ -58,6 +64,25 @@ export async function submit(
   const header = { "Idempotency-Key": key };
   const params = { path, query: { expected_generation: app.generation }, header };
   const request = () => {
+    if (typeof action === "object" && "promote" in action) {
+      if (
+        target.source.type !== "promoted" ||
+        target.source.environment !== action.source ||
+        !validDeploymentId(action.release) ||
+        (action.promote !== "release" && !validDeploymentId(action.promote.deployment))
+      )
+        throw new Error("The promotion source changed. Check the plan again.");
+      return client.POST("/api/v1/environments/{id}/promote", {
+        params: { path, header },
+        body: {
+          ...(action.promote === "release"
+            ? { release: action.release }
+            : { deployment: action.promote.deployment }),
+          expected_generation: app.generation,
+        },
+        signal,
+      });
+    }
     if (typeof action === "object")
       return client.POST("/api/v1/environments/{id}/restore", {
         params: { path, header },
@@ -89,7 +114,13 @@ export async function submit(
   )
     throw failure(response.failure);
   const result = response.ok ? envelope(response.data) : undefined;
-  if (result?.environment_id !== target.id || !validDeploymentId(result.operation_id)) {
+  if (
+    result?.environment_id !== target.id ||
+    !validDeploymentId(result.operation_id) ||
+    (typeof action === "object" &&
+      "promote" in action &&
+      (!("release_id" in result) || result.release_id !== action.release))
+  ) {
     throw new Error(
       "No confirmation from the daemon. The change may have started. Check the environment before trying again.",
     );

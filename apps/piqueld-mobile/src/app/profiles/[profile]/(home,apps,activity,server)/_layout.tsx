@@ -18,6 +18,7 @@ const titles = {
   diagnostic: "Diagnostic",
   events: "Events",
   daemon: "Health",
+  promotion: "Promotion",
   "applications/[application]": "Application",
   "applications/[application]/previews": "Previews",
   "applications/[application]/releases": "Releases",
