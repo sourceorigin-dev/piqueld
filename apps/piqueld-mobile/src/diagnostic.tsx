@@ -2,7 +2,6 @@ import { settle, type Schemas } from "@piqueld/client";
 import { Stack } from "expo-router";
 
 import { Read, Unavailable, deploymentLink, LogLink } from "./browse.tsx";
-import { DashboardLinks } from "./dashboard.tsx";
 import { validDeploymentId } from "./deployments.ts";
 import { Events } from "./events.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
@@ -86,10 +85,6 @@ export function Diagnostic({ profile, id }: { profile: ViewProfile; id: string }
               {typeof operation === "string" ? (
                 <Events profile={profile} environment={env} operation={operation} current={id} />
               ) : null}
-              <DashboardLinks
-                profile={profile}
-                links={{ "Open diagnostic": "/dashboard/errors/" + encodeURIComponent(id) }}
-              />
             </>
           );
         }}

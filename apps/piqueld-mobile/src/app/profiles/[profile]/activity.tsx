@@ -1,5 +1,4 @@
 import { Diagnostic } from "../../../diagnostic.tsx";
-import { DashboardLinks } from "../../../dashboard.tsx";
 import { Stack, useLocalSearchParams } from "expo-router";
 
 import { useState } from "react";
@@ -59,17 +58,6 @@ function Content({ profile }: { profile: ViewProfile }) {
       ) : (
         <Builds profile={profile} environment={environment} />
       )}
-      {environment === undefined ? (
-        <DashboardLinks
-          profile={profile}
-          links={{
-            "Error diagnostics": "/dashboard/errors",
-            "Traffic and analytics": "/dashboard/analytics",
-            "Event history": "/dashboard/events",
-            "Build history": "/dashboard/builds",
-          }}
-        />
-      ) : null}
     </>
   );
 }

@@ -9,7 +9,7 @@ import { Terminal } from "../../../../../terminal.tsx";
 import { Runtime } from "../../../../../runtime.tsx";
 import {
   ActivityLink,
-  Dashboard,
+  PageActions,
   deploymentLink,
   Read,
   Unavailable,
@@ -159,7 +159,7 @@ function Content({ profile }: { profile: ViewProfile }) {
         ) : null}
         <ActivityLink id={profile.id} environment={environment} />
       </Section>
-      <Dashboard profile={profile} application={application.id} environment={environment} />
+      <PageActions profile={profile} application={application.id} environment={environment} />
     </>
   );
 }

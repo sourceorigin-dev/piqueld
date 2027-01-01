@@ -27,7 +27,7 @@ export const profiles = new Profiles({
 profiles.onUnconfirmed = ({ origin, account }) => {
   Alert.alert(
     "Sign-out unconfirmed",
-    `The previous login for ${account.username} on ${origin} may still work. Revoke that piqueld-mobile session under Sessions and API tokens on the dashboard.`,
+    `The previous login for ${account.username} on ${origin} may still work. Revoke that piqueld-mobile session under Administration → Accounts from another login.`,
   );
 };
 
@@ -182,7 +182,7 @@ export function ProfileScreen({
           content={Content}
         />
       ) : (
-        <Section footer="This profile is signed out. Sessions expire after 30 days and can be revoked on the dashboard.">
+        <Section footer="This profile is signed out. Sessions expire after 30 days and can be revoked under Administration → Accounts.">
           <Button
             title="Sign in again"
             onPress={() => {

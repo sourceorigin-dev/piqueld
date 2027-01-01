@@ -71,6 +71,10 @@ Event history requires `events:read` on the application.
    environment values. Check that nobody else can see your screen first.
    Secret files show names and paths only.
 
+Tap **Share link** on an application, environment or deployment to copy
+its URL or send it with the iOS share sheet. Recipients open the dashboard
+in a browser with their own access. Check the hostname before sharing it.
+
 Open **Terminal** on the environment to [run a command](../applications/commands.md#on-iphone).
 An application offers its service editor, routes and links, configuration
 and repository settings. For installation-wide error diagnostics, open

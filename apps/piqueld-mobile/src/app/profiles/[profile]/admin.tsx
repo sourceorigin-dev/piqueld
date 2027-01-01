@@ -1,4 +1,3 @@
-import { DashboardLinks } from "../../../dashboard.tsx";
 import { router } from "expo-router";
 import { permitted } from "../../../commands.ts";
 import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
@@ -80,14 +79,6 @@ function Content({ profile }: { profile: ViewProfile }) {
           ) : null}
         </Section>
       ) : null}
-      <DashboardLinks
-        profile={profile}
-        links={{
-          "Manage accounts": "/dashboard/accounts",
-          "Manage agents": "/dashboard/agents",
-          ...(system ? { "System status": "/dashboard/system" } : {}),
-        }}
-      />
     </>
   );
 }

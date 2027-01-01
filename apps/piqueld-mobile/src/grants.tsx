@@ -3,7 +3,6 @@ import { useState } from "react";
 import { Alert } from "react-native";
 
 import { useChange } from "./change.ts";
-import { DashboardLinks } from "./dashboard.tsx";
 import { Menu } from "./filters.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
 import { failure } from "./session.ts";
@@ -77,7 +76,6 @@ export function Grants({
       },
     );
   }
-  const path = "/dashboard/" + (agent ? "agents/" : "accounts/") + encodeURIComponent(id);
   return (
     <>
       <GrantDraft
@@ -92,10 +90,6 @@ export function Grants({
         <Button title="Review changes" disabled={pending || !changed} onPress={review} />
         <Button title="Cancel" disabled={pending} onPress={close} />
       </Section>
-      <DashboardLinks
-        profile={profile}
-        links={{ "Edit in dashboard": path + (agent ? "?tab=access" : "?tab=profile") }}
-      />
     </>
   );
 }

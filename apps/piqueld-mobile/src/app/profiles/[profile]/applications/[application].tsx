@@ -8,7 +8,13 @@ import { Manifest } from "../../../../manifest.tsx";
 import { Menu } from "../../../../filters.tsx";
 import { samplePreviews } from "../../../../sample.ts";
 import { resourceFailure, responseObject } from "../../../../session.ts";
-import { Read, Dashboard, deploymentLink, Unavailable, useSelection } from "../../../../browse.tsx";
+import {
+  Read,
+  PageActions,
+  deploymentLink,
+  Unavailable,
+  useSelection,
+} from "../../../../browse.tsx";
 import { running } from "../../../../deploymentStatus.ts";
 import { ProfileScreen, type ViewProfile } from "../../../../profileScreen.tsx";
 import { Row, Section } from "../../../../ui.tsx";
@@ -80,7 +86,7 @@ function Content({ profile }: { profile: ViewProfile }) {
           />
         </Section>
       ) : null}
-      <Dashboard profile={profile} application={application.id} />
+      <PageActions profile={profile} application={application.id} />
     </>
   );
 }

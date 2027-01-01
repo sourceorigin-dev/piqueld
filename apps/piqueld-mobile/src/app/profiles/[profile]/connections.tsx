@@ -12,7 +12,6 @@ import { Alert } from "react-native";
 import { Read } from "../../../browse.tsx";
 import { useChange } from "../../../change.ts";
 import { permitted } from "../../../commands.ts";
-import { DashboardLinks } from "../../../dashboard.tsx";
 import { Search, Menu } from "../../../filters.tsx";
 import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
 import { failure } from "../../../session.ts";
@@ -245,14 +244,6 @@ function Content({ profile }: { profile: ViewProfile }) {
           }
         </Read>
       ) : null}
-      <DashboardLinks
-        profile={profile}
-        links={{
-          "Networking and ingress": "/dashboard/settings?tab=networking",
-          "Configure connections": "/dashboard/settings?tab=connections",
-          ...(system ? { "Host configuration": "/dashboard/settings?tab=host" } : {}),
-        }}
-      />
     </>
   );
 }

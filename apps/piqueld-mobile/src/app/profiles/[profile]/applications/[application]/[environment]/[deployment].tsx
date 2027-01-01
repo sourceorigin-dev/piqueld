@@ -5,7 +5,7 @@ import {
   ActivityLink,
   LogLink,
   deploymentLink,
-  Dashboard,
+  PageActions,
   Read,
   Unavailable,
   useSelection,
@@ -136,7 +136,7 @@ function Content({ profile }: { profile: ViewProfile }) {
           );
         }}
       </Read>
-      <Dashboard
+      <PageActions
         profile={profile}
         application={application.id}
         environment={environment}

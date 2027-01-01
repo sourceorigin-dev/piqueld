@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Keyboard, View } from "react-native";
 
-import { Dashboard, deploymentLink } from "../../../browse.tsx";
+import { PageActions, deploymentLink } from "../../../browse.tsx";
 import { permitted } from "../../../commands.ts";
 import { running } from "../../../deploymentStatus.ts";
 import { Menu, Search } from "../../../filters.tsx";
@@ -108,7 +108,7 @@ function Content({ profile }: { profile: ViewProfile }) {
           })}
         </Section>
       ))}
-      <Dashboard profile={profile} />
+      <PageActions profile={profile} />
     </>
   );
 }

@@ -2,9 +2,8 @@ import type { Client, Schemas } from "@piqueld/client";
 import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams, useRoute } from "expo-router";
 import type { ReactNode } from "react";
-import { Keyboard } from "react-native";
+import { Alert, Keyboard, Share } from "react-native";
 
-import { DashboardLinks } from "./dashboard.tsx";
 import { dashboard } from "./deployments.ts";
 import { refresh, profiles, useProfileVisible, type ViewProfile } from "./profileScreen.tsx";
 import { samplePreviews } from "./sample.ts";
@@ -111,7 +110,7 @@ export function Unavailable() {
   );
 }
 
-export function Dashboard({
+export function PageActions({
   profile,
   application,
   environment,
@@ -123,28 +122,28 @@ export function Dashboard({
   deployment?: string | undefined;
 }) {
   if (profile.origin === undefined) return null;
-  const link = dashboard("", application, environment, deployment);
-  const links: Record<string, string> = { "Open in dashboard": link };
-  if (deployment === undefined && environment !== undefined) {
-    links["Environment settings"] = link + "?tab=settings";
-  } else if (deployment === undefined && application !== undefined) {
-    links["Services, jobs and volumes"] = link + "?tab=services";
-    links["Routes and links"] = link + "?tab=networking";
-    links["Variables and secrets"] = link + "?tab=configuration";
-    links["Repository and settings"] = link + "?tab=settings";
-  }
+  const url = dashboard(profile.origin, application, environment, deployment);
   return (
-    <>
-      <Section>
-        <Button
-          title="Refresh"
-          onPress={() => {
-            void refresh(profile.id);
-          }}
-        />
-      </Section>
-      <DashboardLinks profile={profile} links={links} />
-    </>
+    <Section>
+      <Row
+        title="Refresh"
+        icon="arrow.clockwise"
+        onPress={() => {
+          void refresh(profile.id);
+        }}
+      />
+      <Row
+        title="Share link"
+        icon="square.and.arrow.up"
+        detail={new URL(url).host}
+        hint="Share a link that opens in a browser. Recipients need their own access."
+        onPress={() => {
+          void Share.share({ url }).catch(() => {
+            Alert.alert("Couldn’t share the link", "Try again from this screen.");
+          });
+        }}
+      />
+    </Section>
   );
 }
 

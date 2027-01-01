@@ -1,7 +1,7 @@
 import { CreateAccess, type Access } from "../../../access.tsx";
 import { Grants, type Recipient } from "../../../grants.tsx";
 import { permitted } from "../../../commands.ts";
-import { DashboardLink } from "../../../dashboard.tsx";
+import { AddPasskey } from "../../../passkeys.tsx";
 import { settle, type Schemas } from "@piqueld/client";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -392,7 +392,6 @@ function Content({ profile }: { profile: ViewProfile }) {
               </Section>
             );
           const { user, grants } = account;
-          const path = "/dashboard/accounts/" + encodeURIComponent(user.id);
           const own =
             profile.origin === undefined ? user.id === "1" : profile.account.id === user.id;
           const keys = data.passkeys.filter((item) => item.user_id === user.id);
@@ -442,21 +441,7 @@ function Content({ profile }: { profile: ViewProfile }) {
               </Section>
               {keys.length === 0 && !own && !manage ? null : (
                 <Section title="Passkeys">
-                  {own &&
-                    (profile.origin === undefined ? (
-                      <Row
-                        title="Add passkey"
-                        icon="safari"
-                        detail="Sign in to a dashboard to save a passkey."
-                      />
-                    ) : (
-                      <DashboardLink
-                        profile={profile}
-                        title="Add passkey"
-                        detail={"Use the dashboard as " + user.username + " on " + profile.origin}
-                        path={path + "?tab=access"}
-                      />
-                    ))}
+                  {own && <AddPasskey profile={profile} />}
                   {(own || manage) && (
                     <Button
                       title="Create enrollment link"

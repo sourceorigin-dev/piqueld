@@ -2,6 +2,7 @@ import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
 import { Alert, Keyboard } from "react-native";
 
+import { refresh, type ViewProfile } from "./profileScreen.tsx";
 import { Button, Field, Row, Section } from "./ui.tsx";
 
 export function invitation(text: string, allowLocalhost = false) {
@@ -84,5 +85,41 @@ export function Redeem({
       />
       <Button title="Cancel" disabled={pending} onPress={close} />
     </Section>
+  );
+}
+
+export function AddPasskey({ profile }: { profile: ViewProfile }) {
+  const [opening, setOpening] = useState(false);
+  if (profile.origin === undefined)
+    return (
+      <Row title="Add passkey" icon="safari" detail="Sign in to a dashboard to save a passkey." />
+    );
+  const { origin, account } = profile;
+  async function open() {
+    if (opening) return;
+    setOpening(true);
+    try {
+      await WebBrowser.openBrowserAsync(
+        origin + "/dashboard/accounts/" + encodeURIComponent(account.id) + "?tab=access",
+        { dismissButtonStyle: "done" },
+      );
+      await refresh(profile.id);
+    } catch (error) {
+      Alert.alert("Couldn’t open the dashboard", error instanceof Error ? error.message : origin);
+    } finally {
+      setOpening(false);
+    }
+  }
+  return (
+    <Row
+      title="Add passkey"
+      detail={"Use the dashboard as " + account.username + " on " + origin}
+      icon="safari"
+      busy={opening}
+      hint="Opens the dashboard in a browser sheet"
+      onPress={() => {
+        void open();
+      }}
+    />
   );
 }
