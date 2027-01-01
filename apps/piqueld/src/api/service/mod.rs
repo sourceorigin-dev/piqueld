@@ -927,7 +927,7 @@ impl ApplicationService {
                 service.runtime.trigger_full_scan();
             }
         };
-        drop(self.finish("accepted change", follow_up).await);
+        self.clone().finish("accepted change", follow_up).await;
         Ok(response)
     }
 }

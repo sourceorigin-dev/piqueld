@@ -54,16 +54,14 @@ async fn shutdown_waits_for_a_change_whose_client_disconnected() {
         let answer = Arc::clone(&answer);
         |_| async move { answer.notified().await }
     };
-    assert!(
-        service
-            .finish("test change", change)
-            .now_or_never()
-            .is_none()
-    );
+    let started = service.clone().finish("test change", change);
+    assert!(started.now_or_never().is_none());
 
-    let finished = service.changes_finished();
+    let finished = service.close_changes();
     tokio::pin!(finished);
     assert!(finished.as_mut().now_or_never().is_none());
+    let late = service.clone().finish("late change", async |_| ());
+    assert_eq!(late.await, None);
     answer.notify_one();
     finished.await;
 }

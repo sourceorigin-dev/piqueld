@@ -40,8 +40,8 @@ impl DetachedChange {
     /// waits for it (see `ApplicationService::finish`).
     ///
     /// # Errors
-    /// The change's error, or a 500 when it panicked or the runtime shut down
-    /// before it finished.
+    /// The change's error, or a 500 when it panicked or piqueld is shutting
+    /// down.
     pub(super) async fn run<T, F>(
         self,
         state: ApiState,
@@ -58,7 +58,7 @@ impl DetachedChange {
         state
             .finish(self.describe().0, change)
             .await
-            .unwrap_or_else(|_| Err(self.stopped()))
+            .unwrap_or_else(|| Err(self.stopped()))
     }
 
     /// Its name, and the code of the error for one that stopped.
@@ -83,7 +83,7 @@ impl DetachedChange {
         }
     }
 
-    /// The 500 for a change that stopped, which points to the daemon's log.
+    /// The 500 for a change that didn't finish, which points to the daemon's log.
     fn stopped(self) -> ApiError {
         let (name, code) = self.describe();
         let message = match self {
