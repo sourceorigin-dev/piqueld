@@ -20,6 +20,9 @@ environment can be running something older, so
 [open the environment](../operations/history.md#inspect-a-deployment-on-iphone)
 to compare its running services.
 
+To create an empty application, tap **+** on the **Apps** tab and give it a
+name. This needs `apps:create`.
+
 ## Set it up
 
 `notes` has two services:
