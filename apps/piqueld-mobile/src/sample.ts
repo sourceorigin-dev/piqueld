@@ -3,12 +3,12 @@ import type { Schemas } from "@piqueld/client";
 
 import type { Detail } from "./deployments.ts";
 import type { Health } from "./health.ts";
-import type { Saved } from "./manifest.tsx";
 import type { Release } from "./releases.tsx";
 import type { Snapshot } from "./runtime.tsx";
 import type { Installation } from "./session.ts";
 
-const indexerFailure = "The indexer service exited with status 1 before passing its health check.";
+export const indexerFailure =
+  "The indexer service exited with status 1 before passing its health check.";
 const now = Date.now();
 const minutes = (count: number): number => now - count * 60_000;
 
@@ -66,8 +66,8 @@ export const sample = {
     applications: applications.length,
     environments: 6,
     previews: 3,
-    healthy_replicas: 17,
-    desired_replicas: 19,
+    healthy_replicas: 16,
+    desired_replicas: 20,
     missing_observations: 0,
     stale_observations: 0,
     newest_observation_ms: minutes(1),
@@ -121,67 +121,17 @@ export const sample = {
 export function sampleDeployments(environment: Schemas["EnvironmentSummary"]): Detail[] {
   const failed = environment.status?.state === "failed";
   const active = environment.status?.state === "deploying";
-  function deployment(
-    generation: number,
-    age: number,
-    state: "failed" | "running" | "succeeded",
-  ): Detail {
-    const resource = failed ? "indexer" : "web";
-    return {
-      succeeded: state === "succeeded",
-      origin:
-        environment.source.type === "promoted"
-          ? {
-              type: "promotion",
-              environment: environment.source.environment,
-              deployment: `op-billing-staging-${String(generation)}`,
-            }
-          : { type: "build" },
-      release: `release-${String(generation)}`,
-      current_target: generation === (active ? 4 : 5),
-      git_sha: generation === 5 ? "c193a72e4a95c8968358b456f2178cfd28a93a77" : null,
-      operation: {
-        id: `op-${environment.id.slice(4)}-${String(generation)}`,
-        environment_id: environment.id,
-        kind: state === "running" ? "apply" : "refresh",
-        state,
-        generation,
-        attempt: state === "failed" ? 2 : 1,
-        created_at_ms: minutes(age + 3),
-        updated_at_ms: minutes(age),
-        ...(state === "failed" ? { phase: "wait_for_service", error_message: indexerFailure } : {}),
-      },
-      steps: [
-        {
-          phase: "preparing",
-          state: "succeeded",
-          started_at_ms: minutes(age + 3),
-          finished_at_ms: minutes(age + 3) + 1200,
-        },
-        {
-          phase: "ensure_service",
-          resource,
-          state: "succeeded",
-          started_at_ms: minutes(age + 3) + 1200,
-          finished_at_ms: minutes(age + 2),
-        },
-        {
-          phase: "wait_for_service",
-          resource,
-          state,
-          started_at_ms: minutes(age + 2),
-          finished_at_ms: state === "running" ? null : minutes(age),
-          wait_reason: state === "running" ? "service" : null,
-        },
-      ],
-    };
-  }
   return [
-    deployment(5, active ? 1 : 8, failed ? "failed" : active ? "running" : "succeeded"),
-    deployment(4, 82, "succeeded"),
+    sampleDeployment(
+      environment,
+      5,
+      active ? 1 : 8,
+      failed ? "failed" : active ? "running" : "succeeded",
+    ),
+    sampleDeployment(environment, 4, 82, "succeeded"),
     ...(environment.application_id === "app-docs"
       ? Array.from({ length: 10 }, (_, i) => {
-          const item = deployment(3, 240 * (i + 1), "succeeded");
+          const item = sampleDeployment(environment, 3, 240 * (i + 1), "succeeded");
           item.operation.id += `-${String(i + 1)}`;
           return item;
         })
@@ -189,7 +139,74 @@ export function sampleDeployments(environment: Schemas["EnvironmentSummary"]): D
   ];
 }
 
-export function sampleRuntime(environment: Schemas["EnvironmentSummary"]): Snapshot {
+export function sampleDeployment(
+  environment: Schemas["EnvironmentSummary"],
+  generation: number,
+  age: number,
+  state: "failed" | "running" | "succeeded",
+): Detail {
+  const active = environment.status?.state === "deploying";
+  const resource = environment.application_id === "app-search" ? "indexer" : "web";
+  return {
+    succeeded: state === "succeeded",
+    origin:
+      environment.source.type === "promoted"
+        ? {
+            type: "promotion",
+            environment: environment.source.environment,
+            deployment: `op-billing-staging-${String(generation)}`,
+          }
+        : { type: "build" },
+    release: `release-${String(generation)}`,
+    current_target: generation === (active ? 4 : 5),
+    git_sha: generation === 5 ? "c193a72e4a95c8968358b456f2178cfd28a93a77" : null,
+    operation: {
+      id: `op-${environment.id.slice(4)}-${String(generation)}`,
+      environment_id: environment.id,
+      kind: state === "running" ? "apply" : "refresh",
+      state,
+      generation,
+      attempt: state === "failed" ? 2 : 1,
+      created_at_ms: minutes(age + 3),
+      updated_at_ms: minutes(age),
+      ...(state === "failed" ? { phase: "wait_for_service", error_message: indexerFailure } : {}),
+    },
+    steps: [
+      {
+        phase: "preparing",
+        state: "succeeded",
+        started_at_ms: minutes(age + 3),
+        finished_at_ms: minutes(age + 3) + 1200,
+      },
+      {
+        phase: "ensure_service",
+        resource,
+        state: "succeeded",
+        started_at_ms: minutes(age + 3) + 1200,
+        finished_at_ms: minutes(age + 2),
+      },
+      {
+        phase: "wait_for_service",
+        resource,
+        state,
+        started_at_ms: minutes(age + 2),
+        finished_at_ms: state === "running" ? null : minutes(age),
+        wait_reason: state === "running" ? "service" : null,
+      },
+    ],
+  };
+}
+
+export function sampleRuntime(
+  environment: Schemas["EnvironmentSummary"],
+  spec?: Partial<Schemas["ApplicationSpec"]>,
+): Snapshot {
+  if (environment.run_state === "stopped")
+    return {
+      diagnostics: [],
+      observed: { network_count: 1, volume_count: 0, services: [] },
+      urls: [],
+    };
   const degraded = environment.status?.state === "degraded";
   const failed = environment.status?.state === "failed";
   const service =
@@ -200,34 +217,28 @@ export function sampleRuntime(environment: Schemas["EnvironmentSummary"]): Snaps
       : degraded
         ? [{ code: "health_check_failed", message: "The api service did not answer on port 8080." }]
         : [],
-    release: environment.status?.state === "deploying" ? "release-4" : "release-5",
+    release:
+      environment.status?.state === "deploying"
+        ? "release-4"
+        : `release-${String(environment.resolved_generation ?? 5)}`,
     observed: {
       network_count: 1,
-      volume_count: 0,
-      services: [
-        {
-          name: service,
-          image: `registry.example/${service}:2026.12`,
-          convergence: failed ? "failed" : degraded ? "degraded" : "converged",
-          desired_replicas: 3,
-          healthy_replicas: failed ? 0 : degraded ? 2 : 3,
-          observed_replicas: failed ? 0 : 3,
-          diagnostics: [],
-        },
-        ...(degraded
-          ? [
-              {
-                name: "web",
-                image: "registry.example/web:2026.12",
-                convergence: "converged" as const,
-                desired_replicas: 1,
-                healthy_replicas: 1,
-                observed_replicas: 1,
-                diagnostics: [],
-              },
-            ]
-          : []),
-      ],
+      volume_count: spec?.volumes?.length ?? 0,
+      services:
+        spec?.services?.map(({ name, source, replicas }) => {
+          const copies = typeof replicas === "number" ? replicas : 1;
+          const down = failed && name === "indexer";
+          const unhealthy = degraded && name === "api";
+          return {
+            name,
+            ...(source.type === "image" ? { image: source.image } : {}),
+            convergence: down ? "failed" : unhealthy ? "degraded" : "converged",
+            desired_replicas: copies,
+            healthy_replicas: down ? 0 : unhealthy ? copies - 1 : copies,
+            observed_replicas: down ? 0 : copies,
+            diagnostics: [],
+          };
+        }) ?? [],
     },
     urls: [
       {
@@ -247,15 +258,22 @@ export function sampleLogs(
   stream: string,
   selected?: string,
 ): Schemas["ApplicationLogs"] {
-  const service = sampleRuntime(environment).observed.services[0]?.name ?? "web";
+  if (environment.run_state === "stopped") return { truncated: false, items: [] };
+  const service =
+    environment.application_id === "app-search"
+      ? "indexer"
+      : environment.application_id === "app-billing"
+        ? "api"
+        : "web";
   const failed = environment.status?.state === "failed";
   const lines = failed
     ? [
         ["stdout", "Starting indexer…"],
         ["stderr", "Unable to open the search index"],
-        ["stderr", "Index directory is read-only. Exiting with status 1."],
+        ["stderr", "Index directory /data is read-only. Exiting with status 1."],
       ]
     : [
+        ...(service === "indexer" ? [["stdout", "Opened search index in /data for writing"]] : []),
         ["stdout", "Listening on 0.0.0.0:8080"],
         ["stdout", "GET /health 200  3ms"],
         [
@@ -556,16 +574,16 @@ export const sampleChecks: Schemas["SystemCheck"][] = [
   { id: "dns", status: "pass", message: "Public addresses match the configured records." },
 ];
 
-export function sampleManifest(application: Schemas["ApplicationSummary"]): Saved {
-  const billing = application.name === "billing";
-  const service = application.name === "search" ? "indexer" : "web";
-  const saved: Omit<Saved, "spec"> = {
-    generation: application.generation,
-    ...(application.name === "internal-tools"
-      ? { source: "Saved on daemon" }
+export function sampleManifest(
+  application: Schemas["ApplicationSummary"],
+): Partial<Schemas["ApplicationSpec"]> {
+  const billing = application.id === "app-billing";
+  const service = application.id === "app-search" ? "indexer" : "web";
+  return {
+    ...(application.id === "app-internal-tools" || service === "indexer"
+      ? {}
       : {
-          source: "piqueld.toml on main",
-          repository: {
+          manifest: {
             repository: {
               url: "https://github.com/example/" + application.name + ".git",
               branch: "main",
@@ -574,86 +592,69 @@ export function sampleManifest(application: Schemas["ApplicationSummary"]): Save
             sync: { mode: "webhook" },
           },
         }),
-    services: [
-      ...(billing
-        ? [
-            {
-              title: "api",
-              value: "3 replicas",
-              replicas: 3,
-              image: "registry.example/api:2026.12",
-              detail: "registry.example/api:2026.12\nHTTP check on port 8080\n500 mCPU, 256 MiB",
-            },
-          ]
-        : []),
-      {
-        title: service,
-        value: "1 replica",
-        replicas: 1,
-        image: `registry.example/${service}:2026.12`,
-        detail: `registry.example/${service}:2026.12\nHTTP check on port 8080${billing ? "\nDepends on api" : ""}`,
+    services: (billing ? ["api", "web"] : [service]).map((title) => ({
+      name: title,
+      replicas: billing && title === "web" ? 1 : 3,
+      receives_telemetry: false,
+      source: { type: "image", image: `registry.example/${title}:2026.12` },
+      environment: { LOG_LEVEL: "info", REGION: "${{ vars.region }}" },
+      healthcheck: {
+        type: "http",
+        port: 8080,
+        path: "/health",
+        interval_seconds: 10,
+        timeout_seconds: 3,
+        retries: 3,
+        start_period_seconds: 5,
       },
-    ],
-    jobs: billing ? [{ title: "migrate", value: "120s timeout", detail: "api" }] : [],
-    routes: [
-      { title: `${application.name}.example`, detail: `${service} • port 8080`, value: "public" },
-    ],
-    volumes: ["data"],
-    drift: [],
-  };
-  return {
-    ...saved,
-    spec: {
-      services: saved.services.map(({ title, image = "", replicas = 1 }) => ({
-        name: title,
-        replicas,
-        receives_telemetry: false,
-        source: { type: "image", image },
-        environment: { LOG_LEVEL: "info", REGION: "${{ vars.region }}" },
-        healthcheck: {
-          type: "http",
-          port: 8080,
-          path: "/health",
-          interval_seconds: 10,
-          timeout_seconds: 3,
-          retries: 3,
-          start_period_seconds: 5,
+      ...(billing && title === "web" ? { depends_on: ["api"] } : {}),
+      secrets: [{ name: "db-password", target: "/run/secrets/db-password" }],
+      mounts: [
+        {
+          volume: "data",
+          target: "/data",
+          read_only: title === "indexer" && application.generation === 5,
         },
-        ...(billing && title === "web" ? { depends_on: ["api"] } : {}),
-        secrets: [{ name: "db-password", target: "/run/secrets/db-password" }],
-        mounts: [{ volume: "data", target: "/data", read_only: false }],
-        ...(title === "api" ? { resources: { cpu_millis: 500, memory_bytes: 268435456 } } : {}),
-      })),
-      routes: [
-        { hostname: `${application.name}.example`, service, port: 8080, visibility: "public" },
       ],
-      volumes: [{ name: "data" }],
-      jobs: saved.jobs.map(({ title }) => ({
-        name: title,
-        service: "api",
-        command: ["/app/migrate"],
-        run: "before-rollout",
-        timeout_seconds: 120,
-        volume_access: "read-only",
-        stop_service: false,
-      })),
-      variables: { region: "eu-west", workers: 3 },
-    },
+      ...(title === "api" ? { resources: { cpu_millis: 500, memory_bytes: 268435456 } } : {}),
+    })),
+    routes: [
+      { hostname: `${application.name}.example`, service, port: 8080, visibility: "public" },
+    ],
+    volumes: [{ name: "data" }],
+    jobs: billing
+      ? [
+          {
+            name: "migrate",
+            service: "api",
+            command: ["/app/migrate"],
+            run: "before-rollout",
+            timeout_seconds: 120,
+            volume_access: "read-only",
+            stop_service: false,
+          },
+        ]
+      : [],
+    variables: { region: "eu-west", workers: 3 },
   };
 }
 
-export function sampleReleases(application: Schemas["ApplicationSummary"]): Release[] {
+export function sampleReleases(
+  application: Schemas["ApplicationSummary"],
+  history = sampleDeployments,
+): Release[] {
   const environment = application.environments[0];
   if (environment === undefined) return [];
-  const { services } = sampleManifest(application);
-  return sampleDeployments(environment)
+  const { services = [] } = sampleManifest(application);
+  return history(environment)
+    .filter((item, i, all) => all.findIndex((other) => other.release === item.release) === i)
     .slice(0, 2)
     .map(({ operation, release, git_sha, origin }, i) => ({
       id: release ?? operation.id,
       time: operation.created_at_ms,
       commit: git_sha ?? null,
       state: i === 0 ? "present" : "pullable",
-      images: services.map(({ title }, j) => ({
+      images: services.map(({ name: title }, j) => ({
         name: title,
         image: `registry.example/${title}@sha256:${String(10 + 2 * i + j).repeat(32)}`,
         source: `registry.example/${title}:${String(operation.generation)}`,
@@ -710,7 +711,7 @@ export const sampleStatus: Schemas["SystemStatus"] = {
     total: 3,
     cpu_millis: 1250,
     memory_bytes: 2147483648,
-    applications: [{ id: "app-billing", name: "billing", previews: 3 }],
+    applications: [{ id: "app-storefront", name: "storefront", previews: 3 }],
     limits: {
       max_per_application: 5,
       max_replicas: 2,

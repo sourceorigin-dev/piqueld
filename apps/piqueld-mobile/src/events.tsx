@@ -7,7 +7,6 @@ import { validDeploymentId } from "./deployments.ts";
 import { HeaderItems, type HeaderItem } from "./header.tsx";
 import { List, usePages } from "./list.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
-import { sampleEvents } from "./sample.ts";
 import { envelope, failure } from "./session.ts";
 import { day } from "./time.ts";
 import { Empty, Entry } from "./ui.tsx";
@@ -60,8 +59,8 @@ export function Events({
     profile,
     resource: `events/${environment?.id ?? ""}/${operation ?? ""}/${String(attempt ?? "")}/${filter}`,
     interval: 10_000,
-    sample: () =>
-      sampleEvents.filter(
+    sample: (simulation) =>
+      simulation.events.filter(
         (event) =>
           within(event) && (!errors_only || failed(event)) && (!daemon || event.scope === "daemon"),
       ),

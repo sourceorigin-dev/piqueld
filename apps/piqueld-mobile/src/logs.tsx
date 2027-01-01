@@ -4,6 +4,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Share, StyleSheet, Text, View } from "react-native";
 
+import { SampleRecovery } from "./controls.tsx";
 import { Shown, useRead } from "./browse.tsx";
 import type { EnvironmentProps } from "./environment.tsx";
 import { followLogs, type Filter } from "./follow.ts";
@@ -41,7 +42,8 @@ interface Choice {
 }
 
 /** An environment’s output, newest at the bottom, following it live until paused. */
-export function Logs({ profile, environment }: EnvironmentProps) {
+export function Logs(props: EnvironmentProps) {
+  const { profile, environment } = props;
   const { service } = useLocalSearchParams<{ service?: string }>();
   const [choice, setChoice] = useState<Choice>({
     service,
@@ -143,16 +145,18 @@ export function Logs({ profile, environment }: EnvironmentProps) {
                   run: pick({ window }),
                 })),
               },
-              {
-                title: "Share output",
-                icon: "square.and.arrow.up",
-                run: () => {
-                  const message = shown.current
-                    .map((line) => `${line.timestamp} ${line.service} ${line.message}`)
-                    .join("\n");
-                  void Share.share({ message }).catch(() => undefined);
-                },
-              },
+              profile.origin === undefined
+                ? null
+                : {
+                    title: "Share output",
+                    icon: "square.and.arrow.up",
+                    run: () => {
+                      const message = shown.current
+                        .map((line) => `${line.timestamp} ${line.service} ${line.message}`)
+                        .join("\n");
+                      void Share.share({ message }).catch(() => undefined);
+                    },
+                  },
             ],
           },
         ]}
@@ -165,7 +169,12 @@ export function Logs({ profile, environment }: EnvironmentProps) {
         </Screen>
       ) : (
         <Feed
-          key={resource}
+          key={
+            profile.origin === undefined
+              ? `${resource}/${environment.status?.state ?? ""}`
+              : resource
+          }
+          header={profile.origin === undefined ? <SampleRecovery {...props} /> : null}
           profile={profile}
           environment={environment.id}
           initial={reply.data}
@@ -250,9 +259,11 @@ function time(timestamp: string) {
 function Feed({
   search,
   onShow,
+  header,
   ...source
 }: Parameters<typeof useFollow>[0] & {
   search: string;
+  header: React.ReactNode;
   onShow: (lines: readonly Line[]) => void;
 }) {
   const { lines, active, problem } = useFollow(source);
@@ -269,6 +280,7 @@ function Feed({
   const single = source.filter.service !== undefined;
   return (
     <Transcript
+      header={header}
       lines={matching.map(({ order, message, timestamp, stream, service, task_id }, i) => {
         const before = matching[i - 1];
         const same = before?.service === service && before.task_id === task_id;

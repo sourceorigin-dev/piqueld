@@ -8,7 +8,7 @@ import { screen, profile } from "./native.ts";
 import { sampleManifest } from "../src/sample.ts";
 
 const { DraftScreen } = await import("../src/drafts.tsx");
-const { Manifest } = await import("../src/manifest.tsx");
+const { Manifest, sampleSaved } = await import("../src/manifest.tsx");
 const { default: Settings } =
   await import("../src/app/profiles/[profile]/(home,apps,activity,server)/settings.tsx");
 
@@ -79,7 +79,7 @@ await test("a refreshed service keeps unsaved replicas on their reviewed revisio
   assert.ok(app !== undefined);
   let application = app;
   screen.item = "web";
-  screen.data = sampleManifest(app);
+  screen.data = sampleSaved(app, sampleManifest(app));
   const form = await render(() => createElement(Manifest, { profile, application }));
   await form.edit("Copies to run", "17");
   screen.focused = false;
@@ -87,7 +87,7 @@ await test("a refreshed service keeps unsaved replicas on their reviewed revisio
   await form.refresh();
   assert.equal(form.field("Copies to run").value, "17");
   const concurrent = { ...app, generation: app.generation + 1 };
-  screen.data = sampleManifest(concurrent);
+  screen.data = sampleSaved(concurrent, sampleManifest(concurrent));
   screen.focused = true;
   await form.refresh();
   assert.ok(form.shows({ title: "The manifest changed" }));

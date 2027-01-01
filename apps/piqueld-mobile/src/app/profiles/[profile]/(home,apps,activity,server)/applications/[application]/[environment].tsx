@@ -6,7 +6,7 @@ import { RecentDeployments } from "@/deploymentList.tsx";
 import { optionalText, running } from "@/deploymentStatus.ts";
 import { EnvironmentScreen, type EnvironmentProps } from "@/environment.tsx";
 import { HeaderItems, shareAction } from "@/header.tsx";
-import { changeProfile, profiles, useOpenProfile } from "@/profileScreen.tsx";
+import { togglePin } from "@/profileScreen.tsx";
 import { openSite, Services, site, useRuntime } from "@/runtime.tsx";
 import { since } from "@/time.ts";
 import { Headline, Row, Section, Tiles } from "@/ui.tsx";
@@ -19,7 +19,6 @@ export default function Environment() {
 type Part = "logs" | "terminal" | "traffic" | "details";
 
 function Content({ profile, application, environment }: EnvironmentProps) {
-  const { login } = useOpenProfile();
   const { pending, actions } = useEnvironmentActions({ profile, application, environment });
   const runtime = useRuntime({ profile, environment });
   const url = runtime.data === undefined ? undefined : site(runtime.data);
@@ -27,7 +26,7 @@ function Content({ profile, application, environment }: EnvironmentProps) {
   const health = optionalText(environment.status?.runtime_health);
   const last = environment.latest_operation;
   const preview = environment.kind?.type === "preview";
-  const pinned = login?.pins?.includes(environment.id) === true;
+  const pinned = profile.pins?.includes(environment.id) === true;
   const params = {
     profile: profile.id,
     application: application.id,
@@ -51,16 +50,14 @@ function Content({ profile, application, environment }: EnvironmentProps) {
               ...(pending ? [] : actions),
               {
                 group: [
-                  ...(login === undefined || preview
+                  ...(preview
                     ? []
                     : [
                         {
                           title: pinned ? "Unpin from Home" : "Pin to Home",
                           icon: pinned ? ("pin.slash" as const) : ("pin" as const),
                           run: () => {
-                            changeProfile(() => {
-                              profiles.togglePin(login, environment.id);
-                            });
+                            togglePin(profile, environment.id);
                           },
                         },
                       ]),

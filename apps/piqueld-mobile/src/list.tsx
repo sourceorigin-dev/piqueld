@@ -1,3 +1,4 @@
+import type { Simulation } from "./simulation.ts";
 import type { Client } from "@piqueld/client";
 import { skipToken, useInfiniteQuery } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
@@ -22,7 +23,7 @@ interface Source<T, C extends string | number> {
   resource: string;
   load: (client: Client, signal: AbortSignal, cursor: C | undefined) => Promise<Page<T, C>>;
   /** What the sample installation shows. */
-  sample: () => T[];
+  sample: (simulation: Simulation) => T[];
   /** How often to read a list of one page again, in milliseconds. */
   interval?: number;
 }
@@ -66,7 +67,7 @@ export function usePages<T, C extends string | number = string>({
   );
   if (!live)
     return {
-      items: sample(),
+      items: sample(profile.simulation),
       error: null,
       more: false,
       reading: false,

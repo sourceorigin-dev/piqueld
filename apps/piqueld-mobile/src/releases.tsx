@@ -53,7 +53,7 @@ function useReleases(profile: ViewProfile, application: Application): Pages<Rele
   return usePages<Release>({
     profile,
     resource: `releases/${application.id}`,
-    sample: () => sampleReleases(application),
+    sample: (simulation) => sampleReleases(application, simulation.deployments),
     load: async (client, signal, cursor) => {
       const result = await settle(
         client.GET("/api/v1/applications/{id}/releases", {

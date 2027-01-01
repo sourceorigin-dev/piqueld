@@ -1,3 +1,4 @@
+import type { Simulation } from "./simulation.ts";
 import type { Client, Schemas } from "@piqueld/client";
 import { router, useLocalSearchParams, usePathname } from "expo-router";
 import type { ReactNode } from "react";
@@ -166,7 +167,7 @@ interface Resource<T> {
   /** How long a result counts as current, in milliseconds. A few seconds by default. */
   staleTime?: number;
   /** What the sample installation shows, which never sends a request. */
-  sample: () => T;
+  sample: (simulation: Simulation) => T;
 }
 
 /** What one read found, and how to read it again. */
@@ -195,7 +196,12 @@ export function useRead<T>({
     refetchOnMount: ({ state }) => !withdrawn(state.error),
   }));
   if (profile.origin === undefined)
-    return { data: sample(), error: null, reading: false, retry: () => undefined };
+    return {
+      data: sample(profile.simulation),
+      error: null,
+      reading: false,
+      retry: () => undefined,
+    };
   const { data, error, isFetching, refetch } = query;
   return { data, error, reading: isFetching, retry: () => void refetch() };
 }

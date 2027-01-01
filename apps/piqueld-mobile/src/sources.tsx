@@ -80,6 +80,7 @@ function Machine({
           reachable ? "ok" : "bad",
         );
       },
+      () => true,
     );
   }
   return (
