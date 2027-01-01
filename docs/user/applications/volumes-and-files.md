@@ -55,6 +55,14 @@ content. Each environment gets its own volume: environments never share data.
 
 3. Select **Deploy to production**.
 
+### On iPhone
+
+1. Open the application and tap **Manifest**, then **Add volume** under
+   **Volumes**. Enter `data` and tap **Add volume**.
+2. Tap `db`, then **Volume mounts** and **Add mount**. Choose `data`, enter
+   `/var/lib/postgresql/data` as its path, and tap **Add mount**.
+3. Open the environment and choose **Deploy** from its menu.
+
 ### With piquelctl
 
 ```console
@@ -275,6 +283,7 @@ piqueld can mount a configuration file you write, such as nginx's
 
   `--from` saves the file's content in the manifest when you run it. Use
   `--content` to give the text directly.
+
 - **In the manifest,** add it to the `web` entry, after its other settings:
 
   ```diff

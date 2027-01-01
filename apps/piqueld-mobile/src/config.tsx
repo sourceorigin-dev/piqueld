@@ -182,6 +182,10 @@ export interface PartProps extends Configured {
   at: readonly string[];
 }
 
+export interface ServicePartProps extends PartProps {
+  service: Schemas["Service"];
+}
+
 /**
  * A list of the configuration whose rows open a form each, or the form of the
  * item that is open. Saving or removing an item saves the whole list.
@@ -202,7 +206,7 @@ export function Items<T extends object>({
   children,
   ...context
 }: PartProps & {
-  title: string;
+  title?: string;
   noun: string;
   footer?: string;
   items: readonly T[];
@@ -242,7 +246,10 @@ export function Items<T extends object>({
   }
   if (!editable && items.length === 0) return null;
   return (
-    <Section title={title} {...(footer === undefined || !editable ? {} : { footer })}>
+    <Section
+      {...(title === undefined ? {} : { title })}
+      {...(footer === undefined || !editable ? {} : { footer })}
+    >
       {items.map((item, index) => (
         <Row
           key={index}

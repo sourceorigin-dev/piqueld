@@ -16,6 +16,7 @@ import { envelope, resourceFailure } from "./session.ts";
 import { since } from "./time.ts";
 import { Button, Row, Section, size } from "./ui.tsx";
 import { Variables } from "./variables.tsx";
+import { Volumes } from "./volumes.tsx";
 
 interface Item {
   title: string;
@@ -177,7 +178,7 @@ export function SavedManifest({
 const REPOSITORY = "@repository";
 
 /** The parts of the configuration beside the services, by the item that stands for each. */
-const parts = { "@routes": Routes, "@variables": Variables } satisfies Record<
+const parts = { "@routes": Routes, "@variables": Variables, "@volumes": Volumes } satisfies Record<
   string,
   (props: PartProps) => ReactNode
 >;
@@ -216,7 +217,14 @@ export function Manifest({ profile, application }: App) {
           return service === undefined ? (
             <Unavailable />
           ) : (
-            <ServiceEditor key={saved.generation} {...context} service={service} />
+            <ServiceEditor
+              key={saved.generation}
+              {...context}
+              editable
+              path={path}
+              at={at}
+              service={service}
+            />
           );
         }
         const { repository } = saved;
@@ -271,7 +279,6 @@ export function Manifest({ profile, application }: App) {
             {Object.entries(parts).map(([path, Part]) => (
               <Part key={path} {...context} editable={editable} path={path} at={[]} />
             ))}
-            <Volumes names={saved.volumes} />
           </>
         );
       }}
@@ -295,17 +302,12 @@ function Resources({ saved }: { saved: Omit<Saved, "spec"> }) {
     <>
       <Items title="Before rollout" rows={saved.jobs} />
       <Items title="Routes" rows={saved.routes} />
-      <Volumes names={saved.volumes} />
+      {saved.volumes.length === 0 ? null : (
+        <Section title="Volumes">
+          <Row title={saved.volumes.join("\n")} />
+        </Section>
+      )}
     </>
-  );
-}
-
-function Volumes({ names }: { names: string[] }) {
-  if (names.length === 0) return null;
-  return (
-    <Section title="Volumes">
-      <Row title={names.join("\n")} />
-    </Section>
   );
 }
 

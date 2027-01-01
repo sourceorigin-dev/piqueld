@@ -599,7 +599,7 @@ export function sampleManifest(application: Schemas["ApplicationSummary"]): Save
     routes: [
       { title: `${application.name}.example`, detail: `${service} • port 8080`, value: "public" },
     ],
-    volumes: [],
+    volumes: ["data"],
     drift: [],
   };
   return {
@@ -610,11 +610,13 @@ export function sampleManifest(application: Schemas["ApplicationSummary"]): Save
         replicas,
         receives_telemetry: false,
         source: { type: "image", image },
+        mounts: [{ volume: "data", target: "/data", read_only: false }],
         ...(limits === undefined ? {} : { resources: limits }),
       })),
       routes: [
         { hostname: `${application.name}.example`, service, port: 8080, visibility: "public" },
       ],
+      volumes: [{ name: "data" }],
       variables: { region: "eu-west", workers: 3 },
     },
   };
