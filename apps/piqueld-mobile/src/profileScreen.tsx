@@ -232,7 +232,7 @@ export function useLive<T>(
 }
 
 /** Pulling down reads everything on screen again, unless the profile is the sample. */
-function useRefreshControl() {
+export function useRefreshControl() {
   const { login } = useOpenProfile();
   const [pulling, setPulling] = useState(false);
   if (login === undefined) return undefined;
@@ -251,7 +251,7 @@ function useRefreshControl() {
 }
 
 /** Why the last read failed and since when the data is old, with a way to try again. */
-function Problem() {
+export function Problem() {
   const { problem } = useOpenProfile();
   if (problem === undefined) return null;
   const { message, since, retrying, retry } = problem;

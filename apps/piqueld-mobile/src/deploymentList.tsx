@@ -1,19 +1,34 @@
+import { router } from "expo-router";
+
 import { deploymentLink, useRead } from "./browse.tsx";
-import { inspect, recent, validDeploymentId, type Deployment, type Detail } from "./deployments.ts";
+import {
+  deploymentLimit,
+  history,
+  inspect,
+  validDeploymentId,
+  type DeploymentPage,
+  type Detail,
+} from "./deployments.ts";
 import { outcome, running } from "./deploymentStatus.ts";
 import type { EnvironmentProps } from "./environment.tsx";
+import { List, usePages } from "./list.tsx";
 import { sampleDeployments } from "./sample.ts";
 import { ResourceUnavailable } from "./session.ts";
-import { duration, since } from "./time.ts";
-import { Row, Section } from "./ui.tsx";
+import { clock, day, duration, since } from "./time.ts";
+import { Empty, Row, Section, TextButton } from "./ui.tsx";
+
+type Deployment = DeploymentPage["items"][number];
 
 function useDeployments({ profile, environment }: EnvironmentProps) {
-  return useRead<Deployment[]>({
+  return usePages<Deployment>({
     profile,
     resource: `deployments/${environment.id}`,
-    interval: () => (running(environment).tone === "pending" ? 4000 : false),
     sample: () => sampleDeployments(environment),
-    load: (client, signal) => recent(client, signal, environment.id),
+    load: async (client, signal, cursor) => {
+      const { items, next_cursor } = await history(client, signal, environment.id, cursor);
+      return { items, next: next_cursor };
+    },
+    ...(running(environment).tone === "pending" ? { interval: 4000 } : {}),
   });
 }
 
@@ -38,7 +53,11 @@ export function revisionName({ operation, git_sha }: Pick<Deployment, "operation
   return typeof git_sha === "string" ? `${revision}, ${git_sha.slice(0, 8)}` : revision;
 }
 
-function DeploymentRow({ deployment, ...target }: EnvironmentProps & { deployment: Deployment }) {
+function DeploymentRow({
+  deployment,
+  when,
+  ...target
+}: EnvironmentProps & { deployment: Deployment; when: string }) {
   const { operation, current_target, origin } = deployment;
   const status = outcome(operation.state);
   const took = operation.updated_at_ms - operation.created_at_ms;
@@ -49,7 +68,7 @@ function DeploymentRow({ deployment, ...target }: EnvironmentProps & { deploymen
       value={current_target && status.tone === "ok" ? "Current" : status.label}
       tone={status.tone}
       detail={[
-        `Started ${since(operation.created_at_ms)}`,
+        when,
         finished ? `took ${duration(took)}` : null,
         origin?.type === "restore"
           ? "restored"
@@ -73,11 +92,37 @@ function DeploymentRow({ deployment, ...target }: EnvironmentProps & { deploymen
   );
 }
 
-/** The latest deployments. */
+/** How many deployments an environment’s own screen shows. */
+const RECENT = Math.min(3, deploymentLimit);
+
+/** The latest few deployments, with a way to all of them. */
 export function RecentDeployments(props: EnvironmentProps) {
-  const { data: items, error } = useDeployments(props);
+  const { items, error } = useDeployments(props);
+  const { profile, application, environment } = props;
   return (
-    <Section title="Deployments">
+    <Section
+      title="Deployments"
+      {...(items !== undefined && items.length > RECENT
+        ? {
+            action: (
+              <TextButton
+                title="Show all"
+                onPress={() => {
+                  router.push({
+                    pathname:
+                      "/profiles/[profile]/applications/[application]/[environment]/deployments",
+                    params: {
+                      profile: profile.id,
+                      application: application.id,
+                      environment: environment.id,
+                    },
+                  });
+                }}
+              />
+            ),
+          }
+        : {})}
+    >
       {items === undefined ? (
         error === null ? (
           <Row title="Reading deployments" busy />
@@ -87,10 +132,37 @@ export function RecentDeployments(props: EnvironmentProps) {
       ) : items.length === 0 ? (
         <Row title="Not deployed yet" />
       ) : (
-        items.map((deployment) => (
-          <DeploymentRow key={deployment.operation.id} {...props} deployment={deployment} />
-        ))
+        items
+          .slice(0, RECENT)
+          .map((deployment) => (
+            <DeploymentRow
+              key={deployment.operation.id}
+              {...props}
+              deployment={deployment}
+              when={`Started ${since(deployment.operation.created_at_ms)}`}
+            />
+          ))
       )}
     </Section>
+  );
+}
+
+/** Every deployment of an environment, newest first. */
+export function Deployments(props: EnvironmentProps) {
+  return (
+    <List
+      pages={useDeployments(props)}
+      label="deployments"
+      rowKey={({ operation }) => operation.id}
+      group={({ operation }) => day(operation.created_at_ms)}
+      empty={<Empty icon="clock" title="Not deployed yet" />}
+      row={(deployment) => (
+        <DeploymentRow
+          {...props}
+          deployment={deployment}
+          when={clock(deployment.operation.created_at_ms)}
+        />
+      )}
+    />
   );
 }

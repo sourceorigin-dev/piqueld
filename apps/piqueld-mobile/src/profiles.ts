@@ -1,5 +1,5 @@
 import type { Client } from "@piqueld/client";
-import { QueryClient, queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, QueryClient, queryOptions } from "@tanstack/react-query";
 
 import { liveness, readHealth } from "./health.ts";
 import {
@@ -24,6 +24,12 @@ export interface Profile {
   signedIn: boolean;
   pins?: string[];
   generation: number;
+}
+
+/** Part of a list, and the cursor of the part after it. */
+export interface Page<T, C extends string | number = string> {
+  items: T[];
+  next?: C | null | undefined;
 }
 
 interface Storage {
@@ -296,6 +302,22 @@ export class Profiles {
     return queryOptions({
       queryKey: this.#key(profile, resource),
       queryFn: ({ signal }) => this.#load(profile, signal, load),
+    });
+  }
+
+  /** Read a list page by page, each from the cursor the one before it ended with. */
+  pages<T, C extends string | number>(
+    profile: Profile,
+    resource: string,
+    load: (session: Client, signal: AbortSignal, cursor: C | undefined) => Promise<Page<T, C>>,
+  ) {
+    return infiniteQueryOptions({
+      queryKey: this.#key(profile, `pages/${resource}`),
+      queryFn: ({ signal, pageParam }) =>
+        this.#load(profile, signal, (session) => load(session, signal, pageParam as C | undefined)),
+      initialPageParam: undefined as C | undefined,
+      getNextPageParam: ({ next }, _, __, read) =>
+        next !== null && next !== undefined && read.includes(next) ? undefined : next,
     });
   }
 }

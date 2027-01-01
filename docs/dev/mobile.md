@@ -82,7 +82,7 @@ before reading its data.
 Use `ProfileScreen` in `src/profileScreen.tsx` for screens that read the
 installation, and `Read` in `src/browse.tsx` for what a screen reads itself.
 Both keep the last data on display while they refresh, and say when a read
-fails.
+fails. `usePages` in `src/list.tsx` reads a list page by page as it scrolls.
 TanStack Query keeps what was read in memory
 under the profile ID, origin, account ID and login generation. Switching
 clears the cache and aborts its requests. Returning to the foreground

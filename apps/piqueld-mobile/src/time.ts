@@ -9,7 +9,7 @@ export function dateTime(ms: number): string {
 }
 
 /** `ms` as Today, Yesterday or a date. */
-function day(ms: number): string {
+export function day(ms: number): string {
   const date = new Date(ms);
   const now = new Date();
   const days = Math.round(

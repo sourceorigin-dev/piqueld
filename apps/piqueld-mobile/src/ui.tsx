@@ -35,7 +35,7 @@ const STACKED_FONT_SCALE = 1.35;
 const COLUMN = 720;
 
 /** The space at each side of a screen's content. */
-function useGutter() {
+export function useGutter() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const spare = Math.max(0, (width - COLUMN) / 2);
@@ -101,14 +101,45 @@ export function Screen({
   );
 }
 
+/** A heading above a group, with an optional action at its end. */
+export function Heading({ title, action }: { title: string; action?: ReactNode }) {
+  const palette = usePalette();
+  return (
+    <View style={styles.heading}>
+      <Text accessibilityRole="header" style={[styles.headingText, { color: palette.ink }]}>
+        {title}
+      </Text>
+      {action}
+    </View>
+  );
+}
+
+/** A text button, such as "Show all" beside a heading. */
+export function TextButton({ title, onPress }: { title: string; onPress: () => void }) {
+  const palette = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      hitSlop={12}
+      onPress={onPress}
+      style={({ pressed }) => pressed && styles.dimmed}
+    >
+      <Text style={[styles.textButton, { color: palette.accent }]}>{title}</Text>
+    </Pressable>
+  );
+}
+
 /** A group of rows, with an optional heading above and note below. */
 export function Section({
   title,
+  action,
   footer,
   plain = false,
   children,
 }: {
   title?: string;
+  /** Something to press at the heading's end. */
+  action?: ReactNode;
   footer?: string;
   /** Leaves out the group's background, for content that draws its own. */
   plain?: boolean;
@@ -118,11 +149,7 @@ export function Section({
   const rows = Children.toArray(children);
   return (
     <View style={styles.section}>
-      {title === undefined ? null : (
-        <Text accessibilityRole="header" style={[styles.heading, { color: palette.ink }]}>
-          {title}
-        </Text>
-      )}
+      {title === undefined ? null : <Heading title={title} action={action} />}
       {rows.length === 0 ? null : (
         <View style={plain ? null : [styles.group, { backgroundColor: palette.surface }]}>
           {rows.map((row, index) => (
@@ -628,7 +655,15 @@ export function plural(count: number, noun: string) {
 const styles = StyleSheet.create({
   screen: { paddingTop: 8, paddingBottom: 40, gap: 26 },
   section: { gap: 9 },
-  heading: { fontSize: 17, fontWeight: "600", paddingHorizontal: 16 },
+  heading: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingHorizontal: 16,
+  },
+  headingText: { fontSize: 17, fontWeight: "600", flexShrink: 1 },
+  textButton: { fontSize: 15, fontWeight: "500" },
   group: { borderRadius: 24, borderCurve: "continuous", overflow: "hidden" },
   separator: { height: StyleSheet.hairlineWidth },
   footer: { fontSize: 13, lineHeight: 18, paddingHorizontal: 16 },
