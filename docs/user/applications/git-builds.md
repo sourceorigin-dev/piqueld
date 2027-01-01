@@ -72,6 +72,15 @@ healthy once it answers on `/`, on port 3000.
    changes**.
 5. On the application's page, select **Deploy to production**.
 
+### On iPhone
+
+1. Create the application with **+** on the **Apps** tab, tap **Manifest**, and
+   add a service named `web` with **Add service**. Its image doesn't matter: the
+   next step replaces it.
+2. Tap `web`, then **Source**. Set **Comes from** to **Git repository**, fill in
+   the repository's URL, and tap **Save source**.
+3. Open the environment and choose **Deploy** from its menu.
+
 ### With piquelctl
 
 ```console
@@ -209,6 +218,8 @@ a `runtime` stage:
   select **Show** on **Source & scaling**. Select
   **Add build argument** under **Build arguments (not secret)**, and fill in
   **Build target (optional)**.
+- **On iPhone,** open the service's **Source**. Fill in **Stage (optional)**, or
+  tap **Add build argument** once the service builds from a repository.
 - **With `piquelctl`,** pass them to `source git`, which replaces the whole
   source:
 

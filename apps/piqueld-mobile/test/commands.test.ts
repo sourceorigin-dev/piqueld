@@ -164,7 +164,7 @@ void test("service edits require write access and save the reviewed revision wit
       application,
       typeof value === "number"
         ? { service: "api", part: "replicas", body: { value } }
-        : { service: "api", part: "source/image", body: { value } },
+        : { service: "api", part: "source", body: { value: { type: "image", image: value } } },
       String(value),
       new AbortController().signal,
     );
@@ -179,7 +179,7 @@ void test("service edits require write access and save the reviewed revision wit
     assert.equal(url.searchParams.get("deploy"), "false");
     assert.equal(url.searchParams.get("expected_generation"), "5");
     assert.deepEqual(await request.json(), {
-      value: url.pathname.endsWith("/replicas") ? 2 : "api:v6",
+      value: url.pathname.endsWith("/replicas") ? 2 : { type: "image", image: "api:v6" },
     });
   }
 });
