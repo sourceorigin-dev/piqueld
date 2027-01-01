@@ -1,5 +1,5 @@
 import { settle, type Schemas } from "@piqueld/client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Alert } from "react-native";
 
 import { Read } from "./browse.tsx";
@@ -20,8 +20,10 @@ function describe(item: Account | Schemas["FileDnsProvider"]) {
     .join(" • ");
 }
 
-export function Providers({ profile }: Connection) {
-  const { editable } = useIntegration(profile);
+export function ProviderList({
+  profile,
+  children,
+}: Connection & { children: (data: Schemas["DnsProviders"]) => ReactNode }) {
   return (
     <Read<Schemas["DnsProviders"]>
       profile={profile}
@@ -44,6 +46,15 @@ export function Providers({ profile }: Connection) {
         readResult(settle(client.GET("/api/v1/system/dns/providers", { signal })))
       }
     >
+      {children}
+    </Read>
+  );
+}
+
+export function Providers({ profile }: Connection) {
+  const { editable } = useIntegration(profile);
+  return (
+    <ProviderList profile={profile}>
       {({ accounts, file = [] }) => {
         const names = [...accounts, ...file].map((a) => a.name);
         return (
@@ -85,7 +96,7 @@ export function Providers({ profile }: Connection) {
           </Section>
         );
       }}
-    </Read>
+    </ProviderList>
   );
 }
 

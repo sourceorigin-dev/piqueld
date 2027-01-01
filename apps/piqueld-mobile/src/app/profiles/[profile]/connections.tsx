@@ -1,3 +1,4 @@
+import { Tunnel } from "../../../tunnel.tsx";
 import { Tailnet } from "../../../tailnet.tsx";
 import { Certificates } from "../../../acme.tsx";
 import { Providers } from "../../../dns.tsx";
@@ -83,6 +84,7 @@ function Content({ profile }: { profile: ViewProfile }) {
       {tab === "Network" ? (
         <>
           <Addresses profile={profile} />
+          <Tunnel profile={profile} />
           <Tailnet profile={profile} />
           <Collector profile={profile} />
         </>
