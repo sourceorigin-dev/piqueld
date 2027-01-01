@@ -9,9 +9,11 @@ import { Capacity, HostConfiguration } from "@/host.tsx";
 import { ProfileScreen } from "@/profileScreen.tsx";
 import { Repositories } from "@/repositories.tsx";
 import { BuildMachine } from "@/sources.tsx";
+import { Tailnet } from "@/tailnet.tsx";
 
 const screens = {
   addresses: { title: "Addresses", content: Addresses },
+  tailscale: { title: "Tailscale", content: Tailnet },
   dns: { title: "DNS providers", content: Providers },
   certificates: { title: "Certificates", content: Certificates },
   github: { title: "GitHub App", content: GitHub },
