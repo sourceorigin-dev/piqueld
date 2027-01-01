@@ -155,7 +155,7 @@ export function Read<T>({
   profile,
   sample,
   ...props
-}: ReadProps<T> & { profile: ViewProfile; sample: () => T }) {
+}: ReadProps<T> & { profile: ViewProfile | Profile; sample: () => T }) {
   return profile.origin === undefined ? (
     props.children(sample())
   ) : (

@@ -6,7 +6,7 @@ import type { ViewProfile } from "./profileScreen.tsx";
 import { sampleRuntime } from "./sample.ts";
 import { envelope, resourceFailure } from "./session.ts";
 import type { Tone } from "./theme.ts";
-import { Row, Section } from "./ui.tsx";
+import { Row, Section, size } from "./ui.tsx";
 
 export interface EnvironmentProps {
   profile: ViewProfile;
@@ -157,11 +157,7 @@ function Details({
           <Row
             key={volume.id}
             title={volume.binding?.name ?? volume.docker_name}
-            value={
-              typeof volume.size_bytes !== "number"
-                ? "Size unknown"
-                : `${(volume.size_bytes / 1048576).toFixed(1)} MiB`
-            }
+            value={typeof volume.size_bytes !== "number" ? "Size unknown" : size(volume.size_bytes)}
             detail={volume.state}
           />
         ))}

@@ -27,6 +27,7 @@ function Sample() {
       <ApplicationLink id={sample.id} overview={sample.overview} />
       <Applications id={sample.id} overview={sample.overview} />
       <Checks
+        id={sample.id}
         http={<Row title="HTTP" value="Live" tone="ok" />}
         status={{
           ready: true,
@@ -112,6 +113,7 @@ function Live({ profile, children }: { profile: Profile; children: ReactNode }) 
         </Section>
       )}
       <Checks
+        id={profile.id}
         status={status}
         http={
           http.isPending ? (
@@ -172,11 +174,27 @@ function ApplicationLink({ id, overview }: OverviewProps) {
   );
 }
 
-function Checks({ http, status }: { http: ReactNode; status: ReadinessStatus | undefined }) {
+function Checks({
+  id,
+  http,
+  status,
+}: {
+  id: string;
+  http: ReactNode;
+  status: ReadinessStatus | undefined;
+}) {
   const ingress = responseObject(status?.ingress);
   return (
     <>
       <Section title="Instance">
+        <Row
+          title="Daemon"
+          icon="server.rack"
+          hint="Shows resources and installation checks"
+          onPress={() => {
+            router.push({ pathname: "/profiles/[profile]/daemon", params: { profile: id } });
+          }}
+        />
         {http}
         {status === undefined
           ? null

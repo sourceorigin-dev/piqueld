@@ -484,3 +484,9 @@ export function MissingProfile() {
     </Screen>
   );
 }
+
+export function size(bytes: number) {
+  return bytes >= 1073741824
+    ? `${(bytes / 1073741824).toFixed(1)} GiB`
+    : `${(bytes / 1048576).toFixed(1)} MiB`;
+}

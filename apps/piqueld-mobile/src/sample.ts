@@ -460,3 +460,32 @@ export const samplePreviews: Schemas["PreviewView"][] = (
     hostnames: [`${name}.storefront.example`],
   };
 });
+
+export const sampleStats: Schemas["DaemonStats"] = {
+  sampled_at_ms: now,
+  uptime_seconds: 378215,
+  cpu_percent: 3.1,
+  memory_bytes: 42249615,
+  queued_operations: 0,
+  running_operations: 1,
+  available_disk_bytes: 82218930176,
+  database_bytes: 46388566,
+  wal_bytes: 1984567,
+  build_output_bytes: 2561048576,
+  diagnostics: 18,
+  events: 2032,
+  pending_deliveries: 0,
+  failed_deliveries: 0,
+};
+
+export const sampleChecks: Schemas["SystemCheck"][] = [
+  { id: "docker", status: "pass", message: "Docker Engine is reachable." },
+  { id: "ingress", status: "pass", message: "The HTTPS listener is ready." },
+  {
+    id: "backups",
+    status: "warn",
+    message: "No recent backup found.",
+    next_step: "Check the backup schedule.",
+  },
+  { id: "dns", status: "pass", message: "Public addresses match the configured records." },
+];

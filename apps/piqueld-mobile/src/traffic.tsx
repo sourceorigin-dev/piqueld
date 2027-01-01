@@ -8,7 +8,7 @@ import type { EnvironmentProps } from "./runtime.tsx";
 import { sampleTraffic } from "./sample.ts";
 import { envelope, failure } from "./session.ts";
 import { usePalette } from "./theme.ts";
-import { Row, Section } from "./ui.tsx";
+import { Row, Section, size } from "./ui.tsx";
 
 const metrics = ["Requests", "Page views", "Visitors", "5xx"] as const;
 const fields = {
@@ -167,7 +167,7 @@ function ReportView({ report, metric }: { report: Report; metric: Metric }) {
         {typeof totals.mean_duration_ms === "number" ? (
           <Row title="Mean response" value={`${totals.mean_duration_ms.toFixed(1)} ms`} />
         ) : null}
-        <Row title="Sent" value={`${(totals.bytes_sent / 1048576).toFixed(1)} MiB`} />
+        <Row title="Sent" value={size(totals.bytes_sent)} />
       </Section>
       {routes.length === 0 ? null : (
         <Section title="Routes">
