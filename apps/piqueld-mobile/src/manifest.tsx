@@ -8,8 +8,9 @@ import { NewService, ServiceEditor } from "./serviceEditor.tsx";
 
 import { permitted } from "./commands.ts";
 import { NEW, Read, Unavailable, useItem } from "./browse.tsx";
-import type { Configured } from "./config.tsx";
+import type { Configured, PartProps } from "./config.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
+import { Routes } from "./routes.tsx";
 import { sampleManifest } from "./sample.ts";
 import { envelope, resourceFailure } from "./session.ts";
 import { since } from "./time.ts";
@@ -174,6 +175,9 @@ export function SavedManifest({
 /** The item of this screen that is the repository. No service has this name. */
 const REPOSITORY = "@repository";
 
+/** The parts of the configuration beside the services, by the item that stands for each. */
+const parts = { "@routes": Routes } satisfies Record<string, (props: PartProps) => ReactNode>;
+
 /** The saved configuration, or the service or repository that is open. */
 export function Manifest({ profile, application }: App) {
   const { item, open } = useItem();
@@ -199,7 +203,12 @@ export function Manifest({ profile, application }: App) {
         if (item !== undefined && !editable) return <Unavailable />;
         if (item === NEW) return <NewService {...context} />;
         if (item !== undefined) {
-          const service = saved.services.find(({ title }) => title === item);
+          const [path = "", ...at] = item.split("/");
+          const Part = parts[path as keyof typeof parts] as
+            ((props: PartProps) => ReactNode) | undefined;
+          if (Part !== undefined)
+            return <Part key={saved.generation} {...context} editable path={path} at={at} />;
+          const service = saved.services.find(({ title }) => title === path);
           return service === undefined ? (
             <Unavailable />
           ) : (
@@ -254,7 +263,11 @@ export function Manifest({ profile, application }: App) {
                 />
               ) : null}
             </Section>
-            <Resources saved={saved} />
+            <Items title="Before rollout" rows={saved.jobs} />
+            {Object.entries(parts).map(([path, Part]) => (
+              <Part key={path} {...context} editable={editable} path={path} at={[]} />
+            ))}
+            <Volumes names={saved.volumes} />
           </>
         );
       }}
@@ -278,12 +291,17 @@ function Resources({ saved }: { saved: Omit<Saved, "spec"> }) {
     <>
       <Items title="Before rollout" rows={saved.jobs} />
       <Items title="Routes" rows={saved.routes} />
-      {saved.volumes.length === 0 ? null : (
-        <Section title="Volumes">
-          <Row title={saved.volumes.join("\n")} />
-        </Section>
-      )}
+      <Volumes names={saved.volumes} />
     </>
+  );
+}
+
+function Volumes({ names }: { names: string[] }) {
+  if (names.length === 0) return null;
+  return (
+    <Section title="Volumes">
+      <Row title={names.join("\n")} />
+    </Section>
   );
 }
 
