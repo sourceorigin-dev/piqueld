@@ -126,6 +126,7 @@ export function sampleDeployments(environment: Schemas["EnvironmentSummary"]): D
   ): Detail {
     const resource = failed ? "indexer" : "web";
     return {
+      succeeded: state === "succeeded",
       origin:
         environment.source.type === "promoted"
           ? {

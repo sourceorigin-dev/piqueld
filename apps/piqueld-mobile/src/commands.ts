@@ -1,6 +1,14 @@
-import { type Schemas } from "@piqueld/client";
+import { settle, type Client, type Schemas } from "@piqueld/client";
 
-import { type Installation } from "./session.ts";
+import { validDeploymentId } from "./deployments.ts";
+import { envelope, failure, type Installation } from "./session.ts";
+
+export interface Target {
+  application: Schemas["ApplicationSummary"];
+  environment: Schemas["EnvironmentSummary"];
+}
+
+export type Action = "Start" | "Stop" | "Deploy" | "Retry" | { restore: string };
 
 export function permitted(
   { grants }: Installation,
@@ -16,4 +24,72 @@ export function permitted(
           (application !== undefined && grant.applications.includes(application))),
     ) === true
   );
+}
+
+export async function submit(
+  client: Client,
+  current: Installation,
+  { application, environment }: Target,
+  action: Action,
+  key: string,
+  signal: AbortSignal,
+) {
+  const app = current.applications.find((item) => item.id === application.id);
+  const target = app?.environments.find((item) => item.id === environment.id);
+  if (!permitted(current, application.id, "apps:deploy"))
+    throw new Error("You need apps:deploy access to this application.");
+  if (
+    app === undefined ||
+    target?.application_id !== app.id ||
+    app.name !== application.name ||
+    target.name !== environment.name ||
+    app.generation !== application.generation ||
+    app.delete_intent ||
+    target.delete_intent ||
+    target.kind?.type === "preview" ||
+    target.run_state !== environment.run_state ||
+    target.latest_operation?.id !== environment.latest_operation?.id
+  )
+    throw new Error("The environment changed. Check its current state before continuing.");
+  const path = { id: target.id };
+  const header = { "Idempotency-Key": key };
+  const params = { path, query: { expected_generation: app.generation }, header };
+  const request = () => {
+    if (typeof action === "object")
+      return client.POST("/api/v1/environments/{id}/restore", {
+        params: { path, header },
+        body: { deployment: action.restore },
+        signal,
+      });
+    switch (action) {
+      case "Start":
+        return client.POST("/api/v1/environments/{id}/start", { params, signal });
+      case "Stop":
+        return client.POST("/api/v1/environments/{id}/stop", { params, signal });
+      case "Retry":
+        return client.POST("/api/v1/environments/{id}/reconcile", { params, signal });
+      case "Deploy":
+        return client.POST("/api/v1/environments/{id}/deploy", { params, signal });
+    }
+  };
+  if (
+    action === "Retry" &&
+    (target.latest_operation?.state !== "failed" ||
+      target.latest_operation.attempt !== environment.latest_operation?.attempt)
+  )
+    throw new Error("The latest attempt changed. Check deployment history.");
+  const response = await settle(request());
+  if (
+    !response.ok &&
+    (response.failure.kind === "denied" ||
+      (response.failure.kind === "api" && response.failure.status < 500))
+  )
+    throw failure(response.failure);
+  const result = response.ok ? envelope(response.data) : undefined;
+  if (result?.environment_id !== target.id || !validDeploymentId(result.operation_id)) {
+    throw new Error(
+      "No confirmation from the daemon. The change may have started. Check the environment before trying again.",
+    );
+  }
+  return result;
 }

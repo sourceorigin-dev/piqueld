@@ -669,6 +669,11 @@ piquelctl env start hello staging
 run again. For an application with a single environment, `piquelctl app stop
 hello` and `piquelctl app start hello` do the same.
 
+On iPhone, open the environment and choose **Stop** or **Start** from the
+menu at the top right. This needs `apps:deploy`. Stopping interrupts traffic.
+Starting can run jobs again. The environment shows how many replicas are healthy
+while it changes. If the phone loses the reply, refresh before you try again.
+
 A stopped environment stays stopped until you start it, deploy it, promote
 into it, reconcile it, as `piquelctl env reconcile` does, or
 [restore](restore.md) one of its deployments that succeeded: each of those

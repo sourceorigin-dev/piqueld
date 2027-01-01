@@ -9,6 +9,7 @@ import { useColorScheme } from "react-native";
 
 import { sheet } from "@/header.tsx";
 import { usePalette } from "@/theme.ts";
+import { ToastHost } from "@/toast.tsx";
 
 /** Keeps the profiles under a link that opens another screen. */
 export const unstable_settings = { anchor: "profiles/index" };
@@ -32,6 +33,7 @@ export default function RootLayout() {
         <Stack.Screen name="profiles/[profile]" options={{ headerShown: false }} />
         <Stack.Screen name="add-profile" options={{ ...sheet, title: "Add profile" }} />
       </Stack>
+      <ToastHost />
     </ThemeProvider>
   );
 }

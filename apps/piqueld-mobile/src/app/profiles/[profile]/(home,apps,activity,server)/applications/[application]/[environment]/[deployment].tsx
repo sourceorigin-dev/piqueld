@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 
 import { deploymentLink, Shown, Unavailable } from "@/browse.tsx";
+import { DeploymentControls } from "@/controls.tsx";
 import { revisionName, useDeployment } from "@/deploymentList.tsx";
 import { validDeploymentId, type Detail } from "@/deployments.ts";
 import { failureDetail, outcome } from "@/deploymentStatus.ts";
@@ -64,6 +65,7 @@ function Content(props: EnvironmentProps) {
                   <Row {...failureDetail(operation)} />
                 </Section>
               ) : null}
+              <DeploymentControls {...props} detail={detail} />
               <Timeline steps={detail.steps} />
               <Attempts profile={profile} operation={operation} />
               <Origin {...props} detail={detail} />

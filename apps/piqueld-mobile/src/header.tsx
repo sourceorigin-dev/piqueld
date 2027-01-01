@@ -6,7 +6,7 @@ import type { ViewProfile } from "./profileScreen.tsx";
 import type { IconName } from "./ui.tsx";
 
 /** Something a header button or its menu does. */
-interface Action {
+export interface Action {
   title: string;
   icon?: IconName;
   /** A second line in the menu. */

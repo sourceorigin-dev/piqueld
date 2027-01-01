@@ -1,6 +1,7 @@
 import { router, Stack } from "expo-router";
 
 import { Shown } from "@/browse.tsx";
+import { useEnvironmentActions } from "@/controls.tsx";
 import { RecentDeployments } from "@/deploymentList.tsx";
 import { optionalText, running } from "@/deploymentStatus.ts";
 import { EnvironmentScreen, type EnvironmentProps } from "@/environment.tsx";
@@ -19,6 +20,7 @@ type Part = "details";
 
 function Content({ profile, application, environment }: EnvironmentProps) {
   const { login } = useOpenProfile();
+  const { pending, actions } = useEnvironmentActions({ profile, application, environment });
   const runtime = useRuntime({ profile, environment });
   const url = runtime.data === undefined ? undefined : site(runtime.data);
   const status = running(environment);
@@ -44,8 +46,9 @@ function Content({ profile, application, environment }: EnvironmentProps) {
         items={[
           {
             title: "Environment actions",
-            icon: "ellipsis",
+            icon: pending ? "ellipsis.circle" : "ellipsis",
             items: [
+              ...(pending ? [] : actions),
               {
                 group: [
                   ...(login === undefined || preview

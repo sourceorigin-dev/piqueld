@@ -26,6 +26,7 @@ export type Step = Pick<
   | "slow"
 >;
 export type Detail = Deployment & {
+  succeeded?: boolean;
   steps: Step[] | undefined;
 };
 
@@ -72,6 +73,7 @@ function revision(item: Schemas["DeploymentSummary"] | Schemas["DeploymentView"]
   return {
     current_target: item.current_target,
     origin: item.origin ?? { type: "build" as const },
+    succeeded: typeof item.succeeded_at_ms === "number",
     release: optionalText(item.release),
     git_sha: optionalText(sha),
   };
