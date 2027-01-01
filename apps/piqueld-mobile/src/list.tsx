@@ -134,7 +134,6 @@ export function List<T>({
       sections={sections}
       keyExtractor={rowKey}
       contentInsetAdjustmentBehavior="automatic"
-      automaticallyAdjustKeyboardInsets
       keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
       stickySectionHeadersEnabled={false}

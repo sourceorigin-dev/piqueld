@@ -5,9 +5,10 @@
  */
 
 import { Host, Image, type ImageProps } from "@expo/ui/swift-ui";
-import { Children, Fragment, type ReactNode } from "react";
+import { Children, Fragment, useEffect, useRef, type ReactNode } from "react";
 import {
   ActivityIndicator,
+  Keyboard,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,10 +18,12 @@ import {
   View,
   useWindowDimensions,
   type ColorValue,
+  type ScrollViewInstance,
   type ScrollViewProps,
   type TextInputProps,
 } from "react-native";
 import { router } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { mono, usePalette, type Tone } from "./theme.ts";
@@ -45,7 +48,9 @@ export function useGutter() {
 
 /**
  * A screen's scrolling content, inset from the native header, the display's
- * cutouts, the system bars and the keyboard. A tap on a button works while the keyboard is up.
+ * cutouts, the system bars and the keyboard. It moves only as far as the
+ * keyboard needs to show the focused field, and back once the keyboard hides.
+ * A tap on a button works while the keyboard is up.
  */
 export function Screen({
   children,
@@ -56,11 +61,37 @@ export function Screen({
 }) {
   const palette = usePalette();
   const gutter = useGutter();
+  const view = useRef<ScrollViewInstance>(null);
+  const top = useHeaderHeight();
+  const { bottom } = useSafeAreaInsets();
+  const seen = useRef({ offset: 0, height: 0, content: 0 });
+  useEffect(() => {
+    const hiding = Keyboard.addListener("keyboardWillHide", () => {
+      const { offset, height, content } = seen.current;
+      const end = Math.max(content - height + bottom, -top);
+      if (offset > end) view.current?.scrollTo({ y: end });
+    });
+    return () => {
+      hiding.remove();
+    };
+  }, [top, bottom]);
   return (
     <ScrollView
+      ref={view}
       {...(refreshControl === undefined ? {} : { refreshControl })}
       contentInsetAdjustmentBehavior="automatic"
       automaticallyAdjustKeyboardInsets
+      scrollToOverflowEnabled
+      scrollEventThrottle={16}
+      onScroll={({ nativeEvent }) => {
+        seen.current.offset = nativeEvent.contentOffset.y;
+      }}
+      onLayout={({ nativeEvent }) => {
+        seen.current.height = nativeEvent.layout.height;
+      }}
+      onContentSizeChange={(_, content) => {
+        seen.current.content = content;
+      }}
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: palette.page }}
