@@ -91,7 +91,19 @@ function Content(props: EnvironmentProps) {
               <Timeline steps={detail.steps} />
               <Attempts profile={profile} operation={operation} />
               <Origin {...props} detail={detail} />
-              <Section></Section>
+              <Section>
+                <Row
+                  title="Events"
+                  icon="list.bullet.rectangle"
+                  hint="Shows all attempts and diagnostics"
+                  onPress={() => {
+                    router.push({
+                      pathname: "/profiles/[profile]/events",
+                      params: { profile: profile.id, operation: operation.id },
+                    });
+                  }}
+                />
+              </Section>
             </>
           );
         }}

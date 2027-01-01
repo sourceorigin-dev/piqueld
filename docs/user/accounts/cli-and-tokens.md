@@ -172,7 +172,8 @@ The app opens on **Home**, which reads the whole installation:
 4. Check **Ready to deploy**, which means the database, Docker and Swarm all
    answer. Tap it for the checks behind it.
 
-The other tabs are **Apps** for every application and **Server** for the daemon, its connections and its accounts.
+The other tabs are **Apps** for every application, **Activity** for what
+happened, and **Server** for the daemon, its connections and its accounts.
 
 To keep an environment on **Home**, open it and choose **Pin to Home** from
 the menu at the top right. Pins stay on this iPhone. If a pinned environment goes

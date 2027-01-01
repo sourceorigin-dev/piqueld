@@ -40,7 +40,7 @@ export const sheet = {
 };
 
 /** A header button, which opens a menu when it has `items`. */
-type HeaderItem =
+export type HeaderItem =
   Action | { title: string; icon: IconName; items: readonly (Action | Group | null)[] };
 
 function action({ title, icon, detail, destructive, disabled, on, run }: Action) {
