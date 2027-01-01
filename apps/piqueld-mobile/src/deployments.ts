@@ -17,7 +17,11 @@ export type Step = Pick<
   | "wait_reason"
   | "slow"
 >;
-export type Detail = Deployment & { steps: Step[] | undefined };
+export type Detail = Deployment & {
+  succeeded?: boolean;
+  release?: string | null;
+  steps: Step[] | undefined;
+};
 
 /** A browser destination on the selected dashboard, with no mobile session attached. */
 export function dashboard(
@@ -61,6 +65,8 @@ function revision(item: Schemas["DeploymentSummary"] | Schemas["DeploymentView"]
   const sha = "variables" in item ? responseObject(item.variables)?.["git.sha"] : item.git_sha;
   return {
     current_target: item.current_target,
+    succeeded: typeof item.succeeded_at_ms === "number",
+    release: optionalText(item.release),
     git_sha: optionalText(sha),
   };
 }

@@ -47,7 +47,7 @@ and none appeared, [check the branch first](../applications/deploy-on-push.md#tr
    check **Previous attempts** for earlier failures. Queued and running
    deployments refresh every five seconds while visible. Tap **Refresh**
    to check for another attempt after a failure.
-5. For older deployments or recovery, tap **Open in dashboard**.
+5. For older deployments, tap **Open in dashboard**.
    The link opens the same page on the profile's
    dashboard in your browser. Check which account the browser is using.
 
@@ -55,6 +55,28 @@ The Git commit and runtime health appear when the daemon reports them.
 If step history has expired, you can still see the deployment result.
 If the item disappears, go back and check the list. Someone may have
 removed it or changed your access.
+
+### Deploy or recover on iPhone
+
+With `apps:deploy` access, open an environment and choose an action.
+Previews use the dashboard. Review the profile, application, environment
+and revision before you confirm. Starting a rollout can interrupt traffic.
+
+- **Deploy saved revision** deploys the current saved configuration. For
+  a tracked branch, check whether you are deploying its latest commit
+  or a pinned one. Jobs can run and migrations can change your data.
+  Promoted environments need a new promotion instead.
+- Open the latest failed deployment and tap **Retry latest deployment**
+  to reconcile the environment. The daemon retries its latest operation.
+  Jobs can run again.
+- Open an earlier successful deployment and tap **Restore this deployment**.
+  [Check data compatibility first](../applications/restore.md#restore-a-deployment).
+  The captured images and secret versions return. Jobs don't run, and
+  volumes and migrations stay as they are.
+
+Check the resulting deployment and its runtime. If the phone loses the
+reply, refresh the environment and check the latest attempt before
+sending anything again.
 
 ### Check the runtime on iPhone
 

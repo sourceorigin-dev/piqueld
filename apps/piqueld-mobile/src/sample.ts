@@ -122,6 +122,8 @@ export function sampleDeployments(environment: Schemas["EnvironmentSummary"]): D
   ): Detail {
     const resource = failed ? "indexer" : "web";
     return {
+      succeeded: state === "succeeded",
+      release: `release-${String(generation)}`,
       current_target: generation === (active ? 4 : 5),
       git_sha: generation === 5 ? "c193a72e4a95c8968358b456f2178cfd28a93a77" : null,
       operation: {

@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { submit } from "../src/commands.ts";
 import { Profiles } from "../src/profiles.ts";
+import { daemon } from "../src/session.ts";
 import { sample, sampleDeployments } from "../src/sample.ts";
 
 void test("a confirmed change rechecks the target and never retries a dropped reply", async () => {
@@ -67,4 +68,28 @@ void test("a confirmed change rechecks the target and never retries a dropped re
     `https://one.example/api/v1/environments/${environment.id}/stop?expected_generation=${String(generation)}`,
   );
   assert.equal(writes[0].headers.get("Idempotency-Key"), "request-1");
+});
+
+void test("restore sends the captured deployment ID and follows the new operation", async () => {
+  const [application] = sample.applications;
+  assert.ok(application !== undefined);
+  const [environment] = application.environments;
+  assert.ok(environment !== undefined);
+  const accepted = { operation_id: "op-new", environment_id: environment.id, generation: 6 };
+  let body: unknown;
+  const client = daemon("https://one.example", async (request) => {
+    assert.equal(new URL(request.url).pathname, `/api/v1/environments/${environment.id}/restore`);
+    body = await request.json();
+    return Response.json({ data: accepted }, { status: 202 });
+  });
+  const result = await submit(
+    client,
+    { applications: [application], grants: [{ permission: "apps:deploy" }] },
+    { application, environment },
+    { restore: "op-old" },
+    "request-2",
+    new AbortController().signal,
+  );
+  assert.deepEqual(body, { deployment: "op-old" });
+  assert.deepEqual(result, accepted);
 });

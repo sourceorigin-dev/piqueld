@@ -8,7 +8,7 @@ export interface Target {
   environment: Schemas["EnvironmentSummary"];
 }
 
-export type Action = "Start" | "Stop";
+export type Action = "Start" | "Stop" | "Deploy" | "Retry" | { restore: string };
 
 export function canDeploy({ grants }: Installation, application: string) {
   return (
@@ -48,16 +48,34 @@ export async function submit(
     target.latest_operation?.id !== environment.latest_operation?.id
   )
     throw new Error("The environment changed. Check its current state before continuing.");
-  const params = {
-    path: { id: target.id },
-    query: { expected_generation: app.generation },
-    header: { "Idempotency-Key": key },
-  };
-  const response = await settle(
-    action === "Stop"
-      ? client.POST("/api/v1/environments/{id}/stop", { params, signal })
-      : client.POST("/api/v1/environments/{id}/start", { params, signal }),
-  );
+  const path = { id: target.id };
+  const header = { "Idempotency-Key": key };
+  const params = { path, query: { expected_generation: app.generation }, header };
+  function request() {
+    if (typeof action === "object")
+      return client.POST("/api/v1/environments/{id}/restore", {
+        params: { path, header },
+        body: { deployment: action.restore },
+        signal,
+      });
+    switch (action) {
+      case "Start":
+        return client.POST("/api/v1/environments/{id}/start", { params, signal });
+      case "Stop":
+        return client.POST("/api/v1/environments/{id}/stop", { params, signal });
+      case "Retry":
+        return client.POST("/api/v1/environments/{id}/reconcile", { params, signal });
+      case "Deploy":
+        return client.POST("/api/v1/environments/{id}/deploy", { params, signal });
+    }
+  }
+  if (
+    action === "Retry" &&
+    (target.latest_operation?.state !== "failed" ||
+      target.latest_operation.attempt !== environment.latest_operation?.attempt)
+  )
+    throw new Error("The latest attempt changed. Check deployment history.");
+  const response = await settle(request());
   if (
     !response.ok &&
     (response.failure.kind === "denied" ||

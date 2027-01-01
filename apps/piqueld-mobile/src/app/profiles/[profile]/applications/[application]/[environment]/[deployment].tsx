@@ -5,6 +5,7 @@ import {
   Unavailable,
   useSelection,
 } from "../../../../../../browse.tsx";
+import { Controls } from "../../../../../../controls.tsx";
 import { Timeline } from "../../../../../../timeline.tsx";
 import { inspect, validDeploymentId, type Detail } from "../../../../../../deployments.ts";
 import { failureSummary, outcome } from "../../../../../../deploymentStatus.ts";
@@ -61,6 +62,12 @@ function Content({ profile }: { profile: ViewProfile }) {
                 />
                 {typeof git_sha === "string" ? <Row title="Git commit" detail={git_sha} /> : null}
               </Section>
+              <Controls
+                profile={profile}
+                application={application}
+                environment={environment}
+                detail={detail}
+              />
               <Timeline detail={detail} profile={profile} />
               <Section>
                 <Row
