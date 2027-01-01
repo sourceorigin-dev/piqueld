@@ -29,7 +29,7 @@ import { mono, usePalette, type Tone } from "./theme.ts";
 import { ago } from "./time.ts";
 
 /** From this text size on, a row puts its value on a line of its own. */
-const STACKED_FONT_SCALE = 1.35;
+export const STACKED_FONT_SCALE = 1.35;
 
 /** The widest a column of rows grows, so lines stay readable on an iPad. */
 const COLUMN = 720;

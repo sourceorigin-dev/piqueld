@@ -1,22 +1,35 @@
 import { Stack } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { memo, useRef, useState, type ReactNode } from "react";
-import { FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  FlatList,
+  KeyboardAvoidingView,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { parseLine } from "./logLine.ts";
 import { brand, mono, usePalette } from "./theme.ts";
-import { Icon } from "./ui.tsx";
+import { Glyph, Icon, STACKED_FONT_SCALE } from "./ui.tsx";
 
 /** A line of output. */
 export interface Printed {
   key: string;
   text: string;
-  /** When it was written, shown before the text. */
+  /** When it was written, shown in a column of its own. Empty to repeat the line above’s. */
   time?: string;
   /** Marks output from stderr. */
-  failed: boolean;
-  /** Names what wrote the lines from here on, and which copy of it. */
-  from?: { name: string; id: string };
+  stderr: boolean;
+  /** The day that starts with this line. */
+  day?: string | undefined;
+  /** What wrote the lines from here on. */
+  from?: string | undefined;
+  /** Which copy of it. */
+  copy?: string | undefined;
 }
 
 /** The output stops at the header, whose own blur would cover an upside-down list. */
@@ -62,7 +75,7 @@ export function Transcript({
           inverted
           data={lines.toReversed()}
           keyExtractor={({ key }) => key}
-          renderItem={({ item }) => <Line line={item} />}
+          renderItem={({ item: { key, ...line } }) => <Line key={key} {...line} />}
           initialNumToRender={40}
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
@@ -98,26 +111,60 @@ export function Transcript({
 }
 
 /** Memoized, since a line never changes once written. */
-const Line = memo(function Line({ line: { text, time, failed, from } }: { line: Printed }) {
+const Line = memo(function Line({ text, time, stderr, day, from, copy }: Omit<Printed, "key">) {
   const palette = usePalette();
+  const stacked = useWindowDimensions().fontScale >= STACKED_FONT_SCALE;
+  const line = parseLine(text, { stderr, dated: time !== undefined });
+  const marked = line.tone === "bad" || line.tone === "warn" ? line.tone : undefined;
   return (
     <View>
+      {day === undefined ? null : <Text style={[styles.day, { color: palette.muted }]}>{day}</Text>}
       {from === undefined ? null : (
-        <Text style={[styles.from, { color: palette.accent }]}>
-          {from.name} <Text style={{ color: palette.muted }}>{from.id}</Text>
-        </Text>
+        <View style={styles.from}>
+          <Text style={[styles.name, { color: palette.ink }]}>{from}</Text>
+          <Text style={[styles.copy, { color: palette.muted }]}>{copy}</Text>
+          <View style={[styles.rule, { backgroundColor: palette.line }]} />
+        </View>
       )}
-      <Text
-        selectable
-        accessibilityLabel={[failed ? "Error output" : null, time, text].filter(Boolean).join(", ")}
+      <View
         style={[
-          styles.text,
-          { color: palette.ink, borderLeftColor: failed ? palette.tone.bad : "transparent" },
+          styles.line,
+          stacked && styles.stacked,
+          marked !== undefined && { backgroundColor: `${palette.tone[marked]}1f` },
         ]}
       >
-        {time === undefined ? null : <Text style={{ color: palette.muted }}>{time} </Text>}
-        {text}
-      </Text>
+        {marked === undefined ? null : (
+          <View style={styles.mark}>
+            <Glyph tone={marked} size={7} />
+          </View>
+        )}
+        {time === undefined || (stacked && time === "") ? null : (
+          <Text style={[styles.time, !stacked && styles.column, { color: palette.muted }]}>
+            {time}
+          </Text>
+        )}
+        <Text
+          selectable
+          accessibilityLabel={[
+            marked === "bad" ? "Error" : marked === "warn" ? "Warning" : null,
+            time,
+            line.text,
+            line.fields,
+          ]
+            .filter(Boolean)
+            .join(", ")}
+          style={[
+            styles.text,
+            !stacked && styles.fill,
+            { color: line.tone === "muted" ? palette.muted : palette.ink },
+          ]}
+        >
+          {line.text}
+          {line.fields === undefined ? null : (
+            <Text style={{ color: palette.muted }}>{`  ${line.fields}`}</Text>
+          )}
+        </Text>
+      </View>
     </View>
   );
 });
@@ -125,22 +172,25 @@ const Line = memo(function Line({ line: { text, time, failed, from } }: { line: 
 const styles = StyleSheet.create({
   lines: { flexGrow: 1, justifyContent: "flex-end", paddingBottom: 8 },
   transcript: { flex: 1 },
+  day: { fontSize: 13, fontWeight: "600", textAlign: "center", paddingTop: 18 },
   from: {
-    fontSize: 13,
-    fontWeight: "600",
-    paddingTop: 12,
-    paddingBottom: 3,
-    paddingHorizontal: 16,
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 8,
+    paddingTop: 18,
+    paddingBottom: 6,
+    paddingLeft: 18,
   },
-  text: {
-    fontFamily: mono,
-    fontSize: 12.5,
-    lineHeight: 18,
-    paddingLeft: 13,
-    paddingRight: 14,
-    paddingVertical: 1.5,
-    borderLeftWidth: 3,
-  },
+  name: { fontSize: 14, fontWeight: "600" },
+  copy: { fontFamily: mono, fontSize: 11.5 },
+  rule: { flex: 1, height: StyleSheet.hairlineWidth, alignSelf: "center" },
+  line: { flexDirection: "row", gap: 10, paddingLeft: 18, paddingRight: 14, paddingVertical: 3 },
+  stacked: { flexDirection: "column", gap: 1, paddingVertical: 6 },
+  mark: { position: "absolute", left: 6, top: 8 },
+  time: { fontFamily: mono, fontSize: 11, lineHeight: 17, fontVariant: ["tabular-nums"] },
+  column: { width: 58 },
+  text: { fontFamily: mono, fontSize: 12.5, lineHeight: 17 },
+  fill: { flex: 1 },
   overlay: {
     position: "absolute",
     left: 16,

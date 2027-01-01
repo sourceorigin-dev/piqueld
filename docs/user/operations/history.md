@@ -96,6 +96,11 @@ Scroll up to read back, and tap the arrow to return. Reading output needs
 `logs:read` on the application or permission to deploy this preview. Output
 can contain sensitive data.
 
+Warnings and errors stand out with a mark and a tint, debugging lines are
+grey, and a line's time appears once. The app leaves out the time and level a
+service prints itself, and shows a JSON line as its message followed by its
+other values. **Share output** keeps every line as the service wrote it.
+
 The pause button holds the output still. The menu beside it chooses the
 service, the stream and a period from 15 minutes to 24 hours, and shares what you
 see. Search narrows the lines already loaded. Long-press a line to copy from it.

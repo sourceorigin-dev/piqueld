@@ -118,7 +118,7 @@ function split(chunks: Schemas["BuildLogPage"]["items"]): Printed[] {
         lines.push({
           key: `${String(offset)}.${String(i)}`,
           text: part,
-          failed: stream === "stderr",
+          stderr: stream === "stderr",
         });
     });
     open = parts.at(-1) !== "";
