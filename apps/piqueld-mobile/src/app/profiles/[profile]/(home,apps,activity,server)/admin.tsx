@@ -25,6 +25,13 @@ function Content({ profile }: { profile: ViewProfile }) {
               router.push({ pathname: "/profiles/[profile]/updates", params });
             }}
           />
+          <Row
+            title="Volumes"
+            icon="externaldrive"
+            onPress={() => {
+              router.push({ pathname: "/profiles/[profile]/volumes", params });
+            }}
+          />
         </Section>
       ) : null}
       <Section title="Access">

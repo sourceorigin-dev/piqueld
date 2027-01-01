@@ -24,6 +24,7 @@ const titles = {
   updates: "Updates",
   "release-notes": "Release notes",
   manage: "Application settings",
+  volumes: "Volumes",
   secrets: "Secrets",
   daemon: "Health",
   promotion: "Promotion",
