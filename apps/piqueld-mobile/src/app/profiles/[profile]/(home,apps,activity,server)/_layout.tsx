@@ -28,6 +28,8 @@ const titles = {
   manage: "Application settings",
   "connections/[connection]": "Connection",
   volumes: "Volumes",
+  webhooks: "Webhooks",
+  deliveries: "Delivery history",
   secrets: "Secrets",
   settings: "Daemon settings",
   daemon: "Health",
