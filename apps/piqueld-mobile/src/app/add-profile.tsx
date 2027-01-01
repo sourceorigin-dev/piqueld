@@ -44,8 +44,11 @@ function noSubscription(): () => void {
   return () => undefined;
 }
 
+const actions = ["set_grants", "set_agent_grants"] as const;
+
 export default function AddProfile() {
-  const { reauth } = useLocalSearchParams<{ reauth?: string }>();
+  const { reauth, action } = useLocalSearchParams<{ reauth?: string; action?: string }>();
+  const confirm = actions.find((item) => item === action);
   const expected = useProfiles()?.find((profile) => profile.id === reauth);
   const [redeeming, setRedeeming] = useState(false);
   const [address, setAddress] = useState("");
@@ -66,6 +69,10 @@ export default function AddProfile() {
         if (state.step !== "signed_in" && state.step !== "ended") return;
         WebBrowser.dismissAuthSession();
         if (state.step !== "signed_in") return;
+        if (confirm !== undefined) {
+          router.back();
+          return;
+        }
         router.dismissTo({
           pathname: "/profiles/[profile]",
           params: { profile: state.profile.id },
@@ -78,7 +85,7 @@ export default function AddProfile() {
         foreground.remove();
         void signIn.cancel();
       };
-    }, [signIn]),
+    }, [signIn, confirm]),
   );
 
   const start = (): void => {
@@ -90,6 +97,10 @@ export default function AddProfile() {
     setProblem(undefined);
     setBrowser("closed");
     setAddress(parsed.origin);
+    if (confirm !== undefined && expected !== undefined) {
+      setSignIn(SignIn.confirm({ profile: expected, profiles, action: confirm }));
+      return;
+    }
     setSignIn(SignIn.begin(parsed.origin, (login) => profiles.add(login, expected)));
   };
 
@@ -108,13 +119,19 @@ export default function AddProfile() {
 
   const cancel = (
     <Button
-      title="Cancel sign-in"
+      title={confirm === undefined ? "Cancel sign-in" : "Cancel confirmation"}
       destructive
       onPress={() => {
         void signIn?.cancel();
       }}
     />
   );
+  if (action !== undefined && (confirm === undefined || expected?.signedIn !== true))
+    return (
+      <Screen>
+        <Row title="Return to your profile and sign in again." />
+      </Screen>
+    );
   const step = state?.step;
   if (signIn !== undefined && state?.step === "waiting") {
     return (
@@ -148,7 +165,13 @@ export default function AddProfile() {
             <Row title="Request from" detail={state.requester} />
           )}
         </Section>
-        <Section footer="Approving signs this app in as you, with your access. Approve only a request you started here, showing this code.">
+        <Section
+          footer={
+            confirm === undefined
+              ? "Approving signs this app in as you, with your access. Approve only a request you started here, showing this code."
+              : "Check the code and account before approving. You will return to your draft to submit the change."
+          }
+        >
           {cancel}
         </Section>
       </Screen>
@@ -194,7 +217,11 @@ export default function AddProfile() {
     );
   return (
     <Screen>
-      {expected === undefined ? null : <Stack.Screen options={{ title: "Sign in again" }} />}
+      {expected === undefined ? null : (
+        <Stack.Screen
+          options={{ title: confirm === undefined ? "Sign in again" : "Confirm login" }}
+        />
+      )}
       {ended === undefined ? null : (
         <Headline
           title={endings[ended.kind].title}
@@ -203,7 +230,15 @@ export default function AddProfile() {
         />
       )}
       {expected !== undefined ? (
-        <Section footer="Approve on the dashboard with this account.">
+        <Section
+          footer={
+            confirm === undefined
+              ? "Approve on the dashboard with this account."
+              : "Confirm your login to " +
+                confirm.replaceAll("_", " ") +
+                ". You will review the change again before submitting."
+          }
+        >
           <Row title={expected.account.username} detail={expected.origin} />
         </Section>
       ) : (

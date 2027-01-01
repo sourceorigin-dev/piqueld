@@ -54,8 +54,14 @@ class Daemon {
     switch (url.pathname) {
       case "/api/v1/auth/status":
         return Response.json({ initialized: true, public_url: this.publicUrl });
+      case "/api/v1/applications":
+        return Response.json({ data: { items: [] } });
+      case "/api/v1/auth/device/confirm":
       case "/api/v1/auth/device/start":
         return Response.json({
+          ...(url.pathname.endsWith("/confirm")
+            ? { confirms: { login: "piqueld-mobile", action: "set_grants" } }
+            : {}),
           device_code: "device-secret",
           user_code: "WDJB-MJHT",
           verification_uri: `${origin}/dashboard/auth#device`,
@@ -293,4 +299,42 @@ void test("a session for another account is signed out before reading any instal
   await elapse(5_000);
   assert.equal(step(signIn), "ended");
   assert.deepEqual(daemon.paths.slice(3), ["/api/v1/auth/me", "/api/v1/auth/logout"]);
+});
+
+void test("passkey confirmation keeps the same mobile login and requires its account and action", async () => {
+  const daemon = new Daemon([
+    () => Response.json({ status: "complete", user }),
+    () => Response.json({ status: "complete", user: { ...user, id: "another" } }),
+  ]);
+  const storage = new Map<string, string>();
+  const profiles = new Profiles(
+    {
+      getItem: (key) => storage.get(key) ?? null,
+      setItem: (key, value) => {
+        storage.set(key, value);
+      },
+    },
+    daemon.fetch,
+  );
+  const profile = profiles.add({ origin, account: user, token: "existing" });
+  const before = new Map(storage);
+  const request = { profile, profiles, action: "set_grants" } as const;
+  const attempt = SignIn.confirm(request, daemon.fetch);
+  await settled();
+  assert.equal(step(attempt), "waiting");
+  const start = daemon.requests.find((item) => item.path.endsWith("/confirm"));
+  assert.deepEqual(start?.body, { client: "mobile", action: "set_grants" });
+  assert.equal(start.authorization, "Bearer existing");
+  await elapse(5000);
+  assert.equal(step(attempt), "signed_in");
+  assert.equal(daemon.requests.at(-1)?.authorization, null);
+  const wrong = SignIn.confirm(request, daemon.fetch);
+  await settled();
+  await elapse(5000);
+  assert.equal(step(wrong), "ended");
+  const mismatch = SignIn.confirm({ ...request, action: "set_agent_grants" }, daemon.fetch);
+  await settled();
+  assert.equal(step(mismatch), "ended");
+  assert.equal(daemon.paths.at(-1), "/api/v1/auth/device/cancel");
+  assert.deepEqual(storage, before);
 });

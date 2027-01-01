@@ -23,8 +23,10 @@ future applications. Giving `admin` this scope grants full installation
 access.
 
 Tap **Review changes** and compare the current and proposed grants.
-If a recent passkey sign-in is required, use **Edit in dashboard** and
-verify the browser account before making the change there.
+If the app asks you to confirm your login, tap **Continue**. Check the
+account, action and code on the dashboard before approving with your
+passkey. The app returns to your draft. Review and submit it again.
+Confirming alone leaves the grants unchanged.
 
 ## Grants
 

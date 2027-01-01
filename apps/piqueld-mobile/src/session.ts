@@ -99,7 +99,21 @@ function unauthorized(error: Failure): boolean {
   return error.kind === "api" && error.status === 401;
 }
 
-export function failure(error: Failure): Error {
+export class ConfirmationRequired extends PermissionDenied {
+  readonly action: Schemas["SensitiveAction"];
+  constructor(action: Schemas["SensitiveAction"], message: string) {
+    super(message);
+    this.action = action;
+  }
+}
+
+export function failure(error: Failure, action?: Schemas["SensitiveAction"]): Error {
+  if (
+    action !== undefined &&
+    error.kind === "denied" &&
+    error.error.code === "reauthentication_required"
+  )
+    return new ConfirmationRequired(action, describe(error));
   if (error.kind === "transport") return new Unreachable(describe(error));
   if (error.kind === "denied") return new PermissionDenied(describe(error));
   return unauthorized(error)

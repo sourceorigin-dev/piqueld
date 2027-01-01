@@ -1,11 +1,11 @@
 import type { Client } from "@piqueld/client";
 import { uuid } from "expo";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
 
 import { refresh, profiles, type ViewProfile } from "./profileScreen.tsx";
-import type { Installation } from "./session.ts";
+import { ConfirmationRequired, type Installation } from "./session.ts";
 
 export function useChange(profile: ViewProfile) {
   const [pending, setPending] = useState(false);
@@ -39,7 +39,25 @@ export function useChange(profile: ViewProfile) {
       );
       if (!controller.signal.aborted) accepted(result);
     } catch (error) {
-      if (!controller.signal.aborted)
+      if (controller.signal.aborted) return;
+      if (error instanceof ConfirmationRequired) {
+        Alert.alert(
+          "Confirm with your passkey",
+          "Keep this draft and confirm your current login. Review and submit again when you return.",
+          [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: "Continue",
+              onPress: () => {
+                router.push({
+                  pathname: "/add-profile",
+                  params: { reauth: profile.id, action: error.action },
+                });
+              },
+            },
+          ],
+        );
+      } else
         Alert.alert(
           "Couldn’t confirm the change",
           error instanceof Error ? error.message : String(error),

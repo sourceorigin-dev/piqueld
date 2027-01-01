@@ -94,7 +94,7 @@ export function Grants({
           ? { action: "set_agent_grants", id, grants }
           : { action: "set_grants", user_id: id, grants };
         const saved = await settle(client.POST("/api/v1/auth/manage", { body, signal }));
-        if (!saved.ok) throw failure(saved.failure);
+        if (!saved.ok) throw failure(saved.failure, body.action);
       },
       () => {
         Alert.alert("Grants updated", label);
@@ -170,7 +170,7 @@ export function Grants({
           }}
         />
       </Section>
-      <Section footer="Some changes require a recent passkey sign-in. Use the dashboard if prompted.">
+      <Section footer="Some changes require a recent passkey sign-in. Confirm if prompted, then review and submit again.">
         <Button title="Review changes" disabled={pending || !changed} onPress={review} />
         <Button title="Cancel" disabled={pending} onPress={close} />
       </Section>
