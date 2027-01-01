@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { modify } from "../src/lifecycle.ts";
 import { perform } from "../src/maintenance.ts";
 import { manifest } from "../src/document.ts";
 import { submit, saveService } from "../src/commands.ts";
@@ -258,4 +259,34 @@ void test("rollback cannot silently become a database restore after review", asy
   await perform(client, signal, next, backup);
   assert.equal(writes[0]?.url, "https://one.example/api/v1/system/updates/restore");
   assert.deepEqual(await writes[0].json(), { backup: backup.name });
+});
+
+void test("renaming recreates an environment and requires both permissions", async () => {
+  const [app] = sample.applications;
+  assert.ok(app !== undefined);
+  const [env] = app.environments;
+  assert.ok(env !== undefined);
+  const requests: Request[] = [];
+  const client = daemon("https://one.example", (request) => {
+    requests.push(request);
+    return Promise.resolve(Response.json({ data: { ...env, name: "qa", id: "replacement" } }));
+  });
+  const rename = (remove: boolean) =>
+    modify(
+      client,
+      {
+        applications: [app],
+        grants: remove
+          ? [{ permission: "apps:write" }, { permission: "apps:delete" }]
+          : [{ permission: "apps:write" }],
+      },
+      app,
+      { kind: "rename", env, name: "qa" },
+      "rename-key",
+      new AbortController().signal,
+    );
+  await assert.rejects(rename(false), /apps:delete/);
+  await rename(true);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(await requests[0]?.json(), { name: "qa", expected_generation: app.generation });
 });

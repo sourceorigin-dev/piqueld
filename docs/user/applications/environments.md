@@ -11,6 +11,23 @@ If production already takes releases from staging,
 [go straight to promotion](#promote-staging-to-production). To try a change
 without replacing staging, [create a preview](previews.md).
 
+## Manage environments on iPhone
+
+From **Applications**, open the application and tap **Application settings**.
+Tap **Add environment** to follow the default manifest, choose a branch
+and optional commit, or take promotions from another environment. Saving
+doesn't deploy it. Tap an existing environment to rename it, change its
+source, manage sync and telemetry access or delete it. Return a promoted
+environment to **Default** before selecting a branch. Change declared
+sources in the manifest.
+
+**Renaming an environment deletes and recreates it.** Its secrets and
+history are lost, its volumes detach and you must deploy it again.
+
+Check all names before deleting the application. This removes its
+environments and previews. Environment volumes detach, but preview
+volumes and their data are permanently removed.
+
 ## Before you start
 
 - You have an application, such as `hello` from

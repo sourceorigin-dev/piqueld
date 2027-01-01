@@ -1,6 +1,6 @@
 import { PreviewActions } from "../../../../previews.tsx";
 import { settle, type Schemas } from "@piqueld/client";
-import { Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 
 import { Releases } from "../../../../releases.tsx";
@@ -54,6 +54,21 @@ function Content({ profile }: { profile: ViewProfile }) {
           })}
         </Section>
       )}
+      {tab === "Environments" ? (
+        <Section>
+          <Row
+            title="Application settings"
+            icon="gearshape"
+            detail="Environments, sources and access"
+            onPress={() => {
+              router.push({
+                pathname: "/profiles/[profile]/manage",
+                params: { profile: profile.id, application: application.id },
+              });
+            }}
+          />
+        </Section>
+      ) : null}
       <Dashboard profile={profile} application={application.id} />
     </>
   );
