@@ -128,12 +128,18 @@ export async function submit(
   return result;
 }
 
+export type ServiceEdit =
+  | number
+  | string
+  | { limits: Schemas["ResourcesValue"]["value"] }
+  | { rollout: Schemas["Rollout"] };
+
 export async function saveService(
   client: Client,
   current: Installation,
   application: Target["application"],
   service: string,
-  value: number | string,
+  value: ServiceEdit,
   key: string,
   signal: AbortSignal,
 ) {
@@ -153,17 +159,29 @@ export async function saveService(
     header: { "Idempotency-Key": key },
   };
   const response = await settle(
-    typeof value === "number"
-      ? client.PUT("/api/v1/applications/{id}/services/{service}/replicas", {
-          params,
-          body: { value },
-          signal,
-        })
-      : client.PUT("/api/v1/applications/{id}/services/{service}/source/image", {
-          params,
-          body: { value },
-          signal,
-        }),
+    typeof value === "object"
+      ? "limits" in value
+        ? client.PUT("/api/v1/applications/{id}/services/{service}/resources", {
+            params,
+            body: { value: value.limits },
+            signal,
+          })
+        : client.PUT("/api/v1/applications/{id}/services/{service}/rollout", {
+            params,
+            body: { value: value.rollout },
+            signal,
+          })
+      : typeof value === "number"
+        ? client.PUT("/api/v1/applications/{id}/services/{service}/replicas", {
+            params,
+            body: { value },
+            signal,
+          })
+        : client.PUT("/api/v1/applications/{id}/services/{service}/source/image", {
+            params,
+            body: { value },
+            signal,
+          }),
   );
   if (!response.ok) throw failure(response.failure);
   const data = envelope(response.data);

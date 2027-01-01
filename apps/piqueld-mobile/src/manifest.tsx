@@ -3,10 +3,9 @@ import { snapshot, type Detail } from "./deployments.ts";
 import { router } from "expo-router";
 import { settle, type Schemas } from "@piqueld/client";
 
-import { ActionSheetIOS, Alert } from "react-native";
+import { ServiceEditor } from "./serviceEditor.tsx";
 
-import { useChange } from "./change.ts";
-import { permitted, saveService } from "./commands.ts";
+import { permitted } from "./commands.ts";
 import { Read } from "./browse.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
 import { sampleManifest } from "./sample.ts";
@@ -19,7 +18,9 @@ interface Item {
   value?: string;
 }
 
-interface Service extends Item {
+export interface Service extends Item {
+  limits?: Schemas["ResourceLimits"];
+  rollout?: Schemas["Rollout"];
   replicas?: number;
   image?: string;
 }
@@ -52,6 +53,8 @@ function describe(service: Schemas["Service"] | Schemas["ValidatedService"]): Se
         : "No health check";
   return {
     title: name,
+    ...(resources === undefined || resources === null ? {} : { limits: resources }),
+    ...(service.rollout === undefined ? {} : { rollout: service.rollout }),
     ...(typeof replicas === "number" ? { replicas } : {}),
     ...(source.type === "image" && !source.image.includes("${{") ? { image: source.image } : {}),
     value: `${String(replicas)} ${replicas === 1 ? "replica" : "replicas"}`,
@@ -228,93 +231,29 @@ function Services({
   application: Schemas["ApplicationSummary"];
   saved: Saved;
 }) {
-  const { send, pending, sample, identity } = useChange(profile);
-  const writable =
-    !pending &&
+  const editable =
     !application.delete_intent &&
     application.generation === saved.generation &&
-    (sample || permitted(profile, application.id, "apps:write"));
-  function edit(service: string, previous: number | string) {
-    const count = typeof previous === "number";
-    Alert.prompt(
-      count ? "Replica count" : "Container image",
-      count ? "Enter a number from 1 to 100." : "Enter an image with its tag or digest.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Review",
-          onPress: (input) => {
-            const text = input?.trim() ?? "";
-            if (count ? !/^(?:[1-9]\d?|100)$/.test(text) : text === "" || text.includes("${{")) {
-              Alert.alert(count ? "Enter 1 to 100 replicas" : "Enter a literal image reference");
-              return;
-            }
-            const value = count ? Number(text) : text;
-            if (value === previous) return;
-            Alert.alert(
-              `Save ${application.name} / ${service}?`,
-              `${identity}\nRevision ${String(saved.generation)}\n${count ? "Replicas" : "Image"}\n${String(previous)} → ${text}\n\nChanges the shared manifest. Running services stay as they are until deployment. A future Git update can replace this edit.`,
-              sample
-                ? [{ text: "Done" }]
-                : [
-                    { text: "Cancel", style: "cancel" },
-                    {
-                      text: "Save",
-                      onPress: () => {
-                        void send(
-                          (client, current, key, signal) =>
-                            saveService(client, current, application, service, value, key, signal),
-                          (generation) => {
-                            Alert.alert(
-                              `Revision ${String(generation)} saved`,
-                              "Open an environment to deploy it when ready.",
-                            );
-                          },
-                        );
-                      },
-                    },
-                  ],
-            );
-          },
-        },
-      ],
-      "plain-text",
-      String(previous),
-      count ? "number-pad" : "url",
-    );
-  }
+    (profile.origin === undefined || permitted(profile, application.id, "apps:write"));
   return (
     <Section title="Services">
-      {saved.services.map(({ replicas, image, ...row }) => {
-        const options = [
-          ...(replicas === undefined ? [] : [{ title: "Change replicas", value: replicas }]),
-          ...(image === undefined ? [] : [{ title: "Change image", value: image }]),
-        ];
-        return (
-          <Row
-            key={row.title}
-            {...row}
-            {...(writable && options.length > 0
-              ? {
-                  hint: "Edit the saved service",
-                  onPress: () => {
-                    ActionSheetIOS.showActionSheetWithOptions(
-                      {
-                        title: row.title,
-                        options: [...options.map((item) => item.title), "Cancel"],
-                        cancelButtonIndex: options.length,
-                      },
-                      (i) => {
-                        const option = options[i];
-                        if (option !== undefined) edit(row.title, option.value);
-                      },
-                    );
-                  },
-                }
-              : {})}
+      {saved.services.map((service) =>
+        editable ? (
+          <ServiceEditor
+            key={JSON.stringify([service.title, saved.generation])}
+            service={service}
+            profile={profile}
+            application={application}
           />
-        );
-      })}
+        ) : (
+          <Row
+            key={service.title}
+            title={service.title}
+            detail={service.detail}
+            value={service.value ?? ""}
+          />
+        ),
+      )}
     </Section>
   );
 }

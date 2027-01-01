@@ -38,10 +38,14 @@ Sync and environment settings can take effect when saved. Leave secret
 values out of the file. Leaving the editor discards the draft. If another
 person saves first, copy your changes and reopen the editor.
 
-With `apps:write`, tap a service under **Manifest** to change its replica
-count (1–100) or its image. Git builds keep their source. Edit templated
-fields in the dashboard or repository. Tap **Review**, check the old and
-new values, then **Save**. This changes the shared manifest. A later Git
+With `apps:write`, tap a service under **Manifest**. In **Edit**, choose
+replicas (1–100), an image, **Resource limits** or **Rollout**. Git builds
+keep their source. Use **Edit TOML** for templated fields. Clear a limit
+to remove it. Choose **Default** for the derived rollout order or clear
+the monitor window to restore 30 seconds. Enter memory in MiB unless
+the saved value needs exact bytes. Check the unit beside the field.
+
+Tap **Review change**, check the old and new values, then **Save**. This changes the shared manifest. A later Git
 update can replace the edit. To apply it, open the target environment and
 tap **Environment actions** → **Deploy saved revision** with `apps:deploy`. To undo the edit, save
 the previous value and redeploy wherever needed.
