@@ -1,15 +1,15 @@
-import { SavedManifest, type Saved } from "../../../manifest.tsx";
+import { SavedManifest, type Saved } from "@/manifest.tsx";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, Keyboard } from "react-native";
 
-import { Unavailable, useSelection } from "../../../browse.tsx";
-import { useChange } from "../../../change.ts";
-import { permitted, type Target } from "../../../commands.ts";
-import { Menu } from "../../../filters.tsx";
-import { modify, type Edit } from "../../../lifecycle.ts";
-import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
-import { Button, Field, Row, Section } from "../../../ui.tsx";
+import { Unavailable, useSelection } from "@/browse.tsx";
+import { useChange } from "@/change.ts";
+import { permitted, type Target } from "@/commands.ts";
+import { Menu } from "@/filters.tsx";
+import { modify, type Edit } from "@/lifecycle.ts";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { Button, Field, Row, Section } from "@/ui.tsx";
 
 export default function Manage() {
   return <ProfileScreen content={Content} />;

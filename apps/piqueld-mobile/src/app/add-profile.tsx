@@ -11,11 +11,12 @@ import * as WebBrowser from "expo-web-browser";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
 
-import { Redeem } from "../passkeys.tsx";
-import { profiles, useProfiles } from "../profileScreen.tsx";
-import { RETURN_URI, SignIn, type Ended } from "../signIn.ts";
-import { usePalette, type Tone } from "../theme.ts";
-import { Button, Field, Headline, Row, Screen, Section, clock } from "../ui.tsx";
+import { Redeem } from "@/passkeys.tsx";
+import { profiles, useProfiles } from "@/profileScreen.tsx";
+import { RETURN_URI, SignIn, type Ended } from "@/signIn.ts";
+import { usePalette, type Tone } from "@/theme.ts";
+import { clock } from "@/time.ts";
+import { Button, Field, Headline, Row, Screen, Section } from "@/ui.tsx";
 
 /** How each way a sign-in ends reads. */
 const endings: Record<Ended["kind"], { title: string; tone: Tone }> = {

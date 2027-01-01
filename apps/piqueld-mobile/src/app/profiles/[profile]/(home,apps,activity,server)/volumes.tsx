@@ -2,13 +2,13 @@ import { settle, type Schemas } from "@piqueld/client";
 import { useState } from "react";
 import { Alert } from "react-native";
 
-import { Read, deploymentLink } from "../../../browse.tsx";
-import { useChange } from "../../../change.ts";
-import { permitted } from "../../../commands.ts";
-import { Field, Row, Section, Button, size } from "../../../ui.tsx";
-import { Menu, Search } from "../../../filters.tsx";
-import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
-import { failure } from "../../../session.ts";
+import { Read, deploymentLink } from "@/browse.tsx";
+import { useChange } from "@/change.ts";
+import { permitted } from "@/commands.ts";
+import { Field, Row, Section, Button, size } from "@/ui.tsx";
+import { Menu, Search } from "@/filters.tsx";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { failure } from "@/session.ts";
 
 type Volume = Schemas["VolumeView"];
 const choices = ["All", "Attached", "Detached"] as const;

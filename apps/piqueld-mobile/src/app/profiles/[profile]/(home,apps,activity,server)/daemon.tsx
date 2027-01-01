@@ -1,34 +1,34 @@
 import { settle, type Schemas } from "@piqueld/client";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
-import { Read } from "../../../browse.tsx";
-import { ProfileScreen, useProfileVisible, type ViewProfile } from "../../../profileScreen.tsx";
-import type { Profile } from "../../../profiles.ts";
-import { sampleStats, sampleChecks } from "../../../sample.ts";
-import { envelope, failure } from "../../../session.ts";
-import { Button, Row, Section, Screen, clock, size } from "../../../ui.tsx";
+import { Read } from "@/browse.tsx";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { checks, useHealth, useLiveness } from "@/readiness.tsx";
+import { sampleStats, sampleChecks } from "@/sample.ts";
+import { envelope, failure } from "@/session.ts";
+import { clock } from "@/time.ts";
+import { Button, Row, Section, size } from "@/ui.tsx";
 
 export default function Daemon() {
-  return <ProfileScreen content={Content} live={Live} />;
-}
-
-function Live({ profile, children }: { profile: Profile; children: ReactNode }) {
-  return (
-    <Screen>
-      {children}
-      <Content profile={profile} />
-    </Screen>
-  );
+  return <ProfileScreen content={Content} />;
 }
 
 interface Props {
-  profile: Profile | ViewProfile;
+  profile: ViewProfile;
 }
 
 function Content({ profile }: Props) {
-  const visible = useProfileVisible();
+  const rows = checks(useHealth(profile));
   return (
     <>
+      <Section title="Dependencies">
+        <Row {...useLiveness(profile)} />
+        {rows.length === 0 ? (
+          <Row title="Checking dependencies" busy />
+        ) : (
+          rows.map((row) => <Row key={row.title} {...row} />)
+        )}
+      </Section>
       <Read
         profile={profile}
         resource="system/status"
@@ -52,7 +52,6 @@ function Content({ profile }: Props) {
           </Section>
         )}
       </Read>
-      {visible ? <Checks profile={profile} /> : null}
       <Read
         profile={profile}
         resource="system/resources"
@@ -69,6 +68,7 @@ function Content({ profile }: Props) {
       >
         {(stats) => <Resources stats={stats} />}
       </Read>
+      <Checks profile={profile} />
     </>
   );
 }

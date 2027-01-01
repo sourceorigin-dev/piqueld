@@ -3,13 +3,13 @@ import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Alert } from "react-native";
 
-import { Read, useSelection, Unavailable } from "../../../browse.tsx";
-import { useChange } from "../../../change.ts";
-import { permitted } from "../../../commands.ts";
-import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
-import { changeSecret, type SecretChange } from "../../../secrets.ts";
-import { resourceFailure } from "../../../session.ts";
-import { Row, Section, Button } from "../../../ui.tsx";
+import { Read, useSelection, Unavailable } from "@/browse.tsx";
+import { useChange } from "@/change.ts";
+import { permitted } from "@/commands.ts";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { changeSecret, type SecretChange } from "@/secrets.ts";
+import { resourceFailure } from "@/session.ts";
+import { Row, Section, Button } from "@/ui.tsx";
 
 type Stored = Schemas["StoredSecret"];
 type Access = Stored["access"];

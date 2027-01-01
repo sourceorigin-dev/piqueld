@@ -2,13 +2,13 @@ import { settle, type Schemas } from "@piqueld/client";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 
-import { Read } from "../../../browse.tsx";
-import { permitted } from "../../../commands.ts";
-import { Menu, Search } from "../../../filters.tsx";
-import { usePages } from "../../../history.tsx";
-import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
-import { failure, envelope } from "../../../session.ts";
-import { Button, Row, Section } from "../../../ui.tsx";
+import { Read } from "@/browse.tsx";
+import { permitted } from "@/commands.ts";
+import { Menu, Search } from "@/filters.tsx";
+import { usePages } from "@/history.tsx";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { failure, envelope } from "@/session.ts";
+import { Button, Row, Section } from "@/ui.tsx";
 
 type Event = Schemas["AuditEvent"];
 const examples: Event[] = [

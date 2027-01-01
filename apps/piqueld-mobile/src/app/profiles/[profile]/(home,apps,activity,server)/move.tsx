@@ -1,19 +1,17 @@
 import { settle, type Schemas } from "@piqueld/client";
-import { router, useLocalSearchParams } from "expo-router";
+import { router } from "expo-router";
 import { useState } from "react";
 import { Keyboard } from "react-native";
 
-import { Issued } from "../../../access.tsx";
-import { useChange } from "../../../change.ts";
-import { permitted } from "../../../commands.ts";
-import { Menu } from "../../../filters.tsx";
-import { Input, readResult } from "../../../integration.tsx";
-import { invitation } from "../../../passkeys.tsx";
-import { useProfiles, type ViewProfile } from "../../../profileScreen.tsx";
-import type { Profile } from "../../../profiles.ts";
-import { sample } from "../../../sample.ts";
-import { failure } from "../../../session.ts";
-import { Button, MissingProfile, Row, Screen, Section } from "../../../ui.tsx";
+import { Issued } from "@/access.tsx";
+import { useChange } from "@/change.ts";
+import { permitted } from "@/commands.ts";
+import { Menu } from "@/filters.tsx";
+import { Input, readResult } from "@/integration.tsx";
+import { invitation } from "@/passkeys.tsx";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { failure } from "@/session.ts";
+import { Button, Row, Section } from "@/ui.tsx";
 
 type Plan = Schemas["DashboardMovePlan"];
 const choices = ["Tailscale", "Private hostname", "Localhost"] as const;
@@ -24,19 +22,10 @@ const advice: Record<Schemas["DashboardMoveDependency"], string> = {
 };
 
 export default function MoveDashboard() {
-  const { profile: id } = useLocalSearchParams<{ profile: string }>();
-  const current = useProfiles()?.[0];
-  const profile =
-    id === sample.id ? sample : current?.id === id && current.signedIn ? current : undefined;
-  if (profile === undefined) return <MissingProfile />;
-  return (
-    <Screen>
-      <Move profile={profile} key={profile.id} />
-    </Screen>
-  );
+  return <ProfileScreen content={Move} />;
 }
 
-function Move({ profile }: { profile: ViewProfile | Profile }) {
+function Move({ profile }: { profile: ViewProfile }) {
   const { pending, send, confirm } = useChange(profile);
   const [mode, select] = useState<(typeof choices)[number]>("Tailscale");
   const [input, edit] = useState("");
@@ -113,7 +102,7 @@ function Move({ profile }: { profile: ViewProfile | Profile }) {
         title="New dashboard passkey"
         value={started.enrollment_url}
         close={() => {
-          router.dismissTo("/");
+          router.dismissTo("/profiles");
         }}
         detail={
           "Copy this link now and register a passkey at " +

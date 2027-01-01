@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { Alert, Keyboard, Share } from "react-native";
 
 import { dashboard } from "./deployments.ts";
-import { refresh, profiles, type ViewProfile } from "./profileScreen.tsx";
+import { refresh, profiles, useLive, type ViewProfile } from "./profileScreen.tsx";
 import { samplePreviews } from "./sample.ts";
 import type { Profile } from "./profiles.ts";
 import { PermissionDenied, ResourceUnavailable, Unreachable } from "./session.ts";
@@ -82,24 +82,19 @@ export function useSelection(profile: ViewProfile) {
     environment?: string;
     deployment: string;
   }>();
-  const focused = useIsFocused();
   const application = profile.applications.find((app) => app.id === params.application);
   const listed = application?.environments.find(
     (env) => env.id === params.environment && env.application_id === application.id,
   );
   const missing = params.environment !== undefined && listed === undefined;
   const live = profile.origin !== undefined && application !== undefined && missing;
-  const preview = useQuery(
-    {
-      ...profiles.preview(profile as Profile, {
-        application: params.application,
-        environment: params.environment ?? "",
-      }),
-      enabled: live,
-      subscribed: live && focused,
-    },
-    profiles.queries,
-  );
+  const preview = useLive(profile, (login) => ({
+    ...profiles.preview(login, {
+      application: params.application,
+      environment: params.environment ?? "",
+    }),
+    enabled: live,
+  }));
   const sample =
     profile.origin === undefined && missing
       ? samplePreviews.find(

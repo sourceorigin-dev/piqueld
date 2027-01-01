@@ -1,21 +1,21 @@
-import { Tunnel } from "../../../tunnel.tsx";
-import { Tailnet } from "../../../tailnet.tsx";
-import { Certificates } from "../../../acme.tsx";
-import { Providers } from "../../../dns.tsx";
-import { Collector } from "../../../collector.tsx";
-import { Addresses } from "../../../addresses.tsx";
-import { Sources } from "../../../sources.tsx";
+import { Tunnel } from "@/tunnel.tsx";
+import { Tailnet } from "@/tailnet.tsx";
+import { Certificates } from "@/acme.tsx";
+import { Providers } from "@/dns.tsx";
+import { Collector } from "@/collector.tsx";
+import { Addresses } from "@/addresses.tsx";
+import { Sources } from "@/sources.tsx";
 import { settle, type Schemas } from "@piqueld/client";
 import { useState } from "react";
 import { Alert } from "react-native";
 
-import { Read } from "../../../browse.tsx";
-import { useChange } from "../../../change.ts";
-import { permitted } from "../../../commands.ts";
-import { Search, Menu } from "../../../filters.tsx";
-import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
-import { failure } from "../../../session.ts";
-import { Button, Row, Section, size } from "../../../ui.tsx";
+import { Read } from "@/browse.tsx";
+import { useChange } from "@/change.ts";
+import { permitted } from "@/commands.ts";
+import { Search, Menu } from "@/filters.tsx";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { failure } from "@/session.ts";
+import { Button, Row, Section, size } from "@/ui.tsx";
 
 const tabs = ["Network", "Sources", "DNS", "Capacity", "Host"] as const;
 const example: Schemas["SystemStatus"] = {

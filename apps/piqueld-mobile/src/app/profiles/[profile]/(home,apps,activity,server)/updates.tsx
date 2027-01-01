@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Alert } from "react-native";
 
-import { Read } from "../../../browse.tsx";
-import { useChange } from "../../../change.ts";
-import { permitted } from "../../../commands.ts";
-import { perform, updates, type Status, type Task } from "../../../maintenance.ts";
-import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
-import { Button, Headline, Row, Section } from "../../../ui.tsx";
+import { Read } from "@/browse.tsx";
+import { useChange } from "@/change.ts";
+import { permitted } from "@/commands.ts";
+import { perform, updates, type Status, type Task } from "@/maintenance.ts";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { Button, Headline, Row, Section } from "@/ui.tsx";
 
 const demo: Status = {
   current: { number: "0.2.0" },

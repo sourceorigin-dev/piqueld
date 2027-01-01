@@ -1,18 +1,18 @@
-import { CreateAccess, type Access } from "../../../access.tsx";
-import { Grants, type Recipient } from "../../../grants.tsx";
-import { permitted } from "../../../commands.ts";
-import { AddPasskey } from "../../../passkeys.tsx";
+import { CreateAccess, type Access } from "@/access.tsx";
+import { Grants, type Recipient } from "@/grants.tsx";
+import { permitted } from "@/commands.ts";
+import { AddPasskey } from "@/passkeys.tsx";
 import { settle, type Schemas } from "@piqueld/client";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Alert } from "react-native";
 
-import { Read } from "../../../browse.tsx";
-import { useChange } from "../../../change.ts";
-import { Search, Menu } from "../../../filters.tsx";
-import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
-import { failure } from "../../../session.ts";
-import { Button, Row, Section } from "../../../ui.tsx";
+import { Read } from "@/browse.tsx";
+import { useChange } from "@/change.ts";
+import { Search, Menu } from "@/filters.tsx";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { failure } from "@/session.ts";
+import { Button, Row, Section } from "@/ui.tsx";
 
 const now = Math.floor(Date.now() / 1000);
 const sample: Schemas["Directory"] = {

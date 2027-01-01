@@ -1,4 +1,4 @@
-import { Captured } from "../../../../../../manifest.tsx";
+import { Captured } from "@/manifest.tsx";
 import { Stack } from "expo-router";
 
 import {
@@ -9,14 +9,14 @@ import {
   Read,
   Unavailable,
   useSelection,
-} from "../../../../../../browse.tsx";
-import { Controls } from "../../../../../../controls.tsx";
-import { Timeline } from "../../../../../../timeline.tsx";
-import { inspect, validDeploymentId, type Detail } from "../../../../../../deployments.ts";
-import { failureSummary, outcome } from "../../../../../../deploymentStatus.ts";
-import { ProfileScreen, type ViewProfile } from "../../../../../../profileScreen.tsx";
-import { sampleDeployments } from "../../../../../../sample.ts";
-import { Headline, Loading, Row, Section } from "../../../../../../ui.tsx";
+} from "@/browse.tsx";
+import { Controls } from "@/controls.tsx";
+import { Timeline } from "@/timeline.tsx";
+import { inspect, validDeploymentId, type Detail } from "@/deployments.ts";
+import { failureSummary, outcome } from "@/deploymentStatus.ts";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { sampleDeployments } from "@/sample.ts";
+import { Headline, Loading, Row, Section } from "@/ui.tsx";
 
 export default function Deployment() {
   return <ProfileScreen content={Content} />;

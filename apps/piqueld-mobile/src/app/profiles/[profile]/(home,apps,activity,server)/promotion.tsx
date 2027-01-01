@@ -1,15 +1,15 @@
 import { settle, type Client } from "@piqueld/client";
 
 import { useLocalSearchParams } from "expo-router";
-import { Read, Unavailable, useSelection } from "../../../browse.tsx";
-import type { Target } from "../../../commands.ts";
-import { Controls } from "../../../controls.tsx";
-import { validDeploymentId } from "../../../deployments.ts";
-import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
-import { availability } from "../../../releases.tsx";
-import { sampleReleases } from "../../../sample.ts";
-import { envelope, failure } from "../../../session.ts";
-import { Row, Section } from "../../../ui.tsx";
+import { Read, Unavailable, useSelection } from "@/browse.tsx";
+import type { Target } from "@/commands.ts";
+import { Controls } from "@/controls.tsx";
+import { validDeploymentId } from "@/deployments.ts";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { availability } from "@/releases.tsx";
+import { sampleReleases } from "@/sample.ts";
+import { envelope, failure } from "@/session.ts";
+import { Row, Section } from "@/ui.tsx";
 
 interface Review {
   deployment: string | null;

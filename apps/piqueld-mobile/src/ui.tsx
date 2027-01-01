@@ -15,21 +15,32 @@ import {
   TextInput,
   View,
   useWindowDimensions,
+  type ColorValue,
   type ScrollViewProps,
   type TextInputProps,
 } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { usePalette, type Tone } from "./theme.ts";
-
-/** The time of day `ms`, in Unix milliseconds, as hours and minutes in the system's format. */
-export function clock(ms: number): string {
-  return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
+import { mono, usePalette, type Tone } from "./theme.ts";
+import { ago } from "./time.ts";
 
 /** From this text size on, a row puts its value on a line of its own. */
 const STACKED_FONT_SCALE = 1.35;
+
+/** The widest a column of rows grows, so lines stay readable on an iPad. */
+const COLUMN = 720;
+
+/** The space at each side of a screen's content. */
+export function useGutter() {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const spare = Math.max(0, (width - COLUMN) / 2);
+  return {
+    paddingLeft: Math.max(insets.left, spare) + 16,
+    paddingRight: Math.max(insets.right, spare) + 16,
+  };
+}
 
 /**
  * A screen's scrolling content, inset from the native header, the display's
@@ -40,54 +51,76 @@ export function Screen({
   refreshControl,
 }: {
   children: ReactNode;
-  refreshControl?: ScrollViewProps["refreshControl"];
+  refreshControl?: ScrollViewProps["refreshControl"] | undefined;
 }) {
   const palette = usePalette();
-  const insets = useSafeAreaInsets();
+  const gutter = useGutter();
   return (
     <ScrollView
-      refreshControl={refreshControl}
+      {...(refreshControl === undefined ? {} : { refreshControl })}
       contentInsetAdjustmentBehavior="automatic"
       automaticallyAdjustKeyboardInsets
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: palette.page }}
-      contentContainerStyle={[
-        styles.screen,
-        {
-          paddingLeft: insets.left + 16,
-          paddingRight: insets.right + 16,
-        },
-      ]}
+      contentContainerStyle={[styles.screen, gutter]}
     >
       {children}
     </ScrollView>
   );
 }
 
+/** A heading above a group, with an optional action at its end. */
+export function Heading({ title, action }: { title: string; action?: ReactNode }) {
+  const palette = usePalette();
+  return (
+    <View style={styles.heading}>
+      <Text accessibilityRole="header" style={[styles.headingText, { color: palette.ink }]}>
+        {title}
+      </Text>
+      {action}
+    </View>
+  );
+}
+
+/** A text button, such as "Show all" beside a heading. */
+export function TextButton({ title, onPress }: { title: string; onPress: () => void }) {
+  const palette = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      hitSlop={12}
+      onPress={onPress}
+      style={({ pressed }) => pressed && styles.dimmed}
+    >
+      <Text style={[styles.textButton, { color: palette.accent }]}>{title}</Text>
+    </Pressable>
+  );
+}
+
 /** A group of rows, with an optional heading above and note below. */
 export function Section({
   title,
+  action,
   footer,
   plain = false,
   children,
 }: {
   title?: string;
+  /** Something to press at the heading's end. */
+  action?: ReactNode;
   footer?: string;
+  /** Leaves out the group's background, for content that draws its own. */
   plain?: boolean;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const palette = usePalette();
   const rows = Children.toArray(children);
   return (
     <View style={styles.section}>
-      {title === undefined ? null : (
-        <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.ink }]}>
-          {title}
-        </Text>
-      )}
+      {title === undefined ? null : <Heading title={title} action={action} />}
       {rows.length === 0 ? null : (
-        <View style={[!plain && styles.group, !plain && { backgroundColor: palette.surface }]}>
+        <View style={plain ? null : [styles.group, { backgroundColor: palette.surface }]}>
           {rows.map((row, index) => (
             <Fragment key={index}>
               {index === 0 ? null : (
@@ -110,9 +143,21 @@ export function Section({
   );
 }
 
-type IconName = NonNullable<ImageProps["systemName"]>;
+export type IconName = NonNullable<ImageProps["systemName"]>;
 
-export function Icon({ name, tone, size = 18 }: { name: IconName; tone?: Tone; size?: number }) {
+/** An SF Symbol, hidden from screen readers. In a long list, use `Glyph`, which costs less to draw. */
+export function Icon({
+  name,
+  tone,
+  color,
+  size = 18,
+}: {
+  name: IconName;
+  tone?: Tone;
+  /** Overrides the tone. */
+  color?: ColorValue;
+  size?: number;
+}) {
   const palette = usePalette();
   const width = size + 8;
   return (
@@ -121,46 +166,54 @@ export function Icon({ name, tone, size = 18 }: { name: IconName; tone?: Tone; s
         <Image
           systemName={name}
           size={size}
-          color={tone === undefined ? palette.accent : palette.tone[tone]}
+          color={color ?? (tone === undefined ? palette.accent : palette.tone[tone])}
         />
       </Host>
     </View>
   );
 }
 
-export function Account({
-  username,
-  origin,
-  onPress,
-}: {
-  username: string;
-  origin: string;
-  onPress: () => void;
-}) {
+/**
+ * A status as a small mark whose shape differs as well as its colour: a disc
+ * is fine, a triangle is a warning, a square failed, a thick ring is working
+ * and a thin ring is off.
+ */
+export function Glyph({ tone, color, size = 10 }: { tone: Tone; color?: string; size?: number }) {
   const palette = usePalette();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityHint="Rename, sign out or remove this profile"
-      onPress={onPress}
-      style={({ pressed }) => [styles.account, pressed && { opacity: 0.6 }]}
-    >
-      <Icon name="person.crop.circle" size={18} tone="muted" />
-      <Text style={{ flex: 1, color: palette.muted, fontSize: 14 }}>
-        <Text style={{ fontWeight: "600", color: palette.ink }}>{username}</Text> · {origin}
-      </Text>
-      <Text style={{ fontSize: 14, fontWeight: "500", color: palette.accent }}>Manage</Text>
-    </Pressable>
-  );
+  const fill = color ?? palette.tone[tone];
+  const box = { width: size, height: size };
+  switch (tone) {
+    case "ok":
+      return <View style={[box, { borderRadius: size / 2, backgroundColor: fill }]} />;
+    case "bad":
+      return <View style={[box, { borderRadius: size / 5, backgroundColor: fill }]} />;
+    case "warn":
+      return (
+        <View
+          style={{
+            width: 0,
+            height: 0,
+            borderLeftWidth: size * 0.6,
+            borderRightWidth: size * 0.6,
+            borderBottomWidth: size,
+            borderLeftColor: "transparent",
+            borderRightColor: "transparent",
+            borderBottomColor: fill,
+          }}
+        />
+      );
+    case "pending":
+      return (
+        <View
+          style={[box, { borderRadius: size / 2, borderWidth: size / 3.2, borderColor: fill }]}
+        />
+      );
+    case "muted":
+      return (
+        <View style={[box, { borderRadius: size / 2, borderWidth: 1.5, borderColor: fill }]} />
+      );
+  }
 }
-
-export const symbols: Record<Tone, IconName> = {
-  ok: "checkmark.circle.fill",
-  bad: "xmark.circle.fill",
-  warn: "exclamationmark.triangle.fill",
-  pending: "clock.fill",
-  muted: "info.circle",
-};
 
 /** What a row shows, and what tapping it does. */
 export interface RowProps {
@@ -169,9 +222,11 @@ export interface RowProps {
   icon?: IconName;
   /** A line under the title. */
   detail?: string;
+  /** Sets the detail in the fixed-width font, for commits, images and IDs. */
+  code?: boolean;
   /** A short value at the row's end, such as a count or a status. */
   value?: string;
-  /** The value's tone; `muted` by default. */
+  /** Shows the value as a status in this tone, with its mark. */
   tone?: Tone;
   /** Opens what the row names; the row shows a chevron when set. */
   onPress?: () => void;
@@ -179,6 +234,7 @@ export interface RowProps {
   hint?: string;
   /** Shows a spinner at the row's end, for work in progress. */
   busy?: boolean;
+  /** Turns the chevron into a disclosure arrow, for a row that opens in place. */
   expanded?: boolean;
 }
 
@@ -191,8 +247,9 @@ export function Row({
   title,
   icon,
   detail,
+  code = false,
   value,
-  tone = "muted",
+  tone,
   onPress,
   hint,
   busy,
@@ -203,28 +260,28 @@ export function Row({
   const label = [title, detail, value].filter((part) => part !== undefined).join(", ");
   const content = (
     <>
-      {icon === undefined ? null : <Icon name={icon} />}
+      {icon === undefined ? null : <Icon name={icon} size={19} />}
       <View style={styles.rowBody}>
         <View style={[styles.rowLine, stacked && styles.rowLineStacked]}>
           <Text style={[styles.title, { color: palette.ink }]}>{title}</Text>
           {value === undefined ? null : (
-            <Text
-              style={[styles.value, stacked && styles.valueStacked, { color: palette.tone[tone] }]}
-            >
-              {value}
-            </Text>
+            <View style={[styles.valueLine, stacked && styles.valueStacked]}>
+              {tone === undefined || tone === "muted" ? null : <Glyph tone={tone} size={9} />}
+              <Text style={[styles.value, { color: palette.tone[tone ?? "muted"] }]}>{value}</Text>
+            </View>
           )}
         </View>
         {detail === undefined ? null : (
-          <Text style={[styles.detail, { color: palette.muted }]}>{detail}</Text>
+          <Text
+            selectable={code && onPress === undefined}
+            style={[styles.detail, code && styles.code, { color: palette.muted }]}
+          >
+            {detail}
+          </Text>
         )}
       </View>
       {busy === true ? <ActivityIndicator /> : null}
-      {onPress === undefined ? null : expanded === undefined ? (
-        <Chevron />
-      ) : (
-        <Icon name={expanded ? "chevron.up" : "chevron.down"} tone="muted" size={13} />
-      )}
+      {onPress === undefined ? null : <Chevron turned={expanded} />}
     </>
   );
   if (onPress === undefined) {
@@ -246,7 +303,7 @@ export function Row({
       {...(expanded === undefined ? {} : { accessibilityState: { expanded } })}
       {...(hint === undefined ? {} : { accessibilityHint: hint })}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed ? { backgroundColor: palette.line } : null]}
+      style={({ pressed }) => [styles.row, pressed ? { backgroundColor: palette.pressed } : null]}
     >
       {content}
     </Pressable>
@@ -255,7 +312,8 @@ export function Row({
 
 /**
  * A row that acts, its title in the accent colour, or the `bad` tone when
- * `destructive`. A disabled button is dimmed and ignores taps.
+ * `destructive`. A `primary` one fills its group: give it a section of its
+ * own. A disabled button is dimmed and ignores taps.
  */
 export function Button({
   title,
@@ -273,6 +331,7 @@ export function Button({
   disabled?: boolean;
 }) {
   const palette = usePalette();
+  const tint = destructive ? palette.tone.bad : palette.accent;
   return (
     <Pressable
       accessibilityRole="button"
@@ -282,15 +341,16 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
-        primary && { backgroundColor: palette.ink, justifyContent: "center" },
-        pressed && { opacity: 0.65 },
-        disabled ? styles.disabled : null,
+        primary && [styles.primary, { backgroundColor: tint }],
+        pressed && (primary ? styles.dimmed : { backgroundColor: palette.pressed }),
       ]}
     >
       <Text
         style={[
           styles.title,
-          { color: primary ? palette.page : destructive ? palette.tone.bad : palette.accent },
+          primary && styles.primaryText,
+          { color: primary ? palette.onAccent : tint },
+          disabled ? styles.disabled : null,
         ]}
       >
         {title}
@@ -311,34 +371,65 @@ export function Loading({ label }: { label: string }) {
     >
       {(["45%", "60%", "35%"] as const).map((width) => (
         <View key={width} style={styles.row}>
-          <View style={[styles.placeholder, { width, backgroundColor: palette.line }]} />
+          <View style={[styles.placeholder, { width, backgroundColor: palette.pressed }]} />
         </View>
       ))}
     </View>
   );
 }
 
+/** What a list shows when it has nothing, and what to do about it. */
+export function Empty({
+  title,
+  detail,
+  icon,
+  children,
+}: {
+  title: string;
+  detail?: string;
+  icon: IconName;
+  children?: ReactNode;
+}) {
+  const palette = usePalette();
+  return (
+    <View style={styles.empty}>
+      <Icon name={icon} size={34} tone="muted" />
+      <Text style={[styles.emptyTitle, { color: palette.ink }]}>{title}</Text>
+      {detail === undefined ? null : (
+        <Text style={[styles.emptyDetail, { color: palette.muted }]}>{detail}</Text>
+      )}
+      {children}
+    </View>
+  );
+}
+
 /** A row to type text in, named `label` for screen readers. */
-export function Field({ label, ...input }: { label: string } & TextInputProps) {
+export function Field({ label, style, ...input }: { label: string } & TextInputProps) {
   const palette = usePalette();
   return (
     <TextInput
       accessibilityLabel={label}
       placeholderTextColor={palette.muted}
-      style={[styles.row, styles.title, styles.field, { color: palette.ink }]}
+      selectionColor={palette.accent}
+      style={[styles.row, styles.title, styles.field, { color: palette.ink }, style]}
       {...input}
     />
   );
 }
 
+export const symbols: Record<Tone, IconName> = {
+  ok: "checkmark.circle.fill",
+  bad: "xmark.circle.fill",
+  warn: "exclamationmark.triangle.fill",
+  pending: "clock.fill",
+  muted: "info.circle",
+};
+
 /** The most the system text size can multiply a headline's size by. */
 const HEADLINE_MAX_SCALE = 1.5;
 
-/**
- * A summary in `tone`, such as
- * whether anything needs attention, and a line about it.
- */
-export function Headline({ title, detail, tone }: { title: string; detail: string; tone: Tone }) {
+/** What a screen is about, in `tone`, such as how a deployment went, and a line about it. */
+export function Headline({ title, detail, tone }: { title: string; detail?: string; tone: Tone }) {
   const palette = usePalette();
   return (
     <View accessible accessibilityRole="summary" style={styles.headline}>
@@ -350,17 +441,27 @@ export function Headline({ title, detail, tone }: { title: string; detail: strin
         >
           {title}
         </Text>
-        <Text style={[styles.headlineDetail, { color: palette.muted }]}>{detail}</Text>
+        {detail === undefined ? null : (
+          <Text style={[styles.detail, { color: palette.muted }]}>{detail}</Text>
+        )}
       </View>
     </View>
   );
 }
 
-/** The chevron of a row that opens another screen. */
-function Chevron() {
+/** The chevron of a row that opens another screen, or points down and up for one that opens in place. */
+function Chevron({ turned }: { turned: boolean | undefined }) {
   const palette = usePalette();
+  const angle = turned === undefined ? "45deg" : turned ? "-45deg" : "135deg";
   return (
-    <View accessibilityElementsHidden style={[styles.chevron, { borderColor: palette.muted }]} />
+    <View
+      accessibilityElementsHidden
+      style={[
+        styles.chevron,
+        { borderColor: palette.muted, transform: [{ rotate: angle }] },
+        turned === undefined ? null : styles.disclosure,
+      ]}
+    />
   );
 }
 
@@ -383,15 +484,10 @@ export function Entry({
   hint?: string;
 }) {
   const palette = usePalette();
-  const date = new Date(time);
-  const stamp =
-    date.toDateString() === new Date().toDateString()
-      ? clock(time)
-      : date.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
   return (
     <Pressable
       accessible
-      accessibilityLabel={[subject, title, detail, date.toLocaleString()]
+      accessibilityLabel={[subject, title, detail, new Date(time).toLocaleString()]
         .filter(Boolean)
         .join(", ")}
       {...(onPress === undefined
@@ -399,145 +495,29 @@ export function Entry({
         : { accessibilityRole: "button", onPress, accessibilityHint: hint })}
       style={({ pressed }) => [
         styles.entry,
-        pressed && onPress !== undefined && { backgroundColor: palette.surface },
+        pressed && onPress !== undefined && { backgroundColor: palette.pressed },
       ]}
     >
-      <Icon name={symbols[tone]} tone={tone} size={17} />
+      <View style={styles.entryMark}>
+        <Glyph tone={tone} />
+      </View>
       <View style={styles.rowBody}>
-        <View style={styles.byline}>
+        <View style={styles.rowLine}>
           <Text style={[styles.subject, { color: palette.ink }]}>{subject}</Text>
-          <Text style={[styles.time, { color: palette.muted }]}>{stamp}</Text>
+          <Text style={[styles.time, { color: palette.muted }]}>{ago(time)}</Text>
         </View>
-        <Text style={[styles.detail, { color: palette.tone[tone], fontWeight: "600" }]}>
-          {title}
-        </Text>
+        <Text style={[styles.outcome, { color: palette.tone[tone] }]}>{title}</Text>
         {detail === undefined ? null : (
-          <Text style={[styles.detail, { color: palette.muted }]}>{detail}</Text>
+          <Text numberOfLines={3} style={[styles.detail, { color: palette.muted }]}>
+            {detail}
+          </Text>
         )}
       </View>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
-  entry: { flexDirection: "row", gap: 9, paddingVertical: 12, paddingHorizontal: 2 },
-  subject: { fontSize: 16, fontWeight: "600", flexShrink: 1 },
-  byline: { flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", columnGap: 8 },
-  time: { marginLeft: "auto", fontVariant: ["tabular-nums"], fontSize: 13 },
-  account: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    minHeight: 44,
-    paddingHorizontal: 4,
-  },
-  screen: {
-    paddingTop: 10,
-    paddingBottom: 32,
-    gap: 22,
-  },
-  section: {
-    gap: 8,
-  },
-  sectionTitle: {
-    fontSize: 19,
-    fontWeight: "700",
-    letterSpacing: -0.4,
-    paddingHorizontal: 4,
-  },
-  group: {
-    borderRadius: 12,
-    overflow: "hidden",
-  },
-  separator: {
-    height: StyleSheet.hairlineWidth,
-  },
-  footer: {
-    fontSize: 13,
-    lineHeight: 18,
-    paddingHorizontal: 4,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    minHeight: 48,
-    paddingVertical: 12,
-    paddingLeft: 16,
-    paddingRight: 14,
-    gap: 12,
-  },
-  placeholder: { height: 12, borderRadius: 6 },
-  rowBody: {
-    flex: 1,
-    gap: 2,
-  },
-  rowLine: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    gap: 12,
-  },
-  rowLineStacked: {
-    flexDirection: "column",
-    alignItems: "flex-start",
-    gap: 2,
-  },
-  title: {
-    flexShrink: 1,
-    fontSize: 16,
-    fontWeight: "500",
-  },
-  detail: {
-    fontSize: 14,
-    lineHeight: 19,
-  },
-  value: {
-    marginLeft: "auto",
-    fontSize: 15,
-    fontVariant: ["tabular-nums"],
-    textAlign: "right",
-  },
-  valueStacked: {
-    marginLeft: 0,
-    textAlign: "left",
-  },
-  disabled: {
-    opacity: 0.4,
-  },
-  field: {
-    paddingRight: 16,
-  },
-  headline: {
-    flexDirection: "row",
-    gap: 10,
-    paddingHorizontal: 4,
-  },
-
-  headlineText: {
-    flex: 1,
-    gap: 4,
-    paddingVertical: 2,
-  },
-  headlineTitle: {
-    fontSize: 21,
-    fontWeight: "700",
-    letterSpacing: -0.4,
-  },
-  headlineDetail: {
-    fontSize: 14,
-    lineHeight: 19,
-  },
-  chevron: {
-    width: 7,
-    height: 7,
-    opacity: 0.6,
-    borderTopWidth: 2,
-    borderRightWidth: 2,
-    transform: [{ rotate: "45deg" }],
-    marginRight: 2,
-  },
-});
-
-/** What a profile's screens show when the route no longer names the selected profile. */
+/** What a route shows when it no longer names the selected profile. */
 export function MissingProfile() {
   return (
     <Screen>
@@ -546,7 +526,7 @@ export function MissingProfile() {
           title="Back to profiles"
           hint="Shows the installations you can open"
           onPress={() => {
-            router.dismissTo("/");
+            router.dismissTo("/profiles");
           }}
         />
       </Section>
@@ -559,3 +539,63 @@ export function size(bytes: number) {
     ? `${(bytes / 1073741824).toFixed(1)} GiB`
     : `${(bytes / 1048576).toFixed(1)} MiB`;
 }
+
+const styles = StyleSheet.create({
+  screen: { paddingTop: 8, paddingBottom: 40, gap: 26 },
+  section: { gap: 9 },
+  heading: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingHorizontal: 16,
+  },
+  headingText: { fontSize: 17, fontWeight: "600", flexShrink: 1 },
+  textButton: { fontSize: 15, fontWeight: "500" },
+  group: { borderRadius: 24, borderCurve: "continuous", overflow: "hidden" },
+  separator: { height: StyleSheet.hairlineWidth },
+  footer: { fontSize: 13, lineHeight: 18, paddingHorizontal: 16 },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 50,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    gap: 12,
+  },
+  rowBody: { flex: 1, gap: 3 },
+  rowLine: { flexDirection: "row", alignItems: "baseline", gap: 12 },
+  rowLineStacked: { flexDirection: "column", alignItems: "flex-start", gap: 3 },
+  title: { flexShrink: 1, fontSize: 17 },
+  detail: { fontSize: 14, lineHeight: 19 },
+  code: { fontFamily: mono, fontSize: 13 },
+  valueLine: { flexDirection: "row", alignItems: "center", gap: 7, marginLeft: "auto" },
+  value: { fontSize: 16, fontVariant: ["tabular-nums"], textAlign: "right", flexShrink: 1 },
+  valueStacked: { marginLeft: 0 },
+  primary: { justifyContent: "center" },
+  primaryText: { fontWeight: "600" },
+  disabled: { opacity: 0.45 },
+  dimmed: { opacity: 0.6 },
+  placeholder: { height: 12, borderRadius: 6 },
+  field: { flexShrink: 0 },
+  empty: { alignItems: "center", gap: 8, paddingVertical: 56, paddingHorizontal: 28 },
+  emptyTitle: { fontSize: 20, fontWeight: "700", textAlign: "center", marginTop: 6 },
+  emptyDetail: { fontSize: 15, lineHeight: 21, textAlign: "center" },
+  headline: { flexDirection: "row", gap: 10, paddingHorizontal: 8 },
+  headlineText: { flex: 1, gap: 4, paddingVertical: 2 },
+  headlineTitle: { fontSize: 22, fontWeight: "700", letterSpacing: -0.4 },
+  chevron: {
+    width: 8,
+    height: 8,
+    opacity: 0.55,
+    borderTopWidth: 2,
+    borderRightWidth: 2,
+    marginRight: 2,
+  },
+  disclosure: { marginHorizontal: 2 },
+  entry: { flexDirection: "row", gap: 12, paddingVertical: 13, paddingHorizontal: 16 },
+  entryMark: { width: 12, alignItems: "center", paddingTop: 6 },
+  subject: { fontSize: 17, fontWeight: "500", flexShrink: 1 },
+  outcome: { fontSize: 15, fontWeight: "500" },
+  time: { marginLeft: "auto", fontVariant: ["tabular-nums"], fontSize: 14 },
+});

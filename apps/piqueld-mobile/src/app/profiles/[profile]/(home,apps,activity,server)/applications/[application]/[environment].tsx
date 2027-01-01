@@ -1,12 +1,12 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Pressable } from "react-native";
-import { Controls } from "../../../../../controls.tsx";
-import { Traffic } from "../../../../../traffic.tsx";
-import { Logs } from "../../../../../logs.tsx";
-import { Menu } from "../../../../../filters.tsx";
-import { Terminal } from "../../../../../terminal.tsx";
-import { Runtime } from "../../../../../runtime.tsx";
+import { Controls } from "@/controls.tsx";
+import { Traffic } from "@/traffic.tsx";
+import { Logs } from "@/logs.tsx";
+import { Menu } from "@/filters.tsx";
+import { Terminal } from "@/terminal.tsx";
+import { Runtime } from "@/runtime.tsx";
 import {
   ActivityLink,
   PageActions,
@@ -14,18 +14,13 @@ import {
   Read,
   Unavailable,
   useSelection,
-} from "../../../../../browse.tsx";
-import { usePages } from "../../../../../history.tsx";
-import { history, deploymentLimit, type DeploymentPage } from "../../../../../deployments.ts";
-import { optionalText, outcome, running } from "../../../../../deploymentStatus.ts";
-import {
-  ProfileScreen,
-  profiles,
-  changeProfile,
-  type ViewProfile,
-} from "../../../../../profileScreen.tsx";
-import { sampleDeployments } from "../../../../../sample.ts";
-import { Headline, Icon, Loading, Row, Section } from "../../../../../ui.tsx";
+} from "@/browse.tsx";
+import { usePages } from "@/history.tsx";
+import { history, deploymentLimit, type DeploymentPage } from "@/deployments.ts";
+import { optionalText, outcome, running } from "@/deploymentStatus.ts";
+import { ProfileScreen, profiles, changeProfile, type ViewProfile } from "@/profileScreen.tsx";
+import { sampleDeployments } from "@/sample.ts";
+import { Headline, Icon, Loading, Row, Section } from "@/ui.tsx";
 
 const tabs = ["Deployments", "Runtime", "Logs", "Traffic", "Terminal"] as const;
 

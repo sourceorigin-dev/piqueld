@@ -2,6 +2,7 @@
 import type { Schemas } from "@piqueld/client";
 
 import type { Detail } from "./deployments.ts";
+import type { Health } from "./health.ts";
 import type { Saved } from "./manifest.tsx";
 import type { Release } from "./releases.tsx";
 import type { Snapshot } from "./runtime.tsx";
@@ -632,3 +633,17 @@ export function sampleReleases(application: Schemas["ApplicationSummary"]): Rele
           : [],
     }));
 }
+
+/** The daemon checks of the built-in installation, which all pass. */
+export const sampleHealth = {
+  dependencies: {
+    data: {
+      ready: true,
+      database: { status: "ready" },
+      docker: { status: "ready" },
+      swarm: { status: "ready" },
+      ingress: { enabled: true, healthy: true, message: "", routes: [] },
+    },
+  },
+  applications: { data: sample.overview },
+} satisfies Health;

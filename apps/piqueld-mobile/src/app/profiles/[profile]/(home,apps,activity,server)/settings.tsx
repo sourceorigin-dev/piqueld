@@ -2,13 +2,13 @@ import { settle, type Client, type Schemas } from "@piqueld/client";
 import { useState } from "react";
 import { Alert } from "react-native";
 
-import { Read } from "../../../browse.tsx";
-import { useChange } from "../../../change.ts";
-import { permitted } from "../../../commands.ts";
-import { Search, Menu } from "../../../filters.tsx";
-import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
-import { failure, envelope } from "../../../session.ts";
-import { Button, Row, Section } from "../../../ui.tsx";
+import { Read } from "@/browse.tsx";
+import { useChange } from "@/change.ts";
+import { permitted } from "@/commands.ts";
+import { Search, Menu } from "@/filters.tsx";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { failure, envelope } from "@/session.ts";
+import { Button, Row, Section } from "@/ui.tsx";
 
 type Setting = Schemas["Setting"];
 const examples: Setting[] = [

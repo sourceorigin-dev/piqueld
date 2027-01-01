@@ -1,23 +1,17 @@
-import { PreviewActions } from "../../../../previews.tsx";
+import { PreviewActions } from "@/previews.tsx";
 import { settle, type Schemas } from "@piqueld/client";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 
-import { Releases } from "../../../../releases.tsx";
-import { Manifest } from "../../../../manifest.tsx";
-import { Menu } from "../../../../filters.tsx";
-import { samplePreviews } from "../../../../sample.ts";
-import { resourceFailure, responseObject } from "../../../../session.ts";
-import {
-  Read,
-  PageActions,
-  deploymentLink,
-  Unavailable,
-  useSelection,
-} from "../../../../browse.tsx";
-import { running } from "../../../../deploymentStatus.ts";
-import { ProfileScreen, type ViewProfile } from "../../../../profileScreen.tsx";
-import { Row, Section } from "../../../../ui.tsx";
+import { Releases } from "@/releases.tsx";
+import { Manifest } from "@/manifest.tsx";
+import { Menu } from "@/filters.tsx";
+import { samplePreviews } from "@/sample.ts";
+import { resourceFailure, responseObject } from "@/session.ts";
+import { Read, PageActions, deploymentLink, Unavailable, useSelection } from "@/browse.tsx";
+import { running } from "@/deploymentStatus.ts";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { Row, Section } from "@/ui.tsx";
 
 const tabs = ["Environments", "Previews", "Releases", "Manifest"] as const;
 

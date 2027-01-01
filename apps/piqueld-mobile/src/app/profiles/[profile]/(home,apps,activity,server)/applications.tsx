@@ -2,13 +2,13 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Keyboard, View } from "react-native";
 
-import { PageActions, deploymentLink } from "../../../browse.tsx";
-import { permitted } from "../../../commands.ts";
-import { running } from "../../../deploymentStatus.ts";
-import { Menu, Search } from "../../../filters.tsx";
-import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
-import { needsAttention } from "../../../status.ts";
-import { Button, Row, Section } from "../../../ui.tsx";
+import { PageActions, deploymentLink } from "@/browse.tsx";
+import { permitted } from "@/commands.ts";
+import { running } from "@/deploymentStatus.ts";
+import { Menu, Search } from "@/filters.tsx";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { needsAttention } from "@/status.ts";
+import { Button, Row, Section } from "@/ui.tsx";
 
 const choices = ["All", "Needs attention", "In progress"] as const;
 

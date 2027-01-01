@@ -3,15 +3,15 @@ import { router, Stack, usePreventRemove, useLocalSearchParams } from "expo-rout
 import { useState } from "react";
 import { Alert, Keyboard } from "react-native";
 
-import { Read, Unavailable, useSelection } from "../../../browse.tsx";
-import { Menu } from "../../../filters.tsx";
-import { permitted } from "../../../commands.ts";
-import { useChange } from "../../../change.ts";
-import { manifest, type Document, type Review } from "../../../document.ts";
-import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
-import { failure } from "../../../session.ts";
-import { usePalette } from "../../../theme.ts";
-import { Button, Field, Row, Section } from "../../../ui.tsx";
+import { Read, Unavailable, useSelection } from "@/browse.tsx";
+import { Menu } from "@/filters.tsx";
+import { permitted } from "@/commands.ts";
+import { useChange } from "@/change.ts";
+import { manifest, type Document, type Review } from "@/document.ts";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { failure } from "@/session.ts";
+import { usePalette } from "@/theme.ts";
+import { Button, Field, Row, Section } from "@/ui.tsx";
 
 const starter = `api_version = "piqueld.dev/v1alpha1"
 kind = "Application"

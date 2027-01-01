@@ -1,14 +1,14 @@
-import { Diagnostic } from "../../../diagnostic.tsx";
+import { Diagnostic } from "@/diagnostic.tsx";
 import { Stack, useLocalSearchParams } from "expo-router";
 
 import { useState } from "react";
-import { Analytics } from "../../../analytics.tsx";
-import { Builds } from "../../../builds.tsx";
-import { Menu } from "../../../filters.tsx";
-import { Unavailable, useSelection } from "../../../browse.tsx";
-import { Events } from "../../../events.tsx";
-import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
-import { Loading, Row, Section } from "../../../ui.tsx";
+import { Analytics } from "@/analytics.tsx";
+import { Builds } from "@/builds.tsx";
+import { Menu } from "@/filters.tsx";
+import { Unavailable, useSelection } from "@/browse.tsx";
+import { Events } from "@/events.tsx";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { Loading, Row, Section } from "@/ui.tsx";
 
 const views = ["Events", "Builds and jobs", "Analytics"] as const;
 

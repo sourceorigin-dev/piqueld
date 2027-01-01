@@ -1,7 +1,7 @@
 import { router } from "expo-router";
-import { permitted } from "../../../commands.ts";
-import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
-import { Row, Section } from "../../../ui.tsx";
+import { permitted } from "@/commands.ts";
+import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
+import { Row, Section } from "@/ui.tsx";
 
 export default function Administration() {
   return <ProfileScreen content={Content} />;
