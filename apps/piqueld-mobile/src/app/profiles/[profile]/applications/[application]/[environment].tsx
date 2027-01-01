@@ -4,7 +4,7 @@ import { Pressable } from "react-native";
 import { Controls } from "../../../../../controls.tsx";
 import { Traffic } from "../../../../../traffic.tsx";
 import { Logs } from "../../../../../logs.tsx";
-import { Filters } from "../../../../../filters.tsx";
+import { Menu } from "../../../../../filters.tsx";
 import { Terminal } from "../../../../../terminal.tsx";
 import { Runtime } from "../../../../../runtime.tsx";
 import {
@@ -70,7 +70,7 @@ function Content({ profile }: { profile: ViewProfile }) {
         tone={status.tone}
         detail={[status.label, health].filter(Boolean).join(" • ")}
       />
-      <Filters choices={tabs} value={tab} onChange={setTab} />
+      <Menu label="View" choices={tabs} value={tab} onChange={setTab} />
       {tab === "Terminal" ? (
         <Terminal profile={profile} application={application} environment={environment} />
       ) : tab === "Traffic" ? (

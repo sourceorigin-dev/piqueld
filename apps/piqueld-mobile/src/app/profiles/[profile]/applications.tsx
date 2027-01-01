@@ -5,7 +5,7 @@ import { Keyboard, View } from "react-native";
 import { Dashboard, deploymentLink } from "../../../browse.tsx";
 import { permitted } from "../../../commands.ts";
 import { running } from "../../../deploymentStatus.ts";
-import { Filters, Search } from "../../../filters.tsx";
+import { Menu, Search } from "../../../filters.tsx";
 import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
 import { needsAttention } from "../../../status.ts";
 import { Button, Row, Section } from "../../../ui.tsx";
@@ -38,11 +38,11 @@ function Content({ profile }: { profile: ViewProfile }) {
     <>
       <View style={{ gap: 8 }}>
         <Search label="Search apps, environments or status" value={search} onChange={setSearch} />
-        <Filters
+        <Menu
+          label="Status"
           choices={choices}
           value={filter}
           onChange={(choice) => {
-            Keyboard.dismiss();
             setFilter(choice);
           }}
         />

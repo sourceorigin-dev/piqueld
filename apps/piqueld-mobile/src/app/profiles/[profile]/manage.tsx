@@ -5,7 +5,7 @@ import { Alert, Keyboard } from "react-native";
 import { Unavailable, useSelection } from "../../../browse.tsx";
 import { useChange } from "../../../change.ts";
 import { permitted, type Target } from "../../../commands.ts";
-import { Filters, Menu } from "../../../filters.tsx";
+import { Menu } from "../../../filters.tsx";
 import { modify, type Edit } from "../../../lifecycle.ts";
 import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
 import { Button, Field, Row, Section } from "../../../ui.tsx";
@@ -236,7 +236,7 @@ function Source({
           />
         ) : null}
       </Section>
-      <Filters choices={choices} value={mode} onChange={setMode} />
+      <Menu label="Deploy from" choices={choices} value={mode} onChange={setMode} />
       <Section footer="This saves configuration without starting a deployment. Edit manifest-defined sources in TOML.">
         {mode === "Branch" ? (
           <Field

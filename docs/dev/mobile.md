@@ -23,7 +23,7 @@ Run `just mobile` from the repository root to list the mobile commands.
 3. Before you save a profile, **Investigate a failure** and **Follow a
    rollout** open sample deployments directly. Go back and tap
    **Sample installation**. The overview shows two
-   problems. Tap **Applications**, then switch from **All** to
+   problems. Tap **Applications**, open **Status** and switch from **All** to
    **Needs attention**. Only **billing** and **search** should remain.
 4. Tap **search**, then **production** and the failed **Revision 5**.
    Check **Wait for healthy replicas** under **Steps**. Go back and open
@@ -79,6 +79,9 @@ The app has two parts. You usually change only the second.
    assets in the app itself.
 
 The search field and filters narrow the application list on the phone.
+Use `Menu` from `src/filters.tsx` for one-of-many choices. Give it a label,
+the current value and the available choices. It shows a native dropdown
+with a checkmark beside the current choice.
 Try **In progress** with `staging` in the search field. Tap the environment
 to go straight to its deployment history.
 

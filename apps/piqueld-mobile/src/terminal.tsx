@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, Keyboard } from "react-native";
 
 import { permitted, type Target } from "./commands.ts";
-import { Filters, Menu } from "./filters.tsx";
+import { Menu } from "./filters.tsx";
 import { profiles, type ViewProfile } from "./profileScreen.tsx";
 import { RuntimeReader } from "./runtime.tsx";
 import { Button, Field, Row, Section } from "./ui.tsx";
@@ -132,7 +132,6 @@ function Launch({
   return (
     <>
       <Section
-        title="Service"
         footer={
           sample
             ? "Offline sample. No commands leave this device."
@@ -140,12 +139,12 @@ function Launch({
         }
       >
         {services.length === 1 ? (
-          <Row title={service} />
+          <Row title="Service" value={service} />
         ) : (
           <Menu choices={services} label="Service" value={service} onChange={select} />
         )}
       </Section>
-      <Filters choices={modes} value={mode} onChange={setMode} />
+      <Menu label="Mode" choices={modes} value={mode} onChange={setMode} />
       {!sample && (
         <Section
           title="Program and arguments"

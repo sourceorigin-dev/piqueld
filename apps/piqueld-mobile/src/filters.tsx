@@ -1,5 +1,16 @@
-import { Host, Picker } from "@expo/ui";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Host, HStack, Image, Menu as NativeMenu, Picker, Spacer, Text } from "@expo/ui/swift-ui";
+import {
+  accessibilityLabel,
+  accessibilityValue,
+  contentShape,
+  foregroundStyle,
+  frame,
+  padding,
+  pickerStyle,
+  shapes,
+  tag,
+} from "@expo/ui/swift-ui/modifiers";
+import { Keyboard, StyleSheet, View } from "react-native";
 
 import { usePalette } from "./theme.ts";
 import { Field, Icon } from "./ui.tsx";
@@ -33,63 +44,66 @@ export function Search({
   );
 }
 
-interface Options<T extends string> {
-  choices: readonly T[];
-  value: T;
-  onChange: (choice: T) => void;
-}
-
 export function Menu<T extends string>({
   choices,
   value,
   onChange,
   label,
-}: Options<T> & { label: string }) {
+  compact = false,
+}: {
+  choices: readonly T[];
+  value: T;
+  onChange: (choice: T) => void;
+  label: string;
+  compact?: boolean;
+}) {
   const palette = usePalette();
-  return (
-    <Host matchContents seedColor={palette.accent}>
-      <Picker<T> selectedValue={value} onValueChange={onChange} accessibilityLabel={label}>
-        {choices.map((choice) => (
-          <Picker.Item key={choice} label={choice} value={choice} />
-        ))}
-      </Picker>
-    </Host>
+  const picker = (
+    <Picker<T>
+      selection={value}
+      onSelectionChange={(choice) => {
+        Keyboard.dismiss();
+        onChange(choice);
+      }}
+      modifiers={[pickerStyle(compact ? "menu" : "inline"), accessibilityLabel(label)]}
+    >
+      {choices.map((choice) => (
+        <Text key={choice} modifiers={[tag(choice)]}>
+          {choice}
+        </Text>
+      ))}
+    </Picker>
   );
-}
-
-export function Filters<T extends string>({ choices, value, onChange }: Options<T>) {
-  const palette = usePalette();
+  if (compact)
+    return (
+      <Host matchContents seedColor={palette.accent}>
+        {picker}
+      </Host>
+    );
   return (
-    <View style={styles.choices}>
-      {choices.map((choice) => {
-        const selected = choice === value;
-        return (
-          <Pressable
-            key={choice}
-            accessibilityRole="button"
-            accessibilityState={{ selected }}
-            onPress={() => {
-              onChange(choice);
-            }}
-            style={({ pressed }) => [styles.touch, pressed && styles.pressed]}
-          >
-            <Text
-              style={[
-                styles.choice,
-                choices.length >= 4
-                  ? { paddingHorizontal: choices.length === 5 ? 6 : 9, fontSize: 13 }
-                  : null,
-                {
-                  color: selected ? palette.page : palette.muted,
-                  backgroundColor: selected ? palette.ink : palette.surface,
-                },
+    <View style={[styles.menu, { backgroundColor: palette.surface }]}>
+      <Host matchContents={{ vertical: true }} seedColor={palette.accent}>
+        <NativeMenu
+          modifiers={[accessibilityLabel(label), accessibilityValue(value)]}
+          label={
+            <HStack
+              spacing={6}
+              modifiers={[
+                padding({ horizontal: 16, vertical: 10 }),
+                frame({ minHeight: 48 }),
+                contentShape(shapes.rectangle()),
               ]}
             >
-              {choice}
-            </Text>
-          </Pressable>
-        );
-      })}
+              <Text modifiers={[foregroundStyle(palette.ink)]}>{label}</Text>
+              <Spacer />
+              <Text modifiers={[foregroundStyle(palette.accent)]}>{value}</Text>
+              <Image systemName="chevron.up.chevron.down" size={12} color={palette.muted} />
+            </HStack>
+          }
+        >
+          {picker}
+        </NativeMenu>
+      </Host>
     </View>
   );
 }
@@ -97,17 +111,7 @@ export function Filters<T extends string>({ choices, value, onChange }: Options<
 const styles = StyleSheet.create({
   search: { flexDirection: "row", alignItems: "center", paddingLeft: 10, borderRadius: 14 },
   input: { flex: 1, marginLeft: -12 },
-  choices: { flexDirection: "row", flexWrap: "wrap", columnGap: 7, rowGap: 4 },
-  touch: { minHeight: 44, justifyContent: "center", maxWidth: "100%" },
-  choice: {
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    fontSize: 14,
-    fontWeight: "600",
-    borderRadius: 18,
-    overflow: "hidden",
-  },
-  pressed: { opacity: 0.6 },
+  menu: { borderRadius: 14, overflow: "hidden" },
 });
 
 export const periods = ["24 hours", "7 days", "30 days"] as const;

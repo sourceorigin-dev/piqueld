@@ -27,8 +27,14 @@ export function Traffic({ profile, environment }: EnvironmentProps) {
   return (
     <>
       <View style={[styles.axis, { alignItems: "center" }]}>
-        <Menu choices={metrics} label="Traffic metric" value={metric} onChange={setMetric} />
-        <Menu choices={periods} label="Period" value={period} onChange={setPeriod} />
+        <Menu
+          compact
+          choices={metrics}
+          label="Traffic metric"
+          value={metric}
+          onChange={setMetric}
+        />
+        <Menu compact choices={periods} label="Period" value={period} onChange={setPeriod} />
       </View>
       <Read<Report>
         profile={profile}

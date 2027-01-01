@@ -7,7 +7,7 @@ import { followLogs, type Filter } from "./follow.ts";
 import { profiles, useProfileVisible, refresh } from "./profileScreen.tsx";
 import type { Profile } from "./profiles.ts";
 import { Read } from "./browse.tsx";
-import { Filters, Search, Menu } from "./filters.tsx";
+import { Search, Menu } from "./filters.tsx";
 import type { EnvironmentProps } from "./runtime.tsx";
 import { sampleLogs } from "./sample.ts";
 import { envelope, failure } from "./session.ts";
@@ -53,10 +53,10 @@ export function Logs({ profile, environment, service, onSelect }: EnvironmentPro
       )}
       <View style={styles.tools}>
         <Search label="Service, task or message" value={search} onChange={setSearch} />
-        <Filters choices={streams} value={stream} onChange={setStream} />
+        <Menu label="Stream" choices={streams} value={stream} onChange={setStream} />
         <View style={styles.menus}>
-          <Menu label="Time range" choices={windows} value={period} onChange={setPeriod} />
-          <Menu label="Maximum lines" choices={limits} value={limit} onChange={setLimit} />
+          <Menu compact label="Time range" choices={windows} value={period} onChange={setPeriod} />
+          <Menu compact label="Maximum lines" choices={limits} value={limit} onChange={setLimit} />
         </View>
       </View>
       <Read<Schemas["ApplicationLogs"]>

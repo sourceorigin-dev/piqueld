@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Alert } from "react-native";
 
 import { Read } from "./browse.tsx";
-import { Filters } from "./filters.tsx";
+import { Menu } from "./filters.tsx";
 import { Editor, Input, readResult, useIntegration, type Connection } from "./integration.tsx";
 import { Button, Row, Section } from "./ui.tsx";
 
@@ -168,10 +168,11 @@ function AccountForm({
               label="Account name"
               value={draft}
               onChangeText={setName}
-              placeholder="public-zone"
+              placeholder="example-zone"
             />
           ) : (
-            <Filters
+            <Menu
+              label="Credentials"
               choices={["Keep credentials", "Replace"]}
               value={replace ? "Replace" : "Keep credentials"}
               onChange={(choice) => {
@@ -188,7 +189,8 @@ function AccountForm({
           )}
           {replace && (
             <>
-              <Filters
+              <Menu
+                label="Provider"
                 choices={["Cloudflare", "OVH"] as const}
                 value={kind}
                 onChange={(value) => {
@@ -200,7 +202,7 @@ function AccountForm({
                 <Input label="API token" secureTextEntry value={token} onChangeText={setToken} />
               ) : (
                 <>
-                  <Filters choices={regions} value={endpoint} onChange={region} />
+                  <Menu label="Region" choices={regions} value={endpoint} onChange={region} />
                   <Input
                     label="Application key"
                     secureTextEntry
@@ -223,7 +225,8 @@ function AccountForm({
               )}
             </>
           )}
-          <Filters
+          <Menu
+            label="DNS records"
             choices={["Manual records", "Manage records"]}
             value={records ? "Manage records" : "Manual records"}
             onChange={(choice) => {

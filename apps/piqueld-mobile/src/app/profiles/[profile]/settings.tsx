@@ -5,7 +5,7 @@ import { Alert } from "react-native";
 import { Read } from "../../../browse.tsx";
 import { useChange } from "../../../change.ts";
 import { permitted } from "../../../commands.ts";
-import { Search, Filters } from "../../../filters.tsx";
+import { Search, Menu } from "../../../filters.tsx";
 import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
 import { failure, envelope } from "../../../session.ts";
 import { Button, Row, Section } from "../../../ui.tsx";
@@ -175,7 +175,7 @@ function Content({ profile }: { profile: ViewProfile }) {
   return (
     <>
       <Search label="Search settings" value={query} onChange={search} />
-      <Filters choices={filters} value={filter} onChange={select} />
+      <Menu label="Source" choices={filters} value={filter} onChange={select} />
       <Read<Setting[]>
         profile={profile}
         resource="settings"

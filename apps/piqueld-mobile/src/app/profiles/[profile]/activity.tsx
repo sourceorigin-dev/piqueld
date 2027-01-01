@@ -5,7 +5,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Analytics } from "../../../analytics.tsx";
 import { Builds } from "../../../builds.tsx";
-import { Filters } from "../../../filters.tsx";
+import { Menu } from "../../../filters.tsx";
 import { Unavailable, useSelection } from "../../../browse.tsx";
 import { Events } from "../../../events.tsx";
 import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
@@ -51,7 +51,7 @@ function Content({ profile }: { profile: ViewProfile }) {
           <Row title={application.name} value={environment.name} />
         </Section>
       )}
-      <Filters choices={views} value={view} onChange={setView} />
+      <Menu label="Activity" choices={views} value={view} onChange={setView} />
       {view === "Analytics" ? (
         <Analytics profile={profile} environment={environment} />
       ) : view === "Events" ? (

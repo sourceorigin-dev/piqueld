@@ -11,7 +11,7 @@ import { Read } from "../../../browse.tsx";
 import { useChange } from "../../../change.ts";
 import { permitted } from "../../../commands.ts";
 import { DashboardLinks } from "../../../dashboard.tsx";
-import { Search, Filters } from "../../../filters.tsx";
+import { Search, Menu } from "../../../filters.tsx";
 import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
 import { failure } from "../../../session.ts";
 import { Button, Row, Section, size } from "../../../ui.tsx";
@@ -86,7 +86,7 @@ function Content({ profile }: { profile: ViewProfile }) {
   }
   return (
     <>
-      <Filters choices={system ? tabs : tabs.slice(0, 3)} value={tab} onChange={set} />
+      <Menu label="Section" choices={system ? tabs : tabs.slice(0, 3)} value={tab} onChange={set} />
       {tab === "Network" ? (
         <>
           <Addresses profile={profile} />

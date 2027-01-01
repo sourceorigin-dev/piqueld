@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Alert } from "react-native";
 
 import { Read } from "./browse.tsx";
-import { Filters } from "./filters.tsx";
+import { Menu } from "./filters.tsx";
 import { Editor, Input, readResult, useIntegration, type Connection } from "./integration.tsx";
 import { Button, Row, Section } from "./ui.tsx";
 
@@ -89,7 +89,8 @@ function Actions({ profile, data }: Connection & { data: Schemas["TelemetryExpor
                 : "One name: value pair per field. Saved headers stay private."
             }
           />
-          <Filters
+          <Menu
+            label="Saved headers"
             choices={data.headers === true ? modes : ["None", "Replace"]}
             value={mode}
             onChange={(next) => {

@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { Read } from "../../../browse.tsx";
 import { permitted } from "../../../commands.ts";
-import { Filters, Search } from "../../../filters.tsx";
+import { Menu, Search } from "../../../filters.tsx";
 import { usePages } from "../../../history.tsx";
 import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
 import { failure, envelope } from "../../../session.ts";
@@ -68,7 +68,8 @@ function Content({ profile }: { profile: ViewProfile }) {
     <>
       {credential === undefined ? null : <Row title="Credential" detail={credential} />}
       <Search label="Search this page" value={query} onChange={search} />
-      <Filters
+      <Menu
+        label="Outcome"
         choices={["All", "Allowed", "Denied", "Failed"] as const}
         value={filter}
         onChange={(choice) => {

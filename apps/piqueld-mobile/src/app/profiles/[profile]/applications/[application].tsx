@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { Releases } from "../../../../releases.tsx";
 import { Manifest } from "../../../../manifest.tsx";
-import { Filters } from "../../../../filters.tsx";
+import { Menu } from "../../../../filters.tsx";
 import { samplePreviews } from "../../../../sample.ts";
 import { resourceFailure, responseObject } from "../../../../session.ts";
 import { Read, Dashboard, deploymentLink, Unavailable, useSelection } from "../../../../browse.tsx";
@@ -29,7 +29,7 @@ function Content({ profile }: { profile: ViewProfile }) {
   return (
     <>
       <Stack.Screen options={{ title: application.name }} />
-      <Filters choices={tabs} value={tab} onChange={setTab} />
+      <Menu label="View" choices={tabs} value={tab} onChange={setTab} />
       {tab === "Releases" ? (
         <Releases profile={profile} application={application} />
       ) : tab === "Manifest" ? (

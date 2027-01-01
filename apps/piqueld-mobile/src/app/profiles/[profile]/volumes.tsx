@@ -6,7 +6,7 @@ import { Read, deploymentLink } from "../../../browse.tsx";
 import { useChange } from "../../../change.ts";
 import { permitted } from "../../../commands.ts";
 import { Field, Row, Section, Button, size } from "../../../ui.tsx";
-import { Filters, Menu, Search } from "../../../filters.tsx";
+import { Menu, Search } from "../../../filters.tsx";
 import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
 import { failure } from "../../../session.ts";
 
@@ -54,7 +54,7 @@ function Content({ profile }: { profile: ViewProfile }) {
   const [selected, select] = useState<string>();
   return (
     <>
-      <Filters choices={choices} value={filter} onChange={set} />
+      <Menu label="Attachment" choices={choices} value={filter} onChange={set} />
       <Search value={query} onChange={search} label="Find a volume or environment" />
       <Read<Volume[]>
         profile={profile}

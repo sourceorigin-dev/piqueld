@@ -9,7 +9,7 @@ import { Alert } from "react-native";
 
 import { Read } from "../../../browse.tsx";
 import { useChange } from "../../../change.ts";
-import { Search, Filters } from "../../../filters.tsx";
+import { Search, Menu } from "../../../filters.tsx";
 import { ProfileScreen, type ViewProfile } from "../../../profileScreen.tsx";
 import { failure } from "../../../session.ts";
 import { Button, Row, Section } from "../../../ui.tsx";
@@ -262,7 +262,8 @@ function Content({ profile }: { profile: ViewProfile }) {
   return (
     <>
       <Search label="Search accounts or agents" value={query} onChange={search} />
-      <Filters
+      <Menu
+        label="Directory"
         choices={tabs}
         value={tab}
         onChange={(value) => {

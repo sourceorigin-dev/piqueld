@@ -14,8 +14,9 @@ a restart.
 
 ## Check connections on iPhone
 
-From **Administration → Connections**, check the dashboard, MCP and webhook
-addresses. With `system:read`, inspect the tailnet, DNS provider health,
+From **Administration → Connections**, use the **Section** menu to
+switch views. **Network** shows the dashboard, MCP and webhook addresses.
+Choose **DNS** for provider accounts and certificates. With `system:read`, inspect the tailnet, DNS provider health,
 certificate expiry and telemetry. **Check DNS providers** refreshes provider
 health and needs `system:operate`. Use **Capacity** to compare preview
 usage with installation limits. Search **Host** for a listener or directory.
