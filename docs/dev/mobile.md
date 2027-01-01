@@ -358,7 +358,8 @@ ends, the screen hides the output until a fresh read succeeds.
    the session. After sign-in, **Home** reads the applications the
    account can read and their problems.
 
-**Sign in again** runs the same steps as soon as its screen opens. The browser returning, the app returning to the foreground and
+**Sign in again** and passkey confirmation run the same steps as soon as
+their screen opens. The browser returning, the app returning to the foreground and
 `piqueld-mobile://auth/return` all only call `SignIn.wake`. That polls as
 soon as the interval allows, and does nothing more when called again.
 Anyone can open the return address. `src/app/+native-intent.ts` discards
