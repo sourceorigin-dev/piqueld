@@ -14,6 +14,8 @@ To keep service settings alongside the code and deploy changes automatically,
 The **Server** tab lists **GitHub App** and **Build machine**. You need
 `system:read` or `settings:manage`.
 
+- **Check with GitHub** asks where the app is installed and how its last
+  delivery went.
 - **Check again** tests the build machine and its registry, with
   `system:operate`. With `settings:manage` you can also
   [choose the builder and registry](build-machine.md#point-the-host-at-them).

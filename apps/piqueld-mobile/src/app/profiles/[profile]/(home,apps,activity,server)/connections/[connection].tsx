@@ -4,6 +4,7 @@ import { Certificates } from "@/acme.tsx";
 import { Addresses } from "@/addresses.tsx";
 import { Unavailable } from "@/browse.tsx";
 import { Providers } from "@/dns.tsx";
+import { GitHub } from "@/github.tsx";
 import { Capacity, HostConfiguration } from "@/host.tsx";
 import { ProfileScreen } from "@/profileScreen.tsx";
 import { BuildMachine } from "@/sources.tsx";
@@ -12,6 +13,7 @@ const screens = {
   addresses: { title: "Addresses", content: Addresses },
   dns: { title: "DNS providers", content: Providers },
   certificates: { title: "Certificates", content: Certificates },
+  github: { title: "GitHub App", content: GitHub },
   builder: { title: "Build machine", content: BuildMachine },
   capacity: { title: "Capacity", content: Capacity },
   host: { title: "Host configuration", content: HostConfiguration },
