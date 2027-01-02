@@ -75,6 +75,94 @@ run `piquelctl doctor`. The **Push relay** check reads:
   retries every five minutes;
 - **unconfigured** or **disabled** while the registration is off.
 
+## Monitor daemon heartbeats
+
+Register first, then turn on monitoring separately. It starts off. Every
+minute piqueld sends the relay a sequence number, the number of misses to
+wait for and the subscription IDs allowed to receive daemon alerts. The
+relay uses its own clock. After three missed check-ins by default, it alerts
+each eligible phone once. The first new check-in triggers one recovery.
+
+Only phones that allowed alerts and had `system:read` at the last check-in
+qualify. If a session ends or loses access during an outage, the relay can
+still alert it until the subscription is removed or piqueld checks in again.
+
+### In the dashboard
+
+1. Under **Settings**, open **General** and find **Push relay**.
+2. Turn on **Send daemon heartbeats**.
+3. Choose **Test heartbeat** to check in immediately. This restarts the
+   timer. To change it, edit **Misses before alerting** (2 through 60).
+4. Before maintenance, turn on **Pause heartbeats**. Turn it off to resume.
+   To stop monitoring and keep event alerts, turn off **Send daemon heartbeats**.
+
+### With piquelctl
+
+```console
+piquelctl settings set push.heartbeat true
+piquelctl settings test-heartbeat
+piquelctl settings set push.heartbeat_misses 5
+piquelctl doctor
+```
+
+Pause before maintenance, check that the relay confirmed the change, then
+resume afterwards.
+
+```console
+piquelctl settings set push.heartbeat_paused true
+piquelctl doctor
+piquelctl settings set push.heartbeat_paused false
+```
+
+To stop only heartbeats, run `piquelctl settings set push.heartbeat false`.
+
+### With the HTTP API
+
+Use `PUT /api/v1/system/settings/{key}` with the same keys and a body such as
+`{"value":true}`. Use `POST /api/v1/system/heartbeat/test` for an immediate
+check-in. Both need `settings:manage`. With `system:read`, look for
+`heartbeat` under `features` in `GET /api/v1/system/checks`.
+
+### Pin monitoring on the host
+
+To prevent live changes to a setting, pin it on the host and restart piqueld.
+
+```toml
+[settings.push]
+enabled = true
+heartbeat = true
+heartbeat_misses = 3
+```
+
+On NixOS use the same keys under `services.piqueld.daemonSettings.push`.
+Leave `heartbeat_paused` unset to allow pausing from the dashboard or CLI.
+
+### Check the current state
+
+Find **Daemon heartbeat** under **Installation checks** on **Daemon status**
+or in `piquelctl doctor`. On iPhone, open **Server**, **Health**, then
+**Run checks**. Check the relay address, last confirmed check-in and threshold.
+Testing confirms the relay received a heartbeat. Use a phone's test alert
+separately to check provider delivery.
+
+Wait for **disabled** before stopping the daemon for maintenance. If the
+check is **degraded**, the relay may still alert. Check outbound connectivity
+and that the relay supports heartbeats. piqueld retries every minute.
+Turning registration off removes monitoring with the installation. Check
+**Push relay** for confirmation of removal.
+
+### Interpret an alert
+
+A stopped daemon and a lost outbound connection can both interrupt check-ins.
+Check the host and its connection to the relay. The relay must itself be
+running to alert you. If both share a host, losing that host can silence both.
+
+A phone disconnected from the tailnet may still receive alerts while it
+can't read the dashboard. A running daemon can keep checking in while a
+readiness check fails, for example when it can't reach Docker. Recovery
+means the relay heard from piqueld again. Check readiness and the phone's
+tailnet connection separately.
+
 ## What phones are alerted of
 
 A phone that allowed alerts gets one when a build or deployment fails, a
@@ -83,7 +171,7 @@ recovers. These are the failures and recoveries
 [notifications](notifications.md) report, from when the phone allowed alerts.
 Something that failed before then still alerts when it recovers.
 
-Before each alert, piqueld checks what the phone's account may read at that
+Before each event alert, piqueld checks what the phone's account may read at that
 moment. Failures of an application need `events:read` on it, and those of
 piqueld need `system:read`. Previews never alert phones. If the relay can't be
 reached, piqueld tries again every minute, and drops an alert an hour after
@@ -134,7 +222,8 @@ and registers a new installation with the new one.
 | --- | --- |
 | Installation ID, and a SHA-256 digest of its secret | piqueld asks for its deletion, or 30 days after its last request for anything else |
 | Each subscription's profile key, provider and provider token | its removal, its installation's deletion, or the provider reports the token unregistered |
-| Alerts | never stored: the relay hands each to the provider and keeps no record |
+| Heartbeat deadline, eligible subscriptions and delivery state | Updated on check-in, cleared on disarm or removal. The sequence number stays until the installation is removed to reject late requests |
+| Alert contents | Never stored |
 
 The relay's logs name an installation or subscription only when it is added,
 given a new token or removed. For an alert they give its category and outcome,
@@ -153,5 +242,8 @@ installation to 720 requests a minute.
   30 days.
 - Recovering the key, turning the registration off, or naming another relay
   ends every phone's alerts. Each user turns them on again in the app.
-- Alerts can't report that the host is down: a daemon that isn't running
-  sends none.
+- If the daemon loses the registration secret, it cannot disarm the old
+  registration. The relay can still report missed check-ins until it expires.
+- The relay checks deadlines every five seconds. It tries a failed heartbeat
+  alert up to three times, a minute apart. A provider accepting an alert
+  cannot guarantee that it appeared on a locked phone.

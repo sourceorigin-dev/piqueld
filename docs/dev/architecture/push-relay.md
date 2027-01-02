@@ -9,8 +9,8 @@ the relay keeps and how to turn it off; this page is the contract.
 ## Contract
 
 `piqueld_core::push` holds the wire types both sides share, and
-`piqueld_core::push::paths` the endpoints. Every value is a closed enum or
-an opaque token, so no request can carry a daemon URL, credential, manifest,
+`piqueld_core::push::paths` the endpoints. Values are closed enums,
+opaque tokens or numbers, so no request can carry a daemon URL, credential, manifest,
 branch name, log line or secret: an alert is only an `AlertCategory`, and
 the relay refuses unknown fields.
 
@@ -18,6 +18,7 @@ the relay refuses unknown fields.
 | --- | --- | --- |
 | `POST /v1/installations` | anyone, no body | Enrolls an installation, answering its `Credential` once |
 | `POST /v1/installation/secret` | installation | Replaces its secret, answering the new one |
+| `PUT /v1/installation/heartbeat` | installation | Checks in or disarms monitoring, answering 204 |
 | `DELETE /v1/installation` | installation | Removes it and its subscriptions |
 | `GET /v1/subscriptions` | installation | Lists its subscriptions, without tokens |
 | `POST /v1/subscriptions` | installation | Adds one for a profile, or replaces that profile's token |
@@ -50,7 +51,7 @@ address.
   applied by `Relay::prune` every hour).
 - A subscription is removed when its installation asks, with its
   installation, or when the provider reports its token unregistered.
-- The relay stores no alerts or delivery records. Request counts
+- The relay stores no alert contents. Request counts
   cover one minute, live in memory, and are dropped every hour.
 - Logs, on standard output, name an installation or subscription only when it
   is added, given a new token or removed, and give an alert's category and
@@ -76,6 +77,23 @@ completes after it, so turning the setting on again always enrolls a new
 installation: no subscription made before can be reached again. Anything
 the daemon later records per subscription must belong to the current
 `push_installation` row, so retiring it leaves nothing behind.
+
+## Heartbeats
+
+With `push.enabled` and `push.heartbeat` on and `push.heartbeat_paused` off,
+the daemon checks in once a minute. Each request carries a strictly increasing
+`sequence`, `misses` (2 to 60, default 3) and `subscriptions`, the phones with
+`system:read` now. A null threshold disarms monitoring. A stale sequence
+gets 400 and changes no deadline. The daemon reserves the sequence in
+`push_installation` before sending so a lost response still requires a disarm.
+
+The relay records the deadline from receipt time in `heartbeats`. A disarm
+clears it and the eligible `heartbeat_phones`, keeping the sequence until
+installation removal. Every five seconds the relay checks for overdue
+subscriptions and for a newer sequence after an accepted outage alert.
+Each transition gets up to three provider attempts a minute apart. A
+crash after provider acceptance but before recording it can repeat an alert.
+Deleting a subscription drops its monitoring state too.
 
 ## Phone alerts
 
@@ -113,7 +131,7 @@ is being rotated.
 just test --package piqueld --test fake_docker push_relay
 ```
 
-This starts two real daemons and two relays on loopback ports, with recorded
+This starts real daemons and relays on loopback ports, with recorded
 phones in place of Apple, and needs no Docker, account or network. It takes
 about two minutes, one of them the daemon's wait before it retries the relay.
 On a busy disk, have it keep its databases in memory with `TMPDIR=/dev/shm`.
@@ -127,6 +145,14 @@ It checks that:
   relay is back, and a test alert that failed meanwhile alerts nobody;
 - turning `push.enabled` off leaves nothing at the relay;
 - a daemon at its defaults never contacts its relay, through the same failure.
+
+The heartbeat drill stops a daemon and advances the relay check to just
+before the third miss, then to the deadline. It reopens the relay on the
+same database, restarts the daemon and verifies one alert and one recovery.
+It changes the threshold, pauses, resumes, disarms, checks event alerts,
+removes both subscriptions and unregisters. Direct API use still works after
+restart with no further relay requests. This proves simulated provider
+acceptance. Locked-device receipt needs a separate run with Apple.
 
 `src/push/tests.rs` covers the cases that need time or a broken store, such as
 rotation. `apps/piqueld-relay/src/apns/` checks what Apple is sent.

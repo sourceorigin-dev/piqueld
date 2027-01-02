@@ -10,8 +10,8 @@ use axum::{
 use piqueld_core::ApiErrorCode;
 use piqueld_core::access::{AppPermission, GlobalPermission};
 use piqueld_core::api::{
-    BuilderCheck, DnsStatus, Envelope, Overview, RestoreBackupRequest, SystemStatus, TailnetStatus,
-    TailscaleOverview, UpdateAction, UpdateStatus,
+    BuilderCheck, DnsStatus, Envelope, Overview, RestoreBackupRequest, SystemCheck, SystemStatus,
+    TailnetStatus, TailscaleOverview, UpdateAction, UpdateStatus,
 };
 
 use super::access::Audited;
@@ -109,6 +109,23 @@ impl Identity {
             *dns = DnsStatus::default();
         }
     }
+}
+
+/// Tests daemon monitoring with an immediate check-in.
+///
+/// Requires `settings:manage`. Resets the missed-heartbeat timer at the
+/// relay. Returns 409 while unregistered, off or paused, and 502 when
+/// the relay cannot confirm the check-in.
+#[utoipa::path(
+    post,
+    path = "/api/v1/system/heartbeat/test",
+    operation_id = "testHeartbeat",
+    responses((status = 200, body = Envelope<SystemCheck>), ApiErrors<409, 502>),
+)]
+pub(super) async fn test_heartbeat(
+    State(state): State<ApiState>,
+) -> Result<impl IntoResponse, ApiError> {
+    Ok(ok(state.test_heartbeat().await?))
 }
 
 /// Checks the build machine now.

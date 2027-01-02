@@ -808,6 +808,24 @@ Type: boolean. Default: `false`.
 
 Register this installation with the push relay, so its users can let their phones receive alerts. Registering sends nothing about the installation; the relay assigns it a random ID and secret. Turning this off removes the registration and every phone's subscription with it; turning it on again registers a new installation.
 
+### `settings.push.heartbeat`
+
+Type: boolean. Default: `false`.
+
+Check in with the registered relay every minute. It alerts phones with system access when check-ins stop and again when they resume. Turning this off keeps event alerts.
+
+### `settings.push.heartbeat_misses`
+
+Type: integer from 2 to 60. Default: `3`.
+
+How many consecutive one-minute check-ins the relay waits for before alerting phones.
+
+### `settings.push.heartbeat_paused`
+
+Type: boolean. Default: `false`.
+
+Stop check-ins and disarm the relay until you turn this off.
+
 ## `[settings.reconciliation]` table
 
 How often piqueld checks that Docker matches what is deployed, and how long a deployment may take.

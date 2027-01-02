@@ -760,6 +760,24 @@
           "default": false,
           "description": "Register this installation with the push relay, so its users can\nlet their phones receive alerts. Registering sends nothing about the\ninstallation; the relay assigns it a random ID and secret. Turning\nthis off removes the registration and every phone's subscription\nwith it; turning it on again registers a new installation.",
           "type": "boolean"
+        },
+        "heartbeat": {
+          "default": false,
+          "description": "Check in with the registered relay every minute. It alerts phones\nwith system access when check-ins stop and again when they resume.\nTurning this off keeps event alerts.",
+          "type": "boolean"
+        },
+        "heartbeat_misses": {
+          "default": 3,
+          "description": "How many consecutive one-minute check-ins the relay waits for\nbefore alerting phones.",
+          "format": "int32",
+          "maximum": 60,
+          "minimum": 2,
+          "type": "integer"
+        },
+        "heartbeat_paused": {
+          "default": false,
+          "description": "Stop check-ins and disarm the relay until you turn this off.",
+          "type": "boolean"
         }
       },
       "type": "object"

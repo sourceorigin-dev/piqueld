@@ -1,7 +1,7 @@
 //! The `/dashboard/settings` page: the installation's settings in General,
 //! Networking, Connections, Resources, Retention and Host tabs.
 use super::auth::Feedback;
-use super::card::Refresh;
+use super::card::{Outcome, Refresh};
 use super::github::{self, GithubCard};
 use super::management::remember_tab;
 use super::ui::{
@@ -245,6 +245,40 @@ impl Daemon {
         }
     }
 
+    /// Tests monitoring with the settings currently in effect.
+    fn heartbeat_test(self) -> impl IntoView {
+        use piqueld_client::system::{PUSH_HEARTBEAT, PUSH_HEARTBEAT_PAUSED, PushSettings};
+        let active = move || {
+            self.manage.get()
+                && self.settings.with(|settings| {
+                    let on = |key: &str| {
+                        settings
+                            .iter()
+                            .any(|s| s.key == key && s.value.as_bool() == Some(true))
+                    };
+                    on(PushSettings::ENABLED) && on(PUSH_HEARTBEAT) && !on(PUSH_HEARTBEAT_PAUSED)
+                })
+        };
+        view! {
+            <Show when={active}>
+                {move || {
+                    let outcome = Outcome::new();
+                    let test = move |_| outcome.run(
+                        async { Client::browser().test_heartbeat().await },
+                        |check| check.message,
+                        self.refresh,
+                    );
+                    view! {
+                        <button class="btn btn-sm" type="button" disabled={move || outcome.busy.get()} on:click={test}>
+                            {move || if outcome.busy.get() { "Checking in…" } else { "Test heartbeat" }}
+                        </button>
+                        {move || outcome.notice()}
+                    }
+                }}
+            </Show>
+        }
+    }
+
     /// A card for each section of daemon settings on `tab`, showing the
     /// settings `query` matches.
     fn cards(self, tab: Tab, query: RwSignal<String>) -> impl IntoView {
@@ -279,6 +313,7 @@ impl Daemon {
                         (title.clone(), keys)
                     }}
                     children={move |(title, initial)| {
+                        let heartbeat = initial.iter().any(|s| s.key == piqueld_client::system::PUSH_HEARTBEAT);
                         let fields = initial.into_iter().map(|setting| {
                             Field::new(self.settings, self.refresh, self.manage, setting)
                         }).collect::<Vec<_>>();
@@ -292,6 +327,7 @@ impl Daemon {
                                     <h3>{title}</h3>
                                 </header>
                                 <ul class="setting-list">{rows}</ul>
+                                {heartbeat.then(|| self.heartbeat_test())}
                             </section>
                         }
                     }}

@@ -166,6 +166,14 @@ impl Apns {
                 "piqueld has a problem",
                 "Open piqueld to see what went wrong.",
             ),
+            AlertCategory::HeartbeatMissed => (
+                "Daemon check-ins stopped",
+                "The push relay hasn't heard from piqueld. Check the host and its connection.",
+            ),
+            AlertCategory::HeartbeatResumed => (
+                "Daemon check-ins resumed",
+                "The push relay heard from piqueld again.",
+            ),
             AlertCategory::Recovered => ("Recovered", "What failed is working again."),
         }
     }

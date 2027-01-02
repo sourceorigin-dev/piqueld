@@ -361,6 +361,8 @@ string_enum! {
         /// 409: the installation isn't registered with a push relay, so it
         /// can't alert phones.
         PushRelayUnregistered => "push_relay_unregistered",
+        /// Daemon heartbeat monitoring is off or paused.
+        HeartbeatOff => "heartbeat_off",
         /// 409: the session gets no alerts on its phone.
         PhoneAlertsOff => "phone_alerts_off",
         /// 502: the push relay couldn't be reached, or refused the request.

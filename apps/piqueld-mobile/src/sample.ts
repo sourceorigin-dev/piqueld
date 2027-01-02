@@ -545,6 +545,12 @@ export const sampleStats: Schemas["DaemonStats"] = {
 };
 
 export const sampleChecks: Schemas["SystemCheck"][] = [
+  {
+    id: "heartbeat",
+    status: "skip",
+    state: "unconfigured",
+    message: "Off, no check-ins to https://push.piqueld.dev",
+  },
   { id: "docker", status: "pass", message: "Docker Engine is reachable." },
   { id: "ingress", status: "pass", message: "The HTTPS listener is ready." },
   {

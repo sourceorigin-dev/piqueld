@@ -1,6 +1,5 @@
 //! The relay's `SQLite` database: installations, each with the SHA-256
-//! digests of its secrets, and their subscriptions. It keeps no record of
-//! the alerts it delivers.
+//! digests of its secrets, their subscriptions and missed-heartbeat state.
 
 use crate::Relay;
 use base64::Engine as _;
@@ -21,6 +20,12 @@ CREATE TABLE IF NOT EXISTS installations (
     created_at_ms INTEGER NOT NULL,
     last_seen_at_ms INTEGER NOT NULL
 ) STRICT;
+CREATE TABLE IF NOT EXISTS heartbeats (
+    installation_id TEXT PRIMARY KEY REFERENCES installations(id) ON DELETE CASCADE,
+    sequence INTEGER NOT NULL,
+    deadline_ms INTEGER
+) STRICT;
+CREATE INDEX IF NOT EXISTS heartbeat_deadlines ON heartbeats(deadline_ms);
 CREATE TABLE IF NOT EXISTS subscriptions (
     id TEXT PRIMARY KEY,
     installation_id TEXT NOT NULL REFERENCES installations(id) ON DELETE CASCADE,
@@ -30,6 +35,13 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     created_at_ms INTEGER NOT NULL,
     updated_at_ms INTEGER NOT NULL,
     UNIQUE (installation_id, profile)
+) STRICT;
+CREATE TABLE IF NOT EXISTS heartbeat_phones (
+    subscription_id TEXT PRIMARY KEY REFERENCES subscriptions(id) ON DELETE CASCADE,
+    eligible_sequence INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    retry_at_ms INTEGER NOT NULL DEFAULT 0,
+    alerted_sequence INTEGER
 ) STRICT;
 ";
 
@@ -133,7 +145,7 @@ fn random_token<T: std::str::FromStr<Err = TokenError>>(
 }
 
 /// Reads column `column` of `row` as a token `T`.
-fn column<T: std::str::FromStr<Err = TokenError>>(
+pub(crate) fn column<T: std::str::FromStr<Err = TokenError>>(
     row: &sqlx::sqlite::SqliteRow,
     column: &'static str,
 ) -> Result<T, StorageError> {

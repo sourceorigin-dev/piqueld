@@ -956,6 +956,7 @@ impl From<crate::push::PushError> for ApiError {
         let (status, code) = match error {
             PushError::Store(error) => return error.into(),
             PushError::Unregistered => (StatusCode::CONFLICT, ApiErrorCode::PushRelayUnregistered),
+            PushError::HeartbeatOff => (StatusCode::CONFLICT, ApiErrorCode::HeartbeatOff),
             PushError::PhoneOff => (StatusCode::CONFLICT, ApiErrorCode::PhoneAlertsOff),
             PushError::Request(_) | PushError::Refused(_) | PushError::Removal { .. } => {
                 (StatusCode::BAD_GATEWAY, ApiErrorCode::PushRelayFailed)

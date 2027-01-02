@@ -27,6 +27,8 @@ pub mod paths {
     pub const INSTALLATION: &str = "/v1/installation";
     /// `POST`: replace the caller's secret.
     pub const INSTALLATION_SECRET: &str = "/v1/installation/secret";
+    /// `PUT`: check in or disarm missed-heartbeat alerts.
+    pub const HEARTBEAT: &str = "/v1/installation/heartbeat";
     /// `GET`: list the caller's subscriptions; `POST`: add one for a profile,
     /// or replace the platform and token of the profile's.
     pub const SUBSCRIPTIONS: &str = "/v1/subscriptions";
@@ -193,6 +195,22 @@ impl Credential {
     }
 }
 
+/// How often a monitored daemon checks in.
+pub const HEARTBEAT_INTERVAL: std::time::Duration = std::time::Duration::from_mins(1);
+
+/// One check-in, or a request to stop monitoring this installation.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Heartbeat {
+    /// Increases with every request, including disarms, across daemon restarts.
+    pub sequence: i64,
+    /// Minutes of silence before alerting, absent to disarm.
+    pub misses: Option<u8>,
+    /// Phones allowed to receive daemon alerts at this check-in.
+    #[serde(default)]
+    pub subscriptions: Vec<SubscriptionId>,
+}
+
 /// The relay's answer to a secret rotation: the secret to use from now on.
 /// The previous secret keeps working until the new one is first used.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -258,6 +276,10 @@ string_enum! {
         ServiceDegraded => "service_degraded",
         /// The daemon itself failed.
         DaemonFailed => "daemon_failed",
+        /// The relay stopped hearing from the daemon.
+        HeartbeatMissed => "heartbeat_missed",
+        /// The daemon checked in after a missed-heartbeat alert.
+        HeartbeatResumed => "heartbeat_resumed",
         /// What failed recovered.
         Recovered => "recovered",
     }

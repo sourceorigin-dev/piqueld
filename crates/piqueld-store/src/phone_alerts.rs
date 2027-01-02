@@ -4,6 +4,7 @@
 use crate::auth::SESSION_IDLE_SECS;
 use crate::auth::access::Caller;
 use crate::{Author, Store, StoreError, Visibility, WriteTransaction, now_ms, now_secs};
+use piqueld_core::access::{GlobalPermission, Grants};
 use piqueld_core::push::{AlertCategory, InstallationId, ProfileKey, Subscription, SubscriptionId};
 
 /// How long after an incident a phone is still alerted of it.
@@ -163,6 +164,44 @@ impl Store {
         .collect()
     }
 
+    /// Reads the session's current grants, or `None` if it ended.
+    async fn phone_grants(
+        db: &mut sqlx::SqliteConnection,
+        credential_id: &str,
+    ) -> Result<Option<Grants>, StoreError> {
+        let caller = Caller {
+            credential_id,
+            user_id: "",
+        };
+        match caller.load(db).await {
+            Ok(authority) => Ok(Some(authority.grants)),
+            Err(StoreError::CredentialRevoked) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The subscribed sessions allowed to read daemon alerts right now.
+    ///
+    /// # Errors
+    /// The database failed or holds an unreadable subscription.
+    pub async fn heartbeat_phones(&self) -> Result<Vec<SubscriptionId>, StoreError> {
+        let mut tx = self.snapshot().await?;
+        let phones = sqlx::query!("SELECT credential_id,subscription_id FROM phone_alerts")
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(StoreError::database)?;
+        let mut allowed = Vec::new();
+        for phone in phones {
+            if Self::phone_grants(&mut tx, &phone.credential_id)
+                .await?
+                .is_some_and(|grants| grants.has_global(GlobalPermission::SystemRead))
+            {
+                allowed.push(phone.subscription_id.parse().map_err(StoreError::corrupt)?);
+            }
+        }
+        Ok(allowed)
+    }
+
     /// Ends the alerts through `subscription`, which the relay no longer has.
     ///
     /// # Errors
@@ -220,14 +259,8 @@ impl Store {
         else {
             return Ok(None);
         };
-        let caller = Caller {
-            credential_id: &phone.credential_id,
-            user_id: "",
-        };
-        let grants = match caller.load(&mut tx).await {
-            Ok(authority) => authority.grants,
-            Err(StoreError::CredentialRevoked) => return Ok(None),
-            Err(error) => return Err(error),
+        let Some(grants) = Self::phone_grants(&mut tx, &phone.credential_id).await? else {
+            return Ok(None);
         };
         let since = phone.allowed_at_ms.max(now_ms() - FRESH_MS);
         let next = match Visibility::of(&grants) {

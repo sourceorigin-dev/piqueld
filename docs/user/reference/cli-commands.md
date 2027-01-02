@@ -1225,6 +1225,7 @@ piquelctl settings [OPTIONS] [COMMAND]
 Commands:
 
 - [`piquelctl settings list`](#piquelctl-settings-list): List the host's settings, read-only, and every daemon setting with its value and where it comes from: its default, set with `settings set`, or pinned in the daemon's configuration file.
+- [`piquelctl settings test-heartbeat`](#piquelctl-settings-test-heartbeat): Send a heartbeat now and show the relay's confirmation. Requires active monitoring and `settings:manage`.
 - [`piquelctl settings get`](#piquelctl-settings-get): Show one daemon setting: its value, default, range and what it does.
 - [`piquelctl settings set`](#piquelctl-settings-set): Change a daemon setting. It applies at once, without a restart, and the change is recorded in the audit trail.
 - [`piquelctl settings reset`](#piquelctl-settings-reset): Reset a daemon setting to its default, at once. A setting the daemon's configuration file sets can't be reset. A reset that interrupts something asks first.
@@ -1237,6 +1238,14 @@ Needs `system:read`, or `settings:manage`, which alone leaves the host's setting
 
 ```text
 piquelctl settings list [OPTIONS]
+```
+
+## `piquelctl settings test-heartbeat`
+
+Send a heartbeat now and show the relay's confirmation. Requires active monitoring and `settings:manage`.
+
+```text
+piquelctl settings test-heartbeat [OPTIONS]
 ```
 
 ## `piquelctl settings get`

@@ -661,6 +661,8 @@ pub enum SystemCheckId {
     /// The installation is registered with the push relay while
     /// `push.enabled` is on.
     PushRelay,
+    /// Whether the daemon checks in with the relay every minute.
+    Heartbeat,
     /// A check a newer daemon added, which this client can't name.
     #[serde(other)]
     Other,
@@ -687,6 +689,7 @@ impl SystemCheckId {
             Self::WebhookHostname => "Webhook hostname",
             Self::Mcp => "Public MCP endpoint",
             Self::PushRelay => "Push relay",
+            Self::Heartbeat => "Daemon heartbeat",
             Self::Other => "Other check",
         }
     }

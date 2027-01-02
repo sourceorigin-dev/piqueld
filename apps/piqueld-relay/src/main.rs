@@ -88,6 +88,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .await?;
     let relay = Relay::open(pool, arguments.provider()?).await?;
+    let monitoring = relay.clone();
+    tokio::spawn(async move { monitoring.monitor().await });
     let pruning = relay.clone();
     tokio::spawn(async move {
         let mut ticks = piqueld_core::wait::ticks(PRUNE_INTERVAL);

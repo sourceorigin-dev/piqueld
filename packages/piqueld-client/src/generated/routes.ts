@@ -458,6 +458,8 @@ export const routes = {
   tailscale: { method: "get", path: "/api/v1/system/tailscale" },
   /** `GET /api/v1/system/telemetry/export` */
   telemetryExport: { method: "get", path: "/api/v1/system/telemetry/export" },
+  /** `POST /api/v1/system/heartbeat/test` */
+  testHeartbeat: { method: "post", path: "/api/v1/system/heartbeat/test" },
   /** `POST /api/v1/notifications/destinations/{name}/test` */
   testNotificationDestination: { method: "post", path: "/api/v1/notifications/destinations/{name}/test" },
   /** `POST /api/v1/auth/phone-alerts/test` */

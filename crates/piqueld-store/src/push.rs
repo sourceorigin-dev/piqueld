@@ -28,6 +28,17 @@ pub struct PushEnrollment {
     pub rotated_at_ms: i64,
 }
 
+/// The last heartbeat the relay acknowledged and any outstanding request.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HeartbeatState {
+    /// A request may have reached the relay without an answer.
+    pub pending: bool,
+    /// When the daemon last checked in, in Unix milliseconds.
+    pub at_ms: Option<i64>,
+    /// Misses the relay waits for, absent while disarmed.
+    pub misses: Option<i64>,
+}
+
 /// A registration to remove from its relay.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RetiredPushEnrollment {
@@ -286,5 +297,66 @@ impl Store {
             installation: id.parse().map_err(StoreError::corrupt)?,
             secret: (sealed(id).open_text(self, envelope)?.parse()).map_err(StoreError::corrupt)?,
         })
+    }
+}
+
+impl Store {
+    /// Reads the current registration's heartbeat state.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn heartbeat_state(&self) -> Result<HeartbeatState, StoreError> {
+        Ok(sqlx::query_as!(
+            HeartbeatState,
+            r#"SELECT heartbeat_pending AS "pending!: bool",heartbeat_at_ms AS at_ms,
+                      heartbeat_misses AS misses FROM push_installation"#,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(StoreError::database)?
+        .unwrap_or_default())
+    }
+
+    /// Reserves the next heartbeat sequence before sending. Returns `None`
+    /// if the registration has been retired.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn begin_heartbeat(
+        &self,
+        installation: &InstallationId,
+    ) -> Result<Option<i64>, StoreError> {
+        let id = installation.as_str();
+        let mut tx = self.begin_immediate().await?;
+        let sequence = sqlx::query_scalar!(
+            "UPDATE push_installation SET heartbeat_sequence=heartbeat_sequence+1,heartbeat_pending=1
+             WHERE installation_id=?1 RETURNING heartbeat_sequence", id
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(StoreError::database)?;
+        tx.commit().await.map_err(StoreError::database)?;
+        Ok(sequence)
+    }
+
+    /// Records that the relay confirmed a check-in or disarm.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn confirm_heartbeat(
+        &self,
+        installation: &InstallationId,
+        misses: Option<u8>,
+    ) -> Result<(), StoreError> {
+        let id = installation.as_str();
+        let now = misses.map(|_| now_ms());
+        let misses = misses.map(i64::from);
+        self.write(sqlx::query!(
+            "UPDATE push_installation SET heartbeat_pending=0,heartbeat_at_ms=?2,heartbeat_misses=?3
+             WHERE installation_id=?1", id,now,misses
+        ))
+        .await
+        .map(drop)
+        .map_err(StoreError::database)
     }
 }
