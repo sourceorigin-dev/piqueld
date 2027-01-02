@@ -140,11 +140,11 @@ function Hostname({
   data,
   mcp,
 }: Connection & { data: Schemas["Addresses"]; mcp: boolean }) {
-  const { pending, editable, save, check } = useIntegration(profile);
   const title = mcp ? "Agents on the internet" : "Pushes from GitHub";
   const current = mcp ? data.mcp_hostname : data.webhook_hostname;
   const source = mcp ? data.mcp_hostname_source : data.webhook_hostname_source;
   const [draft, setDraft] = useState(current ?? "");
+  const { pending, editable, save, check } = useIntegration(profile, draft !== (current ?? ""));
   const hostname = draft.trim().toLowerCase();
   const url = "https://" + hostname + (mcp ? "" : "/hooks/github");
   const path = mcp ? "/api/v1/system/addresses/mcp" : "/api/v1/system/addresses/webhook";
@@ -246,8 +246,9 @@ function Hostname({
 }
 
 function PublicDNS({ profile, data }: Connection & { data: Schemas["PublicDns"] }) {
-  const { pending, editable, save, check } = useIntegration(profile);
-  const [draft, setDraft] = useState(data.addresses.join("\n"));
+  const saved = data.addresses.join("\n");
+  const [draft, setDraft] = useState(saved);
+  const { pending, editable, save, check } = useIntegration(profile, draft !== saved);
   const [plan, show] = useState<Schemas["PublicDnsPreview"]>();
   const addresses = draft.split(/[\s,]+/).filter(Boolean);
   const manual = "Existing records stay in place. You’ll manage them yourself.";

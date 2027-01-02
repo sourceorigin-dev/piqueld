@@ -72,13 +72,16 @@ export function Certificates({ profile }: Connection) {
 }
 
 function Account({ profile, data }: Connection & { data: Schemas["AcmeAccount"] }) {
-  const { pending, editable, save } = useIntegration(profile);
   const saved = {
     directory: data.directory_source === "default" ? "" : data.directory,
     email: data.email ?? "",
   };
   const [url, setURL] = useState(saved.directory);
   const [contact, setContact] = useState(saved.email);
+  const { pending, editable, save } = useIntegration(
+    profile,
+    url !== saved.directory || contact !== saved.email,
+  );
   const directory = url.trim();
   const email = contact.trim();
   const editDirectory = editable && data.directory_source !== "configured";

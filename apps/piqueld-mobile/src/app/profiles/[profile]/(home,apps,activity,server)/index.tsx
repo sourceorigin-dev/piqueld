@@ -4,6 +4,7 @@ import { router, Stack } from "expo-router";
 import { deploymentLink } from "@/browse.tsx";
 import { deploymentId } from "@/deployments.ts";
 import { running } from "@/deploymentStatus.ts";
+import { useLeaveProfile } from "@/drafts.tsx";
 import { Fleet } from "@/fleet.tsx";
 import { HeaderItems } from "@/header.tsx";
 import {
@@ -36,6 +37,7 @@ export default function Home() {
 /** Switch to another profile, or change this one. */
 function ProfileMenu() {
   const { login } = useOpenProfile();
+  const leave = useLeaveProfile();
   const others = (useProfiles() ?? []).filter(({ id }) => id !== login?.id);
   return (
     <HeaderItems
@@ -52,11 +54,13 @@ function ProfileMenu() {
                   detail: profile.signedIn ? profile.account.username : "Signed out",
                   icon: "server.rack" as const,
                   run: () => {
-                    changeProfile(() => {
-                      profiles.select(profile);
-                      router.replace({
-                        pathname: "/profiles/[profile]",
-                        params: { profile: profile.id },
+                    leave(() => {
+                      changeProfile(() => {
+                        profiles.select(profile);
+                        router.replace({
+                          pathname: "/profiles/[profile]",
+                          params: { profile: profile.id },
+                        });
                       });
                     });
                   },
@@ -65,14 +69,18 @@ function ProfileMenu() {
                   title: "Add profile",
                   icon: "plus",
                   run: () => {
-                    router.push("/add-profile");
+                    leave(() => {
+                      router.push("/add-profile");
+                    });
                   },
                 },
                 {
                   title: "All profiles",
                   icon: "list.bullet",
                   run: () => {
-                    router.dismissTo("/profiles");
+                    leave(() => {
+                      router.dismissTo("/profiles");
+                    });
                   },
                 },
               ],

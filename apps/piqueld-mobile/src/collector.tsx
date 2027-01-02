@@ -51,7 +51,6 @@ export function Collector({ profile }: Connection) {
 const modes = ["Keep saved", "Replace", "Remove"] as const;
 
 function Export({ profile, data }: Connection & { data: Schemas["TelemetryExport"] }) {
-  const { editable, pending, save, check } = useIntegration(profile);
   const initial = data.headers === true ? "Keep saved" : "None";
   const [address, setAddress] = useState(data.endpoint ?? "");
   const [mode, setMode] = useState<(typeof modes)[number] | "None">(initial);
@@ -59,6 +58,7 @@ function Export({ profile, data }: Connection & { data: Schemas["TelemetryExport
   const endpoint = address.trim();
   const pinned = data.source === "configured";
   const changed = endpoint !== (data.endpoint ?? "");
+  const { editable, pending, save, check } = useIntegration(profile, changed || mode !== initial);
   const keep = data.headers === true && mode === "Keep saved";
   const replace = mode === "Replace";
   const invalid =
