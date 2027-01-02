@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { settle } from "@piqueld/client";
 
-import { submit } from "../src/commands.ts";
 import { readInstallation } from "../src/session.ts";
 import type { Fixture } from "./fixture.ts";
 
@@ -15,7 +14,7 @@ export async function until(description: string, ready: () => boolean | Promise<
   }
 }
 
-/** Deploy the seeded service on the in-memory engine and wait for a running replica. */
+/** Wait for the seed deployment to have a running replica on the in-memory engine. */
 export async function runningService(fixture: Fixture) {
   const client = fixture.admin;
   const signal = AbortSignal.timeout(30000);
@@ -23,15 +22,9 @@ export async function runningService(fixture: Fixture) {
   const application = current.applications.find((app) => app.id === "app-shared");
   const environment = application?.environments.find((env) => env.name === "production");
   assert.ok(application !== undefined && environment !== undefined);
+  const deployment = environment.latest_operation?.id;
+  assert.ok(deployment !== undefined);
   const path = { id: environment.id };
-  const result = await submit(
-    client,
-    current,
-    { application, environment },
-    "Deploy",
-    crypto.randomUUID(),
-    signal,
-  );
   await until("a running web replica", async () => {
     const reply = await settle(
       client.GET("/api/v1/environments/{id}/detail", { params: { path }, signal }),
@@ -41,7 +34,7 @@ export async function runningService(fixture: Fixture) {
       (service) => service.name === "web" && service.observed_replicas > 0,
     );
   });
-  return { application, environment, deployment: result.operation_id };
+  return { application, environment, deployment };
 }
 
 export async function withdraw(fixture: Fixture) {
