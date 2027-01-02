@@ -371,6 +371,37 @@ An empty or skipped suite fails even if Xcode exits successfully.
 3. If the screen shows a new API state, give it a label in `src/status.ts`.
 4. Run `just ts-check` and try the screen with `just mobile dev`.
 
+## Check writes and recovery
+
+Run the write suites from the repository root on Linux or macOS.
+
+```console
+just setup-typescript
+just mobile build-fixture
+node --test apps/piqueld-mobile/test/{writes,administration}.integration.ts
+```
+
+The tests sign in through the app and check saved changes with a separate
+dashboard client. Each test has its own temporary database. The deployment
+tests use a local Git repository and the in-memory Docker engine. Its
+registry refuses `nginx:missing` to exercise retry and restore.
+
+The administration suite loses the reply to an update request, restarts
+the fixture and rolls back. The fixture reads the daemon’s updater request
+and records the simulated build on restart. It never replaces a binary or
+starts a system service.
+
+On a Mac with Xcode, run the same save and deploy flow through the app.
+
+```console
+just mobile test-ios WritesTests
+```
+
+The simulator test also changes the revision while a form is open. The
+draft should survive the rejected save. For **Connect on the dashboard**,
+the browser opens a local test page. The daemon exchanges its code with
+a loopback substitute for GitHub.
+
 ## Inspect a deployment
 
 `src/deployments.ts` requests summaries for the recent history, then reads
