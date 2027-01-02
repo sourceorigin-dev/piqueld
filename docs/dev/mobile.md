@@ -112,11 +112,10 @@ refreshes the open installation.
 just mobile test-daemon
 ```
 
-Run this at the repository root with the [TypeScript tools](typescript.md#before-you-start),
+Run this on Linux at the repository root with the [TypeScript tools](typescript.md#before-you-start),
 Node.js 24.5 or later, OpenSSL and the Rust toolchain. A shallow checkout
 also needs the release commit. Fetch it with `git fetch origin tag v0.3.0`
-if the recipe reports it missing. On Apple silicon, install the probe target
-with `rustup target add aarch64-unknown-linux-musl`.
+if the recipe reports it missing. The v0.3.0 daemon requires Linux.
 
 The Linux `mobile-daemon` job runs the same command for daemon and TypeScript
 changes. It builds the browser fixture for this checkout and for v0.3.0
@@ -315,14 +314,60 @@ workspace tests. The second packages the iOS JavaScript and assets in
 `apps/piqueld-mobile/dist/`. It catches missing imports but doesn't
 compile an iOS app.
 
-CI runs the workspace TypeScript checks for changes to the app. Build
-and test iOS locally on your Mac. To check compilation without installing
-or launching the app, run the command below. It **replaces the generated
-project** and prints the path to the unsigned simulator app.
+To check a Debug build without launching it, run the command below on a
+Mac. It **replaces the generated project** and prints the path to the
+unsigned simulator app.
 
 ```console
 just mobile ios
 ```
+
+### Test a standalone Release
+
+On a Mac with Xcode 26, an iOS runtime that supports iPhone 16, CocoaPods
+and the [TypeScript tools](typescript.md#before-you-start), run from the
+repository root.
+
+```console
+just mobile test-ios SampleTests
+just mobile test-ios
+```
+
+The first command runs the sample. The second runs every class in
+`apps/piqueld-mobile/test/ios/*Tests.swift`. The runner builds once in
+a temporary copy and creates a fresh simulator for each class. It removes
+both after the run. You need no Apple team, phone, relay or Metro server.
+
+Suites that use a disposable daemon also need Rust, OpenSSL 3 and
+`pkg-config`. On Apple silicon, run `rustup target add aarch64-unknown-linux-musl`
+for the embedded health probe. With Homebrew, check the fixture build with
+the following commands. The sample alone needs none of these steps.
+
+```console
+export PATH="$(brew --prefix openssl@3)/bin:$PATH"
+export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+just mobile build-fixture
+```
+
+**SampleTests** checks the **Build** revision on cold launch, opens
+**Sample installation** and follows **search / production** to the failed
+**indexer** step. It backgrounds the app and checks that the same step
+returns. System prompts fail the test. In this simulator build only, a
+URL protocol blocks and records any request through Expo fetch, the
+transport the app uses for sign-in and the daemon. The test fails if the
+observer is missing or records a request. This does not monitor arbitrary
+native sockets.
+
+To add a suite, create a matching `<Name>Tests.swift` class extending
+`PiqueldUITest` in the same directory. Call `app.launch()`. Use
+`element("Sample installation")` or `tap("Sample installation")` for
+a label or the title of a row. Run `just mobile test-ios <Name>Tests`.
+
+Check `target/ios-report/` for the revision, tool versions, simulator,
+elapsed times and failing source locations. CI retains this report and
+the sample's failure screenshot for seven days. Raw Xcode results stay
+out of the upload. Reproduce locally for the full build and test output.
+An empty or skipped suite fails even if Xcode exits successfully.
 
 ## Add a screen
 

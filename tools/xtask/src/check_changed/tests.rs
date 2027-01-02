@@ -28,6 +28,7 @@ cli: [apps/piquelctl/**]
 docker: [scripts/**]
 playwright: [tests/playwright/**]
 typescript: [packages/**]
+mobile: [apps/piqueld-mobile/**]
 nix: [nix/**]
 ";
 
@@ -82,7 +83,17 @@ fn an_unknown_filter_is_an_error() {
 #[test]
 fn the_repository_filters_name_every_filter() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    Filters::load(&root).expect("the repository's filters load");
+    let filters = Filters::load(&root).expect("the repository's filters load");
+    for path in [
+        "apps/piqueld-mobile/modules/piqueld-terminal/ios/TerminalSession.swift",
+        "apps/piqueld-mobile/app.json",
+        "packages/piqueld-client/src/generated/openapi.ts",
+        "docs/openapi-v1.json",
+        ".github/workflows/ios.yml",
+    ] {
+        assert!(filters.matches(Filter::Mobile, path), "{path}");
+    }
+    assert!(!filters.matches(Filter::Mobile, "apps/piqueld-ui/src/app.rs"));
 }
 
 /// A crate in `/w/<dir>`, depending on `dependencies`.

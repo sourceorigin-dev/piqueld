@@ -32,6 +32,8 @@ named_enum! {
         DockerIntegration => "docker-integration",
         /// The `browser-playwright` job: the browser suite and the docs screenshots.
         BrowserPlaywright => "browser-playwright",
+        /// The iOS bundle and Release simulator tests.
+        Mobile => "mobile",
         /// The `cli (macOS)` job: the CLI's validation on macOS.
         MacosCli => "cli (macOS)",
         /// The `nix` job: the flake and its NixOS modules, evaluated.
@@ -52,6 +54,7 @@ impl Job {
             Self::MobileDaemon => &[Filter::Typescript, Filter::Daemon],
             Self::DockerIntegration => &[Filter::Docker],
             Self::BrowserPlaywright => &[Filter::Playwright],
+            Self::Mobile => &[Filter::Mobile],
             Self::MacosCli => &[Filter::Cli],
             Self::Nix => &[Filter::Nix],
             Self::Standard | Self::Docs => return Trigger::EveryChange,
@@ -76,6 +79,7 @@ impl Job {
             Self::MobileDaemon => &[Recipe::MobileDaemon],
             Self::DockerIntegration => &[Recipe::DockerTest],
             Self::BrowserPlaywright => &[Recipe::TestPlaywright, Recipe::DocsScreenshots],
+            Self::Mobile => &[Recipe::MobileBundle, Recipe::TestIos],
             Self::MacosCli => &[Recipe::ValidateCli],
             Self::Nix => &[Recipe::NixCheck],
             Self::Docs => &[Recipe::Docs],
@@ -157,6 +161,10 @@ pub(super) enum Recipe {
     TestPlaywright,
     /// `just docs-screenshots`: the dashboard screenshots, checked against the committed ones.
     DocsScreenshots,
+    /// `just mobile bundle`: package the app for iOS.
+    MobileBundle,
+    /// `just mobile test-ios`: build and exercise the standalone app.
+    TestIos,
     /// `just validate-cli`: the CLI's validation.
     ValidateCli,
     /// `just nix-check`: the flake and its NixOS modules, evaluated.
@@ -189,6 +197,8 @@ impl Recipe {
             Self::DockerTest => &["just", "docker-test"],
             Self::TestPlaywright => &["just", "test-playwright"],
             Self::DocsScreenshots => &["just", "docs-screenshots", "--update-snapshots=none"],
+            Self::MobileBundle => &["just", "mobile", "bundle"],
+            Self::TestIos => &["just", "mobile", "test-ios", "SampleTests"],
             Self::ValidateCli => &["just", "validate-cli"],
             Self::NixCheck => &["just", "nix-check"],
             Self::Docs => &["just", "docs"],
@@ -219,7 +229,7 @@ impl Recipe {
             Self::TestPlaywright => {
                 Some("slow, so drafts skip it too; needs `just setup-playwright` first")
             }
-            Self::ValidateCli => Some("runs on macOS, which drafts skip too"),
+            Self::ValidateCli | Self::TestIos => Some("runs on macOS, which drafts skip too"),
             Self::NixCheck => Some("needs Nix"),
             _ => None,
         }

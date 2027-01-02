@@ -62,6 +62,10 @@ env:
   RUST_BACKTRACE: short
 
 jobs:
+  ios:
+    if: github.event_name == 'schedule' || inputs.nightly
+    uses: ./.github/workflows/ios.yml
+
   # Every Nix package; crane's dependency builds are rooted so the cache's GC
   # keeps them.
   nix:
@@ -290,7 +294,7 @@ jobs:
   # the release workflow, so the channel's pointers name the newest commit.
   nightly:
     name: nightly
-    needs: [nix, package, install, fedora]
+    needs: [nix, package, install, fedora, ios]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.nightly)
     runs-on: ubuntu-latest
     timeout-minutes: 15
