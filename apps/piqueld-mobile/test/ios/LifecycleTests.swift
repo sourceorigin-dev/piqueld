@@ -40,7 +40,10 @@ final class LifecycleTests: PiqueldUITest {
     private func checkRefresh() throws {
         XCTAssertTrue(element("Daemon").waitForExistence(timeout: 10))
         try control("disconnect")
-        app.scrollViews.firstMatch.swipeDown()
+        let page = app.scrollViews.firstMatch
+        let start = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+        let end = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        start.press(forDuration: 0.1, thenDragTo: end)
         let stale = element("Couldn’t refresh")
         XCTAssertTrue(stale.waitForExistence(timeout: 10))
         XCTAssertTrue(stale.label.contains("Showing data from"))
