@@ -110,9 +110,10 @@ final class TerminalController: UIViewController {
     private func configureFindBar() {
         findBar.isHidden = true
         findBar.alignment = .center
+        search.accessibilityIdentifier = "terminal-search"
         search.accessibilityLabel = findTitle
         search.attributedPlaceholder = NSAttributedString(
-            string: findTitle, attributes: [.foregroundColor: UIColor(white: 0.85, alpha: 1)]
+            string: "Find", attributes: [.foregroundColor: UIColor(white: 0.85, alpha: 1)]
         )
         search.autocapitalizationType = .none
         search.autocorrectionType = .no
