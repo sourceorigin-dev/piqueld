@@ -13,6 +13,7 @@ use sqlx::SqlitePool;
 use std::sync::Arc;
 use std::time::Duration;
 
+mod apns;
 mod caller;
 mod limits;
 mod provider;
@@ -21,11 +22,13 @@ mod storage;
 #[cfg(test)]
 mod tests;
 
+pub use apns::{Apns, ApnsKey, ApnsKeyError};
 pub use provider::{Delivered, Provider, ProviderError, Unconfigured};
 pub use storage::StorageError;
 
-/// Requests one installation may make in a [`RATE_PERIOD`].
-pub const INSTALLATION_REQUESTS: u32 = 60;
+/// Requests one installation may make in a [`RATE_PERIOD`]: enough to alert
+/// each of [`MAX_SUBSCRIPTIONS`] phones every five seconds, and 120 others.
+pub const INSTALLATION_REQUESTS: u32 = 720;
 /// Enrollments the relay accepts in a [`RATE_PERIOD`], from everyone.
 pub const ENROLLMENTS: u32 = 30;
 /// The period request limits count over.
