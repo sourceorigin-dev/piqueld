@@ -77,9 +77,7 @@ export function Fleet({
           }}
           style={({ pressed }) => [styles.row, pressed && styles.pressed]}
         >
-          <Text numberOfLines={1} style={styles.name}>
-            {row.app.name}
-          </Text>
+          <Text style={styles.name}>{row.app.name}</Text>
           <View style={styles.cells}>
             {row.cells.slice(0, CELLS).map(({ id, tone }) => (
               <View key={id} style={[styles.cell, { backgroundColor: `${brand.tone[tone]}2b` }]}>

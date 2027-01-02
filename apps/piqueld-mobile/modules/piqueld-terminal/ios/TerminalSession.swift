@@ -42,9 +42,13 @@ final class TerminalSession: NSObject, TerminalViewDelegate {
         screen.keyboardAppearance = .dark
         screen.inputAccessoryView = interactive ? TerminalKeys(screen: screen) : nil
         screen.terminalDelegate = self
+        #if targetEnvironment(simulator) && PIQUELD_UI_TESTS
+        screen.getTerminal().setCursorStyle(.steadyBlock)
+        #endif
     }
 
     func start(_ options: TerminalOptions, request: URLRequest?) {
+        screen.accessibilityLabel = "Terminal \(number), \(options.service)"
         guard let request else {
             status = "Sample"
             screen.feed(text: "\u{1b}[1;36m\(options.service)\u{1b}[0m  ·  Offline terminal\r\n")

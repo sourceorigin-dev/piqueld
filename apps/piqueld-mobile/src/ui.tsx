@@ -5,7 +5,7 @@
  */
 
 import { Host, Image, type ImageProps } from "@expo/ui/swift-ui";
-import { Children, Fragment, useEffect, useRef, type ReactNode } from "react";
+import { Children, Fragment, useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Keyboard,
@@ -20,7 +20,6 @@ import {
   type ColorValue,
   type ScrollViewInstance,
   type ScrollViewProps,
-  type TextInputProps,
 } from "react-native";
 import { router } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -541,17 +540,17 @@ export function Tiles({ tiles }: { tiles: readonly Tile[] }) {
           ]}
         >
           <Icon name={icon} size={21} />
-          <Text numberOfLines={1} style={[styles.tileText, { color: palette.ink }]}>
-            {title}
-          </Text>
+          <Text style={[styles.tileText, { color: palette.ink }]}>{title}</Text>
         </Pressable>
       ))}
     </View>
   );
 }
 
+type FieldProps = { label: string } & ComponentProps<typeof TextInput>;
+
 /** A row to type text in, named `label` for screen readers. */
-export function Field({ label, style, ...input }: { label: string } & TextInputProps) {
+export function Field({ label, style, ...input }: FieldProps) {
   const palette = usePalette();
   return (
     <TextInput
@@ -565,7 +564,7 @@ export function Field({ label, style, ...input }: { label: string } & TextInputP
 }
 
 /** A text field of a form, under its label. */
-export function Input({ label, ...props }: { label: string } & TextInputProps) {
+export function Input({ label, ...props }: FieldProps) {
   const palette = usePalette();
   return (
     <View style={styles.inputGroup}>
@@ -673,9 +672,7 @@ export function Entry({
         </View>
         <Text style={[styles.outcome, { color: palette.tone[tone] }]}>{title}</Text>
         {detail === undefined ? null : (
-          <Text numberOfLines={3} style={[styles.detail, { color: palette.muted }]}>
-            {detail}
-          </Text>
+          <Text style={[styles.detail, { color: palette.muted }]}>{detail}</Text>
         )}
       </View>
     </Pressable>
@@ -752,7 +749,7 @@ const styles = StyleSheet.create({
   field: { flexShrink: 0 },
   inputGroup: { paddingHorizontal: 16, paddingTop: 10 },
   label: { fontSize: 13, fontWeight: "500" },
-  inputField: { paddingHorizontal: 0, minHeight: 40, paddingTop: 4, paddingBottom: 10 },
+  inputField: { paddingHorizontal: 0, minHeight: 44, paddingTop: 4, paddingBottom: 10 },
   tiles: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   tile: {
     flexGrow: 1,
@@ -765,7 +762,7 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
   },
   tileStacked: { flexBasis: "40%" },
-  tileText: { fontSize: 13, fontWeight: "500" },
+  tileText: { fontSize: 13, fontWeight: "500", textAlign: "center" },
   empty: { alignItems: "center", gap: 8, paddingVertical: 56, paddingHorizontal: 28 },
   emptyTitle: { fontSize: 20, fontWeight: "700", textAlign: "center", marginTop: 6 },
   emptyDetail: { fontSize: 15, lineHeight: 21, textAlign: "center" },
