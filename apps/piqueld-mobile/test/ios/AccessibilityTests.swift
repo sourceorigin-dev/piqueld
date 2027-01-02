@@ -7,15 +7,18 @@ final class AccessibilityTests: PiqueldUITest {
         try exercise {
             try audit("Welcome")
             let signIn = button("Sign in")
-            assertOrder("Welcome to piqueld", "Sign in", "Just looking?")
+            try assertOrder("Welcome to piqueld", "Sign in", "Just looking?")
             signIn.tap()
 
-            let address = control(app.textFields["Dashboard address"])
-            XCTAssertFalse(app.buttons["Sign in"].isEnabled)
+            let form = app.scrollViews.containing(.textField, identifier: "Dashboard address").firstMatch
+            let address = control(form.textFields["Dashboard address"])
+            let submit = form.buttons["Sign in"]
+            XCTAssertTrue(submit.exists)
+            XCTAssertFalse(submit.isEnabled)
             address.tap()
             address.typeText("http://127.0.0.1")
-            app.staticTexts["Dashboard address"].tap()
-            button("Sign in").tap()
+            form.staticTexts["Dashboard address"].firstMatch.tap()
+            control(submit).tap()
             let error = element("The dashboard's address must start with https://.")
             XCTAssertTrue(error.waitForExistence(timeout: 5))
             try audit("Invalid dashboard address")
@@ -56,7 +59,7 @@ final class AccessibilityTests: PiqueldUITest {
             try audit("Home")
             let failure = button("search / production, Deployment failed")
             XCTAssertTrue(failure.label.contains("indexer service exited with status 1"))
-            assertOrder(search.label, "Needs attention", failure.label)
+            try assertOrder(search.label, "Needs attention", failure.label)
             try audit("Needs attention")
             failure.tap()
 
@@ -68,7 +71,7 @@ final class AccessibilityTests: PiqueldUITest {
             let logs = button("Service logs")
             let build = button("Build output")
             XCTAssertFalse(logs.frame.intersects(build.frame))
-            assertOrder("What went wrong", reason.label, "Service logs", "Build output")
+            try assertOrder("What went wrong", reason.label, "Service logs", "Build output")
             try audit("Failure actions")
         }
     }
@@ -167,15 +170,14 @@ final class AccessibilityTests: PiqueldUITest {
         }
     }
 
-    private func assertOrder(_ labels: String...) {
-        let predicate = NSPredicate(format: "label IN %@", labels as NSArray)
-        let matches = app.descendants(matching: .any).matching(predicate)
-        let items = matches.allElementsBoundByAccessibilityElement.filter { item in
-            !item.descendants(matching: .any).matching(
-                NSPredicate(format: "label == %@", item.label)
-            ).firstMatch.exists
+    private func assertOrder(_ labels: String...) throws {
+        func readingOrder(_ item: any XCUIElementSnapshot) -> [String] {
+            let children = item.children.flatMap { readingOrder($0) }
+            guard labels.contains(item.label), !children.contains(item.label) else { return children }
+            return [item.label] + children
         }
-        XCTAssertEqual(items.map { $0.label }, labels)
+        let snapshot = try app.snapshot()
+        XCTAssertEqual(readingOrder(snapshot), labels)
     }
 
     private func button(_ label: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
