@@ -256,7 +256,7 @@ export function Read<T>({
 }
 
 /** Access that ended stays refused until someone asks again. */
-function withdrawn(error: Error | null) {
+function withdrawn(error: Error | null): boolean {
   return error instanceof ResourceUnavailable || error instanceof PermissionDenied;
 }
 

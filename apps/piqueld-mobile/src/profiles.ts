@@ -455,7 +455,9 @@ export class Profiles {
     } catch (error) {
       this.queries
         .cancelQueries(query)
-        .then(() => this.#invalidate(query.queryKey))
+        .then(() => {
+          this.#invalidate(query.queryKey);
+        })
         .catch(this.#refreshFailed);
       signal.throwIfAborted();
       const current = this.#resolve(profile);
