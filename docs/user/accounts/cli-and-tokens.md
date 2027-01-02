@@ -214,9 +214,13 @@ relay](../operations/push-relay.md).
 2. Turn on **Alerts on this iPhone**, and allow notifications when iOS asks.
 3. Tap **Send a test alert**. It arrives within a few seconds.
 
-Tap an alert to open **Home** for the profile it is about. The alert says only
-what kind of failure it is: **Home** shows the rest, once the iPhone reaches
-the dashboard. You get alerts only about
+Tap an alert to open **Home** for its profile. Unlock the app if prompted.
+If you have unsaved edits, choose **Keep editing** to stay or **Discard**
+to follow the alert. If you signed out or removed that profile, the app
+opens **Profiles**.
+
+The alert names the kind of failure. **Home** shows the rest once the iPhone
+reaches the dashboard. You get alerts only about
 [what your account may read](../operations/push-relay.md#what-phones-are-alerted-of).
 
 Each profile has its own switch. Turning it off stops the alerts for that

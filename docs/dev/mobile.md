@@ -471,8 +471,9 @@ just mobile build-fixture
 returns. System prompts fail the test. In this simulator build only, a
 URL protocol blocks and records any request through Expo fetch, the
 transport the app uses for sign-in and the daemon. The test fails if the
-observer is missing or records a request. This does not monitor arbitrary
-native sockets.
+observer is missing or records a request. The runner checks the same
+record for `SampleRecoveryTests`, `ApplicationEventsTests` and `WebhookTests`.
+Only Expo fetch requests are monitored.
 
 To add a suite, create a matching `<Name>Tests.swift` class extending
 `PiqueldUITest` in the same directory. Call `app.launch()`. Use

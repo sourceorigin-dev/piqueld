@@ -35,10 +35,12 @@ support for later features. **Sample installation** works offline.
 | First launch, navigation and refresh | Welcome, sample, four tabs with independent stacks, last data during refresh (#1459, #1463) | Local navigation, signed-in reads for live data | — · [PQD-518] |
 | Sign in again or add a profile | **Browser** for dashboard passkey and approval (#1462). Only polling completes login | `auth/status`, `auth/device` start, poll and cancel, `auth/me` | [Sign-in] · [PQD-517] |
 | Rename, switch, remove and revoke | **Profiles** and the account menu. If offline removal leaves sign-out unconfirmed, revoke on the dashboard | Keychain, `auth/me` and `auth/logout` for that session | [Profiles] · [PQD-520] |
+| Lock the app | **Profiles** → **App lock** applies to every profile. Links wait for unlock | Face ID, Touch ID or the device passcode | [Lock] |
+| Personal alerts | **Home** → account menu → **Alerts**. Switch on, test or stop alerts for this profile. A tap waits for unlock and asks before discarding edits | Registered relay, notification permission and `auth/phone-alerts` for the signed-in session | [Profiles], [Alert routing] · [PQD-331] |
 | Register a passkey | **Browser** for invitation, enrollment or **Add a passkey** (#1491) | Dashboard registration link or signed-in account **Access** tab | — · [PQD-343], [PQD-520] |
 | Confirm a sensitive change | **Browser** for passkey confirmation, then review and submit again (#1492) | Device confirmation for the same account, action and session plus the write grant | [Sign-in] · [PQD-343], [PQD-519] |
 | Small screens, keyboard and accessibility | Rows stack as space shrinks or text grows. Shared controls expose labels and roles in both appearances (#1458, #1461) | iOS, no daemon for sample screens | — · [PQD-521] |
-| Edit, cancel, discard or correct a failed save | Forms hold local edits. Check for lost drafts after navigation, refresh or conflicts | Relevant write grant and current revision for versioned edits | [Writes] covers requests only · [PQD-522] |
+| Edit, cancel, discard or correct a failed save | Switch tabs without losing edits. Review stale values before saving and confirm before leaving a draft | Relevant write grant and current revision for versioned edits | [Drafts], [Writes] · [PQD-522] |
 
 ## Home and applications
 
@@ -47,14 +49,14 @@ Find the five **System** destinations under [Server](#server).
 
 | Dashboard | iPhone | Needs | Tests · Follow-up |
 | --- | --- | --- | --- |
-| **Overview** | **Home** shows findings, active changes, fleet and pinned environments (#1460, #1465, #1469) | Public `/health`, signed-in `system/readiness`, `apps:read` for `overview` and applications. Older replies can omit ingress | [Health], [Profiles], [Deployments] · [PQD-327], [PQD-520] |
-| **Overview** setup | **Dashboard** for initial setup and the optional checklist, including hiding and restoring items. On iPhone use **Server** → **Health** → **Run checks** for problems and suggested fixes (#1468) | Setup session for initialization, own account for hidden items, `system:read` for `system/checks` | — · [PQD-343] for checks |
+| **Overview** | **Home** shows findings, active changes, fleet and pinned environments (#1460, #1465, #1469). **Home** and **Server** show pending ingress changes | Public `/health`, signed-in `system/readiness`, `apps:read` for `overview` and applications. Older replies can omit ingress | [Health], [Profiles], [Deployments] · [PQD-327], [PQD-520] |
+| **Overview** setup | **Dashboard** for initial setup and the optional checklist, including hiding and restoring items. On iPhone use **Server** → **Health** → **Run checks** for problems, suggested fixes and the last confirmed daemon heartbeat | Setup session for initialization, own account for hidden items, `system:read` for `system/checks` | [Checks] · [PQD-343] |
 | **Applications** | **Apps** searches applications and environments, filters status and creates an empty application (#1464, #1485) | `applications` with `apps:read` to list and `apps:create` to create. Creation alone grants no read access | — · [PQD-341] |
 | **Builds** | **Activity** → **Builds and jobs** or an environment's history. Page back through runs and output (#1475) | `builds` with application read access, `logs:read` for output | — · [PQD-334], [PQD-344] |
 | **Events** | **Activity** pages through history, searches and filters daemon events (#1474) | `events`, `events:read` per application or `system:read` for daemon events | — · [PQD-334] |
 | **Errors** | **Activity** → **Failures**, then a diagnostic, logs or deployment (#1474) | Filtered events and `diagnostics/{id}` with the event's grant. Logs need separate access | — · [PQD-334], [PQD-344] |
 | **Analytics** | **Deployment analytics** for the installation or an environment, including outcomes and step durations (#1476) | `analytics/deployments`, `events:read` | — · [PQD-344] |
-| **Notifications** | **Dashboard** for Slack, Discord and JSON destinations, categories, test, removal, delivery history and retry. Separate from [personal push alerts][PQD-331] | `notifications/destinations` read with `system:read` or `notifications:manage`, changes and tests with the latter. `system:read` for deliveries, `system:operate` to retry | — · [PQD-523], [PQD-343] |
+| **Notifications** | **Server** → **Webhooks** for Slack, Discord and JSON destinations, categories, tests, removal, delivery history and retries | `notifications/destinations` read with `system:read` or `notifications:manage`, changes and tests with the latter. `system:read` for deliveries, `system:operate` to retry | [Webhooks] · [PQD-523], [PQD-343] |
 
 ### Application tabs
 
@@ -74,7 +76,7 @@ dashboard to download TOML or restore the configuration last read from Git.
 | **Configuration** | Defaults, environment and preview variables, references in numeric fields (#1515, #1525), generated secret definitions (#1524) | Variables, typed service fields and generated secrets | [Variables] · [PQD-341] |
 | **Configuration** secrets | **Secrets** lists names, sets or replaces values, changes environment access and deletes (#1487). Regenerate or delete generated values from the environment (#1524) | Application and environment secrets, `secrets:write` for values and access | [Writes] · [PQD-341] |
 | **Releases** | **Releases** shows captured images and use across environments (#1482). For builds use **Activity** or an environment. **Dashboard** for builds scoped to the application | Application releases and build history | — · [PQD-339], [PQD-344] |
-| **Events** | **Dashboard** for one application's history across environments and previews. Activity and environment filters have different scopes | `events` with application filter before pagination, `events:read` | — · [PQD-524] |
+| **Events** | **Events** lists this application's history across environments and previews. Open a failure to inspect the diagnostic | `events` with application filter before pagination, `events:read` | [Events] · [PQD-524] |
 | **Settings** | Rename or delete with all environments and previews (#1488). Under **Manifest**, connect or disconnect Git, set branch, path and sync mode (#1489) | Name and repository edits, add `apps:deploy` to enable deploy on push. `apps:delete` for removal | — · [PQD-339], [PQD-341] |
 
 ### Service forms
@@ -163,6 +165,10 @@ assertion to inspect, even when several screens use the same code.
 | --- | --- |
 | [Sign-in] | Origin and approval code, polling, expiry, cancellation and account and action checks during confirmation |
 | [Profiles] | Overlapping IDs, cancelled reads, selection, pins, revocation, offline removal and storage failure |
+| [Alert routing], [Lock] | Cold and background taps, duplicate notifications, draft consent, signed-out profiles and simulated device authentication |
+| [Drafts] | Unsaved manifest edits across refresh and rejected setting changes |
+| [Events], [Webhooks] | Application scope across pages, destination redaction and recovery after a lost retry response |
+| [Checks] | Daemon heartbeat state and the last confirmed check-in |
 | [Health] | Readiness failure with live HTTP, ingress, denial and revoked session |
 | [Deployments] | Finding and preview resolution, selected origin, missing timeline and access loss |
 | [Writes] | Stale target and lost stop reply, restore and promotion IDs, service edit without deploy, rename grants, environment policy, secret access and rollback changing to a restore |
@@ -253,6 +259,12 @@ Check local edits with `git status --short` too.
    the linked test files. Review the rendered tables in
    `target/book/dev/mobile-workflows.html`.
 
+[Alert routing]: https://github.com/sourceorigin-dev/piqueld/blob/main/apps/piqueld-mobile/test/alertRouting.test.ts
+[Drafts]: https://github.com/sourceorigin-dev/piqueld/blob/main/apps/piqueld-mobile/test/drafts.test.ts
+[Lock]: https://github.com/sourceorigin-dev/piqueld/blob/main/apps/piqueld-mobile/test/ios/LockTests.swift
+[Events]: https://github.com/sourceorigin-dev/piqueld/blob/main/apps/piqueld-mobile/test/events.test.ts
+[Webhooks]: https://github.com/sourceorigin-dev/piqueld/blob/main/apps/piqueld-mobile/test/webhooks.test.ts
+[Checks]: https://github.com/sourceorigin-dev/piqueld/blob/main/apps/piqueld-mobile/test/installationCheck.test.ts
 [Sign-in]: https://github.com/sourceorigin-dev/piqueld/blob/main/apps/piqueld-mobile/test/signIn.test.ts
 [Profiles]: https://github.com/sourceorigin-dev/piqueld/blob/main/apps/piqueld-mobile/test/profiles.test.ts
 [Health]: https://github.com/sourceorigin-dev/piqueld/blob/main/apps/piqueld-mobile/test/health.test.ts
