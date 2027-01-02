@@ -26,6 +26,8 @@ named_enum! {
         WasmUi => "wasm-ui",
         /// The `typescript` job: the TypeScript workspace's checks and advisories.
         Typescript => "typescript",
+        /// The `mobile-daemon` job: the iOS client against disposable HTTPS daemons.
+        MobileDaemon => "mobile-daemon",
         /// The `docker-integration` job: the Docker integration tests.
         DockerIntegration => "docker-integration",
         /// The `browser-playwright` job: the browser suite and the docs screenshots.
@@ -47,6 +49,7 @@ impl Job {
             Self::RustLint | Self::RustTest | Self::Msrv => &[Filter::Rust],
             Self::WasmUi => &[Filter::Ui],
             Self::Typescript => &[Filter::Typescript],
+            Self::MobileDaemon => &[Filter::Typescript, Filter::Daemon],
             Self::DockerIntegration => &[Filter::Docker],
             Self::BrowserPlaywright => &[Filter::Playwright],
             Self::MacosCli => &[Filter::Cli],
@@ -70,6 +73,7 @@ impl Job {
             Self::Msrv => &[Recipe::Msrv],
             Self::WasmUi => &[Recipe::UiCheck, Recipe::CheckWasm, Recipe::TestWasm],
             Self::Typescript => &[Recipe::TsCheck, Recipe::TsAudit],
+            Self::MobileDaemon => &[Recipe::MobileDaemon],
             Self::DockerIntegration => &[Recipe::DockerTest],
             Self::BrowserPlaywright => &[Recipe::TestPlaywright, Recipe::DocsScreenshots],
             Self::MacosCli => &[Recipe::ValidateCli],
@@ -145,6 +149,8 @@ pub(super) enum Recipe {
     TsCheck,
     /// `just ts-audit`: advisories in the TypeScript workspace's packages.
     TsAudit,
+    /// `just mobile test-daemon`: the iOS client against current and released daemons.
+    MobileDaemon,
     /// `just docker-test`: the Docker integration tests.
     DockerTest,
     /// `just test-playwright`: the browser suite.
@@ -179,6 +185,7 @@ impl Recipe {
             Self::TestWasm => &["just", "test-wasm"],
             Self::TsCheck => &["just", "ts-check"],
             Self::TsAudit => &["just", "ts-audit"],
+            Self::MobileDaemon => &["just", "mobile", "test-daemon"],
             Self::DockerTest => &["just", "docker-test"],
             Self::TestPlaywright => &["just", "test-playwright"],
             Self::DocsScreenshots => &["just", "docs-screenshots", "--update-snapshots=none"],
@@ -207,6 +214,7 @@ impl Recipe {
         match self {
             Self::Msrv => Some("installs the oldest supported Rust, and needs rustup's cargo"),
             Self::TestWasm => Some("needs wasm-bindgen-test-runner and a WebDriver"),
+            Self::MobileDaemon => Some("builds a second daemon from the release history"),
             Self::DockerTest | Self::DocsScreenshots => Some("slow, so drafts skip it too"),
             Self::TestPlaywright => {
                 Some("slow, so drafts skip it too; needs `just setup-playwright` first")

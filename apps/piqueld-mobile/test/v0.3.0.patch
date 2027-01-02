@@ -1,0 +1,26 @@
+--- a/apps/piqueld/examples/mobile_legacy.rs
++++ b/apps/piqueld/examples/mobile_legacy.rs
+@@ -221,6 +221,12 @@
+     let port = listener.local_addr()?.port();
+-    let origin = format!("http://localhost:{port}");
++    let origin = format!(
++        "https://localhost:{}",
++        std::env::var("PIQUELD_MOBILE_PORT")?
++    );
+     let auth = piqueld::auth::Auth::new(&store, &origin)?;
+-    let setup = dir.join("setup-link");
+-    auth.prepare_setup(&setup).await?;
++    #[path = "browser_fixture/mobile.rs"]
++    mod mobile;
++    if let Ok(name) = std::env::var("PIQUELD_MOBILE_SEED") {
++        mobile::seed(&store, &name).await?;
++    }
+     let config = piqueld_config::DaemonConfig::from_toml(&format!(
+@@ -268,6 +274,3 @@
+     });
+-    println!(
+-        "{}",
+-        serde_json::json!({"origin": origin, "setup": std::fs::read_to_string(setup)?.trim(), "socket": socket})
+-    );
++    println!("{}", serde_json::json!({"origin": origin, "port": port}));
+     std::io::Write::flush(&mut std::io::stdout())?;

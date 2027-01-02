@@ -106,6 +106,40 @@ under the profile ID, origin, account ID and login generation. Switching
 clears the cache and aborts its requests. Returning to the foreground
 refreshes the open installation.
 
+## Test the client against disposable daemons
+
+```console
+just mobile test-daemon
+```
+
+Run this at the repository root with the [TypeScript tools](typescript.md#before-you-start),
+Node.js 24.5 or later, OpenSSL and the Rust toolchain. A shallow checkout
+also needs the release commit. Fetch it with `git fetch origin tag v0.3.0`
+if the recipe reports it missing. On Apple silicon, install the probe target
+with `rustup target add aarch64-unknown-linux-musl`.
+
+The Linux `mobile-daemon` job runs the same command for daemon and TypeScript
+changes. It builds the browser fixture for this checkout and for v0.3.0
+in separate target directories. The patch in `apps/piqueld-mobile/test`
+adapts only the released example to the HTTPS listener and test accounts.
+
+Add a `*.integration.ts` file in that directory. Start a daemon with
+`const fixture = await Fixture.start()` and register
+`t.after(() => fixture.close())` immediately. Each instance has its own
+loopback port, temporary store and certificate authority. Only the test
+process trusts the root. The fixture uses the in-memory Docker engine.
+
+Call `fixture.signIn(profiles, "ada")` for an administrator or use
+`"ben"` for read-only access to `app-shared`. The fixture supplies a
+signed-in browser account. The app still has to request approval, poll for
+its login and verify the account. Pass a different `name` to `Fixture.start`
+to distinguish installations with identical account and application IDs.
+
+Use `disconnect()` to cut open connections and `connect()` to allow new
+ones. To lose one reply after the server handles a write, call
+`dropResponse("POST", "/api/v1/applications")` before submitting it.
+`restart()` reopens the store on the same HTTPS origin.
+
 ## Check Home with a real daemon
 
 1. Open a [saved profile](../user/accounts/cli-and-tokens.md#check-an-installation-on-iphone)
