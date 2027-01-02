@@ -32,10 +32,10 @@ the one in the [observability stack](observability-stack.md).
 
 The webhook URL is a credential: anyone who has it can post to your channel.
 piqueld never shows it again. It encrypts URLs you save through the
-dashboard, CLI or API. A URL read from a credential file stays in memory.
+dashboard, iPhone app, CLI or API. A URL read from a credential file stays in memory.
 
 Destinations belong to the whole installation, not to an application, so the
-manifest can't set them: use the dashboard or `piquelctl`, or
+manifest can't set them. Use the dashboard, iPhone app or `piquelctl`, or
 [declare them in the configuration file](#declare-destinations-in-the-configuration-file).
 
 In the dashboard:
@@ -47,6 +47,18 @@ In the dashboard:
    [what it receives](#choose-what-it-receives).
 3. Select **Save destination**, then **Test** on its row to send a test
    notification.
+
+On iPhone, webhooks send alerts for the whole installation. They don't
+change the alerts you receive on your phone.
+
+1. Open **Server** → **Webhooks** → **Add destination**.
+2. Enter a **Name**, choose **Slack**, **Discord** or **JSON** under
+   **Kind**, then paste the **Webhook URL**.
+3. Choose the [applications, previews and categories](#choose-what-it-receives).
+   For Discord and JSON, enter any optional **Messages**.
+4. Tap the checkmark and confirm **Save**.
+5. Open the saved destination and confirm **Send test**. Check the
+   receiver if you don't get a reply before sending another test.
 
 With `piquelctl`:
 
@@ -141,10 +153,17 @@ shows what each destination receives, and the reference of
 [`notification set`](../reference/cli-commands.md#piquelctl-notification-set)
 lists every option.
 
-For destinations saved through the dashboard or CLI, a category you add
+For destinations saved through the dashboard, iPhone app or CLI, a category you add
 starts with the next event.
 
 ## Change or remove a destination
+
+On iPhone, open **Server** → **Webhooks** and tap the destination.
+Leave **Webhook URL** blank to keep the saved URL. Tap the checkmark
+and confirm **Save** after editing. **Send test** always uses the saved
+settings. To cancel pending deliveries and remove the destination, tap
+**Delete destination** and confirm **Delete**. Destinations set in the
+configuration file are read-only.
 
 - **Turn it off:** select **Edit** on its row, clear **Enabled**, and save.
   Or run `piquelctl notification set ops --enabled false`. This stops it, and
@@ -216,6 +235,16 @@ status, piqueld retries with increasing delays, for up to 24 hours. Any other
 non-2xx answer fails the delivery at once. To send a failed delivery again, select
 **Retry**, or run `piquelctl notification retry <delivery-id>`. Both need the
 `system:operate` permission.
+
+On iPhone, open **Server** → **Webhooks** → **Delivery history**. Scroll
+for older deliveries. Tap a delivery to see its attempt count, last update
+and any error. A pending delivery also shows its next attempt.
+
+If the receiver got the message but its reply was lost, retrying can send
+a duplicate. Check the receiver first. To try a failed delivery again with
+the current settings, tap **Retry delivery** and confirm **Retry**. If
+piqueld doesn't confirm the request, pull down to refresh the history
+before trying again.
 
 ## When piqueld notifies
 
