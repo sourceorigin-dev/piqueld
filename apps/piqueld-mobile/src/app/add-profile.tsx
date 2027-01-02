@@ -124,8 +124,8 @@ export default function AddProfile() {
     }, [signIn, confirm]),
   );
 
-  const start = (): void => {
-    const parsed = SignIn.origin(dashboard);
+  const start = (input = dashboard): void => {
+    const parsed = SignIn.origin(input);
     if (!parsed.ok) {
       setProblem(parsed.problem);
       return;
@@ -210,7 +210,9 @@ export default function AddProfile() {
               setAddress(text);
               setProblem(undefined);
             }}
-            onSubmitEditing={start}
+            onSubmitEditing={({ nativeEvent }) => {
+              start(nativeEvent.text);
+            }}
             placeholder="https://piqueld.example:8443"
             clearButtonMode="while-editing"
             keyboardType="url"
@@ -233,7 +235,9 @@ export default function AddProfile() {
           }
           hint="Opens your dashboard, where you sign in and approve this app"
           disabled={busy || dashboard.trim() === ""}
-          onPress={start}
+          onPress={() => {
+            start();
+          }}
         />
       </Section>
       {busy ? (
