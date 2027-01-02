@@ -232,10 +232,8 @@ export function Shown<T>({
   const editing = useEditing();
   if (
     data !== undefined &&
-    (error === null ||
-      error instanceof Unreachable ||
-      update !== undefined ||
-      (editing && !withdrawn(error)))
+    !withdrawn(error) &&
+    (error === null || error instanceof Unreachable || update !== undefined || editing)
   )
     return children(data, latest ?? data);
   if (error === null) return <Loading label={label} />;
