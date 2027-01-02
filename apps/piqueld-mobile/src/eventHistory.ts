@@ -69,9 +69,11 @@ export function eventHistory(
   };
 }
 
+type Applications = Pick<ViewProfile, "applications">;
+
 /** An application and environment by name, as far as this account can see them. */
 export function subject(
-  profile: ViewProfile,
+  profile: Applications,
   application: string | null | undefined,
   environment: string | null | undefined,
 ) {
@@ -83,7 +85,7 @@ export function subject(
   return names.length === 0 ? "Application" : names.join(" / ");
 }
 
-export function describe(profile: ViewProfile, event: Schemas["Event"]) {
+export function describe(profile: Applications, event: Schemas["Event"]) {
   const { scope, kind, diagnostic, message, resource, error_code, application_id, environment_id } =
     event;
   return {
@@ -100,6 +102,6 @@ export function describe(profile: ViewProfile, event: Schemas["Event"]) {
 }
 
 /** Match the text shown in an event row against a lower-case search term. */
-export function matchesEvent(profile: ViewProfile, event: Schemas["Event"], term: string) {
+export function matchesEvent(profile: Applications, event: Schemas["Event"], term: string) {
   return Object.values(describe(profile, event)).some((text) => text.toLowerCase().includes(term));
 }

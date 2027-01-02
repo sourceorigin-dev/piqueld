@@ -74,7 +74,9 @@ function valid(profile: unknown): profile is Profile {
     typeof profile.account.id === "string" &&
     typeof profile.account.username === "string" &&
     ["undefined", "string"].includes(typeof profile.alertKey) &&
-    (profile.pendingAlerts === undefined || profile.pendingAlerts === "allow" || profile.pendingAlerts === "stop")
+    (profile.pendingAlerts === undefined ||
+      profile.pendingAlerts === "allow" ||
+      profile.pendingAlerts === "stop")
   );
 }
 
@@ -282,10 +284,12 @@ export class Profiles {
 
   onRefreshError?: (error: unknown) => void;
 
+  #refreshFailed = (error: unknown) => {
+    this.onRefreshError?.(error);
+  };
+
   #invalidate(queryKey: readonly unknown[]) {
-    this.queries.invalidateQueries({ queryKey }).catch((error: unknown) => {
-      this.onRefreshError?.(error);
-    });
+    this.queries.invalidateQueries({ queryKey }).catch(this.#refreshFailed);
   }
 
   #key(profile: Profile, resource: string): readonly unknown[] {
@@ -432,7 +436,7 @@ export class Profiles {
         throw error;
       });
       if (this.#resolve(profile)?.signedIn === true) {
-        void this.queries.cancelQueries(query);
+        this.queries.cancelQueries(query).catch(this.#refreshFailed);
         this.queries.setQueryData(query.queryKey, alerts);
         if (change === "test") this.#keepAnswer(profile, alerts);
         else
@@ -449,7 +453,10 @@ export class Profiles {
       signal.throwIfAborted();
       return confirmed(alerts, kept);
     } catch (error) {
-      void this.queries.cancelQueries(query).then(() => this.queries.invalidateQueries(query));
+      this.queries
+        .cancelQueries(query)
+        .then(() => this.#invalidate(query.queryKey))
+        .catch(this.#refreshFailed);
       signal.throwIfAborted();
       const current = this.#resolve(profile);
       if (error instanceof SessionExpired && current !== undefined) this.#forget(current);

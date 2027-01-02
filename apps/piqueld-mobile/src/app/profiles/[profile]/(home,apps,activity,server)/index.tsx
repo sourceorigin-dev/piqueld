@@ -128,7 +128,9 @@ function ProfileMenu({ login }: { login: Profile }) {
                 {
                   title: "Alerts",
                   icon: "bell",
-                  run: () => { openAlerts(login.id); },
+                  run: () => {
+                    openAlerts(login.id);
+                  },
                 },
                 {
                   title: "Rename",

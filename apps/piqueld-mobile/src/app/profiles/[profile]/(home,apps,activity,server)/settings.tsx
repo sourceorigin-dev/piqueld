@@ -154,7 +154,6 @@ function Content({ profile }: { profile: ViewProfile }) {
   );
 }
 
-
 /** One setting: what it does, where its value comes from, and a control that fits its kind. */
 function Editor({
   profile,

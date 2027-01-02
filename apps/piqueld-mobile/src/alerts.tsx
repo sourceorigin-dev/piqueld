@@ -17,14 +17,14 @@ import {
 } from "./profileScreen.tsx";
 import type { Profile } from "./profiles.ts";
 import { toast } from "./toast.tsx";
-import { Button, Row, Section, Toggle } from "./ui.tsx";
+import { Button, reportFailure, Row, Section, Toggle } from "./ui.tsx";
 
 const label = "Alerts on this iPhone";
 
 const openSettings = {
   text: "Open Settings",
   onPress: () => {
-    void Linking.openSettings();
+    Linking.openSettings().catch(reportFailure);
   },
 };
 
@@ -134,7 +134,17 @@ function Live({ profile }: { profile: Profile }) {
     />
   );
   return (
-    <Shown reply={{ data, error, reading: isFetching, retry: () => void refetch() }} label="alerts">
+    <Shown
+      reply={{
+        data,
+        error,
+        reading: isFetching,
+        retry: () => {
+          refetch().catch(reportFailure);
+        },
+      }}
+      label="alerts"
+    >
       {({ available, key, unconfirmed, allowed, problem }) => {
         if (!available)
           return (

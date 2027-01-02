@@ -112,11 +112,15 @@ export function useChange(profile: Profile | ViewProfile, changed = false) {
               text: verb,
               style: destructive ? "destructive" : "default",
               onPress: () => {
-                send(request, (result) => {
-                  if (changed) draft.saved();
-                  if (typeof accepted === "string") toast(accepted);
-                  else accepted(result);
-                }, simulate);
+                send(
+                  request,
+                  (result) => {
+                    if (changed) draft.saved();
+                    if (typeof accepted === "string") toast(accepted);
+                    else accepted(result);
+                  },
+                  simulate,
+                );
               },
             },
           ],

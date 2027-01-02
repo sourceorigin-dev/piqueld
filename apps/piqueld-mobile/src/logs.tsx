@@ -141,17 +141,19 @@ export function Logs(props: EnvironmentProps) {
                   run: pick({ window }),
                 })),
               },
-              profile.origin === undefined ? null : {
-                title: "Share output",
-                icon: "square.and.arrow.up",
-                run: () => {
-                  if (shown.current.length === 0) return;
-                  const message = shown.current
-                    .map((line) => `${line.timestamp} ${line.service} ${line.message}`)
-                    .join("\n");
-                  Share.share({ message }).catch(reportFailure);
-                },
-              },
+              profile.origin === undefined
+                ? null
+                : {
+                    title: "Share output",
+                    icon: "square.and.arrow.up",
+                    run: () => {
+                      if (shown.current.length === 0) return;
+                      const message = shown.current
+                        .map((line) => `${line.timestamp} ${line.service} ${line.message}`)
+                        .join("\n");
+                      Share.share({ message }).catch(reportFailure);
+                    },
+                  },
             ],
           },
         ]}

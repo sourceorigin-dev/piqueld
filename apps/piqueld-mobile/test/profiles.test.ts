@@ -5,6 +5,7 @@ import { setImmediate as settled } from "node:timers/promises";
 import { QueryObserver } from "@tanstack/react-query";
 
 import { Superseded, Unanswered } from "../src/alerts.ts";
+import { isRecord } from "../src/json.ts";
 import { Profiles, type Profile } from "../src/profiles.ts";
 import { ResourceUnavailable, type Login, type Transport } from "../src/session.ts";
 
@@ -65,7 +66,8 @@ class Phone {
           await change;
         }
         if (request.method === "PUT") {
-          const body = (await request.json()) as { token: string; profile?: string };
+          const body: unknown = await request.json();
+          assert.ok(isRecord(body) && typeof body.token === "string");
           if (body.profile === undefined || this.alerts.has(token))
             this.alerts.set(token, body.token);
         }

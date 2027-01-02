@@ -168,7 +168,7 @@ export function ProfileProvider({ id, children }: { id: string; children: ReactN
 }
 
 function SampleProvider({ children }: { children: ReactNode }) {
-  useLayoutEffect(profiles.enterSample, []);
+  useLayoutEffect(() => profiles.enterSample(), []);
   const [reset, restart] = useReducer((key: number) => key + 1, 0);
   return (
     <Visit key={reset} reset={restart}>
@@ -187,7 +187,11 @@ function Visit({ children, reset }: { children: ReactNode; reset: () => void }) 
     pins: simulation.pins,
     simulation,
   };
-  return <Current value={{ view, reset }}><ProfileDrafts>{children}</ProfileDrafts></Current>;
+  return (
+    <Current value={{ view, reset }}>
+      <ProfileDrafts>{children}</ProfileDrafts>
+    </Current>
+  );
 }
 
 function SavedProvider({ id, children }: { id: string; children: ReactNode }) {
