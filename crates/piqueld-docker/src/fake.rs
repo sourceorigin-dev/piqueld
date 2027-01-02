@@ -380,10 +380,10 @@ impl FakeDocker {
     /// Returns an error when the transport stops or disconnects.
     pub async fn scripted_exec(mut io: super::ExecIo) -> Result<i64, DockerError> {
         let send = async |data| {
-            io.output
-                .send(ExecOutput::Stdout(data))
-                .await
-                .map_err(|_| DockerError::Request("client disconnected"))
+            if io.output.send(ExecOutput::Stdout(data)).await.is_err() {
+                return Err(DockerError::Request("client disconnected"));
+            }
+            Ok(())
         };
         send(b"fixture ready\r\n".to_vec()).await?;
         loop {
