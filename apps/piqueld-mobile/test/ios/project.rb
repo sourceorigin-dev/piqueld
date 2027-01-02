@@ -5,6 +5,7 @@ tests = project.new_target(:ui_test_bundle, 'PiqueldUITests', :ios, '17.0')
 tests.add_dependency(app)
 tests.build_configurations.each do |config|
   config.build_settings.merge!(
+    'PRODUCT_NAME' => '$(TARGET_NAME)',
     'PRODUCT_BUNDLE_IDENTIFIER' => 'dev.piqueld.mobile.uitests',
     'TEST_TARGET_NAME' => app.name,
     'GENERATE_INFOPLIST_FILE' => 'YES',
