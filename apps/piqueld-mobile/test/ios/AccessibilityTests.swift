@@ -119,6 +119,7 @@ final class AccessibilityTests: PiqueldUITest {
             let menu = button("Terminal options")
             XCTAssertLessThanOrEqual(back.frame.maxX, keyboard.frame.minX)
             XCTAssertLessThanOrEqual(keyboard.frame.maxX, menu.frame.minX)
+            XCTAssertTrue(element("Terminal 1, api").waitForExistence(timeout: 5))
             try audit("Terminal")
             menu.tap()
             tap("Find in terminal")
