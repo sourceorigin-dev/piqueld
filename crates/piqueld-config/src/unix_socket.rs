@@ -1,5 +1,6 @@
 //! Unix sockets in directories whose path may be of any length.
-use rustix::fs::{Mode, OFlags};
+use crate::directories::DIRECTORY_FLAGS;
+use rustix::fs::Mode;
 use std::{
     ffi::{OsStr, OsString},
     io,
@@ -40,11 +41,7 @@ impl UnixSocket {
                 "the socket's path names no file",
             ));
         };
-        let directory = rustix::fs::open(
-            parent,
-            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
-            Mode::empty(),
-        )?;
+        let directory = rustix::fs::open(parent, DIRECTORY_FLAGS, Mode::empty())?;
         let address = if Self::fits(path) {
             path.to_owned()
         } else {
