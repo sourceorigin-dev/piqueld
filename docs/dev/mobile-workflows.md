@@ -189,7 +189,7 @@ establish a passing run or support in an installed build. The
 | [PQD-518] · [#1528] | `SampleTests` checks a standalone build's revision, cold launch, sample network requests, prompts, failed deployment and return from background |
 | [PQD-519] · [#1533] | `writes.integration.ts`, `administration.integration.ts` and `WritesTests` cover save versus deploy, conflicts, lost replies, promotion, restore, passkey confirmation and a simulated GitHub App handoff |
 | [PQD-520] · [#1540] | `lifecycle.integration.ts` and `LifecycleTests` exercise overlapping profiles, links, reconnection, log rotation, revoked access and terminal sessions |
-| [PQD-521] | `AccessibilityTests` checks a small screen, Dynamic Type, light and dark appearances, focus after dismissal, failure details, editor confirmation and terminal controls |
+| [PQD-521] · [#1544] | `AccessibilityTests` checks a small screen, Dynamic Type, light and dark appearances, focus after dismissal, failure details, editor confirmation and terminal controls |
 | [PQD-522] · [#1538] | `drafts.test.ts` exercises a service and a privileged setting through refresh, validation, discard and save |
 | [PQD-523] · [#1531] | **Server** → **Webhooks**. `webhooks.test.ts` uses a loopback receiver for delivery and redaction. `WebhookTests` checks read-only destinations, the secure field and the duplicate warning |
 | [PQD-524] · [#1537] | **Apps** → application → **Events**. `events.test.ts` checks interleaved histories, an older preview match, overlapping profiles and access loss. `ApplicationEventsTests` follows a diagnostic and a deployment |
@@ -325,3 +325,4 @@ Check local edits with `git status --short` too.
 [#1540]: https://github.com/sourceorigin-dev/piqueld/pull/1540
 [#1542]: https://github.com/sourceorigin-dev/piqueld/pull/1542
 [#1543]: https://github.com/sourceorigin-dev/piqueld/pull/1543
+[#1544]: https://github.com/sourceorigin-dev/piqueld/pull/1544
