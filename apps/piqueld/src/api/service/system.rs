@@ -6,7 +6,10 @@ use piqueld_core::access::Scope;
 use piqueld_core::api::{
     DependencyStatus, DnsStatus, HostConfiguration, ReadinessStatus, SystemStatus,
 };
-use piqueld_core::settings::{APPS_HOSTNAME, INGRESS_PRIVATE, SettingSpec};
+use piqueld_core::settings::{
+    APPS_HOSTNAME, INGRESS_PRIVATE, PUSH_HEARTBEAT, PUSH_HEARTBEAT_MISSES, PUSH_HEARTBEAT_PAUSED,
+    PushSettings, SettingSpec,
+};
 use std::time::Duration;
 
 /// Bounds the storage probe of a readiness check.
@@ -145,8 +148,12 @@ impl ApplicationService {
             self.check_apps_hostname(&name).await?;
         }
         let setting = self.store.set_setting(author, key, value).await?;
-        if setting.key == piqueld_core::settings::PushSettings::ENABLED {
-            self.push.wake();
+        match setting.key.as_str() {
+            PushSettings::ENABLED => self.push.wake(),
+            PUSH_HEARTBEAT | PUSH_HEARTBEAT_PAUSED | PUSH_HEARTBEAT_MISSES => {
+                self.push.wake_heartbeat();
+            }
+            _ => {}
         }
         let limit = self.store.settings().checkouts.max_bytes();
         let checkouts = self.sources.checkouts();

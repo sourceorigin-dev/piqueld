@@ -48,6 +48,7 @@ impl SetupItem {
             | SystemCheckId::Mcp
             | SystemCheckId::Backups
             | SystemCheckId::PushRelay
+            | SystemCheckId::Heartbeat
             | SystemCheckId::Other => None,
         }
     }

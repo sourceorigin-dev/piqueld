@@ -275,7 +275,7 @@ impl Push {
 
     /// [`Self::send`], which also has [`Self::run`] register anew when the
     /// relay no longer knows the registration.
-    async fn send_registered(
+    pub(super) async fn send_registered(
         &self,
         request: reqwest::RequestBuilder,
     ) -> Result<reqwest::Response, PushError> {
@@ -301,7 +301,7 @@ impl Push {
 
     /// The registration's credential, `None` while not registered with this
     /// relay.
-    async fn credential(&self, store: &Store) -> Result<Option<Credential>, PushError> {
+    pub(super) async fn credential(&self, store: &Store) -> Result<Option<Credential>, PushError> {
         Ok(store
             .push_enrollment()
             .await?

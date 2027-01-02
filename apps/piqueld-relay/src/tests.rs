@@ -15,6 +15,7 @@ use tower::ServiceExt as _;
 struct Recorder {
     alerts: Mutex<Vec<(Platform, String, DeviceAlert)>>,
     unregistered: AtomicBool,
+    unavailable: AtomicBool,
 }
 
 #[async_trait::async_trait]
@@ -31,6 +32,9 @@ impl Provider for Recorder {
         self.alerts
             .lock()
             .push((platform, token.as_str().to_owned(), alert.clone()));
+        if self.unavailable.load(Ordering::SeqCst) {
+            return Err(ProviderError::Unconfigured(platform));
+        }
         Ok(Delivered::Accepted)
     }
 }
@@ -339,4 +343,98 @@ async fn an_unregistered_token_removes_its_subscription() {
         relay.alert(&credential, &subscription).await.0,
         StatusCode::NOT_FOUND
     );
+}
+
+#[tokio::test]
+async fn stale_check_ins_cannot_delay_an_outage_recover_it_or_rearm_a_paused_installation() {
+    use piqueld_core::push::{AlertCategory, Heartbeat};
+    let fixture = Fixture::new().await;
+    let relay = &fixture.relay;
+    let owner = fixture.enroll().await;
+    let other = fixture.enroll().await;
+    let id = &owner.installation;
+    let mut signal = Heartbeat {
+        sequence: 2,
+        misses: Some(3),
+        subscriptions: vec![
+            fixture
+                .subscribe(&owner, PROFILE)
+                .await
+                .parse()
+                .expect("a subscription"),
+            fixture
+                .subscribe(&other, PROFILE)
+                .await
+                .parse()
+                .expect("another installation"),
+        ],
+    };
+    assert!(relay.record_heartbeat(id, &signal, 0).await.expect("first"));
+    assert!(
+        !relay
+            .record_heartbeat(id, &signal, 100_000)
+            .await
+            .expect("duplicate")
+    );
+    for now in [60_000, 120_000, 179_999] {
+        relay.check_heartbeats(now).await.expect("not due");
+    }
+    assert!(fixture.recorder.alerts.lock().is_empty());
+    relay.check_heartbeats(180_000).await.expect("three misses");
+    signal.sequence = 1;
+    assert!(
+        !relay
+            .record_heartbeat(id, &signal, 200_000)
+            .await
+            .expect("late")
+    );
+    relay
+        .check_heartbeats(240_000)
+        .await
+        .expect("still missing");
+    let categories = || {
+        fixture
+            .recorder
+            .alerts
+            .lock()
+            .iter()
+            .map(|(_, _, alert)| alert.category)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(categories(), [AlertCategory::HeartbeatMissed]);
+    signal.sequence = 3;
+    signal.misses = None;
+    assert!(
+        relay
+            .record_heartbeat(id, &signal, 250_000)
+            .await
+            .expect("disarm")
+    );
+    signal.sequence = 2;
+    signal.misses = Some(2);
+    assert!(
+        !relay
+            .record_heartbeat(id, &signal, 260_000)
+            .await
+            .expect("stale")
+    );
+    relay.check_heartbeats(500_000).await.expect("disarmed");
+    assert_eq!(categories(), [AlertCategory::HeartbeatMissed]);
+    signal.sequence = 4;
+    assert!(
+        relay
+            .record_heartbeat(id, &signal, 600_000)
+            .await
+            .expect("resume")
+    );
+    relay
+        .check_heartbeats(719_999)
+        .await
+        .expect("before the new threshold");
+    assert_eq!(categories(), [AlertCategory::HeartbeatMissed]);
+    fixture.recorder.unavailable.store(true, Ordering::SeqCst);
+    for now in [720_000, 725_000, 780_000, 840_000, 900_000, 1_000_000] {
+        relay.check_heartbeats(now).await.expect("bounded attempts");
+    }
+    assert_eq!(categories(), [AlertCategory::HeartbeatMissed; 4]);
 }

@@ -15,6 +15,7 @@ use std::time::Duration;
 
 mod apns;
 mod caller;
+mod heartbeat;
 mod limits;
 mod provider;
 mod routes;

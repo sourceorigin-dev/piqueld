@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use axum::routing::{delete, get, post, put};
 use piqueld_core::ErrorChain as _;
 use piqueld_core::push::{
-    Alert, Credential, DeviceAlert, RelayErrorCode, Rotated, Subscribe, Subscription,
+    Alert, Credential, DeviceAlert, Heartbeat, RelayErrorCode, Rotated, Subscribe, Subscription,
     SubscriptionId, TokenChange, paths,
 };
 
@@ -21,6 +21,7 @@ impl Relay {
             .route(paths::INSTALLATIONS, post(enroll))
             .route(paths::INSTALLATION, delete(remove_installation))
             .route(paths::INSTALLATION_SECRET, post(rotate))
+            .route(paths::HEARTBEAT, put(heartbeat))
             .route(paths::SUBSCRIPTIONS, get(subscriptions).post(subscribe))
             .route(paths::SUBSCRIPTION, delete(unsubscribe))
             .route(paths::SUBSCRIPTION_TOKEN, put(change_token))
@@ -67,6 +68,30 @@ async fn rotate(State(relay): State<Relay>, caller: Caller) -> Result<Json<Rotat
         .await?
         .ok_or_else(Refusal::unauthorized)?;
     Ok(Json(Rotated { secret }))
+}
+
+/// Checks in or disarms monitoring using the relay's clock.
+async fn heartbeat(
+    State(relay): State<Relay>,
+    caller: Caller,
+    Body(signal): Body<Heartbeat>,
+) -> Result<StatusCode, Refusal> {
+    if signal.sequence < 1 || signal.misses.is_some_and(|n| !(2..=60).contains(&n)) {
+        return Err(Refusal::new(
+            RelayErrorCode::InvalidRequest,
+            "use a positive sequence and 2 to 60 misses, or null to disarm",
+        ));
+    }
+    if !relay
+        .record_heartbeat(&caller.installation, &signal, crate::storage::now_ms())
+        .await?
+    {
+        return Err(Refusal::new(
+            RelayErrorCode::InvalidRequest,
+            "stale heartbeat sequence",
+        ));
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Lists the caller's subscriptions.
@@ -139,37 +164,49 @@ async fn alert(
     Body(alert): Body<Alert>,
 ) -> Result<StatusCode, Refusal> {
     let id = subscription(&id)?;
-    let target = relay
-        .target(&caller.installation, &id)
-        .await?
-        .ok_or_else(Refusal::not_found)?;
-    let device = DeviceAlert {
-        profile: target.profile.clone(),
-        category: alert.category,
-    };
-    let delivered = relay
-        .provider
-        .deliver(target.platform, &target.token, &device)
-        .await;
-    let outcome = match &delivered {
-        Ok(Delivered::Accepted) => "accepted".to_owned(),
-        Ok(Delivered::Unregistered) => "unregistered".to_owned(),
-        Err(error) => error.chain(),
-    };
-    tracing::info!(category = %alert.category, %outcome, "handed an alert to its provider");
-    match delivered {
-        Ok(Delivered::Accepted) => Ok(StatusCode::ACCEPTED),
-        Ok(Delivered::Unregistered) => Err(if relay.remove_unregistered(&id, &target).await? {
-            Refusal::new(
-                RelayErrorCode::Unregistered,
-                "the provider no longer knows the token, so the subscription was removed",
-            )
-        } else {
-            Refusal::new(
-                RelayErrorCode::ProviderUnavailable,
-                "the subscription changed during delivery; send the alert again",
-            )
-        }),
-        Err(_) => Err(Refusal::new(RelayErrorCode::ProviderUnavailable, outcome)),
+    relay.deliver(&caller.installation, &id, alert).await
+}
+
+impl Relay {
+    /// Delivers one alert and drops the subscription if the provider retired its token.
+    pub(crate) async fn deliver(
+        &self,
+        installation: &piqueld_core::push::InstallationId,
+        id: &SubscriptionId,
+        alert: Alert,
+    ) -> Result<StatusCode, Refusal> {
+        let target = self
+            .target(installation, id)
+            .await?
+            .ok_or_else(Refusal::not_found)?;
+        let device = DeviceAlert {
+            profile: target.profile.clone(),
+            category: alert.category,
+        };
+        let delivered = self
+            .provider
+            .deliver(target.platform, &target.token, &device)
+            .await;
+        let outcome = match &delivered {
+            Ok(Delivered::Accepted) => "accepted".to_owned(),
+            Ok(Delivered::Unregistered) => "unregistered".to_owned(),
+            Err(error) => error.chain(),
+        };
+        tracing::info!(category = %alert.category, %outcome, "handed an alert to its provider");
+        match delivered {
+            Ok(Delivered::Accepted) => Ok(StatusCode::ACCEPTED),
+            Ok(Delivered::Unregistered) => Err(if self.remove_unregistered(id, &target).await? {
+                Refusal::new(
+                    RelayErrorCode::Unregistered,
+                    "the provider no longer knows the token, so the subscription was removed",
+                )
+            } else {
+                Refusal::new(
+                    RelayErrorCode::ProviderUnavailable,
+                    "the subscription changed during delivery; send the alert again",
+                )
+            }),
+            Err(_) => Err(Refusal::new(RelayErrorCode::ProviderUnavailable, outcome)),
+        }
     }
 }

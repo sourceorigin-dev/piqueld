@@ -62,7 +62,7 @@ pub use operation::{JournalPosition, OperationFailure};
 pub use phone_alerts::{DuePhoneAlert, PhoneSubscription};
 pub use preview::PreviewOrigins;
 pub use promotion::{Promotion, PromotionCandidate, PromotionError};
-pub use push::{PushEnrollment, RetiredPushEnrollment};
+pub use push::{HeartbeatState, PushEnrollment, RetiredPushEnrollment};
 pub use repository::DeploymentInput;
 mod release;
 mod repository;

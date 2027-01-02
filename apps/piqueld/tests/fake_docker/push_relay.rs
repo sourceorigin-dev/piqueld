@@ -147,13 +147,38 @@ impl Relay {
                 }
             }
         };
-        let router = piqueld_relay::Relay::open(relay.pool.clone(), relay.phones.clone())
+        let router = relay
+            .open()
             .await
-            .expect("the relay opens")
             .router()
             .layer(axum::middleware::from_fn(proxy));
         Serving::start(listener, router);
         relay
+    }
+
+    /// Reopens the relay on the same database and provider.
+    async fn open(&self) -> piqueld_relay::Relay {
+        piqueld_relay::Relay::open(self.pool.clone(), self.phones.clone())
+            .await
+            .expect("the relay opens")
+    }
+
+    /// The latest sequence and its deadline, if armed.
+    async fn heartbeat(&self) -> Option<(i64, Option<i64>)> {
+        sqlx::query_as("SELECT sequence,deadline_ms FROM heartbeats")
+            .fetch_optional(&self.pool)
+            .await
+            .expect("the heartbeat reads")
+    }
+
+    /// Waits for a newer heartbeat with the requested monitoring state.
+    async fn changed(&self, after: i64, armed: bool) -> (i64, Option<i64>) {
+        until("the heartbeat change", async || {
+            self.heartbeat()
+                .await
+                .filter(|(seq, deadline)| *seq > after && deadline.is_some() == armed)
+        })
+        .await
     }
 
     /// How many installations and subscriptions it holds.
@@ -169,7 +194,7 @@ impl Relay {
 
 /// A `piqueld` process with its own state, called over its Unix socket.
 struct Daemon {
-    _process: tokio::process::Child,
+    process: tokio::process::Child,
     log: tokio::sync::mpsc::UnboundedReceiver<String>,
     client: reqwest::Client,
     database: PathBuf,
@@ -218,7 +243,7 @@ impl Daemon {
             }
         });
         let mut daemon = Self {
-            _process: process,
+            process,
             log,
             client: reqwest::Client::builder()
                 .unix_socket(runtime.join("piqueld.sock"))
@@ -231,6 +256,11 @@ impl Daemon {
         };
         daemon.logs("HTTP API listening").await;
         daemon
+    }
+
+    /// Stops this process, leaving the installation on disk.
+    async fn stop(mut self) {
+        self.process.kill().await.expect("the daemon stops");
     }
 
     /// Waits until the daemon logs a line with `text`.
@@ -287,10 +317,14 @@ impl Daemon {
 
     /// Turns `push.enabled` on or off, as the host operator.
     async fn set_push(&self, enabled: bool) {
-        let change = Some(json!({ "value": enabled }));
-        let (status, answer) = self
-            .call(Method::PUT, "system/settings/push.enabled", None, change)
-            .await;
+        self.setting("enabled", json!(enabled)).await;
+    }
+
+    /// Changes a push setting on the daemon as the host operator.
+    async fn setting(&self, field: &str, value: Value) {
+        let path = format!("system/settings/push.{field}");
+        let change = Some(json!({ "value": value }));
+        let (status, answer) = self.call(Method::PUT, &path, None, change).await;
         assert_eq!(status, StatusCode::OK, "{answer}");
     }
 
@@ -450,4 +484,149 @@ async fn a_failure_reaches_the_phones_that_asked_and_by_default_none() {
     .await;
     assert_eq!(relay.phones.0.lock().len(), 0, "nothing was sent twice");
     assert_eq!(unasked.requests.load(Ordering::Relaxed), 0);
+}
+
+#[tokio::test]
+async fn missed_heartbeats_recover_once_and_disarm_independently_of_event_alerts() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let path = directory.path();
+    let socket = path.join("docker.sock");
+    let _docker = start_docker(&socket);
+    let relay = Relay::start().await;
+    let mut daemon = Daemon::start(path, &socket, &relay).await;
+    daemon.set_push(true).await;
+    daemon.logs("registered with the push relay").await;
+    let token = "a".repeat(64);
+    let profile = daemon.allow("ada", true, &token).await;
+    daemon.allow("bob", false, &"b".repeat(64)).await;
+    assert_eq!(
+        relay.heartbeat().await,
+        None,
+        "registration alone sends no heartbeat"
+    );
+    let test = "system/heartbeat/test";
+    assert_eq!(
+        daemon.call(Method::POST, test, Some("ada"), None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    daemon.setting("heartbeat", json!(true)).await;
+    let (first, _) = relay.changed(0, true).await;
+    let (status, answer) = daemon.call(Method::POST, test, None, None).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let message = answer["data"]["message"].as_str().expect("a test verdict");
+    assert!(
+        message.contains("last check-in") && message.contains("3 misses"),
+        "{message}"
+    );
+    assert!(message.contains(&relay.address.to_string()));
+
+    daemon.stop().await;
+    let (before, deadline) = relay.changed(first, true).await;
+    let deadline = deadline.expect("armed");
+    let monitor = relay.open().await;
+    monitor
+        .check_heartbeats(deadline - 1)
+        .await
+        .expect("before the third miss");
+    assert!(relay.phones.0.lock().is_empty());
+    monitor
+        .check_heartbeats(deadline)
+        .await
+        .expect("third miss");
+    assert_eq!(
+        relay.phones.receive(1).await,
+        [(
+            token.clone(),
+            profile.clone(),
+            AlertCategory::HeartbeatMissed
+        )]
+    );
+    drop(monitor);
+    let monitor = relay.open().await;
+    monitor
+        .check_heartbeats(deadline + 60_000)
+        .await
+        .expect("still silent after relay restart");
+    assert!(relay.phones.0.lock().is_empty());
+
+    let daemon = Daemon::start(path, &socket, &relay).await;
+    let (restored, next) = relay.changed(before, true).await;
+    let now = next.expect("armed again") - 180_000;
+    for _ in 0..2 {
+        monitor.check_heartbeats(now).await.expect("recovery");
+    }
+    assert_eq!(
+        relay.phones.receive(1).await,
+        [(
+            token.clone(),
+            profile.clone(),
+            AlertCategory::HeartbeatResumed
+        )]
+    );
+    daemon.setting("heartbeat_misses", json!(5)).await;
+    let (raised, next) = relay.changed(restored, true).await;
+    assert!(next.expect("extended") >= now + 300_000);
+    daemon.setting("heartbeat_paused", json!(true)).await;
+    let (paused, _) = relay.changed(raised, false).await;
+    assert_eq!(
+        daemon.call(Method::POST, test, None, None).await.0,
+        StatusCode::CONFLICT
+    );
+    monitor
+        .check_heartbeats(now + 600_000)
+        .await
+        .expect("paused");
+    daemon.setting("heartbeat_paused", json!(false)).await;
+    let (resumed, _) = relay.changed(paused, true).await;
+    daemon.setting("heartbeat", json!(false)).await;
+    relay.changed(resumed, false).await;
+    monitor
+        .check_heartbeats(now + 600_000)
+        .await
+        .expect("disarmed");
+    assert!(relay.phones.0.lock().is_empty());
+
+    daemon.execute(
+        "INSERT INTO events(scope,kind,created_at_ms) VALUES('daemon','diagnostic',CAST(unixepoch('subsec')*1000 AS INTEGER));
+         INSERT INTO incidents(event_id,category) VALUES(last_insert_rowid(),'daemon_failures');",
+    ).await;
+    assert_eq!(
+        relay.phones.receive(1).await,
+        [(token, profile, AlertCategory::DaemonFailed)]
+    );
+    for name in ["ada", "bob"] {
+        assert_eq!(
+            daemon
+                .call(Method::DELETE, "auth/phone-alerts", Some(name), None)
+                .await
+                .0,
+            StatusCode::OK
+        );
+    }
+    assert_eq!(relay.held().await, (1, 0));
+    daemon.set_push(false).await;
+    until("full removal", async || {
+        (relay.held().await == (0, 0)).then_some(())
+    })
+    .await;
+    assert_eq!(relay.heartbeat().await, None);
+    let count = relay.requests.load(Ordering::Relaxed);
+    daemon.stop().await;
+    let daemon = Daemon::start(path, &socket, &relay).await;
+    assert_eq!(
+        daemon
+            .call(Method::GET, "system/status", Some("ada"), None)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        daemon.call(Method::POST, test, None, None).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        relay.requests.load(Ordering::Relaxed),
+        count,
+        "direct use needs no relay"
+    );
 }

@@ -369,6 +369,15 @@ settings! {
         /// this off removes the registration and every phone's subscription
         /// with it; turning it on again registers a new installation.
         enabled("Register with the push relay"): bool = false;
+        /// Check in with the registered relay every minute. It alerts phones
+        /// with system access when check-ins stop and again when they resume.
+        /// Turning this off keeps event alerts.
+        heartbeat("Send daemon heartbeats"): bool = false, key PUSH_HEARTBEAT;
+        /// Stop check-ins and disarm the relay until you turn this off.
+        heartbeat_paused("Pause heartbeats"): bool = false, key PUSH_HEARTBEAT_PAUSED;
+        /// How many consecutive one-minute check-ins the daemon can miss
+        /// before the relay alerts phones.
+        heartbeat_misses("Misses before alerting"): u8 = 3, key PUSH_HEARTBEAT_MISSES, from 2 to 60;
     }
 
     /// API token and agent lifetimes.
@@ -573,6 +582,17 @@ settings! {
 }
 
 impl PushSettings {
+    /// The alert threshold, or `None` if registration or monitoring is off
+    /// or monitoring is paused.
+    #[must_use]
+    pub const fn heartbeat_threshold(&self) -> Option<u8> {
+        if self.enabled && self.heartbeat && !self.heartbeat_paused {
+            Some(self.heartbeat_misses)
+        } else {
+            None
+        }
+    }
+
     /// The key of [`Self::enabled`].
     pub const ENABLED: &str = "push.enabled";
 }

@@ -411,6 +411,7 @@ impl ApplicationService {
                 self.builder_check(),
                 self.telemetry_check().await,
                 self.push_check(),
+                self.push.heartbeat_check(&self.store).await?,
             ],
         })
     }
@@ -812,6 +813,16 @@ impl ApplicationService {
         } else {
             check
         }
+    }
+
+    /// Checks in immediately and returns the updated monitoring state.
+    ///
+    /// # Errors
+    /// Monitoring is inactive, the installation is unregistered, or the
+    /// relay or store failed.
+    pub(crate) async fn test_heartbeat(&self) -> Result<SystemCheck, ApplicationError> {
+        self.push.check_in(&self.store, true).await?;
+        Ok(self.push.heartbeat_check(&self.store).await?)
     }
 
     /// Reports the push relay registration: unconfigured while

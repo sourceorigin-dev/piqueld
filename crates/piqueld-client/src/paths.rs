@@ -1651,6 +1651,12 @@ pub fn telemetry_export() -> String {
     String::from("/api/v1/system/telemetry/export")
 }
 
+/// `POST /api/v1/system/heartbeat/test`
+#[must_use]
+pub fn test_heartbeat() -> String {
+    String::from("/api/v1/system/heartbeat/test")
+}
+
 /// `POST /api/v1/notifications/destinations/{name}/test`
 #[must_use]
 pub fn test_notification_destination(name: &str) -> String {

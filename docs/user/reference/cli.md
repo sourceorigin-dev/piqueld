@@ -851,7 +851,7 @@ once, run `piquelctl github check` or open the **GitHub** card in Settings.
 
 The API lists the host's checks under `checks` and the optional features'
 checks (Ingress, DNS providers, Certificates, GitHub App, Webhook hostname,
-Public MCP endpoint, Build machine, Telemetry export and Push relay) under `features`, which older `piquelctl`
+Public MCP endpoint, Build machine, Telemetry export, Push relay and Daemon heartbeat) under `features`, which older `piquelctl`
 releases ignore; `doctor` prints and returns them as one `checks` list. `doctor` makes a single request bounded by
 `--timeout`; when it fails, the connection is still reported, with `checks`
 null in JSON, before the error.
