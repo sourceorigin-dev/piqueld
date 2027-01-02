@@ -45,9 +45,10 @@ address.
 
 ## Retention
 
-- An installation is removed with its subscriptions when it asks, or 30 days
-  after its last authenticated request for anything else (`IDLE_RETENTION`,
-  applied by `Relay::prune` every hour).
+- The relay removes an installation and its subscriptions on request or
+  at the first successful hourly `Relay::prune` after 30 idle days
+  (`IDLE_RETENTION`). Authenticated requests other than deletion reset
+  the idle timer.
 - A subscription is removed when its installation asks, with its
   installation, or when the provider reports its token unregistered.
 - The relay stores no alerts or delivery records. Request counts
