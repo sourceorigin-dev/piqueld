@@ -2,6 +2,8 @@ import XCTest
 
 final class SampleRecoveryTests: PiqueldUITest {
     func testRepairIndexerAndReset() {
+        captureSampleFailure()
+        app.launchEnvironment["PIQUELD_SAMPLE"] = "1"
         app.launch()
         tap("Sample installation")
         XCTAssertTrue(element("Exit sample").waitForExistence(timeout: 10))

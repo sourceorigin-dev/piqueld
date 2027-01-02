@@ -139,6 +139,10 @@ interface App {
   profile: ViewProfile;
   application: Schemas["ApplicationSummary"];
 }
+export function sampleSaved(application: App["application"], spec: Saved["spec"]): Saved {
+  return { ...summary({ application: { spec }, generation: application.generation }), spec };
+}
+
 export function SavedManifest({
   profile,
   application: latest,
@@ -150,10 +154,7 @@ export function SavedManifest({
       profile={profile}
       resource={`manifest/${application.id}/${String(application.generation)}`}
       label="saved manifest"
-      sample={(simulation) => {
-        const spec = simulation.manifest(application);
-        return { ...summary({ application: { spec }, generation: application.generation }), spec };
-      }}
+      sample={(simulation) => sampleSaved(application, simulation.manifest(application))}
       load={async (client, signal) => {
         const result = await settle(
           client.GET("/api/v1/applications/{id}", {
