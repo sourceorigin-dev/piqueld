@@ -34,11 +34,11 @@ impl Push {
         }
     }
 
-    /// Checks in or disarms a previously armed relay. An explicit test
-    /// requires monitoring to be on.
+    /// Holds the `exchange` lock while checking in or disarming the relay.
     ///
     /// # Errors
-    /// The relay or store failed, or monitoring isn't active for a test.
+    /// The installation is unregistered, the relay or store failed, or a
+    /// test was requested while monitoring was inactive.
     pub(crate) async fn check_in(&self, store: &Store, test: bool) -> Result<(), PushError> {
         let _exchange = self.exchange.lock().await;
         let settings = store.settings().push;

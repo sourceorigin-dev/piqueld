@@ -486,8 +486,6 @@ async fn a_failure_reaches_the_phones_that_asked_and_by_default_none() {
     assert_eq!(unasked.requests.load(Ordering::Relaxed), 0);
 }
 
-/// A real daemon stops and restarts while the relay observes controlled
-/// deadlines. A missed check-in reaches only a phone with system access.
 #[tokio::test]
 async fn missed_heartbeats_recover_once_and_disarm_independently_of_event_alerts() {
     let directory = tempfile::tempdir().expect("a directory");

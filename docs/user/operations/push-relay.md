@@ -207,8 +207,9 @@ restart the daemon. piqueld then:
 1. Retires the registration at once, in the same change as the setting, and
    keeps its encrypted secret only to ask for its deletion.
 2. Asks the relay to delete the installation and every phone's subscription.
-   If the relay can't be reached, piqueld keeps asking for 30 days, after
-   which the relay has removed them itself.
+   If the relay can't be reached, piqueld retries for 30 days. The relay
+   checks hourly for idle installations. It removes the installation and
+   its subscriptions at the first successful check after 30 days of inactivity.
 
 Turning the registration on again registers a new installation. The old
 subscriptions don't come back: each user allows alerts on their phone again.
@@ -220,7 +221,7 @@ and registers a new installation with the new one.
 
 | Data | Kept until |
 | --- | --- |
-| Installation ID, and a SHA-256 digest of its secret | piqueld asks for its deletion, or 30 days after its last request for anything else |
+| Installation ID, and a SHA-256 digest of its secret | the relay processes a deletion request or completes its first successful hourly check after 30 idle days |
 | Each subscription's profile key, provider and provider token | its removal, its installation's deletion, or the provider reports the token unregistered |
 | Heartbeat deadline, eligible subscriptions and delivery state | Updated on check-in, cleared on disarm or removal. The sequence number stays until the installation is removed to reject late requests |
 | Alert contents | Never stored |
@@ -238,8 +239,8 @@ installation to 720 requests a minute.
 
 - [Recovering a lost secret key](../reference/configuration.md#recovering-from-a-lost-key) discards the
   registration with the other stored secrets. piqueld registers anew while
-  `push.enabled` is on, and the old installation expires at the relay after
-  30 days.
+  `push.enabled` is on. The relay removes the old installation at the first
+  successful hourly check after 30 idle days.
 - Recovering the key, turning the registration off, or naming another relay
   ends every phone's alerts. Each user turns them on again in the app.
 - If the daemon loses the registration secret, it cannot disarm the old

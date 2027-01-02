@@ -12,8 +12,8 @@ use std::time::Duration;
 const SWEEP_INTERVAL: Duration = Duration::from_secs(5);
 
 impl Relay {
-    /// Records a newer signal and replaces the set of eligible phones. A
-    /// disarm retains only the sequence so an older request can't rearm it.
+    /// Updates the deadline and eligible phones or clears both on disarm.
+    /// Returns `false` for a stale sequence or missing installation.
     pub(crate) async fn record_heartbeat(
         &self,
         installation: &InstallationId,
