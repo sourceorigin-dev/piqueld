@@ -12,7 +12,7 @@ interface Props {
   children: (scope: Scope) => ReactNode;
 }
 
-/** A screen about the whole installation, or the environment or deployment its route names. */
+/** A screen about the whole installation, or the application, environment or deployment its route names. */
 export function ScopedScreen({ bare = false, children }: Props) {
   return (
     <ProfileFrame bare={bare}>
@@ -27,17 +27,22 @@ export function ScopedScreen({ bare = false, children }: Props) {
 
 function Scoped({ profile, bare, children }: Required<Props> & { profile: ViewProfile }) {
   const params = useLocalSearchParams<{
+    application?: string;
     environment?: string;
     operation?: string;
     attempt?: string;
   }>();
-  const { environment, pending } = useSelection(profile);
-  if (params.environment !== undefined && environment === undefined) {
+  const { application, environment, pending } = useSelection(profile);
+  if (
+    (params.application !== undefined && application === undefined) ||
+    (params.environment !== undefined && environment === undefined)
+  ) {
     const missing = pending ? <Loading label="preview" /> : <Unavailable />;
     return bare ? <Screen>{missing}</Screen> : missing;
   }
   return children({
     profile,
+    application: environment === undefined ? application?.id : undefined,
     environment,
     operation: params.operation,
     attempt: params.attempt === undefined ? undefined : Number(params.attempt),
