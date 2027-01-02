@@ -112,11 +112,10 @@ refreshes the open installation.
 just mobile test-daemon
 ```
 
-Run this at the repository root with the [TypeScript tools](typescript.md#before-you-start),
+Run this on Linux at the repository root with the [TypeScript tools](typescript.md#before-you-start),
 Node.js 24.5 or later, OpenSSL and the Rust toolchain. A shallow checkout
 also needs the release commit. Fetch it with `git fetch origin tag v0.3.0`
-if the recipe reports it missing. On Apple silicon, install the probe target
-with `rustup target add aarch64-unknown-linux-musl`.
+if the recipe reports it missing. The v0.3.0 daemon requires Linux.
 
 The Linux `mobile-daemon` job runs the same command for daemon and TypeScript
 changes. It builds the browser fixture for this checkout and for v0.3.0
@@ -338,6 +337,17 @@ The first command runs the sample. The second runs every class in
 `apps/piqueld-mobile/test/ios/*Tests.swift`. The runner builds once in
 a temporary copy and creates a fresh simulator for each class. It removes
 both after the run. You need no Apple team, phone, relay or Metro server.
+
+Suites that use a disposable daemon also need Rust, OpenSSL 3 and
+`pkg-config`. On Apple silicon, run `rustup target add aarch64-unknown-linux-musl`
+for the embedded health probe. With Homebrew, check the fixture build with
+the following commands. The sample alone needs none of these steps.
+
+```console
+export PATH="$(brew --prefix openssl@3)/bin:$PATH"
+export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+just mobile build-fixture
+```
 
 **SampleTests** checks the **Build** revision on cold launch, opens
 **Sample installation** and follows **search / production** to the failed

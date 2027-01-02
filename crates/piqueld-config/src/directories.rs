@@ -1,6 +1,7 @@
 //! Shared validation and process exclusivity for daemon directories, and
 //! writing and removal of the files the daemon manages in them.
 
+use rustix::fs::OFlags;
 use std::{
     ffi::OsStr,
     fs::File,
@@ -12,6 +13,15 @@ use std::{
     path::{Path, PathBuf},
 };
 use thiserror::Error;
+
+/// Opens a directory for traversal, requiring read access on macOS.
+pub(crate) const DIRECTORY_FLAGS: OFlags = {
+    #[cfg(target_os = "macos")]
+    let access = OFlags::RDONLY;
+    #[cfg(not(target_os = "macos"))]
+    let access = OFlags::PATH;
+    access.union(OFlags::DIRECTORY).union(OFlags::CLOEXEC)
+};
 
 /// Prepares private state, creating missing components with mode `0700`.
 /// Existing permissions are never changed.
@@ -274,21 +284,18 @@ impl DirectoryKind {
         Ok(())
     }
 
-    /// Opens the directory `component` below `parent` as a path-only handle,
-    /// never through a symlink, so even directories the daemon may only
-    /// traverse can be checked. A missing [`Self::Data`] component is created
+    /// Opens the directory `component` below `parent` without following a symlink.
+    /// On Linux even directories the daemon may only traverse can be checked.
+    /// A missing [`Self::Data`] component is created
     /// with mode `0700`; one a concurrent caller created first is opened and
     /// checked like any other. `current` names it in errors.
     fn open(self, parent: BorrowedFd<'_>, component: &OsStr, current: &Path) -> io::Result<File> {
-        use rustix::{
-            fs::{Mode, OFlags},
-            io::Errno,
-        };
+        use rustix::{fs::Mode, io::Errno};
         let open = || {
             rustix::fs::openat(
                 parent,
                 component,
-                OFlags::PATH | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                DIRECTORY_FLAGS | OFlags::NOFOLLOW,
                 Mode::empty(),
             )
         };
@@ -413,7 +420,7 @@ impl DirectoryLock {
     /// Returns `WouldBlock` if another daemon owns the directory, or the source
     /// I/O error if opening or locking it fails.
     pub fn acquire(path: &Path) -> io::Result<Self> {
-        use rustix::fs::{Mode, OFlags};
+        use rustix::fs::Mode;
         let directory = File::from(rustix::fs::open(
             path,
             OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,

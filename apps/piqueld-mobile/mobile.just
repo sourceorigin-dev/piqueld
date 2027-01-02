@@ -43,7 +43,14 @@ release: _setup
 
 [doc("Build the disposable daemon for mobile and simulator tests.")]
 build-fixture:
-    @cd ../.. && cargo build --locked --package piqueld --features fake-docker --example browser_fixture
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd ../..
+    if [[ $(uname -s) == Darwin ]]; then
+        export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER="${CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER:-rust-lld}"
+        export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER="${CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER:-rust-lld}"
+    fi
+    cargo build --locked --package piqueld --features fake-docker --example browser_fixture
 
 [doc("Test mobile sign-in and requests against current and released HTTPS daemons.")]
 test-daemon: _setup build-fixture
