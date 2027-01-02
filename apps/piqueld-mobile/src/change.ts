@@ -11,6 +11,13 @@ import { profiles, type ViewProfile } from "./profileScreen.tsx";
 import { ConfirmationRequired, type Installation } from "./session.ts";
 import { toast } from "./toast.tsx";
 
+export interface Confirmation {
+  title: string;
+  message: string;
+  verb: string;
+  accept: () => void;
+}
+
 export function useChange(profile: Profile | ViewProfile, changed = false) {
   const draft = useDraft(changed);
   const [pending, setPending] = useState(false);
@@ -95,31 +102,30 @@ export function useChange(profile: Profile | ViewProfile, changed = false) {
     request: Parameters<typeof send<T>>[0],
     accepted: string | ((result: T) => void),
     simulate?: (simulation: Simulation) => T,
+    present?: (review: Confirmation) => void,
   ) {
-    Alert.alert(
-      title,
-      `${message}\n\n${identity}`,
-      sample && simulate === undefined
-        ? [{ text: "Done" }]
-        : [
-            { text: "Cancel", style: "cancel" },
-            {
-              text: verb,
-              style: destructive ? "destructive" : "default",
-              onPress: () => {
-                void send(
-                  request,
-                  (result) => {
-                    if (changed) draft.saved();
-                    if (typeof accepted === "string") toast(accepted);
-                    else accepted(result);
-                  },
-                  simulate,
-                );
-              },
-            },
-          ],
-    );
+    const detail = `${message}\n\n${identity}`;
+    if (sample && simulate === undefined) {
+      Alert.alert(title, detail, [{ text: "Done" }]);
+      return;
+    }
+    function accept() {
+      void send(
+        request,
+        (result) => {
+          if (changed) draft.saved();
+          if (typeof accepted === "string") toast(accepted);
+          else accepted(result);
+        },
+        simulate,
+      );
+    }
+    if (present !== undefined) present({ title, message: detail, verb, accept });
+    else
+      Alert.alert(title, detail, [
+        { text: "Cancel", style: "cancel" },
+        { text: verb, style: destructive ? "destructive" : "default", onPress: accept },
+      ]);
   }
   return { identity, pending, send, sample, confirm };
 }

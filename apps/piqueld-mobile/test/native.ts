@@ -96,6 +96,8 @@ export const Keyboard = { dismiss: () => undefined };
 export const toast = () => undefined;
 export const Stack = { Screen: "screen" };
 export const Row = "row",
+  Modal = "modal",
+  Screen = "screen",
   Input = "input",
   Button = "button",
   Section = "section",

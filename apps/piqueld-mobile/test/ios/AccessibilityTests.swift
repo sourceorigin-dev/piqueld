@@ -91,14 +91,14 @@ final class AccessibilityTests: PiqueldUITest {
             try audit("Ready to add service")
             add.tap()
 
-            let alert = app.alerts["Add worker?"]
-            XCTAssertTrue(alert.waitForExistence(timeout: 5))
-            XCTAssertTrue(alert.staticTexts.matching(
-                NSPredicate(format: "label CONTAINS %@", "Sample only. No changes will be sent.")
+            XCTAssertTrue(element("Add worker?").waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts.matching(
+                NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                            "worker:1", "Sample only. No changes will be sent.")
             ).firstMatch.exists)
             try audit("Confirm new service")
-            _ = control(alert.buttons["Add"])
-            control(alert.buttons["Cancel"]).tap()
+            _ = button("Add")
+            button("Cancel").tap()
             XCTAssertTrue(name.waitForExistence(timeout: 5))
             XCTAssertEqual(name.value as? String, "worker")
         }
@@ -144,7 +144,7 @@ final class AccessibilityTests: PiqueldUITest {
                 app.launchArguments = ["-UIPreferredContentSizeCategoryName", size.rawValue]
                 app.launch()
                 XCTAssertLessThanOrEqual(app.frame.width, 375, "Run on the iPhone SE simulator")
-                let welcome = element("Welcome to piqueld")
+                let welcome = app.staticTexts["Welcome to piqueld"].firstMatch
                 XCTAssertTrue(welcome.waitForExistence(timeout: 10))
                 if size == .large {
                     standardHeight = welcome.frame.height
@@ -170,7 +170,12 @@ final class AccessibilityTests: PiqueldUITest {
     private func assertOrder(_ labels: String...) {
         let predicate = NSPredicate(format: "label IN %@", labels as NSArray)
         let matches = app.descendants(matching: .any).matching(predicate)
-        XCTAssertEqual(matches.allElementsBoundByAccessibilityElement.map { $0.label }, labels)
+        let items = matches.allElementsBoundByAccessibilityElement.filter { item in
+            !item.descendants(matching: .any).matching(
+                NSPredicate(format: "label == %@", item.label)
+            ).firstMatch.exists
+        }
+        XCTAssertEqual(items.map { $0.label }, labels)
     }
 
     private func button(_ label: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
