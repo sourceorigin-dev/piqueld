@@ -400,6 +400,116 @@ On Android, `openAuthSessionAsync` opens a Custom Tab and returns through
 the same scheme. The app doesn't build for Android yet, so that path is
 untested.
 
+## Alerts
+
+`src/alerts.ts` turns alerts on and off for one profile through the daemon's
+`/api/v1/auth/phone-alerts`, and [the relay and Apple](architecture/push-relay.md)
+deliver them. The app never contacts the relay. `src/alerts.tsx` is the
+**Alerts** screen in Home's profile menu.
+
+- iOS asks for permission only when alerts are turned on.
+- `src/phone.ts` gets the token from Apple with
+  [`expo-notifications`](https://docs.expo.dev/versions/latest/sdk/notifications/),
+  without Expo's push service, and whether Apple's sandbox or production
+  servers know it. Development builds use the sandbox.
+- The daemon answers with a random key, which every alert carries. The app
+  saves it with the profile, and opens that profile's **Home** when the alert
+  is tapped. A key it doesn't have, or of a profile that signed out, opens
+  **Profiles**.
+- Only turning alerts on saves a key. If the daemon answers with another, as
+  after its answer to that was lost, the screen offers to turn alerts on or
+  off.
+- If the daemon no longer alerts a session that has a saved key, as when Apple
+  dropped the token, **Home** shows **Stopped**. The app keeps the key until
+  the user has seen that in **Alerts** and left it, so an old alert still
+  opens the profile. Turning alerts on or off is saved as pending before it is
+  sent, until one is answered. So after a lost answer, or if the app closes
+  before it, alerts that may be on never show as off, and ones the user turned
+  off never show **Stopped**. If turning them off never reached the daemon,
+  that also hides **Stopped** when they end later, until alerts are turned on
+  or off again.
+- When **Home** or **Alerts** opens for a profile with alerts on, the app gives
+  the daemon the current token, as Apple can change it, unless it already did
+  since the app started. It sends the saved key along. The daemon ignores the
+  token unless that key still is the session's, so this never turns alerts
+  back on.
+
+### Build with push notifications
+
+Only a paid Apple Developer team can sign Apple's push entitlement, so builds
+leave it out unless you ask for it. Without it, turning alerts on fails with
+Apple's reason, and the rest of the app works the same. The simulator needs no
+team. Replace the generated project to add it or leave it out again:
+
+```console
+PIQUELD_PUSH=1 just mobile prebuild
+just mobile prebuild
+```
+
+`app.config.ts` reads the variable, and adds the `expo-notifications` plugin to
+the configuration in `app.json`. Then run the app with `just mobile dev`, or
+`just mobile device` on a phone. `just mobile ios` builds without signing, so
+without the entitlement.
+
+### Try an alert in the simulator
+
+The simulator takes alerts from a file, so checking what one looks like and
+opens needs no Apple team, push key or delivery by Apple. Turning alerts on still
+needs a network connection, as iOS gets a token from Apple:
+
+1. Run the app [with push notifications](#build-with-push-notifications), and a
+   disposable daemon as in [Try sign-in](#try-sign-in), registered with
+   [a relay you run yourself](architecture/push-relay.md#run-it-locally).
+2. [Invite a second account](../user/accounts/accounts.md#invite-someone) from the
+   daemon's dashboard. Sign in to both on the phone, and turn alerts on for the
+   first in **Alerts** in the profile menu. **Send a test alert** fails without
+   an Apple key, which is expected.
+3. Get its key from the daemon's database, then turn alerts on for the second
+   account and get the key that was added:
+
+   ```console
+   sqlite3 <data_dir>/piqueld.db 'SELECT profile FROM phone_alerts'
+   ```
+
+4. Save an alert as the relay sends it in `alert.apns`:
+
+   ```json
+   {
+     "aps": {
+       "alert": {
+         "title": "Deployment failed",
+         "body": "Open piqueld to see what went wrong."
+       },
+       "sound": "default"
+     },
+     "body": { "profile": "<key>", "category": "deployment_failed" }
+   }
+   ```
+
+5. Push it, and tap it:
+
+   ```console
+   xcrun simctl push booted dev.piqueld.mobile alert.apns
+   ```
+
+Check each with the app open, in the background and closed
+(`xcrun simctl terminate booted dev.piqueld.mobile`):
+
+- An alert for the other profile opens that profile's **Home**.
+- One with an unknown key or none, or for a profile that has since signed out,
+  opens **Profiles**.
+
+Then check what keeps alerts from arriving:
+
+- Block piqueld's notifications in Settings. **Home** and **Alerts** say so, and
+  no longer do once you allow them again.
+- Run `DELETE FROM phone_alerts` in the database and return to the app. **Home**
+  shows **Stopped** until you open **Alerts**, which explains it.
+
+If Apple gives no token, there is no key to use, and only an alert with an
+unknown key can be checked. With several simulators running, use the device's ID
+in place of `booted`.
+
 ## Optional cloud builds
 
 If your Mac is unavailable, the free tier of
@@ -429,3 +539,6 @@ currently needs a new build, even if you only changed TypeScript.
   it. Change `ios.bundleIdentifier` in `app.json` locally to a unique ID.
   [Regenerate the project](#when-to-rebuild) and run `just mobile device`.
   Keep the personal identifier out of the commit.
+- **Xcode says a Personal Team doesn't support Push Notifications.** The
+  generated project has the push entitlement. Run `just mobile prebuild`
+  without `PIQUELD_PUSH` to [leave it out](#build-with-push-notifications).

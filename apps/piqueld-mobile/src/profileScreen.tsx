@@ -34,7 +34,7 @@ export const profiles = new Profiles({
 profiles.onUnconfirmed = ({ origin, account }) => {
   Alert.alert(
     "Sign-out unconfirmed",
-    `The previous login for ${account.username} on ${origin} may still work. Revoke that piqueld-mobile session under Administration → Accounts from another login.`,
+    `The previous login for ${account.username} on ${origin} may still work, and its alerts may still arrive. Revoke that piqueld-mobile session under Administration → Accounts from another login.`,
   );
 };
 
@@ -47,6 +47,7 @@ focusManager.setEventListener((setFocused) => {
     subscription.remove();
   };
 });
+profiles.queries.mount();
 
 function subscribe(listener: () => void) {
   const subscription = AppState.addEventListener("change", listener);
