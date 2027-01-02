@@ -1,4 +1,4 @@
-import { settle, type Client, type Schemas } from "@piqueld/client";
+import type { Schemas } from "@piqueld/client";
 import { Stack } from "expo-router";
 import { useState } from "react";
 
@@ -8,7 +8,7 @@ import { permitted } from "@/commands.ts";
 import { Menu } from "@/filters.tsx";
 import { HeaderItems } from "@/header.tsx";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
-import { failure, envelope } from "@/session.ts";
+import { settings, saveSetting } from "@/administration.ts";
 import { toast } from "@/toast.tsx";
 import { Input, Button, Empty, Headline, Row, Section, Toggle } from "@/ui.tsx";
 
@@ -50,13 +50,6 @@ const examples: Setting[] = [
     description: "Accept requests on public routes.",
   },
 ];
-async function settings(client: Client, signal: AbortSignal) {
-  const result = await settle(client.GET("/api/v1/system/settings", { signal }));
-  if (!result.ok) throw failure(result.failure);
-  const items = result.data.data;
-  if (!Array.isArray(items)) throw new Error("Missing daemon settings.");
-  return items.filter((item) => !/^(notifications?|relay)\./.test(item.key));
-}
 function display(value: unknown, item?: Setting) {
   if (value === 0 && item?.prunes === "history") return "0 (forever)";
   if (value === null) return "No limit";
@@ -198,29 +191,7 @@ function Editor({ profile, setting }: { profile: ViewProfile; setting: Setting }
         .join("\n"),
       reset ? "Reset" : "Save",
       prune || typeof setting.interrupts === "string",
-      async (client, current, _, signal) => {
-        if (!permitted(current, undefined, "settings:manage"))
-          throw new Error("You need settings:manage.");
-        const latest = (await settings(client, signal)).find((row) => row.key === setting.key);
-        if (
-          latest === undefined ||
-          latest.value !== setting.value ||
-          latest.source !== setting.source ||
-          latest.default !== setting.default ||
-          latest.editable !== setting.editable
-        )
-          throw new Error("The setting changed. Refresh before continuing.");
-        const params = { path: { key: setting.key } };
-        const result = await settle(
-          reset
-            ? client.DELETE("/api/v1/system/settings/{key}", { params, signal })
-            : client.PUT("/api/v1/system/settings/{key}", { params, signal, body: { value } }),
-        );
-        if (!result.ok) throw failure(result.failure);
-        const saved = envelope(result.data);
-        if (saved?.key !== setting.key) throw new Error("Refresh to check the saved value.");
-        return saved;
-      },
+      (client, current, _, signal) => saveSetting(client, current, setting, value, signal),
       (saved) => {
         toast(`${saved.label} is now ${display(saved.value, saved)}`);
       },

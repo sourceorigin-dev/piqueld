@@ -47,6 +47,9 @@ const RESPONSE_MARGIN: Duration = Duration::from_secs(2);
 
 /// The release channel's feed, and what its last check found.
 pub(super) struct Updates {
+    /// The simulated installation's running version in the browser fixture.
+    #[cfg(feature = "fake-docker")]
+    fixture: Option<Version>,
     /// The daemon configuration's `[updates]`.
     config: UpdatesConfig,
     /// Fetches the feeds, within [`CHECK_TIMEOUT`].
@@ -127,6 +130,8 @@ impl Updates {
             install: Self::install_method(),
             last: Mutex::default(),
             directories: None,
+            #[cfg(feature = "fake-docker")]
+            fixture: None,
             unwritten: Mutex::default(),
             asked: Mutex::default(),
         })
@@ -144,6 +149,8 @@ impl Updates {
                 data: config.server.data_dir.clone(),
                 runtime: config.server.runtime_dir.clone(),
             }),
+            #[cfg(feature = "fake-docker")]
+            fixture: None,
             unwritten: Mutex::default(),
             asked: Mutex::default(),
         }
@@ -178,6 +185,40 @@ impl Updates {
             );
         }
         Some(run)
+    }
+
+    /// Returns the directories where the updater takes requests and records runs.
+    /// # Errors
+    /// Returns `UpdateUnavailable` if the installation cannot accept updater requests.
+    fn updater(&self, status: &UpdateStatus) -> Result<&Directories, ApplicationError> {
+        let unavailable = |why: String| Err(ApplicationError::UpdateUnavailable(why));
+        let Some(directories) = &self.directories else {
+            return unavailable("this daemon runs without a configuration".into());
+        };
+        if self.install != InstallMethod::Script {
+            let how = status
+                .how_to_update()
+                .unwrap_or_else(|| "Update it the way you installed it.".into());
+            return unavailable(format!(
+                "piqueld updates itself only where the install script set it up, or with NixOS's managed updates; {how}"
+            ));
+        }
+        #[cfg(feature = "fake-docker")]
+        if self.fixture.is_some() && directories.runtime != Path::new(UPDATE_RUNTIME_DIR) {
+            return Ok(directories);
+        }
+        if !Path::new(UPDATE_PATH_UNIT).exists() {
+            return unavailable(
+                "this host lacks the units that apply updates: run the install script again, or update on the host with sudo piqueld update".into(),
+            );
+        }
+        if directories.runtime != Path::new(UPDATE_RUNTIME_DIR) {
+            return unavailable(format!(
+                "the update units take requests in {UPDATE_RUNTIME_DIR}, but server.runtime_dir is {}; update on the host with sudo piqueld update",
+                directories.runtime.display()
+            ));
+        }
+        Ok(directories)
     }
 
     /// Asks the updater for `request`, and reports it as `run`, which has
@@ -295,6 +336,14 @@ impl Updates {
         &self,
         backups: &[(PreMigration, Manifest)],
     ) -> anyhow::Result<Result<(String, WayBack), NoPrevious>> {
+        #[cfg(feature = "fake-docker")]
+        if let Some(version) = &self.fixture {
+            return Ok(if version.number == Version::current().number {
+                Err(NoPrevious::default())
+            } else {
+                Ok((Version::current().number, WayBack::Keep))
+            });
+        }
         let build = match self.installed_before()? {
             Ok(build) => build,
             Err(none) => return Ok(Err(none)),
@@ -501,12 +550,36 @@ enum FeedError {
 }
 
 impl ApplicationService {
+    /// Returns a simulated script installation running `current` with `latest` as
+    /// its last update check and `config`'s directories for updater requests and runs.
+    #[cfg(feature = "fake-docker")]
+    #[must_use]
+    pub fn with_fixture_updates(
+        mut self,
+        config: &piqueld_config::DaemonConfig,
+        current: Version,
+        latest: Feed,
+    ) -> Self {
+        let mut updates = self.updates.configured(config);
+        updates.fixture = Some(current);
+        updates.install = InstallMethod::Script;
+        *updates.last.get_mut() = LastCheck {
+            channel: Some(self.store.settings().updates.channel),
+            latest: Some(latest),
+            ..LastCheck::default()
+        };
+        self.updates = updates.into();
+        self
+    }
+
     /// The channel this installation follows and whether, as of the last
     /// check, it has a newer build than this daemon.
     #[must_use]
     pub fn update_status(&self) -> UpdateStatus {
         let settings = self.store.settings().updates;
         let current = Version::current();
+        #[cfg(feature = "fake-docker")]
+        let current = self.updates.fixture.clone().unwrap_or(current);
         let last = self.updates.last();
         let last = if last.channel == Some(settings.channel) {
             last
@@ -614,28 +687,7 @@ impl ApplicationService {
     ) -> Result<UpdateStatus, ApplicationError> {
         let status = self.update_status();
         let unavailable = |why: String| Err(ApplicationError::UpdateUnavailable(why));
-        let Some(directories) = &self.updates.directories else {
-            return unavailable("this daemon runs without a configuration".into());
-        };
-        if self.updates.install != InstallMethod::Script {
-            let how = status
-                .how_to_update()
-                .unwrap_or_else(|| "Update it the way you installed it.".into());
-            return unavailable(format!(
-                "piqueld updates itself only where the install script set it up, or with NixOS's managed updates; {how}"
-            ));
-        }
-        if !Path::new(UPDATE_PATH_UNIT).exists() {
-            return unavailable(
-                "this host lacks the units that apply updates: run the install script again, or update on the host with sudo piqueld update".into(),
-            );
-        }
-        if directories.runtime != Path::new(UPDATE_RUNTIME_DIR) {
-            return unavailable(format!(
-                "the update units take requests in {UPDATE_RUNTIME_DIR}, but server.runtime_dir is {}; update on the host with sudo piqueld update",
-                directories.runtime.display()
-            ));
-        }
+        let directories = self.updates.updater(&status)?;
         if status.run.as_ref().is_some_and(UpdateRun::in_progress) {
             return Err(ApplicationError::UpdateRunning);
         }
