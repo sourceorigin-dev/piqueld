@@ -85,9 +85,12 @@ final class LifecycleTests: PiqueldUITest {
         tap("Close")
         XCTAssertTrue(element("Welcome to piqueld").waitForExistence(timeout: 5))
 
+        let alpha = try fixtureValue("alpha").replacingOccurrences(of: "https://", with: "")
+        let beta = try fixtureValue("beta").replacingOccurrences(of: "https://", with: "")
         try signIn()
         tap("Profiles")
         try signIn("beta")
+        XCTAssertTrue(app.navigationBars[beta].waitForExistence(timeout: 30))
         app.terminate()
         app.launch()
         tap("Apps")
@@ -95,8 +98,6 @@ final class LifecycleTests: PiqueldUITest {
         XCTAssertFalse(element("alpha-shared").exists)
         XCTAssertFalse(element("beta-private").exists)
 
-        let alpha = try fixtureValue("alpha").replacingOccurrences(of: "https://", with: "")
-        let beta = try fixtureValue("beta").replacingOccurrences(of: "https://", with: "")
         tap("Home")
         tap("Profiles")
         tap(alpha)
