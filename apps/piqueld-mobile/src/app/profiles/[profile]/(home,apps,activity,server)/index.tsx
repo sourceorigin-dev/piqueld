@@ -6,6 +6,7 @@ import { deploymentId } from "@/deployments.ts";
 import { running } from "@/deploymentStatus.ts";
 import { Fleet } from "@/fleet.tsx";
 import { HeaderItems } from "@/header.tsx";
+import { checks, failure, summary, type Check } from "@/healthStatus.ts";
 import {
   changeProfile,
   endProfile,
@@ -16,10 +17,10 @@ import {
   useProfiles,
   type ViewProfile,
 } from "@/profileScreen.tsx";
-import { checks, failure, useHealth } from "@/readiness.tsx";
+import { useHealth } from "@/readiness.tsx";
 import { sample } from "@/sample.ts";
 import { operationLabel, problemStatus } from "@/status.ts";
-import { Button, Empty, Entry, Row, Section, type RowProps } from "@/ui.tsx";
+import { Button, Empty, Entry, Row, Section } from "@/ui.tsx";
 
 export default function Home() {
   const { login } = useOpenProfile();
@@ -247,28 +248,20 @@ function Pinned({ profile }: { profile: ViewProfile }) {
 }
 
 /** One line while the daemon is fine, and each check that isn’t. */
-function Daemon({ profile, rows }: { profile: string; rows: RowProps[] }) {
-  const failing = rows.filter(({ tone }) => tone === "bad" || tone === "warn");
-  const status: Partial<RowProps> =
-    failing.length > 0
-      ? { value: "Needs attention", tone: "warn" }
-      : rows.some(({ tone }) => tone === "ok")
-        ? { value: "Ready to deploy", tone: "ok" }
-        : rows[0] === undefined
-          ? { busy: true }
-          : { value: rows[0].value ?? "Unavailable" };
+function Daemon({ profile, rows }: { profile: string; rows: Check[] }) {
+  const { home, details } = summary(rows);
   return (
     <Section>
       <Row
         title="Daemon"
         icon="server.rack"
-        {...status}
+        {...home}
         hint="Shows dependency checks and resource use"
         onPress={() => {
           router.push({ pathname: "/profiles/[profile]/daemon", params: { profile } });
         }}
       />
-      {failing.map((row) => (
+      {details.map((row) => (
         <Row key={row.title} {...row} />
       ))}
     </Section>
