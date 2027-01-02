@@ -33,7 +33,10 @@ final class WritesTests: PiqueldUITest {
         XCTAssertTrue(message.contains("jobs and migrations"))
         XCTAssertTrue(message.contains("Volumes keep their data"))
         alert.buttons["Deploy"].doubleTap()
-        let deployed = NSPredicate(format: "label BEGINSWITH 'Succeeded' AND label CONTAINS 'Revision 2,'")
+        let deployed = NSPredicate(
+            format: "label BEGINSWITH %@ OR label BEGINSWITH %@",
+            "Succeeded, Revision 2\n", "Succeeded, Revision 2,"
+        )
         XCTAssertTrue(app.descendants(matching: .any).matching(deployed).firstMatch.waitForExistence(timeout: 30))
         XCTAssertEqual(try control("writes/state"), "replicas=2 deployments=2")
 
