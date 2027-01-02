@@ -3,7 +3,7 @@ import XCTest
 @MainActor
 final class WebhookTests: PiqueldUITest {
     private func openWebhooks() {
-        continueAfterFailure = false
+        captureSampleFailure()
         app.launchEnvironment["PIQUELD_SAMPLE"] = "1"
         app.launch()
         tap("Sample installation")
