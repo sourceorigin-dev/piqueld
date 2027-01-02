@@ -1,18 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { setImmediate as settled } from "node:timers/promises";
-import { act, createElement, type ReactElement } from "react";
-import { create } from "react-test-renderer";
+import { createElement, type ReactElement } from "react";
 
-import { screen, profile } from "./native.ts";
+import { choose, mount, screen, profile, step } from "./native.ts";
 import { sampleManifest } from "../src/sample.ts";
 
 const { DraftScreen } = await import("../src/drafts.tsx");
 const { Manifest, sampleSaved } = await import("../src/manifest.tsx");
 const { default: Settings } =
   await import("../src/app/profiles/[profile]/(home,apps,activity,server)/settings.tsx");
-
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 function handler(value: unknown): asserts value is (...args: string[]) => void {
   assert.equal(typeof value, "function");
@@ -22,8 +18,7 @@ async function render(form: () => ReactElement) {
   screen.writes.length = 0;
   screen.closed = false;
   const tree = () => createElement(DraftScreen, { children: form() });
-  /* eslint-disable-next-line @typescript-eslint/no-deprecated -- Node needs a renderer without a browser or native host. */
-  const view = await act(() => create(tree()));
+  const view = await mount(tree());
   function field(label: string): { value: string; onChangeText: (text: string) => void } {
     const { value, onChangeText }: Record<string, unknown> = view.root.find(
       (node) => node.type === "input" && node.props.label === label,
@@ -57,21 +52,6 @@ async function render(form: () => ReactElement) {
         view.unmount();
       }),
   };
-}
-
-function choose(text: string) {
-  return step(() => {
-    const button = screen.buttons.find((item) => item.text === text);
-    assert.ok(button !== undefined);
-    button.onPress?.();
-  });
-}
-
-function step(action: () => void) {
-  return act(async () => {
-    action();
-    await settled();
-  });
 }
 
 await test("a refreshed service keeps unsaved replicas on their reviewed revision until discard", async () => {
