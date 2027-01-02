@@ -93,7 +93,7 @@ pub(super) async fn list(
     Extension(identity): Extension<Identity>,
     ApiQuery(query): ApiQuery<EventQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let visible = super::access::history(&identity.grants)?;
+    let visible = Visibility::of(&identity.grants)?;
     Ok(ok(state
         .filtered_events(
             &query.filter(),
@@ -112,7 +112,7 @@ pub(super) async fn kinds(
     State(state): State<ApiState>,
     Extension(identity): Extension<Identity>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let visible = super::access::history(&identity.grants)?;
+    let visible = Visibility::of(&identity.grants)?;
     let kinds = state.event_kinds(&visible).await?;
     Ok(ok(EventKinds { kinds }))
 }
@@ -135,7 +135,7 @@ pub(super) async fn stream(
     headers: HeaderMap,
     ApiQuery(query): ApiQuery<EventQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let visible = super::access::history(&identity.grants)?;
+    let visible = Visibility::of(&identity.grants)?;
     if query.descending.unwrap_or(false) {
         return Err(ApiError::new(
             StatusCode::BAD_REQUEST,
@@ -219,7 +219,7 @@ impl Lease {
                 Some(token) => state.oauth_grants(&token.hash).await?,
                 None => state.grants(identity.actor()).await?,
             };
-            Ok(super::access::history(&grants)?)
+            Ok(Visibility::of(&grants)?)
         })
         .await
     }

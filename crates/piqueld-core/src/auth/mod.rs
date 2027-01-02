@@ -326,6 +326,9 @@ pub struct CredentialView {
     /// Last successful OAuth token refresh in Unix seconds, if recorded.
     #[serde(default)]
     pub last_refreshed_at: Option<i64>,
+    /// Whether its phone gets alerts; ending the session ends them.
+    #[serde(default)]
+    pub phone_alerts: bool,
 }
 
 impl CredentialView {

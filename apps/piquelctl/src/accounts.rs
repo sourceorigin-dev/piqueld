@@ -1146,6 +1146,9 @@ report!(
             if let Some(tailnet) = &credential.tailnet {
                 out.line(format_args!("  only from tailnet {tailnet}"))?;
             }
+            if credential.phone_alerts {
+                out.line("  alerts its phone")?;
+            }
             if let Some(at) = credential.last_refreshed_at {
                 out.line(format_args!(
                     "  last OAuth refresh at {}",

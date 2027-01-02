@@ -78,6 +78,60 @@ installation: no subscription made before can be reached again. Anything
 the daemon later records per subscription must belong to the current
 `push_installation` row, so retiring it leaves nothing behind.
 
+## Phone alerts
+
+A phone app asks for alerts with `PUT /api/v1/auth/phone-alerts`, as its own
+session. `Push::allow_phone` makes up a `ProfileKey`, subscribes it at the
+relay with the phone's token, and stores the subscription in `phone_alerts`,
+without the token. The answer carries the key, which the app keeps to know
+which profile an alert is about. Sent back in a later request, the key makes
+it only replace the phone's token: once alerts were turned off, by the user or
+with the registration, that request changes nothing and says so.
+
+A `phone_alerts` row belongs to its session and to the current
+`push_installation` row, and is deleted with either. So signing out, revoking
+or deleting the account, turning `push.enabled` off and recovering the secret
+key each stop a phone's alerts in the transaction that does it. The relay may
+keep a subscription longer: the hourly check removes those no session has, and
+the rows of those the relay no longer lists.
+
+`Push::alert_phones` looks for work every five seconds, apart from webhook
+deliveries. Just before each alert, `Store::due_phone_alert` finds the phone's
+next `incidents` row after its cursor, `after_incident`. It is limited to an
+hour's age, to what happened since the phone was allowed, and to what the
+session's grants allow then, through the same `Visibility` as the event
+history. The cursor moves once the relay accepts the alert, so a failed one is
+sent again, and a crash in between can send one twice. A phone whose provider
+fails waits a minute without holding up the others. If the relay itself fails,
+they all wait.
+
+One lock covers every use of the registration, so none carries a secret that
+is being rotated.
+
+### Test phone alerts without Apple
+
+```console
+just test --package piqueld --test fake_docker push_relay
+```
+
+This starts two real daemons and two relays on loopback ports, with recorded
+phones in place of Apple, and needs no Docker, account or network. It takes
+about two minutes, one of them the daemon's wait before it retries the relay.
+On a busy disk, have it keep its databases in memory with `TMPDIR=/dev/shm`.
+It checks that:
+
+- a real failure and its recovery each alert every profile of a phone once, by
+  that profile's key;
+- an account that can't read the daemon's state, a session that signed out or
+  turned alerts off, and a phone without the app get nothing;
+- while the relay is down, the daemon still answers, the alert arrives once the
+  relay is back, and a test alert that failed meanwhile alerts nobody;
+- turning `push.enabled` off leaves nothing at the relay;
+- a daemon at its defaults never contacts its relay, through the same failure.
+
+`src/push/tests.rs` covers the cases that need time or a broken store, such as
+rotation. `apps/piqueld-relay/src/apns/` checks what Apple is sent.
+
 ## Providers
 
 `Provider` delivers a `DeviceAlert`, the profile key and category, to one

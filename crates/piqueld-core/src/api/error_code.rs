@@ -358,6 +358,16 @@ string_enum! {
         /// which piqueld doesn't have; set one first.
         GithubWebhookHostnameMissing => "github_webhook_hostname_missing",
 
+        /// 409: the installation isn't registered with a push relay, so it
+        /// can't alert phones.
+        PushRelayUnregistered => "push_relay_unregistered",
+        /// 409: the session gets no alerts on its phone.
+        PhoneAlertsOff => "phone_alerts_off",
+        /// 502: the push relay couldn't be reached, or refused the request.
+        PushRelayFailed => "push_relay_failed",
+        /// 500: the daemon couldn't name the session for its alerts.
+        PhoneAlertsFailed => "phone_alerts_failed",
+
         /// 503: the effective host configuration is unavailable.
         ConfigurationUnavailable => "configuration_unavailable",
         /// 503: too many requests like this one are running.

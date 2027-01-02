@@ -50,6 +50,7 @@ mod oauth;
 mod observability;
 mod openapi;
 mod operations;
+mod phone_alerts;
 mod previews;
 mod public_dns;
 mod secrets;
@@ -367,6 +368,7 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
             .merge(editing::router())
             .merge(volumes::router())
             .merge(auth::router())
+            .merge(phone_alerts::router())
             .merge(oauth::api_router()),
     )
         .routes(granted!(App(Read) => system::overview))
@@ -604,9 +606,10 @@ impl ApiState {
     /// Records a server error's diagnostic (`diagnostic`, or a synthesized one)
     /// in `environment`'s history, attributed to the request's `actor`, and
     /// exposes its ID as `details.diagnostic_id`. Client errors,
-    /// `configuration_unavailable`, `server_busy` and `tailnet_unavailable`
-    /// are left untouched: the last two would only add writes to a daemon
-    /// that is overloaded or whose `tailscaled` hangs.
+    /// `configuration_unavailable`, `push_relay_failed`, `server_busy` and
+    /// `tailnet_unavailable` are left untouched: the last two would only add
+    /// writes to a daemon that is overloaded or whose `tailscaled` hangs, and
+    /// a relay that fails one phone's change or test isn't the daemon failing.
     async fn record_failure(
         &self,
         status: StatusCode,
@@ -621,6 +624,7 @@ impl ApiState {
                 code,
                 Some(
                     ApiErrorCode::ConfigurationUnavailable
+                        | ApiErrorCode::PushRelayFailed
                         | ApiErrorCode::ServerBusy
                         | ApiErrorCode::TailnetUnavailable
                 )

@@ -15,6 +15,7 @@ mod live_logs;
 mod notification_message;
 mod notification_worker;
 mod observability;
+mod phone_alerts;
 mod previews;
 mod promotions;
 mod public_dns;
@@ -92,6 +93,9 @@ pub enum ApplicationError {
     /// Persistence failed.
     #[error(transparent)]
     Store(#[from] StoreError),
+    /// Alerting a phone failed.
+    #[error(transparent)]
+    Push(#[from] crate::push::PushError),
     /// Connecting the GitHub App failed.
     #[error(transparent)]
     Github(#[from] crate::github::GithubError),

@@ -15,6 +15,7 @@ use piqueld_core::{
         DestinationTest, NotificationDelivery, NotificationDestination,
     },
 };
+use piqueld_store::Visibility;
 
 /// Gets a recorded diagnostic.
 ///
@@ -73,7 +74,7 @@ pub(super) async fn analytics(
     Ok(ok(state
         .deployment_analytics(
             query.environment_id.as_deref(),
-            &super::access::history(&identity.grants)?,
+            &Visibility::of(&identity.grants)?,
             query
                 .since_ms
                 .unwrap_or_else(|| until.saturating_sub(30 * DAY_MS).max(0)),

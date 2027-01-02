@@ -6,6 +6,9 @@
 //! fields. [`paths`] names the endpoints.
 
 use crate::names::string_enum;
+use crate::observability::NotificationCategory;
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -59,8 +62,9 @@ macro_rules! tokens {
         $name:ident($kind:literal, $min:literal..=$max:literal, $alphabet:literal, $allowed:expr, $debug:ident);
     )*) => {$(
         $(#[doc = $doc])*
-        #[derive(Clone, Eq, Hash, PartialEq, Deserialize, Serialize)]
+        #[derive(Clone, Eq, Hash, PartialEq, Deserialize, Serialize, utoipa::ToSchema)]
         #[serde(try_from = "String", into = "String")]
+        #[schema(value_type = String)]
         pub struct $name(String);
 
         impl $name {
@@ -138,7 +142,7 @@ tokens! {
     InstallationId("installation ID", 16..=64, "URL-safe base64", base64url, shown);
     /// A subscription's identity at the relay: random, chosen by the relay.
     SubscriptionId("subscription ID", 16..=64, "URL-safe base64", base64url, shown);
-    /// The phone's random name for the profile a subscription alerts, which
+    /// The daemon's random name for the profile a subscription alerts, which
     /// the relay hands back with each alert so the phone opens that profile.
     /// `Debug` never shows it.
     ProfileKey("profile key", 16..=64, "URL-safe base64", base64url, redacted);
@@ -149,6 +153,14 @@ tokens! {
     /// Only the relay keeps it; `Debug` never shows it.
     ProviderToken("provider token", 32..=512, "letters, digits, '-', '_' and ':'",
         |c| base64url(c) || c == ':', redacted);
+}
+
+impl ProfileKey {
+    /// The key written from random `bytes`.
+    #[must_use]
+    pub fn of(bytes: [u8; 16]) -> Self {
+        Self(URL_SAFE_NO_PAD.encode(bytes))
+    }
 }
 
 /// The installation's credential at the relay, which the relay returns once
@@ -251,12 +263,61 @@ string_enum! {
     }
 }
 
+impl AlertCategory {
+    /// How phones are alerted of `category`, `None` when they aren't.
+    #[must_use]
+    pub const fn of(category: NotificationCategory) -> Option<Self> {
+        match category {
+            NotificationCategory::BuildFailures | NotificationCategory::DeploymentFailures => {
+                Some(Self::DeploymentFailed)
+            }
+            NotificationCategory::ServiceDegradation => Some(Self::ServiceDegraded),
+            NotificationCategory::DaemonFailures => Some(Self::DaemonFailed),
+            NotificationCategory::Recovery => Some(Self::Recovered),
+            NotificationCategory::Security
+            | NotificationCategory::DaemonStarted
+            | NotificationCategory::DaemonRolledBack
+            | NotificationCategory::DeploymentSucceeded
+            | NotificationCategory::UpdateAvailable
+            | NotificationCategory::UpdateSucceeded
+            | NotificationCategory::UpdateFailed => None,
+        }
+    }
+}
+
 /// An alert the daemon sends to one subscription.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Alert {
     /// What it reports.
     pub category: AlertCategory,
+}
+
+/// A phone app's request to the daemon to alert its session, once its user
+/// allowed it.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AllowPhoneAlerts {
+    /// The provider of `token`.
+    pub platform: Platform,
+    /// The phone's provider token, which the daemon passes to the relay and
+    /// doesn't keep.
+    pub token: ProviderToken,
+    /// The key from the last answer, to only replace that phone's token:
+    /// nothing changes if alerts were turned off since. Absent to turn them
+    /// on.
+    pub profile: Option<ProfileKey>,
+}
+
+/// Whether the caller's session gets alerts on its phone.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, utoipa::ToSchema)]
+pub struct PhoneAlerts {
+    /// Whether the installation is registered with a push relay, which
+    /// alerts need.
+    pub available: bool,
+    /// The random key each alert names this session by; absent while it gets
+    /// none.
+    pub profile: Option<ProfileKey>,
 }
 
 /// What the relay hands the push provider for one alert: everything the

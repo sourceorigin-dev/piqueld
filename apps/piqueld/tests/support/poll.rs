@@ -1,6 +1,6 @@
-//! Waiting for a real Docker Engine, which converges in the background and
-//! signals nothing to await. In-process work is awaited by its events
-//! instead, such as `Store::wait_until`.
+//! Waiting for another process, such as a real Docker Engine, which converges
+//! in the background and signals nothing to await. In-process work is awaited
+//! by its events instead, such as `Store::wait_until`.
 
 use piqueld_core::wait;
 use std::time::Duration;
@@ -17,7 +17,7 @@ pub(crate) async fn eventually<T>(
             if let Some(value) = check().await {
                 return value;
             }
-            // wall-clock: Docker converges on its own and signals nothing;
+            // wall-clock: the process converges on its own and signals nothing;
             // check again after a pause.
             wait::pause(interval).await;
         }

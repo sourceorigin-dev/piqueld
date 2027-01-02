@@ -8,6 +8,7 @@ use piqueld_core::{
     ErrorChain as _, Event, EventActor, EventDetail, EventKind, Operation,
     api::Page,
     observability::{Diagnostic, DiagnosticCode, EventFilter, EventScope, NotificationCategory},
+    push::AlertCategory,
     sync::SystemActor,
     timeline::{PlanCoverage, StepKey},
 };
@@ -190,6 +191,48 @@ impl Store {
             .map(i64::try_from)
             .transpose()
             .map_err(StoreError::invalid_input)
+    }
+
+    /// The first incident after `after` that phones are alerted of, `visible`
+    /// allows, and whose event is from `since_ms` or later and not of a
+    /// preview or a deleted environment, with how to alert them.
+    ///
+    /// # Errors
+    /// Returns storage errors.
+    pub(crate) async fn next_alert(
+        db: &mut SqliteConnection,
+        visible: &Visibility,
+        after: i64,
+        since_ms: i64,
+    ) -> Result<Option<(i64, AlertCategory)>, StoreError> {
+        let mut query = QueryBuilder::new(
+            "SELECT sequence,category FROM incidents JOIN events ON events.id=event_id
+             WHERE (environment_id IS NULL OR EXISTS (SELECT 1 FROM environments v WHERE v.id=environment_id AND v.kind!='preview'))
+             AND sequence > ",
+        );
+        query
+            .push_bind(after)
+            .push(" AND created_at_ms >= ")
+            .push_bind(since_ms)
+            .push(" AND category IN (");
+        let mut categories = query.separated(",");
+        for category in NotificationCategory::ALL {
+            if AlertCategory::of(category).is_some() {
+                categories.push_bind(category.as_str());
+            }
+        }
+        query.push(")");
+        EventRow::restrict(&mut query, visible);
+        query.push(" ORDER BY sequence LIMIT 1");
+        let Some((sequence, category)) = query
+            .build_query_as::<(i64, String)>()
+            .fetch_optional(db)
+            .await
+            .map_err(StoreError::database)?
+        else {
+            return Ok(None);
+        };
+        Ok(AlertCategory::of(decode_name(&category)?).map(|alert| (sequence, alert)))
     }
 
     /// Reads announced transitions and a resume position from one history snapshot.
