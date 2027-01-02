@@ -47,6 +47,7 @@ impl SetupItem {
             | SystemCheckId::Tailnet
             | SystemCheckId::Mcp
             | SystemCheckId::Backups
+            | SystemCheckId::PushRelay
             | SystemCheckId::Other => None,
         }
     }

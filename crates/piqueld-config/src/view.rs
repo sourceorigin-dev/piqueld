@@ -60,6 +60,10 @@ impl DaemonConfig {
                     "Updates".into(),
                     group([("Feeds", self.updates.feed_url.clone())]),
                 ),
+                (
+                    "Push relay".into(),
+                    group([("Relay", self.push.relay_url.clone())]),
+                ),
             ]),
             settings: Vec::new(),
         }

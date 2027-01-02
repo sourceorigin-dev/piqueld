@@ -38,7 +38,7 @@ terms; the easiest to mix up:
 - `piqueld-config`: configuration, DNS provider accounts and state directories.
 - `piqueld-store`: SQLite state, command acceptance and secret encryption.
 - `piqueld-docker`: the Docker Engine and Swarm boundary, with a fake engine.
-- `piqueld-probe`: the static in-container health probe.
+- `piqueld-probe`: the in-container probe. `piqueld-relay`: the push relay.
 - `piqueld-build`: nested Cargo builds for build scripts.
 - `piqueld-generated`: writes the files `just generate` produces.
 - `xtask` (`tools/xtask`): development tasks, run as `cargo xtask`.

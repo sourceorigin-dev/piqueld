@@ -55,6 +55,10 @@ enum CredentialTable {
     TelemetryExport,
     /// The Cloudflare Tunnel's connector credentials.
     CloudflareTunnel,
+    /// The push relay registration's secret.
+    PushInstallation,
+    /// The secrets of the push relay registrations awaiting removal.
+    PushRetiredInstallations,
 }
 
 /// One encrypted value of a [`CredentialTable`].
@@ -69,13 +73,15 @@ struct CredentialRow {
 
 impl CredentialTable {
     /// Every table.
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 8] = [
         Self::DnsProviders,
         Self::GithubApp,
         Self::TailnetServicesApi,
         Self::SshRepositories,
         Self::TelemetryExport,
         Self::CloudflareTunnel,
+        Self::PushInstallation,
+        Self::PushRetiredInstallations,
     ];
 
     /// The table's name.
@@ -87,6 +93,8 @@ impl CredentialTable {
             Self::SshRepositories => "ssh_repositories",
             Self::TelemetryExport => "telemetry_export",
             Self::CloudflareTunnel => "cloudflare_tunnel",
+            Self::PushInstallation => "push_installation",
+            Self::PushRetiredInstallations => "push_retired_installations",
         }
     }
 
@@ -99,6 +107,7 @@ impl CredentialTable {
             Self::SshRepositories => crate::ssh_hosts::sealed(id),
             Self::TelemetryExport => crate::telemetry_export::HEADERS,
             Self::CloudflareTunnel => crate::tunnel::StoredTunnel::sealed(id),
+            Self::PushInstallation | Self::PushRetiredInstallations => crate::push::sealed(id),
         }
     }
 
@@ -166,6 +175,22 @@ impl CredentialTable {
                 .fetch_all(tx)
                 .await
             }
+            Self::PushInstallation => {
+                sqlx::query_as!(
+                    CredentialRow,
+                    "SELECT installation_id AS id,nonce,ciphertext FROM push_installation"
+                )
+                .fetch_all(tx)
+                .await
+            }
+            Self::PushRetiredInstallations => {
+                sqlx::query_as!(
+                    CredentialRow,
+                    "SELECT installation_id AS id,nonce,ciphertext FROM push_retired_installations"
+                )
+                .fetch_all(tx)
+                .await
+            }
         }
         .map_err(StoreError::database)
     }
@@ -187,6 +212,10 @@ impl CredentialTable {
                 Self::CloudflareTunnel => sqlx::query!(
                     "UPDATE cloudflare_tunnel SET nonce=NULL,ciphertext=NULL WHERE nonce IS NOT NULL"
                 ),
+                Self::PushInstallation => sqlx::query!("DELETE FROM push_installation"),
+                Self::PushRetiredInstallations => {
+                    sqlx::query!("DELETE FROM push_retired_installations")
+                }
             };
             *count = (query.execute(&mut *tx).await)
                 .map_err(StoreError::database)?
@@ -566,6 +595,8 @@ impl Store {
             ssh_repositories,
             telemetry_export,
             tunnels,
+            push_registration,
+            retired_push_registrations,
         ] = CredentialTable::discard_on(&mut tx).await?;
         sqlx::query!("DELETE FROM ssh_hosts")
             .execute(&mut *tx)
@@ -575,9 +606,10 @@ impl Store {
             .execute(&mut *tx)
             .await
             .map_err(StoreError::database)?;
+        let push_registrations = push_registration + retired_push_registrations;
         let discarded = usage.versions + stored.versions;
         let counts = format!(
-            "{discarded} values across {} environments and {} applications, {destinations} notification destinations, {dns_providers} DNS provider accounts, {github_apps} GitHub Apps, {tailnet_services_api} Tailscale Services credentials, {ssh_repositories} SSH repositories, {telemetry_export} telemetry collectors, and {tunnels} Cloudflare Tunnel credentials",
+            "{discarded} values across {} environments and {} applications, {destinations} notification destinations, {dns_providers} DNS provider accounts, {github_apps} GitHub Apps, {tailnet_services_api} Tailscale Services credentials, {ssh_repositories} SSH repositories, {telemetry_export} telemetry collectors, {tunnels} Cloudflare Tunnel credentials, and {push_registrations} push relay registrations",
             usage.environments, stored.applications
         );
         let message = format!("Recovered the secret master key; discarded {counts}");
@@ -596,6 +628,8 @@ impl Store {
             deleted_ssh_repositories: i64::try_from(ssh_repositories)
                 .map_err(StoreError::corrupt)?,
             deleted_dns_providers: i64::try_from(dns_providers).map_err(StoreError::corrupt)?,
+            deleted_push_registrations: i64::try_from(push_registrations)
+                .map_err(StoreError::corrupt)?,
             deleted_telemetry_collectors: i64::try_from(telemetry_export)
                 .map_err(StoreError::corrupt)?,
             disconnected_github_app: github_apps > 0,

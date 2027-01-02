@@ -250,8 +250,8 @@ credential, required while the tunnel is enabled), `ingress.webhook_hostname`,
 `dns.providers`, `notifications.destinations`, `github.app`,
 `checkouts.max_bytes`,
 `checkouts.ssh_hosts`, `checkouts.ssh_repositories` (each `private_key_file` a systemd credential),
-`telemetry.endpoint`, `telemetry.headers_file` (a systemd credential), and
-`telemetry.containers`, with the daemon's defaults. Unknown settings are
+`telemetry.endpoint`, `telemetry.headers_file` (a systemd credential),
+`telemetry.containers`, and `push.relay_url`, with the daemon's defaults. Unknown settings are
 rejected; [daemon settings](daemon-settings.md) go in `daemonSettings`, as
 above.
 

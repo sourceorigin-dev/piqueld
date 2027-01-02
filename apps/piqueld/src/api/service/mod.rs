@@ -365,6 +365,8 @@ pub struct ApplicationService {
     addresses_applying: Arc<tokio::sync::Mutex<()>>,
     /// Checks for newer builds on the release channel.
     updates: Arc<updates::Updates>,
+    /// The registration with the push relay.
+    push: Arc<crate::push::Push>,
 }
 
 /// Effective host settings, as attached by
@@ -457,6 +459,10 @@ impl ApplicationService {
             auth_initialized: Arc::default(),
             addresses_applying: Arc::default(),
             updates: Arc::new(updates::Updates::new().map_err(StartupError::UpdateClient)?),
+            push: Arc::new(
+                crate::push::Push::new(piqueld_core::push::DEFAULT_RELAY_URL)
+                    .map_err(StartupError::PushClient)?,
+            ),
         })
     }
 
@@ -638,6 +644,7 @@ impl ApplicationService {
             daemon: config.clone(),
         }));
         self.updates = Arc::new(self.updates.configured(config));
+        self.push = Arc::new(self.push.configured(&config.push.relay_url));
         self.builds = self.builds.pinned_by(config.build.remote.clone());
         if let Some(app) = &config.github.app {
             self.sources.github().configure(app.clone());
@@ -677,6 +684,7 @@ impl ApplicationService {
             report,
             key_retired,
         } = self.store.recover_secret_key(author).await?;
+        self.push.wake();
         if report.deleted_telemetry_collectors > 0 {
             self.apply_telemetry_export(Unreadable::Discard).await;
         }

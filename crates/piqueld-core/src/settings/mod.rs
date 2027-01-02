@@ -360,6 +360,17 @@ settings! {
         channel("Release channel"): Channel = Channel::default(), key UPDATES_CHANNEL;
     }
 
+    /// Registration with the push relay, `[push] relay_url` in the
+    /// configuration file, which alerts phones. It is off by default.
+    push("Push relay") PushSettings {
+        /// Register this installation with the push relay, so its users can
+        /// let their phones receive alerts. Registering sends nothing about the
+        /// installation; the relay assigns it a random ID and secret. Turning
+        /// this off removes the registration and every phone's subscription
+        /// with it; turning it on again registers a new installation.
+        enabled("Register with the push relay"): bool = false;
+    }
+
     /// API token and agent lifetimes.
     auth("Authentication") AuthSettings {
         /// The longest lifetime, in days, of new API tokens. When unset, tokens
@@ -559,6 +570,11 @@ settings! {
         /// `containers` under `[telemetry]`, but not both.
         containers("Export containers' output and usage"): bool = true, key TELEMETRY_CONTAINERS;
     }
+}
+
+impl PushSettings {
+    /// The key of [`Self::enabled`].
+    pub const ENABLED: &str = "push.enabled";
 }
 
 /// The former keys of renamed settings, each with its key now.
