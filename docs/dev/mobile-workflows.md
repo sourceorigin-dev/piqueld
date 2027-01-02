@@ -174,15 +174,15 @@ assertion to inspect, even when several screens use the same code.
 ### Branch-only evidence
 
 These cases are outside the baseline. Use the issue or review link
-to check the revision and its results. A test file alone does not establish a
-passing run or support in an installed build. The [automation plan][PQD-515]
-tracks acceptance across branches.
+to check the revision and its results. A test file alone does not
+establish a passing run or support in an installed build. The
+[automation plan][PQD-515] tracks acceptance across branches.
 
 | Work | Cases to inspect in review |
 | --- | --- |
-| [PQD-331] · [#1360] | `profiles.test.ts` adds per-profile phone alerts, lost replies and sign-out while a change is pending. Actual push delivery needs a separate check |
+| [PQD-331] · [#1360], [#1543] | `profiles.test.ts` adds per-profile alerts, lost replies and sign-out during a change. `alertRouting.test.ts` checks unlock and profile selection. Actual push delivery needs a separate check |
 | [PQD-345] · [#1530] | `LockTests` simulates enrollment changes, cancellation, relaunch and passcode fallback |
-| [PQD-351] | `simulation.test.ts` and `SampleRecoveryTests` exercise an offline repair, deployment and reset without using a saved login |
+| [PQD-351] · [#1542] | `simulation.test.ts` and `SampleRecoveryTests` exercise an offline repair, deployment and reset without using a saved login |
 | [PQD-512] · [#1526] | `health.test.ts` adds pending ingress on **Home** and **Server**, mixed failures and the fallback for daemons without `readiness` |
 | [PQD-516] · [#1539] | `strictness.test.ts` exercises lint failures for unsafe transport and unhandled promises. `configuration.ts` checks mismatched edit bodies at compile time |
 | [PQD-517] · [#1527] | `session.integration.ts` uses disposable HTTPS daemons for device approval, overlapping IDs, revoked access and a lost create reply |
@@ -197,7 +197,7 @@ tracks acceptance across branches.
 The Swift suites need the simulator runner in [#1528]. To check the
 webhook retry warning, use a checkout containing both [#1528] and [#1531]
 and run `just mobile test-ios WebhookTests` on a Mac. For application
-history, combine [#1528] and [#1537] and select `ApplicationEventsTests`.
+history, use [#1528] with [#1537] and select `ApplicationEventsTests`.
 The TypeScript cases in the two feature reviews run independently of Xcode.
 
 ### Browser handoffs
@@ -323,3 +323,5 @@ Check local edits with `git status --short` too.
 [#1538]: https://github.com/sourceorigin-dev/piqueld/pull/1538
 [#1539]: https://github.com/sourceorigin-dev/piqueld/pull/1539
 [#1540]: https://github.com/sourceorigin-dev/piqueld/pull/1540
+[#1542]: https://github.com/sourceorigin-dev/piqueld/pull/1542
+[#1543]: https://github.com/sourceorigin-dev/piqueld/pull/1543
