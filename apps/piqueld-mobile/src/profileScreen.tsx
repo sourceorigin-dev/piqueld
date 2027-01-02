@@ -21,7 +21,7 @@ import {
 import { Alert, RefreshControl } from "react-native";
 
 import { useUnlocked } from "./appLock.ts";
-import { DraftScreen, ProfileDrafts } from "./drafts.tsx";
+import { DraftScreen } from "./drafts.tsx";
 import { running } from "./deploymentStatus.ts";
 import { activeRun, runTitle, runTone, updates } from "./maintenance.ts";
 import { Profiles, type Profile } from "./profiles.ts";
@@ -187,22 +187,17 @@ function Visit({ children, reset }: { children: ReactNode; reset: () => void }) 
     pins: simulation.pins,
     simulation,
   };
-  return (
-    <Current value={{ view, reset }}>
-      <ProfileDrafts>{children}</ProfileDrafts>
-    </Current>
-  );
+  return <Current value={{ view, reset }}>{children}</Current>;
 }
 
 function SavedProvider({ id, children }: { id: string; children: ReactNode }) {
   const current = useProfiles()?.[0];
-  const tabs = <ProfileDrafts>{children}</ProfileDrafts>;
   if (current?.id !== id) return <MissingProfile />;
   if (!current.signedIn) return <SignedOut profile={current} />;
   return (
     <QueryClientProvider client={profiles.queries}>
       <Connected key={`${id}-${String(current.generation)}`} profile={current}>
-        {tabs}
+        {children}
       </Connected>
     </QueryClientProvider>
   );

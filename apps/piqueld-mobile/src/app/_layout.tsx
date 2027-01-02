@@ -11,6 +11,7 @@ import { useColorScheme } from "react-native";
 
 import { alertKey } from "@/alerts.ts";
 import { useUnlocked } from "@/appLock.ts";
+import { ProfileDrafts, useLeaveProfile } from "@/drafts.tsx";
 import { sheet } from "@/header.tsx";
 import { changeProfile, profiles } from "@/profileScreen.tsx";
 import { usePalette } from "@/theme.ts";
@@ -22,10 +23,24 @@ export const unstable_settings = { anchor: "profiles/index" };
 /** Open the profile a tapped alert is about, or the list when this phone no longer has it. */
 function useTappedAlert(unlocked: boolean): void {
   const tapped = useLastNotificationResponse();
+  const leave = useLeaveProfile();
+  const [consumed] = useState(() => new Set<string>());
+  const [accepted, accept] = useState<typeof tapped>();
   useEffect(() => {
     if (!unlocked || tapped === undefined || tapped === null) return;
-    const key = alertKey(tapped.notification.request.content.data);
+    const { identifier } = tapped.notification.request;
     clearLastNotificationResponse();
+    if (consumed.has(identifier)) return;
+    consumed.add(identifier);
+    leave(() => {
+      accept(tapped);
+    });
+  }, [consumed, leave, tapped, unlocked]);
+
+  useEffect(() => {
+    if (!unlocked || accepted === undefined || accepted === null) return;
+    accept(undefined);
+    const key = alertKey(accepted.notification.request.content.data);
     changeProfile(() => {
       const profile = key === undefined ? undefined : profiles.alerted(key);
       router.dismissTo("/profiles");
@@ -33,10 +48,18 @@ function useTappedAlert(unlocked: boolean): void {
       profiles.select(profile);
       router.push({ pathname: "/profiles/[profile]", params: { profile: profile.id } });
     });
-  }, [tapped, unlocked]);
+  }, [accepted, unlocked]);
 }
 
 export default function RootLayout() {
+  return (
+    <ProfileDrafts>
+      <Navigation />
+    </ProfileDrafts>
+  );
+}
+
+function Navigation() {
   const dark = useColorScheme() === "dark";
   const palette = usePalette();
   const unlocked = useUnlocked();

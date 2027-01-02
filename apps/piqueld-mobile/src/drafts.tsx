@@ -29,14 +29,17 @@ export function ProfileDrafts({ children }: { children: ReactNode }) {
 
 export function useLeaveProfile() {
   const screens = use(EditedScreens);
-  return (leave: () => void) => {
-    if (screens === null || screens.size === 0) leave();
-    else
-      discard("Leaving this profile discards edits on all its tabs.", () => {
-        for (const clear of screens) clear();
-        leave();
-      });
-  };
+  return useCallback(
+    (leave: () => void) => {
+      if (screens === null || screens.size === 0) leave();
+      else
+        discard("Leaving this profile discards edits on all its tabs.", () => {
+          for (const clear of screens) clear();
+          leave();
+        });
+    },
+    [screens],
+  );
 }
 
 interface Editing {
