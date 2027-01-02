@@ -409,6 +409,7 @@ pub(crate) fn documented_router() -> OpenApiRouter<ApiState> {
         .routes(granted_or_read!(SettingsManage => telemetry::export))
         .routes(granted!(Global(SettingsManage) => telemetry::put_export, telemetry::delete_export))
         .routes(granted!(Global(SettingsManage) => telemetry::test_export))
+        .routes(granted!(Global(SettingsManage) => system::test_heartbeat))
         .routes(granted!(Global(SystemOperate) => system::check_builder))
         .routes(granted_or_read!(SettingsManage => build_machine::status))
         .routes(granted!(Global(SettingsManage) => build_machine::put, build_machine::delete))

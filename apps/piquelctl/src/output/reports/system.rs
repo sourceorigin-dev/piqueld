@@ -1038,16 +1038,21 @@ report!(DoctorReport<'_>, self, out, {
         "Reaching the daemon proves this connection, not that browsers can reach the public URL.",
     )?;
     for check in checks {
-        out.line(format_args!(
-            "{:<12}  {}: {}",
-            check.state_label(),
-            check.id.label(),
-            check.message
-        ))?;
-        if let Some(step) = &check.next_step {
-            out.value("              ")?;
-            out.label("Next step", step)?;
-        }
+        crate::output::Report::render_human(check, out)?;
+    }
+    Ok(())
+});
+
+report!(SystemCheck, self, out, {
+    out.line(format_args!(
+        "{:<12}  {}: {}",
+        self.state_label(),
+        self.id.label(),
+        self.message
+    ))?;
+    if let Some(step) = &self.next_step {
+        out.value("              ")?;
+        out.label("Next step", step)?;
     }
     Ok(())
 });

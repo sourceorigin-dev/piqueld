@@ -1,6 +1,7 @@
 import { settle, type Schemas } from "@piqueld/client";
 import { useState } from "react";
 
+import { installationCheck } from "@/installationCheck.ts";
 import { Read } from "@/browse.tsx";
 import { SystemStatus } from "@/integration.tsx";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
@@ -110,13 +111,6 @@ function Resources({ stats: s }: { stats: Schemas["DaemonStats"] }) {
   );
 }
 
-const results = {
-  pass: { tone: "ok", value: "Passed" },
-  warn: { tone: "warn", value: "Warning" },
-  fail: { tone: "bad", value: "Failed" },
-  skip: { tone: "muted", value: "Skipped" },
-} as const;
-
 function Checks({ profile }: Props) {
   const [run, setRun] = useState(0);
   return (
@@ -153,13 +147,8 @@ function Checks({ profile }: Props) {
         >
           {(rows) => (
             <Section title="Installation checks" plain>
-              {rows.map(({ id, status, message, next_step }, i) => (
-                <Row
-                  key={`${id}-${String(i)}`}
-                  title={id.replaceAll("_", " ").toUpperCase()}
-                  detail={[message, next_step].filter(Boolean).join("\n")}
-                  {...results[status]}
-                />
+              {rows.map((check, i) => (
+                <Row key={`${check.id}-${String(i)}`} {...installationCheck(check)} />
               ))}
             </Section>
           )}

@@ -963,6 +963,7 @@
           "github_refused",
           "github_webhook_hostname_missing",
           "push_relay_unregistered",
+          "heartbeat_off",
           "phone_alerts_off",
           "push_relay_failed",
           "phone_alerts_failed",
@@ -9225,6 +9226,81 @@
               }
             ],
             "description": "A manually set secret in an application's store: its metadata and access,\nnever its value."
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "Envelope_SystemCheck": {
+        "description": "Successful API response envelope.",
+        "properties": {
+          "data": {
+            "description": "One check's verdict, what was found, and what to do about it.",
+            "properties": {
+              "action": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/CheckAction"
+                      }
+                    ],
+                    "description": "What [`Self::next_step`] changes, for a client to act on; absent when\nnothing is needed, or the fix lies outside piqueld, such as in Docker."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
+              "id": {
+                "$ref": "#/components/schemas/SystemCheckId",
+                "description": "Which check this is."
+              },
+              "message": {
+                "description": "What was found, without secrets.",
+                "type": "string"
+              },
+              "next_step": {
+                "description": "What to do next; absent when nothing is needed.",
+                "nullable": true,
+                "type": "string"
+              },
+              "state": {
+                "oneOf": [
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/CheckState"
+                      }
+                    ],
+                    "description": "Where the checked feature stands; absent from older daemons."
+                  },
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true,
+                    "type": "string"
+                  }
+                ]
+              },
+              "status": {
+                "$ref": "#/components/schemas/CheckStatus",
+                "description": "The verdict, which follows from [`Self::state`]."
+              }
+            },
+            "required": [
+              "id",
+              "status",
+              "message"
+            ],
+            "type": "object"
           }
         },
         "required": [
@@ -18932,6 +19008,7 @@
           "webhook_hostname",
           "mcp",
           "push_relay",
+          "heartbeat",
           "other"
         ],
         "type": "string"
@@ -43936,6 +44013,56 @@
         },
         "summary": "Check DNS providers now",
         "x-piqueld-access": "system:operate"
+      }
+    },
+    "/api/v1/system/heartbeat/test": {
+      "post": {
+        "description": "Requires `settings:manage`. Resets the missed-heartbeat timer at the\nrelay. Returns 409 while unregistered, off or paused, and 502 when\nthe relay cannot confirm the check-in.",
+        "operationId": "testHeartbeat",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_SystemCheck"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "TCP authority or browser origin is not trusted"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Structured, sanitized error"
+          }
+        },
+        "summary": "Tests daemon monitoring with an immediate check-in.",
+        "x-piqueld-access": "settings:manage"
       }
     },
     "/api/v1/system/public-dns": {

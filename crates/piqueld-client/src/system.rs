@@ -29,7 +29,9 @@ pub use piqueld_core::api::{
 pub use piqueld_core::build_machine::{
     BuildMachinePart, BuildRepository, BuilderEndpoint, RemoteBuild, UnencryptedBuilder,
 };
-pub use piqueld_core::settings::{INGRESS_PUBLIC, UPDATES_CHANNEL};
+pub use piqueld_core::settings::{
+    INGRESS_PUBLIC, PUSH_HEARTBEAT, PUSH_HEARTBEAT_PAUSED, PushSettings, UPDATES_CHANNEL,
+};
 
 use crate::{
     Client, ClientError,
@@ -37,6 +39,14 @@ use crate::{
 };
 
 impl Client {
+    /// Sends a check-in now and returns the daemon's monitoring state.
+    ///
+    /// # Errors
+    /// Returns transport, authorization, decoding or API errors.
+    pub async fn test_heartbeat(&self) -> Result<SystemCheck, ClientError> {
+        self.generated.test_heartbeat().data().await
+    }
+
     /// Gets the gateway mode and connector status.
     ///
     /// # Errors

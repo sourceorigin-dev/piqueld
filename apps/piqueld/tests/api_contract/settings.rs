@@ -161,6 +161,7 @@ async fn optional_features_are_skipped_until_set_up_and_disabled_once_turned_off
         SystemCheckId::Builder,
         SystemCheckId::Telemetry,
         SystemCheckId::PushRelay,
+        SystemCheckId::Heartbeat,
     ] {
         assert_eq!(
             state_of(&checks, id),

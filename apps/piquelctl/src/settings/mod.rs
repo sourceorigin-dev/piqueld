@@ -24,6 +24,9 @@ pub(crate) enum SettingsCommand {
     /// Needs `system:read`, or `settings:manage`, which alone leaves the
     /// host's settings out. It is what `settings` alone shows.
     List,
+    /// Send a heartbeat now and show the relay's confirmation. Requires
+    /// active monitoring and `settings:manage`.
+    TestHeartbeat,
     /// Show one daemon setting: its value, default, range and what it does.
     ///
     /// Needs `system:read` or `settings:manage`.
@@ -73,6 +76,7 @@ impl SettingsCommand {
     ) -> Result<()> {
         match command.unwrap_or(&Self::List) {
             Self::List => console.emit(&Self::list(client).await?),
+            Self::TestHeartbeat => console.emit(&client.test_heartbeat().await?),
             Self::Get { key } => {
                 let key = SettingSpec::find(key).map_or(key.as_str(), |spec| spec.key);
                 let setting = client

@@ -286,7 +286,7 @@ The dashboard's **Daemon status** page shows:
 - the **Installation checks**: whether the daemon's public URL, its tailnet
   node, the Docker engine, ports 80 and 443, ingress, DNS providers, the
   [public MCP endpoint](../networking/mcp.md#check-that-it-works), the build
-  machine, telemetry export, the push relay, its secret key, its API socket
+  machine, telemetry export, the push relay, [daemon heartbeats](push-relay.md#monitor-daemon-heartbeats), its secret key, its API socket
   and its backups are ready, pending, degraded, blocked, turned off or not
   set up, each with a next step when one needs action. They run when the
   page opens, and again when you select **Run checks**;

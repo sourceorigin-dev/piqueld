@@ -11,6 +11,7 @@ use reqwest::Method;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
+mod heartbeat;
 mod phones;
 #[cfg(test)]
 mod tests;
@@ -61,6 +62,9 @@ pub enum PushError {
     /// The installation isn't registered, so no phone can be alerted.
     #[error("this installation isn't registered with a push relay")]
     Unregistered,
+    /// The operator has not enabled monitoring or has paused it.
+    #[error("enable daemon heartbeats and resume them before testing")]
+    HeartbeatOff,
     /// The session's phone gets no alerts.
     #[error("this session doesn't alert its phone")]
     PhoneOff,
@@ -95,6 +99,8 @@ pub(crate) struct Push {
     state: parking_lot::Mutex<PushState>,
     /// Told when the stored registration changed outside [`Self::run`].
     changed: tokio::sync::Notify,
+    /// Wakes the heartbeat worker on enrollment or a monitoring change.
+    heartbeat_changed: tokio::sync::Notify,
     /// Held while using the registration, so no request carries a secret
     /// being replaced and no subscription is mistaken for an abandoned one.
     exchange: tokio::sync::Mutex<()>,
@@ -116,6 +122,7 @@ impl Push {
                 .build()?,
             state: parking_lot::Mutex::new(PushState::Off),
             changed: tokio::sync::Notify::new(),
+            heartbeat_changed: tokio::sync::Notify::new(),
             exchange: tokio::sync::Mutex::new(()),
         })
     }
@@ -127,6 +134,7 @@ impl Push {
             client: self.client.clone(),
             state: parking_lot::Mutex::new(PushState::Off),
             changed: tokio::sync::Notify::new(),
+            heartbeat_changed: tokio::sync::Notify::new(),
             exchange: tokio::sync::Mutex::new(()),
         }
     }
@@ -240,6 +248,7 @@ impl Push {
                 store
                     .save_push_enrollment(&self.relay_url, &credential)
                     .await?;
+                self.wake_heartbeat();
                 tracing::info!(installation = %credential.installation, "registered with the push relay");
             }
         }
@@ -350,7 +359,11 @@ impl Push {
         Err(PushError::Refused(response.json().await.unwrap_or_else(
             |_| RelayError {
                 code: RelayErrorCode::Internal,
-                message: format!("the relay answered {status}"),
+                message: if status == reqwest::StatusCode::NOT_FOUND {
+                    "the relay doesn't support this endpoint".to_owned()
+                } else {
+                    format!("the relay answered {status}")
+                },
             },
         )))
     }
