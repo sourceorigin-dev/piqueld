@@ -53,13 +53,12 @@ export default function Volumes() {
 }
 
 const filters = { All: undefined, Attached: "attached", Detached: "detached" } as const;
-type Filter = keyof typeof filters;
+type Filter = (typeof filters)[keyof typeof filters];
 
 function Content({ profile }: { profile: ViewProfile }) {
   const { item, open } = useItem();
-  const [filter, select] = useState<Filter>("All");
+  const [state, select] = useState<Filter>();
   const [query, search] = useState("");
-  const state = filters[filter];
   const term = query.trim().toLowerCase();
   return (
     <>
@@ -78,14 +77,14 @@ function Content({ profile }: { profile: ViewProfile }) {
               {
                 title: "Filter volumes",
                 icon:
-                  filter === "All"
+                  state === undefined
                     ? "line.3.horizontal.decrease"
                     : "line.3.horizontal.decrease.circle.fill",
-                items: (Object.keys(filters) as Filter[]).map((title) => ({
+                items: Object.entries(filters).map(([title, option]) => ({
                   title,
-                  on: title === filter,
+                  on: option === state,
                   run: () => {
-                    select(title);
+                    select(option);
                   },
                 })),
               },

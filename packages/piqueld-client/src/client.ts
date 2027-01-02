@@ -125,7 +125,7 @@ export function createClient({ baseUrl, fetch, authorization }: ClientOptions): 
       let abort = (): void => undefined;
       const cancelled = new Promise<never>((_, reject) => {
         abort = () => {
-          reject(signal.reason as Error);
+          reject(RequestFailure.of(request, signal.reason));
         };
       });
       if (signal.aborted) abort();

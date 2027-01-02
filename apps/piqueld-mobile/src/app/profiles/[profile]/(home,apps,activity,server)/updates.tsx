@@ -110,7 +110,7 @@ function Build({ profile, status }: { profile: ViewProfile; status: Status }) {
     });
   };
   function check() {
-    void send(start("Check"), ({ error, available, latest: found }) => {
+    send(start("Check"), ({ error, available, latest: found }) => {
       if (typeof error === "string") toast(error, "bad");
       else
         toast(

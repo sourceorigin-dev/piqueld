@@ -41,7 +41,7 @@ const cases: [line: string, stderr: boolean, shown: ReturnType<typeof parseLine>
   ["a=1", false, { text: "a=1" }],
 ];
 
-void test("log lines show their text, level and values", () => {
+await test("log lines show their text, level and values", () => {
   for (const [line, stderr, shown] of cases)
     assert.deepEqual(parseLine(line, { stderr, dated: true }), shown, line);
   const undated = { stderr: false, dated: false };

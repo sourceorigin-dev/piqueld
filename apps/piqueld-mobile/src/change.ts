@@ -8,6 +8,7 @@ import { Alert } from "react-native";
 import { profiles, type ViewProfile } from "./profileScreen.tsx";
 import { ConfirmationRequired, type Installation } from "./session.ts";
 import { toast } from "./toast.tsx";
+import { reportFailure } from "./ui.tsx";
 
 export function useChange(profile: Profile | ViewProfile) {
   const [pending, setPending] = useState(false);
@@ -22,7 +23,7 @@ export function useChange(profile: Profile | ViewProfile) {
       [],
     ),
   );
-  const send = async <T>(
+  const submit = async <T>(
     request: (
       client: Client,
       current: Installation,
@@ -72,6 +73,10 @@ export function useChange(profile: Profile | ViewProfile) {
     }
   };
 
+  function send<T>(...args: Parameters<typeof submit<T>>) {
+    submit(...args).catch(reportFailure);
+  }
+
   const sample = profile.origin === undefined;
   const identity = sample
     ? "Sample only. No changes will be sent."
@@ -96,7 +101,7 @@ export function useChange(profile: Profile | ViewProfile) {
               text: verb,
               style: destructive ? "destructive" : "default",
               onPress: () => {
-                void send(
+                send(
                   request,
                   typeof accepted === "string"
                     ? () => {

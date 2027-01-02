@@ -14,7 +14,7 @@ import {
 import type { Page } from "./profiles.ts";
 import { Unreachable } from "./session.ts";
 import { usePalette } from "./theme.ts";
-import { Button, Heading, Loading, Section, useGutter } from "./ui.tsx";
+import { reportFailure, Button, Heading, Loading, Section, useGutter } from "./ui.tsx";
 
 interface Source<T, C extends string | number> {
   profile: ViewProfile;
@@ -59,7 +59,7 @@ export function usePages<T, C extends string | number = string>({
       : {
           queryKey: [profile.id],
           queryFn: skipToken,
-          initialPageParam: undefined,
+          initialPageParam: {},
           getNextPageParam: () => undefined,
         },
     profiles.queries,
@@ -79,10 +79,10 @@ export function usePages<T, C extends string | number = string>({
     more: query.hasNextPage,
     reading: query.isFetching,
     next: () => {
-      if (!query.isFetching) void query.fetchNextPage();
+      if (!query.isFetching) query.fetchNextPage().catch(reportFailure);
     },
     retry: () => {
-      void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch());
+      (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()).catch(reportFailure);
     },
   };
 }

@@ -9,7 +9,7 @@ import { describe, GrantDraft } from "./grants.tsx";
 import { invitation } from "./passkeys.tsx";
 import { useProfileVisible, type ViewProfile } from "./profileScreen.tsx";
 import { failure } from "./session.ts";
-import { Input, Button, Headline, Row, Section } from "./ui.tsx";
+import { reportFailure, Input, Button, Headline, Row, Section } from "./ui.tsx";
 
 /** The form for a link that invites someone, or adds a passkey to `account`. It works once. */
 export function CreateLink({
@@ -236,7 +236,7 @@ export function Issued({
         <Button
           title="Copy or share…"
           onPress={() => {
-            void Share.share({ message: value });
+            Share.share({ message: value }).catch(reportFailure);
           }}
         />
       </Section>

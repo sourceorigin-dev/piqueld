@@ -77,7 +77,7 @@ function Accounts({ profile, accounts, file = [] }: Connection & Schemas["DnsPro
   const empty = accounts.length + file.length === 0;
   /** Ask each provider again whether its credentials work. */
   function check() {
-    void send(
+    send(
       async (client, current, _, signal) => {
         if (!permitted(current, undefined, "system:operate"))
           throw new Error("You need system:operate.");

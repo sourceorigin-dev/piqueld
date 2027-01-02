@@ -8,6 +8,7 @@ import { Host, Image, type ImageProps } from "@expo/ui/swift-ui";
 import { Children, Fragment, useEffect, useRef, type ReactNode } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Keyboard,
   Pressable,
   ScrollView,
@@ -28,6 +29,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { mono, usePalette, type Tone } from "./theme.ts";
 import { ago } from "./time.ts";
+
+/** Report a rejected action started by an event handler. */
+export function reportFailure(error: unknown) {
+  Alert.alert(
+    "Couldn’t complete the action",
+    error instanceof Error ? error.message : String(error),
+  );
+}
 
 /** From this text size on, a row puts its value on a line of its own. */
 export const STACKED_FONT_SCALE = 1.35;

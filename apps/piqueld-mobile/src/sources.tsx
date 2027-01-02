@@ -61,7 +61,7 @@ function Machine({
   const last = status?.last_check;
   const busy = pending || check.pending;
   function inspect() {
-    void check.send(
+    check.send(
       async (client, current, _, signal) => {
         if (!permitted(current, undefined, "system:operate"))
           throw new Error("You need system:operate.");
