@@ -38,6 +38,14 @@ export async function startFixture(suite: string) {
     }
     const key = crypto.randomUUID();
     environment.PIQUELD_CONTROL = `${(beta ?? alpha).origin}/dashboard/auth?${key}=`;
+    async function bothCommands(kind: string) {
+      const { data, error } = await alpha.admin.GET("/api/v1/events", {
+        params: { query: { descending: true, limit: 50 } },
+      });
+      assert.ok(data !== undefined, JSON.stringify(error));
+      return data.data.items.filter((event) => event.kind === kind).length === 2;
+    }
+
     async function control(action: string) {
       if (suite === "WritesTests" && action.startsWith("writes/")) {
         const { writes } = await import("./writes.ts");
@@ -63,7 +71,13 @@ export async function startFixture(suite: string) {
           await until("one live log stream", () => alpha.activeStreams === 1);
           break;
         case "terminals":
-          await until("two terminal connections", () => alpha.activeTerminals === 2);
+          await until(
+            "both shells to start",
+            () => alpha.activeTerminals === 2 && bothCommands("command_started"),
+          );
+          break;
+        case "finished":
+          await until("both commands to finish", () => bothCommands("command_finished"));
           break;
         default:
           throw new Error("Unknown fixture action");

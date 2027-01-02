@@ -70,6 +70,7 @@ final class LifecycleTests: PiqueldUITest {
         app.alerts.buttons["Run"].tap()
         try control("terminals")
         try returnFromBackground()
+        try control("finished")
         XCTAssertTrue(element("Run in web").waitForExistence(timeout: 10))
         XCTAssertFalse(element("Terminal options").exists)
         XCTAssertFalse(connected.exists)
