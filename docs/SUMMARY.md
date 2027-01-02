@@ -86,6 +86,7 @@
 - [Check your change](dev/validation.md)
 - [Work on TypeScript packages](dev/typescript.md)
 - [Build the mobile app](dev/mobile.md)
+- [Check iPhone workflow coverage](dev/mobile-workflows.md)
 - [Edit the book](dev/documentation.md)
 
 # Architecture
