@@ -42,6 +42,9 @@ final class TerminalSession: NSObject, TerminalViewDelegate {
         screen.keyboardAppearance = .dark
         screen.inputAccessoryView = interactive ? TerminalKeys(screen: screen) : nil
         screen.terminalDelegate = self
+        #if targetEnvironment(simulator) && PIQUELD_UI_TESTS
+        screen.getTerminal().setCursorStyle(.steadyBlock)
+        #endif
     }
 
     func start(_ options: TerminalOptions, request: URLRequest?) {
