@@ -200,6 +200,27 @@ on this iPhone. The profile you opened last opens first next time.
 **Sample installation**, on the list of profiles, uses made-up data and sends
 no requests.
 
+### Lock the app on iPhone
+
+The app hides its contents in the app switcher. To also require Face ID,
+Touch ID or the device passcode when you return, turn on **App lock**.
+It starts off.
+
+1. On **Home**, tap the person icon and choose **All profiles**.
+2. Turn on **App lock** and authenticate on this device.
+3. Under **Lock after**, keep **Immediately** or choose **1 minute**,
+   **5 minutes** or **15 minutes** away from the app.
+
+Open another app and return after the time you chose. Tap **Unlock** or
+**Use passcode**. Cancelling leaves the app locked. If your biometric
+enrollment changes, use the device passcode before using biometrics again.
+If you removed the passcode, set one in iOS Settings first.
+
+A fresh launch always locks the app when **App lock** is on. Links wait
+for you to unlock. The setting covers every profile, even after you sign
+out or remove one. Turn it off on the same screen. Unlocking doesn't sign
+you in or confirm a change that needs your dashboard passkey.
+
 ### Sign out on iPhone
 
 1. Tap the person icon at the top left of **Home**.

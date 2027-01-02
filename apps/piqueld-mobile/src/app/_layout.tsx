@@ -5,8 +5,10 @@
 
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useEffect, useState } from "react";
 import { useColorScheme } from "react-native";
 
+import { useUnlocked } from "@/appLock.ts";
 import { sheet } from "@/header.tsx";
 import { usePalette } from "@/theme.ts";
 import { ToastHost } from "@/toast.tsx";
@@ -17,6 +19,12 @@ export const unstable_settings = { anchor: "profiles/index" };
 export default function RootLayout() {
   const dark = useColorScheme() === "dark";
   const palette = usePalette();
+  const unlocked = useUnlocked();
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (unlocked) setReady(true);
+  }, [unlocked]);
+  if (!ready) return null;
   const base = dark ? DarkTheme : DefaultTheme;
   return (
     <ThemeProvider value={{ ...base, colors: { ...base.colors, primary: palette.accent } }}>

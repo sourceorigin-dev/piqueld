@@ -1,0 +1,8 @@
+{
+  "platforms": ["apple"],
+  "apple": {
+    "podspecPath": "ios/PiqueldLock.podspec",
+    "modules": ["PiqueldLockModule"],
+    "appDelegateSubscribers": ["PiqueldLockSubscriber"]
+  }
+}
