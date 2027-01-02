@@ -110,15 +110,19 @@ function Build({ profile, status }: { profile: ViewProfile; status: Status }) {
     });
   };
   function check() {
-    void send(start("Check"), ({ error, available, latest: found }) => {
-      if (typeof error === "string") toast(error, "bad");
-      else
-        toast(
-          available && found !== undefined && found !== null
-            ? `${versionName(found.version.number)} is available`
-            : "piqueld is up to date",
-        );
-    });
+    void send(
+      start("Check"),
+      ({ error, available, latest: found }) => {
+        if (typeof error === "string") toast(error, "bad");
+        else
+          toast(
+            available && found !== undefined && found !== null
+              ? `${versionName(found.version.number)} is available`
+              : "piqueld is up to date",
+          );
+      },
+      () => status,
+    );
   }
   function change(task: Exclude<Task, "Check">) {
     const backup = typeof task === "object" ? task : undefined;

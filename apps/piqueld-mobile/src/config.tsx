@@ -50,6 +50,7 @@ export function useSave({ profile, application }: Omit<Configured, "spec">, chan
           done?.();
           toast(`Saved revision ${String(generation)}. Deploy to apply it.`);
         },
+        (simulation) => simulation.save(application, edit),
       );
     },
   };

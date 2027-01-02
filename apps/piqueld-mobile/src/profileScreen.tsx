@@ -5,7 +5,9 @@ import {
   createContext,
   use,
   useEffect,
+  useLayoutEffect,
   useRef,
+  useReducer,
   useState,
   useSyncExternalStore,
   type ComponentType,
@@ -18,6 +20,7 @@ import { DraftScreen, ProfileDrafts } from "./drafts.tsx";
 import { running } from "./deploymentStatus.ts";
 import { activeRun, runTitle, runTone, updates } from "./maintenance.ts";
 import { Profiles, type Profile } from "./profiles.ts";
+import { Simulation } from "./simulation.ts";
 import { sample } from "./sample.ts";
 import type { Installation } from "./session.ts";
 import { clock } from "./time.ts";
@@ -113,12 +116,22 @@ export function endProfile(profile: Profile, remove: boolean): void {
 }
 
 export type ViewProfile = Installation &
-  (Profile | (Pick<Profile, "id" | "name"> & { origin?: never }));
+  (Profile | (Pick<Profile, "id" | "name" | "pins"> & { origin?: never; simulation: Simulation }));
+
+/** Toggle an environment shortcut within this profile only. */
+export function togglePin(profile: ViewProfile, environment: string) {
+  if (profile.origin === undefined) profile.simulation.pin(environment);
+  else
+    changeProfile(() => {
+      profiles.togglePin(profile, environment);
+    });
+}
 
 /** The open profile: what it can see, once read, and how the last read went. */
 interface Open {
   /** The signed-in profile, or nothing for the sample installation. */
   login?: Profile;
+  reset?: () => void;
   view?: ViewProfile;
   problem?: { message: string; since?: number; retrying: boolean; retry: () => void };
   /** The update in progress. It restarts the daemon, so failed reads are expected until it stalls. */
@@ -134,9 +147,40 @@ export function useOpenProfile(): Open {
 
 /** Open the profile `id` for the screens inside, or say why it can’t be. */
 export function ProfileProvider({ id, children }: { id: string; children: ReactNode }) {
+  if (id === sample.id) return <SampleProvider>{children}</SampleProvider>;
+  return <SavedProvider id={id}>{children}</SavedProvider>;
+}
+
+function SampleProvider({ children }: { children: ReactNode }) {
+  useLayoutEffect(profiles.enterSample, []);
+  const [reset, restart] = useReducer((key: number) => key + 1, 0);
+  return (
+    <Visit key={reset} reset={restart}>
+      {children}
+    </Visit>
+  );
+}
+
+function Visit({ children, reset }: { children: ReactNode; reset: () => void }) {
+  const [, redraw] = useReducer((key: number) => key + 1, 0);
+  const [simulation] = useState(() => new Simulation(redraw));
+  const view = {
+    id: sample.id,
+    name: sample.name,
+    applications: simulation.applications,
+    pins: simulation.pins,
+    simulation,
+  };
+  return (
+    <Current value={{ view, reset }}>
+      <ProfileDrafts>{children}</ProfileDrafts>
+    </Current>
+  );
+}
+
+function SavedProvider({ id, children }: { id: string; children: ReactNode }) {
   const current = useProfiles()?.[0];
   const tabs = <ProfileDrafts>{children}</ProfileDrafts>;
-  if (id === sample.id) return <Current value={{ view: sample }}>{tabs}</Current>;
   if (current?.id !== id) return <MissingProfile />;
   if (!current.signedIn) return <SignedOut profile={current} />;
   return (

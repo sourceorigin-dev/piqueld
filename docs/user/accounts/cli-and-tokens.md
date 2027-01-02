@@ -213,8 +213,24 @@ Tap the person icon at the top left of **Home** to switch to another
 profile, add one or open **All profiles**. The same menu renames the profile
 on this iPhone. The profile you opened last opens first next time.
 
-**Sample installation**, on the list of profiles, uses made-up data and sends
-no requests.
+### Try a deployment offline on iPhone
+
+1. On **Profiles**, tap **Sample installation**. You can try it without a
+   dashboard, account or network connection. Use only made-up values.
+2. On **Home**, under **Needs attention**, tap **search / production**.
+   Revision 5 failed while waiting for healthy replicas.
+3. Tap **Service logs**. The indexer can't write to `/data`.
+4. Tap **Edit volume mount**. Turn off **Read-only**, tap **Save mount**
+   and confirm with **Save**.
+5. The logs still show the failure. Tap **Deploy revision 6**, then **Deploy**.
+   Check for **Succeeded** and open **Activity** to see both revisions.
+6. On **Home**, tap the counterclockwise arrow (**Reset sample**) and
+   **Reset** to start over. Tap the X (**Exit sample**) to return to **Profiles**.
+
+The sample hides saved profiles and sends no requests. You can edit the
+sample manifest, pin environments and simulate deployments. A confirmation
+with only **Done** previews a change without applying it. Resetting or
+leaving the sample discards your changes.
 
 ### Lock the app on iPhone
 

@@ -144,12 +144,14 @@ function Access({ item, profile }: Connection & { item: Repository }) {
         footer="Add this public key to the repository on its Git host, with read access."
       >
         <Row title="Public key" code detail={item.public_key} />
-        <Button
-          title="Share public key"
-          onPress={() => {
-            void Share.share({ message: item.public_key });
-          }}
-        />
+        {profile.origin !== undefined && (
+          <Button
+            title="Share public key"
+            onPress={() => {
+              void Share.share({ message: item.public_key });
+            }}
+          />
+        )}
         {editable && !pinned && (
           <Button
             title="Replace with a key from Files"

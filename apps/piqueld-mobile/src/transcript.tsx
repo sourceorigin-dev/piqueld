@@ -43,11 +43,13 @@ const clear = {
  */
 export function Transcript({
   lines,
+  header,
   empty,
   notice,
   onOldest,
 }: {
   lines: readonly Printed[];
+  header?: ReactNode;
   /** Shown in place of the lines when there are none. */
   empty: ReactNode;
   /** Shown over the newest lines, such as a lost connection. */
@@ -67,6 +69,7 @@ export function Transcript({
       style={[styles.transcript, { paddingTop: top, backgroundColor: palette.surface }]}
     >
       <Stack.Screen options={clear} />
+      {header}
       {lines.length === 0 ? (
         empty
       ) : (

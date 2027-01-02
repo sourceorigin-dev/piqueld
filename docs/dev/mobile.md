@@ -55,6 +55,56 @@ then retry with a matching face. Change enrollment and check that only
 **Use passcode** is available. The simulator tests substitute the prompt
 responses and don't verify iOS's saved snapshot.
 
+## App Review notes
+
+The following walkthrough is for a standalone iOS build on a fresh device.
+It needs no private network, credentials or TestFlight invitation.
+
+1. Choose **Sample installation** on **Profiles**. Scroll down on **Home**
+   for **How sign-in works**. All data and operations here are simulated.
+2. Under **Needs attention**, open **search / production** and tap
+   **Service logs**. The index directory is read-only. Tap **Edit volume
+   mount**, turn off **Read-only** and choose **Save mount**, then **Save**.
+3. Tap **Deploy revision 6** and confirm with **Deploy**. Check **Succeeded**.
+   **Activity** shows the rollout. Under **Apps**, open **search**, then
+   **production**. Check the healthy indexer and compare revisions 6 and 5.
+   The earlier failure remains in history.
+4. On **Home**, the remaining problem is **billing / production**. Try
+   its **Traffic** and [**Terminal**](#check-the-ios-terminal). Use the
+   environment menu to pin it, stop it and start it again. Under **Apps**,
+   try **billing** → **Releases** and **storefront** → **Previews**.
+5. Open **Server** for **Health**, **Updates**, **People and agents**,
+   **Audit trail** and connections. Try **Verify the trail** and
+   **GitHub App** → **Check with GitHub** for example results.
+6. On **Home**, tap the counterclockwise arrow (**Reset sample**), then
+   **Reset**. Both original problems return. The X (**Exit sample**) discards
+   the sample and returns to **Profiles**.
+
+### Coverage and release checks
+
+Manifest edits, pins and environment operations change local state. Lists,
+filters, deployment steps, build output, traffic, diagnostics, checks and
+the terminal use synthetic data. Forms ending in **Done** preview their
+confirmation only. These include access, secrets, preview management,
+application settings, server connections and maintenance. Use dummy values.
+The sample never issues credentials, imports keys, opens sites or shares output.
+Live log streaming, daemon validation, permissions, actual rollouts, GitHub App
+creation and passkey approval need a disposable installation. The last two
+open in a browser from a real profile.
+
+Run `node --test apps/piqueld-mobile/test/simulation.test.ts` from the
+repository root to check recovery, reset and isolation with a populated
+fake keychain and a transport that rejects requests. The simulator suite
+`SampleRecoveryTests` exercises the [same repair](../user/accounts/cli-and-tokens.md#try-a-deployment-offline-on-iphone)
+through the iOS controls. Like **SampleTests**, it fails if the Expo fetch
+observer is missing or records a request.
+
+Before using this sample in place of a review account, obtain prior approval
+under [App Review Guideline 2.1](https://developer.apple.com/app-store/review/guidelines/#app-completeness).
+If an account is needed, use a separate installation
+with synthetic data and no access to the private tailnet. Internal TestFlight
+testing is independent of this decision.
+
 ## Check the iOS terminal
 
 After a native change, rebuild with `just mobile ios`. Open **Sample
@@ -108,7 +158,9 @@ A list and its items share a route. `useItem` in `src/browse.tsx` opens an
 item, or a form for a new one, on top of its list.
 
 The sample data in `src/sample.ts` uses types from `@piqueld/client`.
-It needs no session and never enters the query cache.
+Each visit has its own `Simulation` in `src/simulation.ts`. Reads use its
+fixtures. Confirmed changes with a simulation callback update it in memory.
+Opening the sample cancels cached requests and hides saved profiles until exit.
 
 `src/profiles.ts` pairs each HTTPS origin with the account's immutable ID.
 Expo SecureStore keeps the profile list, selected profile first, and a

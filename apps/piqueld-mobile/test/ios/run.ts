@@ -237,7 +237,7 @@ async function exercise(suite: string, udid: string, fixture?: Fixture) {
         summary.skippedTests === 0,
       "Missing, failed or skipped tests",
     );
-    if (suite === "SampleTests") {
+    if (suite === "SampleTests" || suite === "SampleRecoveryTests") {
       const container = sim("get_app_container", udid, "dev.piqueld.mobile", "data");
       const audit = join(container, "Documents/sample-network");
       if (!existsSync(audit) || readFileSync(audit, "utf8") !== "armed")
