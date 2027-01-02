@@ -46,9 +46,10 @@ For the iOS app, client, generated contract and workflow inputs in
 macOS. The required `ci` check rejects a missing simulator run when
 selected. A manual CI run, the nightly release checks and stable tags
 run [all iOS suites](mobile.md#test-a-standalone-release). The release
-workflows wait for them before publishing. Each run uses one macOS job
-with 30 minutes for the build and tests and five more for setup and
-diagnostics.
+workflows wait for them before publishing. Each run uses one macOS job.
+The build and tests have 45 minutes for all suites or 30 minutes for a
+named suite such as `SampleTests`. The job allows five additional minutes
+for setup and diagnostics.
 
 ### CI workflow details
 
