@@ -18,6 +18,9 @@
 #[path = "browser_fixture/mobile.rs"]
 mod mobile;
 
+#[path = "browser_fixture/writes.rs"]
+mod writes;
+
 use anyhow::Context as _;
 use async_trait::async_trait;
 use futures_util::StreamExt as _;
@@ -248,7 +251,11 @@ async fn main() -> anyhow::Result<()> {
         dir.display()
     ))?;
     store.configure_settings(config.settings.clone(), config.requirements());
-    let sources = Arc::new(Sources::open(&dir, Arc::clone(&store)).await?);
+    let mut sources = Sources::open(&dir, Arc::clone(&store)).await?;
+    if mobile_port.is_some() {
+        sources = sources.with_local_github(port, Arc::clone(&store));
+    }
+    let sources = Arc::new(sources);
     let (state, mut controller) = Backend::from_env().serve(store, sources, &origin)?;
     let telemetry = piqueld::telemetry::Telemetry::new(
         &config.telemetry,
@@ -258,7 +265,20 @@ async fn main() -> anyhow::Result<()> {
         .with_telemetry(telemetry)
         .with_configuration(&config)
         .with_public_url(&origin);
+    let state = if mobile_port.is_some() && std::env::var_os("PIQUELD_MOBILE_UPDATER").is_some() {
+        writes::restart(state, &config)?
+    } else {
+        state
+    };
     let router = state.clone().web_router(UiAssets::resolve(), auth.clone());
+    let router = if mobile_port.is_some() {
+        router.route(
+            "/app-manifests/mobile/conversions",
+            axum::routing::post(writes::conversion),
+        )
+    } else {
+        router
+    };
     let mut server = tokio::spawn(async move {
         axum::serve(
             listener,

@@ -1,11 +1,11 @@
-import { settle, type Schemas } from "@piqueld/client";
+import type { Schemas } from "@piqueld/client";
 import { router } from "expo-router";
 import { useState } from "react";
 
 import { useChange } from "./change.ts";
 import { Menu } from "./filters.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
-import { failure } from "./session.ts";
+import { canonical, saveGrants, type Recipient } from "./administration.ts";
 import { toast } from "./toast.tsx";
 import { Button, Row, Section, Toggle, plural } from "./ui.tsx";
 
@@ -92,27 +92,10 @@ export function summary(grants: List) {
     : `access to ${plural(applications.size, "application")}`;
 }
 
-/** Grants in one order, to tell whether two lists allow the same. */
-function canonical(grants: List) {
-  return JSON.stringify(
-    grants
-      .flatMap(({ permission, applications }) =>
-        (applications ?? ["*"]).map((id) => `${permission} ${id}`),
-      )
-      .sort(),
-  );
-}
-
-interface Recipient {
-  kind: "account" | "agent";
-  id: string;
-  label: string;
-  grants: List;
-}
-
 /** The form that changes what an account or agent may do. */
 export function Grants({ profile, recipient }: { profile: ViewProfile; recipient: Recipient }) {
-  const [{ id, kind, label, grants: before }] = useState(recipient);
+  const [original] = useState(recipient);
+  const { kind, label, grants: before } = original;
   const agent = kind === "agent";
   const [grants, update] = useState(before);
   const { pending, confirm } = useChange(profile);
@@ -130,26 +113,7 @@ export function Grants({ profile, recipient }: { profile: ViewProfile; recipient
               `${describe(profile, grants)}\n\nThis applies to its existing sessions too.`,
               "Save",
               true,
-              async (client, _, __, signal) => {
-                const result = await settle(client.GET("/api/v1/auth/directory", { signal }));
-                if (!result.ok) throw failure(result.failure);
-                const current = agent
-                  ? result.data.credentials.find((row) => row.id === id && row.kind === "agent")
-                  : result.data.users.find((row) => row.user.id === id);
-                if (
-                  current === undefined ||
-                  canonical(current.grants ?? []) !== canonical(before) ||
-                  ("user" in current ? current.user.username : current.name) !== label
-                )
-                  throw new Error(
-                    "Someone else changed this access. Close the form and review it again.",
-                  );
-                const body: Schemas["Manage"] = agent
-                  ? { action: "set_agent_grants", id, grants }
-                  : { action: "set_grants", user_id: id, grants };
-                const saved = await settle(client.POST("/api/v1/auth/manage", { body, signal }));
-                if (!saved.ok) throw failure(saved.failure, body.action);
-              },
+              (client, _, __, signal) => saveGrants(client, original, grants, signal),
               () => {
                 router.back();
                 toast(`Changed access for ${label}`);

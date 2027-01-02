@@ -115,6 +115,18 @@ impl Sources {
         Self { github, ..self }
     }
 
+    /// Routes the browser fixture's GitHub App requests to its loopback server.
+    #[cfg(feature = "fake-docker")]
+    #[must_use]
+    pub fn with_local_github(mut self, port: u16, store: Arc<piqueld_store::Store>) -> Self {
+        self.github = Arc::new(crate::github::Github::with_api(
+            reqwest::Client::new(),
+            format!("http://127.0.0.1:{port}"),
+            store,
+        ));
+        self
+    }
+
     /// The GitHub App.
     pub(crate) const fn github(&self) -> &Arc<crate::github::Github> {
         &self.github

@@ -1,4 +1,4 @@
-import { settle, type Schemas } from "@piqueld/client";
+import type { Schemas } from "@piqueld/client";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Keyboard } from "react-native";
@@ -6,24 +6,19 @@ import { Keyboard } from "react-native";
 import { deploymentLink, Unavailable } from "./browse.tsx";
 import { useChange } from "./change.ts";
 import { permitted, type Target } from "./commands.ts";
-import { validDeploymentId, type Detail } from "./deployments.ts";
+import type { Detail } from "./deployments.ts";
 import { HeaderItems, type Action } from "./header.tsx";
 import { type ViewProfile } from "./profileScreen.tsx";
-import { envelope, failure } from "./session.ts";
+import { changePreview, deletingPreview, type Change } from "./preview.ts";
 import { toast } from "./toast.tsx";
 import { Input, Button, Section, plural } from "./ui.tsx";
-
-type Change =
-  | { branch: string; slot?: string }
-  | { prune: string[] }
-  | { id: string; action: "Delete" | "Redeploy" | { restore: string } };
 
 function usePreview(profile: ViewProfile, application: string) {
   const { confirm: ask, sample, pending } = useChange(profile);
   const deploy = sample || permitted(profile, application, "previews:deploy");
   const remove = sample || permitted(profile, application, "previews:delete");
   function confirm(title: string, message: string, action: Change) {
-    const deleting = "prune" in action || ("id" in action && action.action === "Delete");
+    const deleting = deletingPreview(action);
     const warning = deleting
       ? "This permanently removes services, secrets and all preview volumes."
       : "A deployment can run code from the repository with access to preview secrets.";
@@ -32,67 +27,8 @@ function usePreview(profile: ViewProfile, application: string) {
       `${message}\n\n${warning}`,
       deleting ? "Delete" : "Confirm",
       deleting,
-      async (client, current, key, signal) => {
-        if (
-          !permitted(current, application, deleting ? "previews:delete" : "previews:deploy") ||
-          !current.applications.some((app) => app.id === application && !app.delete_intent)
-        )
-          throw new Error("Check the application and your preview access.");
-        const path = { id: application };
-        const header = { "Idempotency-Key": key };
-        if ("prune" in action) {
-          const result = await settle(
-            client.POST("/api/v1/applications/{id}/previews/prune", {
-              signal,
-              params: { path },
-              body: { previews: action.prune },
-            }),
-          );
-          if (!result.ok) throw failure(result.failure);
-          const deleted = result.data.data;
-          if (!Array.isArray(deleted)) throw new Error("Check previews before pruning again.");
-          return { count: deleted.length };
-        }
-        if ("branch" in action) {
-          const result = await settle(
-            client.POST("/api/v1/applications/{id}/previews", {
-              signal,
-              params: { path, header },
-              body: action,
-            }),
-          );
-          if (!result.ok) throw failure(result.failure);
-          const data = envelope(result.data);
-          if (
-            data?.preview.application_id !== application ||
-            data.preview.kind?.type !== "preview" ||
-            data.preview.kind.branch !== action.branch ||
-            (data.preview.kind.slot ?? undefined) !== action.slot ||
-            data.operation.environment_id !== data.preview.id
-          )
-            throw new Error("Check the preview list before trying again.");
-          return { id: data.preview.id };
-        }
-        const params = { path: { id: action.id }, header };
-        const result = await settle(
-          action.action === "Delete"
-            ? client.DELETE("/api/v1/previews/{id}", { signal, params })
-            : action.action === "Redeploy"
-              ? client.POST("/api/v1/previews/{id}/deploy", { signal, params })
-              : client.POST("/api/v1/previews/{id}/restore", {
-                  signal,
-                  params,
-                  body: { deployment: action.action.restore },
-                }),
-        );
-        if (!result.ok) throw failure(result.failure);
-        const data = envelope(result.data);
-        if (data?.environment_id !== action.id || !validDeploymentId(data.operation_id))
-          throw new Error("Check preview history before trying again.");
-        return action.action === "Delete"
-          ? { deleted: true }
-          : { id: action.id, operation: data.operation_id };
-      },
+      (client, current, key, signal) =>
+        changePreview(client, current, application, action, key, signal),
       (result) => {
         if ("count" in result) toast(`Deleting ${plural(result.count, "preview")}`);
         else if ("deleted" in result) {
