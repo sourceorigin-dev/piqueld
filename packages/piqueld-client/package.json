@@ -6,7 +6,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc && tsc -p test"
+    "typecheck": "tsc && tsc -p test && tsc -p release"
   },
   "devDependencies": {
     "openapi-typescript": "7.13.0",

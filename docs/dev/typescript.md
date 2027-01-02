@@ -20,6 +20,11 @@ without running install scripts.
 ## Check a change
 
 Run `just ts-check` for formatting, lint, types and package tests.
+It also [tests the client tarball](releasing.md#typescript-client) in a
+temporary npm project. In the workspace, `@piqueld/client` stays private
+and exports its TypeScript source directly. Only the tarball has the public
+manifest and compiled exports.
+
 Use `just ts-fmt` to format and `just ts-audit` to check dependencies.
 [Browser tests](architecture/dashboard.md#browser-tests) run separately.
 
