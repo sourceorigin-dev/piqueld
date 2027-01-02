@@ -2,7 +2,7 @@ import { settle, type Client, type Schemas } from "@piqueld/client";
 
 import { permitted } from "./commands.ts";
 import type { ViewProfile } from "./profileScreen.tsx";
-import { sampleEvents } from "./sample.ts";
+import type { Simulation } from "./simulation.ts";
 import { envelope, failure } from "./session.ts";
 
 /** Which events to show, from the whole installation down to one attempt. */
@@ -46,8 +46,8 @@ export function eventHistory(
   return {
     resource: "events/" + JSON.stringify(query),
     interval: 10_000,
-    sample: () =>
-      sampleEvents.filter(
+    sample: (simulation: Simulation) =>
+      simulation.events.filter(
         (event) =>
           within(event) &&
           (!query.errors_only || failed(event)) &&

@@ -4,7 +4,7 @@ import { permitted } from "@/commands.ts";
 import { checks, summary } from "@/healthStatus.ts";
 import { ProfileScreen, type ViewProfile } from "@/profileScreen.tsx";
 import { useHealth } from "@/readiness.tsx";
-import { Row, Section, type IconName, type RowProps } from "@/ui.tsx";
+import { Row, Section, type IconName } from "@/ui.tsx";
 import { webhookAccess } from "@/webhooks.ts";
 
 import type { Connection } from "./connections/[connection].tsx";

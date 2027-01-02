@@ -74,7 +74,7 @@ function valid(profile: unknown): profile is Profile {
     typeof profile.account.id === "string" &&
     typeof profile.account.username === "string" &&
     ["undefined", "string"].includes(typeof profile.alertKey) &&
-    [undefined, "allow", "stop"].includes(profile.pendingAlerts)
+    (profile.pendingAlerts === undefined || profile.pendingAlerts === "allow" || profile.pendingAlerts === "stop")
   );
 }
 
