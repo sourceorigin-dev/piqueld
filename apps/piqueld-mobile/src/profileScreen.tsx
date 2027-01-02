@@ -47,6 +47,7 @@ focusManager.setEventListener((setFocused) => {
     subscription.remove();
   };
 });
+profiles.queries.mount();
 
 function subscribe(listener: () => void) {
   const subscription = AppState.addEventListener("change", listener);
