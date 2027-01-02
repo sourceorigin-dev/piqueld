@@ -37,6 +37,13 @@ byte for byte as `paths.rs` does; both clients' tests check
 packages (`just setup-typescript`).
 They refuse, rather than install them, when the packages are missing.
 
+Both clients escape `\` as `%5C` and `^` as `%5E`. They reject empty path
+parameters and the segments `.` and `..` before sending a request. The
+generator routes Progenitor's calls through the same encoder as `paths.rs`.
+Path builders with string parameters return `Result<String, PathError>`.
+The Rust client reports `ClientError::Endpoint` and TypeScript's `settle`
+reports `invalid_request`.
+
 Requests and responses use their existing `piqueld-core` types, in place of
 duplicate model definitions. The generator derives each type from its schema's
 name. A type in `piqueld_core::api` works by itself, and so does a generic one

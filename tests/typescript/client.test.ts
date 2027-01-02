@@ -58,12 +58,12 @@ async function failure(response: Response): Promise<Failure> {
   return result.failure;
 }
 
-void test("a typed read escapes its path, authorizes and keeps the request ID", async () => {
+await test("a typed read escapes its path, authorizes and keeps the request ID", async () => {
   const daemon = new Daemon(() => json(200, { data: environment }));
   const result = await settle(
-    daemon.client().GET("/api/v1/environments/{id}", { params: { path: { id: "my env/1" } } }),
+    daemon.client().GET("/api/v1/environments/{id}", { params: { path: { id: "my env/1\\2" } } }),
   );
-  assert.equal(daemon.request.url, "https://piqueld.test/api/v1/environments/my%20env%2F1");
+  assert.equal(daemon.request.url, "https://piqueld.test/api/v1/environments/my%20env%2F1%5C2");
   assert.equal(daemon.request.headers.get("Authorization"), "Bearer token");
   assert.ok(result.ok);
   const name: string = result.data.data.name;
@@ -207,6 +207,24 @@ void test("a request that can't be sent is a transport failure", async () => {
     new Daemon(() => Promise.reject(cause)).client().GET("/api/v1/system/readiness"),
   );
   assert.deepEqual(result, { ok: false, failure: { kind: "transport", cause } });
+});
+
+await test("a path parameter no URL can carry is refused before sending", async () => {
+  const daemon = new Daemon(() => Response.json({}));
+  const client = daemon.client();
+  for (const id of ["", ".", ".."]) {
+    const result = await settle(
+      client.POST("/api/v1/environments/{id}/rename", {
+        params: { path: { id } },
+        body: { name: "staging", expected_generation: 3 },
+      }),
+    );
+    assert.deepEqual(result, {
+      ok: false,
+      failure: { kind: "invalid_request", message: `"${id}" can't be a path parameter` },
+    });
+  }
+  assert.equal(daemon.requests.length, 0);
 });
 
 /** Calls that must not type-check; never run. */

@@ -170,9 +170,16 @@ impl LogFollower {
             .output
             .get_untracked()
             .map_or_default(|output| format!("stream={}&", output.as_str()));
-        let url = self
+        let url = match self
             .environment
-            .with_value(|environment| paths::stream_environment_logs(environment));
+            .with_value(|environment| paths::stream_environment_logs(environment))
+        {
+            Ok(url) => url,
+            Err(problem) => {
+                self.stop(format!("The logs could not be opened: {problem}"));
+                return;
+            }
+        };
         let opened = EventStream::open(
             &format!("{url}?{service}{output}after={after}"),
             &[

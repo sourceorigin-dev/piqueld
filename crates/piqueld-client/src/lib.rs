@@ -45,7 +45,9 @@ pub mod operations;
 /// dashboard's links and event streams, and the client's hand-written
 /// requests. Functions are named after the API's operation IDs, as the
 /// generated client's methods are, and percent-encode path parameters as
-/// those methods do.
+/// those methods do. A string parameter that is empty, `.` or `..` returns
+/// a [`PathError`]. Client requests fail with [`ClientError::Endpoint`]
+/// before sending the request.
 pub mod paths;
 /// Preview lifecycle and branch state contracts.
 pub mod previews;
@@ -68,6 +70,7 @@ mod editing;
 )]
 mod generated;
 mod secrets;
+mod segment;
 mod sse;
 
 /// Permissions and grants.
@@ -133,6 +136,7 @@ pub use previews::{
     PreviewLimitReached, PreviewLimits, PreviewSlot, PreviewSlug, PreviewUsage, PreviewView,
     PrunePreviewsRequest,
 };
+pub use segment::PathError;
 pub use sse::LiveStream;
 pub use system::{
     CertificateStatus, DnsProviderStatus, DnsStatus, ImageStatus, Overview, Problem, ProblemKind,

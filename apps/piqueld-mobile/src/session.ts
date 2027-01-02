@@ -69,6 +69,8 @@ export function describe(failure: Failure): string {
       return failure.error.message;
     case "not_ready":
       return "The daemon isn't ready yet. Try again in a moment.";
+    case "invalid_request":
+      return failure.message;
     case "invalid_response":
       return `Something other than piqueld answered with status ${String(failure.status)}. Check the address.`;
     case "cancelled":

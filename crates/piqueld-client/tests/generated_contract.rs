@@ -168,6 +168,18 @@ async fn toml_adapter_preserves_headers_and_unsigned_revisions() {
 }
 
 #[tokio::test]
+async fn invalid_path_parameters_never_reach_the_daemon() {
+    let server = Server::start(http::StatusCode::BAD_REQUEST, "").await;
+    for id in ["", ".", ".."] {
+        assert!(matches!(
+            server.client.environment(id).await,
+            Err(ClientError::Endpoint { .. })
+        ));
+    }
+    assert!(server.requests.is_empty());
+}
+
+#[tokio::test]
 async fn generated_json_mutation_encodes_paths_and_decodes_api_errors() {
     let mut server = Server::start(http::StatusCode::CONFLICT, r#"{"code":"generation_conflict","message":"stale revision","details":{"current":7},"request_id":"trace"}"#).await;
     let body = StringValue {
@@ -183,7 +195,7 @@ async fn generated_json_mutation_encodes_paths_and_decodes_api_errors() {
         .with_request_id("command-key")
         .with_bearer("fixture-token")
         .expect("the bearer token is valid")
-        .set_application_name("a/b ?é", &body, &options)
+        .set_application_name("a/b\\c ?é", &body, &options)
         .await
         .expect_err("the server rejects the request");
     let ClientError::Api { status, error } = error else {
@@ -197,7 +209,7 @@ async fn generated_json_mutation_encodes_paths_and_decodes_api_errors() {
     let request = server.requests.recv().await.expect("a message is received");
     assert_eq!(
         request.uri,
-        "/api/v1/applications/a%2Fb%20%3F%C3%A9/name?deploy=false&expected_generation=6"
+        "/api/v1/applications/a%2Fb%5Cc%20%3F%C3%A9/name?deploy=false&expected_generation=6"
     );
     assert_eq!(request.headers["content-type"], "application/json");
     assert_eq!(request.headers["authorization"], "Bearer fixture-token");
