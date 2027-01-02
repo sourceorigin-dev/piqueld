@@ -6,7 +6,7 @@ use piqueld_core::{
     auth::{CredentialKind, User},
     manifest::parse_template_toml,
 };
-use piqueld_store::{NewCredential, Store, now_secs};
+use piqueld_store::{Caller, NewCredential, NewPasskey, PasskeyOwner, Store, now_secs};
 
 /// Seeds two applications with the same IDs on every installation and a
 /// reader with access to only one. Reopening the store preserves all changes.
@@ -47,5 +47,19 @@ pub(super) async fn seed(store: &Store, name: &str) -> anyhow::Result<()> {
             )
             .await?;
     }
+    let admin = Caller {
+        credential_id: "browser-ada",
+        user_id: "ada",
+    };
+    let key = NewPasskey {
+        id: "ada-key",
+        name: "Fixture passkey",
+        credential: "{}",
+    };
+    let owner = PasskeyOwner::Existing(admin, admin.user_id);
+    anyhow::ensure!(
+        store.add_passkey(None, owner, key).await?,
+        "wrong passkey owner"
+    );
     Ok(())
 }
