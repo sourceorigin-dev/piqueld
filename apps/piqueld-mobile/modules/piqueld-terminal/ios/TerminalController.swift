@@ -6,6 +6,7 @@ final class TerminalController: UIViewController {
     private let viewport = UIView()
     private let bar = UIStackView()
     private let findBar = UIStackView()
+    private let findTitle = "Find in terminal"
     private let search = UISearchTextField()
     private let matches = UILabel()
     private var matchIndex = 0
@@ -109,7 +110,10 @@ final class TerminalController: UIViewController {
     private func configureFindBar() {
         findBar.isHidden = true
         findBar.alignment = .center
-        search.placeholder = "Find in terminal"
+        search.accessibilityLabel = findTitle
+        search.attributedPlaceholder = NSAttributedString(
+            string: findTitle, attributes: [.foregroundColor: UIColor(white: 0.85, alpha: 1)]
+        )
         search.autocapitalizationType = .none
         search.autocorrectionType = .no
         search.smartQuotesType = .no
@@ -252,7 +256,7 @@ final class TerminalController: UIViewController {
                 self.refresh()
             }
         }
-        let find = UIAction(title: "Find in terminal", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
+        let find = UIAction(title: findTitle, image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
             self?.beginFind()
         }
         let latest = UIAction(title: "Jump to latest", image: UIImage(systemName: "arrow.down.to.line")) { [weak self] _ in
