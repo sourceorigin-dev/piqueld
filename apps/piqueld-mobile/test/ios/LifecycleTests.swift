@@ -62,7 +62,8 @@ final class LifecycleTests: PiqueldUITest {
         tap("Larger text")
         tap("Terminal options")
         tap("Find in terminal")
-        let search = app.searchFields.firstMatch
+        let search = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "placeholderValue == %@", "Find in terminal")).firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.typeText("resized to")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+/[0-9]+'"))
