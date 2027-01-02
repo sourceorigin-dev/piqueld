@@ -1,9 +1,11 @@
 import { router, Stack } from "expo-router";
 import { useState, type ReactNode } from "react";
+import { Modal } from "react-native";
 import type { Schemas } from "@piqueld/client";
 
 import { askName } from "./askName.ts";
 import { Unavailable, useItem } from "./browse.tsx";
+import type { Confirmation } from "./change.ts";
 import type { ServiceSetting } from "./commands.ts";
 import {
   Choice,
@@ -18,7 +20,7 @@ import { Security, Telemetry } from "./hardening.tsx";
 import { describeCheck, Health, Startup } from "./health.tsx";
 import type { Service } from "./manifest.tsx";
 import { Environment, Process } from "./process.tsx";
-import { Input, Button, Row, Section } from "./ui.tsx";
+import { Input, Button, Row, Screen, Section } from "./ui.tsx";
 import { SourceForm } from "./source.tsx";
 import { Mounts } from "./volumes.tsx";
 
@@ -378,6 +380,10 @@ function Identity({ service, ...context }: Props) {
 
 /** The form for a service that runs an image. Its other settings come after. */
 export function NewService(context: Configured) {
+  const [review, present] = useState<Confirmation>();
+  const cancel = () => {
+    present(undefined);
+  };
   const [name, setName] = useState("");
   const [image, setImage] = useState("");
   const { pending, save } = useSave(context, name !== "" || image !== "");
@@ -411,6 +417,7 @@ export function NewService(context: Configured) {
               message: `It runs one replica of ${image.trim()}.`,
               verb: "Add",
               edit: { add: service },
+              present,
               done: () => {
                 router.back();
               },
@@ -418,6 +425,26 @@ export function NewService(context: Configured) {
           }}
         />
       </Section>
+      {review !== undefined && (
+        <Modal presentationStyle="pageSheet" onRequestClose={cancel}>
+          <Screen>
+            <Section title={review.title} footer={review.message} />
+            <Section>
+              <Button
+                primary
+                title={review.verb}
+                onPress={() => {
+                  cancel();
+                  review.accept();
+                }}
+              />
+            </Section>
+            <Section>
+              <Button title="Cancel" onPress={cancel} />
+            </Section>
+          </Screen>
+        </Modal>
+      )}
     </>
   );
 }

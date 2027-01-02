@@ -4,7 +4,7 @@ import { Keyboard } from "react-native";
 import type { Schemas } from "@piqueld/client";
 
 import { NEW, Unavailable, useItem } from "./browse.tsx";
-import { useChange } from "./change.ts";
+import { useChange, type Confirmation } from "./change.ts";
 import { configure, type Configuration, type Target } from "./commands.ts";
 import { Menu } from "./filters.tsx";
 import type { ViewProfile } from "./profileScreen.tsx";
@@ -25,6 +25,7 @@ interface Review {
   destructive?: boolean;
   edit: Configuration;
   done?: () => void;
+  present?: (review: Confirmation) => void;
 }
 
 /** Saves one part of the configuration once confirmed. Saving never deploys. */
@@ -32,7 +33,7 @@ export function useSave({ profile, application }: Omit<Configured, "spec">, chan
   const { pending, confirm } = useChange(profile, changed);
   return {
     pending,
-    save: ({ title, message, verb = "Save", destructive = false, edit, done }: Review) => {
+    save: ({ title, message, verb = "Save", destructive = false, edit, done, present }: Review) => {
       Keyboard.dismiss();
       confirm(
         title,
@@ -51,6 +52,7 @@ export function useSave({ profile, application }: Omit<Configured, "spec">, chan
           toast(`Saved revision ${String(generation)}. Deploy to apply it.`);
         },
         (simulation) => simulation.save(application, edit),
+        present,
       );
     },
   };

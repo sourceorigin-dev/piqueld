@@ -187,6 +187,8 @@ export const DarkTheme = {},
 export const PlatformColor = String;
 export const useColorScheme = () => "light";
 export const Row = "row",
+  Modal = "modal",
+  Screen = "screen",
   Input = "input",
   Button = "button",
   Section = "section",

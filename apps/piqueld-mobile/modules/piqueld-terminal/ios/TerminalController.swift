@@ -219,7 +219,7 @@ final class TerminalController: UIViewController {
         guard let current else { return }
         heading.text = "\(options.service)   #\(current.number)"
         detail.text = "\(options.target)  ·  \(current.status)"
-        detail.textColor = current.ended ? .systemOrange : .secondaryLabel
+        detail.textColor = current.ended ? .systemOrange : .white
         keyboard.isHidden = current.ended || !options.interactive
         let items = sessions.map { session in
             UIAction(title: "Terminal \(session.number)", subtitle: session.status,
