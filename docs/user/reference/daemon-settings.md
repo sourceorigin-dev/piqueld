@@ -178,7 +178,7 @@ Check in with the registered relay every minute. It alerts phones with system ac
 
 Type: integer from 2 to 60. Default: `3`.
 
-How many consecutive one-minute check-ins the relay waits for before alerting phones.
+How many consecutive one-minute check-ins the daemon can miss before the relay alerts phones.
 
 ### `push.heartbeat_paused`
 

@@ -375,8 +375,8 @@ settings! {
         heartbeat("Send daemon heartbeats"): bool = false, key PUSH_HEARTBEAT;
         /// Stop check-ins and disarm the relay until you turn this off.
         heartbeat_paused("Pause heartbeats"): bool = false, key PUSH_HEARTBEAT_PAUSED;
-        /// How many consecutive one-minute check-ins the relay waits for
-        /// before alerting phones.
+        /// How many consecutive one-minute check-ins the daemon can miss
+        /// before the relay alerts phones.
         heartbeat_misses("Misses before alerting"): u8 = 3, key PUSH_HEARTBEAT_MISSES, from 2 to 60;
     }
 
@@ -582,7 +582,8 @@ settings! {
 }
 
 impl PushSettings {
-    /// The missed check-ins that trigger an alert, or `None` while disarmed.
+    /// The alert threshold, or `None` if registration or monitoring is off
+    /// or monitoring is paused.
     #[must_use]
     pub const fn heartbeat_threshold(&self) -> Option<u8> {
         if self.enabled && self.heartbeat && !self.heartbeat_paused {

@@ -768,7 +768,7 @@
         },
         "heartbeat_misses": {
           "default": 3,
-          "description": "How many consecutive one-minute check-ins the relay waits for\nbefore alerting phones.",
+          "description": "How many consecutive one-minute check-ins the daemon can miss\nbefore the relay alerts phones.",
           "format": "int32",
           "maximum": 60,
           "minimum": 2,
