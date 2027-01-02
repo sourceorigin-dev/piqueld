@@ -3,7 +3,14 @@ import { readFileSync } from "node:fs";
 import { URL } from "node:url";
 import { registerHooks } from "node:module";
 import { setImmediate as settled } from "node:timers/promises";
-import { act, createElement, useEffect, useSyncExternalStore, type ComponentType, type ReactElement } from "react";
+import {
+  act,
+  createElement,
+  useEffect,
+  useSyncExternalStore,
+  type ComponentType,
+  type ReactElement,
+} from "react";
 import { create } from "react-test-renderer";
 import ts from "typescript";
 
@@ -103,7 +110,9 @@ export const router = {
     screen.closed = true;
   },
 };
-export function changeProfile(change: () => void) { change(); }
+export function changeProfile(change: () => void) {
+  change();
+}
 
 export function notification(identifier: string, profile: string) {
   return { notification: { request: { identifier, content: { data: { profile } } } } };
@@ -111,7 +120,9 @@ export function notification(identifier: string, profile: string) {
 const events = new EventTarget();
 function subscribe(event: string, listener: () => void) {
   events.addEventListener(event, listener);
-  return () => { events.removeEventListener(event, listener); };
+  return () => {
+    events.removeEventListener(event, listener);
+  };
 }
 
 function subscribeResponse(listener: () => void) {
@@ -132,7 +143,7 @@ export const requireNativeModule = () => ({ whenUnlocked: () => screen.unlock.pr
 export const AppState = {
   currentState: "background",
   addEventListener(event: string, listener: () => void) {
-    return {remove: subscribe(event, listener)};
+    return { remove: subscribe(event, listener) };
   },
   change(value: "active" | "background") {
     this.currentState = value;
