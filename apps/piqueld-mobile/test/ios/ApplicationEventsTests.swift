@@ -4,6 +4,8 @@ final class ApplicationEventsTests: PiqueldUITest {
     private let reason = "The indexer service exited with status 1 before passing its health check."
 
     private func openEvents() {
+        captureSampleFailure()
+        app.launchEnvironment["PIQUELD_SAMPLE"] = "1"
         app.launch()
         tap("Sample installation")
         tap("Apps")
