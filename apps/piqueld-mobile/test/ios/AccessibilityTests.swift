@@ -114,6 +114,7 @@ final class AccessibilityTests: PiqueldUITest {
             button("production, Promoted from staging").tap()
             button("Terminal").tap()
             button("api").tap()
+            dismissKeyboardTip()
             let back = button("Back to environment")
             let keyboard = button("Toggle keyboard")
             let menu = button("Terminal options")
@@ -133,6 +134,16 @@ final class AccessibilityTests: PiqueldUITest {
             button("Back to environment").tap()
             XCTAssertTrue(element("Open a shell").waitForExistence(timeout: 5))
         }
+    }
+
+    private func dismissKeyboardTip() {
+        let tip = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Speed up your typing by sliding your finger")
+        ).firstMatch
+        guard tip.waitForExistence(timeout: 3) else { return }
+        app.buttons["Continue"].tap()
+        let dismissed = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: tip)
+        wait(for: [dismissed], timeout: 5)
     }
 
     private func exercise(_ workflow: () throws -> Void) throws {
