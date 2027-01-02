@@ -31,10 +31,8 @@ use piqueld::{
     reconcile::Controller,
 };
 use piqueld_core::{
-    EnvironmentId, NormalizedApplication, ObservedApplication, ResolutionSet,
-    exec::{ExecInput, ExecOutput, ExecRequest},
-    manifest::Hostname,
-    resource::ResolvedApplication,
+    EnvironmentId, NormalizedApplication, ObservedApplication, ResolutionSet, exec::ExecRequest,
+    manifest::Hostname, resource::ResolvedApplication,
 };
 use piqueld_docker::{DockerError, Exec, ExecIo, fake::FakeDocker};
 use piqueld_store::{Store, StoredEnvironment};
@@ -128,25 +126,8 @@ impl RuntimeBoundary for Runtime {
             tty: request.tty.is_some(),
         }))
     }
-    /// Echoes input, reports resizes, and exits with code 3 at Ctrl-D.
-    async fn run_exec(&self, _: &Exec, mut io: ExecIo) -> Result<i64, BoundaryError> {
-        let mut output = vec![b"fixture ready\r\n".to_vec()];
-        loop {
-            for data in output.drain(..) {
-                if io.output.send(ExecOutput::Stdout(data)).await.is_err() {
-                    return Err(DockerError::Request("client disconnected").into());
-                }
-            }
-            match io.input.recv().await {
-                Some(ExecInput::Stdin(data)) if data.contains(&4) => return Ok(3),
-                Some(ExecInput::Stdin(data)) => output.push(data),
-                Some(ExecInput::Resize(size)) => output.push(
-                    format!("\r\nresized to {}x{}\r\n", size.width, size.height).into_bytes(),
-                ),
-                Some(ExecInput::CloseStdin) => {}
-                None => return Err(DockerError::Request("client disconnected").into()),
-            }
-        }
+    async fn run_exec(&self, _: &Exec, io: ExecIo) -> Result<i64, BoundaryError> {
+        Ok(FakeDocker::scripted_exec(io).await?)
     }
     fn trigger_reconciliation(&self) {}
 }
@@ -186,7 +167,10 @@ impl Backend {
             let state = ApiState::new(store, Arc::new(Runtime), sources)?;
             return Ok((state, tokio::spawn(std::future::pending())));
         };
-        let docker = FakeDocker::default();
+        let docker = FakeDocker {
+            echo_exec: std::env::var("PIQUELD_PLAYWRIGHT_TERMINAL").as_deref() == Ok("1"),
+            ..FakeDocker::default()
+        };
         docker
             .registry
             .try_lock()
