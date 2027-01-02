@@ -1,5 +1,5 @@
-//! Test accounts for the mobile client. Only the approver's browser session
-//! is seeded. The mobile device must collect its own login from the daemon.
+//! Seeds browser sessions for the administrator and reader.
+//! The mobile client signs in separately.
 use piqueld_core::{
     ApplicationId,
     access::{Preset, Scope},
@@ -8,8 +8,8 @@ use piqueld_core::{
 };
 use piqueld_store::{Caller, NewCredential, NewPasskey, PasskeyOwner, Store, now_secs};
 
-/// Seeds two applications with the same IDs on every installation and a
-/// reader with access to only one. Reopening the store preserves all changes.
+/// Creates two applications with fixed IDs and names prefixed by `name`,
+/// an administrator, and a reader limited to `app-shared`.
 pub(super) async fn seed(store: &Store, name: &str) -> anyhow::Result<()> {
     for suffix in ["shared", "private"] {
         let template = parse_template_toml(&format!(

@@ -245,8 +245,8 @@ impl Generator {
     /// `crate::segment::encode_path(&<name>.to_string())?`.
     ///
     /// # Errors
-    /// If Progenitor's `encode_path` import, or its
-    /// `encode_path(&<name>.to_string())` calls, changed.
+    /// If the expected `encode_path` import is missing or a call starting
+    /// with `encode_path(&` does not match `encode_path(&<name>.to_string())`.
     fn use_segment_encoder(source: &str) -> Result<String> {
         let import = ", encode_path};";
         ensure!(source.contains(import), "Progenitor's imports changed");
